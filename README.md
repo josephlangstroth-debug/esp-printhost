@@ -1,5 +1,5 @@
 > ## WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN
-> **`0.1.0-wip`: mostly working, needs tuning and proper testing.** It heats, homes, and has run a whole print file in a real printer (in mid-air: the Z offset was never found), but it has not printed a part yet, and breaking changes are expected. Read [Known limitations](#known-limitations) before you plug anything in.
+> **`0.1.0-wip`: mostly working, needs tuning and proper testing.** It heats, homes, and has run a whole print file in a real printer (in mid-air: the Z offset was never found), but it has not printed a part yet, and breaking changes are expected. Read [Known limitations](#known-limitations) before you plug anything in .
 
 ![Skipper Flipper: an experimental ESP32 pseudo Klipper port. A cartoon dolphin in a captain's hat steers a 3D-printed paddle boat.](docs/images/skipper-flipper.webp)
 
