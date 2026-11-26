@@ -28,6 +28,14 @@ void test_effects_ops_by_hand();
 void test_normalize_message_rule();
 void test_strict_equal_and_diff();
 void test_compare_streams_reports_first_difference();
+void test_runner_scenarios_match_oracle();
+void test_runner_scenarios_match_oracle_chaos_60_seeds();
+void test_runner_mutex_fifo_order();
+void test_runner_tick_budget_one_line();
+void test_cmd_default_m117_space_redispatch();
+void test_runner_effects_table_one_step_per_command();
+void test_runtime_respond_error_multiline();
+void test_runtime_shutdown_order_and_idempotence();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

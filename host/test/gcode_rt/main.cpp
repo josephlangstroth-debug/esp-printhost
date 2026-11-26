@@ -46,6 +46,14 @@ const TestEntry kTests[] = {
     {"normalize_message_rule", gcrt::test_normalize_message_rule},
     {"strict_equal_and_diff", gcrt::test_strict_equal_and_diff},
     {"compare_streams_reports_first_difference", gcrt::test_compare_streams_reports_first_difference},
+    {"runner_scenarios_match_oracle", gcrt::test_runner_scenarios_match_oracle},
+    {"runner_scenarios_match_oracle_chaos_60_seeds", gcrt::test_runner_scenarios_match_oracle_chaos_60_seeds},
+    {"runner_mutex_fifo_order", gcrt::test_runner_mutex_fifo_order},
+    {"runner_tick_budget_one_line", gcrt::test_runner_tick_budget_one_line},
+    {"cmd_default_m117_space_redispatch", gcrt::test_cmd_default_m117_space_redispatch},
+    {"runner_effects_table_one_step_per_command", gcrt::test_runner_effects_table_one_step_per_command},
+    {"runtime_respond_error_multiline", gcrt::test_runtime_respond_error_multiline},
+    {"runtime_shutdown_order_and_idempotence", gcrt::test_runtime_shutdown_order_and_idempotence},
 };
 }  // namespace
 
