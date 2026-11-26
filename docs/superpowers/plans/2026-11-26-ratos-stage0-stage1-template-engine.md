@@ -17,7 +17,8 @@
 - The home Wi-Fi password must never appear in a tracked file, a commit, a log, or any output. Check by count only.
 - No compiles on the laptop. Every C/C++ build and test run goes through `host/tools/jogelab-test.sh` (Task 2). Python scripts and git run on the laptop.
 - Do not open `/dev/ttyACM0`. Do not flash. No firmware builds in this plan.
-- RatOS files (Rat-OS/RatOS-configurator `configuration/`, no licence file found) are never committed. They are fetched at a pinned commit into a gitignored cache and checked against a committed SHA-256 manifest.
+- RatOS files (Rat-OS/RatOS-configurator `configuration/`: no licence file; only its Python extensions carry GPLv3 headers) are never committed, and neither is anything generated from their text. `host/test/ratos/ref/` (fetched files) and `host/test/ratos/golden/` (macro dump, contexts, rendered cases) are gitignored. Committed instead: `host/tools/ratos_oracle/refs.sha256` and `golden.sha256`. `python3 host/tools/ratos_oracle/make_golden.py` rebuilds both directories deterministically from the pinned commits.
+- `ph_tests` stays green at every commit. A test that fails only because of a known engine gap is compiled under `#if KJ_KNOWN_GAPS` (off by default) with a `// GAP:` comment.
 - Pinned sources: RatOS-configurator `9a820c035a4f112a5c78087ab343b5523be62831`; Rat-OS/klipper `2817b348` (branch `ratos/v2.1.x`); llama.cpp `28148b5f0666`.
 - Klipper's Jinja environment is `jinja2.Environment('{%', '%}', '{', '}')`: single braces for expressions.
 - Third-party code keeps its own licence header and lives under `host/third_party/`; it is compiled with warnings relaxed, never with `-Werror`.
@@ -68,7 +69,7 @@ Each of these gets a named test in Task 5 (`test_kjinja.cpp`) in addition to wha
 
 **Files:**
 - Create: `host/tools/ratos_oracle/fetch_refs.py`, `host/tools/ratos_oracle/refs.sha256`, `host/tools/ratos_oracle/oracle.py`, `host/tools/ratos_oracle/contexts.py`, `host/tools/ratos_oracle/README.md`
-- Create (generated, committed): `host/test/ratos/golden/cases.jsonl`, `host/test/ratos/golden/ctx_cold.json`, `ctx_ready.json`, `ctx_printing.json`, `host/test/ratos/golden/macros.json`
+- Create (generated, gitignored): `host/test/ratos/golden/cases.jsonl`, `host/test/ratos/golden/ctx_cold.json`, `ctx_ready.json`, `ctx_printing.json`, `host/test/ratos/golden/macros.json`
 - Modify: `.gitignore` (add `host/test/ratos/ref/`, `host/tools/ratos_oracle/.venv/`)
 
 **Interfaces:**
