@@ -773,6 +773,331 @@ group('filters3','wordcount, striptags, filesizeformat, safe, forceescape, tojso
  ("{[1, {'a': [missing]}]|tojson}", {}),
 ])
 
+# ---- probe round 2 (independent testers' findings, each with its neighbours) ----------------------------------------
+_nb = dict(n=2)
+group('powfold', "a literal base that Jinja2 folds to a negative number is written without parentheses: (-b) ** n with a run-time exponent is -(b ** n)", [
+ (r"{% for i in range(4) %}{(-1) ** i} {% endfor %}", {}),
+ (r"{% for i in range(6) %}{(-2) ** i} {% endfor %}", {}),
+ (r"{% macro p(n) %}{(-2) ** n}{% endmacro %}{p(2)} {p(3)} {p(0)} {p(-1)}", {}),
+ (r"{% set n = 2 %}{(-3) ** n < 0} {(-3) ** n}", {}),
+ ("{(-1) ** (params|length)}", dict(params={'N': 4})),
+ ("{(-2) ** n}", dict(n=2)), ("{(-2) ** n}", dict(n=3)), ("{(-2) ** n}", dict(n=0)), ("{(-2) ** n}", dict(n=-1)), ("{(-2) ** n}", dict(n=-2)),
+ ("{(-2) ** n}", dict(n=2.5)), ("{(-2) ** n}", dict(n=0.5)), ("{(-2) ** n}", dict(n=2.0)), ("{(-2) ** n}", dict(n=True)), ("{(-2) ** n}", dict(n=False)),
+ ("{(-0.5) ** n}", dict(n=-2)), ("{(-0.5) ** n}", dict(n=3)), ("{(-2.5) ** n}", dict(n=2)), ("{(-1.5e3) ** n}", dict(n=2)),
+ ("{(-0.0) ** n}", dict(n=2)), ("{(-0.0) ** n}", dict(n=0)), ("{(-0.0) ** n}", dict(n=-1)), ("{(-0) ** n}", dict(n=2)), ("{(0.0) ** n}", dict(n=2)),
+ ("{(- 2) ** n}", dict(n=2)), ("{(0-2) ** n}", dict(n=2)), ("{(1-3) ** n}", dict(n=2)), ("{(-2+0) ** n}", dict(n=2)), ("{(-true) ** n}", dict(n=2)),
+ ("{('-2'|int) ** n}", dict(n=2)), ("{(-2 ** n)}", dict(n=2)), ("{(-2) * 1 ** n}", dict(n=2)), ("{(2 - 4) ** n}", dict(n=3)), ("{(-6 // 3) ** n}", dict(n=2)),
+ ("{(-(2)) ** n}", dict(n=2)), ("{(-(-2)) ** n}", dict(n=2)), ("{(-2|abs) ** n}", dict(n=2)), ("{((-2)|abs) ** n}", dict(n=2)),
+ ("{(-2 if true else 3) ** n}", dict(n=2)), ("{(3 if false else -2) ** n}", dict(n=2)), ("{(-2 if m else 3) ** n}", dict(n=2, m=True)),
+ ("{(-2 if true else m) ** n}", dict(n=2)), ("{(m if true else -2) ** n}", dict(n=2, m=-2)),
+ ("{(-2 and -3) ** n}", dict(n=2)), ("{(0 or -3) ** n}", dict(n=2)), ("{(-2 and m) ** n}", dict(n=2, m=-3)), ("{(0 and m) ** n}", dict(n=2, m=-3)),
+ ("{(-5 % 3) ** n}", dict(n=2)), ("{((-2, 3)|first) ** n}", dict(n=2)), ("{([-2, 3]|first) ** n}", dict(n=2)), ("{([-2, 3][0]) ** n}", dict(n=2)),
+ ("{(-2|string|int) ** n}", dict(n=2)), ("{(-2|float) ** n}", dict(n=2)), ("{(-2.5|round) ** n}", dict(n=2)), ("{(-7|int) ** n}", dict(n=2)),
+ ("{(-2) ** n ** 2}", dict(n=2)), ("{(-2) ** n ** m}", dict(n=2, m=2)), ("{n ** (-2) ** m}", dict(n=2, m=2)), ("{(-2) ** n * 3} {3 * (-2) ** n} {1 + (-2) ** n}", dict(n=2)),
+ ("{(-2) ** (1 + 1)} {(-2) ** (-2)} {(-2) ** 2} {(-2) ** 0} {(-1.5) ** 2} {(-8) ** (0 - 1)}", {}),
+ ("{(-2) ** (n - n + 2)}", dict(n=2)), ("{(-2) ** (n|int)}", dict(n='3')), ("{(-2) ** (n|float)}", dict(n='3')),
+ ("{(-2) ** n}", dict(n=None)), ("{(-2) ** n}", dict(n='2')), ("{(-2) ** missing}", {}),
+ ("{(-2) ** n}", dict(n=62)), ("{(-2) ** n}", dict(n=1000.0)),
+ ("{b ** n}", dict(b=-2, n=2)), ("{(-b) ** n}", dict(b=2, n=2)), ("{(b - 4) ** n}", dict(b=2, n=2)), ("{(-b * 1) ** n}", dict(b=2, n=2)),
+ ("{% set b = -2 %}{b ** n}", dict(n=2)), ("{% set b = (-2) %}{(b) ** n}", dict(n=2)),
+ ("{(-2) ** n}", dict(n=1e308)), ("{(-1) ** n}", dict(n=1e308)), ("{(-1) ** n}", dict(n=float('inf'))), ("{(-1) ** n}", dict(n=float('nan'))),
+ ("{(-2) ** n}", dict(n=float('inf'))), ("{(-2) ** n}", dict(n=float('-inf'))), ("{(-0.5) ** n}", dict(n=float('inf'))),
+ ("{(-1) ** (i % 2)}", dict(i=7)), ("{[1, 2, 3]|map('abs')|list} {(-1) ** i * 5}", dict(i=3)),
+ ("{% for i in range(3) %}{% set s = (-1) ** i %}{s * 10} {% endfor %}", {}),
+ ("{% for d in [-1, 1] %}{(-1) ** d} {% endfor %}", {}),
+])
+
+group('floatspecial', "pow with infinities and nan as CPython's float_pow does, and the comparison tests le/ge with nan", [
+ ("{x ** y}", dict(x=0.0, y=float('-inf'))), ("{x ** y}", dict(x=0.0, y=float('inf'))), ("{x ** y}", dict(x=float('-inf'), y=2.5)), ("{x ** y}", dict(x=float('-inf'), y=3)),
+ ("{x ** y}", dict(x=float('-inf'), y=-3)), ("{x ** y}", dict(x=float('inf'), y=-2)), ("{x ** y}", dict(x=float('inf'), y=0.5)), ("{x ** y}", dict(x=-1.0, y=float('nan'))),
+ ("{x ** y}", dict(x=1.0, y=float('nan'))), ("{x ** y}", dict(x=float('nan'), y=0)), ("{x ** y}", dict(x=float('nan'), y=2)), ("{x ** y}", dict(x=-1.0, y=float('inf'))),
+ ("{x ** y}", dict(x=0.5, y=float('inf'))), ("{x ** y}", dict(x=2.0, y=float('-inf'))), ("{x ** y}", dict(x=0.0, y=-1)), ("{x ** y}", dict(x=-0.0, y=3)), ("{x ** y}", dict(x=-0.0, y=2)),
+ ("{x ** y}", dict(x=-2.0, y=3)), ("{x ** y}", dict(x=-1e308, y=3.0)), ("{x ** y}", dict(x=10.0, y=400)),
+ ("{x is le 1} {x is ge 1} {x is lt 1} {x is gt 1} {x is eq x} {x is ne x}", dict(x=float('nan'))),
+ ("{1 is le x} {1 is ge x} {x is ge x} {x is le x}", dict(x=float('nan'))),
+ ("{x <= 1} {x >= 1} {x < 1} {x > 1} {x == x} {x != x}", dict(x=float('nan'))),
+ ("{1 is le 1} {1 is le 2} {2 is le 1} {1 is ge 1.0} {1.5 is le 2} {true is le 1}", {}),
+ ("{(x is le 1)|string}", dict(x=float('-inf'))), ("{'a' is le 'b'} {[1] is ge [1]} {[1, 2] is le [1, 3]}", {}),
+ ("{[1, 2, 3]|sum / 0 if false else 1}", {}),
+])
+
+_big = 9007199254740993
+group('bigint', "an int above 2**53 is converted to the nearest double, and ints and floats compare exactly", [
+ ("{9007199254740993 + 0.0}", {}), ("{9007199254740993|float}", {}), ("{10000000000000001 * 1.5}", {}), ("{123456789012345678 / 7}", {}), ("{'%f' % 9007199254740993}", {}),
+ ("{[9007199254740993, 1.5]|sum}", {}), ("{10000000000000001|float}", {}), ("{9223372036854775806|float}", {}), ("{9223372036854775807 + 0.0}", {}),
+ ("{-9223372036854775807 - 1.0}", {}), ("{x + 0.0}", dict(x=1700000000123456789)), ("{x * 1.0}", dict(x=123456789012345678)), ("{x / 2}", dict(x=123456789012345678)),
+ ("{x // 2.0} {x % 7.0}", dict(x=123456789012345678)), ("{'%.0f' % x} {'%e' % x} {'%g' % x}", dict(x=123456789012345678)), ("{'{:.0f}'.format(x)} {'{:e}'.format(x)} {'{:.3}'.format(x + 0.0)}", dict(x=123456789012345678)),
+ ("{x|float} {x|float|int} {x|round(2)} {(x + 0.5)|int}", dict(x=1700000000123456789)), ("{x|round(-3)}", dict(x=1700000000123456789)),
+ ("{9007199254740993 == 9007199254740993.0} {9007199254740993 == 9007199254740992.0} {9007199254740992 == 9007199254740992.0} {9223372036854775807 == 9223372036854775807.0}", {}),
+ ("{9223372036854775807 < 9223372036854775808.0} {9223372036854775807 > 9223372036854775808.0} {9223372036854775807 <= 9223372036854775808.0} {9007199254740993 < 9007199254740994.0}", {}),
+ ("{9007199254740993 > 9007199254740992.0} {9007199254740993 >= 9007199254740992.0} {9007199254740992.0 < 9007199254740993} {9007199254740992.0 >= 9007199254740993}", {}),
+ ("{[9007199254740993, 9007199254740994.0]|max} {[9007199254740993, 9007199254740992.0]|min} {[9007199254740993, 9007199254740992.0]|sort}", {}),
+ ("{9223372036854775807 in [9223372036854775807.0]} {9007199254740993 in [9007199254740992.0, 9007199254740993]}", {}),
+ ("{'9223372036854775807'|float == '9223372036854775807'|int} {'9007199254740993'|float == 9007199254740993}", {}),
+ ("{9007199254740993 is eq 9007199254740993.0} {9007199254740993 is ne 9007199254740992.0} {9007199254740993 is gt 9007199254740992.0}", {}),
+ ("{ {9007199254740993: 'a'}[9007199254740992.0] }", {}), ("{ {9007199254740992.0: 'a'}[9007199254740992] }", {}),
+ ("{[9007199254740993, 9007199254740992.0, 9007199254740992]|unique|list}", {}),
+ ("{x == y} {x < y} {x > y}", dict(x=9007199254740993, y=9007199254740992.0)), ("{x == y} {x < y} {x > y}", dict(x=-9223372036854775807, y=-9.223372036854776e18)),
+ ("{x == y} {x < y} {x > y} {x == x}", dict(x=9007199254740993, y=float('nan'))), ("{1 == 1.0} {2 < 2.5} {-1 > -1.5} {0 == -0.0} {1 == true} {1.0 == true}", {}),
+ ("{[9007199254740992, 1]|sum}", {}), ("{[9007199254740992, 9007199254740993]|sum}", {}), ("{[4611686018427387904, 4611686018427387903]|sum}", {}), ("{[(-4611686018427387904), (-4611686018427387904)]|sum}", {}),
+ ("{[1, 2, 3]|sum} {[1.5, 2]|sum} {[]|sum} {[1, 2]|sum(start=10)} {[0.5]|sum(start=1)} {[2**40, 2**40]|sum}", {}),
+ ("{[9007199254740992, 1, 1]|sum}", {}), ("{[9223372036854775806, 1]|sum}", {}),
+ ("{x|round(2, 'floor')} {x|round(0, 'ceil')} {x|round(19, 'floor')} {x|round(22, 'ceil')} {x|round(-3, 'floor')} {x|round(-3, 'ceil')}", dict(x=123456789012345678)),
+ ("{x|round(2, 'floor')} {x|round(0, 'ceil')} {x|round(5, 'floor')}", dict(x=9007199254740993)), ("{x|round(1, 'floor')} {x|round(3, 'ceil')} {x|round(19, 'floor')} {x|round(22, 'ceil')}", dict(x=5)),
+ ("{x|round(19, 'floor')} {x|round(20, 'ceil')} {x|round(22, 'floor')} {x|round(-5, 'ceil')}", dict(x=3.14159)),
+ ("{x|round(2, 'floor')} {x|round(2, 'ceil')} {x|round(1, 'floor')} {x|round(-1, 'ceil')}", dict(x=1e300)), ("{x|round(0, 'floor')} {x|round(0, 'ceil')}", dict(x=1.7976931348623157e308)),
+ ("{x|round(2)} {x|round(0)} {x|round(-2)}", dict(x=123456789012345678)), ("{x|round(2, 'floor')}", dict(x=True)),
+])
+
+group('sumfilter', "Python's sum(): bool is int, any start, attribute, errors", [
+ ("{[1, true]|sum}", {}), ("{[3 > 2, 1 > 2]|sum}", {}), ("{[true, true, false]|sum}", {}), ("{[true]|sum}", {}), ("{[false]|sum}", {}), ("{[true, 1.5]|sum}", {}), ("{[1.5, true]|sum}", {}),
+ ("{[true, true]|sum(start=true)}", {}), ("{[]|sum(start=true)}", {}), ("{[true]|sum(start=0.5)}", {}),
+ ("{% set c = [true, false, true] %}{c|sum} {c|sum(start=2)}", {}), ("{[1, 2]|map('int')|sum}", {}), ("{[true, false]|map('int')|sum}", {}),
+ ("{[]|sum(start=none)}", {}), ("{[[1, 2], [3, 4]]|sum(start=[])}", {}), ("{[[1], [2]]|sum([])}", {}), ("{[(1, 2), (3,)]|sum(start=())}", {}), ("{[[1, 2], [3, 4]]|sum}", {}),
+ ("{[1, none]|sum}", {}), ("{[1, 'a']|sum}", {}), ("{['a', 'b']|sum}", {}), ("{['a', 'b']|sum(start='')}", {}), ("{['a']|sum(start='x')}", {}), ("{[]|sum(start='a')}", {}),
+ ("{[1]|sum(start=none)}", {}), ("{[none]|sum(start=none)}", {}), ("{[1, 2]|sum(0.5)}", {}), ("{[1, 2]|sum(none, 7)}", {}), ("{[1, 2]|sum(start=[])}", {}), ("{[1.5, 2.5]|sum(start=[])}", {}),
+ ("{[{'v': 1}, {'v': 2}]|sum(attribute='v')}", {}), ("{[{'v': 1}, {'v': 2}]|sum('v', 10)}", {}), ("{[{'v': true}, {'v': true}]|sum(attribute='v')}", {}),
+ ("{[{'v': 1}, {'w': 2}]|sum(attribute='v')}", {}), ("{[{'v': 1}]|sum(attribute='w')}", {}), ("{[[1, 2], [3, 4]]|sum(attribute=1)}", {}), ("{[{'a': {'b': 2}}, {'a': {'b': 3}}]|sum(attribute='a.b')}", {}),
+ ("{x|sum}", dict(x=[1, 2, 3])), ("{x|sum}", {}), ("{[x]|sum}", {}), ("{[1, x]|sum}", {}), ("{x|sum}", dict(x=5)), ("{x|sum}", dict(x=None)), ("{x|sum}", dict(x={'a': 1})), ("{x|sum}", dict(x='123')),
+ ("{(1, 2, 3)|sum} {(1.5, 2)|sum} {()|sum}", {}), ("{[0.1, 0.2]|sum} {[1e308, 1e308]|sum} {[1, 2.5, 3]|sum}", {}),
+ ("{[x, y]|sum}", dict(x=float('inf'), y=float('-inf'))), ("{[x, 1]|sum}", dict(x=float('inf'))),
+])
+
+group('slicing', "obj[a:b:c] as Python slices a str, list or tuple: None bounds, negative steps, bool bounds; a bound that is not an int or None is an error", [
+ ("{'abcde'[1:(-1):(-1)]}|{'abcde'[2:-1:-1]}|{'abcde'[4:-1:-1]}|{'abcde'[4:-6:-1]}|{'abcde'[::-1]}|{'abcde'[:0:-1]}|{'abcde'[:-6:-1]}", {}),
+ ("{[1,2,3,4,5][1:(-1):(-1)]}|{[1,2,3,4,5][2:-1:-1]}|{(1,2,3,4,5)[2:-1:-1]}|{(1,2,3,4,5)[::-2]}|{[1,2,3,4,5][-1:-3:-1]}|{[1,2,3,4,5][-1:-9:-1]}|{[1,2,3,4,5][9:1:-1]}", {}),
+ ("{s[(s|length)-1:-1:-1]}|{s[(s|length)-1::-1]}|{s[(s|length)-1:0:-1]}|{s[len-1:-1:-1]}", dict(s='hello', len=5)),
+ ("{'abcde'[3:1:-1]}|{'abcde'[3:0:-1]}|{'abcde'[1:3:-1]}|{'abcde'[-2:-4:-1]}|{'abcde'[-1:-2:-1]}|{'abcde'[100:-100:-1]}|{'abcde'[-100:100:-1]}|{'abcde'[:2:-1]}|{'abcde'[::-3]}", {}),
+ ("{'abcde'[1:4]}|{'abcde'[-3:]}|{'abcde'[:-3]}|{'abcde'[::2]}|{'abcde'[1::2]}|{'abcde'[-100:100]}|{'abcde'[4:1]}|{'abcde'[-1:-3]}|{'abcde'[100:]}|{'abcde'[:100]}|{'abcde'[::]}", {}),
+ ("{'héllo'[1:3]}|{'héllo'[::-1]}|{'héllo'[-2:]}", {}), ("{''[::-1]}|{[][::-1]|length}|{''[1:2]}|{[][:1]|length}", {}),
+ ("{[1,2,3][none:none]}|{[1,2,3][none:2]}|{[1,2,3][0:none]}|{[1,2,3][none:none:none]}|{'abc'[none:none:none]}", {}),
+ ("{'abc'[true:]}|{'abc'[false:true]}|{'abc'[:true]}|{'abc'[::true]}|{[1,2,3][true:false:true]}|{'abc'[0:1:true]}", {}),
+ ("{x[0:4/2]}", dict(x=[1, 2, 3, 4])), ("{x[0:2.0]}", dict(x=[1, 2, 3, 4])), ("{x[1:3.0]}", dict(x=[1, 2, 3, 4])), ("{x[::2.0]}", dict(x=[1, 2, 3, 4])), ("{x[0:4/2]}", dict(x='abcd')), ("{% set t = (1, 2, 3, 4) %}{t[0:4/2]|length}", {}),
+ ("{x[1.0:]}", dict(x=[1, 2, 3, 4])), ("{x[::0.0]}", dict(x=[1, 2, 3])), ("{x[0:'1']}", dict(x=[1, 2, 3])), ("{x['a':]}", dict(x='abc')), ("{x[1.0:2]}", dict(x='abc')),
+ ("{% set n = none %}{x[n:n]}{x[n:3]}", dict(x='abcdef')), ("{x[:n]}|{x[n:]}|{y[:n]}", dict(x='abcdef', n=None, y=[1, 2, 3])), ("{x[:n]}", dict(x='abcdef')), ("{x[:n]|length}", dict(x='abcdef')),
+ ("{x[0:0]}", dict(x={'a': 1})), ("{x[0:1]}", dict(x=None)), ("{x[0:1]}", dict(x=5)), ("{x[0:1]}", dict(x=1.5)), ("{x[0:1]}", dict(x=True)), ("{x[0:1]}", {}), ("{x[0:1]|length}", {}), ("{x[:1]}", dict(x=None)), ("{x[1:]}", dict(x={'a': 1})),
+ ("{x[::0]}", dict(x='abc')), ("{x[::0]}", dict(x=[1, 2, 3])), ("{% set t = (1, 2) %}{t[1:2:0]}", {}), ("{x[1.0:2:0]}", dict(x='abc')), ("{x[::0.0]}", dict(x='abc')), ("{x[0:1:true]}", dict(x='abc')), ("{x[0::false]}", dict(x='abc')),
+ ("{x[::0]}", dict(x=[])), ("{x[a:b]}", dict(x='abc', a=0, b=None)),
+ ("{[1,2,3,4,5,6][1:5:2]}|{[1,2,3,4,5,6][-5:-1:3]}|{(1,2,3)[1:]} {(1,2,3)[:1]} {(1,)[0:]}", {}),
+ ("{x[a:b]}", dict(x=[1, 2, 3, 4], a=1, b=3)), ("{x[a:b]}", dict(x=[1, 2, 3, 4], a=1.5, b=3)), ("{x[a:b]}", dict(x='abcd', a=1, b=3.0)), ("{x[a:b:c]}", dict(x='abcd', a=-1, b=None, c=-1)),
+ ("{x[a:b]}", dict(x='abcd', a='1', b=3)), ("{x[a:b]}", dict(x=[1, 2], a=[1], b=3)), ("{x[a:b]}", dict(x=[1, 2], a=True, b=2)), ("{x[a:b]}", dict(x='abcd', a=1)), ("{x[a:b]}", dict(x='abcd', b=1)), ("{x[a:b:c]}", dict(x='abcd', a=1, b=2)),
+ ("{x[:n|int]}", dict(x='abcdef', n='3')), ("{x[(n/2)|int:]}", dict(x='abcdef', n=4)), ("{x[:n//2]}", dict(x='abcdef', n=4)), ("{x[n-1:-1:-1]}", dict(x='abcdef', n=3)),
+ ("{range(0, 4/2)|list}", {}), ("{range(0, 2.0)|list}", {}), ("{range(true)|list}", {}), ("{range(true, 0)|list}", {}), ("{range(false, true)|list}", {}), ("{range(0, 3, true)|list}", {}),
+ ("{range(true, 3, true)|list}", {}), ("{range(2, 0, -true)|list}", {}), ("{range(none)|list}", {}), ("{range('a')|list}", {}), ("{range(0, 3, 0)|list}", {}), ("{range(3)|list} {range(1, 3)|list} {range(5, 0, -2)|list}", {}),
+ ("{range(x)|list}", dict(x=True)), ("{range(x, 3)|list}", dict(x=True)), ("{range(0, x)|list}", dict(x=2.0)), ("{range(x)|list}", {}), ("{range(0, 3, x)|list}", dict(x=False)),
+])
+
+group('numfilters2', "round(none), int with a base that is not an int, batch with a size that is not an int", [
+ ("{1.5|round(none)}", {}), ("{2.5|round(none)}", {}), ("{0|round(none)}", {}), ("{-0.5|round(none)}", {}), ("{3|round(none)}", {}), ("{1.5|round(precision=none)}", {}), ("{x|round(none)}", dict(x=1e15 + 0.5)),
+ ("{1.5|round(none, 'floor')}", {}), ("{1.5|round(none, 'ceil')}", {}), ("{x|round(none)}", dict(x=float('inf'))), ("{x|round(none)}", dict(x=float('nan'))), ("{x|round(none)}", dict(x=1e15)),
+ ("{x|round(none)}", dict(x=-7.5)), ("{x|round(none)}", dict(x=7.5)), ("{x|round(none)}", dict(x=True)), ("{'1.5'|round(none)}", {}), ("{none|round(none)}", {}),
+ ("{0|int(0, none)}", {}), ("{1|int(1, \"1\")}", {}), ("{5|int(base=none)}", {}), ("{'12'|int(0, none)}", {}), ("{'12'|int(base=none)}", {}), ("{'12.7'|int(5, none)}", {}), ("{'12'|int(0, '10')}", {}), ("{'12'|int(0, 2.0)}", {}),
+ ("{1.9|int(0, none)}", {}), ("{'ff'|int(0, 16)} {'ff'|int(base=16)} {'0x1f'|int(0, 0)}", {}), ("{x|int(0, y)}", dict(x='7', y=None)),
+ ("{[1,2,3]|batch(2.0)|list}", {}), ("{[1,2,3]|batch(none)|list}", {}), ("{[1,2,3]|batch('1')|list}", {}), ("{[1,2,3]|batch(true)|list}", {}), ("{[1,2,3]|batch(2)|list}", {}), ("{[1,2,3]|batch(1.5)|list}", {}),
+ ("{[1,2,3]|batch(2.0, 0)|list}", {}), ("{[1,2,3]|batch(none, 0)|list}", {}), ("{[1,2,3]|batch(2, 0)|list}", {}), ("{[1,2,3]|batch(4, 0)|list}", {}), ("{[1,2,3]|batch(4.0, 0)|list}", {}), ("{[]|batch(2)|list}", {}),
+ ("{[1,2,3]|batch(0)|list}", {}), ("{[1,2,3]|batch(-1)|list}", {}), ("{[1,2,3]|batch(linecount=2)|list}", {}), ("{'abcde'|batch(2)|list}", {}), ("{x|batch(n)|list}", dict(x=[1, 2, 3, 4], n=2.0)),
+ ("{[1,2,3]|truncate(10)}", {}), ("{(1,2)|truncate}", {}), ("{{'a':1}|truncate}", {}), ("{x|truncate(5)}", {}), ("{[1,2]|truncate(5)}", {}), ("{[1,2,3,4,5,6,7,8,9,10,11,12]|truncate(3)}", {}),
+ ("{{'a':1}|truncate(0, true, '', 0)}", {}), ("{5|truncate(5)}", {}), ("{none|truncate}", {}), ("{'abc'|truncate(5)} {'abcdefghijkl'|truncate(5, true)} {'abcdefghijkl'|truncate(5, true, '..')}", {}),
+ ("{'a'|truncate(5,true,none)}", {}), ("{'a'|truncate(5,true,1)}", {}), ("{'abcdefghijklmnop'|truncate(5,true,none)}", {}), ("{'abcdefghijklmnop'|truncate(8,true,'')}", {}), ("{'abcdefghijklmnop'|truncate(8,true,[1])}", {}),
+ ("{{'a':1, 'b': 2}|default('D')} {{'a':1}|default('D', true)} {{}|default('D')} {{}|default('D', true)} { {'a': 1}|d('x') }", {}), ("{x|default('D')}", dict(x={'a': 1})), ("{x.y|default({'k': 1})}", dict(x={})),
+ ("{x|default({'k': 1})}", {}), ("{ {'a': 1}|default }", {}), ("{x|default('D')|length}", dict(x={'a': 1, 'b': 2})),
+])
+
+group('trimspace', "the whitespace set of |trim, str.strip, int() and float() (Unicode spaces; \\x1c-\\x1f only for strip), wordcount, and |indent as str.splitlines", [
+ (r"{'\xa0hi\xa0'|trim}|{'　a'|trim}|{'\x85a'|trim}|{'\x1ca'|trim}|{' a '|trim}|{'​a'|trim}|{'﻿a'|trim}|{'᠎a'|trim}", {}),
+ (r"{'\xa0hi\xa0'.strip()}|{'\x1ca\x1f'.strip()}|{'\xa0 a'.lstrip()}|{'a \xa0'.rstrip()}", {}),
+ ("{x|trim}|{x|trim|length}", dict(x='\xa0x')), ("{x|trim|length}", dict(x=' ')), ("{x|trim|length}", dict(x='\x1c')), ("{x|trim|length}", dict(x='​')),
+ ("{x|trim('x')}|{x|trim(' x')}", dict(x='xx hi xx')), ("{x|trim(none)}", dict(x='  hi  ')), ("{'  hi  '|trim(none)}", {}), ("{'hello world'|trim(1)}", {}), ("{'xxhixx'|trim(['x'])}", {}), ("{'  hi  '|trim('')}|", {}),
+ ("{5|trim}|{none|trim}|{x|trim}|{[1]|trim}|{1.5|trim}", {}), ("{'ÉCOLE élan'|trim(none)}", {}), ("{true|trim(none)}", {}), ("{'éxé'|trim('é')}|{'日本日'|trim('日')}", {}),
+ (r"{'\xa012'|int}|{'\xa012\xa0'|int}|{'\x1c12\x1c'|int}|{'\x1f12'|int}|{'\x8512'|int}|{' 12'|int}|{' 12'|int}|{'​12'|int}|{' 12'|int}|{'　12'|int}|{' 12'|int}|{' 12'|int}", {}),
+ (r"{'\xa01.5'|float}|{'\x1c1.5'|float}|{'\x851.5 '|float}|{'​1.5'|float}|{'\xa0inf'|float}|{'\xa0nan\xa0'|float}|{'\x1fa'|float(9)}", {}),
+ (r"{'\xa012'|int(7)}|{'\xa012'|int(base=16)}|{'\xa0 12 \xa0'|int}|{'1\xa02'|int}|{'\xa0-12'|int}|{'-\xa012'|int}|{'\xa012.5'|int}|{'\x1c12.5'|int}", {}),
+ (r"{'\xa01500'|filesizeformat}|{x|filesizeformat}|{y|filesizeformat}", dict(x='1_000', y=' 2048 ')),
+ ("{x|filesizeformat}", dict(x='0x10')), ("{x|filesizeformat}", dict(x='1__0')), ("{x|filesizeformat}", {}), ("{x|filesizeformat}", dict(x=None)), ("{x|filesizeformat(true)}", dict(x='1_048_576')),
+ (r"{'a b﻿c d'|wordcount}|{'a﻿b'|wordcount}|{'a᠎b'|wordcount}|{'a​b\x1cc d'|wordcount}|{'x²y'|wordcount}|{'½ ¼'|wordcount}|{'áb'|wordcount}", {}),
+ (r"{'\nG1 X1\nG1 X2'|indent(4)}", {}), (r"{'a\r\nb'|indent(2)}|{'a\rb'|indent(2)}|{'\n\n'|indent}|{'a\x0bb'|indent(1)}|{'a\x0cb'|indent(1)}|{'a\x1cb\x1db\x1eb'|indent(1)}|{'a\x85b'|indent(1)}|{'a b c'|indent(1)}", {}),
+ (r"{'a\n\nb\n'|indent(2)}|{'a\n\nb\n'|indent(2, true)}|{'a\n\nb\n'|indent(2, false, true)}|{'a\nb'|indent(2, true, true)}|{'a\n'|indent(3)}|{'\n'|indent(3)}|{'\na'|indent(3)}", {}),
+ (r"{''|indent(2, true)}|{''|indent(2)}|{''|indent(2, false, true)}|{'a\nb'|indent(true)}|{'a\nb'|indent(false)}|{'a\nb'|indent(0)}|{'a\nb'|indent(width=3)}|{'a\nb'|indent(first=true)}|{'a\nb'|indent(blank=true, width=1)}", {}),
+ (r"{'a\nb'|indent(2, indentfirst=true)}|{'a\nb'|indent(2, true, true, true)}|{'a\nb'|indent(2, false, false, true)}|{'a\nb'|indent(2, true, false, none)}", {}),
+ (r"{'a\nb'|indent(-1)}|{'abc'|indent(-1)}|{'a\nb'|indent(-5, true)}|{'abc'|indent(2.0)}|{'abc'|indent(none)}|{'abc'|indent('2')}|{'abc'|indent(1.5)}", {}),
+ ("{[1,2]|indent}|{x|indent}|{5|indent}|{none|indent}", {}), ("{x|indent(2)}", dict(x=[1, 2])), ("{x|indent(2)}", dict(x=5)), ("{x|indent(2)}", dict(x=None)), ("{x|indent(2)}", {}), ("{x|indent(2)}", dict(x={'a': 1})),
+ ("{x|indent(2)}", dict(x='G1 X1\nG1 X2\n\nG1 X3')), ("{x|indent(4, true)}", dict(x='  a\n b')), ("{x|indent}", dict(x='multi\nline\ntext')), ("{x|indent(width=2, first=true, blank=true)}", dict(x='a\n\nb')),
+ ("{x|string|indent(2)}", dict(x=[1, 2])), ("{(x ~ '\\nb')|indent(2)}", dict(x='a')), ("{'x'|indent(1)|indent(1)}", {}), ("{'a\\nb'|indent(2)|replace('\\n', '|')}", {}),
+])
+
+_fmt_cases = []
+for _spec in ['<08.3f', '>05d', '<06d', '^05d', '=05d', '^010.3f', '>08.3f', '06c', '6c', '<06', '>06', '^06', '<06s', '=+06d', '^06.1f', '<08X', '<08x', '>#010x', '<#010x', '^#010b', '=#010o', '010.3e', '<010.3e', '^010.3g',
+              '0>8d', '*^08d', '0=8d', ' <08d', '<-08d', '+<08d', ' >+08.2f', '>08', '<0', '0', '00', '008', '8', '<8', '^0', '<08%', '>08.1%', '^09.2%']:
+    _fmt_cases += [("{'{:%s}|'.format(5)}" % _spec, {}), ("{'{:%s}|'.format(-42)}" % _spec, {}), ("{'{:%s}|'.format(2.5)}" % _spec, {}), ("{'{:%s}|'.format('ab')}" % _spec, {})]
+_fmt_cases += [("{'{:%s}|'.format(x)}" % sp, dict(x=v)) for sp in ['>06', '<08.2f', '^010', '=08', '010'] for v in (True, float('inf'), float('-inf'), float('nan'), None, [1], 1e22)]
+group('formatzero', "the 0 flag together with an explicit alignment keeps the alignment and fills with '0'; a fill character beats the flag", _fmt_cases + [
+ ("{'{:<08.3f}|'.format(5)}", {}), ("{'{:>05d}'.format(42)} {'{:^05d}'.format(42)} {'{:=05d}'.format(-42)} {'{:^010.3f}'.format(5)} {'{:06c}'.format(65)} {'{:>08.3f}'.format(5)}", {}),
+ ("{'{:06d}'.format(5)} {'{:06.2f}'.format(2.5)} {'{:+06d}'.format(5)} {'{:06}'.format('ab')} {'{:08.3f}'.format(-1.5)} {'{:#06x}'.format(255)}", {}),
+ ("{'{:{a}{w}}'.format(5, a='<0', w=6)}", {}), ("{'%08.3f|%-8d|%+05d' % (5, 3, 4)}", {}),
+])
+
+_fmtspecs2 = ['.0', '.1', '.2', '.3', '.5', '#', '#.0', '#.1', '#.3', '#.4', '#.10', '+#.2', '>+#1_.10', '010', '#010', '.0e', '.0f', '#.0f', '#g', '#.3g', 'e', '#e', '#x', 'n', '.3n', ',n', '_n', ',.3n', '.3_', '_', ',', '.2,', ',_', '_,']
+_fvals = [0.0, -0.0, 1.0, 5.0, 0.5, 2.5, 1e16, 1e-5, 1e22, 1e-7, 123456.789, 0.0001, 1234567.0, 0.1, 1e100, 12345678901234567.0, 9.5, 99999.0, 100000.0, 1e15, float('inf'), float('nan'), -1.5, -1e-5, 3.14159]
+_fmt2 = []
+for _sp in _fmtspecs2:
+    for _v in _fvals:
+        _fmt2.append(("{x}|{'{:%s}'.format(x)}" % _sp, dict(x=_v)))
+    for _v in (0, 1, -1, 255, 1234567, True):
+        _fmt2.append(("{'{:%s}'.format(x)}" % _sp, dict(x=_v)))
+    for _v in ('ab', ''):
+        _fmt2.append(("{'{:%s}'.format(x)}" % _sp, dict(x=_v)))
+group('floatformat', "format() of a float with no type letter (repr, or g with at least one digit after the point, the # alternate form) and of the odd specs", _fmt2)
+
+_g = []
+for _sp in ['_x', '_X', '_b', '_o', '#_x', '+_x', ' _x', '_d', ',d', '_', ',', '08,', '08_', '012,', '012_', '012_x', '012_b', '#012_x', '010,d', '0=14,', '0=14,.4e', '0=14_.4e', '014,.4e', '=14,.4e', '<014,.4e', '0>014,.4e', '*=14,.2f',
+            ' 012,g', '01_.1%', '08_', '+01_.0e', '<-012,f', '^08_g', 'é<-01_.10E', '0>08,G', '012,f', '09,.2f', '010,', '020,', '+010,', ' 010,', '-010,', '#010,x', '010,n', '08,s', ',s', '_s', ',c', '_c', ',.3', '012,.3', '0=12,', 'x=12,']:
+    for _v in (1234567, 255, -1234567, 0, 12, 1234.5, -1234.5, 1.5, 1e22, 1234567.891, 'abc', True):
+        _g.append(("{'{:%s}'.format(x)}" % _sp, dict(x=_v)))
+group('formatgroup', "grouping separators: _ on x X b o groups every 4 digits, zero padding is applied through the separators, and the combinations Python refuses", _g + [
+ ("{'{:_x}'.format(1234567)}", {}), ("{'{:08,}'.format(1234)} {'{:012,.2f}'.format(1234.5)} {'{:010,.2f}'.format(1234.5)}", {}), ("{'{:0=14,.4e}'.format(1.5)}", {}),
+])
+
+_inv = []
+for _sp in ['z', 'z.1f', 'zf', 'z.0f', 'z>5', 'z5d', '-', '+', ' ', '-c', '+c', 'zc', '#c', ',c', 'zs', '-s', '+s', 'z%', 'ze', 'zg', 'zd', '#s', '#d', '=s', '.2s', '.2d', '.2c', '5.2d', '.f', '.', '0,_', '_,d', 'ld', 'lld', '5.2.3f', '10 ', ' 10', 'q', '>>5', '<<', '<5s5', '%%']:
+    for _v in (1, -1.5, -0.0, 'a', True, None):
+        _inv.append(("{'{:%s}'.format(x)}" % _sp, dict(x=_v)))
+_inv += [("{'%lld' % 5}", {}), ("{'%ld' % 5} {'%hd' % 5} {'%Ld' % 5} {'%lf' % 1.5} {'%hs' % 'a'} {'%lx' % 255}", {}), ("{'%lld' % none}", {}), ("{'%lld' % (1, 2)}", {}), ("{'%llx' % 5}", {}), ("{'%hhd' % 5}", {}), ("{'%lhd' % 5}", {}), ("{'%lls' % 'a'}", {})]
+group('formatinvalid', "format specs and printf length modifiers that Python rejects must be rejected", _inv)
+
+group('strfmtmore', "a few more format calls: undefined arguments are UndefinedError, NaN/inf with the 0 flag", [
+ ("{'%d' % x}", {}), ("{'%5.1f' % x}", {}), ("{'%5.1f' % params.X}", dict(params={})), ("{[x]|sum}", {}), ("{x|filesizeformat}", {}), ("{'%s' % x}", {}), ("{'{:d}'.format(x)}", {}), ("{'%x' % x}", {}), ("{'%c' % x}", {}),
+ ("{x.y}", dict(x='abc')), ("{'abc'.nonexistent()}", {}), ("{'abc'.nonexistent}", {}), ("{x()}", {}), ("{x()}", dict(x=5)), ("{x.y()}", dict(x='abc')), ("{none in 'abc'}", {}), ("{1 in 'abc'}", {}), ("{'a' in none}", {}),
+])
+
+group('isdivisible', "a filter after the argument of a test: a is divisibleby n|int is (a is divisibleby n)|int", [
+ ("{10 is divisibleby 5|int}", {}), ("{10 is divisibleby 5|string}", {}), ("{10 is divisibleby 5|string|length}", {}), ("{x is divisibleby y|int}", dict(x=10, y=5)), ("{x is divisibleby y|int}", dict(x=10, y=3)),
+ ("{x|float is divisibleby y|int}", dict(x='10', y='5')), ("{(x|float) is divisibleby (y|int)}", dict(x='10', y='5')), ("{x|int is divisibleby y|int}", dict(x='10', y='5')), ("{x|int is divisibleby 5}", dict(x='10')),
+ ("{x is odd|string}", dict(x=3)), ("{x is odd|int + 1}", dict(x=3)), ("{x|length is odd}", dict(x=[1, 2, 3])), ("{x|length is odd|int}", dict(x=[1, 2, 3])), ("{x is not odd|int}", dict(x=3)),
+ ("{x is divisibleby(3)|int}", dict(x=9)), ("{x is divisibleby(3)|string}", dict(x=9)), ("{x is defined|string}", dict(x=1)), ("{y is defined|int}", {}), ("{x is none|int}", dict(x=None)),
+ ("{5 is even|int is odd}", {}), ("{x is string|int}", dict(x='a')), ("{x is number|string|length}", dict(x=1)), ("{x is sameas none|int}", dict(x=None)), ("{3 is in [1, 3]|int}", {}), ("{x is in y|int}", dict(x=3, y=[1, 3])),
+ ("{x is eq 3|int}", dict(x=3)), ("{x is gt 2|int}", dict(x=3)), ("{x is divisibleby 3 and y is divisibleby 2|int}", dict(x=9, y=4)), ("{x is divisibleby 3 if true else 5}", dict(x=9)),
+ ("{x is divisibleby 3|int if true else 5}", dict(x=9)), ("{[1, 2, 3]|select('odd')|list} {x is divisibleby 3|int * 2}", dict(x=9)), ("{x is divisibleby y|int|float}", dict(x=10, y=5)),
+ ("{x is divisibleby y|default(1)}", dict(x=10)), ("{x is divisibleby y}", dict(x=10, y='5')), ("{x is divisibleby y|int}", dict(x=10, y='5')),
+])
+
+group('plusopen', "{+ is Jinja2's no-strip form of the expression opener: the plus is not an operator", [
+ ("{+true}", {}), ("{+false}", {}), ("{+1}", {}), ("{+ 1}", {}), ("{+x}", dict(x=5)), ("{ +x}", dict(x=5)), ("{+true}{+false}", {}), ("a {+1} b", {}), ("{+(1)}", {}), ("{ +true}", {}), ("{+-1}", {}), ("{+ -1}", {}),
+ ("{+'a'}", {}), ("{+x|string}", dict(x=1)), ("{(+true)}", {}), ("{[+true]}", {}), ("{+true + 1}", {}), ("{% if +true %}y{% endif %}", {}), ("a\n  {+ 1}\n b", {}), ("{%+ if true %}y{% endif %}", {}),
+ ("{+1+1}", {}), ("{ +1 }", {}), ("{x +1}", dict(x=1)), ("{+x+1}", dict(x=1)),
+])
+
+group('lexescape', "\\N{name} and out-of-range \\U escapes in string literals", [
+ (r"{'\N'}", {}), (r"{'\N{}'}", {}), (r"{'\N{NOPE}'}", {}), (r"{'\U00110000'}", {}), (r"{'\U0010ffff'|length}", {}), (r"{'\U0001F600'|length}", {}),
+ (r"{'\x41é\U000000e9'}", {}), (r"{'a\qb'}", {}), (r"{'\\N{DEGREE SIGN}'}", {}), (r"{'\\N'}", {}),
+])
+
+group('jsonctl', "|tojson escapes DEL; isprintable", [
+ (r"{'\x7f'|tojson}", {}), (r"{'a\x7fb\x1f'|tojson}", {}), (r"{['\x7f']|tojson}", {}), ("{ {'k\x7f': 1}|tojson }", {}), (r"{'é\x7f'|tojson}", {}),
+ (r"{'abc'.isprintable()}|{''.isprintable()}|{'a\nb'.isprintable()}|{'a\x7f'.isprintable()}|{'a b'.isprintable()}|{'\xa0'.isprintable()}|{'é'.isprintable()}|{'a\xad'.isprintable()}|{'\x85'.isprintable()}|{'\t'.isprintable()}", {}),
+ (r"{' '.isprintable()}|{'　'.isprintable()}|{'日本'.isprintable()}|{'​'.isprintable()}|{'~'.isprintable()}|{'\x1f'.isprintable()}|{'ÿ'.isprintable()}", {}),
+ ("{'abc'.isprintable(1)}", {}), ("{x.isprintable()}", dict(x='ok')), ("{5.isprintable()}", {}),
+])
+
+group('escapedtest', "the escaped test: only a Markup is escaped, so every non-str is not", [
+ ("{1 is escaped}", {}), ("{none is escaped}", {}), ("{1.5 is escaped}", {}), ("{true is escaped}", {}), ("{[1] is escaped}", {}), ("{{'a':1} is escaped}", {}), ("{x is escaped}", {}), ("{(1, 2) is escaped}", {}),
+ ("{x is not escaped}", dict(x=3)), ("{x is escaped}", dict(x=3)), ("{x is escaped|string}", dict(x=3)),
+])
+
+group('latin1', "case mapping and character classes of Latin-1 and Latin Extended-A", [
+ ("{'²'.isdigit()}|{'½'.isnumeric()}|{'½'.isalnum()}|{'ª'.islower()}|{'µ'.upper()}|{'ß'.title()}|{'ß'.swapcase()}|{'Ā'.isupper()}|{'Ā'.lower()}|{'á'.isalpha()}", {}),
+ ("{'²'.isdigit()}|{'²'.isdecimal()}|{'²'.isnumeric()}|{'²'.isalnum()}|{'²'.isalpha()}|{'³'.isdigit()}|{'¹'.isdigit()}|{'¼'.isdigit()}|{'¼'.isnumeric()}|{'¾'.isalnum()}|{'¾'.isdecimal()}|{'12²'.isdigit()}|{'1½'.isdigit()}|{'1½'.isnumeric()}", {}),
+ ("{'ª'.islower()}|{'º'.islower()}|{'ª'.isupper()}|{'ª'.isalpha()}|{'ªº'.islower()}|{'ªA'.islower()}|{'µ'.islower()}|{'µ'.isupper()}|{'µ'.isalpha()}|{'µ'.upper()}|{'µ'.title()}|{'µ'.swapcase()}|{'µ'.capitalize()}|{'µ'|upper}|{'µ'|capitalize}", {}),
+ ("{'ß'.title()}|{'ß'.capitalize()}|{'ß'.swapcase()}|{'ß'.upper()}|{'ß'.lower()}|{'ßa'.title()}|{'aß'.title()}|{'straße'.title()}|{'straße'.capitalize()}|{'straße'.swapcase()}|{'ß'.isalpha()}|{'ß'.islower()}|{'ß'.isupper()}|{'ß'|capitalize}|{'ß'|title}|{'ß'|upper}|{'ß1ß'.swapcase()}", {}),
+ ("{'Ā'.isupper()}|{'ā'.isupper()}|{'Ā'.islower()}|{'ā'.islower()}|{'Ā'.lower()}|{'ā'.upper()}|{'Āā'.title()}|{'Āā'.swapcase()}|{'ā'.title()}|{'Ā'.istitle()}|{'Āā'.istitle()}|{'ĀB'.istitle()}|{'ā'.capitalize()}|{'Āa'.capitalize()}", {}),
+ ("{'ŀ'.upper()}|{'Ŀ'.lower()}|{'ł'.upper()}|{'Ł'.lower()}|{'ĳ'.upper()}|{'Ĳ'.lower()}|{'ĸ'.upper()}|{'ĸ'.islower()}|{'ĸ'.isalpha()}|{'ĸ'.title()}|{'ŉ'.upper()}|{'ŉ'.title()}|{'ŉ'.islower()}|{'ŉ'.swapcase()}", {}),
+ ("{'ı'.upper()}|{'ı'.islower()}|{'İ'.lower()}|{'İ'.lower()|length}|{'İ'.isupper()}|{'İ'.swapcase()}|{'ſ'.upper()}|{'ſ'.islower()}|{'ſ'.title()}|{'Ÿ'.lower()}|{'ÿ'.upper()}|{'Ž'.lower()}|{'ž'.upper()}|{'Ź'.lower()}|{'ź'.upper()}|{'Ÿ'.isupper()}", {}),
+ ("{'ĀāĂăĄąĆćĈĉĊċČčĎď'.upper()}|{'ĀāĂăĄąĆćĈĉĊċČčĎď'.lower()}|{'ĀāĂăĄąĆćĈĉĊċČčĎď'.swapcase()}|{'ĐđĒēĔĕĖėĘęĚěĜĝĞğ'.upper()}|{'ĠġĢģĤĥĦħĨĩĪīĬĭĮį'.upper()}|{'ĠġĢģĤĥĦħĨĩĪīĬĭĮį'.lower()}", {}),
+ ("{'ĴĵĶķĹĺĻļĽľĿŀŁłŃńŅņŇň'.upper()}|{'ĴĵĶķĹĺĻļĽľĿŀŁłŃńŅņŇň'.lower()}|{'ŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠš'.upper()}|{'ŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠš'.lower()}|{'ŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷ'.upper()}|{'ŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷ'.lower()}|{'ŹźŻżŽž'.upper()}|{'ŹźŻżŽž'.lower()}", {}),
+ ("{'ĀĂĄ'.isupper()}|{'āăą'.islower()}|{'Āā'.isupper()}|{'Āā'.islower()}|{'ǅ'.islower() if false else 1}|{'Āb'.isupper()}|{'ĀB'.isupper()}|{'āb'.islower()}|{'ā1'.islower()}|{'Ā1'.isupper()}|{'1'.isupper()}", {}),
+ ("{'Àé'|upper}|{'ÀÉ'|lower}|{'Āē'|upper}|{'ĀĒ'|lower}|{'āē'|capitalize}|{'ĀĒ'|capitalize}|{'āe ĒĒ'|title}|{'ǆ'|upper if false else 1}", {}),
+ ("{'ÿ'.upper()}|{'Ÿ'.lower()}|{'ÿ'.title()}|{'ÿ'.islower()}|{'ÿ'.isalpha()}|{'×'.isalpha()}|{'÷'.isalpha()}|{'×'.upper()}|{'Þ'.lower()}|{'þ'.upper()}|{'Ð'.lower()}|{'ð'.upper()}", {}),
+ ("{'á'.isalpha()}|{'́'.isalpha()}|{'˂'.isalpha()}|{'ˆ'.isalpha()}|{'ͅ'.isalpha() if false else 1}|{'﻿'.isalpha()}|{'᠎'.isalpha()}|{'҃'.isalpha()}|{'á'.isalnum()}|{'é'.isalpha()}|{'é'.isalpha()}", {}),
+])
+
+group('truncatemisc', "pprint-free odds: indent/truncate keep their results through the new code paths", [
+ ("{'ab\\ncd'|indent(2)|upper}", {}), ("{x|indent(2)|length}", dict(x='a\nb')), ("{'  a'|trim|indent(1)}", {}),
+])
+
+
+
+def _bigdiv_templates():
+    rnd = random.Random(7)
+    out = []
+    for _ in range(600):
+        a = rnd.randint(2**53, 2**63 - 1) * rnd.choice([1, -1])
+        b = rnd.choice([rnd.randint(1, 100), rnd.randint(1, 2**62), rnd.randint(2**53, 2**63 - 1)]) * rnd.choice([1, 1, -1])
+        out.append('{(%d) / (%d)}' % (a, b))
+    for _ in range(100):
+        a = rnd.randint(1, 2**53)
+        b = rnd.randint(2**53, 2**63 - 1)
+        out.append('{(%d) / (%d)} {(%d) / (%d)}' % (a, b, b, a))
+    for _ in range(150):
+        a = rnd.randint(2**53, 2**63 - 1) * rnd.choice([1, -1])
+        out.append('{(%d) * 1.5} {(%d) + 0.5} {(%d) - 0.25} {(%%d)|float}'.replace('%%d', '%d') % (a, a, a, a))
+        out.append("{'%%f' %% (%d)} {'%%e' %% (%d)} {'{:.3f}'.format(%d)} {(%d) < (%d + 0.0)} {(%d) == (%d + 0.0)}" % (a, a, a, a, a, a, a))
+    return out
+bulk('bigdiv', 'ints above 2**53: true division is correctly rounded, conversion to double rounds to nearest, comparisons with floats are exact', _bigdiv_templates())
+
+def _powfold_templates():
+    rnd = random.Random(11)
+    out = []
+    for _ in range(300):
+        base = rnd.choice(['-1', '-2', '-3', '(-2)', '-0.5', '-1.5', '-2.0', '-0.0', '2', '3', '0', '1.5', '0.5', '-1e-3'])
+        e = rnd.choice(['0', '1', '2', '3', '4', '5', '-1', '-2', '2.0', '3.0', '0.5', '-0.5', '2.5', 'true', 'false'])
+        out.append('{%% set n = %s %%}{(%s) ** n} {(%s) ** n * 2} {1 + (%s) ** n}' % (e, base, base, base))
+    return out
+bulk('powfold', 'a negative constant base with a run-time exponent: -(b ** n)', _powfold_templates())
+
+def _slice_templates():
+    rnd = random.Random(13)
+    out = []
+    vals = ['none', '0', '1', '2', '3', '4', '5', '6', '9', '-1', '-2', '-3', '-5', '-6', '-9', 'true', 'false']
+    for _ in range(500):
+        a, b = rnd.choice(vals), rnd.choice(vals)
+        st = rnd.choice(['none', '1', '2', '3', '-1', '-2', '-3', '-9', 'true', '9'])
+        for obj in ("'abcde'", '[1, 2, 3, 4, 5]', "'héllo'"):
+            out.append('{%% set a = %s %%}{%% set b = %s %%}{%% set c = %s %%}{{%s}[a:b:c]}|{{%s}[a:b]}' % (a, b, st, obj, obj) if False else
+                       '{%% set a = %s %%}{%% set b = %s %%}{%% set c = %s %%}{%s[a:b:c]}|{%s[a:b]}' % (a, b, st, obj, obj))
+    return out
+bulk('slices', 'obj[a:b:c] for every mix of None, positive, negative and out of range bounds and steps (str, list, non-ASCII)', _slice_templates())
+
+
+def _fmtspec_templates():
+    rnd = random.Random(17)
+    out = []
+    values = ['5', '-42', '255', '0', '1234567', '2.5', '-0.0', '0.0', '1234.5678', '-1e-5', '1e22', '12345678901234567.0', 'true', "'ab'", "'é'", 'none']
+    for _ in range(5000):
+        spec = ''
+        if rnd.random() < 0.3: spec += rnd.choice(['*', '0', ' ', 'é', '-']) + rnd.choice('<>^=')
+        elif rnd.random() < 0.3: spec += rnd.choice('<>^=')
+        if rnd.random() < 0.3: spec += rnd.choice(['+', '-', ' '])
+        if rnd.random() < 0.15: spec += 'z'
+        if rnd.random() < 0.25: spec += '#'
+        if rnd.random() < 0.4: spec += '0'
+        if rnd.random() < 0.6: spec += str(rnd.choice([1, 2, 5, 8, 10, 14, 20]))
+        if rnd.random() < 0.3: spec += rnd.choice([',', '_'])
+        if rnd.random() < 0.4: spec += '.' + str(rnd.choice([0, 1, 2, 3, 6, 10]))
+        spec += rnd.choice(['', '', 'd', 'x', 'X', 'o', 'b', 'c', 'n', 'e', 'E', 'f', 'F', 'g', 'G', '%', 's'])
+        out.append("{'{:%s}|'.format(%s)}" % (spec, rnd.choice(values)))
+    return out
+bulk('fmtspec', 'str.format with random format specs: every combination of fill, align, sign, z, #, 0, width, grouping, precision and type, on ints, floats, a bool, strings and None; Python decides what is valid', _fmtspec_templates(), lambda t, ok, r: '\x00' not in r)  # a NUL cannot sit in the C string of a bulk row
+
+
+_nan = float('nan')
+group('nanorder', "a nan in sort, min, max, unique, in and == (CPython's algorithms: every comparison with nan is false)", [
+ ("{[1, x, 0]|sort}", dict(x=_nan)), ("{[1, x, 0]|max}", dict(x=_nan)), ("{[1, x, 0]|min}", dict(x=_nan)), ("{[x, 1, 0]|sort}", dict(x=_nan)), ("{[x, 1, 0]|max}", dict(x=_nan)), ("{[x, 1, 0]|min}", dict(x=_nan)),
+ ("{[3, 2, 1, x]|sort}", dict(x=_nan)), ("{[x, 3, 2, 1]|sort(reverse=true)}", dict(x=_nan)),
+ ("{[1, x, 0]|unique|list}", dict(x=_nan)), ("{[1, x, 0, x]|unique|list}", dict(x=_nan)), ("{[x, x]|unique|list|length}", dict(x=_nan)),
+ ("{x in [x]}", dict(x=_nan)), ("{[x] == [x]}", dict(x=_nan)), ("{[x]|first == x}", dict(x=_nan)), ("{x == x} {x != x} {x is eq x}", dict(x=_nan)), ("{[x, 1].index(x)} {[x, 1].count(x)} {[1, x].__contains__(x)}", dict(x=_nan)), ("{ {'k': x} == {'k': x} }", dict(x=_nan)), ("{x in [1, x]}", dict(x=_nan)), ("{1 in [x, 1]}", dict(x=_nan)),
+ ("{[1.5, x, 0.5, 2.5, x, -1]|max}", dict(x=_nan)), ("{[1.5, x, 0.5, 2.5, x, -1]|min}", dict(x=_nan)),
+ ("{[1, 2, x]|sort}", dict(x=_nan)), ("{[x, 2, 1]|sort}", dict(x=_nan)), ("{[2, x, 1]|sort}", dict(x=_nan)), ("{[[1, x], [1, 0]]|sort}", dict(x=_nan)), ("{[[x], [1]]|sort}", dict(x=_nan)),
+])
+
 HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only
 // GENERATED by host/tools/kjinja_gen_py_tests.py, do not edit. Every expected string is what real Jinja2 2.11.3 on CPython
 // prints for the template with jinja2.Environment('{%', '%}', '{', '}') (Klipper's environment); a KJ_ERR is a template
@@ -798,18 +1123,18 @@ std::string RP(const std::string& t, const jinja::value& g) {
     if (r_.ok) printf("   %s\n   template [%s] must fail in Python, kjinja rendered [%s]\n", id, std::string(T).c_str(), r_.out.c_str()); } while (0)
 
 void test_kjinja_py_bulk();
-
-void test_kjinja_py() {
-    test_kjinja_py_bulk();
 '''
 
 def main():
     only = os.environ.get('KJ_ONLY')   # e.g. KJ_ONLY=repr,syntax: generate just those groups (for bisecting a history)
     out = [HEAD]
     n_ok = n_err = 0
+    names = []
     for name, comment, cases in GROUPS:
         if only and name not in only.split(','): continue
-        out.append('    // ---- %s: %s\n' % (name, comment))
+        # one function per group: a single function with thousands of checks needs gigabytes to compile
+        names.append(name)
+        out.append('\n// ---- %s: %s\nstatic void test_group_%s() {\n' % (name, comment, name))
         for i, (t, g) in enumerate(cases):
             ok, r = render(t, copy.deepcopy(g))   # a template may change its globals: the C++ side gets the original
             cid = '%s%03d' % (name, i)
@@ -819,7 +1144,8 @@ def main():
             else:
                 out.append('    // python: %s\n    KJP_ERR("%s", %s, %s);\n' % (r.replace('\n', ' ')[:150], cid, esc(t), cpp(g) if g else 'kj_obj({})'))
                 n_err += 1
-    out.append('}\n')
+        out.append('}\n')
+    out.append('\nvoid test_kjinja_py() {\n    test_kjinja_py_bulk();\n' + ''.join('    test_group_%s();\n' % n for n in names) + '}\n')
     nb = 0
     for name, comment, templates, keep in BULKS:
         if only and name not in only.split(','): continue
