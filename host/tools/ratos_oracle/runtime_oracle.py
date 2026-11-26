@@ -7,8 +7,9 @@ the event stream (commands, console messages, macro enter/exit, variable changes
 is the golden that the C++ runtime must reproduce.  See README.md, section "Runtime oracle".
 
   runtime_oracle.py --synthetic [--world W] [--update | --check]
-  runtime_oracle.py --list-unknown WORLD
+  runtime_oracle.py --list-unknown WORLD          (WORLD may be `ratos`)
   runtime_oracle.py --export-macros WORLD [--out FILE]
+  runtime_oracle.py --ratos --generate | --check | --sensitivity
 
 Run it with host/tools/ratos_oracle/.venv/bin/python -I (started with another interpreter it
 re-executes itself under the venv's).
@@ -585,9 +586,12 @@ def flatten(obj, prefix=''):
 
 
 class World:
-    def __init__(self, world_spec, sc, effects_base, scen_dir=SCEN_DIR, cfg_path=None, stage_out=None):
+    def __init__(self, world_spec, sc, effects_base, scen_dir=SCEN_DIR, cfg_path=None, stage_out=None, shared=None):
         """cfg_path overrides the world's cfg (the config-error cases); stage_out, a dict, receives
-        'stage' = 'load' while the sections are built and 'connect' once klippy:connect is sent."""
+        'stage' = 'load' while the sections are built and 'connect' once klippy:connect is sent.
+        shared (the RatOS world) holds what is built once and reused by every scenario: 'fileconfig' (the parsed
+        config set, read only), 'ctxs' ({name: untagged printer tree}, deep-copied here) and 'templates' (compiled
+        Jinja templates by source text).  Everything with state (printer, dispatcher, macros, timers) is new."""
         if stage_out is not None:
             stage_out['stage'] = 'load'
         mods = klipper()
@@ -607,19 +611,33 @@ class World:
         self.printer.world = self
         printer = self.printer
         # status tree: the ctx, patched, served live to templates and mutated by the recorders
-        with open(os.path.join(scen_dir, world_spec['ctx']), encoding='utf-8') as f:
-            ctx = json.load(f)['printer']
+        if shared is not None:
+            ctx = copy.deepcopy(shared['ctxs'][sc['ctx']])
+        else:
+            with open(os.path.join(scen_dir, world_spec['ctx']), encoding='utf-8') as f:
+                ctx = json.load(f)['printer']
         for path, value in sc.get('ctx_patch', {}).items():
             fx_mod.set_path(ctx, path, copy.deepcopy(value))
         self.state = fx_mod.EffectsState(ctx)
         self.initial_status = flatten(copy.deepcopy(ctx))
         # the real macro machinery
-        if cfg_path is None and world_spec.get('cfg'):
-            cfg_path = os.path.join(scen_dir, world_spec['cfg'])
-        self.fileconfig = read_world_config(self.configfile, cfg_path)
+        if shared is not None:
+            self.fileconfig = shared['fileconfig']
+        else:
+            if cfg_path is None and world_spec.get('cfg'):
+                cfg_path = os.path.join(scen_dir, world_spec['cfg'])
+            self.fileconfig = read_world_config(self.configfile, cfg_path)
         self.access = {}
         root = self.configfile.ConfigWrapper(printer, self.fileconfig, self.access, 'printer')
         self.gm = self.gcode_macro_mod.load_config(root)
+        if shared is not None:
+            orig_from_string, cache = self.gm.env.from_string, shared['templates']
+            def from_string(source, *a, **kw):
+                t = cache.get(source)
+                if t is None:
+                    t = cache[source] = orig_from_string(source, *a, **kw)
+                return t
+            self.gm.env.from_string = from_string
         printer.objects['gcode_macro'] = self.gm
         for name, status in ctx.items():
             if name not in printer.objects and name != 'webhooks':
@@ -936,6 +954,498 @@ def config_errors_text(records):
 
 
 # ----------------------------------------------------------------------------------------------
+# --ratos: the RatOS world and the goldens for all 193 templates (Task 18)
+# ----------------------------------------------------------------------------------------------
+
+RATOS_GOLDEN = oracle.GOLDEN_DIR
+RATOS_FILES = ('macros_raw.json', 'scenarios.json', 'streams.jsonl', 'streams_noeffects.jsonl')
+GOLDEN_MANIFEST = os.path.join(HERE, 'golden.sha256')
+RATOS_CTXS = ('cold', 'ready', 'printing')
+RATOS_SPEC = {'cfg': None, 'ctx': None, 'recorders': [], 'effects_extra': {}, 'skip_global': False}
+RATOS_START = 1000.0
+
+# notes N3 (docs/dev/macro-runtime-reference-notes.md): the 15 rename_existing lines of the pinned config, in
+# config order.  --ratos --check compares them with what the raw config says.
+N3_RENAME_BASES = ['PAUSE', 'RESUME', 'CANCEL_PRINT', 'M84', 'M104', 'M109', 'SET_HEATER_TEMPERATURE',
+                   'TEMPERATURE_WAIT', 'SDCARD_PRINT_FILE', 'SKEW_PROFILE', 'SET_SKEW', 'SET_VELOCITY_LIMIT',
+                   'BED_MESH_CALIBRATE', 'SET_GCODE_OFFSET', 'SCREWS_TILT_CALCULATE']
+N3_RENAME_TARGETS = ['PAUSE_BASE', 'RESUME_BASE', 'CANCEL_PRINT_BASE', 'M84.1', 'M104.1', 'M109.1',
+                     'SET_HEATER_TEMPERATURE_BASE', 'TEMPERATURE_WAIT_BASE', 'SDCARD_PRINT_FILE_BASE',
+                     'SKEW_PROFILE_BASE', 'SET_SKEW_BASE', 'SET_VELOCITY_LIMIT_BASE', '_BED_MESH_CALIBRATE_BASE',
+                     'SET_GCODE_OFFSET_BASE', 'SCREWS_TILT_CALCULATE_ORIG']
+
+# the fault family: (macro, hand-case label, contexts)
+FAULT_TARGETS = (('START_PRINT', 'slicer-full', ('ready',)), ('END_PRINT', 'plain', ('ready',)),
+                 ('PAUSE', 'plain', ('ready', 'printing')), ('RESUME', 'plain', ('ready', 'printing')),
+                 ('CANCEL_PRINT', 'plain', ('ready', 'printing')))
+PERTURB_CTXS = ('ready', 'printing')
+PERTURB_SEEDS = (1, 2, 3)
+POOL_VALUES = ('0', '1', '-1', '7', '0.5', '215', 'abc', 'yes')
+POOL_INTS = (0, 1, 2, 100)
+POOL_FACTORS = (0.0, 0.5, 2.0, 10.0)
+MAX_CHAIN_DEPTH = 16        # margin to kMaxFrames = 32
+RATOS_SENSITIVITY_FAMILIES = ('case', 'fault', 'perturb')
+
+
+def _xorshift():
+    import gen_vectors
+    return gen_vectors.XorShift32
+
+
+def jimage(value):
+    """The JSON image (tuples tagged) of a value, as the contexts and macros.json carry it."""
+    return json.loads(contexts.dumps(value))
+
+
+def ratos_inputs():
+    """Reads the template oracle's golden files: macros.json, cases.jsonl, ctx_*.json (tuples untagged)."""
+    need = ['macros.json', 'cases.jsonl'] + ['ctx_%s.json' % c for c in RATOS_CTXS]
+    for n in need:
+        if not os.path.exists(os.path.join(oracle.GOLDEN_DIR, n)):
+            fail('%s is missing: run python3 host/tools/ratos_oracle/make_golden.py first' % n)
+    macros = load_json(os.path.join(oracle.GOLDEN_DIR, 'macros.json'))
+    with open(os.path.join(oracle.GOLDEN_DIR, 'cases.jsonl'), encoding='utf-8') as f:
+        cases = [json.loads(line) for line in f if line.strip()]
+    ctxs = {}
+    for c in RATOS_CTXS:
+        ctxs[c] = contexts.untag_tuples(load_json(os.path.join(oracle.GOLDEN_DIR, 'ctx_%s.json' % c))['printer'])
+    return macros, cases, ctxs
+
+
+def _assert_no_slash_keys(tree, where):
+    def walk(o, path):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if '/' in k:
+                    fail('ctx %s: key %r contains a slash, a ctx_patch path cannot name it' % (where, path + '/' + k))
+                walk(v, path + '/' + k)
+    walk(tree, '')
+
+
+class RatosWorld:
+    """What is built once (the config set, the compiled templates, the contexts, the default images) and the
+    method that runs one scenario in a fresh World with it."""
+    def __init__(self, effects_base):
+        configfile = klipper()[0]
+        fileconfig, self.info = oracle.read_config_set(configfile)
+        self.macros_json, self.cases, self.ctxs = ratos_inputs()
+        for c, tree in self.ctxs.items():
+            _assert_no_slash_keys(tree, c)
+        self.shared = {'fileconfig': fileconfig, 'ctxs': self.ctxs, 'templates': {}}
+        self.effects_base = effects_base
+        # defaults, from a throw-away World, and the raw config in macros_raw form
+        probe = World(RATOS_SPEC, {'ctx': 'ready', 'jobs': []}, effects_base, shared=self.shared)
+        self.sections = list(probe.macros)
+        self.delayed_sections = list(probe.delayed)
+        self.default_image = {s: jimage(m.variables) for s, m in probe.macros.items()}
+        self.rename_targets = {probe.fileconfig.get(s, 'rename_existing'): s for s in probe.fileconfig.sections()
+                               if s.split()[0] == 'gcode_macro' and probe.fileconfig.has_option(s, 'rename_existing')}
+        self.raw = ratos_macros_raw(fileconfig)
+
+    def run(self, sc, effects_base=None):
+        world = World(RATOS_SPEC, sc, effects_base or self.effects_base, shared=self.shared)
+        for job in sc['jobs']:
+            world.run_job(job)
+        world.final_event()
+        return world.rec.events, world
+
+
+def ratos_macros_raw(fileconfig):
+    """macros_raw of the whole config set, in config order (format of macros_raw_dict)."""
+    macros, delayed = [], []
+    for section in fileconfig.sections():
+        prefix = section.split()[0]
+        if prefix == 'gcode_macro':
+            opts = fileconfig.options(section)
+            macros.append(collections.OrderedDict([
+                ('section', section),
+                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
+                ('variables', [[o[len('variable_'):], fileconfig.get(section, o, raw=True)]
+                               for o in opts if o.startswith('variable_')]),
+                ('rename_existing', fileconfig.get(section, 'rename_existing', raw=True)
+                 if fileconfig.has_option(section, 'rename_existing') else None),
+                ('description', fileconfig.get(section, 'description', raw=True)
+                 if fileconfig.has_option(section, 'description') else 'G-Code macro')]))
+        elif prefix == 'delayed_gcode':
+            delayed.append(collections.OrderedDict([
+                ('section', section),
+                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
+                ('initial_duration', float(fileconfig.get(section, 'initial_duration', raw=True))
+                 if fileconfig.has_option(section, 'initial_duration') else 0.0)]))
+    return collections.OrderedDict([('macros', macros), ('delayed', delayed)])
+
+
+def derive_overrides(rw, ctx):
+    """{section: {variable: repr text}} for every gcode_macro object of the ctx whose variable differs from the
+    default (compared as JSON images), tuples untagged first (they are real tuples here)."""
+    out = collections.OrderedDict()
+    for name, status in ctx.items():
+        if name not in rw.default_image:
+            continue
+        default = rw.default_image[name]
+        diff = collections.OrderedDict()
+        for var, value in status.items():
+            if var not in default or jimage(value) != default[var]:
+                diff[var] = repr(value)
+        if diff:
+            out[name] = diff
+    return out
+
+
+def _scenario(sid, family, ctx, jobs, overrides, ctx_patch=None, injections=None):
+    return collections.OrderedDict([
+        ('id', sid), ('world', 'ratos'), ('family', family), ('ctx', ctx), ('ready', True), ('start', RATOS_START),
+        ('ctx_patch', ctx_patch or collections.OrderedDict()), ('overrides', overrides),
+        ('injections', injections or []), ('jobs', jobs)])
+
+
+def case_scenarios(rw):
+    out = []
+    base_over = {c: derive_overrides(rw, rw.ctxs[c]) for c in RATOS_CTXS}
+    for case in rw.cases:
+        if case['macro'].startswith('delayed_gcode '):
+            jobs = [{'kind': 'fire', 'timer': case['macro']}]
+        else:
+            jobs = [{'kind': 'console', 'text': case['line']}]
+        out.append(_scenario(case['id'], 'case', case['ctx'], jobs, copy.deepcopy(base_over[case['ctx']])))
+    return out
+
+
+def perturb_scenarios(rw):
+    XorShift32 = _xorshift()
+    gcode_mod = klipper()[1]
+    keys = sorted(k for k in rw.macros_json if not k.startswith('delayed_gcode '))
+    pairs = sorted((k, c) for k in keys for c in PERTURB_CTXS)
+    by_id = {c['id']: c for c in rw.cases}
+    out = []
+    for k_index, (key, ctx_name) in enumerate(pairs):
+        allp = by_id.get('%s|%s|allparams' % (key, ctx_name))
+        trad = gcode_mod.GCodeDispatch.is_traditional_gcode(None, key)
+        for seed in PERTURB_SEEDS:
+            rng = XorShift32(20261126 + 7919 * seed + 104729 * k_index)
+            # 1. parameters, by name: a drop draw, then (kept) a value draw
+            line = key
+            if allp is not None:
+                kept = {}
+                for name in sorted(allp['params']):
+                    if rng.below(3) == 0:
+                        continue
+                    kept[name] = POOL_VALUES[rng.below(len(POOL_VALUES))]
+                parts = [('%s%s' if trad and len(n) == 1 else '%s=%s') % (n, kept[n])
+                         for n in allp['params'] if n in kept]
+                if parts:
+                    line = key + ' ' + ' '.join(parts)
+            # 2. ctx leaves, by path: a 1-in-6 draw, then the replacement draw
+            ctx = rw.ctxs[ctx_name]
+            patch = collections.OrderedDict()
+            flat = flatten(ctx)
+            for path in sorted(flat):
+                v = flat[path]
+                if isinstance(v, bool):
+                    if rng.below(6) == 0:
+                        patch[path] = not v
+                elif isinstance(v, int):
+                    if rng.below(6) == 0:
+                        patch[path] = POOL_INTS[rng.below(len(POOL_INTS))]
+                elif isinstance(v, float):
+                    if rng.below(6) == 0:
+                        patch[path] = v * POOL_FACTORS[rng.below(len(POOL_FACTORS))]
+            patched = copy.deepcopy(ctx)
+            for path, value in patch.items():
+                fx_mod.set_path(patched, path, copy.deepcopy(value))
+            out.append(_scenario('perturb:%s:%s:%d' % (key, ctx_name, seed), 'perturb', ctx_name,
+                                 [{'kind': 'console', 'text': line}], derive_overrides(rw, patched), patch))
+    return out
+
+
+def fault_scenarios(rw, case_runs):
+    """case_runs: {case id: world} of the uninjected runs (their recorder call counts)."""
+    out = []
+    by_id = {c['id']: c for c in rw.cases}
+    base = {}
+    for macro, label, ctxs_ in FAULT_TARGETS:
+        for ctx_name in ctxs_:
+            cid = '%s|%s|hand:%s' % (macro, ctx_name, label)
+            if cid not in by_id:
+                fail('fault family: no case %s' % cid)
+            n = case_runs[cid].counts['*']
+            for nth in range(1, n + 1):
+                sc = _scenario('fault:%s:%s:%d' % (macro, ctx_name, nth), 'fault', ctx_name,
+                               [{'kind': 'console', 'text': by_id[cid]['line']}],
+                               derive_overrides(rw, rw.ctxs[ctx_name]), None,
+                               [{'cmd': '*', 'nth': nth, 'message': 'inject failed', 'kind': 'command'}])
+                out.append(sc)
+    return out
+
+
+def effects_off(effects_base):
+    return fx_mod.Effects(effects_base.constants, {n: [] for n in effects_base.commands})
+
+
+def ratos_generate(effects_base=None):
+    """Runs everything.  Returns a dict: scenarios, streams, streams_noeffects ({id: stream}), unknown (names),
+    counts ({id: recorder calls}), rw, texts ({file: text})."""
+    if effects_base is None:
+        effects_base = fx_mod.Effects.load(os.path.join(HERE, 'effects.json'))
+    rw = RatosWorld(effects_base)
+    off = effects_off(effects_base)
+    scenarios = case_scenarios(rw)
+    case_runs = {}
+    streams, streams_off, counts = collections.OrderedDict(), collections.OrderedDict(), {}
+    unknown = set()
+
+    def run_all(scs, keep_worlds):
+        for sc in scs:
+            stream, world = rw.run(sc)
+            streams[sc['id']] = stream
+            counts[sc['id']] = world.counts['*']
+            unknown.update(world.unknown)
+            if keep_worlds:
+                case_runs[sc['id']] = world
+            stream_off, world_off = rw.run(sc, off)
+            streams_off[sc['id']] = stream_off
+            unknown.update(world_off.unknown)
+
+    run_all(scenarios, True)
+    faults = fault_scenarios(rw, case_runs)
+    perturbs = perturb_scenarios(rw)
+    run_all(faults, False)
+    run_all(perturbs, False)
+    scenarios = scenarios + faults + perturbs
+    texts = collections.OrderedDict()
+    texts['macros_raw.json'] = macros_raw_text(rw.raw)
+    texts['scenarios.json'] = '[\n' + ',\n'.join(json.dumps(s, ensure_ascii=False, separators=(',', ':'))
+                                                 for s in scenarios) + '\n]\n'
+    texts['streams.jsonl'] = ''.join(
+        json.dumps(contexts.tag_tuples({'id': sid, 'events': ev}), ensure_ascii=False, separators=(',', ':')) + '\n'
+        for sid, ev in streams.items())
+    texts['streams_noeffects.jsonl'] = ''.join(
+        json.dumps(contexts.tag_tuples({'id': sid, 'events': ev}), ensure_ascii=False, separators=(',', ':')) + '\n'
+        for sid, ev in streams_off.items())
+    return {'scenarios': scenarios, 'streams': streams, 'streams_noeffects': streams_off, 'unknown': unknown,
+            'counts': counts, 'rw': rw, 'texts': texts, 'effects_base': effects_base}
+
+
+def write_ratos(texts):
+    os.makedirs(RATOS_GOLDEN, exist_ok=True)
+    for name, text in texts.items():
+        with open(os.path.join(RATOS_GOLDEN, name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+
+
+def _ev_macro_depth(stream):
+    depth = best = 0
+    for ev in stream:
+        if ev['e'] == 'macro':
+            depth += 1 if ev['phase'] == 'enter' else -1
+            best = max(best, depth)
+    return best
+
+
+def check_ratos(gen):
+    """The assertions of the RatOS world (plan Task 18, step 1).  Returns the number of failures."""
+    rw, scenarios, streams = gen['rw'], gen['scenarios'], gen['streams']
+    effects_base = gen['effects_base']
+    bad = 0
+
+    def ok(msg):
+        print('ok  ratos: ' + msg)
+
+    def no(msg):
+        nonlocal bad
+        bad += 1
+        print('FAILED: ratos: ' + msg)
+
+    # Python major.minor equals the manifest's
+    ver, _ = read_manifest()
+    if ver is not None and ver.split('.')[:2] != PYVER.split('.')[:2]:
+        no('python %s != %s' % (PYVER, ver))
+    else:
+        ok('python %s (manifest %s)' % (PYVER, ver))
+    # the macro counts, computed from the oracle's own config set
+    info = rw.info
+    non_delayed = [k for k in rw.macros_json if not k.startswith('delayed_gcode ')]
+    dups = sum(n - 1 for n in info['duplicates'].values())
+    if (len(non_delayed) == info['macro_distinct'] == len(rw.sections) and
+            len(rw.delayed_sections) == info['delayed_distinct'] and len(rw.macros_json) == len(non_delayed) + len(rw.delayed_sections)):
+        ok('templates: %d gcode_macro + %d delayed_gcode = %d (distinct sections of oracle.read_config_set; '
+           '%d [gcode_macro headers, %d of them redefine an earlier section)'
+           % (len(non_delayed), len(rw.delayed_sections), len(rw.macros_json), info['macro_sections'], dups))
+    else:
+        no('macro counts disagree: macros.json %d non-delayed, config set %d distinct, world %d' %
+           (len(non_delayed), info['macro_distinct'], len(rw.sections)))
+    # scenario counts: 936 cases + the fault matrix + 1,128
+    fam = collections.Counter(s['family'] for s in scenarios)
+    want_perturb = len(non_delayed) * len(PERTURB_CTXS) * len(PERTURB_SEEDS)
+    want_fault = sum(gen['counts'][('%s|%s|hand:%s' % (m, c, l))] for m, l, cs in FAULT_TARGETS for c in cs)
+    if fam['case'] == 936 == len(rw.cases) and fam['perturb'] == 1128 == want_perturb and fam['fault'] == want_fault:
+        ok('scenarios: %d case + %d fault + %d perturb = %d' % (fam['case'], fam['fault'], fam['perturb'], len(scenarios)))
+    else:
+        no('scenario counts %s (want case 936, fault %d, perturb 1128)' % (dict(fam), want_fault))
+    ids = [s['id'] for s in scenarios]
+    if len(set(ids)) != len(ids):
+        no('duplicate scenario ids')
+    # the 15 rename bases, from the raw config
+    bases = [m['section'].split(None, 1)[1].upper() for m in rw.raw['macros'] if m['rename_existing']]
+    targets = [m['rename_existing'] for m in rw.raw['macros'] if m['rename_existing']]
+    # N3 lists the 15 pairs "in config order" of the files; the order of the sections of the merged config set (the
+    # order in which the renames happen at connect) is different, so the pairs are compared as a mapping.
+    if dict(zip(bases, targets)) != dict(zip(N3_RENAME_BASES, N3_RENAME_TARGETS)) or len(bases) != 15:
+        no('rename bases/targets of the raw config differ from notes N3: %s -> %s' % (bases, targets))
+    else:
+        ok('the 15 rename pairs equal the 15 + 15 of notes N3 (as a mapping; the order of the merged config set is '
+           'not the order N3 lists: %s)' % ('same' if bases == N3_RENAME_BASES else 'different'))
+    missing = [b for b in bases if b not in effects_base.commands]
+    if missing:
+        no('effects.json has no recorder for the rename bases %s' % missing)
+    else:
+        ok('every rename base has a recorder entry')
+    clash = [t for t in targets if t in ('M110', 'M112', 'M115', 'RESTART', 'FIRMWARE_RESTART', 'ECHO', 'STATUS', 'HELP')]
+    clash += [n for n in effects_base.commands if n in ('M110', 'M112', 'M115', 'RESTART', 'FIRMWARE_RESTART', 'ECHO', 'STATUS', 'HELP')]
+    if clash:
+        no('names that belong to the dispatcher builtins: %s' % clash)
+    # assert_post_state on every stream
+    n_bad = 0
+    for sid, stream in streams.items():
+        try:
+            assert_post_state(stream)
+        except AssertionError as e:
+            n_bad += 1
+            if n_bad <= 5:
+                print('FAILED: ratos: %s assert_post_state: %s' % (sid, e))
+    if n_bad:
+        no('assert_post_state failed for %d streams' % n_bad)
+    else:
+        ok('assert_post_state holds for all %d streams (and the %d effects-off streams)' % (len(streams), len(gen['streams_noeffects'])))
+        for sid, stream in gen['streams_noeffects'].items():
+            try:
+                assert_post_state(stream)
+            except AssertionError as e:
+                no('%s (effects off) assert_post_state: %s' % (sid, e))
+                break
+    # every override round-trips
+    n_over = 0
+    for sc in scenarios:
+        ctx = copy.deepcopy(rw.ctxs[sc['ctx']])
+        for path, value in sc['ctx_patch'].items():
+            fx_mod.set_path(ctx, path, copy.deepcopy(value))
+        for section, vars_ in sc['overrides'].items():
+            for var, text in vars_.items():
+                n_over += 1
+                try:
+                    back = ast.literal_eval(text)
+                except Exception as e:
+                    no('%s: override %s.%s does not parse: %s' % (sc['id'], section, var, e))
+                    continue
+                if repr(back) != text or jimage(back) != jimage(ctx[section][var]):
+                    no('%s: override %s.%s does not round-trip' % (sc['id'], section, var))
+    ok('%d override texts round-trip through ast.literal_eval' % n_over)
+    # no unknown command in a ready-context case stream
+    unknown = []
+    for sc in scenarios:
+        if sc['family'] == 'case' and sc['ctx'] == 'ready':
+            for ev in streams[sc['id']]:
+                if ev['e'] == 'say' and ev['text'].startswith('// Unknown command:'):
+                    unknown.append((sc['id'], ev['text']))
+    if unknown:
+        no('unknown commands in ready-context case streams: %s' % unknown[:5])
+    else:
+        ok('no "Unknown command" in any ready-context case stream')
+    # macro chain depth, and an internal error anywhere is a bug of the world, not a finding
+    depth = max((_ev_macro_depth(s), sid) for sid, s in streams.items())
+    cmd_depth = max((ev['depth'], sid) for sid, s in streams.items() for ev in s if ev['e'] == 'cmd')
+    if depth[0] > MAX_CHAIN_DEPTH:
+        no('macro chain depth %d (%s) exceeds %d' % (depth[0], depth[1], MAX_CHAIN_DEPTH))
+    else:
+        ok('maximum macro chain depth %d (scenario %s; deepest cmd event depth %d), limit %d, kMaxFrames 32'
+           % (depth[0], depth[1], cmd_depth[0], MAX_CHAIN_DEPTH))
+    # Review Focus 5: the ASCII-only deviation (upper(), strip()) must not touch the corpus.  A non-ASCII character
+    # on a traditional command line matters only if Python's Unicode upper() or whitespace rules treat it
+    # differently from the ASCII-only ones; the characters that occur are listed.
+    gcode_mod = klipper()[1]
+    affected, harmless, seen = [], 0, collections.Counter()
+    for sid, stream in streams.items():
+        for ev in stream:
+            if ev['e'] == 'cmd' and any(ord(ch) > 127 for ch in ev['line']):
+                if gcode_mod.GCodeDispatch.is_traditional_gcode(None, ev['cmd']):
+                    chars = [ch for ch in ev['line'] if ord(ch) > 127]
+                    seen.update('U+%04X' % ord(ch) for ch in chars)
+                    if any(ch.upper() != ch or ch.lower() != ch or ch.isspace() for ch in chars):
+                        affected.append((sid, ev['cmd']))
+                    else:
+                        harmless += 1
+    if affected:
+        no('traditional command lines whose non-ASCII characters change under Python upper()/strip(): %s' % affected[:5])
+    else:
+        ok('traditional command lines with non-ASCII characters: %d, all of them characters that Python upper() and '
+           'strip() leave alone (%s)' % (harmless, ', '.join('%s x%d' % kv for kv in sorted(seen.items())) or 'none'))
+    internal = [(sid, ev['text']) for sid, s in streams.items() for ev in s
+                if ev['e'] == 'say' and 'Internal error' in ev['text']]
+    if internal:
+        no('internal errors (a bug of the world): %s' % internal[:3])
+    else:
+        ok('no internal error in any stream')
+    return bad
+
+
+def ratos_sensitivity(gen):
+    """How many scenarios differ between streams.jsonl and streams_noeffects.jsonl once the `fx` of cmd events
+    and the `status` of the final event (both are the effects themselves) are ignored."""
+    def strip(stream):
+        out = []
+        for ev in stream:
+            if ev['e'] == 'cmd':
+                ev = {k: v for k, v in ev.items() if k != 'fx'}
+            elif ev['e'] == 'final':
+                ev = {k: v for k, v in ev.items() if k != 'status'}
+            out.append(ev)
+        return out
+    diff = collections.Counter()
+    total = collections.Counter()
+    for sc in gen['scenarios']:
+        fam = sc['family']
+        total[fam] += 1
+        if strip(gen['streams'][sc['id']]) != strip(gen['streams_noeffects'][sc['id']]):
+            diff[fam] += 1
+    return total, diff
+
+
+def do_ratos(args):
+    gen = ratos_generate()
+    texts = gen['texts']
+    if gen['unknown']:
+        print('note: commands dispatched while ready that nothing registers (add them to effects.json): %s'
+              % ', '.join(sorted(gen['unknown'])))
+    if args.generate:
+        write_ratos(texts)
+        print('wrote %s (%d scenarios)' % (', '.join(texts), len(gen['scenarios'])))
+    if args.check:
+        bad = check_ratos(gen)
+        gen2 = ratos_generate()
+        for name, text in texts.items():
+            if gen2['texts'][name] != text:
+                print('FAILED: ratos: %s is not deterministic' % name)
+                bad += 1
+            else:
+                print('ok  ratos: %s deterministic (%d bytes)' % (name, len(text.encode('utf-8'))))
+            path = os.path.join(RATOS_GOLDEN, name)
+            if not os.path.exists(path):
+                print('FAILED: ratos: %s is not on disk: run --ratos --generate' % name)
+                bad += 1
+            elif open(path, encoding='utf-8').read() != text:
+                print('FAILED: ratos: %s on disk differs from the oracle' % name)
+                bad += 1
+        if bad:
+            fail('%d check(s) failed' % bad)
+        print('check: ok')
+    if args.sensitivity:
+        total, diff = ratos_sensitivity(gen)
+        for fam in RATOS_SENSITIVITY_FAMILIES:
+            print('sensitivity %-8s %5d of %5d scenarios differ with the effects disabled' % (fam, diff[fam], total[fam]))
+        print('sensitivity total    %5d of %5d' % (sum(diff.values()), sum(total.values())))
+
+
+# ----------------------------------------------------------------------------------------------
 # --synthetic
 # ----------------------------------------------------------------------------------------------
 
@@ -1119,6 +1629,10 @@ def do_synthetic(args):
 
 
 def do_list_unknown(world_name):
+    if world_name == 'ratos':
+        for n in sorted(ratos_generate()['unknown']):
+            print(n)
+        return
     worlds, scenarios, effects_base = load_inputs()
     if world_name not in worlds:
         fail('unknown world %s' % world_name)
@@ -1140,8 +1654,15 @@ def main():
     ap.add_argument('--list-unknown', metavar='WORLD')
     ap.add_argument('--export-macros', metavar='WORLD')
     ap.add_argument('--out')
+    ap.add_argument('--ratos', action='store_true')
+    ap.add_argument('--generate', action='store_true')
+    ap.add_argument('--sensitivity', action='store_true')
     args = ap.parse_args()
-    if args.list_unknown:
+    if args.ratos:
+        if not (args.generate or args.check or args.sensitivity):
+            fail('--ratos needs --generate, --check or --sensitivity')
+        do_ratos(args)
+    elif args.list_unknown:
         do_list_unknown(args.list_unknown)
     elif args.export_macros:
         text = export_macros(args.export_macros)
