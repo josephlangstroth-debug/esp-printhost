@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "ph/gcode_rt/macro.h"
+
+#include "ph/gcode_rt/py_literal.h"
+
+#include <memory>
+#include <stdexcept>
+
+namespace ph::gc {
+
+namespace {
+
+bool is_ws(char c) { return c == ' ' || (c >= '\t' && c <= '\r') || (c >= 0x1c && c <= 0x1f); }
+
+// str.split() on whitespace
+std::vector<std::string> split_words(const std::string& s) {
+    std::vector<std::string> out;
+    size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && is_ws(s[i])) i++;
+        size_t j = i;
+        while (j < s.size() && !is_ws(s[j])) j++;
+        if (j > i) out.push_back(s.substr(i, j - i));
+        i = j;
+    }
+    return out;
+}
+
+// What a template's own action_raise_error did, shared with the natives of one render
+struct RenderFlags {
+    bool raised = false;
+    std::string message;
+};
+
+// The engine's error text spans several lines (a position and a source excerpt). Python's text for a failed render is
+// one line ("<ExceptionClass>: <message>"), and a second line would add an info block to the echo, so the lines of
+// the engine's text are joined with a space.
+std::string one_line(std::string s) {
+    for (char& c : s)
+        if (c == '\n' || c == '\r') c = ' ';
+    return s;
+}
+
+// The argument `key` given by keyword or at position `pos`; a missing argument is a render failure (Python's TypeError)
+jinja::value arg_of(const jinja::func_args& a, const char* fn, const char* key, size_t pos) {
+    jinja::value v = a.get_kwarg(key, jinja::value());
+    if (v) return v;
+    if (pos < a.count() && !jinja::is_val<jinja::value_kwarg>(a.get_args()[pos])) return a.get_args()[pos];
+    throw std::runtime_error(std::string(fn) + "() missing 1 required positional argument: '" + key + "'");
+}
+
+}  // namespace
+
+const KjTemplate& TemplateCache::get(const std::string& name, const std::string& source) {
+    auto key = std::make_pair(name, source);
+    auto it = map_.find(key);
+    if (it == map_.end()) it = map_.emplace(key, KjTemplate::compile(name, source)).first;
+    return it->second;
+}
+
+MacroStore::MacroStore(GCodeRuntime& rt, StatusRegistry& status, TemplateCache* cache)
+    : rt_(rt), status_(status), cache_(cache) {
+    // GCodeMacro.get_status returns the variable dict and GetStatusWrapper deep-copies it at the first access of an
+    // object in a render (C4); the printer object caches what this builder returns, so every render gets a fresh copy.
+    status_.add_prefix("gcode_macro ", [this](const std::string& object, double) -> jinja::value {
+        const MacroState* m = find(object);
+        if (!m) return jinja::value();
+        auto o = jinja::mk_val<jinja::value_object>();
+        for (const auto& kv : m->vars) o->insert(kv.first, kj_deepcopy(kv.second));
+        return o;
+    });
+}
+
+MacroState* MacroStore::find(const std::string& section) {
+    auto it = by_section_.find(section);
+    return it == by_section_.end() ? nullptr : it->second;
+}
+
+const MacroState* MacroStore::find(const std::string& section) const {
+    auto it = by_section_.find(section);
+    return it == by_section_.end() ? nullptr : it->second;
+}
+
+std::vector<std::string> MacroStore::sections() const {
+    std::vector<std::string> out;
+    for (const MacroState& m : states_) out.push_back(m.section);
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> MacroStore::variable_reprs(const std::string& section) const {
+    std::vector<std::pair<std::string, std::string>> out;
+    if (const MacroState* m = find(section))
+        for (const auto& kv : m->vars) out.emplace_back(kv.first, kj_repr(kv.second));
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> MacroStore::default_reprs(const std::string& section) const {
+    std::vector<std::pair<std::string, std::string>> out;
+    if (const MacroState* m = find(section))
+        for (const auto& kv : m->defaults) out.emplace_back(kv.first, kj_repr(kv.second));
+    return out;
+}
+
+void MacroStore::take_snapshots(MacroState& m) {
+    m.defaults.clear();
+    m.last_reprs.clear();
+    for (const auto& kv : m.vars) {
+        m.defaults.emplace_back(kv.first, kj_deepcopy(kv.second));
+        m.last_reprs.emplace_back(kv.first, kj_repr(kv.second));
+    }
+}
+
+// The oracle's snapshot_vars: the `vars` event lists the variables whose repr differs from the previous snapshot.
+void MacroStore::snapshot_vars(MacroState& m) {
+    std::vector<std::pair<std::string, std::string>> cur, changed;
+    for (const auto& kv : m.vars) cur.emplace_back(kv.first, kj_repr(kv.second));
+    for (const auto& c : cur) {
+        const std::string* last = nullptr;
+        for (const auto& l : m.last_reprs)
+            if (l.first == c.first) last = &l.second;
+        if (!last || *last != c.second) changed.push_back(c);
+    }
+    m.last_reprs = std::move(cur);
+    if (!changed.empty())
+        if (Observer* o = rt_.observer()) o->vars_changed(m.section, changed);
+}
+
+void MacroStore::load_macro(const MacroSpec& spec) {
+    // (1) gcode_macro.py:128-132
+    std::vector<std::string> words = split_words(spec.section);
+    if (words.size() > 2)
+        throw ConfigError("Name of section '" + spec.section + "' contains illegal whitespace");
+    if (words.size() < 2) throw ConfigError("Section '" + spec.section + "' has no macro name");
+    // (2)
+    states_.emplace_back();
+    MacroState* st = &states_.back();
+    st->section = spec.section;
+    st->name = words[1];
+    st->alias = py_upper_ascii(st->name);
+    st->rename_existing = spec.rename_existing;
+    st->description = spec.description;
+    // (3) the template
+    const std::string tname = spec.section + ":gcode";
+    try {
+        st->tpl = cache_ ? cache_->get(tname, spec.gcode) : KjTemplate::compile(tname, spec.gcode);
+    } catch (const std::runtime_error& e) {
+        throw ConfigError("Error loading template '" + tname + "': " + e.what());
+    }
+    by_section_[spec.section] = st;
+    // (4) rename_existing or a plain registration
+    Handler handler = [this, st](GCodeCommand& g) { return run(*st, g); };
+    if (spec.rename_existing) {
+        if (CommandRegistry::is_traditional(st->alias) != CommandRegistry::is_traditional(*spec.rename_existing))
+            throw ConfigError("G-Code macro rename of different types ('" + st->alias + "' vs '" +
+                              *spec.rename_existing + "')");
+        // handle_connect: take the command over, keep the old one under the new name
+        rt_.on_connect([this, st, handler]() {
+            CommandRegistry& reg = rt_.registry();
+            std::optional<Entry> prev = reg.take_command(st->alias);
+            if (!prev) throw ConfigError("Existing command '" + st->alias + "' not found in gcode_macro rename");
+            prev->help = "Renamed builtin of '" + st->alias + "'";
+            reg.put_command(*st->rename_existing, std::move(*prev));
+            reg.register_command(st->alias, handler, false, st->description);
+        });
+    } else {
+        rt_.registry().register_command(st->alias, handler, false, st->description);
+    }
+    // (5) SET_GCODE_VARIABLE MACRO=<name>
+    rt_.registry().register_mux_command("SET_GCODE_VARIABLE", "MACRO", st->name,
+                                        [this, st](GCodeCommand& g) { return set_variable(*st, g); },
+                                        "Set the value of a G-Code macro variable");
+    // (6) the variables
+    for (const auto& v : spec.variables) {
+        LiteralResult r = py_literal_eval(v.second);
+        if (!r.ok)
+            throw ConfigError("Option 'variable_" + v.first + "' in section '" + spec.section +
+                              "' is not a valid literal: " + r.error);
+        bool found = false;
+        for (auto& kv : st->vars)
+            if (kv.first == v.first) {
+                kv.second = r.value;
+                found = true;
+            }
+        if (!found) st->vars.emplace_back(v.first, r.value);
+    }
+    take_snapshots(*st);
+}
+
+void MacroStore::apply_overrides(const std::map<std::string, std::map<std::string, std::string>>& by_section) {
+    for (const auto& sec : by_section) {
+        MacroState* m = find(sec.first);
+        if (!m) throw std::runtime_error("override of an unknown section '" + sec.first + "'");
+        for (const auto& var : sec.second) {
+            LiteralResult r = py_literal_eval(var.second);
+            if (!r.ok)
+                throw std::runtime_error("override of '" + var.first + "' in '" + sec.first + "': " + r.error);
+            bool found = false;
+            for (auto& kv : m->vars)
+                if (kv.first == var.first) {
+                    kv.second = r.value;
+                    found = true;
+                }
+            if (!found) m->vars.emplace_back(var.first, r.value);
+        }
+        take_snapshots(*m);
+    }
+}
+
+Step MacroStore::set_variable(MacroState& m, GCodeCommand& g) {
+    // gcode_macro.py:181-193; the oracle snapshots the variables after every call, failed or not
+    try {
+        const std::string variable = g.get("VARIABLE");
+        const std::string value = g.get("VALUE");
+        std::pair<std::string, jinja::value>* slot = nullptr;
+        for (auto& kv : m.vars)
+            if (kv.first == variable) slot = &kv;
+        if (!slot) throw CommandError("Unknown gcode_macro variable '" + variable + "'");
+        LiteralResult r = py_literal_eval(value);
+        if (!r.ok) throw CommandError("Unable to parse '" + value + "' as a literal: " + r.error);
+        slot->second = r.value;
+    } catch (...) {
+        snapshot_vars(m);
+        throw;
+    }
+    snapshot_vars(m);
+    return Step::done();
+}
+
+Step MacroStore::run(MacroState& m, GCodeCommand& gcmd) {
+    Observer* obs = rt_.observer();
+    // The macro enter event is the first thing the oracle's cmd emits; every path out of here emits the exit event,
+    // either below or, after a successful render, from the frame's on_pop (which also runs when the 32-frame limit
+    // refuses the child frame).
+    if (obs) obs->macro(m.alias, true);
+    if (m.in_script) {
+        if (obs) obs->macro(m.alias, false);
+        throw CommandError("Macro " + m.alias + " called recursively");
+    }
+
+    // The render globals; a later insert replaces an earlier one (kwparams.update(context), then params, rawparams).
+    auto flags = std::make_shared<RenderFlags>();
+    auto g = jinja::mk_val<jinja::value_object>();
+    for (const auto& kv : m.vars) g->insert(kv.first, kv.second);  // shared, not copied
+    RuntimeHost& host = rt_.host();
+    g->insert("printer", make_printer_object(status_, [&host] { return host.now(); }));
+    GCodeRuntime* rt = &rt_;
+    g->insert("action_emergency_stop", kj_func("action_emergency_stop", [rt](const jinja::func_args& a) {
+        jinja::value msg = a.get_kwarg("msg", jinja::value());
+        if (!msg && a.count() > 0 && !jinja::is_val<jinja::value_kwarg>(a.get_args()[0])) msg = a.get_args()[0];
+        const std::string text = msg ? jinja::value_to_py_str(msg) : std::string("action_emergency_stop");
+        rt->shutdown("Shutdown due to " + text);
+        return kj_str("");
+    }));
+    g->insert("action_respond_info", kj_func("action_respond_info", [rt](const jinja::func_args& a) {
+        jinja::value msg = arg_of(a, "action_respond_info", "msg", 0);
+        // Python calls msg.strip(): anything but a str is an AttributeError (an Undefined raises too)
+        if (msg->kind != jinja::value_kind::STRING)
+            throw std::runtime_error("AttributeError: '" + msg->type() + "' object has no attribute 'strip'");
+        rt->respond_info(msg->as_string().str());
+        return kj_str("");
+    }));
+    g->insert("action_raise_error", kj_func("action_raise_error", [flags](const jinja::func_args& a) -> jinja::value {
+        jinja::value msg = arg_of(a, "action_raise_error", "msg", 0);
+        flags->raised = true;
+        flags->message = jinja::value_to_py_str(msg);
+        throw std::runtime_error(flags->message);
+    }));
+    g->insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
+        jinja::value method = arg_of(a, "action_call_remote_method", "method", 0);
+        std::vector<std::pair<std::string, jinja::value>> kwargs;
+        for (const jinja::value& arg : a.get_args())
+            if (jinja::is_val<jinja::value_kwarg>(arg)) {
+                auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
+                if (kw->key != "method") kwargs.emplace_back(kw->key, kw->val);
+            }
+        rt->host().remote_method(jinja::value_to_py_str(method), kwargs);
+        return kj_str("");
+    }));
+    // C5: a per-render copy of the parameters
+    auto params = jinja::mk_val<jinja::value_object>();
+    for (const auto& kv : gcmd.params().items()) params->insert(kv.first, kj_str(kv.second));
+    g->insert("params", params);
+    g->insert("rawparams", kj_str(gcmd.rawparams()));
+
+    m.in_script = true;  // C2: set before the render
+    KjLimits limits;
+    limits.max_steps = kRenderMaxSteps;
+    limits.max_depth = kRenderMaxDepth;
+    KjResult r = kj_render(m.tpl, g, &limits);
+    if (r.ok && r.out.size() > kRenderMaxOutput) {
+        r.ok = false;
+        r.out.clear();
+        r.error = "output limit exceeded (more than " + std::to_string(kRenderMaxOutput) + " characters)";
+    }
+    // a failing template may already have changed an own variable in place
+    snapshot_vars(m);
+    if (!r.ok) {
+        m.in_script = false;
+        if (obs) obs->macro(m.alias, false);
+        std::string text = flags->raised ? "gcode.CommandError: " + flags->message + "\n"
+                                         : "kjinja.RenderError: " + one_line(r.error);
+        throw CommandError("Error evaluating '" + m.section + ":gcode': " + text);
+    }
+    FrameOpts opts;
+    MacroState* st = &m;
+    opts.on_pop = [st, obs]() {
+        st->in_script = false;
+        if (obs) obs->macro(st->alias, false);
+    };
+    return Step::push(std::move(r.out), std::move(opts));
+}
+
+}  // namespace ph::gc

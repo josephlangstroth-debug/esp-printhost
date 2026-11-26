@@ -4,6 +4,7 @@
 // equal expected/<id>.jsonl.
 #pragma once
 #include "effects.h"
+#include "ph/gcode_rt/macro.h"
 #include "ph/gcode_rt/runtime.h"
 #include "stream.h"
 
@@ -45,6 +46,9 @@ struct ScenarioRun {
     std::vector<json> events;
     size_t depth_after = 0;
     bool busy_after = false;
+    // the macro store after the last job (empty for a world without a cfg)
+    std::vector<std::string> in_script_after;  // sections whose in_script is still set
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> vars_after;  // section -> kj_repr per variable
 };
 
 class RecordingHost;
@@ -62,6 +66,8 @@ public:
     RecordingHost& host() { return *host_; }
     const std::vector<json>& events() const;
     EffectsTable& effects() { return effects_; }
+    // the macro store of a world with a cfg, else nullptr
+    MacroStore* macros() { return macros_.get(); }
     // {"kind":"console"|"script","text"}: submits a root job whose completion emits the `job` event
     void submit_job(const json& job);
     // one tick with the clock advanced and a budget drawn from the chaos config
@@ -83,6 +89,8 @@ private:
     std::set<size_t> fired_;
     std::unique_ptr<RecordingHost> host_;
     std::unique_ptr<GCodeRuntime> rt_;
+    StatusRegistry status_;
+    std::unique_ptr<MacroStore> macros_;
 };
 
 // Runs every job of the scenario to the end (the jobs are submitted per the chaos config), then `final`.
@@ -91,6 +99,18 @@ ScenarioRun run_scenario(const json& scenario, const World&, ChaosConfig);
 // Replays scenario `id` of scenarios.json and compares with expected/<id>.jsonl; it also fails when the runner is
 // not idle afterwards (depth_after != 0 or busy_after: the post-scenario state check of design section 9).
 StreamDiff check_scenario(const std::string& id, ChaosConfig);
+
+// The macros of a macros_raw.json (expected/<world>.macros_raw.json, written by the oracle) as MacroSpecs, in config
+// order. `delayed` entries are not read here.
+std::vector<MacroSpec> macro_specs(const json& macros_raw);
+
+// What loading a config does (the cases of config_errors.json): the macros of `macros_raw` are loaded into the world
+// `bare` and the runtime is connected. stage is "load" or "connect" when a ConfigError came, with its what() in
+// `error`; stage is empty when nothing failed.
+struct ConfigCaseResult {
+    std::string stage, error;
+};
+ConfigCaseResult run_config_case(const json& macros_raw);
 
 // The recorder rule: every command of the effects table (unless skip_global) and of the world's effects_extra and
 // recorders, except the names a macro of the world's cfg renames to (they get their entry at connect).

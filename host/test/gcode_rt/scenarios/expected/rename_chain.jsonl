@@ -1,0 +1,13 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"CHAIN_CMD"}
+{"e":"cmd","cmd":"P_B","line":"P_B WHO=TWO","raw":"WHO=TWO","params":[["WHO","TWO"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"enter","name":"CHAIN_CMD"}
+{"e":"cmd","cmd":"P_A","line":"P_A WHO=ONE","raw":"WHO=ONE","params":[["WHO","ONE"]],"depth":2,"fx":{}}
+{"e":"cmd","cmd":"CHAIN_CMD_ONE","line":"CHAIN_CMD_ONE","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"macro","phase":"exit","name":"CHAIN_CMD"}
+{"e":"macro","phase":"exit","name":"CHAIN_CMD"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

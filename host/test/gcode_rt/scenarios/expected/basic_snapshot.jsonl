@@ -1,0 +1,10 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"SNAP"}
+{"e":"vars","macro":"gcode_macro SNAP","changed":{"d":"{'a': 1, 'b': 2}"}}
+{"e":"cmd","cmd":"P_SNAP","line":"P_SNAP N=7 L=1 OWN=2","raw":"N=7 L=1 OWN=2","params":[["N","7"],["L","1"],["OWN","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SNAP"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro SNAP":{"d":"{'a': 1, 'b': 2}"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

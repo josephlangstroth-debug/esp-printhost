@@ -1,0 +1,18 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"vars","macro":"gcode_macro chain_cmd","changed":{"v":"1"}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"vars","macro":"gcode_macro CHAIN_CMD","changed":{"v":"2"}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"!! The value 'Chain_Cmd' is not valid for MACRO"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro CHAIN_CMD":{"v":"2"},"gcode_macro chain_cmd":{"v":"1"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

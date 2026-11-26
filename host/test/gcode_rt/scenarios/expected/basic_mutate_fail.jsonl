@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"MUTATE_FAIL"}
+{"e":"vars","macro":"gcode_macro MUTATE_FAIL","changed":{"cache":"{'k': 1}"}}
+{"e":"macro","phase":"exit","name":"MUTATE_FAIL"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro MUTATE_FAIL:gcode': gcode.CommandError: x"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro MUTATE_FAIL":{"cache":"{'k': 1}"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

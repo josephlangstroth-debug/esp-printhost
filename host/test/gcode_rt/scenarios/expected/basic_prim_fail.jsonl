@@ -1,0 +1,26 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"PRIM_TOP"}
+{"e":"cmd","cmd":"P_A","line":"P_A","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"enter","name":"PRIM_MID"}
+{"e":"cmd","cmd":"P_A","line":"P_A","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"macro","phase":"enter","name":"PRIM_LEAF"}
+{"e":"cmd","cmd":"P_X","line":"P_X","raw":"","params":[],"depth":3,"fx":{}}
+{"e":"inject","cmd":"P_Y","nth":1}
+{"e":"say","text":"!! inject failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"PRIM_LEAF"}
+{"e":"say","text":"!! inject failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"PRIM_MID"}
+{"e":"say","text":"!! inject failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"PRIM_TOP"}
+{"e":"say","text":"!! inject failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"P_Z","line":"P_Z","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -1,0 +1,9 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"READ_CTX"}
+{"e":"cmd","cmd":"P_CTX","line":"P_CTX H=xyz T=215.0","raw":"H=xyz T=215.0","params":[["H","xyz"],["T","215.0"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"READ_CTX"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

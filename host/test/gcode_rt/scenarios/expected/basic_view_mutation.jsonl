@@ -1,0 +1,13 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"VIEW_MUT"}
+{"e":"cmd","cmd":"P_V","line":"P_V D=1","raw":"D=1","params":[["D","1"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"VIEW_MUT"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"VIEW_MUT"}
+{"e":"cmd","cmd":"P_V","line":"P_V D=1","raw":"D=1","params":[["D","1"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"VIEW_MUT"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

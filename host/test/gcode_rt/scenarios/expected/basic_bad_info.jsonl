@@ -1,0 +1,10 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"BAD_INFO"}
+{"e":"macro","phase":"exit","name":"BAD_INFO"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro BAD_INFO:gcode': AttributeError: 'int' object has no attribute 'strip'"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

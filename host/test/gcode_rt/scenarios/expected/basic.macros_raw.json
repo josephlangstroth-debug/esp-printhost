@@ -1,0 +1,206 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro LEAF",
+   "gcode": "\nP_ONE X={params.X|default('none')}\nP_TWO",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro MID",
+   "gcode": "\nP_BEFORE\nLEAF X=1\nP_AFTER",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro TOP",
+   "gcode": "\nP_TOP1\nMID\nP_TOP2",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro FAIL_LEAF",
+   "gcode": "\nP_X\n{action_raise_error(\"leaf failed\\nsecond line\")}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro FAIL_MID",
+   "gcode": "\nP_M1\nFAIL_LEAF\nP_M2",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro FAIL_TOP",
+   "gcode": "\nFAIL_MID\nP_T2",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro PRIM_LEAF",
+   "gcode": "\nP_X\nP_Y",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro PRIM_MID",
+   "gcode": "\nP_A\nPRIM_LEAF\nP_B",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro PRIM_TOP",
+   "gcode": "\nP_A\nPRIM_MID\nP_C",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro NEEDS_PARAM",
+   "gcode": "\nP_N V={params.NEED}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SELF_CALL",
+   "gcode": "\nP_A\nSELF_CALL\nP_B",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro STOP_NOW",
+   "gcode": "\n{action_emergency_stop(\"test stop\")}\nP_AFTER_STOP\n\nP_LATER",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro STOP_DEFAULT",
+   "gcode": "\n{action_emergency_stop()}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro VARS",
+   "gcode": "\n{% set _ = cache.__setitem__(count, count) %}\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=count VALUE={count + 1}\nP_V N={cache|length} PAIR={pair[1]}",
+   "variables": [
+    [
+     "count",
+     "0"
+    ],
+    [
+     "cache",
+     "{}"
+    ],
+    [
+     "pair",
+     "(1, 2)"
+    ],
+    [
+     "name",
+     "'a b'"
+    ],
+    [
+     "cfg",
+     "{'k': [1, {'z': None}]}"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SHOW_VARS",
+   "gcode": "\nP_SHOW COUNT={printer[\"gcode_macro VARS\"].count} PAIR={printer[\"gcode_macro VARS\"].pair|length}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SNAP",
+   "gcode": "\n{% set first = printer[\"gcode_macro SNAP\"].n %}\n{% set _ = d.__setitem__('b', 2) %}\n{% set second = printer[\"gcode_macro SNAP\"].d|length %}\nP_SNAP N={first} L={second} OWN={d|length}",
+   "variables": [
+    [
+     "n",
+     "7"
+    ],
+    [
+     "d",
+     "{'a': 1}"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro MUTATE_FAIL",
+   "gcode": "\n{% set _ = cache.__setitem__('k', 1) %}\n{action_raise_error(\"x\")}",
+   "variables": [
+    [
+     "cache",
+     "{}"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro MOVER",
+   "gcode": "\nP_OWN HOMED={printer.toolhead.homed_axes}\nG28 X Y\nG1 X10 Y20\nCHECK_HOME",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro CHECK_HOME",
+   "gcode": "\nP_CHK HOMED={printer.toolhead.homed_axes}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SAY",
+   "gcode": "\n{action_respond_info(\"hello\\n  world \")}\n{action_call_remote_method(\"m\", a=1, b=\"x\")}\nP_SAID",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro VIEW_MUT",
+   "gcode": "\n{% set _ = printer[\"gcode_macro VIEW_MUT\"].d.__setitem__('z', 0) %}\nP_V D={d|length}",
+   "variables": [
+    [
+     "d",
+     "{'a': 1}"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro BAD_INFO",
+   "gcode": "\n{action_respond_info(5)}\nP_NEVER",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro READ_CTX",
+   "gcode": "\nP_CTX H={printer.toolhead.homed_axes} T={printer.extruder.target}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}

@@ -123,7 +123,8 @@ add_library(ph_gcode_rt STATIC
     src/gcode_rt/registry.cpp
     src/gcode_rt/runtime.cpp
     src/gcode_rt/runner.cpp
-    src/gcode_rt/status.cpp)
+    src/gcode_rt/status.cpp
+    src/gcode_rt/macro.cpp)
 target_link_libraries(ph_gcode_rt PUBLIC ph_kjinja)
 target_include_directories(ph_gcode_rt PUBLIC include)
 # ph_gcode_rt_testkit: the test-side helpers (effects interpreter, stream comparison) that the runner tests and the
@@ -148,7 +149,8 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_builtins.cpp
     test/gcode_rt/test_status.cpp
     test/gcode_rt/test_json_bridge.cpp
-    test/gcode_rt/test_py_literal.cpp)
+    test/gcode_rt/test_py_literal.cpp
+    test/gcode_rt/test_macro.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")

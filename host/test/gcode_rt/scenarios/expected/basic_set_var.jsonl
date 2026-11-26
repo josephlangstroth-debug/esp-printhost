@@ -1,0 +1,30 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"count":"5"}}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! The value 'vars' is not valid for MACRO"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Unknown gcode_macro variable 'zz'"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Unable to parse '1+' as a literal: invalid syntax (<unknown>, line 1)"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"cache":"{'a': [1, (2, 3)]}"}}
+{"e":"say","text":"ok"}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"cfg":"(1, 2)"}}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Error on 'SET_GCODE_VARIABLE MACRO=VARS VARIABLE=count': missing VALUE"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Error on 'SET_GCODE_VARIABLE VARIABLE=count VALUE=1': missing MACRO"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"SHOW_VARS"}
+{"e":"cmd","cmd":"P_SHOW","line":"P_SHOW COUNT=5 PAIR=2","raw":"COUNT=5 PAIR=2","params":[["COUNT","5"],["PAIR","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SHOW_VARS"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro VARS":{"cache":"{'a': [1, (2, 3)]}","cfg":"(1, 2)","count":"5"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

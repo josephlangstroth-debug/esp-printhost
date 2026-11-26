@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"SAY"}
+{"e":"say","text":"// hello\n// world"}
+{"e":"remote","method":"m","kwargs":{"a":1,"b":"x"}}
+{"e":"cmd","cmd":"P_SAID","line":"P_SAID","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SAY"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

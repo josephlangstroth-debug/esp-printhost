@@ -1,0 +1,18 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"TOP"}
+{"e":"cmd","cmd":"P_TOP1","line":"P_TOP1","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"enter","name":"MID"}
+{"e":"cmd","cmd":"P_BEFORE","line":"P_BEFORE","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"macro","phase":"enter","name":"LEAF"}
+{"e":"cmd","cmd":"P_ONE","line":"P_ONE X=1","raw":"X=1","params":[["X","1"]],"depth":3,"fx":{}}
+{"e":"cmd","cmd":"P_TWO","line":"P_TWO","raw":"","params":[],"depth":3,"fx":{}}
+{"e":"macro","phase":"exit","name":"LEAF"}
+{"e":"cmd","cmd":"P_AFTER","line":"P_AFTER","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"macro","phase":"exit","name":"MID"}
+{"e":"cmd","cmd":"P_TOP2","line":"P_TOP2","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"TOP"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

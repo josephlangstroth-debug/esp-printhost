@@ -76,6 +76,19 @@ const TestEntry kTests[] = {
     {"py_literal_documented_deviations", gcrt::test_py_literal_documented_deviations},
     {"py_literal_fuzz_20000", gcrt::test_py_literal_fuzz_20000},
     {"py_literal_tuple_survives", gcrt::test_py_literal_tuple_survives},
+    {"macro_scenarios_match_oracle", gcrt::test_macro_scenarios_match_oracle},
+    {"config_errors_match_oracle", gcrt::test_config_errors_match_oracle},
+    {"macro_in_script_cleared_after_unwind", gcrt::test_macro_in_script_cleared_after_unwind},
+    {"emergency_stop_mid_render_aborts_chain", gcrt::test_emergency_stop_mid_render_aborts_chain},
+    {"own_variable_mutation_survives_failed_render", gcrt::test_own_variable_mutation_survives_failed_render},
+    {"macro_view_snapshot_at_first_access", gcrt::test_macro_view_snapshot_at_first_access},
+    {"macro_view_mutation_is_not_stored", gcrt::test_macro_view_mutation_is_not_stored},
+    {"rename_chain_two_macros_same_alias", gcrt::test_rename_chain_two_macros_same_alias},
+    {"rename_missing_base_is_config_error", gcrt::test_rename_missing_base_is_config_error},
+    {"set_gcode_variable_macro_is_case_sensitive", gcrt::test_set_gcode_variable_macro_is_case_sensitive},
+    {"macro_variables_defaults_and_repr", gcrt::test_macro_variables_defaults_and_repr},
+    {"macro_limits_are_errors", gcrt::test_macro_limits_are_errors},
+    {"macro_bad_respond_info_argument", gcrt::test_macro_bad_respond_info_argument},
 };
 }  // namespace
 

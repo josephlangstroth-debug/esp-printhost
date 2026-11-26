@@ -20,5 +20,19 @@
   "recorders": ["M117", "M118", "M23"],
   "effects_extra": {},
   "skip_global": true
+ },
+ "basic": {
+  "cfg": "worlds/basic.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_ONE", "P_TWO", "P_BEFORE", "P_AFTER", "P_TOP1", "P_TOP2", "P_X", "P_Y", "P_Z", "P_M1", "P_M2", "P_T2", "P_A", "P_B", "P_C", "P_N", "P_AFTER_STOP", "P_LATER", "P_V", "P_SHOW", "P_SNAP", "P_OWN", "P_CHK", "P_SAID", "P_NEVER", "P_CTX"],
+  "effects_extra": {},
+  "skip_global": false
+ },
+ "rename": {
+  "cfg": "worlds/rename.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["CHAIN_CMD", "P_A", "P_B", "P_C"],
+  "effects_extra": {},
+  "skip_global": false
  }
 }

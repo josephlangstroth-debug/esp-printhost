@@ -1,0 +1,14 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"MOVER"}
+{"e":"cmd","cmd":"P_OWN","line":"P_OWN HOMED=","raw":"HOMED=","params":[["HOMED",""]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"G28","line":"G28 X Y","raw":"X Y","params":[["G","28"],["X",""],["Y",""]],"depth":1,"fx":{"toolhead/homed_axes":"xy","toolhead/position/x":0.0,"gcode_move/gcode_position/x":0.0,"toolhead/position/y":0.0,"gcode_move/gcode_position/y":0.0}}
+{"e":"cmd","cmd":"G1","line":"G1 X10 Y20","raw":"X10 Y20","params":[["G","1"],["X","10"],["Y","20"]],"depth":1,"fx":{"toolhead/position/x":10.0,"gcode_move/gcode_position/x":10.0,"toolhead/position/y":20.0,"gcode_move/gcode_position/y":20.0}}
+{"e":"macro","phase":"enter","name":"CHECK_HOME"}
+{"e":"cmd","cmd":"P_CHK","line":"P_CHK HOMED=xy","raw":"HOMED=xy","params":[["HOMED","xy"]],"depth":2,"fx":{}}
+{"e":"macro","phase":"exit","name":"CHECK_HOME"}
+{"e":"macro","phase":"exit","name":"MOVER"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{"gcode_move/gcode_position/x":10.0,"gcode_move/gcode_position/y":20.0,"toolhead/homed_axes":"xy","toolhead/position/x":10.0,"toolhead/position/y":20.0},"idle":{"mutex_held":false,"in_script":[]}}

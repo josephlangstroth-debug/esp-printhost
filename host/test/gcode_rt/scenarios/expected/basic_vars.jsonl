@@ -1,0 +1,21 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"VARS"}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"cache":"{0: 0}"}}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"count":"1"}}
+{"e":"cmd","cmd":"P_V","line":"P_V N=1 PAIR=2","raw":"N=1 PAIR=2","params":[["N","1"],["PAIR","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"VARS"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"VARS"}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"cache":"{0: 0, 1: 1}"}}
+{"e":"vars","macro":"gcode_macro VARS","changed":{"count":"2"}}
+{"e":"cmd","cmd":"P_V","line":"P_V N=2 PAIR=2","raw":"N=2 PAIR=2","params":[["N","2"],["PAIR","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"VARS"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"SHOW_VARS"}
+{"e":"cmd","cmd":"P_SHOW","line":"P_SHOW COUNT=2 PAIR=2","raw":"COUNT=2 PAIR=2","params":[["COUNT","2"],["PAIR","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SHOW_VARS"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro VARS":{"cache":"{0: 0, 1: 1}","count":"2"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

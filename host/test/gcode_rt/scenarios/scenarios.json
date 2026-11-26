@@ -279,5 +279,374 @@
     "text": "P_B"
    }
   ]
+ },
+ {
+  "id": "basic_nested_ok",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "TOP"
+   }
+  ]
+ },
+ {
+  "id": "basic_params",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "LEAF X=1 Y=two"
+   },
+   {
+    "kind": "console",
+    "text": "LEAF"
+   }
+  ]
+ },
+ {
+  "id": "basic_nested_render_fail",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "FAIL_TOP\nP_Z"
+   }
+  ]
+ },
+ {
+  "id": "basic_prim_fail",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [
+   {
+    "cmd": "P_Y",
+    "nth": 1,
+    "message": "inject failed",
+    "kind": "command"
+   }
+  ],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "PRIM_TOP\nP_Z"
+   }
+  ]
+ },
+ {
+  "id": "basic_missing_param",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "NEEDS_PARAM"
+   }
+  ]
+ },
+ {
+  "id": "basic_recursion",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_CALL\nSELF_CALL"
+   }
+  ]
+ },
+ {
+  "id": "basic_stop_mid_render",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "STOP_NOW\nP_A"
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ },
+ {
+  "id": "basic_stop_default",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "STOP_DEFAULT"
+   }
+  ]
+ },
+ {
+  "id": "basic_vars",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "VARS\nVARS\nSHOW_VARS"
+   }
+  ]
+ },
+ {
+  "id": "basic_overrides",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {
+   "gcode_macro VARS": {
+    "count": "7",
+    "pair": "(9, 8)"
+   }
+  },
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "VARS\nSHOW_VARS"
+   }
+  ]
+ },
+ {
+  "id": "basic_set_var",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SET_GCODE_VARIABLE MACRO=VARS VARIABLE=count VALUE=5\nSET_GCODE_VARIABLE MACRO=vars VARIABLE=count VALUE=6\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=zz VALUE=1\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=count VALUE=1+\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=cache VALUE=\"{'a': [1, (2, 3)]}\"\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=cfg VALUE=(1,2)\nSET_GCODE_VARIABLE MACRO=VARS VARIABLE=count\nSET_GCODE_VARIABLE VARIABLE=count VALUE=1\nSHOW_VARS"
+   }
+  ]
+ },
+ {
+  "id": "basic_snapshot",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SNAP"
+   }
+  ]
+ },
+ {
+  "id": "basic_mutate_fail",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "MUTATE_FAIL"
+   }
+  ]
+ },
+ {
+  "id": "basic_effects_to_render",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "MOVER"
+   }
+  ]
+ },
+ {
+  "id": "basic_say",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SAY"
+   }
+  ]
+ },
+ {
+  "id": "basic_view_mutation",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "VIEW_MUT\nVIEW_MUT"
+   }
+  ]
+ },
+ {
+  "id": "basic_bad_info",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "BAD_INFO"
+   }
+  ]
+ },
+ {
+  "id": "basic_help",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "HELP"
+   }
+  ]
+ },
+ {
+  "id": "basic_ctx_patch",
+  "world": "basic",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "toolhead/homed_axes": "xyz",
+   "extruder/target": 215.0
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_CTX"
+   }
+  ]
+ },
+ {
+  "id": "rename_chain",
+  "world": "rename",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "CHAIN_CMD"
+   }
+  ]
+ },
+ {
+  "id": "rename_builtin",
+  "world": "rename",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "CALL_M104"
+   },
+   {
+    "kind": "console",
+    "text": "M104 S100"
+   },
+   {
+    "kind": "console",
+    "text": "M104.1 S50"
+   }
+  ]
+ },
+ {
+  "id": "rename_set_var",
+  "world": "rename",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SET_GCODE_VARIABLE MACRO=chain_cmd VARIABLE=v VALUE=1"
+   },
+   {
+    "kind": "console",
+    "text": "SET_GCODE_VARIABLE MACRO=CHAIN_CMD VARIABLE=v VALUE=2"
+   },
+   {
+    "kind": "console",
+    "text": "SET_GCODE_VARIABLE MACRO=Chain_Cmd VARIABLE=v VALUE=3"
+   }
+  ]
  }
 ]

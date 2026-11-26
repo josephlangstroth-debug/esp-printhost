@@ -3,6 +3,9 @@
 
 #include "recording_host.h"
 
+#include "json_bridge.h"
+
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 
@@ -47,7 +50,27 @@ void set_path(json& root, const std::string& path, const json& value) {
     }
 }
 
+// One cache for every scenario run of the process: a template is compiled once.
+TemplateCache& template_cache() {
+    static TemplateCache cache;
+    return cache;
+}
+
 }  // namespace
+
+std::vector<MacroSpec> macro_specs(const json& macros_raw) {
+    std::vector<MacroSpec> out;
+    for (const json& m : macros_raw.at("macros")) {
+        MacroSpec s;
+        s.section = m.at("section").get<std::string>();
+        s.gcode = m.at("gcode").get<std::string>();
+        for (const json& v : m.at("variables")) s.variables.emplace_back(v.at(0).get<std::string>(), v.at(1).get<std::string>());
+        if (!m.at("rename_existing").is_null()) s.rename_existing = m.at("rename_existing").get<std::string>();
+        s.description = m.at("description").get<std::string>();
+        out.push_back(std::move(s));
+    }
+    return out;
+}
 
 World World::from_json(const std::string& name, const json& spec) {
     World w;
@@ -85,7 +108,6 @@ std::vector<std::string> recorder_names(const EffectsTable& base, const World& w
 }
 
 Harness::Harness(const json& scenario, const World& world, const ChaosConfig& chaos) : scenario_(scenario) {
-    if (world.cfg) throw std::runtime_error("a world with a cfg needs the macro store (Task 16)");
     const EffectsTable& base = base_effects();
     effects_ = base;
     if (world.skip_global) effects_.commands = json::object();
@@ -101,8 +123,38 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
     host_ = std::make_unique<RecordingHost>(effects_.constants, chaos);
     host_->clock = scenario.value("start", 1000.0);
     rt_ = std::make_unique<GCodeRuntime>(*host_, host_.get());
-    for (const std::string& name : recorder_names(base, world, {}))
+
+    // the world's cfg, as the oracle exported it
+    std::vector<MacroSpec> specs;
+    std::set<std::string> rename_targets;
+    if (world.cfg) {
+        json raw = load_json_file(scen_path("expected/" + world.name + ".macros_raw.json"));
+        if (!raw.at("delayed").empty()) throw std::runtime_error("delayed_gcode sections need Task 17");
+        specs = macro_specs(raw);
+        for (const MacroSpec& m : specs)
+            if (m.rename_existing) rename_targets.insert(*m.rename_existing);
+    }
+    // recorders first, then the macros (the oracle registers them in this order), then connect
+    for (const std::string& name : recorder_names(base, world, rename_targets))
         rt_->registry().register_command(name, [this](GCodeCommand& g) { return recorder(g); });
+    if (world.cfg) {
+        macros_ = std::make_unique<MacroStore>(*rt_, status_, &template_cache());
+        // every ctx object that a macro does not own: printer.<name> is the ctx tree as it is when the render reads it
+        // (the recorders change it). `gcode` and `gcode_macro` are objects of Klipper's that are not modelled.
+        status_.add_prefix("", [this](const std::string& name, double) -> jinja::value {
+            if (name == "gcode" || name == "gcode_macro" || name.rfind("gcode_macro ", 0) == 0) return jinja::value();
+            if (!state_.status.is_object() || !state_.status.contains(name)) return jinja::value();
+            return json_to_value(state_.status.at(name));
+        });
+        for (const MacroSpec& m : specs) macros_->load_macro(m);
+        if (scenario.contains("overrides") && !scenario.at("overrides").empty()) {
+            std::map<std::string, std::map<std::string, std::string>> by_section;
+            for (auto sec = scenario.at("overrides").begin(); sec != scenario.at("overrides").end(); ++sec)
+                for (auto v = sec.value().begin(); v != sec.value().end(); ++v)
+                    by_section[sec.key()][v.key()] = v.value().get<std::string>();
+            macros_->apply_overrides(by_section);
+        }
+    }
     rt_->connect();
     if (scenario.value("ready", true)) rt_->set_ready();
 }
@@ -185,10 +237,30 @@ void Harness::tick() {
 bool Harness::busy() const { return rt_->runner().busy(); }
 
 void Harness::finish() {
+    // vars: per macro section (sorted), the variables whose repr differs from the state at the start, sorted by name
+    json vars = json::object();
+    json in_script = json::array();
+    if (macros_) {
+        std::vector<std::string> secs = macros_->sections();
+        std::sort(secs.begin(), secs.end());
+        for (const std::string& sec : secs) {
+            std::map<std::string, std::string> init;
+            for (const auto& kv : macros_->default_reprs(sec)) init[kv.first] = kv.second;
+            std::map<std::string, std::string> cur;
+            for (const auto& kv : macros_->variable_reprs(sec)) cur[kv.first] = kv.second;
+            json diff = json::object();
+            for (const auto& kv : cur) {
+                auto it = init.find(kv.first);
+                if (it == init.end() || it->second != kv.second) diff[kv.first] = kv.second;
+            }
+            if (!diff.empty()) vars[sec] = diff;
+            if (macros_->find(sec)->in_script) in_script.push_back(sec);
+        }
+    }
     host_->emit(json{{"e", "final"},
-                     {"vars", json::object()},
+                     {"vars", vars},
                      {"status", status_diff(initial_status_, state_.status)},
-                     {"idle", json{{"mutex_held", host_->mutex_held}, {"in_script", json::array()}}}});
+                     {"idle", json{{"mutex_held", host_->mutex_held}, {"in_script", in_script}}}});
 }
 
 ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig chaos) {
@@ -213,6 +285,11 @@ ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig c
     ScenarioRun r;
     r.depth_after = h.runtime().runner().depth();
     r.busy_after = h.busy();
+    if (MacroStore* ms = h.macros())
+        for (const std::string& sec : ms->sections()) {
+            r.vars_after[sec] = ms->variable_reprs(sec);
+            if (ms->find(sec)->in_script) r.in_script_after.push_back(sec);
+        }
     h.finish();
     r.events = h.events();
     return r;
@@ -228,9 +305,41 @@ StreamDiff check_scenario(const std::string& id, ChaosConfig chaos) {
         if (d.same && (run.depth_after != 0 || run.busy_after))
             return StreamDiff{false, "runner not idle after the scenario: depth " + std::to_string(run.depth_after) +
                                          (run.busy_after ? ", busy" : "")};
+        if (d.same && !run.in_script_after.empty())
+            return StreamDiff{false, "macro still in_script after the scenario: " + run.in_script_after.front()};
         return d;
     }
     return StreamDiff{false, "no scenario " + id};
+}
+
+ConfigCaseResult run_config_case(const json& macros_raw) {
+    const EffectsTable& base = base_effects();
+    const World bare = World::load_all().at("bare");
+    RecordingHost host(base.constants, ChaosConfig{});
+    GCodeRuntime rt(host, &host);
+    std::vector<MacroSpec> specs = macro_specs(macros_raw);
+    std::set<std::string> rename_targets;
+    for (const MacroSpec& m : specs)
+        if (m.rename_existing) rename_targets.insert(*m.rename_existing);
+    for (const std::string& name : recorder_names(base, bare, rename_targets))
+        rt.registry().register_command(name, [](GCodeCommand&) { return Step::done(); });
+    StatusRegistry status;
+    MacroStore store(rt, status);
+    ConfigCaseResult r;
+    try {
+        for (const MacroSpec& m : specs) store.load_macro(m);
+    } catch (const ConfigError& e) {
+        r.stage = "load";
+        r.error = e.what();
+        return r;
+    }
+    try {
+        rt.connect();
+    } catch (const ConfigError& e) {
+        r.stage = "connect";
+        r.error = e.what();
+    }
+    return r;
 }
 
 }  // namespace ph::gc::testkit

@@ -1,0 +1,24 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"FAIL_TOP"}
+{"e":"macro","phase":"enter","name":"FAIL_MID"}
+{"e":"cmd","cmd":"P_M1","line":"P_M1","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"macro","phase":"enter","name":"FAIL_LEAF"}
+{"e":"macro","phase":"exit","name":"FAIL_LEAF"}
+{"e":"say","text":"// Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed\n// second line"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"FAIL_MID"}
+{"e":"say","text":"// Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed\n// second line"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"FAIL_TOP"}
+{"e":"say","text":"// Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed\n// second line"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro FAIL_LEAF:gcode': gcode.CommandError: leaf failed"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"P_Z","line":"P_Z","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

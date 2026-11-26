@@ -2,6 +2,7 @@
 // Test kit: a RuntimeHost + Observer that collects the event stream of runtime_oracle.py (README, "Event
 // stream") and answers waits and tick budgets from a ChaosConfig.
 #pragma once
+#include "json_bridge.h"
 #include "ph/gcode_rt/host.h"
 #include "scenario.h"
 
@@ -75,6 +76,12 @@ public:
         return constants_.at("not_ready_message").get<std::string>();
     }
     void request_restart(const std::string& kind) override { emit(json{{"e", "restart"}, {"kind", kind}}); }
+    void remote_method(const std::string& method,
+                       const std::vector<std::pair<std::string, jinja::value>>& kwargs) override {
+        json kw = json::object();
+        for (const auto& kv : kwargs) kw[kv.first] = ::value_to_json(kv.second);
+        emit(json{{"e", "remote"}, {"method", method}, {"kwargs", kw}});
+    }
     std::string software_version() override { return constants_.value("software_version", std::string()); }
 
     // --- Observer

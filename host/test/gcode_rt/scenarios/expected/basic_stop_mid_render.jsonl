@@ -1,0 +1,24 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"STOP_NOW"}
+{"e":"shutdown","msg":"Shutdown due to test stop"}
+{"e":"event","name":"klippy:shutdown"}
+{"e":"say","text":"// Klipper state: Shutdown"}
+{"e":"say","text":"!! Shutdown due to test stop"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"STOP_NOW"}
+{"e":"say","text":"!! Shutdown due to test stop"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Shutdown due to test stop"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"!! Shutdown due to test stop"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

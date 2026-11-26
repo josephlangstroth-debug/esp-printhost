@@ -1,0 +1,25 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"CALL_M104"}
+{"e":"macro","phase":"enter","name":"M104"}
+{"e":"cmd","cmd":"P_C","line":"P_C","raw":"","params":[],"depth":2,"fx":{}}
+{"e":"cmd","cmd":"M104.1","line":"M104.1 S215","raw":"S215","params":[["M","104.1"],["S","215"]],"depth":2,"fx":{"extruder/target":215.0}}
+{"e":"macro","phase":"exit","name":"M104"}
+{"e":"macro","phase":"exit","name":"CALL_M104"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"M104"}
+{"e":"cmd","cmd":"P_C","line":"P_C","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"M104.1","line":"M104.1 S100","raw":"S100","params":[["M","104.1"],["S","100"]],"depth":1,"fx":{"extruder/target":100.0}}
+{"e":"macro","phase":"exit","name":"M104"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"M104.1","line":"M104.1 S50","raw":"S50","params":[["M","104.1"],["S","50"]],"depth":0,"fx":{"extruder/target":50.0}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{"extruder/target":50.0},"idle":{"mutex_held":false,"in_script":[]}}

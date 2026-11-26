@@ -1,0 +1,148 @@
+[
+ {
+  "id": "rename_missing_base",
+  "stage": "connect",
+  "error": "Existing command 'NOPE_CMD' not found in gcode_macro rename",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro NOPE_CMD",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "NOPE_CMD_OLD",
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "rename_different_types",
+  "stage": "load",
+  "error": "G-Code macro rename of different types ('G1' vs 'SOME_OLD')",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro G1",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "SOME_OLD",
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "recorder_name_taken",
+  "stage": "load",
+  "error": "gcode command P_A already registered",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro P_A",
+     "gcode": "\nP_B WHO=x",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "section_name_with_space",
+  "stage": "load",
+  "error": "Name of section 'gcode_macro A B' contains illegal whitespace",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro A B",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "invalid_alias",
+  "stage": "load",
+  "error": "Can't register '1BAD' as it is an invalid name",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro 1BAD",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "variable_syntax_error",
+  "stage": "load",
+  "error": "Option 'variable_x' in section 'gcode_macro T' is not a valid literal: ",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro T",
+     "gcode": "\nP_A WHO=x",
+     "variables": [
+      [
+       "x",
+       "1+"
+      ]
+     ],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "variable_set_literal",
+  "stage": "load",
+  "error": "Option 'variable_x' in section 'gcode_macro T' is not a valid literal: ",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro T",
+     "gcode": "\nP_A WHO=x",
+     "variables": [
+      [
+       "x",
+       "{1,2}"
+      ]
+     ],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ },
+ {
+  "id": "template_syntax_error",
+  "stage": "load",
+  "error": "Error loading template 'gcode_macro T:gcode': ",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro T",
+     "gcode": "\n{% if %}",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": []
+  }
+ }
+]

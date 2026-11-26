@@ -334,8 +334,10 @@ It also checks that the not-ready text of `effects.json` equals `message_startup
 (read with `ast`). `--update --world W` rewrites only that world's goldens; every other golden stays
 byte-identical. `--list-unknown WORLD` prints every command name the world's scenarios dispatched while ready
 that nothing handled (neither macro, builtin, recorder nor an `effects.json` entry). `--export-macros WORLD`
-prints `macros_raw.json` (see below) for a world that has a `cfg`; `--synthetic` does not write it yet (the
-first world with a cfg is added by Task 16).
+prints `macros_raw.json` (see below) for a world that has a `cfg`. `--synthetic --update` also writes
+`expected/<world>.macros_raw.json` for every world with a cfg (the C++ side reads that file instead of a config
+loader; the cfg text is written for this project, so the file is committed) and `expected/config_errors.json`
+(`--world bare` or no `--world`); `--check` regenerates both and compares them with the disk and the manifest.
 
 ### Files (`host/test/gcode_rt/scenarios/`)
 
@@ -350,7 +352,18 @@ first world with a cfg is added by Task 16).
   `max(clock, to)`), `{"kind":"fire","timer":"<section>"}` (one timer callback now). Injections:
   `{"cmd": name | "*", "nth", "message", "kind": "command" | "internal"}`, counted per recorder dispatch from 1
   (`*` counts all), by the name the handler sees.
-- `expected/<id>.jsonl`, `scenarios.sha256`: the goldens and their manifest.
+- `expected/<id>.jsonl`, `scenarios.sha256`: the goldens and their manifest (the manifest also lists the
+  `expected/*.json` files below).
+- `worlds/<name>.cfg`: the macros of a world (Klipper config syntax). `worlds/basic.cfg` and `worlds/rename.cfg`
+  are the Task 16 worlds. Extended commands take `KEY=value` parameters only, so a recorder line in a macro is
+  written `P_A WHO=ONE`, not `P_A ONE` (that is a `Malformed command`).
+- `config_errors.json`: `[{"id", "cfg"}]`; each cfg text is loaded into the world `bare` with the real classes.
+  `expected/config_errors.json` holds `{"id", "stage", "error", "raw"}` per case: `stage` is `load` (while the
+  sections are built) or `connect` (`klippy:connect`, where a `rename_existing` takes over), `error` is the text of
+  the `configfile.error`, and `raw` is the macros_raw structure of that cfg (the C++ side loads it). The texts whose
+  reason is Python's own (`Option ... is not a valid literal: <reason>`, `Error loading template '...': <reason>`)
+  are stored cut right after the colon and space, because the reason holds an object address or a parser message.
+- `expected/<world>.macros_raw.json`: the macros_raw structure (below) of a world's cfg.
 - `effects.json` (next to the oracle): constants and the table `command -> [ops]`. Ops: `set`, `set_param`,
   `home`, `move`, `save_state`, `restore_state`, `fail`, `wait` (no effect in Python; the C++ side yields a
   Wait of that kind), `script` (last op only). `effects.py` is the Python interpreter, using the real

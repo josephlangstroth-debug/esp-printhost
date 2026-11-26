@@ -1,0 +1,34 @@
+[
+ {
+  "id": "rename_missing_base",
+  "cfg": "[gcode_macro NOPE_CMD]\nrename_existing: NOPE_CMD_OLD\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "rename_different_types",
+  "cfg": "[gcode_macro G1]\nrename_existing: SOME_OLD\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "recorder_name_taken",
+  "cfg": "[gcode_macro P_A]\ngcode:\n    P_B WHO=x\n"
+ },
+ {
+  "id": "section_name_with_space",
+  "cfg": "[gcode_macro A B]\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "invalid_alias",
+  "cfg": "[gcode_macro 1BAD]\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "variable_syntax_error",
+  "cfg": "[gcode_macro T]\nvariable_x: 1+\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "variable_set_literal",
+  "cfg": "[gcode_macro T]\nvariable_x: {1,2}\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "template_syntax_error",
+  "cfg": "[gcode_macro T]\ngcode:\n    {% if %}\n"
+ }
+]

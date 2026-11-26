@@ -58,6 +58,19 @@ void test_py_literal_accept_reject_vectors();
 void test_py_literal_documented_deviations();
 void test_py_literal_fuzz_20000();
 void test_py_literal_tuple_survives();
+void test_macro_scenarios_match_oracle();
+void test_config_errors_match_oracle();
+void test_macro_in_script_cleared_after_unwind();
+void test_emergency_stop_mid_render_aborts_chain();
+void test_own_variable_mutation_survives_failed_render();
+void test_macro_view_snapshot_at_first_access();
+void test_macro_view_mutation_is_not_stored();
+void test_rename_chain_two_macros_same_alias();
+void test_rename_missing_base_is_config_error();
+void test_set_gcode_variable_macro_is_case_sensitive();
+void test_macro_variables_defaults_and_repr();
+void test_macro_limits_are_errors();
+void test_macro_bad_respond_info_argument();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

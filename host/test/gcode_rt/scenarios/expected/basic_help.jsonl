@@ -1,0 +1,7 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"// Available extended commands:\n// BAD_INFO  : G-Code macro\n// CHECK_HOME: G-Code macro\n// FAIL_LEAF : G-Code macro\n// FAIL_MID  : G-Code macro\n// FAIL_TOP  : G-Code macro\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// LEAF      : G-Code macro\n// MID       : G-Code macro\n// MOVER     : G-Code macro\n// MUTATE_FAIL: G-Code macro\n// NEEDS_PARAM: G-Code macro\n// PRIM_LEAF : G-Code macro\n// PRIM_MID  : G-Code macro\n// PRIM_TOP  : G-Code macro\n// READ_CTX  : G-Code macro\n// RESTART   : Reload config file and restart host software\n// SAY       : G-Code macro\n// SELF_CALL : G-Code macro\n// SET_GCODE_VARIABLE: Set the value of a G-Code macro variable\n// SHOW_VARS : G-Code macro\n// SNAP      : G-Code macro\n// STATUS    : Report the printer status\n// STOP_DEFAULT: G-Code macro\n// STOP_NOW  : G-Code macro\n// TOP       : G-Code macro\n// VARS      : G-Code macro\n// VIEW_MUT  : G-Code macro"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

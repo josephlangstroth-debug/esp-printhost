@@ -1,0 +1,43 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro CHAIN_CMD",
+   "gcode": "\nP_A WHO=ONE\nCHAIN_CMD_ONE",
+   "variables": [
+    [
+     "v",
+     "0"
+    ]
+   ],
+   "rename_existing": "CHAIN_CMD_ONE",
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro chain_cmd",
+   "gcode": "\nP_B WHO=TWO\nCHAIN_CMD_TWO",
+   "variables": [
+    [
+     "v",
+     "0"
+    ]
+   ],
+   "rename_existing": "CHAIN_CMD_TWO",
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro M104",
+   "gcode": "\nP_C\nM104.1 {rawparams}",
+   "variables": [],
+   "rename_existing": "M104.1",
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro CALL_M104",
+   "gcode": "\nM104 S215",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}
