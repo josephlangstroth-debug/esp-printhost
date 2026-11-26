@@ -80,6 +80,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--update', action='store_true', help='rewrite golden.sha256 instead of verifying it')
     args = ap.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)    # keep our lines in order with the subprocesses' output
 
     # 1. references
     fetch_refs.main([])
