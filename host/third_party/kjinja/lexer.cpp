@@ -111,12 +111,30 @@ lexer_result lexer::tokenize(const std::string & source) {
         return str;
     };
 
+    // Jinja2 2.11: integer (\d+_)*\d+, float int "." int, or int ["." int] [eE] [+-] int; the underscores are dropped
+    auto consume_digit_run = [&](std::string & out) {
+        while (pos < src.size() && (is_integer(src[pos]) || (src[pos] == '_' && pos + 1 < src.size() && is_integer(src[pos + 1])))) {
+            if (src[pos] != '_') out += src[pos];
+            ++pos;
+        }
+    };
     auto consume_numeric = [&]() -> std::string {
-        std::string num = consume_while(is_integer);
-        if (pos < src.size() && src[pos] == '.' && pos + 1 < src.size() && is_integer(src[pos + 1])) {
+        std::string num;
+        consume_digit_run(num);
+        if (pos + 1 < src.size() && src[pos] == '.' && is_integer(src[pos + 1])) {
             ++pos; // Consume '.'
-            std::string frac = consume_while(is_integer);
-            num += "." + frac;
+            num += '.';
+            consume_digit_run(num);
+        }
+        if (pos < src.size() && (src[pos] == 'e' || src[pos] == 'E')) {
+            size_t q = pos + 1;
+            if (q < src.size() && (src[q] == '+' || src[q] == '-')) ++q;
+            if (q < src.size() && is_integer(src[q])) {
+                num += 'e';
+                if (src[pos + 1] == '-') num += '-';
+                pos = q;
+                consume_digit_run(num);
+            }
         }
         return num;
     };

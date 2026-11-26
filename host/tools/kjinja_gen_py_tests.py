@@ -74,11 +74,161 @@ group('repr', 'str() and repr() of every kind of value, in { }, ~, |string, |joi
  ("{{'a': 1}.keys()|list} {{'a': 1.5}.values()|list} {{'a': 1}.items()|list}", {}),
 ])
 
+BULKS = []   # (name, comment, [templates], keep) ; keep(template, python_result) -> bool drops cases the engine cannot hold
+def bulk(name, comment, templates, keep=None): BULKS.append((name, comment, templates, keep))
+
 def render(t, g):
     try:
         return True, env.from_string(t).render(**g)
     except Exception as e:
         return False, '%s: %s' % (type(e).__name__, e)
+
+
+import itertools, random
+
+group('percent', 'str % value: printf-style formatting, the single value, tuple and dict forms and their exact errors', [
+ ("{'x%s' % 'y'}", {}), ("{'%d' % 3}", {}), ("{'%s-%s' % ('a', 1)}", {}), ("{'%.3f mm' % 0.12345}", {}),
+ ("{'%s' % 1.5} {'%s' % 1.0} {'%s' % 0.1} {'%s' % none} {'%s' % true} {'%s' % [1, 'a']} {'%s' % (1,)}", {}),
+ ("{'%s' % ((1, 2),)} {'%s' % { 'a': 1 }} {'%r' % 'a'} {'%r' % \"it's\"} {'%r' % 1.5}", {}),
+ ("{'%s' % x}", dict(x=0.30000000000000004)), ("{'%s %s' % (x, y)}", dict(x=1e16, y=1e-5)),
+ ("{'%5.1f|%-8.3f|%+d|% d|%05d|%x|%X|%o|%#x|%e|%g|%c|%%' % (3.14159, 2.5, 3, 4, -42, 255, 255, 8, 255, 12345.678, 0.0001, 65)}", {}),
+ ("{'%(a)s-%(b)d-%(a)s' % {'a': 'x', 'b': 2}}", {}), ("{'%(a)s' % d}", dict(d={'a': 1.5})),
+ ("{'%(a)s' % {'b': 1}}", {}), ("{'%(a)s' % 1}", {}), ("{'%(a)s' % (1,)}", {}), ("{'%(a)s %s' % {'a': 1}}", {}),
+ ("{'%s %s' % (1,)}", {}), ("{'%s' % (1, 2)}", {}), ("{'%s' % ()}", {}), ("{'abc' % ()}", {}), ("{'abc' % 1}", {}),
+ ("{'abc' % {'a': 1}}", {}), ("{'' % []}", {}), ("{'abc' % 'x'}", {}), ("{'%s %s' % [1, 2]}", {}),
+ ("{'%y' % 1}", {}), ("{'%' % ()}", {}), ("{'50%' % ()}", {}), ("{'%5.2' % 1}", {}), ("{'%z' % ()}", {}),
+ ("{'%d' % 'a'} ", {}), ("{'%f' % 'a'}", {}), ("{'%f' % none}", {}), ("{'%x' % 1.5}", {}), ("{'%d' % none}", {}),
+ ("{'%c' % 'ab'}", {}), ("{'%c' % 1.5}", {}), ("{'%c' % -1}", {}), ("{'%*s' % ('a', 5)}", {}), ("{'%*s' % (3,)}", {}),
+ ("{'%*d|%-*d|%.*f' % (5, 3, 4, 2, 2, 3.14159)}", {}), ("{'%.*s' % (2, 'abcdef')}", {}),
+ ("{'%s' % missing}", {}), ("{'[%s]' % missing}", {}), ("{'%d' % missing}", {}), ("{'abc' % missing}", {}),
+ ("{'%d%%' % 50} {'100%%' % ()} {'%%s' % ()} {'%s%%' % 5}", {}),
+ ("{'%5s|%-5s|%.1s|%5.1s|' % ('ab', 'cd', 'xyz', 'xyz')}", {}),
+ ("{'%5s|%-5s|' % ('é', 'ü')} {'%.1s' % 'éa'} {'%c' % 233} {'%c' % 128512} {'%a' % 'é'}", {}),
+ ("{'%05s' % 'ab'} {'%+s' % 'a'} {'%#s' % 'a'}", {}),
+ ("{'%s' % x}", dict(x='%s')), ("{x % y}", dict(x='%d items', y=3)), ("{x % (y, z)}", dict(x='%s/%s', y='a', z=2.5)),
+ ("{'%.2f' % x}", dict(x=1)), ("{'%.2f' % x}", dict(x=True)), ("{'%d' % x}", dict(x=True)), ("{'%s' % x}", dict(x=False)),
+ ("{'%d' % x}", dict(x=1e20)), ("{'%d' % x}", dict(x=-3.9)), ("{'%d' % x}", dict(x=-0.5)), ("{'%i' % x}", dict(x=1e15)),
+ ("{'%.3f' % 2.0005} {'%.2f' % 2.675} {'%.0f' % 0.5} {'%.0f' % 1.5} {'%.0f' % 2.5} {'%.1f' % 0.25} {'%.1f' % 0.35}", {}),
+ ("{'%.0f' % -0.4} {'%.3f' % -1e-10} {'%f' % -0.0} {'%+f' % 0.0} {'%5.1f%%' % 99.55}", {}),
+ ("{'%f' % 1e22} {'%.2f' % 1e22} {'%.20f' % 0.1} {'%.0f' % 1e300}", {}),
+ ("{'%g' % 1e-5} {'%g' % 100000.0} {'%g' % 1e6} {'%G' % 1e-10} {'%#g' % 1.0} {'%.3g' % 1234.5} {'%g' % 0.0001} {'%g' % 123456789.0}", {}),
+ ("{'%e' % 0} {'%E' % 0.000123} {'%.0e' % 12345} {'%e' % 1e100}", {}),
+ ("{'%f' % x} {'%F' % x} {'%e' % x} {'%G' % x} {'%+f' % x} {'% f' % x} {'%10f|' % x} {'%-10f|' % x} {'%010f' % x}", dict(x=float('inf'))),
+ ("{'%f' % x} {'%F' % x} {'%e' % x} {'%+f' % x} {'%08.1f' % x}", dict(x=float('-inf'))),
+ ("{'%f' % x} {'%F' % x} {'%e' % x} {'%+f' % x} {'%-8f|' % x}", dict(x=float('nan'))),
+ ("{'%d' % x}", dict(x=float('inf'))), ("{'%d' % x}", dict(x=float('nan'))),
+ ("{'%x' % -255} {'%#x' % 0} {'%#o' % 0} {'%#o' % 8} {'%#X' % 255} {'%.3d' % 5} {'%05.3d' % -5} {'%.0d' % 0} {'%+.0d|' % 0} {'%#010x' % 255}", {}),
+ ("{'%-05d|' % 3} {'%0-5d|' % 3} {'%- 5d|' % 3} {'% 5d' % 3} {'%+05d' % 3} {'%08d' % 3.9}", {}),
+ ("{'%hd %ld %Lf' % (5, 5, 1.5)}", {}),
+ ("{'%s' % 9007199254740993} {'%d' % 9007199254740993} {'%x' % 9007199254740993} {'%s' % -9223372036854775807}", {}),
+ ("{'%(a)s %(b)5.1f|' % {'a': none, 'b': 2.25}}", {}), ("{'%()s' % {'': 7}} {'%(a(b))s' % {'a(b)': 5}}", {}),
+ ("{'%(a)' % {'a': 1}}", {}), ("{'%(a' % {'a': 1}}", {}),
+ ("{'%s|%s' % ('a', 'b')|upper}", {}), ("{'%s' % 'a' ~ 'b'}", {}), ("{'%s' % 1 + 1}", {}),
+ ("{'%s'|format(1.5)} {'%s-%s'|format('a', 2)} {'%d%%'|format(5)} {'%(a)s'|format(a=1)} {'abc'|format}", {}),
+ ("{'%s %s'|format(1)}", {}), ("{'%s'|format(1, 2)}", {}), ("{'%s'|format(1, a=2)}", {}), ("{x|format(1)}", dict(x=5)),
+ ("{'%.3f'|format(x)}", dict(x=2.0)), ("{'%s'|format(none)} {'%s'|format([1, 2])} {'%s'|format((1, 2))}", {}),
+])
+
+group('numops', 'the operators on numbers follow Python: sign of %, floor division, true division, **, 64-bit exactness, zero division', [
+ ("{(-7) % 3} {7 % (-3)} {(-7) % (-3)} {7 % 3} {0 % 5} {(-6) % 3} {6 % (-3)}", {}),
+ ("{7.5 % 2} {(-7.5) % 2} {7.5 % (-2)} {(-7.5) % (-2)} {5 % 2.5} {(-0.0) % 5} {5 % 0.3} {1e300 % 7}", {}),
+ ("{(-7) // 2} {7 // (-2)} {(-7) // (-2)} {7 // 2} {(-7) // 2.0} {7.5 // 2} {(-7.5) // 2} {0 // 3} {(-0.0) // 3}", {}),
+ ("{7 / 2} {(-7) / 2} {6 / 3} {0 / 5} {1 / 3} {1e300 / 1e-300} {7 / 2.0} {2 ** 62 / 2}", {}),
+ ("{1 % 0}", {}), ("{1 // 0}", {}), ("{1 / 0}", {}), ("{1.5 % 0}", {}), ("{1.5 // 0}", {}), ("{1.5 / 0}", {}), ("{1 % 0.0}", {}),
+ ("{0.0 / 0}", {}), ("{x % y}", dict(x=5, y=0)), ("{x // y}", dict(x=5, y=0)), ("{x / y}", dict(x=5, y=0)),
+ ("{x % y} {x // y} {x / y}", dict(x=7, y=-2)), ("{x % y} {x // y} {x / y}", dict(x=-7.5, y=2)),
+ ("{true + true} {true * 5} {false - 1} {true / 2} {true % 2} {true // 1} {5 - true}", {}),
+ ("{2 ** 3} {2 ** 0} {0 ** 0} {2 ** -1} {(-2) ** 3} {(-2) ** 2} {2 ** 0.5} {2.0 ** 2} {10 ** 15} {1 ** 100} {(-1) ** 101} {2 ** 62}", {}),
+ ("{-2 ** 2} {2 ** 3 ** 2} {2 ** -2} {-2 ** -2} {2 * 3 ** 2} {2 ** 3 * 2} {-2 ** 2 ** 2}", {}),
+ ("{0 ** -1}", {}), ("{0.0 ** -1}", {}), ("{10.0 ** 400}", {}), ("{2 ** 3 | string}", {}),
+ ("{2 ** 3 is odd} {3 ** 2 is odd} {4 ** 0.5 == 2}", {}), ("{x ** y}", dict(x=3, y=4)), ("{x ** y}", dict(x=2.5, y=2)),
+ ("{9223372036854775807 + 0} {9223372036854775807 - 1} {9223372036854775806 + 1} {-9223372036854775807 - 0}", {}),
+ ("{9007199254740993 + 0} {9007199254740993 - 1} {9007199254740993 * 1} {9007199254740993 // 1} {9007199254740993 % 1000}", {}),
+ ("{9007199254740993 > 9007199254740992} {9007199254740993 < 9007199254740992} {9007199254740993 == 9007199254740992}", {}),
+ ("{1.5 + 1} {1 + 1.5} {1.5 * 2} {1.5 - 0.5} {0.1 * 3} {1e308 * 10} {-1e308 * 10}", {}),
+ ("{1 < 2} {1 < 1.5} {2.5 >= 2} {1 <= 1.0} {true > false} {1 > true}", {}),
+ ("{1_000 + 1} {1_0.5_0} {1_0e1_0}", {}),
+ ("{'a' * 3} {3 * 'a'} {'a' * 0} {'a' * -1}", {}),
+])
+
+group('syntax', 'literals and trailing commas', [
+ ("{1e-3} {1e3} {1E3} {1.5e-3} {1e+3} {2.5e2} {1e0} {0e0} {1e308} {1e-320} {1e999} {1e-999} {123e-7}", {}),
+ ("{1e3 + 1} {1e3|int} {[1e1, 2e0]} {1e3 is float}", {}),
+ ("{1 else 2}", {}),
+ ("{('a', 'b',)|length} {(1,)} {(1,)|length} {(1, 2,)} {()} {()|length} {(1)} {((1,),)} {[()]} {(1,)[0]}", {}),
+ ("{('a', 'b',)} {(1, 2,)|list}", {}),
+ ("{[1, 2,]} {[1,]|length} { {'a': 1,} } { {'a': 1, 'b': 2,}|length } {'x'.upper(),}", {}),
+ ("{[(1,), ()]} {((),)} {(((1,),),)} {(1,) + (2,)} {(1,) ~ 'a'}", {}),
+ ("{% set t = (1,) %}{t} {t|length} {% set u = () %}{u} {u|length}", {}),
+ ("{% set a, b = 1, 2 %}{a} {b}", {}), ("{% for x in (1, 2,) %}{x}{% endfor %}", {}), ("{% for x in () %}x{% else %}none{% endfor %}", {}),
+ ("{('a' ~ 'b',)}", {}), ("{(1, 2,,)}", {}), ("{(,)}", {}), ("{[,]}", {}),
+ ("{'a' ~ 1 + 2}", {}), ("{1 + 2 ~ 3}", {}), ("{'a' ~ 2 * 3} {'a' ~ 'b' ~ 'c'} {'a' + 'b' ~ 'c'} {'a' ~ 'b' + 'c'}", {}),
+ ("{1 - 1 ~ 2}", {}), ("{'x' ~ 1 - 1}", {}),
+])
+
+
+# ---- bulk tables: many templates each, run in a loop by the generated test ----
+def _printf_templates():
+    rnd = random.Random(20261126)
+    flags = ['', '-', '+', ' ', '#', '0', '-0', '+0', ' 0', '#0', '+ ', '-+', '#-', '+#0']
+    widths = ['', '1', '3', '8', '15']
+    precs = ['', '.', '.0', '.1', '.3', '.8']
+    ints = ['0', '5', '-5', '255', '-255', '1234567890123', 'true', 'false', '3.7', '-3.7', '1e20', '0.0', '-0.0', '2.5', '-0.5']
+    reals = ['0.0', '-0.0', '1.5', '-1.5', '2.5', '0.5', '3.14159', '1e-10', '123456789.123', '1e22', '1e100', '5e-324',
+             '1e999', '-1e999', '(1e999 - 1e999)', '0', '7', '-7', 'true', '0.1', '100000.0', '1e6', '0.0001', '0.00001234']
+    texts = ['1', '1.5', "'abc'", "''", "'é'", "\"it's\"", "'a\\nb'", 'none', 'true', "[1, 'a']", '(1,)', "{'k': 1.5}", '1e16', '-0.0', "'%s'"]
+    chars = ['65', "'x'", '128512', "'ab'", '1.5', "''", '0', '233', "'é'", '-1', '1114112', 'true']
+    keyed = ["{'a': 1, 'b': 2.5, 'c': 'x'}", "{'a': 'q'}"]
+    out = []
+    def add(fmt, arg):
+        out.append("{'%s' %% %s}" % (fmt, arg))
+    for conv, vals in [('d', ints), ('i', ints), ('u', ints), ('x', ints), ('X', ints), ('o', ints),
+                       ('e', reals), ('E', reals), ('f', reals), ('F', reals), ('g', reals), ('G', reals),
+                       ('s', texts), ('r', texts), ('a', texts), ('c', chars)]:
+        combos = [(f, w, pr) for f in flags for w in widths for pr in precs]
+        rnd.shuffle(combos)
+        for f, w, pr in combos[:60]:
+            add('%' + f + w + pr + conv, rnd.choice(vals))
+        for v in vals:                       # every value once with a plain and a decorated spec
+            add('%' + conv, v)
+            add('[%+10.3' + conv + ']', v)
+            add('%-#8' + conv, v)
+    for a in range(60):                      # tuples, widths from arguments, mixed conversions
+        n = rnd.randint(0, 3)
+        specs = [rnd.choice(['%d', '%5.1f', '%s', '%r', '%-4s|', '%x', '%c', '%*d', '%.*f', '%03d', '%+.2e', '%g']) for _ in range(n)]
+        args = [rnd.choice(ints + texts[:6] + ['65', '3', '(2, 5)']) for _ in range(rnd.randint(0, 4))]
+        out.append("{'%s' %% (%s)}" % (' '.join(specs), ', '.join(args) + (',' if len(args) == 1 else '')))
+    for k in keyed:                          # dict forms
+        for f in ['%(a)s', '%(a)d', '%(b)5.1f', '%(c)s', '%(a)s-%(a)s', '%(zz)s', '%(a)s %s', '%(a)*d', '%(a)', '%(a']:
+            out.append("{'%s' %% %s}" % (f, k))
+    return out
+
+bulk('printf', "printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)", _printf_templates(),
+     lambda t, ok, r: '\x00' not in r)   # a NUL (%c of 0) cannot be written in a C string literal
+
+def _numop_templates():
+    vals = ['0', '1', '-1', '7', '-7', '3', '-3', '2147483648', '4611686018427387904', '-4611686018427387904', '9007199254740992',
+            '9223372036854775807', '(-9223372036854775807 - 1)', 'true', 'false',
+            '0.0', '-0.0', '0.5', '-0.5', '2.5', '-2.5', '7.5', '1e-300', '1e300', '1e999', '(1e999 - 1e999)', '3.0']
+    out = []
+    for a in vals:
+        for b in vals:
+            for op in ['+', '-', '*', '/', '//', '%', '**', '<', '>=', '==']:
+                if op == '**' and not ('.' in a or 'e' in a or '.' in b or 'e' in b) and abs(eval(b.replace('true', 'True').replace('false', 'False'))) > 200 and abs(eval(a.replace('true', 'True').replace('false', 'False'))) > 1:
+                    continue                                     # Python would compute a number with billions of digits
+                out.append('{(%s) %s (%s)}' % (a, op, b))
+    return out
+
+def _numop_keep(t, ok, r):
+    if not ok: return True
+    if 'j)' in r: return False                                   # complex result: the engine has no complex numbers
+    try:
+        if r.lstrip('-').isdigit() and not (-2**63 <= int(r) < 2**63): return False   # Python integers have no limit, the engine's are int64
+    except ValueError:
+        pass
+    return True
+
+bulk('numops', 'binary operators on numbers: every pair of 27 values with + - * / // % ** < >= ==', _numop_templates(), _numop_keep)
 
 HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only
 // GENERATED by host/tools/kjinja_gen_py_tests.py, do not edit. Every expected string is what real Jinja2 2.11.3 on CPython
@@ -104,13 +254,18 @@ std::string RP(const std::string& t, const jinja::value& g) {
 #define KJP_ERR(id, T, G) do { KjResult r_ = kj_render(T, G); CHECK(!r_.ok); \
     if (r_.ok) printf("   %s\n   template [%s] must fail in Python, kjinja rendered [%s]\n", id, std::string(T).c_str(), r_.out.c_str()); } while (0)
 
+void test_kjinja_py_bulk();
+
 void test_kjinja_py() {
+    test_kjinja_py_bulk();
 '''
 
 def main():
+    only = os.environ.get('KJ_ONLY')   # e.g. KJ_ONLY=repr,syntax: generate just those groups (for bisecting a history)
     out = [HEAD]
     n_ok = n_err = 0
     for name, comment, cases in GROUPS:
+        if only and name not in only.split(','): continue
         out.append('    // ---- %s: %s\n' % (name, comment))
         for i, (t, g) in enumerate(cases):
             ok, r = render(t, g)
@@ -122,9 +277,21 @@ def main():
                 out.append('    // python: %s\n    KJP_ERR("%s", %s, %s);\n' % (r.replace('\n', ' ')[:150], cid, esc(t), cpp(g) if g else 'kj_obj({})'))
                 n_err += 1
     out.append('}\n')
+    nb = 0
+    for name, comment, templates, keep in BULKS:
+        if only and name not in only.split(','): continue
+        rows = []
+        for t in templates:
+            ok, r = render(t, {})
+            if keep and not keep(t, ok, r): continue
+            rows.append('    {%s, %s, %s},\n' % (esc(t), esc(r) if ok else 'R"KJ()KJ"', 'true' if ok else 'false'))
+        nb += len(rows)
+        out.append('\n// %s: %s\nstatic const struct { const char* t; const char* e; bool ok; } BULK_%s[] = {\n%s};\n' % (name, comment, name, ''.join(rows)))
+        out.append('static void run_bulk_%s() {\n    for (const auto& c : BULK_%s) {\n        KjResult r = kj_render(c.t, kj_obj({}));\n        const bool good = c.ok ? (r.ok && r.out == c.e) : !r.ok;\n        CHECK(good);\n        if (!good) printf("   bulk %s\\n   template [%%s]\\n   expected [%%s%%s]\\n   got      [%%s]\\n", c.t, c.ok ? "" : "<error> ", c.e, r.ok ? r.out.c_str() : ("<<ERROR: " + r.error + ">>").c_str());\n    }\n}\n' % (name, name, name))
+    out.append('\nvoid test_kjinja_py_bulk() {\n' + ''.join('    run_bulk_%s();\n' % b[0] for b in BULKS if not only or b[0] in only.split(',')) + '}\n')
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'test', 'test_kjinja_py.cpp')
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(''.join(out))
-    print('%d value cases, %d must-fail cases' % (n_ok, n_err))
+    print('%d value cases, %d must-fail cases, %d bulk rows' % (n_ok, n_err, nb))
 
 main()

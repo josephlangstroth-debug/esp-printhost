@@ -22,7 +22,10 @@ std::string RP(const std::string& t, const jinja::value& g) {
 #define KJP_ERR(id, T, G) do { KjResult r_ = kj_render(T, G); CHECK(!r_.ok); \
     if (r_.ok) printf("   %s\n   template [%s] must fail in Python, kjinja rendered [%s]\n", id, std::string(T).c_str(), r_.out.c_str()); } while (0)
 
+void test_kjinja_py_bulk();
+
 void test_kjinja_py() {
+    test_kjinja_py_bulk();
     // ---- repr: str() and repr() of every kind of value, in { }, ~, |string, |join, format and inside containers
     KJP("repr000", R"KJ({1.0} {0.1} {0.1+0.2} {1/3} {10/3} {2.5} {100.0} {123456789.123})KJ", kj_obj({}), R"KJ(1.0 0.1 0.30000000000000004 0.3333333333333333 3.3333333333333335 2.5 100.0 123456789.123)KJ");
     KJP("repr001", R"KJ({x})KJ", kj_obj({{R"KJ(x)KJ", kj_float(1e+16)}}), R"KJ(1e+16)KJ");
@@ -91,4 +94,36 @@ void test_kjinja_py() {
     KJP("repr059", R"KJ({[none]|string})KJ", kj_obj({}), R"KJ([None])KJ");
     KJP("repr060", R"KJ({[1.5]|first} {[0.5]|last})KJ", kj_obj({}), R"KJ(1.5 0.5)KJ");
     KJP("repr061", R"KJ({{'a': 1}.keys()|list} {{'a': 1.5}.values()|list} {{'a': 1}.items()|list})KJ", kj_obj({}), R"KJ(['a'] [1.5] [('a', 1)])KJ");
+    // ---- syntax: literals and trailing commas
+    KJP("syntax000", R"KJ({1e-3} {1e3} {1E3} {1.5e-3} {1e+3} {2.5e2} {1e0} {0e0} {1e308} {1e-320} {1e999} {1e-999} {123e-7})KJ", kj_obj({}), R"KJ(0.001 1000.0 1000.0 0.0015 1000.0 250.0 1.0 0.0 1e+308 1e-320 inf 0.0 1.23e-05)KJ");
+    KJP("syntax001", R"KJ({1e3 + 1} {1e3|int} {[1e1, 2e0]} {1e3 is float})KJ", kj_obj({}), R"KJ(1001.0 1000 [10.0, 2.0] True)KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got 'else'
+    KJP_ERR("syntax002", R"KJ({1 else 2})KJ", kj_obj({}));
+    KJP("syntax003", R"KJ({('a', 'b',)|length} {(1,)} {(1,)|length} {(1, 2,)} {()} {()|length} {(1)} {((1,),)} {[()]} {(1,)[0]})KJ", kj_obj({}), R"KJ(2 (1,) 1 (1, 2) () 0 1 ((1,),) [()] 1)KJ");
+    KJP("syntax004", R"KJ({('a', 'b',)} {(1, 2,)|list})KJ", kj_obj({}), R"KJ(('a', 'b') [1, 2])KJ");
+    KJP("syntax005", R"KJ({[1, 2,]} {[1,]|length} { {'a': 1,} } { {'a': 1, 'b': 2,}|length } {'x'.upper(),})KJ", kj_obj({}), R"KJ([1, 2] 1 {'a': 1} 2 ('X',))KJ");
+    KJP("syntax006", R"KJ({[(1,), ()]} {((),)} {(((1,),),)} {(1,) + (2,)} {(1,) ~ 'a'})KJ", kj_obj({}), R"KJ([(1,), ()] ((),) (((1,),),) (1, 2) (1,)a)KJ");
+    KJP("syntax007", R"KJ({% set t = (1,) %}{t} {t|length} {% set u = () %}{u} {u|length})KJ", kj_obj({}), R"KJ((1,) 1 () 0)KJ");
+    KJP("syntax008", R"KJ({% set a, b = 1, 2 %}{a} {b})KJ", kj_obj({}), R"KJ(1 2)KJ");
+    KJP("syntax009", R"KJ({% for x in (1, 2,) %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("syntax010", R"KJ({% for x in () %}x{% else %}none{% endfor %})KJ", kj_obj({}), R"KJ(none)KJ");
+    KJP("syntax011", R"KJ({('a' ~ 'b',)})KJ", kj_obj({}), R"KJ(('ab',))KJ");
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("syntax012", R"KJ({(1, 2,,)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("syntax013", R"KJ({(,)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("syntax014", R"KJ({[,]})KJ", kj_obj({}));
+    // python: TypeError: can only concatenate str (not "int") to str
+    KJP_ERR("syntax015", R"KJ({'a' ~ 1 + 2})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for +: 'int' and 'str'
+    KJP_ERR("syntax016", R"KJ({1 + 2 ~ 3})KJ", kj_obj({}));
+    KJP("syntax017", R"KJ({'a' ~ 2 * 3} {'a' ~ 'b' ~ 'c'} {'a' + 'b' ~ 'c'} {'a' ~ 'b' + 'c'})KJ", kj_obj({}), R"KJ(a6 abc abc abc)KJ");
+    // python: TypeError: unsupported operand type(s) for -: 'int' and 'str'
+    KJP_ERR("syntax018", R"KJ({1 - 1 ~ 2})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for -: 'str' and 'int'
+    KJP_ERR("syntax019", R"KJ({'x' ~ 1 - 1})KJ", kj_obj({}));
+}
+
+void test_kjinja_py_bulk() {
 }

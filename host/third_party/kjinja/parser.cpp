@@ -124,7 +124,7 @@ private:
     statement_ptr parse_jinja_expression() {
         // Consume {{ }} tokens
         expect(token::open_expression, "Expected {");
-        auto result = parse_expression();
+        auto result = parse_expression_sequence();   // { a, b } is a tuple, as in Jinja2
         expect(token::close_expression, "Expected }");
         return result;
     }
@@ -300,6 +300,8 @@ private:
         bool is_tuple = is(token::comma);
         while (is(token::comma)) {
             ++current; // consume comma
+            // a trailing comma ends the tuple: {a,} {% set a, = x %}
+            if (is(token::close_expression) || is(token::close_statement) || is(token::equals) || is_identifier("in")) break;
             exprs.push_back(primary ? parse_primary_expression() : parse_expression());
         }
         return is_tuple ? mk_stmt<tuple_literal>(start_pos, std::move(exprs)) : std::move(exprs[0]);
@@ -426,9 +428,20 @@ private:
         return mk_stmt<comparison_chain_expression>(pos, std::move(operands), std::move(ops));
     }
 
+    // Jinja2 levels, loosest first: + -, then ~, then * / // %, then **. So 'a' ~ 1 + 2 is ('a' ~ 1) + 2 and fails like in Python
     statement_ptr parse_additive_expression() {
+        auto left = parse_concat_expression();
+        while (is(token::additive_binary_operator) && peek().value != "~") {
+            size_t start_pos = current;
+            auto op = next();
+            left = mk_stmt<binary_expression>(start_pos, op, std::move(left), parse_concat_expression());
+        }
+        return left;
+    }
+
+    statement_ptr parse_concat_expression() {
         auto left = parse_multiplicative_expression();
-        while (is(token::additive_binary_operator)) {
+        while (is(token::additive_binary_operator) && peek().value == "~") {
             size_t start_pos = current;
             auto op = next();
             left = mk_stmt<binary_expression>(start_pos, op, std::move(left), parse_multiplicative_expression());
@@ -437,8 +450,20 @@ private:
     }
 
     statement_ptr parse_multiplicative_expression() {
-        auto left = parse_test_expression();
+        auto left = parse_power_expression();
         while (is(token::multiplicative_binary_operator)) {
+            size_t start_pos = current;
+            auto op = next();
+            left = mk_stmt<binary_expression>(start_pos, op, std::move(left), parse_power_expression());
+        }
+        return left;
+    }
+
+    // Jinja2's parse_pow: both operands are unary expressions with their filters and tests, and ** is LEFT-associative
+    // here (2 ** 3 ** 2 is 64) and the sign belongs to the operand (-2 ** 2 is 4), unlike Python
+    statement_ptr parse_power_expression() {
+        auto left = parse_test_expression();
+        while (is(token::power_operator)) {
             size_t start_pos = current;
             auto op = next();
             left = mk_stmt<binary_expression>(start_pos, op, std::move(left), parse_test_expression());
@@ -601,8 +626,8 @@ private:
         auto t = next();
         switch (t.t) {
             case token::numeric_literal:
-                if (t.value.find('.') != std::string::npos) {
-                    return mk_stmt<float_literal>(start_pos, std::stod(t.value));
+                if (t.value.find_first_of(".eE") != std::string::npos) {
+                    return mk_stmt<float_literal>(start_pos, std::strtod(t.value.c_str(), nullptr));   // 1e999 is inf, as in Python
                 } else {
                     return mk_stmt<integer_literal>(start_pos, std::stoll(t.value));
                 }
@@ -616,9 +641,22 @@ private:
             case token::identifier:
                 return mk_stmt<identifier>(start_pos, t.value);
             case token::open_paren: {
-                auto expr = parse_expression_sequence();
+                // (): empty tuple; (a): just a; (a,) and (a, b,): tuples, the last comma is optional
+                statements exprs;
+                bool is_tuple = false;
+                if (is(token::close_paren)) {
+                    is_tuple = true;
+                } else {
+                    exprs.push_back(parse_expression());
+                    while (is(token::comma)) {
+                        is_tuple = true;
+                        ++current; // consume comma
+                        if (is(token::close_paren)) break;
+                        exprs.push_back(parse_expression());
+                    }
+                }
                 expect(token::close_paren, "Expected )");
-                return expr;
+                return is_tuple ? mk_stmt<tuple_literal>(start_pos, std::move(exprs)) : std::move(exprs[0]);
             }
             case token::open_square_bracket: {
                 statements vals;

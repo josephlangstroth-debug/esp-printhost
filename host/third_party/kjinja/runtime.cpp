@@ -224,16 +224,18 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
     // Array operations
     if (is_val<value_array>(left_val) && is_val<value_array>(right_val)) {
         if (op.value == "+") {
-            auto & left_arr = left_val->as_array();
-            auto & right_arr = right_val->as_array();
-            auto result = mk_val<value_array>();
-            for (const auto & item : left_arr) {
-                result->push_back(item);
+            // list + list is a list, tuple + tuple a tuple; Python does not mix them
+            if (left_val->kind != right_val->kind) {
+                throw std::runtime_error("TypeError: can only concatenate " + std::string(left_val->kind == value_kind::TUPLE ? "tuple" : "list") +
+                                         " to " + (left_val->kind == value_kind::TUPLE ? "tuple" : "list"));
             }
-            for (const auto & item : right_arr) {
-                result->push_back(item);
+            std::vector<value> items = left_val->as_array();
+            const auto & right_arr = right_val->as_array();
+            items.insert(items.end(), right_arr.begin(), right_arr.end());
+            if (left_val->kind == value_kind::TUPLE) {
+                return mk_val<value_tuple>(std::move(items));
             }
-            return result;
+            return mk_val<value_array>(std::move(items));
         }
     } else if (is_val<value_array>(right_val)) {
         // case: 1 in [0, 1, 2]
