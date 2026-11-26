@@ -1,0 +1,13 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"TRY_FAIL","line":"TRY_FAIL","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"!! nope"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"caught","error":"nope"}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"P_C","line":"P_C","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

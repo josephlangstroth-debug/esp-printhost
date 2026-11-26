@@ -307,4 +307,87 @@ requirements file); `fetch_refs.py --update` rewrites it.
 | `make_golden.py`, `golden.sha256` | one command from nothing to verified golden files |
 | `oracle.py` | mock printer around the real Klipper modules; `--generate`, `--check`, `--eval` |
 | `contexts.py` | include order, overlay, the three printer contexts |
+| `runtime_oracle.py`, `effects.py`, `effects.json` | runtime oracle (Klipper-driven event streams), see "Runtime oracle" |
 | `.venv/` | gitignored Python venv (Jinja2 2.11.3, MarkupSafe 1.1.1) |
+
+## Runtime oracle
+
+`runtime_oracle.py` drives Klipper's real `gcode.py` (`GCodeDispatch`, `GCodeCommand`), `gcode_macro.py`
+(`PrinterGCodeMacro`, `GCodeMacro`) and `delayed_gcode.py`, unchanged, under the venv's CPython. The C++
+macro runtime (`ph_gcode_rt`) replays the same scenarios and must produce the same event stream. Only the
+printer, the reactor (virtual clock and a recording mutex), the webhooks object and a recorder for every
+non-macro command are ours. Everything in the committed scenarios is written for this project; nothing is
+RatOS text.
+
+```
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --update [--world W]
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --check  [--world W]
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --list-unknown WORLD
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --export-macros WORLD [--out FILE]
+```
+
+`--check` regenerates every stream, requires two generations to be byte-identical, runs the assertion
+functions (`assert_post_state` on every stream, plus the per-scenario ones), compares with the files in
+`host/test/gcode_rt/scenarios/expected/` and with `scenarios.sha256`, rejects files without a scenario, and
+fails with `python <found> != <manifest>` when the running major.minor differs from the manifest's first line.
+It also checks that the not-ready text of `effects.json` equals `message_startup` of the pinned `klippy.py`
+(read with `ast`). `--update --world W` rewrites only that world's goldens; every other golden stays
+byte-identical. `--list-unknown WORLD` prints every command name the world's scenarios dispatched while ready
+that nothing handled (neither macro, builtin, recorder nor an `effects.json` entry). `--export-macros WORLD`
+prints `macros_raw.json` (see below) for a world that has a `cfg`; `--synthetic` does not write it yet (the
+first world with a cfg is added by Task 16).
+
+### Files (`host/test/gcode_rt/scenarios/`)
+
+- `worlds.json`: `{"<world>": {"cfg": "worlds/x.cfg" | null, "ctx": "ctx_small.json", "recorders": [names],
+  "effects_extra": {command: [ops]}, "skip_global": bool}}`. `skip_global` registers only the world's own
+  recorders and `effects_extra`, not the commands of `effects.json`.
+- `ctx_small.json`: `{"printer": {...}}`, the status tree served to templates. The recorders mutate it.
+- `scenarios.json`: array of `{"id", "world", "ready", "start", "ctx_patch", "overrides", "injections", "jobs"}`.
+  Jobs: `{"kind":"console","text"}` (`_process_commands` of the lines inside the mutex, need_ack true),
+  `{"kind":"script","text"}` (one `gcode.run_script`), `{"kind":"advance","to"}` (fires every timer with
+  wake time <= to in `(waketime, registration)` order, each with `eventtime == waketime`, clock left at
+  `max(clock, to)`), `{"kind":"fire","timer":"<section>"}` (one timer callback now). Injections:
+  `{"cmd": name | "*", "nth", "message", "kind": "command" | "internal"}`, counted per recorder dispatch from 1
+  (`*` counts all), by the name the handler sees.
+- `expected/<id>.jsonl`, `scenarios.sha256`: the goldens and their manifest.
+- `effects.json` (next to the oracle): constants and the table `command -> [ops]`. Ops: `set`, `set_param`,
+  `home`, `move`, `save_state`, `restore_state`, `fail`, `wait` (no effect in Python; the C++ side yields a
+  Wait of that kind), `script` (last op only). `effects.py` is the Python interpreter, using the real
+  `get_float/get_int/get`. `shutdown_suffix` is `""` because the pinned `invoke_shutdown` stores the message
+  as is (notes N1).
+
+### Event stream (one JSON object per line, compact separators, keys in this order)
+
+| event | fields |
+|---|---|
+| `mutex` | `op` acquire/release |
+| `job` | `kind` console/script, `ok`, `error`; emitted AFTER the mutex release of that job. A timer's script is a `script` job; a failed timer render emits none (its `timer fired` carries the error) |
+| `macro` | `phase` enter/exit, `name` (alias); exit is emitted on error too |
+| `cmd` | `cmd` (name as the handler sees it), `line`, `raw`, `params` `[[k,v]...]`, `depth` (macros active), `fx` `{path: value}`; emitted after the effects were applied and before a final `script` op runs |
+| `inject` | `cmd`, `nth` (no effects, no `cmd` event) |
+| `say` | `text`: every `respond_raw` (`ok`, `ok T:0`, `// ...`, `!! ...`), multi-line texts in one event |
+| `event` | `name` gcode:command_error (sent by the dispatcher) or klippy:shutdown |
+| `shutdown` | `msg` as given to `invoke_shutdown`; order inside one shutdown: `shutdown`, `event klippy:shutdown`, then the dispatcher's `say // Klipper state: Shutdown` |
+| `vars` | `macro` (section as written), `changed` `{var: repr}`; after every render attempt of that macro (failed or not) and after `SET_GCODE_VARIABLE`, only if something changed since the last snapshot |
+| `timer` | `op` register/update/fired, `timer` (section), `at` (null = NEVER), `error` |
+| `remote` | `method`, `kwargs` |
+| `restart` | `kind` (`restart`/`firmware_restart`); the real `request_restart` is replaced, it needs a toolhead |
+| `caught` | `error`: a `catch` script op stopped a CommandError |
+| `final` | `vars` (`{section: {var: repr}}` that differ from the initial state, sorted), `status` (`{a/b/c: value}` leaves that differ from the initial ctx, sorted), `idle` `{mutex_held, in_script}` |
+
+Python tuples inside `fx`, `status` and `kwargs` are written as `{"__tuple__": [...]}` (`contexts.tag_tuples`).
+The ready message (`say // Klipper state: Ready`) opens the stream of a ready world. A world with
+`ready: false` never sends `klippy:ready`, so the dispatcher stays on the base table and the state message
+is the not-ready text.
+
+Recorders are registered through the real `register_command` as ready-only commands (never
+`when_not_ready`), so before ready every recorder name reaches `cmd_default` and raises the state message.
+A name that a macro of the world's cfg renames to is never registered as a recorder (`handle_connect`
+registers it, `gcode.py:131-133` would raise otherwise).
+
+### `macros_raw.json` (`--export-macros`)
+
+`{"macros": [{"section", "gcode", "variables": [[name, raw text]...], "rename_existing": str | null,
+"description"}], "delayed": [{"section", "gcode", "initial_duration"}]}` in config order, read with
+`raw=True` from the same `configparser` object Klipper builds.

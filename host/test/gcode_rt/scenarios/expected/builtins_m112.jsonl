@@ -1,0 +1,18 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"shutdown","msg":"Shutdown due to M112 command"}
+{"e":"event","name":"klippy:shutdown"}
+{"e":"say","text":"// Klipper state: Shutdown"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Shutdown due to M112 command"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"!! Shutdown due to M112 command"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

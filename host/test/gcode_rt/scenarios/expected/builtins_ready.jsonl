@@ -1,0 +1,16 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok FIRMWARE_NAME:Klipper FIRMWARE_VERSION:phase1-oracle"}
+{"e":"say","text":"// ECHO MSG=hi"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Malformed command 'ECHO hi'"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"say","text":"ok"}
+{"e":"restart","kind":"restart"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

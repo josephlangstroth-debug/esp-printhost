@@ -1,0 +1,785 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Runtime oracle: drives Klipper's real gcode.py, gcode_macro.py and delayed_gcode.py.
+
+Every non-macro command of a world is replaced by a recorder that applies the ops of effects.json;
+the event stream (commands, console messages, macro enter/exit, variable changes, timers, final state)
+is the golden that the C++ runtime must reproduce.  See README.md, section "Runtime oracle".
+
+  runtime_oracle.py --synthetic [--world W] [--update | --check]
+  runtime_oracle.py --list-unknown WORLD
+  runtime_oracle.py --export-macros WORLD [--out FILE]
+
+Run it with host/tools/ratos_oracle/.venv/bin/python -I (started with another interpreter it
+re-executes itself under the venv's).
+"""
+import os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+HOST = os.path.join(REPO_ROOT, 'host')
+SCEN_DIR = os.path.join(HOST, 'test', 'gcode_rt', 'scenarios')
+EXPECTED_DIR = os.path.join(SCEN_DIR, 'expected')
+MANIFEST = os.path.join(SCEN_DIR, 'scenarios.sha256')
+VENV_PY = os.path.join(HERE, '.venv', 'bin', 'python')
+
+try:
+    import jinja2   # noqa: F401
+except ImportError:
+    if os.path.exists(VENV_PY) and not os.environ.get('RATOS_ORACLE_REEXEC'):
+        os.environ['RATOS_ORACLE_REEXEC'] = '1'
+        os.execv(VENV_PY, [VENV_PY, '-I', os.path.abspath(__file__)] + sys.argv[1:])
+    raise SystemExit('jinja2 is not installed: run `python3 host/tools/ratos_oracle/make_golden.py` first')
+
+sys.path.insert(0, HERE)     # python -I does not put the script directory on the path
+
+import argparse, ast, collections, copy, hashlib, json
+
+PYVER = '%d.%d.%d' % sys.version_info[:3]
+
+
+def fail(msg):
+    print('FAILED: ' + msg)
+    raise SystemExit(1)
+
+
+# ----------------------------------------------------------------------------------------------
+# Assertions run by --check on the generated streams
+# ----------------------------------------------------------------------------------------------
+
+def assert_nested_prim_fail(stream):
+    """bare_nested_prim_fail: a primitive fails three scripts deep.  The message is echoed once per level
+    (S_LEAF, S_MID and S_TOP script, then the console: 4), the console acks `ok` once for the failed line,
+    and P_C of the next line still runs."""
+    errs = [i for i, ev in enumerate(stream) if ev['e'] == 'say' and ev['text'] == '!! inject failed']
+    assert len(errs) == 4, 'expected 4 echoes of the failure, got %d' % len(errs)
+    after_last = stream[errs[-1] + 1:]
+    pc = [i for i, ev in enumerate(after_last) if ev['e'] == 'cmd' and ev['cmd'] == 'P_C']
+    assert pc, 'P_C did not run after the failed line'
+    between = after_last[:pc[0]]
+    oks = [ev for ev in between if ev['e'] == 'say' and ev['text'] == 'ok']
+    assert len(oks) == 1, 'expected exactly one ok between the last echo and P_C, got %d' % len(oks)
+    assert not [ev for ev in stream if ev['e'] == 'shutdown'], 'a command error must not shut down'
+
+
+def assert_post_state(stream):
+    """Every stream: the mutex alternates acquire/release and ends released, every macro enter has its exit,
+    and the post-scenario state is idle."""
+    held = False
+    for ev in stream:
+        if ev['e'] == 'mutex':
+            assert (ev['op'] == 'acquire') != held, 'mutex %s while held=%s' % (ev['op'], held)
+            held = ev['op'] == 'acquire'
+    assert not held, 'mutex still held at the end'
+    stack = []
+    for ev in stream:
+        if ev['e'] == 'macro':
+            if ev['phase'] == 'enter':
+                stack.append(ev['name'])
+            else:
+                assert stack and stack[-1] == ev['name'], 'macro exit without matching enter: %s' % ev['name']
+                stack.pop()
+    assert not stack, 'macro enter without exit: %s' % stack
+    assert stream and stream[-1]['e'] == 'final', 'stream does not end with final'
+    assert stream[-1]['idle'] == {'mutex_held': False, 'in_script': []}, 'not idle: %s' % (stream[-1]['idle'],)
+
+
+ASSERTIONS = {'bare_nested_prim_fail': [assert_nested_prim_fail]}
+GLOBAL_ASSERTIONS = [assert_post_state]
+
+
+import oracle        # the Jinja oracle: load_klipper(), StatusObject, read of the pinned Klipper modules
+import contexts
+import effects as fx_mod
+
+_MODS = None
+
+
+def klipper():
+    global _MODS
+    if _MODS is None:
+        _MODS = oracle.load_klipper()
+    return _MODS
+
+
+def jdump(obj):
+    return json.dumps(contexts.tag_tuples(obj), ensure_ascii=False, separators=(',', ':'))
+
+
+def is_never(t, reactor):
+    return t >= reactor.NEVER
+
+
+# ----------------------------------------------------------------------------------------------
+# Mock reactor with a virtual clock, and the mutex
+# ----------------------------------------------------------------------------------------------
+
+class RtTimer:
+    def __init__(self, callback, waketime, index):
+        self.callback = callback
+        self.waketime = waketime
+        self.index = index
+
+
+class RtMutex:
+    """Records acquire and release; raises when contended (the model never parks a holder)."""
+    def __init__(self, rec):
+        self.rec = rec
+        self.locked = False
+    def test(self):
+        return self.locked
+    def __enter__(self):
+        if self.locked:
+            raise RuntimeError('mutex contended: the Phase 1 model never parks a holder')
+        self.locked = True
+        self.rec.emit('mutex', op='acquire')
+        return self
+    def __exit__(self, *exc):
+        self.locked = False
+        self.rec.emit('mutex', op='release')
+        return False
+
+
+class RtReactor:
+    NOW = 0.
+    NEVER = 9999999999999999.
+    def __init__(self, rec, start):
+        self.rec = rec
+        self.clock = float(start)
+        self.timers = []
+        self.namer = lambda callback: None
+    def monotonic(self):
+        return self.clock
+    def mutex(self):
+        return RtMutex(self.rec)
+    def _at(self, waketime):
+        return None if waketime >= self.NEVER else waketime
+    def register_timer(self, callback, waketime=NEVER):
+        t = RtTimer(callback, waketime, len(self.timers))
+        self.timers.append(t)
+        self.rec.emit('timer', op='register', timer=self.namer(callback), at=self._at(waketime), error=None)
+        return t
+    def update_timer(self, t, waketime):
+        t.waketime = waketime
+        self.rec.emit('timer', op='update', timer=self.namer(t.callback), at=self._at(waketime), error=None)
+
+
+class Recorder:
+    """The event stream of one scenario."""
+    def __init__(self):
+        self.events = []
+    def emit(self, etype, /, **kw):
+        ev = {"e": etype}
+        ev.update(kw)
+        self.events.append(ev)
+
+
+# ----------------------------------------------------------------------------------------------
+# The printer
+# ----------------------------------------------------------------------------------------------
+
+class RtStatusWebhooks:
+    def __init__(self, world, status=None):
+        self.world = world
+        if status is not None:
+            self.get_status = lambda eventtime=None: status
+    def call_remote_method(self, method, **kwargs):
+        self.world.rec.emit('remote', method=method, kwargs=kwargs)
+
+
+def make_classes(mods):
+    configfile, gcode_mod, gcode_macro_mod, delayed_mod = mods
+
+    class RtDispatch(gcode_mod.GCodeDispatch):
+        """The real dispatcher; only request_restart (needs a toolhead), run_script (the job event) and
+        cmd_default (the --list-unknown bookkeeping) are wrapped."""
+        def request_restart(self, result):
+            self.printer.rec.emit('restart', kind=result)
+        def run_script(self, script):
+            world = self.printer.world
+            try:
+                super().run_script(script)
+            except Exception as e:
+                world.swallowed = str(e)
+                self.printer.rec.emit('job', kind='script', ok=False, error=str(e))
+                raise
+            self.printer.rec.emit('job', kind='script', ok=True, error=None)
+        def cmd_default(self, gcmd):
+            cmd = gcmd.get_command()
+            if (self.is_printer_ready and cmd and cmd not in ('M105', 'M21')
+                and not (' ' in cmd and cmd.split()[0] in ('M117', 'M118', 'M23')
+                         and self.gcode_handlers.get(cmd.split()[0]) is not None)):
+                self.printer.world.unknown.add(cmd)
+            return super().cmd_default(gcmd)
+
+    class RtMacro(gcode_macro_mod.GCodeMacro):
+        def cmd(self, gcmd):
+            world = self.printer.world
+            world.rec.emit('macro', phase='enter', name=self.alias)
+            world.depth += 1
+            try:
+                super().cmd(gcmd)
+            finally:
+                world.depth -= 1
+                world.rec.emit('macro', phase='exit', name=self.alias)
+        def cmd_SET_GCODE_VARIABLE(self, gcmd):
+            try:
+                super().cmd_SET_GCODE_VARIABLE(gcmd)
+            finally:
+                self.printer.world.snapshot_vars(self)
+
+    return RtDispatch, RtMacro
+
+
+class RtPrinter:
+    def __init__(self, world, mods, constants):
+        self.world = world
+        self.rec = world.rec
+        self.constants = constants
+        self.configfile, self.gcode_mod, self.gcode_macro_mod, self.delayed_mod = mods
+        self.config_error = self.configfile.error
+        self.command_error = self.gcode_mod.CommandError
+        self.reactor = world.reactor
+        self.objects = collections.OrderedDict()
+        self.event_handlers = {}
+        self.state_message = constants['not_ready_message']
+        self.in_shutdown_state = False
+        self.exit_result = None
+        dispatch_cls, _ = world.classes
+        self.gcode = dispatch_cls(self)
+        self.objects['gcode'] = self.gcode
+        self.gcode.register_output_handler(lambda msg: self.rec.emit('say', text=msg))
+    # --- the parts of klippy.Printer that the real modules call
+    def get_start_args(self):
+        return {'software_version': self.constants['software_version']}
+    def get_reactor(self):
+        return self.reactor
+    def get_state_message(self):
+        if self.state_message == 'Printer is ready':
+            category = 'ready'
+        elif self.state_message == self.constants['not_ready_message']:
+            category = 'startup'
+        elif self.in_shutdown_state:
+            category = 'shutdown'
+        else:
+            category = 'error'
+        return self.state_message, category
+    def is_shutdown(self):
+        return self.in_shutdown_state
+    def request_exit(self, result):
+        if self.exit_result is None:
+            self.exit_result = result
+    def register_event_handler(self, event, callback):
+        self.event_handlers.setdefault(event, []).append(callback)
+    def send_event(self, event, *params):
+        if event == 'gcode:command_error':
+            self.rec.emit('event', name=event)
+        return [cb(*params) for cb in self.event_handlers.get(event, [])]
+    def lookup_object(self, name, default=oracle._SENTINEL):
+        if name in self.objects:
+            return self.objects[name]
+        if default is not oracle._SENTINEL:
+            return default
+        raise self.config_error("Unknown config object '%s'" % (name,))
+    def lookup_objects(self, module=None):
+        return list(self.objects.items())
+    def load_object(self, config, section, default=oracle._SENTINEL):
+        return self.lookup_object(section, default)
+    def _set_state(self, msg):
+        # klippy.py:57-61: the message is only replaced while it is still the ready or startup text
+        if self.state_message in ('Printer is ready', self.constants['not_ready_message']):
+            self.state_message = msg
+    def invoke_shutdown(self, msg, details={}):
+        # klippy.py:203-216
+        if self.in_shutdown_state:
+            return
+        self.in_shutdown_state = True
+        self.rec.emit('shutdown', msg=msg)
+        self._set_state(msg + self.constants['shutdown_suffix'])
+        self.rec.emit('event', name='klippy:shutdown')
+        for cb in self.event_handlers.get('klippy:shutdown', []):
+            try:
+                cb()
+            except Exception:
+                pass
+
+
+# ----------------------------------------------------------------------------------------------
+# The world
+# ----------------------------------------------------------------------------------------------
+
+def read_world_config(configfile, cfg_path):
+    reader = configfile.ConfigFileReader()
+    if cfg_path is None:
+        return reader._create_fileconfig()
+    return reader.build_fileconfig_with_includes(reader.read_config_file(cfg_path), cfg_path)
+
+
+def flatten(obj, prefix=''):
+    out = {}
+    if isinstance(obj, dict) and obj:
+        for k, v in obj.items():
+            out.update(flatten(v, prefix + '/' + k if prefix else k))
+    else:
+        out[prefix] = obj
+    return out
+
+
+class World:
+    def __init__(self, world_spec, sc, effects_base, scen_dir=SCEN_DIR):
+        mods = klipper()
+        self.mods = mods
+        self.configfile, self.gcode_mod, self.gcode_macro_mod, self.delayed_mod = mods
+        self.classes = make_classes(mods)
+        self.sc = sc
+        self.rec = Recorder()
+        self.reactor = RtReactor(self.rec, sc.get('start', 1000.0))
+        self.depth = 0
+        self.swallowed = None
+        self.unknown = set()
+        self.counts = collections.Counter()
+        self.fired_injections = set()
+        constants = effects_base.constants
+        self.printer = RtPrinter(self, mods, constants)
+        self.printer.world = self
+        printer = self.printer
+        # status tree: the ctx, patched, served live to templates and mutated by the recorders
+        with open(os.path.join(scen_dir, world_spec['ctx']), encoding='utf-8') as f:
+            ctx = json.load(f)['printer']
+        for path, value in sc.get('ctx_patch', {}).items():
+            fx_mod.set_path(ctx, path, copy.deepcopy(value))
+        self.state = fx_mod.EffectsState(ctx)
+        self.initial_status = flatten(copy.deepcopy(ctx))
+        # the real macro machinery
+        cfg_path = os.path.join(scen_dir, world_spec['cfg']) if world_spec.get('cfg') else None
+        self.fileconfig = read_world_config(self.configfile, cfg_path)
+        self.access = {}
+        root = self.configfile.ConfigWrapper(printer, self.fileconfig, self.access, 'printer')
+        self.gm = self.gcode_macro_mod.load_config(root)
+        printer.objects['gcode_macro'] = self.gm
+        for name, status in ctx.items():
+            if name not in printer.objects and name != 'webhooks':
+                printer.objects[name] = oracle.StatusObject(status)
+        printer.objects['webhooks'] = RtStatusWebhooks(self, ctx.get('webhooks'))
+        # recorders: every command of the effects table and of the world, minus the rename targets
+        extra = world_spec.get('effects_extra', {})
+        self.effects = effects_base.with_commands(extra, world_spec.get('skip_global', False))
+        rename_targets = set()
+        for section in self.fileconfig.sections():
+            if section.split()[0] == 'gcode_macro' and self.fileconfig.has_option(section, 'rename_existing'):
+                rename_targets.add(self.fileconfig.get(section, 'rename_existing'))
+        names = list(self.effects.commands.keys())
+        for n in world_spec.get('recorders', []):
+            if n not in names:
+                names.append(n)
+        for name in names:
+            if name in rename_targets:
+                continue
+            printer.gcode.register_command(name, self._make_recorder(name))
+        # one real GCodeMacro / DelayedGcode per section, in config order
+        _, macro_cls = self.classes
+        self.macros = collections.OrderedDict()
+        self.delayed = collections.OrderedDict()
+        self.timer_names = {}
+        for section in self.fileconfig.sections():
+            prefix = section.split()[0]
+            cw = self.configfile.ConfigWrapper(printer, self.fileconfig, self.access, section)
+            if prefix == 'gcode_macro':
+                m = macro_cls(cw)
+                self.macros[section] = m
+                printer.objects[section] = m
+                self._wrap_render(m, section)
+            elif prefix == 'delayed_gcode':
+                d = self.delayed_mod.DelayedGcode(cw)
+                self.delayed[section] = d
+                self.timer_names[d._gcode_timer_event] = section
+                self._wrap_delayed(d)
+        self.reactor.namer = lambda cb: self.timer_names.get(cb)
+        for section, vars_ in sc.get('overrides', {}).items():
+            m = self.macros[section]
+            v = dict(m.variables)
+            for var, text in vars_.items():
+                v[var] = ast.literal_eval(text)
+            m.variables = v
+        self.var_last = {s: {k: repr(v) for k, v in m.variables.items()} for s, m in self.macros.items()}
+        self.var_initial = copy.deepcopy(self.var_last)
+        # connect, then ready
+        printer.send_event('klippy:connect')
+        if sc.get('ready', True):
+            printer.state_message = 'Printer is ready'
+            printer.send_event('klippy:ready')
+
+    # --- recorder
+    def _make_recorder(self, registered):
+        world = self
+        def recorder(gcmd):
+            name = gcmd.get_command()
+            world.counts[name] += 1
+            world.counts['*'] += 1
+            for i, inj in enumerate(world.sc.get('injections', [])):
+                if i in world.fired_injections:
+                    continue
+                n = world.counts['*'] if inj['cmd'] == '*' else world.counts[name]
+                if inj['cmd'] in ('*', name) and n == inj['nth']:
+                    world.fired_injections.add(i)
+                    world.rec.emit('inject', cmd=name, nth=inj['nth'])
+                    if inj.get('kind', 'command') == 'internal':
+                        raise RuntimeError(inj.get('message', 'injected internal error'))
+                    raise gcmd.error(inj['message'])
+            fx, pending = world.effects.apply(name, gcmd, world.state)
+            world.rec.emit('cmd', cmd=name, line=gcmd.get_commandline(),
+                           raw=gcmd.get_raw_command_parameters(),
+                           params=[[k, v] for k, v in gcmd.get_command_parameters().items()],
+                           depth=world.depth, fx=fx)
+            script = pending['script']
+            if script is not None:
+                if script['catch']:
+                    try:
+                        world.printer.gcode.run_script_from_command(script['text'])
+                    except world.gcode_mod.CommandError as e:
+                        world.rec.emit('caught', error=str(e))
+                else:
+                    world.printer.gcode.run_script_from_command(script['text'])
+        return recorder
+
+    # --- macro variables
+    def snapshot_vars(self, macro):
+        section = macro.printer_section
+        cur = {k: repr(v) for k, v in macro.variables.items()}
+        last = self.var_last[section]
+        changed = {k: r for k, r in cur.items() if last.get(k) != r}
+        self.var_last[section] = cur
+        if changed:
+            self.rec.emit('vars', macro=section, changed=changed)
+
+    def _wrap_render(self, macro, section):
+        macro.printer_section = section
+        orig = macro.template.render
+        def render(context=None):
+            try:
+                return orig(context)
+            finally:
+                self.snapshot_vars(macro)
+        macro.template.render = render
+
+    def _wrap_delayed(self, d):
+        orig = d.timer_gcode.render
+        def render(context=None):
+            try:
+                return orig(context)
+            except Exception as e:
+                self.swallowed = str(e)
+                raise
+        d.timer_gcode.render = render
+
+    # --- jobs
+    def run_console(self, text):
+        gcode = self.printer.gcode
+        with gcode.mutex:
+            gcode._process_commands(text.split('\n'))
+        self.rec.emit('job', kind='console', ok=True, error=None)
+
+    def run_script(self, text):
+        try:
+            self.printer.gcode.run_script(text)
+        except Exception:
+            pass          # the job event already carries the error
+
+    def _fire(self, t, eventtime):
+        self.swallowed = None
+        section = self.timer_names.get(t.callback)
+        nextwake = t.callback(eventtime)
+        t.waketime = nextwake
+        self.rec.emit('timer', op='fired', timer=section, at=self.reactor._at(nextwake), error=self.swallowed)
+
+    def advance(self, to):
+        reactor = self.reactor
+        orig_clock = reactor.clock
+        for _ in range(100000):
+            due = [t for t in reactor.timers if t.waketime <= to and t.waketime < reactor.NEVER]
+            if not due:
+                break
+            t = min(due, key=lambda t: (t.waketime, t.index))
+            wake = t.waketime
+            reactor.clock = wake
+            t.waketime = reactor.NEVER
+            self._fire(t, wake)
+        else:
+            fail('advance: a timer keeps re-arming')
+        reactor.clock = max(orig_clock, to)
+
+    def fire(self, section):
+        for t in self.reactor.timers:
+            if self.timer_names.get(t.callback) == section:
+                self._fire(t, self.reactor.clock)
+                return
+        fail('fire: no timer %r' % (section,))
+
+    def run_job(self, job):
+        kind = job['kind']
+        if kind == 'console':
+            self.run_console(job['text'])
+        elif kind == 'script':
+            self.run_script(job['text'])
+        elif kind == 'advance':
+            self.advance(job['to'])
+        elif kind == 'fire':
+            self.fire(job['timer'])
+        else:
+            fail('unknown job kind %r' % (kind,))
+
+    def final_event(self):
+        vars_ = collections.OrderedDict()
+        for section in sorted(self.macros):
+            cur = {k: repr(v) for k, v in self.macros[section].variables.items()}
+            diff = {k: r for k, r in sorted(cur.items()) if self.var_initial[section].get(k) != r}
+            if diff:
+                vars_[section] = diff
+        now = flatten(copy.deepcopy(self.state.status))
+        status = collections.OrderedDict((p, now[p]) for p in sorted(now) if self.initial_status.get(p, object()) != now[p])
+        in_script = sorted(s for s, m in self.macros.items() if m.in_script)
+        self.rec.emit('final', vars=vars_, status=status,
+                      idle={'mutex_held': self.printer.gcode.mutex.test(), 'in_script': in_script})
+
+
+def load_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def load_inputs():
+    worlds = load_json(os.path.join(SCEN_DIR, 'worlds.json'))
+    scenarios = load_json(os.path.join(SCEN_DIR, 'scenarios.json'))
+    effects_base = fx_mod.Effects.load(os.path.join(HERE, 'effects.json'))
+    ids = [s['id'] for s in scenarios]
+    if len(set(ids)) != len(ids):
+        fail('duplicate scenario ids')
+    for s in scenarios:
+        if s['world'] not in worlds:
+            fail('scenario %s: unknown world %s' % (s['id'], s['world']))
+    return worlds, scenarios, effects_base
+
+
+def run_scenario(sc, worlds, effects_base):
+    """Returns (stream, world)."""
+    world = World(worlds[sc['world']], sc, effects_base)
+    for job in sc['jobs']:
+        world.run_job(job)
+    world.final_event()
+    return world.rec.events, world
+
+
+def stream_text(stream):
+    return ''.join(jdump(ev) + '\n' for ev in stream)
+
+
+# ----------------------------------------------------------------------------------------------
+# macros_raw.json export, used by the C++ side instead of a config loader (Decision 4)
+# ----------------------------------------------------------------------------------------------
+
+def export_macros(world_name):
+    worlds, scenarios, effects_base = load_inputs()
+    if world_name not in worlds:
+        fail('unknown world %s' % world_name)
+    spec = worlds[world_name]
+    if not spec.get('cfg'):
+        fail('world %s has no cfg' % world_name)
+    cfg_path = os.path.join(SCEN_DIR, spec['cfg'])
+    configfile = klipper()[0]
+    fileconfig = read_world_config(configfile, cfg_path)
+    macros, delayed = [], []
+    for section in fileconfig.sections():
+        prefix = section.split()[0]
+        if prefix == 'gcode_macro':
+            opts = fileconfig.options(section)
+            macros.append(collections.OrderedDict([
+                ('section', section),
+                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
+                ('variables', [[o[len('variable_'):], fileconfig.get(section, o, raw=True)]
+                               for o in opts if o.startswith('variable_')]),
+                ('rename_existing', fileconfig.get(section, 'rename_existing', raw=True)
+                 if fileconfig.has_option(section, 'rename_existing') else None),
+                ('description', fileconfig.get(section, 'description', raw=True)
+                 if fileconfig.has_option(section, 'description') else 'G-Code macro')]))
+        elif prefix == 'delayed_gcode':
+            delayed.append(collections.OrderedDict([
+                ('section', section),
+                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
+                ('initial_duration', float(fileconfig.get(section, 'initial_duration', raw=True))
+                 if fileconfig.has_option(section, 'initial_duration') else 0.0)]))
+    return json.dumps({'macros': macros, 'delayed': delayed}, ensure_ascii=False, indent=1) + '\n'
+
+
+# ----------------------------------------------------------------------------------------------
+# --synthetic
+# ----------------------------------------------------------------------------------------------
+
+def generate(world_filter=None):
+    """{scenario id: (stream, text)} for the selected worlds."""
+    worlds, scenarios, effects_base = load_inputs()
+    out = collections.OrderedDict()
+    for sc in scenarios:
+        if world_filter and sc['world'] != world_filter:
+            continue
+        stream, _ = run_scenario(sc, worlds, effects_base)
+        out[sc['id']] = (stream, stream_text(stream))
+    if world_filter and not out:
+        fail('no scenarios for world %s' % world_filter)
+    return out
+
+
+def sha256_file(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def write_manifest():
+    lines = ['# python %s' % PYVER]
+    for name in sorted(os.listdir(EXPECTED_DIR)):
+        if name.endswith('.jsonl'):
+            rel = os.path.join('test', 'gcode_rt', 'scenarios', 'expected', name)
+            lines.append('%s  %s' % (sha256_file(os.path.join(EXPECTED_DIR, name)), rel))
+    with open(MANIFEST, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+
+
+def read_manifest():
+    if not os.path.exists(MANIFEST):
+        return None, {}
+    with open(MANIFEST, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    ver = lines[0][len('# python '):] if lines and lines[0].startswith('# python ') else None
+    entries = {}
+    for line in lines[1:]:
+        if line.strip():
+            h, rel = line.split('  ', 1)
+            entries[os.path.basename(rel)] = h
+    return ver, entries
+
+
+def check_constants():
+    """effects.json's not-ready text must be the literal of the pinned klippy.py (read with ast)."""
+    path = os.path.join(oracle.REF_DIR, 'klippy', 'klippy.py')
+    with open(path, encoding='utf-8') as f:
+        tree = ast.parse(f.read())
+    literal = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                literal[node.targets[0].id] = node.value.value
+    effects_base = fx_mod.Effects.load(os.path.join(HERE, 'effects.json'))
+    if effects_base.constants['not_ready_message'] != literal.get('message_startup'):
+        fail('effects.json not_ready_message differs from klippy.py message_startup')
+    print('ok  constants: not_ready_message == klippy.py message_startup')
+
+
+def do_synthetic(args):
+    ver, entries = read_manifest()
+    if args.check and ver is not None and ver.split('.')[:2] != PYVER.split('.')[:2]:
+        fail('python %s != %s' % (PYVER, ver))
+    gen = generate(args.world)
+    if args.update:
+        os.makedirs(EXPECTED_DIR, exist_ok=True)
+        for sid, (stream, text) in gen.items():
+            with open(os.path.join(EXPECTED_DIR, sid + '.jsonl'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+        write_manifest()
+        print('wrote %d scenarios, manifest updated' % len(gen))
+    if not args.check:
+        return
+    check_constants()
+    bad = 0
+    # determinism: a second generation is byte-identical
+    gen2 = generate(args.world)
+    for sid, (stream, text) in gen.items():
+        if gen2[sid][1] != text:
+            print('FAILED: %s is not deterministic' % sid)
+            bad += 1
+        else:
+            print('ok  %s: deterministic' % sid)
+    # assertions
+    for sid, (stream, text) in gen.items():
+        for fn in GLOBAL_ASSERTIONS + ASSERTIONS.get(sid, []):
+            try:
+                fn(stream)
+            except AssertionError as e:
+                print('FAILED: %s %s: %s' % (sid, fn.__name__, e))
+                bad += 1
+            else:
+                print('ok  %s %s' % (sid, fn.__name__))
+    # disk and manifest
+    manifest_ver, entries = read_manifest()
+    if manifest_ver is None:
+        fail('scenarios.sha256 is missing: run --synthetic --update')
+    for sid, (stream, text) in gen.items():
+        path = os.path.join(EXPECTED_DIR, sid + '.jsonl')
+        if not os.path.exists(path):
+            print('FAILED: %s: no golden on disk' % sid)
+            bad += 1
+            continue
+        with open(path, encoding='utf-8') as f:
+            disk = f.read()
+        if disk != text:
+            print('FAILED: %s: golden on disk differs from the oracle' % sid)
+            bad += 1
+        elif entries.get(sid + '.jsonl') != sha256_file(path):
+            print('FAILED: %s: hash differs from scenarios.sha256' % sid)
+            bad += 1
+        else:
+            print('ok  %s: golden matches disk and manifest' % sid)
+    if not args.world:
+        all_ids = {s['id'] for s in load_json(os.path.join(SCEN_DIR, 'scenarios.json'))}
+        on_disk = {n[:-len('.jsonl')] for n in os.listdir(EXPECTED_DIR) if n.endswith('.jsonl')}
+        for extra in sorted(on_disk - all_ids):
+            print('FAILED: expected/%s.jsonl has no scenario' % extra)
+            bad += 1
+        for extra in sorted(set(n[:-len('.jsonl')] for n in entries) - on_disk):
+            print('FAILED: manifest lists %s.jsonl, not on disk' % extra)
+            bad += 1
+    if bad:
+        fail('%d check(s) failed' % bad)
+    print('check: ok')
+
+
+def do_list_unknown(world_name):
+    worlds, scenarios, effects_base = load_inputs()
+    if world_name not in worlds:
+        fail('unknown world %s' % world_name)
+    names = set()
+    for sc in scenarios:
+        if sc['world'] == world_name:
+            _, world = run_scenario(sc, worlds, effects_base)
+            names |= world.unknown
+    for n in sorted(names):
+        print(n)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--synthetic', action='store_true')
+    ap.add_argument('--world')
+    ap.add_argument('--update', action='store_true')
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--list-unknown', metavar='WORLD')
+    ap.add_argument('--export-macros', metavar='WORLD')
+    ap.add_argument('--out')
+    args = ap.parse_args()
+    if args.list_unknown:
+        do_list_unknown(args.list_unknown)
+    elif args.export_macros:
+        text = export_macros(args.export_macros)
+        if args.out:
+            with open(args.out, 'w', encoding='utf-8') as f:
+                f.write(text)
+        else:
+            sys.stdout.write(text)
+    elif args.synthetic:
+        if args.update == args.check:
+            fail('--synthetic needs exactly one of --update and --check')
+        do_synthetic(args)
+    else:
+        ap.error('nothing to do')
+
+
+if __name__ == '__main__':
+    main()

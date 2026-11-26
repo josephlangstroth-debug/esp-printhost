@@ -1,0 +1,253 @@
+[
+ {
+  "id": "bare_simple",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "P_A\nP_B"
+   }
+  ]
+ },
+ {
+  "id": "bare_nested_ok",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "S_TOP"
+   }
+  ]
+ },
+ {
+  "id": "bare_nested_prim_fail",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [
+   {
+    "cmd": "P_Y",
+    "nth": 1,
+    "message": "inject failed",
+    "kind": "command"
+   }
+  ],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "S_TOP\nP_C"
+   }
+  ]
+ },
+ {
+  "id": "bare_console_continues",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "P_A\nFAIL_NOW\nP_B"
+   }
+  ]
+ },
+ {
+  "id": "bare_script_job_error",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "script",
+    "text": "P_A\nFAIL_NOW\nP_B"
+   }
+  ]
+ },
+ {
+  "id": "bare_catch",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "TRY_FAIL\nP_C"
+   }
+  ]
+ },
+ {
+  "id": "bare_internal_error",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [
+   {
+    "cmd": "P_Y",
+    "nth": 1,
+    "message": "injected internal error",
+    "kind": "internal"
+   }
+  ],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "S_TOP"
+   }
+  ]
+ },
+ {
+  "id": "bare_waits",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "WAIT_HOME\nP_A\nWAIT_IDLE\nP_B"
+   }
+  ]
+ },
+ {
+  "id": "bare_fifo",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "P_A"
+   },
+   {
+    "kind": "script",
+    "text": "S_MID"
+   },
+   {
+    "kind": "console",
+    "text": "P_C"
+   }
+  ]
+ },
+ {
+  "id": "effects_matrix",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "G28\nG28 X\nG1 X10 Y5 E2\nG91\nG1 X1\nG90\nM82\nM83\nG92 X0\nM104 S215 T0\nM104.1 S100\nM109 S210\nM109.1 S211\nM140 S60\nM190 S61\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=55\nSET_HEATER_TEMPERATURE HEATER=extruder\nTURN_OFF_HEATERS\nM106 S128\nM106\nM107\nM220 S110\nM221 S95\nSAVE_GCODE_STATE NAME=a\nG1 X3 Y4\nG91\nG1 X1 E1\nRESTORE_GCODE_STATE NAME=a\nRESTORE_GCODE_STATE NAME=zz\nSAVE_GCODE_STATE\nRESTORE_GCODE_STATE\nACTIVATE_EXTRUDER EXTRUDER=extruder1\nG1 X1.5.2\nG1 Y2 X7\nM400\nPROBE\nG4 P100\nM117 hello\nM118 hi\nRESPOND MSG=hi\nSAVE_VARIABLE VARIABLE=a VALUE=1\nG28 Z\nM204 S3000"
+   }
+  ]
+ },
+ {
+  "id": "cmddefault_ready",
+  "world": "cmddefault",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "M105\nM21\n\nFOO\nM117 hello\nM118 hi 3D\nM117 3D PRINT\nM23 file.gco\nM140 S0\nM140 S60\nM104 S0\nM104 S5\nM107\nM106 S0\nM106\nM106 S128\nG1 X1\nUNKNOWN_CMD A=1"
+   }
+  ]
+ },
+ {
+  "id": "cmddefault_not_ready",
+  "world": "cmddefault",
+  "ready": false,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "M105\nM21\n\nFOO\nM117 hello\nM118 hi 3D\nM117 3D PRINT\nM23 file.gco\nM140 S0\nM140 S60\nM104 S0\nM104 S5\nM107\nM106 S0\nM106\nM106 S128\nG1 X1\nUNKNOWN_CMD A=1"
+   }
+  ]
+ },
+ {
+  "id": "builtins_ready",
+  "world": "cmddefault",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "M110 N5\nM115\nECHO MSG=hi\nECHO hi\nSTATUS\nRESTART"
+   }
+  ]
+ },
+ {
+  "id": "builtins_not_ready",
+  "world": "cmddefault",
+  "ready": false,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "STATUS\nM115\nM105\nM21"
+   }
+  ]
+ },
+ {
+  "id": "builtins_m112",
+  "world": "bare",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "M112\nP_A"
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ }
+]

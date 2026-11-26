@@ -1,0 +1,11 @@
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"// Printer is not ready\n// The klippy host software is attempting to connect.  Please\n// retry in a few moments.\n// Klipper state: Not ready"}
+{"e":"say","text":"!! Printer is not ready"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok FIRMWARE_NAME:Klipper FIRMWARE_VERSION:phase1-oracle"}
+{"e":"say","text":"ok T:0"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "constants": {
+  "software_version": "phase1-oracle",
+  "shutdown_suffix": "",
+  "shutdown_suffix_source": "klippy.py:203-216 (invoke_shutdown stores msg as is), notes N1: no suffix at this pin",
+  "not_ready_message": "\nPrinter is not ready\nThe klippy host software is attempting to connect.  Please\nretry in a few moments.\n",
+  "not_ready_message_source": "klippy.py:13-17 (message_startup), notes N1",
+  "home_position": {"x": 0.0, "y": 0.0, "z": 0.0}
+ },
+ "commands": {
+  "G28": [{"op": "home"}, {"op": "wait", "kind": "Homing"}],
+  "G0": [{"op": "move"}],
+  "G1": [{"op": "move"}],
+  "G90": [{"op": "set", "path": "gcode_move/absolute_coordinates", "value": true}],
+  "G91": [{"op": "set", "path": "gcode_move/absolute_coordinates", "value": false}],
+  "M82": [{"op": "set", "path": "gcode_move/absolute_extrude", "value": true}],
+  "M83": [{"op": "set", "path": "gcode_move/absolute_extrude", "value": false}],
+  "G92": [
+   {"op": "set_param", "path": "gcode_move/gcode_position/x", "param": "X", "as": "float"},
+   {"op": "set_param", "path": "gcode_move/gcode_position/y", "param": "Y", "as": "float"},
+   {"op": "set_param", "path": "gcode_move/gcode_position/z", "param": "Z", "as": "float"},
+   {"op": "set_param", "path": "gcode_move/gcode_position/e", "param": "E", "as": "float"}
+  ],
+  "M104": [{"op": "set_param", "path": "extruder/target", "param": "S", "as": "float"}],
+  "M104.1": [{"op": "set_param", "path": "extruder/target", "param": "S", "as": "float"}],
+  "M109": [{"op": "set_param", "path": "extruder/target", "param": "S", "as": "float"}, {"op": "wait", "kind": "Heater"}],
+  "M109.1": [{"op": "set_param", "path": "extruder/target", "param": "S", "as": "float"}, {"op": "wait", "kind": "Heater"}],
+  "M140": [{"op": "set_param", "path": "heater_bed/target", "param": "S", "as": "float"}],
+  "M190": [{"op": "set_param", "path": "heater_bed/target", "param": "S", "as": "float"}, {"op": "wait", "kind": "Heater"}],
+  "SET_HEATER_TEMPERATURE": [{"op": "set_param", "path": "{HEATER}/target", "param": "TARGET", "as": "float"}],
+  "TURN_OFF_HEATERS": [
+   {"op": "set", "path": "extruder/target", "value": 0.0},
+   {"op": "set", "path": "heater_bed/target", "value": 0.0}
+  ],
+  "M106": [{"op": "set_param", "path": "fan/speed", "param": "S", "as": "float", "default": 255, "div": 255}],
+  "M107": [{"op": "set", "path": "fan/speed", "value": 0.0}],
+  "M220": [{"op": "set_param", "path": "gcode_move/speed_factor", "param": "S", "as": "float", "div": 100}],
+  "M221": [{"op": "set_param", "path": "gcode_move/extrude_factor", "param": "S", "as": "float", "div": 100}],
+  "ACTIVATE_EXTRUDER": [{"op": "set_param", "path": "toolhead/extruder", "param": "EXTRUDER", "as": "str"}],
+  "SAVE_GCODE_STATE": [{"op": "save_state"}],
+  "RESTORE_GCODE_STATE": [{"op": "restore_state"}],
+  "M400": [{"op": "wait", "kind": "MovesIdle"}],
+  "PROBE": [{"op": "wait", "kind": "ProbeRun"}],
+  "G4": [],
+  "M117": [],
+  "M118": [],
+  "M23": [],
+  "RESPOND": [],
+  "SAVE_VARIABLE": [],
+  "SET_PRINT_STATS_INFO": [],
+  "SET_TMC_CURRENT": [],
+  "M204": []
+ }
+}

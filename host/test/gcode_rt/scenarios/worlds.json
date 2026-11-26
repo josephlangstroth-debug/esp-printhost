@@ -1,0 +1,24 @@
+{
+ "bare": {
+  "cfg": null,
+  "ctx": "ctx_small.json",
+  "recorders": ["P_A", "P_B", "P_C", "P_X", "P_Y", "P_Z"],
+  "effects_extra": {
+   "S_LEAF": [{"op": "script", "text": "P_X\nP_Y\nP_Z", "catch": false}],
+   "S_MID": [{"op": "script", "text": "P_A\nS_LEAF\nP_B", "catch": false}],
+   "S_TOP": [{"op": "script", "text": "P_A\nS_MID\nP_C", "catch": false}],
+   "FAIL_NOW": [{"op": "fail", "message": "nope"}],
+   "TRY_FAIL": [{"op": "script", "text": "P_A\nFAIL_NOW\nP_B", "catch": true}],
+   "WAIT_HOME": [{"op": "wait", "kind": "Homing"}],
+   "WAIT_IDLE": [{"op": "wait", "kind": "MovesIdle"}]
+  },
+  "skip_global": false
+ },
+ "cmddefault": {
+  "cfg": null,
+  "ctx": "ctx_small.json",
+  "recorders": ["M117", "M118", "M23"],
+  "effects_extra": {},
+  "skip_global": true
+ }
+}

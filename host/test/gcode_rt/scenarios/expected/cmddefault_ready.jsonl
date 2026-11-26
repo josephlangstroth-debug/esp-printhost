@@ -1,0 +1,34 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"ok T:0"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"FOO\""}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M117","line":"M117 hello","raw":"hello","params":[["M","117"],["HELLO",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M118","line":"M118 hi 3D","raw":"hi 3D","params":[["M","118"],["HI","3"],["D",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M117","line":"M117 3D PRINT","raw":"3D PRINT","params":[["M","117 3"],["D",""],["PRINT",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M23","line":"M23 file.gco","raw":"file.gco","params":[["M","23"],["FILE","."],["GCO",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"M140\""}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"M104\""}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"M106\""}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"M106\""}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"G1\""}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Unknown command:\"UNKNOWN_CMD\""}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

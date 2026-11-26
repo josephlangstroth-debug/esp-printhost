@@ -1,0 +1,93 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"G28","line":"G28","raw":"","params":[["G","28"]],"depth":0,"fx":{"toolhead/homed_axes":"xyz","toolhead/position/x":0.0,"gcode_move/gcode_position/x":0.0,"toolhead/position/y":0.0,"gcode_move/gcode_position/y":0.0,"toolhead/position/z":0.0,"gcode_move/gcode_position/z":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G28","line":"G28 X","raw":"X","params":[["G","28"],["X",""]],"depth":0,"fx":{"toolhead/homed_axes":"xyz","toolhead/position/x":0.0,"gcode_move/gcode_position/x":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G1","line":"G1 X10 Y5 E2","raw":"X10 Y5 E2","params":[["G","1"],["X","10"],["Y","5"],["E","2"]],"depth":0,"fx":{"toolhead/position/x":10.0,"gcode_move/gcode_position/x":10.0,"toolhead/position/y":5.0,"gcode_move/gcode_position/y":5.0,"toolhead/position/e":2.0,"gcode_move/gcode_position/e":2.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G91","line":"G91","raw":"","params":[["G","91"]],"depth":0,"fx":{"gcode_move/absolute_coordinates":false}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G1","line":"G1 X1","raw":"X1","params":[["G","1"],["X","1"]],"depth":0,"fx":{"toolhead/position/x":11.0,"gcode_move/gcode_position/x":11.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G90","line":"G90","raw":"","params":[["G","90"]],"depth":0,"fx":{"gcode_move/absolute_coordinates":true}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M82","line":"M82","raw":"","params":[["M","82"]],"depth":0,"fx":{"gcode_move/absolute_extrude":true}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M83","line":"M83","raw":"","params":[["M","83"]],"depth":0,"fx":{"gcode_move/absolute_extrude":false}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G92","line":"G92 X0","raw":"X0","params":[["G","92"],["X","0"]],"depth":0,"fx":{"gcode_move/gcode_position/x":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M104","line":"M104 S215 T0","raw":"S215 T0","params":[["M","104"],["S","215"],["T","0"]],"depth":0,"fx":{"extruder/target":215.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M104.1","line":"M104.1 S100","raw":"S100","params":[["M","104.1"],["S","100"]],"depth":0,"fx":{"extruder/target":100.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M109","line":"M109 S210","raw":"S210","params":[["M","109"],["S","210"]],"depth":0,"fx":{"extruder/target":210.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M109.1","line":"M109.1 S211","raw":"S211","params":[["M","109.1"],["S","211"]],"depth":0,"fx":{"extruder/target":211.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M140","line":"M140 S60","raw":"S60","params":[["M","140"],["S","60"]],"depth":0,"fx":{"heater_bed/target":60.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M190","line":"M190 S61","raw":"S61","params":[["M","190"],["S","61"]],"depth":0,"fx":{"heater_bed/target":61.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"SET_HEATER_TEMPERATURE","line":"SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=55","raw":"HEATER=heater_bed TARGET=55","params":[["HEATER","heater_bed"],["TARGET","55"]],"depth":0,"fx":{"heater_bed/target":55.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"SET_HEATER_TEMPERATURE","line":"SET_HEATER_TEMPERATURE HEATER=extruder","raw":"HEATER=extruder","params":[["HEATER","extruder"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"TURN_OFF_HEATERS","line":"TURN_OFF_HEATERS","raw":"","params":[],"depth":0,"fx":{"extruder/target":0.0,"heater_bed/target":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M106","line":"M106 S128","raw":"S128","params":[["M","106"],["S","128"]],"depth":0,"fx":{"fan/speed":0.5019607843137255}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M106","line":"M106","raw":"","params":[["M","106"]],"depth":0,"fx":{"fan/speed":1.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M107","line":"M107","raw":"","params":[["M","107"]],"depth":0,"fx":{"fan/speed":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M220","line":"M220 S110","raw":"S110","params":[["M","220"],["S","110"]],"depth":0,"fx":{"gcode_move/speed_factor":1.1}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M221","line":"M221 S95","raw":"S95","params":[["M","221"],["S","95"]],"depth":0,"fx":{"gcode_move/extrude_factor":0.95}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"SAVE_GCODE_STATE","line":"SAVE_GCODE_STATE NAME=a","raw":"NAME=a","params":[["NAME","a"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G1","line":"G1 X3 Y4","raw":"X3 Y4","params":[["G","1"],["X","3"],["Y","4"]],"depth":0,"fx":{"toolhead/position/x":3.0,"gcode_move/gcode_position/x":3.0,"toolhead/position/y":4.0,"gcode_move/gcode_position/y":4.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G91","line":"G91","raw":"","params":[["G","91"]],"depth":0,"fx":{"gcode_move/absolute_coordinates":false}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G1","line":"G1 X1 E1","raw":"X1 E1","params":[["G","1"],["X","1"],["E","1"]],"depth":0,"fx":{"toolhead/position/x":4.0,"gcode_move/gcode_position/x":4.0,"toolhead/position/e":3.0,"gcode_move/gcode_position/e":3.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"RESTORE_GCODE_STATE","line":"RESTORE_GCODE_STATE NAME=a","raw":"NAME=a","params":[["NAME","a"]],"depth":0,"fx":{"gcode_move/absolute_coordinates":true,"gcode_move/absolute_extrude":false,"gcode_move/gcode_position/x":0.0,"gcode_move/gcode_position/y":5.0,"gcode_move/gcode_position/z":0.0,"gcode_move/gcode_position/e":2.0,"toolhead/position/x":11.0,"toolhead/position/y":5.0,"toolhead/position/z":0.0,"toolhead/position/e":2.0}}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Unknown g-code state: zz"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"SAVE_GCODE_STATE","line":"SAVE_GCODE_STATE","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"RESTORE_GCODE_STATE","line":"RESTORE_GCODE_STATE","raw":"","params":[],"depth":0,"fx":{"gcode_move/absolute_coordinates":true,"gcode_move/absolute_extrude":false,"gcode_move/gcode_position/x":0.0,"gcode_move/gcode_position/y":5.0,"gcode_move/gcode_position/z":0.0,"gcode_move/gcode_position/e":2.0,"toolhead/position/x":11.0,"toolhead/position/y":5.0,"toolhead/position/z":0.0,"toolhead/position/e":2.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"ACTIVATE_EXTRUDER","line":"ACTIVATE_EXTRUDER EXTRUDER=extruder1","raw":"EXTRUDER=extruder1","params":[["EXTRUDER","extruder1"]],"depth":0,"fx":{"toolhead/extruder":"extruder1"}}
+{"e":"say","text":"ok"}
+{"e":"say","text":"!! Error on 'G1 X1.5.2': unable to parse 1.5.2"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G1","line":"G1 Y2 X7","raw":"Y2 X7","params":[["G","1"],["Y","2"],["X","7"]],"depth":0,"fx":{"toolhead/position/x":7.0,"gcode_move/gcode_position/x":7.0,"toolhead/position/y":2.0,"gcode_move/gcode_position/y":2.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M400","line":"M400","raw":"","params":[["M","400"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"PROBE","line":"PROBE","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G4","line":"G4 P100","raw":"P100","params":[["G","4"],["P","100"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M117","line":"M117 hello","raw":"hello","params":[["M","117"],["HELLO",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M118","line":"M118 hi","raw":"hi","params":[["M","118"],["HI",""]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"RESPOND","line":"RESPOND MSG=hi","raw":"MSG=hi","params":[["MSG","hi"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"SAVE_VARIABLE","line":"SAVE_VARIABLE VARIABLE=a VALUE=1","raw":"VARIABLE=a VALUE=1","params":[["VARIABLE","a"],["VALUE","1"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"G28","line":"G28 Z","raw":"Z","params":[["G","28"],["Z",""]],"depth":0,"fx":{"toolhead/homed_axes":"xyz","toolhead/position/z":0.0,"gcode_move/gcode_position/z":0.0}}
+{"e":"say","text":"ok"}
+{"e":"cmd","cmd":"M204","line":"M204 S3000","raw":"S3000","params":[["M","204"],["S","3000"]],"depth":0,"fx":{}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{"gcode_move/absolute_extrude":false,"gcode_move/extrude_factor":0.95,"gcode_move/gcode_position/e":2.0,"gcode_move/gcode_position/x":7.0,"gcode_move/gcode_position/y":2.0,"gcode_move/speed_factor":1.1,"toolhead/extruder":"extruder1","toolhead/homed_axes":"xyz","toolhead/position/e":2.0,"toolhead/position/x":7.0,"toolhead/position/y":2.0},"idle":{"mutex_held":false,"in_script":[]}}
