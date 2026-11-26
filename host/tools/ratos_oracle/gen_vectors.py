@@ -299,6 +299,157 @@ def gen_parse_fuzz():
     return out
 
 
+# ---------------------------------------------------------------- registry
+# The real GCodeDispatch tables (register_command / register_mux_command / take by
+# register_command(x, None)) driven by ops.  Handlers append their tag to a log, cmd_default appends
+# "default".  The text of "already registered (<dict repr>)" carries function addresses, so it is
+# stored cut right after " already registered (" (the C++ test compares up to there).
+
+REG_TRADITIONAL = ["G1", "g1", "M104.1", "M104", "G", "1", "G1.", "G1 X5", "M 1", "G1_0", "G1e5", "Mnan",
+                   "M-1", "N1e5", "G1X", "", "_1", "A1B", "FOO", "X0"]
+_ALREADY = " already registered ("
+
+
+class _ConfigErr(Exception):
+    pass
+
+
+class _RegPrinter(_FakePrinter):
+    config_error = _ConfigErr
+
+
+def _op(op, **kw):
+    d = {"op": op}
+    d.update(kw)
+    return d
+
+
+def _reg(name, tag, not_ready=False, help=""):
+    return _op("register", name=name, tag=tag, not_ready=not_ready, help=help)
+
+
+def _disp(line):
+    return _op("dispatch", line=line)
+
+
+REG_CASES = [
+    ("register_basic", [_reg("FOO", "t1"), _disp("FOO"), _op("ready", value=True), _disp("FOO"),
+                        _reg("FOO", "t2"), _disp("foo"), _disp("FOO A=1")]),
+    ("invalid_names", [_reg("foo", "t"), _reg("A B", "t"), _reg("1ABC", "t"), _reg("A1B", "t"),
+                       _reg("", "t"), _reg("A-B", "t"), _reg("FOO_BAR2", "ok"), _reg("_X", "ok2"),
+                       _reg("G1", "trad"), _reg("g1", "trad2"), _reg("M104.1", "trad3")]),
+    ("not_ready_tables", [_reg("NR", "t1", True), _reg("RO", "t2", False), _op("ready", value=False),
+                          _disp("NR"), _disp("RO"), _op("ready", value=True), _disp("NR"), _disp("RO"),
+                          _op("take", name="NR"), _op("ready", value=False), _disp("NR")]),
+    ("take_put", [_reg("A_CMD", "t1", True), _op("take", name="A_CMD"), _disp("A_CMD"),
+                  _op("ready", value=True), _disp("A_CMD"), _op("take", name="UNKNOWN"),
+                  _op("put", name="B_CMD", tag="t1"), _disp("B_CMD"), _reg("C_CMD", "t2"),
+                  _op("put", name="C_CMD", tag="t1"), _disp("C_CMD"), _op("ready", value=False),
+                  _disp("B_CMD")]),
+    ("take_put_extended", [_op("ready", value=True), _reg("EXT", "t1"), _op("take", name="EXT"),
+                           _op("put", name="G7", tag="t1"), _disp("G7 A"), _disp("G7 A=1"),
+                           _reg("G5", "t2"), _disp("G5 A"), _op("take", name="G5"),
+                           _op("put", name="NEWNAME", tag="t2"), _disp("NEWNAME A"), _disp("NEWNAME A=1"),
+                           _op("put", name="1BAD", tag="t2")]),
+    ("extended_dispatch", [_op("ready", value=True), _reg("FOO", "t1"), _disp("FOO A=1"), _disp("FOO A"),
+                           _disp('FOO A="1'), _reg("G9", "t2"), _disp("G9 A"), _disp("g9 x1")]),
+    ("mux_basic", [_op("ready", value=True),
+                   _op("mux", cmd="SET_V", key="MACRO", value="a", tag="ta"),
+                   _op("mux", cmd="SET_V", key="MACRO", value="b", tag="tb"),
+                   _disp("SET_V MACRO=a"), _disp("SET_V MACRO=b"), _disp("SET_V MACRO=zz"),
+                   _disp("SET_V"), _op("mux", cmd="SET_V", key="MACRO", value="a", tag="tx"),
+                   _op("mux", cmd="SET_V", key="OTHER", value="a", tag="ty"),
+                   _op("mux", cmd="SET_W", key="MACRO", value=None, tag="tn"),
+                   _disp("SET_W"), _disp("SET_W MACRO=x"), _disp("SET_W MACRO=a"),
+                   _op("mux", cmd="SET_W", key="MACRO", value=None, tag="tm"),
+                   _op("mux", cmd="SET_W", key="MACRO", value="a", tag="to"), _disp("SET_W MACRO=a")]),
+    ("mux_survives_take", [_op("ready", value=True),
+                           _op("mux", cmd="SET_V", key="MACRO", value="a", tag="ta"),
+                           _op("take", name="SET_V"), _disp("SET_V MACRO=a"),
+                           _op("put", name="SET_V2", tag="mux:SET_V"), _disp("SET_V2 MACRO=a"),
+                           _disp("SET_V2 MACRO=q"), _disp("SET_V MACRO=a"),
+                           _op("mux", cmd="SET_V", key="MACRO", value="c", tag="tc"),
+                           _disp("SET_V MACRO=c"), _disp("SET_V2 MACRO=c")]),
+    ("mux_name_conflicts", [_op("ready", value=True), _reg("SET_V", "t1"),
+                            _op("mux", cmd="SET_V", key="MACRO", value="a", tag="ta"), _disp("SET_V MACRO=a"),
+                            _op("mux", cmd="G1", key="K", value="a", tag="tg"),
+                            _op("mux", cmd="lower", key="K", value="a", tag="tl"), _disp("G1 K=a")]),
+]
+
+
+def _run_registry_case(ops):
+    mod = _gcode()["mod"]
+    log, out = [], []
+
+    class Reg(mod.GCodeDispatch):
+        def cmd_default(self, gcmd):
+            log.append("default")
+
+    d = Reg(_RegPrinter())
+    d.base_gcode_handlers = d.gcode_handlers = {}
+    d.ready_gcode_handlers = {}
+    d.mux_commands = {}
+    d.gcode_help = {}
+    d.output_callbacks.append(out.append)
+    tags, held, muxed = {}, {}, set()
+
+    def mk(tag):
+        def f(gcmd):
+            log.append(tag)
+        return f
+
+    def note(name, tag):
+        stored = d.ready_gcode_handlers[name]
+        tags[stored] = tag
+        held.setdefault(tag, stored)
+
+    expect = []
+    for o in ops:
+        res = {"error": None, "took": None, "handled_by": None}
+        try:
+            if o["op"] == "register":
+                d.register_command(o["name"], mk(o["tag"]), o["not_ready"], o["help"] or None)
+                note(o["name"], o["tag"])
+            elif o["op"] == "take":
+                old = d.register_command(o["name"], None)
+                res["took"] = tags.get(old) if old is not None else None
+            elif o["op"] == "put":
+                d.register_command(o["name"], held[o["tag"]])
+                note(o["name"], o["tag"])
+            elif o["op"] == "mux":
+                d.register_mux_command(o["cmd"], o["key"], o["value"], mk(o["tag"]))
+                if o["cmd"] not in muxed and o["cmd"] in d.mux_commands:
+                    muxed.add(o["cmd"])
+                    note(o["cmd"], "mux:" + o["cmd"])
+            elif o["op"] == "ready":
+                d.is_printer_ready = o["value"]
+                d.gcode_handlers = d.ready_gcode_handlers if o["value"] else d.base_gcode_handlers
+            elif o["op"] == "dispatch":
+                del log[:], out[:]
+                try:
+                    d._process_commands([o["line"]], need_ack=False)
+                except mod.CommandError:
+                    pass
+                errs = [l[3:] for l in out if l.startswith("!! ")]
+                res["error"] = errs[0] if errs else None
+                res["handled_by"] = log[-1] if log else None
+            else:
+                raise AssertionError(o)
+        except _ConfigErr as e:
+            res["error"] = str(e)
+        if res["error"] and _ALREADY in res["error"] and res["error"].startswith("mux command"):
+            res["error"] = res["error"][:res["error"].index(_ALREADY) + len(_ALREADY)]
+        expect.append(res)
+    return expect
+
+
+def gen_registry():
+    d = _gcode()["d"]
+    trad = [[c, bool(d.is_traditional_gcode(c))] for c in REG_TRADITIONAL]
+    cases = [{"id": cid, "ops": ops, "expect": _run_registry_case(ops)} for cid, ops in REG_CASES]
+    return {"python": PYVER, "generator": "gen_vectors.py", "is_traditional": trad, "cases": cases}
+
+
 # name -> (relative path under vectors/, generator); a generator returns an object (one JSON
 # document) or, for the fuzz files, a list of objects written one per line (JSONL)
 SECTIONS = {
@@ -307,6 +458,7 @@ SECTIONS = {
     "shlex_fuzz": ("fuzz/shlex_fuzz.jsonl", gen_shlex_fuzz),
     "parse": ("parse.json", gen_parse),
     "parse_fuzz": ("fuzz/parse_fuzz.jsonl", gen_parse_fuzz),
+    "registry": ("registry.json", gen_registry),
 }
 
 

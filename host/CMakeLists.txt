@@ -110,7 +110,8 @@ target_link_libraries(ph_tests ph_core ph_kjinja)
 add_library(ph_gcode_rt STATIC
     src/gcode_rt/py_num.cpp
     src/gcode_rt/shlex.cpp
-    src/gcode_rt/command.cpp)
+    src/gcode_rt/command.cpp
+    src/gcode_rt/registry.cpp)
 target_link_libraries(ph_gcode_rt PUBLIC ph_kjinja)
 target_include_directories(ph_gcode_rt PUBLIC include)
 # gcode_rt_tests: own main, ./gcode_rt_tests [name-substring]. Each later task appends its test file here.
@@ -118,7 +119,8 @@ target_include_directories(ph_gcode_rt PUBLIC include)
 add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_py_num.cpp
     test/gcode_rt/test_shlex.cpp
-    test/gcode_rt/test_command.cpp)
+    test/gcode_rt/test_command.cpp
+    test/gcode_rt/test_registry.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")

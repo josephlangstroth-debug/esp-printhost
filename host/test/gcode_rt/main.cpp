@@ -37,6 +37,10 @@ const TestEntry kTests[] = {
     {"parse_m117_space_redispatch", gcrt::test_parse_m117_space_redispatch},
     {"parse_nonascii_documented_deviation", gcrt::test_parse_nonascii_documented_deviation},
     {"ack_and_respond", gcrt::test_ack_and_respond},
+    {"registry_is_traditional_vectors", gcrt::test_registry_is_traditional_vectors},
+    {"registry_cases_match_python", gcrt::test_registry_cases_match_python},
+    {"registry_take_put_keeps_help_and_flags", gcrt::test_registry_take_put_keeps_help_and_flags},
+    {"step_constructors", gcrt::test_step_constructors},
 };
 }  // namespace
 

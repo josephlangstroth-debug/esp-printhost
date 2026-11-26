@@ -19,6 +19,10 @@ void test_parse_first_token_truncation();
 void test_parse_m117_space_redispatch();
 void test_parse_nonascii_documented_deviation();
 void test_ack_and_respond();
+void test_registry_is_traditional_vectors();
+void test_registry_cases_match_python();
+void test_registry_take_put_keeps_help_and_flags();
+void test_step_constructors();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();
