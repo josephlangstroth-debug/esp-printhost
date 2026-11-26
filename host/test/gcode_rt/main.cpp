@@ -28,6 +28,15 @@ const TestEntry kTests[] = {
     {"py_num_documented_deviations", gcrt::test_py_num_documented_deviations},
     {"shlex_vectors", gcrt::test_shlex_vectors},
     {"shlex_fuzz_20000", gcrt::test_shlex_fuzz_20000},
+    {"parse_line_vectors", gcrt::test_parse_line_vectors},
+    {"parse_line_fuzz_6000", gcrt::test_parse_line_fuzz_6000},
+    {"get_vectors", gcrt::test_get_vectors},
+    {"params_duplicate_key_keeps_first_position", gcrt::test_params_duplicate_key_keeps_first_position},
+    {"rawparams_keeps_case_and_comment", gcrt::test_rawparams_keeps_case_and_comment},
+    {"parse_first_token_truncation", gcrt::test_parse_first_token_truncation},
+    {"parse_m117_space_redispatch", gcrt::test_parse_m117_space_redispatch},
+    {"parse_nonascii_documented_deviation", gcrt::test_parse_nonascii_documented_deviation},
+    {"ack_and_respond", gcrt::test_ack_and_respond},
 };
 }  // namespace
 

@@ -111,12 +111,202 @@ def gen_shlex_fuzz():
     return lines
 
 
+# ---------------------------------------------------------------- parse and getters
+# The real GCodeDispatch._process_commands with every handler removed and cmd_default replaced by a
+# capture: the pre-handler command, params and raw parameters, plus the real _get_extended_params.
+
+REF_GCODE = os.path.join(HOST, "test", "ratos", "ref", "klippy", "gcode.py")
+
+
+class _FakeMutex:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class _FakeReactor:
+    def mutex(self):
+        return _FakeMutex()
+
+
+class _FakePrinter:
+    config_error = Exception
+
+    def get_start_args(self):
+        return {}
+
+    def register_event_handler(self, *a):
+        pass
+
+    def get_reactor(self):
+        return _FakeReactor()
+
+    def send_event(self, *a):
+        pass
+
+    def get_state_message(self):
+        return ("", "ready")
+
+
+_GC = {}
+
+
+def _gcode():
+    if _GC:
+        return _GC
+    import importlib.util
+    import logging
+    logging.disable(logging.CRITICAL)
+    if not os.path.exists(REF_GCODE):
+        raise SystemExit("missing %s: run host/tools/ratos_oracle/fetch_refs.py" % REF_GCODE)
+    spec = importlib.util.spec_from_file_location("klippy_gcode_ref", REF_GCODE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    class Capture(mod.GCodeDispatch):
+        def cmd_default(self, gcmd):
+            self.captured = gcmd
+
+    d = Capture(_FakePrinter())
+    d.gcode_handlers = {}  # no registered command may shadow the capture
+    _GC["mod"], _GC["d"] = mod, d
+    return _GC
+
+
+def _ext_legal(d, cmd):
+    # the registration rule of GCodeDispatch.register_command for a non-traditional name
+    if d.is_traditional_gcode(cmd):
+        return False
+    return not (cmd.upper() != cmd or not cmd.replace('_', 'A').isalnum()
+                or cmd[0].isdigit() or cmd[1:2].isdigit())
+
+
+def capture_line(line):
+    g = _gcode()
+    d, mod = g["d"], g["mod"]
+    d.captured = None
+    d._process_commands([line], need_ack=False)
+    gc = d.captured
+    out = {"line": line, "cmd": gc.get_command(), "orig": gc.get_commandline(),
+           "params": [list(kv) for kv in gc.get_command_parameters().items()],
+           "raw": gc.get_raw_command_parameters(), "ext": None}
+    if _ext_legal(d, gc.get_command()):
+        try:
+            d._get_extended_params(gc)
+            out["ext"] = {"params": [list(kv) for kv in gc.get_command_parameters().items()]}
+        except mod.CommandError as e:
+            out["ext"] = {"error": str(e)}
+    return out
+
+
+PARSE_HAND = ['G1 X1 X2 Y3', 'G1 X2 Y3 X5', 'M104.1 S200', 'M117 3D PRINT', 'M117 Hello; c',
+              'FOO2_BAR A=1', 'SET_X A=1 B="x;y" C=\'#f\' d=', 'SET_X A', 'SET_X A=1 a=2',
+              'N12 G1 X5*57', '  g1 x1  ; c', '', ';only', 'G1 X5 *57', 'set_x a=b=c', '_X  ',
+              'SET_X "A=1 B"=2', 'N G1', 'N12', 'n12 g1 x5', '*57', 'G1 X5*', 'G1 *57 X5',
+              'M105', 'M110 N5', 'G28', 'g28 x', 'SET_X', 'SET_X ', 'SET_X A=', 'SET_X =1',
+              'SET_X A=1;B=2', 'SET_X A="1', 'SET_X A=\\', 'X=1', '12', '1.5', 'M 104',
+              'M104 S200 ; comment', '\x1cG1 X1\x1d', 'G1\x1cX1', 'G1\x0bX1', 'M104.1.2 S1',
+              'G1 X1 ;X2', 'G1X5Y6', 'G1X5 Y6', 'M117', 'M117 ', 'm117 3d print',
+              'SET_VARIABLE NAME=a VALUE="b c"', '  N5 M117 hi*99', 'N5 M117 hi *99', 'N1 N2 G1',
+              'G1 X5\t*57', '#c', '\t', 'G1 N5']
+PARSE_ALPHA = "GMN0123456789._ XYZxyz=*\"'#;\\"
+PARSE_PIECES = ["G1", "M104.1", "SET_X", "N12"]
+PARSE_FUZZ_COUNT = 6000
+# lines whose Python result depends on Unicode upper() and strip(): the C++ parser is ASCII-only
+PARSE_DEVIATIONS = ['M117 Straße', ' G1 X1', 'G1 X1 ', 'SET_X a=ı']
+
+GETTER_SETS = [[], [["X", "5"]], [["X", "5.5"]], [["X", "abc"]], [["X", "-3"]], [["X", "1e3"]],
+               [["X", "1_0"]], [["X", " 7 "]], [["X", ""]], [["X", "nan"]], [["X", "inf"]],
+               [["X", "0x10"]], [["X", "5"], ["Y", "2"]], [["X", "6"]], [["X", "9"]], [["X", "3"]]]
+INT_KW = [{}, {"minval": 6}, {"minval": 9}, {"minval": -5}, {"maxval": 3}, {"maxval": 10},
+          {"minval": 0, "maxval": 5}, {"minval": 4, "maxval": 4}, {"default": 7},
+          {"default": 7, "minval": 9}, {"default": -1, "maxval": 3}]
+FLOAT_KW = [{}, {"minval": 6.0}, {"minval": 5.0}, {"minval": -1e300}, {"maxval": 4.0}, {"maxval": 5.5},
+            {"above": 5.0}, {"above": 4.5}, {"below": 5.0}, {"below": 6.0}, {"minval": 0.0, "maxval": 1e3},
+            {"minval": 0.5, "above": 0.25, "below": 2e9}, {"default": 1.5}, {"default": 1.5, "minval": 3.0},
+            {"minval": 0.1}, {"maxval": 0.30000000000000004}, {"above": 1e16}, {"below": 1e-7}]
+
+
+def _enc(v):
+    if v is None:
+        return {"type": "none"}
+    if isinstance(v, bool):
+        raise AssertionError
+    if isinstance(v, int):
+        return {"type": "int", "v": str(v)}
+    if isinstance(v, float):
+        return {"type": "float", "v": repr(v)}
+    return {"type": "str", "v": v}
+
+
+def gen_parse():
+    g = _gcode()
+    d, mod = g["d"], g["mod"]
+    lines = [capture_line(t) for t in PARSE_HAND]
+    deviations = []
+    for t in PARSE_DEVIATIONS:
+        c = capture_line(t)
+        deviations.append({"line": t, "python": {"cmd": c["cmd"], "params": c["params"], "raw": c["raw"],
+                                                 "orig": c["orig"]}})
+    # cmd_default's M117/M118/M23 re-dispatch: gcmd._command = realcmd, then the raw parameters change
+    set_command = []
+    for t in ['M117 3D PRINT', 'M117 3D PRINT; c', 'M23 my file.gcode', 'M118 3x y', 'M117 5']:
+        c = capture_line(t)
+        gc = mod.GCodeCommand(d, c["cmd"], c["orig"], {k: v for k, v in c["params"]}, False)
+        realcmd = c["cmd"].split()[0]
+        gc._command = realcmd
+        set_command.append({"line": t, "new": realcmd, "raw": gc.get_raw_command_parameters()})
+    getters = []
+    for params in GETTER_SETS:
+        line = "G1" + "".join(" %s%s" % (k, v) for k, v in params)
+        gc = mod.GCodeCommand(d, "G1", line, {k: v for k, v in params}, False)
+        calls = [("get", "X", {}), ("get", "Y", {}), ("get_opt", "X", {}), ("get_opt", "Y", {})]
+        calls += [("get_int", n, kw) for n in ("X", "Y") for kw in INT_KW]
+        calls += [("get_float", n, kw) for n in ("X", "Y") for kw in FLOAT_KW]
+        for fn, name, kw in calls:
+            try:
+                if fn == "get":
+                    r = gc.get(name)
+                elif fn == "get_opt":
+                    r = gc.get(name, None)
+                elif fn == "get_int":
+                    r = gc.get_int(name, **kw)
+                else:
+                    r = gc.get_float(name, **kw)
+                entry = {"result": _enc(r)}
+            except mod.CommandError as e:
+                entry = {"error": str(e)}
+            row = {"line": line, "params": params, "call": [fn, name, kw]}
+            row.update(entry)
+            getters.append(row)
+    return {"python": PYVER, "generator": "gen_vectors.py", "lines": lines, "getters": getters,
+            "set_command": set_command, "deviations": deviations}
+
+
+def gen_parse_fuzz():
+    rng = XorShift32(SEED)
+    out = []
+    n_units = len(PARSE_ALPHA) + 2 * len(PARSE_PIECES)
+    for _ in range(PARSE_FUZZ_COUNT):
+        n = rng.below(25)
+        t = ""
+        while len(t) < n:
+            k = rng.below(n_units)
+            t += PARSE_ALPHA[k] if k < len(PARSE_ALPHA) else PARSE_PIECES[(k - len(PARSE_ALPHA)) % len(PARSE_PIECES)]
+        out.append(capture_line(t[:n]))
+    return out
+
+
 # name -> (relative path under vectors/, generator); a generator returns an object (one JSON
 # document) or, for the fuzz files, a list of objects written one per line (JSONL)
 SECTIONS = {
     "py_num": ("py_num.json", gen_py_num),
     "shlex": ("shlex.json", gen_shlex),
     "shlex_fuzz": ("fuzz/shlex_fuzz.jsonl", gen_shlex_fuzz),
+    "parse": ("parse.json", gen_parse),
+    "parse_fuzz": ("fuzz/parse_fuzz.jsonl", gen_parse_fuzz),
 }
 
 

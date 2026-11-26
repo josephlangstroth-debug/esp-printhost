@@ -10,6 +10,15 @@ void test_py_float_repr_cases();
 void test_py_num_documented_deviations();
 void test_shlex_vectors();
 void test_shlex_fuzz_20000();
+void test_parse_line_vectors();
+void test_parse_line_fuzz_6000();
+void test_get_vectors();
+void test_params_duplicate_key_keeps_first_position();
+void test_rawparams_keeps_case_and_comment();
+void test_parse_first_token_truncation();
+void test_parse_m117_space_redispatch();
+void test_parse_nonascii_documented_deviation();
+void test_ack_and_respond();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();
