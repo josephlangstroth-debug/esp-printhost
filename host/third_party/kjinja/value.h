@@ -549,7 +549,7 @@ struct value_object_t : public value_t {
     }
     virtual bool has_key(const value & key) override {
         if (!key->is_immutable() || !key->is_hashable()) {
-            throw std::runtime_error("Object key of unhashable type: " + key->type());
+            throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
         return key_index.find(key) != key_index.end();
     }
@@ -558,7 +558,7 @@ struct value_object_t : public value_t {
             throw std::runtime_error("Attempting to modify immutable type");
         }
         if (!key->is_immutable() || !key->is_hashable()) {
-            throw std::runtime_error("Object key of unhashable type: " + key->type());
+            throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
         const auto entry = key_index.try_emplace(key, val_obj.size());
         if (entry.second) {
@@ -569,7 +569,7 @@ struct value_object_t : public value_t {
     }
     virtual value & at(const value & key, value & default_val) override {
         if (!key->is_immutable() || !key->is_hashable()) {
-            throw std::runtime_error("Object key of unhashable type: " + key->type());
+            throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
         const auto found = key_index.find(key);
         return found == key_index.end() ? default_val : val_obj[found->second].second;

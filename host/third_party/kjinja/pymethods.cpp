@@ -317,6 +317,29 @@ value py_filter_join(const value & input, const func_args & args) {
     return mk_val<value_string>(out);
 }
 
+value py_filter_abs(const value & input) {
+    if (is_val<value_float>(input)) return mk_val<value_float>(std::fabs(input->as_float()));
+    if (is_intlike(input)) {
+        const int64_t x = input->as_int();
+        if (x == INT64_MIN) fail("OverflowError: integer overflow (kjinja integers are 64-bit)");
+        return mk_val<value_int>(x < 0 ? -x : x);
+    }
+    fail("TypeError: bad operand type for abs(): '" + py_type_name(input) + "'");
+}
+
+value py_filter_title(const value & input) {
+    const std::u32string s = to32(value_to_py_str(input));
+    std::u32string out;
+    bool word_start = true;
+    for (char32_t c : s) {
+        const bool sep = c == '-' || c == '(' || c == '{' || c == '[' || c == '<' || is_space(c);
+        if (sep) { out += c; word_start = true; continue; }
+        out += word_start ? upper32(std::u32string(1, c)) : lower32(std::u32string(1, c));
+        word_start = false;
+    }
+    return mk_val<value_string>(to8(out));
+}
+
 std::vector<value> py_iterate(const value & v) { return iter_values(v); }
 
 // {x|sort(reverse=False, case_sensitive=False, attribute=None)}: sorted(value, key=..., reverse=...) is a stable sort

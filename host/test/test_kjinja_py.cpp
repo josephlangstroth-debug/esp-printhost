@@ -1111,6 +1111,114 @@ b
     KJP("itemfilters013", R"KJ({x|selectattr('a.b')|list} {x|rejectattr('a.b')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}}), kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(0LL)}})}})})}}), R"KJ([{'a': {'b': 1}}] [{'a': {'b': 0}}])KJ");
     KJP("itemfilters014", R"KJ({x|selectattr('a.b', 'equalto', 2)|list})KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(2LL)}})}}), kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(0LL)}})}})})}}), R"KJ([{'a': {'b': 2}}])KJ");
     KJP("itemfilters015", R"KJ({x|sum(attribute='a.b')} {x|sum(attribute='a.b', start=10)})KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}}), kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_float(2.5)}})}})})}}), R"KJ(3.5 13.5)KJ");
+    // ---- pyops: operators and tests on any value: list and tuple ordering and equality, repetition, unary signs, in, the comparison tests, even/odd on floats
+    KJP("pyops000", R"KJ({[1, 2] < [1, 3]} {(1, 2) < (1, 3)} {(1, 2) <= (1, 2)} {[1, 2] > [1]} {[1, 2] >= [1, 3]} {[] < [1]} {[[1]] < [[2]]} {[1.5] < [2]})KJ", kj_obj({}), R"KJ(True True True True False True True True)KJ");
+    // python: TypeError: '<' not supported between instances of 'list' and 'tuple'
+    KJP_ERR("pyops001", R"KJ({[1] < (1,)})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'str' and 'int'
+    KJP_ERR("pyops002", R"KJ({[1, 'a'] < [1, 2]})KJ", kj_obj({}));
+    KJP("pyops003", R"KJ({[1, 'a'] < [2, 2]})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: '<' not supported between instances of 'int' and 'str'
+    KJP_ERR("pyops004", R"KJ({1 < 'a'})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'str' and 'int'
+    KJP_ERR("pyops005", R"KJ({'a' < 1})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'NoneType' and 'int'
+    KJP_ERR("pyops006", R"KJ({none < 1})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops007", R"KJ({missing < 1})KJ", kj_obj({}));
+    KJP("pyops008", R"KJ({[none] < [none]} {[none] <= [none]})KJ", kj_obj({}), R"KJ(False True)KJ");
+    // python: TypeError: '<' not supported between instances of 'NoneType' and 'int'
+    KJP_ERR("pyops009", R"KJ({[none] < [1]})KJ", kj_obj({}));
+    KJP("pyops010", R"KJ({[{'a': 1}] < [{'a': 1}]} {[{'a': 1}] <= [{'a': 1}]})KJ", kj_obj({}), R"KJ(False True)KJ");
+    KJP("pyops011", R"KJ({[1, {'a': 1}] == [1, {'a': 1}]} {[1.0] == [1]} {(1, 2) == [1, 2]} { {'a': 1} == {'a': 1.0} } {none == none} {'a' == 1} {[1, 2] != [1, 2]} {(1, [2]) == (1, [2])})KJ", kj_obj({}), R"KJ(True True False True True False False True)KJ");
+    KJP("pyops012", R"KJ({true == 1} {1.0 == 1} {[true] == [1]} {'a' != 'b'} { {'a': 1} == {'b': 1} } { {} == {} } {[] == ()} {none == false})KJ", kj_obj({}), R"KJ(True True True True False True False False)KJ");
+    KJP("pyops013", R"KJ({[1] * 3} {3 * [1, 2]} {'ab' * 2} {2 * 'ab'} {true * 'ab'} {[1] * 0} {[1] * -1} {(1, 2) * 2} {'a' * 0} {[] * 5} {[[1]] * 2})KJ", kj_obj({}), R"KJ([1, 1, 1] [1, 2, 1, 2, 1, 2] abab abab ab [] [] (1, 2, 1, 2)  [] [[1], [1]])KJ");
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("pyops014", R"KJ({1.5 * 'a'})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("pyops015", R"KJ({[1] * 1.0})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'list'
+    KJP_ERR("pyops016", R"KJ({[1] * [2]})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops017", R"KJ({missing + 1})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops018", R"KJ({1 + missing})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+    KJP_ERR("pyops019", R"KJ({none + 1})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'NoneType' and 'NoneType'
+    KJP_ERR("pyops020", R"KJ({none < none})KJ", kj_obj({}));
+    KJP("pyops021", R"KJ({(-true)} {(-false)} {(+true)} {(+1.5)} {(-0.0)} {(-(-5))} {(-2.5)} {(+3)} {(-(1 > 0))})KJ", kj_obj({}), R"KJ(-1 0 1 1.5 -0.0 5 -2.5 3 -1)KJ");
+    // python: TypeError: bad operand type for unary -: 'str'
+    KJP_ERR("pyops022", R"KJ({(-'a')})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for unary -: 'NoneType'
+    KJP_ERR("pyops023", R"KJ({(-none)})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for unary +: 'NoneType'
+    KJP_ERR("pyops024", R"KJ({(+none)})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for unary +: 'list'
+    KJP_ERR("pyops025", R"KJ({(+[1])})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops026", R"KJ({(-missing)})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops027", R"KJ({(+missing)})KJ", kj_obj({}));
+    KJP("pyops028", R"KJ({[1, 2] in [[1, 2]]} {[1, 2] not in [[1, 2]]} {(1, 2) in [(1, 2)]} {[1] in [[2]]} {1 in [1.0]} {true in [1]} {'a' in {'a': 1}} {(1, 2) in {(1, 2): 1}} {[1, 2] in [(1, 2)]})KJ", kj_obj({}), R"KJ(True False True False True True True True False)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("pyops029", R"KJ({[1] in {'a': 1}})KJ", kj_obj({}));
+    // python: TypeError: 'in <string>' requires string as left operand, not list
+    KJP_ERR("pyops030", R"KJ({[1] in 'a'})KJ", kj_obj({}));
+    // python: TypeError: 'in <string>' requires string as left operand, not int
+    KJP_ERR("pyops031", R"KJ({1 in 'a'})KJ", kj_obj({}));
+    KJP("pyops032", R"KJ({true is number} {false is number} {1 is number} {1.5 is number} {'a' is number} {none is number} {[] is number})KJ", kj_obj({}), R"KJ(True True True True False False False)KJ");
+    KJP("pyops033", R"KJ({3 is eq(3)} {3 is ne(3)} {3 is lt(4)} {3 is gt(4)} {3 is le(3)} {3 is ge(4)} {3 is lessthan(4)} {3 is greaterthan(4)} {3 is equalto(3)} {3 is eq 3} {3 is le 2} {3 is ge 3})KJ", kj_obj({}), R"KJ(True False True False True False True False True True False True)KJ");
+    KJP("pyops034", R"KJ({'a' is lt('b')} {[1] is lt([2])} {(1, 2) is ge((1, 2))} {1.5 is le(1.5)} {[1] is eq([1.0])} {none is eq(none)} {'a' is ne(1)})KJ", kj_obj({}), R"KJ(True True True True True True True)KJ");
+    // python: TypeError: '<' not supported between instances of 'str' and 'int'
+    KJP_ERR("pyops035", R"KJ({'a' is lt(1)})KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'NoneType' and 'int'
+    KJP_ERR("pyops036", R"KJ({none is le(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("pyops037", R"KJ({missing is lt(1)})KJ", kj_obj({}));
+    KJP("pyops038", R"KJ({4 is even} {3 is even} {4.0 is even} {1.5 is even} {3 is odd} {3.0 is odd} {true is odd} {true is even} {0 is even} {(-3) is odd} {(-4) is even} {2.5 is odd})KJ", kj_obj({}), R"KJ(True False True False True True True False True True True False)KJ");
+    KJP("pyops039", R"KJ({9 is divisibleby 3} {9 is divisibleby 2} {9.0 is divisibleby 3} {7.5 is divisibleby 2.5} {0 is divisibleby 5} {(-9) is divisibleby 3} {true is divisibleby 1})KJ", kj_obj({}), R"KJ(True False True True True True True)KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("pyops040", R"KJ({'a' is even})KJ", kj_obj({}));
+    // python: ZeroDivisionError: integer modulo by zero
+    KJP_ERR("pyops041", R"KJ({3 is divisibleby 0})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for %: 'NoneType' and 'int'
+    KJP_ERR("pyops042", R"KJ({none is odd})KJ", kj_obj({}));
+    KJP("pyops043", R"KJ({'abc' is lower} {'aBc' is lower} {'ABC' is upper} {'Abc' is upper} {'a1' is lower} {'1' is lower} {'1' is upper} {'' is lower} {'' is upper} {1 is lower} {none is lower} {'ä' is lower} {'a b' is lower})KJ", kj_obj({}), R"KJ(True False True False True False False False False False False True True)KJ");
+    KJP("pyops044", R"KJ({-0.0|abs} {(-0.0)|abs} {(-5)|abs} {(-2.5)|abs} {5|abs} {0|abs} {true|abs} {false|abs} {x|abs} {y|abs} {z|abs})KJ", kj_obj({{R"KJ(x)KJ", kj_float(-1e+300)}, {R"KJ(y)KJ", kj_float(1e-300)}, {R"KJ(z)KJ", kj_float(-0.0)}}), R"KJ(0.0 0.0 5 2.5 5 0 1 0 1e+300 1e-300 0.0)KJ");
+    // python: TypeError: bad operand type for abs(): 'str'
+    KJP_ERR("pyops045", R"KJ({'a'|abs})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for abs(): 'NoneType'
+    KJP_ERR("pyops046", R"KJ({none|abs})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for abs(): 'Undefined'
+    KJP_ERR("pyops047", R"KJ({missing|abs})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for abs(): 'list'
+    KJP_ERR("pyops048", R"KJ({[1]|abs})KJ", kj_obj({}));
+    KJP("pyops049", R"KJ({'hello-world'|title} {'ab1cd'|title} {'  x  y'|title} {'a(b)c[d]e{f}g<h'|title} {''|title} {'x_y z'|title} {1|title} {none|title} {'HELLO wORLD'|title} {'it\'s a dog'|title})KJ", kj_obj({}), R"KJ(Hello-World Ab1cd   X  Y A(B)c[D]e{F}g<H  X_y Z 1 None Hello World It's A Dog)KJ");
+    KJP("pyops050", R"KJ({'ÀB-cd'|title} {'élan vital'|title} {'a	b
+c'|title} {'x--y'|title} {'1st 2nd'|title} {'a.b c.d'|title} {[1, 'a']|title})KJ", kj_obj({}), R"KJ(Àb-Cd Élan Vital A	B
+C X--Y 1st 2nd A.b C.d [1, 'a'])KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got 'neil'
+    KJP_ERR("pyops051", R"KJ({'a/b'|title} {'don`t'|title} {'o'neil mc-donald'|title})KJ", kj_obj({}));
+    // ---- macros: macro calls: a missing argument is Undefined, defaults, keyword arguments, TypeError for a surplus or unknown argument
+    KJP("macros000", R"KJ({% macro m(a, b=2) %}{a}-{b}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("macros001", R"KJ({% macro m(a, b=2) %}{a}-{b}{% endmacro %}{m(1)} {m(b=5)} {m(1, 3)} {m(a=1, b=3)} {m(b=1, a=2)})KJ", kj_obj({}), R"KJ(1-2 -5 1-3 1-3 2-1)KJ");
+    // python: TypeError: macro 'm' takes not more than 2 argument(s)
+    KJP_ERR("macros002", R"KJ({% macro m(a, b=2) %}{a}-{b}{% endmacro %}{m(1, 2, 3)})KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'c'
+    KJP_ERR("macros003", R"KJ({% macro m(a, b=2) %}{a}-{b}{% endmacro %}{m(c=1)})KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'a'
+    KJP_ERR("macros004", R"KJ({% macro m(a, b=2) %}{a}-{b}{% endmacro %}{m(1, a=2)})KJ", kj_obj({}));
+    KJP("macros005", R"KJ({% macro m() %}x{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(x)KJ");
+    // python: TypeError: macro 'm' takes not more than 0 argument(s)
+    KJP_ERR("macros006", R"KJ({% macro m() %}x{% endmacro %}{m(1)})KJ", kj_obj({}));
+    KJP("macros007", R"KJ({% macro m(a) %}{a is defined}{% endmacro %}{m()} {m(none)} {m(0)})KJ", kj_obj({}), R"KJ(False True True)KJ");
+    KJP("macros008", R"KJ({% macro m(a, b=[a]) %}{b}{% endmacro %}{m(1)} {m(1, 2)})KJ", kj_obj({}), R"KJ([1] 2)KJ");
+    KJP("macros009", R"KJ({% macro m(a) %}{caller(a)}{% endmacro %}{% call(v) m(3) %}[{v}]{% endcall %})KJ", kj_obj({}), R"KJ([3])KJ");
+    KJP("macros010", R"KJ({% macro m(a, b, c) %}{a}{b}{c}{% endmacro %}{m(1, c=3)})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("macros011", R"KJ({% macro m(a, b, c=3) %}[{a}][{b}][{c}]{% endmacro %}{m(1)} {m(c=0, a=1, b=2)})KJ", kj_obj({}), R"KJ([1][][3] [1][2][0])KJ");
+    KJP("macros012", R"KJ({% macro m(a=1, b=a + 1) %}{a} {b}{% endmacro %}{m()} {m(5)} {m(b=0)})KJ", kj_obj({}), R"KJ(1 2 5 6 1 0)KJ");
+    KJP("macros013", R"KJ({% macro m(a) %}{a|default('d')}{% endmacro %}{m()} {m('x')})KJ", kj_obj({}), R"KJ(d x)KJ");
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)

@@ -5,6 +5,7 @@
 #include "value.h"
 #include "utils.h"
 
+#include <algorithm>
 #include <exception>
 #include <string>
 #include <vector>
@@ -124,9 +125,9 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
     // Equality operators
     JJ_DEBUG("Executing binary expression %s '%s' %s", left_val->type().c_str(), op.value.c_str(), right_val->type().c_str());
     if (op.value == "==") {
-        return mk_val<value_bool>(*left_val == *right_val);
+        return mk_val<value_bool>(py_equal(left_val, right_val));
     } else if (op.value == "!=") {
-        return mk_val<value_bool>(!(*left_val == *right_val));
+        return mk_val<value_bool>(!py_equal(left_val, right_val));
     }
 
     // `~` is str(left) + str(right) for any operands (an Undefined prints as empty, None as None, a list as its repr)
@@ -166,7 +167,7 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             }
             return mk_val<value_bool>(op.value == "in" ? member : !member);
         }
-        throw std::runtime_error("Cannot perform operation " + op.value + " on undefined values");
+        throw std::runtime_error("UndefinedError: cannot perform operation " + op.value + " on an undefined value");
     } else if (is_val<value_none>(left_val) || is_val<value_none>(right_val)) {
         if (!is_val<value_none>(right_val) && (op.value == "in" || op.value == "not in")) {
             // case: none in {'low': 1}
@@ -174,7 +175,7 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             bool member = test_is_in();
             return mk_val<value_bool>(op.value == "in" ? member : !member);
         }
-        throw std::runtime_error("Cannot perform operation on null values");
+        throw std::runtime_error("TypeError: unsupported operand type(s) for " + op.value + ": '" + py_type_name(left_val) + "' and '" + py_type_name(right_val) + "'");
     }
 
     // Number operations (bool is an int, as in Python); ints are exact 64-bit, an overflow is an error
@@ -232,6 +233,11 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             }
             return mk_val<value_array>(std::move(items));
         }
+        if (op.value == "in" || op.value == "not in") {
+            // case: [1, 2] in [[1, 2]]
+            const bool member = test_is_in();
+            return mk_val<value_bool>(op.value == "in" ? member : !member);
+        }
     } else if (is_val<value_array>(right_val)) {
         // case: 1 in [0, 1, 2]
         bool member = test_is_in();
@@ -251,21 +257,23 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         return res;
     }
 
-    // Python-style string repetition
-    // TODO: support array/tuple repetition (e.g., [1, 2] * 3 → [1, 2, 1, 2, 1, 2])
-    if (op.value == "*" &&
-            ((is_val<value_string>(left_val) && is_val<value_int>(right_val)) ||
-             (is_val<value_int>(left_val) && is_val<value_string>(right_val)))) {
-        const auto & str = is_val<value_string>(left_val) ? left_val->as_string() : right_val->as_string();
-        const int64_t repeat = is_val<value_int>(right_val) ? right_val->as_int() : left_val->as_int();
-        auto res = mk_val<value_string>();
-        if (repeat <= 0) {
+    // Python-style repetition of a str, list or tuple by an int (a bool is an int; a count below 1 gives an empty one)
+    if (op.value == "*" && is_i(left_val) != is_i(right_val) && (is_val<value_string>(left_val) || is_val<value_string>(right_val) ||
+                                                               is_val<value_array>(left_val) || is_val<value_array>(right_val))) {
+        const value & seq = is_i(left_val) ? right_val : left_val;
+        const int64_t repeat = is_i(left_val) ? left_val->as_int() : right_val->as_int();
+        if (is_val<value_string>(seq)) {
+            auto res = mk_val<value_string>();
+            for (int64_t i = 0; i < repeat; ++i) res->val_str.append(seq->as_string());
             return res;
         }
-        for (int64_t i = 0; i < repeat; ++i) {
-            res->val_str.append(str);
+        std::vector<value> items;
+        if (repeat > 0 && seq->as_array().size() * static_cast<uint64_t>(repeat) > 100000000ULL) {
+            throw std::runtime_error("MemoryError: the repeated sequence is too large");
         }
-        return res;
+        for (int64_t i = 0; i < repeat; ++i) items.insert(items.end(), seq->as_array().begin(), seq->as_array().end());
+        if (is_val<value_tuple>(seq)) return mk_val<value_tuple>(std::move(items));
+        return mk_val<value_array>(std::move(items));
     }
 
     // String membership
@@ -295,7 +303,15 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         }
     }
 
-    throw std::runtime_error("Unknown operator \"" + op.value + "\" between " + left_val->type() + " and " + right_val->type());
+    // ordering of lists and tuples (element by element), and the TypeError of every other mix (a number and a str, ...)
+    if (op.value == "<" || op.value == ">" || op.value == "<=" || op.value == ">=") {
+        const bool lt = op.value == "<" || op.value == ">=";   // a < b, or its negation
+        const int c = lt ? py_compare(left_val, right_val) : py_compare(right_val, left_val);   // a > b is b < a
+        const bool less = c < 0;
+        return mk_val<value_bool>(op.value == "<" || op.value == ">" ? less : !less);
+    }
+
+    throw std::runtime_error("TypeError: unsupported operand type(s) for " + op.value + ": '" + py_type_name(left_val) + "' and '" + py_type_name(right_val) + "'");
 }
 
 value binary_expression::execute_impl(context & ctx) const {
@@ -452,19 +468,25 @@ value unary_expression::execute_impl(context & ctx) const {
 
     if (op.value == "not") {
         return mk_val<value_bool>(!operand_val->as_bool());
-    } else if (op.value == "-") {
-        if (is_val<value_int>(operand_val)) {
+    }
+    if ((op.value == "-" || op.value == "+") && operand_val->is_undefined()) {
+        throw std::runtime_error("UndefinedError: unary " + op.value + " of an undefined value");
+    }
+    if (op.value == "-") {
+        if (is_val<value_int>(operand_val) || is_val<value_bool>(operand_val)) {
+            if (operand_val->as_int() == INT64_MIN) throw std::runtime_error("OverflowError: integer overflow (kjinja integers are 64-bit)");
             return mk_val<value_int>(-operand_val->as_int());
         } else if (is_val<value_float>(operand_val)) {
             return mk_val<value_float>(-operand_val->as_float());
         } else {
-            throw std::runtime_error("Unary - operator requires numeric operand");
+            throw std::runtime_error("TypeError: bad operand type for unary -: '" + py_type_name(operand_val) + "'");
         }
     } else if (op.value == "+") {
         if (is_val<value_int>(operand_val) || is_val<value_float>(operand_val)) {
             return operand_val;
         }
-        throw std::runtime_error("Unary + operator requires numeric operand");
+        if (is_val<value_bool>(operand_val)) return mk_val<value_int>(operand_val->as_int());
+        throw std::runtime_error("TypeError: bad operand type for unary +: '" + py_type_name(operand_val) + "'");
     }
 
     throw std::runtime_error("Unknown unary operator '" + op.value + "'");
@@ -704,48 +726,50 @@ value set_statement::execute_impl(context & ctx) const {
     return mk_val<value_undefined>();
 }
 
+// Binds a call's arguments to the parameters of a macro the way Jinja2 does: positional arguments in order, keyword
+// arguments by name, a parameter that was not passed takes its default or is Undefined, a surplus positional argument, an
+// unknown keyword and a doubly given name are TypeErrors
 static inline void bind_parameters(const std::string & name, const statements & this_args, const func_args & args, context & ctx) {
-    const size_t expected_count = this_args.size();
-    const size_t input_count = args.count();
-
-    JJ_DEBUG("Invoking '%s' with %zu input arguments (expected %zu)", name.c_str(), input_count, expected_count);
-    for (size_t i = 0; i < expected_count; ++i) {
-        if (i < input_count) {
-            if (is_stmt<identifier>(this_args[i])) {
-                // normal parameter
-                std::string param_name = cast_stmt<identifier>(this_args[i])->val;
-                value param_value = args.get_kwarg_or_pos(param_name, i);
-                JJ_DEBUG("  Binding parameter '%s' to argument of type %s", param_name.c_str(), param_value->type().c_str());
-                ctx.set_val(param_name, param_value);
-            } else if (is_stmt<keyword_argument_expression>(this_args[i])) {
-                // default argument used as normal parameter
-                auto kwarg = cast_stmt<keyword_argument_expression>(this_args[i]);
-                if (!is_stmt<identifier>(kwarg->key)) {
-                    throw std::runtime_error("Keyword argument key must be an identifier in '" + name + "'");
-                }
-                std::string param_name = cast_stmt<identifier>(kwarg->key)->val;
-                value param_value = args.get_kwarg_or_pos(param_name, i);
-                JJ_DEBUG("  Binding parameter '%s' to argument of type %s", param_name.c_str(), param_value->type().c_str());
-                ctx.set_val(param_name, param_value);
-            } else {
-                throw std::runtime_error("Invalid parameter type in '" + name + "'");
-            }
+    std::vector<value> pos;
+    std::vector<std::pair<std::string, value>> kw;
+    for (const auto & a : args.get_args()) {
+        if (auto * k = cast_val<value_kwarg>(a)) kw.emplace_back(k->key, k->val); else pos.push_back(a);
+    }
+    JJ_DEBUG("Invoking '%s' with %zu positional and %zu keyword arguments (expected %zu)", name.c_str(), pos.size(), kw.size(), this_args.size());
+    std::vector<std::string> names;
+    for (const auto & p : this_args) {
+        const identifier * id = nullptr;
+        if (is_stmt<keyword_argument_expression>(p)) {
+            const auto * kwarg = cast_stmt<keyword_argument_expression>(p);
+            id = is_stmt<identifier>(kwarg->key) ? cast_stmt<identifier>(kwarg->key) : nullptr;
+            if (!id) throw std::runtime_error("Keyword argument key must be an identifier in '" + name + "'");
+        } else if (is_stmt<identifier>(p)) {
+            id = cast_stmt<identifier>(p);
         } else {
-            auto & default_arg = this_args[i];
-            if (is_stmt<keyword_argument_expression>(default_arg)) {
-                auto kwarg = cast_stmt<keyword_argument_expression>(default_arg);
-                if (!is_stmt<identifier>(kwarg->key)) {
-                    throw std::runtime_error("Keyword argument key must be an identifier in '" + name + "'");
-                }
-                std::string param_name = cast_stmt<identifier>(kwarg->key)->val;
-                JJ_DEBUG("  Binding parameter '%s' to default argument of type %s", param_name.c_str(), kwarg->val->type().c_str());
-                ctx.set_val(param_name, kwarg->val->execute(args.ctx));
-            } else {
-                throw std::runtime_error("Not enough arguments provided to '" + name + "'");
-            }
-            //std::string param_name = cast_stmt<identifier>(default_args[i])->val;
-            //JJ_DEBUG("  Binding parameter '%s' to default", param_name.c_str());
-            //ctx.var[param_name] = default_args[i]->execute(ctx);
+            throw std::runtime_error("Invalid parameter type in '" + name + "'");
+        }
+        names.push_back(id->val);
+    }
+    if (pos.size() > names.size()) {
+        throw std::runtime_error("TypeError: macro '" + name + "' takes not more than " + std::to_string(names.size()) + " argument(s)");
+    }
+    for (const auto & k : kw) {
+        if (std::find(names.begin(), names.end(), k.first) == names.end()) {
+            throw std::runtime_error("TypeError: macro '" + name + "' takes no keyword argument '" + k.first + "'");
+        }
+    }
+    for (size_t i = 0; i < names.size(); ++i) {
+        const value * given = nullptr;
+        for (const auto & k : kw) if (k.first == names[i]) given = &k.second;
+        if (i < pos.size()) {
+            if (given) throw std::runtime_error("TypeError: macro '" + name + "' got multiple values for argument '" + names[i] + "'");
+            ctx.set_val(names[i], pos[i]);
+        } else if (given) {
+            ctx.set_val(names[i], *given);
+        } else if (is_stmt<keyword_argument_expression>(this_args[i])) {
+            ctx.set_val(names[i], cast_stmt<keyword_argument_expression>(this_args[i])->val->execute(ctx));   // in the macro's scope: a default can use an earlier parameter
+        } else {
+            ctx.set_val(names[i], mk_val<value_undefined>(names[i]));
         }
     }
 }

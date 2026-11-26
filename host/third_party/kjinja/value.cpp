@@ -191,10 +191,29 @@ static value test_type_fn(const func_args & args) {
     JJ_DEBUG("test_type_fn: type=%s, %s, %s or %s result=%d", typeid(T).name(), typeid(U).name(), typeid(V).name(), typeid(W).name(), is_type ? 1 : 0);
     return mk_val<value_bool>(is_type);
 }
+// Jinja2's eq, ne, lt, le, gt, ge tests are Python's operators: == and != by value, the orderings by py_compare
+// (lists and tuples element by element, TypeError for a number and a str, ...)
+// Jinja2's even (`value % 2 == 0`), odd (`value % 2 == 1`) and divisibleby (`value % num == 0`) tests (a float works, a str is a TypeError, a zero is ZeroDivisionError)
+static bool mod_equals(const value & a, const value & b, double want) {
+    auto num = [](const value & v) { return is_val<value_int>(v) || is_val<value_bool>(v) || is_val<value_float>(v); };
+    if (!num(a) || !num(b)) throw std::runtime_error("TypeError: unsupported operand type(s) for %: '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
+    return py_num_mod(a, b)->as_float() == want;
+}
+
 template<value_compare_op op>
 static value test_compare_fn(const func_args & args) {
     args.ensure_count(2, 2);
-    return mk_val<value_bool>(value_compare(args.get_pos(0), args.get_pos(1), op));
+    const value & a = args.get_pos(0);
+    const value & b = args.get_pos(1);
+    bool r;
+    switch (op) {
+        case value_compare_op::eq: r = py_equal(a, b); break;
+        case value_compare_op::ne: r = !py_equal(a, b); break;
+        case value_compare_op::lt: r = py_compare(a, b) < 0; break;
+        case value_compare_op::gt: r = py_compare(b, a) < 0; break;
+        default: r = !(py_compare(a, b) < 0); break;   // ge
+    }
+    return mk_val<value_bool>(r);
 }
 
 static void append_codepoint_as_ascii_json_escape(std::string & out, uint32_t codepoint) {
@@ -477,14 +496,10 @@ const func_builtins & global_builtins() {
         {"test_is_boolean", test_type_fn<value_bool>},
         {"test_is_callable", test_type_fn<value_func>},
         {"test_is_odd", [](const func_args & args) -> value {
-            args.ensure_vals<value_int>();
-            int64_t val = args.get_pos(0)->as_int();
-            return mk_val<value_bool>(val % 2 != 0);
+            return mk_val<value_bool>(mod_equals(args.get_pos(0), mk_val<value_int>(2), 1.0));
         }},
         {"test_is_even", [](const func_args & args) -> value {
-            args.ensure_vals<value_int>();
-            int64_t val = args.get_pos(0)->as_int();
-            return mk_val<value_bool>(val % 2 == 0);
+            return mk_val<value_bool>(mod_equals(args.get_pos(0), mk_val<value_int>(2), 0.0));
         }},
         {"test_is_false", [](const func_args & args) -> value {
             args.ensure_count(1);
@@ -497,29 +512,25 @@ const func_builtins & global_builtins() {
             return mk_val<value_bool>(val);
         }},
         {"test_is_divisibleby", [](const func_args & args) -> value {
-            args.ensure_vals<value_int, value_int>();
-            const int64_t a = args.get_pos(0)->as_int();
-            const int64_t b = args.get_pos(1)->as_int();
-            if (b == 0) {
-                throw std::runtime_error("divisibleby: division by zero");
-            }
-            bool res = b == -1 || a % b == 0; // avoid INT64_MIN % -1 overflow
-            return mk_val<value_bool>(res);
+            args.ensure_count(2, 2);
+            return mk_val<value_bool>(mod_equals(args.get_pos(0), args.get_pos(1), 0.0));
         }},
         {"test_is_string", test_type_fn<value_string>},
         {"test_is_integer", test_type_fn<value_int>},
         {"test_is_float", test_type_fn<value_float>},
-        {"test_is_number", test_type_fn<value_int, value_float>},
+        {"test_is_number", test_type_fn<value_int, value_float, value_bool>},
         {"test_is_iterable", test_type_fn<value_object, value_array, value_string, value_undefined>},
         {"test_is_sequence", test_type_fn<value_object, value_array, value_string, value_undefined>},
         {"test_is_mapping", test_type_fn<value_object>},
         {"test_is_lower", [](const func_args & args) -> value {
-            args.ensure_vals<value_string>();
-            return mk_val<value_bool>(cast_val<value_string>(args.get_pos(0))->val_str.is_lowercase());
+            args.ensure_count(1, 1);   // Jinja2: str(value).islower()
+            func_args none_args(args.ctx);
+            return py_get_attr(mk_val<value_string>(value_to_py_str(args.get_pos(0))), "islower")->invoke(none_args);
         }},
         {"test_is_upper", [](const func_args & args) -> value {
-            args.ensure_vals<value_string>();
-            return mk_val<value_bool>(cast_val<value_string>(args.get_pos(0))->val_str.is_uppercase());
+            args.ensure_count(1, 1);   // Jinja2: str(value).isupper()
+            func_args none_args(args.ctx);
+            return py_get_attr(mk_val<value_string>(value_to_py_str(args.get_pos(0))), "isupper")->invoke(none_args);
         }},
         {"test_is_none", test_type_fn<value_none>},
         {"test_is_defined", [](const func_args & args) -> value {
@@ -532,6 +543,10 @@ const func_builtins & global_builtins() {
         {"test_is_eq", test_compare_fn<value_compare_op::eq>},
         {"test_is_equalto", test_compare_fn<value_compare_op::eq>},
         {"test_is_ge", test_compare_fn<value_compare_op::ge>},
+        {"test_is_le", [](const func_args & args) -> value {
+            args.ensure_count(2, 2);
+            return mk_val<value_bool>(!(py_compare(args.get_pos(1), args.get_pos(0)) < 0));
+        }},
         {"test_is_gt", test_compare_fn<value_compare_op::gt>},
         {"test_is_greaterthan", test_compare_fn<value_compare_op::gt>},
         {"test_is_lt", test_compare_fn<value_compare_op::lt>},
@@ -546,7 +561,7 @@ const func_builtins & global_builtins() {
             }
             if (is_val<value_array>(haystack)) {
                 for (const auto & item : haystack->as_array()) {
-                    if (*needle == *item) {
+                    if (py_equal(needle, item)) {
                         return mk_val<value_bool>(true);
                     }
                 }
@@ -670,6 +685,10 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_float(input, args);
     } else if (filter_id == "round") {
         return py_filter_round(input, args);
+    } else if (filter_id == "abs") {
+        return py_filter_abs(input);
+    } else if (filter_id == "title") {
+        return py_filter_title(input);
     } else if (filter_id == "join") {
         return py_filter_join(input, args);
     } else if (filter_id == "sort") {
