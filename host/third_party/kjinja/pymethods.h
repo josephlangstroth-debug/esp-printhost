@@ -22,8 +22,13 @@ std::string py_format_value(const value & v, const std::string & spec);
 // -1, 0, 1 by Python's `<` and `==`; throws TypeError for types that do not order (None, a number and a str, ...)
 int py_compare(const value & a, const value & b);
 
+// Exact comparison of two numbers (int, bool, float; an int is NOT converted to a double): -1, 0, 1, or 2 when one is nan
+int py_num_cmp(const value & a, const value & b);
+
 // Python's `a == b`
 bool py_equal(const value & a, const value & b);
+// the comparison a list, tuple, dict or `in` makes for an element: the same object is equal to itself even when it is nan
+bool py_equal_elem(const value & a, const value & b);
 
 // The iterable's items as Python's iter() yields them (list, tuple, dict keys, str characters; Undefined is empty)
 std::vector<value> py_iterate(const value & v);
@@ -49,6 +54,7 @@ value py_filter_title(const value & input);
 value py_filter_sort(const value & input, const func_args & args);
 value py_filter_minmax(const value & input, const func_args & args, bool want_max);
 value py_filter_unique(const value & input, const func_args & args);
+value py_filter_sum(const value & input, const func_args & args);   // Jinja2's sum: a loop of Python's + over the items (attribute=, start=)
 
 // pprint.pformat(value) with its defaults (indent 1, width 80, sorted dict keys), what Jinja2's |pprint filter prints
 std::string py_pformat(const value & v);

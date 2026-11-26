@@ -210,8 +210,8 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
                 const int64_t x = left_val->as_int(), y = right_val->as_int();
                 r = o == "<" ? x < y : o == ">" ? x > y : o == ">=" ? x >= y : x <= y;
             } else {
-                const double a = left_val->as_float(), b = right_val->as_float();
-                r = o == "<" ? a < b : o == ">" ? a > b : o == ">=" ? a >= b : a <= b;
+                const int c = py_num_cmp(left_val, right_val);   // exact for an int against a float; 2 is nan, every ordering false
+                r = c == 2 ? false : o == "<" ? c < 0 : o == ">" ? c > 0 : o == ">=" ? c >= 0 : c <= 0;
             }
             return mk_val<value_bool>(r);
         }
@@ -264,6 +264,9 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         const int64_t repeat = is_i(left_val) ? left_val->as_int() : right_val->as_int();
         if (is_val<value_string>(seq)) {
             auto res = mk_val<value_string>();
+            if (repeat > 0 && seq->as_string().str().size() * static_cast<uint64_t>(repeat) > 100000000ULL) {
+                throw std::runtime_error("MemoryError: the repeated string is too large (kjinja stops at 100 MB)");
+            }
             for (int64_t i = 0; i < repeat; ++i) res->val_str.append(seq->as_string());
             return res;
         }
@@ -314,6 +317,59 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
     throw std::runtime_error("TypeError: unsupported operand type(s) for " + op.value + ": '" + py_type_name(left_val) + "' and '" + py_type_name(right_val) + "'");
 }
 
+// Would Jinja2's optimizer fold this expression to a literal at compile time? (nodes.Expr.as_const: literals, unary and binary
+// operators, comparisons, conditional expressions, tests and every filter except the context filters; a name, a call
+// or a printer value never folds.) Only used to reproduce the "(-2) ** n" quirk in binary_expression::execute_impl.
+static bool kj_is_const_expr(const statement * st, context & ctx) {
+    if (!st) return false;
+    if (dynamic_cast<const integer_literal *>(st) || dynamic_cast<const float_literal *>(st) || dynamic_cast<const string_literal *>(st)) return true;
+    if (auto id = dynamic_cast<const identifier *>(st)) {
+        const std::string & n = id->val;
+        return n == "true" || n == "false" || n == "none" || n == "True" || n == "False" || n == "None";
+    }
+    if (auto u = dynamic_cast<const unary_expression *>(st)) return kj_is_const_expr(u->argument.get(), ctx);
+    if (auto b = dynamic_cast<const binary_expression *>(st)) {
+        if (!kj_is_const_expr(b->left.get(), ctx)) return false;
+        if (b->op.value == "and" || b->op.value == "or") {   // Python's short circuit: the right side is only asked when it is needed
+            const bool lv = b->left->execute(ctx)->as_bool();
+            if (b->op.value == "and" ? !lv : lv) return true;
+        }
+        return kj_is_const_expr(b->right.get(), ctx);
+    }
+    if (auto t = dynamic_cast<const ternary_expression *>(st)) {   // CondExpr.as_const: the test and the branch it picks
+        if (!kj_is_const_expr(t->condition.get(), ctx)) return false;
+        return t->condition->execute(ctx)->as_bool() ? kj_is_const_expr(t->true_expr.get(), ctx) : kj_is_const_expr(t->false_expr.get(), ctx);
+    }
+    if (auto m = dynamic_cast<const member_expression *>(st)) {   // Getitem / Getattr.as_const on constants (a slice bound too)
+        if (!kj_is_const_expr(m->object.get(), ctx)) return false;
+        if (!m->computed) return true;
+        if (auto sl = dynamic_cast<const slice_expression *>(m->property.get())) {
+            return (!sl->start_expr || kj_is_const_expr(sl->start_expr.get(), ctx)) && (!sl->stop_expr || kj_is_const_expr(sl->stop_expr.get(), ctx)) &&
+                   (!sl->step_expr || kj_is_const_expr(sl->step_expr.get(), ctx));
+        }
+        return kj_is_const_expr(m->property.get(), ctx);
+    }
+    if (auto a = dynamic_cast<const array_literal *>(st)) { for (const auto & i : a->val) if (!kj_is_const_expr(i.get(), ctx)) return false; return true; }
+    if (auto a = dynamic_cast<const tuple_literal *>(st)) { for (const auto & i : a->val) if (!kj_is_const_expr(i.get(), ctx)) return false; return true; }
+    if (auto f = dynamic_cast<const filter_expression *>(st)) {
+        if (!kj_is_const_expr(f->operand.get(), ctx)) return false;
+        const statement * fs = f->filter.get();
+        const identifier * name = dynamic_cast<const identifier *>(fs);
+        const statements * args = nullptr;
+        if (auto c = dynamic_cast<const call_expression *>(fs)) { name = dynamic_cast<const identifier *>(c->callee.get()); args = &c->args; }
+        if (!name) return false;
+        static const char * const ctxfilters[] = {"map", "select", "reject", "selectattr", "rejectattr", "random"};
+        for (const char * n : ctxfilters) if (name->val == n) return false;
+        if (args) for (const auto & a : *args) {
+            const statement * as = a.get();
+            if (auto k = dynamic_cast<const keyword_argument_expression *>(as)) as = k->val.get();
+            if (!kj_is_const_expr(as, ctx)) return false;
+        }
+        return true;
+    }
+    return false;
+}
+
 value binary_expression::execute_impl(context & ctx) const {
     value left_val = left->execute(ctx);
 
@@ -326,6 +382,24 @@ value binary_expression::execute_impl(context & ctx) const {
         return left_val->as_bool() ? std::move(left_val) : right->execute(ctx);
     }
 
+    if (op.value == "**" && (is_val<value_int>(left_val) || is_val<value_float>(left_val))) {
+        // Jinja2 2.11 folds a constant expression to a literal and writes a negative one WITHOUT parentheses into the
+        // generated Python, so with a base that folds to a negative number and an exponent that is not constant,
+        // `(-2) ** n` is computed as -(2 ** n): (-1) ** 4 is -1 and (-2) ** 2 is -4 on Klipper
+        value right_val = right->execute(ctx);
+        const bool neg = is_val<value_int>(left_val) ? left_val->as_int() < 0
+                       : (std::signbit(left_val->as_float()) && std::isfinite(left_val->as_float()));
+        if (neg && kj_is_const_expr(left.get(), ctx) && !kj_is_const_expr(right.get(), ctx)) {
+            value pos = is_val<value_int>(left_val) ? value(mk_val<value_int>(-left_val->as_int())) : value(mk_val<value_float>(-left_val->as_float()));
+            value r = exec_binary_op(ctx, op, std::move(pos), std::move(right_val));
+            if (is_val<value_int>(r)) {
+                if (r->as_int() == INT64_MIN) throw std::runtime_error("OverflowError: integer overflow (kjinja integers are 64-bit)");
+                return mk_val<value_int>(-r->as_int());
+            }
+            return mk_val<value_float>(-r->as_float());
+        }
+        return exec_binary_op(ctx, op, std::move(left_val), std::move(right_val));
+    }
     return exec_binary_op(ctx, op, std::move(left_val), right->execute(ctx));
 }
 
@@ -817,7 +891,7 @@ value call_statement::execute_impl(context & ctx) const {
 
     value callee_val = call_expr->callee->execute(ctx);
     if (!is_val<value_func>(callee_val)) {
-        throw std::runtime_error("Callee is not a function: got " + callee_val->type());
+        throw std::runtime_error((callee_val->is_undefined() ? "UndefinedError: " : "TypeError: ") + std::string("Callee is not a function: got ") + callee_val->type());
     }
     auto * callee_func = cast_val<value_func>(callee_val);
 
@@ -871,28 +945,57 @@ value member_expression::execute_impl(context & ctx) const {
         JJ_DEBUG("Member expression, computing property type %s", this->property->type().c_str());
 
         if (is_stmt<slice_expression>(this->property)) {
-            int64_t arr_size = 0;
-            if (is_val<value_array>(object)) {
-                arr_size = static_cast<int64_t>(object->as_array().size());
-            } else if (is_val<value_string>(object)) {
-                arr_size = static_cast<int64_t>(utf8_chars(cast_val<value_string>(object)->val_str.str()).size());
-            }
+            // Python's obj[start:stop:step] (Jinja2 getitem): the bounds must be int, bool or none, anything else is a TypeError
+            // inside the subscript that environment.getitem turns into an Undefined; a step of 0 is a ValueError
             auto s = cast_stmt<slice_expression>(this->property);
-            value step_val  = s->step_expr  ? s->step_expr->execute(ctx)  : mk_val<value_int>(1);
-            value start_val = s->start_expr ? s->start_expr->execute(ctx) : (step_val->as_int() < 0 ? mk_val<value_int>(arr_size - 1) : mk_val<value_int>(0));
-            value stop_val  = s->stop_expr  ? s->stop_expr->execute(ctx)  : (step_val->as_int() < 0 ? mk_val<value_int>(-1) : mk_val<value_int>(arr_size));
-
-            // translate to function call: obj.slice(start, stop, step)
-            JJ_DEBUG("Member expression is a slice: start %s, stop %s, step %s",
-                     start_val->as_repr().c_str(),
-                     stop_val->as_repr().c_str(),
-                     step_val->as_repr().c_str());
-            auto slice_func = try_builtin_func(ctx, "slice", object);
-            func_args args(ctx);
-            args.push_back(start_val);
-            args.push_back(stop_val);
-            args.push_back(step_val);
-            return slice_func->invoke(args);
+            value step_val  = s->step_expr  ? s->step_expr->execute(ctx)  : mk_val<value_none>();
+            value start_val = s->start_expr ? s->start_expr->execute(ctx) : mk_val<value_none>();
+            value stop_val  = s->stop_expr  ? s->stop_expr->execute(ctx)  : mk_val<value_none>();
+            // Jinja2 compiles obj[a:b] to a plain Python subscript (no Undefined fallback at run time), so all of these are errors
+            // (a subscript of literals alone is folded at compile time and prints an empty string instead: Known gaps)
+            if (object->is_undefined()) throw std::runtime_error("UndefinedError: an undefined value cannot be sliced");
+            if (is_val<value_object>(object)) throw std::runtime_error("KeyError: slice(...)");
+            const bool seq = is_val<value_array>(object) || is_val<value_string>(object);
+            if (!seq) throw std::runtime_error("TypeError: '" + py_type_name(object) + "' object is not subscriptable");
+            auto idx_ok = [](const value & v) { return is_val<value_none>(v) || is_val<value_int>(v) || is_val<value_bool>(v); };
+            auto bad_bound = [](const value & v) -> std::runtime_error {
+                if (v->is_undefined()) return std::runtime_error("UndefinedError: an undefined value used as a slice bound");
+                return std::runtime_error("TypeError: slice indices must be integers or None or have an __index__ method");
+            };
+            if (!idx_ok(step_val)) throw bad_bound(step_val);
+            int64_t step = is_val<value_none>(step_val) ? 1 : step_val->as_int();
+            if (step == 0) throw std::runtime_error("ValueError: slice step cannot be zero");
+            if (!idx_ok(start_val)) throw bad_bound(start_val);
+            if (!idx_ok(stop_val)) throw bad_bound(stop_val);
+            std::vector<std::string> chars;
+            int64_t len;
+            if (is_val<value_string>(object)) {
+                chars = utf8_chars(cast_val<value_string>(object)->val_str.str());
+                len = static_cast<int64_t>(chars.size());
+            } else {
+                len = static_cast<int64_t>(object->as_array().size());
+            }
+            const int64_t lower = step < 0 ? -1 : 0, upper = step < 0 ? len - 1 : len;
+            auto adjust = [&](const value & v, int64_t dflt) {
+                if (is_val<value_none>(v)) return dflt;
+                int64_t x = v->as_int();
+                if (x < 0) { x += len; if (x < lower) x = lower; }
+                else if (x > upper) x = upper;
+                return x;
+            };
+            const int64_t b0 = adjust(start_val, step < 0 ? upper : lower), e0 = adjust(stop_val, step < 0 ? lower : upper);
+            std::vector<int64_t> pick;
+            if (step > 0) { for (int64_t i = b0; i < e0; i += step) pick.push_back(i); }
+            else { for (int64_t i = b0; i > e0; i += step) pick.push_back(i); }
+            if (is_val<value_string>(object)) {
+                std::string out;
+                for (int64_t i : pick) out += chars[static_cast<size_t>(i)];
+                return mk_val<value_string>(out);
+            }
+            std::vector<value> items;
+            const auto & src = object->as_array();
+            for (int64_t i : pick) items.push_back(src[static_cast<size_t>(i)]);
+            return is_val<value_tuple>(object) ? mk_val<value_tuple>(std::move(items)) : mk_val<value_array>(std::move(items));
         } else {
             property = this->property->execute(ctx);
         }
@@ -1010,7 +1113,7 @@ value call_expression::execute_impl(context & ctx) const {
     // execute callee
     value callee_val = callee->execute(ctx);
     if (!is_val<value_func>(callee_val)) {
-        throw std::runtime_error("Callee is not a function: got " + callee_val->type());
+        throw std::runtime_error((callee_val->is_undefined() ? "UndefinedError: " : "TypeError: ") + std::string("Callee is not a function: got ") + callee_val->type());
     }
     auto * callee_func = cast_val<value_func>(callee_val);
     JJ_DEBUG("Calling function '%s' with %zu arguments", callee_func->name.c_str(), args.count());

@@ -108,9 +108,31 @@ bool is_space(char32_t c) {
            c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
 }
 
+// Latin Extended-A (U+0100-U+017F) pairs the way the Unicode tables have them: +1 for a capital whose small letter is the next
+// code point, -1 for such a small letter, 0 for none (U+0130, U+0131, U+0138, U+0149, U+0178, U+017F are handled by name)
+int lat_ext_a(char32_t c) {
+    if (c < 0x100 || c > 0x17f) return 0;
+    if (c <= 0x12f) return (c & 1) ? -1 : 1;
+    if (c == 0x130 || c == 0x131) return 0;
+    if (c <= 0x137) return (c & 1) ? -1 : 1;
+    if (c == 0x138) return 0;
+    if (c <= 0x148) return (c & 1) ? 1 : -1;
+    if (c == 0x149) return 0;
+    if (c <= 0x177) return (c & 1) ? -1 : 1;
+    if (c == 0x178) return 0;
+    if (c <= 0x17e) return (c & 1) ? 1 : -1;
+    return 0;
+}
+// lower case letters that have no single-character upper case (they are cased, islower() is true)
+bool lower_only(char32_t c) { return c == 0xdf || c == 0xaa || c == 0xba || c == 0x138 || c == 0x149; }
+
 char32_t to_upper(char32_t c) {
     if (c >= 'a' && c <= 'z') return c - 32;
     if (c < 0x80) return c;
+    if (c == 0xb5) return 0x39c;
+    if (c == 0x131) return 'I';
+    if (c == 0x17f) return 'S';
+    if (lat_ext_a(c) < 0) return c - 1;
     if ((c >= 0xe0 && c <= 0xfe && c != 0xf7)) return c - 32;
     if (c == 0xff) return 0x178;
     if (c >= 0x3b1 && c <= 0x3c9 && c != 0x3c2) return c - 32;
@@ -125,17 +147,28 @@ char32_t to_lower(char32_t c) {
     if (c < 0x80) return c;
     if ((c >= 0xc0 && c <= 0xde && c != 0xd7)) return c + 32;
     if (c == 0x178) return 0xff;
+    if (c == 0x130) return 'i';
+    if (lat_ext_a(c) > 0) return c + 1;
     if (c >= 0x391 && c <= 0x3a9 && c != 0x3a2) return c + 32;
     if (c >= 0x410 && c <= 0x42f) return c + 32;
     if (c >= 0x400 && c <= 0x40f) return c + 80;
     return c;
 }
 
-bool is_cased(char32_t c) { return to_upper(c) != c || to_lower(c) != c || c == 0xdf; }
-bool is_lower_c(char32_t c) { return to_upper(c) != c || c == 0xdf; }
+bool is_cased(char32_t c) { return to_upper(c) != c || to_lower(c) != c || lower_only(c); }
+bool is_lower_c(char32_t c) { return to_upper(c) != c || lower_only(c); }
 bool is_upper_c(char32_t c) { return to_lower(c) != c; }
 bool is_digit_c(char32_t c) { return c >= '0' && c <= '9'; }
+bool is_digit_py(char32_t c) { return is_digit_c(c) || c == 0xb2 || c == 0xb3 || c == 0xb9; }                     // str.isdigit: also the superscripts
+bool is_numeric_py(char32_t c) { return is_digit_py(c) || (c >= 0xbc && c <= 0xbe); }                              // str.isnumeric: also the vulgar fractions
+// code points the coarse letter test below would take for letters but that are marks, modifier symbols or format characters
+bool not_a_letter(char32_t c) {
+    return (c >= 0x2c2 && c <= 0x2c5) || (c >= 0x2d2 && c <= 0x2df) || (c >= 0x2e5 && c <= 0x2eb) || c == 0x2ed || (c >= 0x2ef && c <= 0x36f) ||
+           (c >= 0x483 && c <= 0x489) || c == 0x180e || (c >= 0xd800 && c <= 0xf8ff) || (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0xfe20 && c <= 0xfe2f) ||
+           c == 0xfeff || (c >= 0xfff9 && c <= 0xfffc) || c == 0xfffe || c == 0xffff;
+}
 bool is_alpha_c(char32_t c) {
+    if (not_a_letter(c)) return false;
     return is_cased(c) || (c >= 0xaa && c != 0xd7 && c != 0xf7 && !is_space(c) && !(c >= 0xb2 && c <= 0xb9 && c != 0xb5 && c != 0xba) && !(c >= 0xbc && c <= 0xbe) &&
            !(c >= 0x2000 && c <= 0x2bff) && !(c >= 0x3000 && c <= 0x303f) && c < 0x1f000 && c != 0xab && c != 0xbb && c != 0xa1 && c != 0xbf && !(c >= 0xa2 && c <= 0xa9) &&
            !(c >= 0xac && c <= 0xb1) && c != 0xb4 && c != 0xb6 && c != 0xb7 && c != 0xb8);
@@ -143,7 +176,7 @@ bool is_alpha_c(char32_t c) {
 
 std::u32string upper32(const std::u32string & s) {
     std::u32string out;
-    for (char32_t c : s) { if (c == 0xdf) { out += U"SS"; } else { out += to_upper(c); } }
+    for (char32_t c : s) { if (c == 0xdf) { out += U"SS"; } else if (c == 0x149) { out += U"\u02bcN"; } else { out += to_upper(c); } }
     return out;
 }
 std::u32string lower32(const std::u32string & s) {
@@ -151,10 +184,13 @@ std::u32string lower32(const std::u32string & s) {
     for (size_t i = 0; i < s.size(); i++) {
         // a capital sigma at the end of a word (after a letter, not before one) is the final sigma
         if (s[i] == 0x3a3 && i > 0 && is_cased(s[i - 1]) && !(i + 1 < s.size() && is_cased(s[i + 1]))) out += static_cast<char32_t>(0x3c2);
+        else if (s[i] == 0x130) out += U"i\u0307";
         else out += to_lower(s[i]);
     }
     return out;
 }
+// the title case of a character (str.title, str.capitalize): U+00DF is "Ss"; the rest as the upper case
+std::u32string title_of(char32_t c) { return c == 0xdf ? std::u32string(U"Ss") : upper32(std::u32string(1, c)); }
 
 // Python's slice bounds for s[start:end] of a sequence of length len
 void clamp_bounds(int64_t len, int64_t & start, int64_t & end) {
@@ -186,6 +222,18 @@ std::vector<value> iter_values(const value & v) {
 
 } // namespace
 
+int py_num_cmp(const value & a, const value & b) {
+    const bool af = is_val<value_float>(a), bf = is_val<value_float>(b);
+    if (af && bf) {
+        const double x = a->as_float(), y = b->as_float();
+        return std::isnan(x) || std::isnan(y) ? 2 : x < y ? -1 : x > y ? 1 : 0;
+    }
+    if (!af && !bf) { const int64_t x = a->as_int(), y = b->as_int(); return x < y ? -1 : x > y ? 1 : 0; }
+    if (bf) return cmp_int_double(a->as_int(), b->as_float());
+    const int c = cmp_int_double(b->as_int(), a->as_float());
+    return c == 2 ? 2 : -c;
+}
+
 int py_compare(const value & a, const value & b) {
     // Jinja2's default Undefined fails every ordering comparison (and Python's would on None)
     if (a->is_undefined() || b->is_undefined()) fail("UndefinedError: an undefined value cannot be ordered");
@@ -195,8 +243,8 @@ int py_compare(const value & a, const value & b) {
             const int64_t x = a->as_int(), y = b->as_int();
             return x < y ? -1 : x > y ? 1 : 0;
         }
-        const double x = a->as_float(), y = b->as_float();
-        return x < y ? -1 : x > y ? 1 : 0;
+        const int c = py_num_cmp(a, b);
+        return c == 2 ? 0 : c;
     }
     if (is_val<value_string>(a) && is_val<value_string>(b)) {
         const int c = a->as_string().str().compare(b->as_string().str());   // UTF-8 byte order is code point order
@@ -213,12 +261,15 @@ int py_compare(const value & a, const value & b) {
     fail("TypeError: '<' not supported between instances of '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
 }
 
+// What a container's comparison does for its elements: the same object is equal to itself (`x in [x]` and `[x] == [x]` are True for a
+// nan x), while the plain operator `x == x` is False
+bool py_equal_elem(const value & a, const value & b) { return a.get() == b.get() || py_equal(a, b); }
+
 // Python's `a == b` for the value kinds a template holds
 bool py_equal(const value & a, const value & b) {
     auto numeric = [](const value & v) { return is_intlike(v) || is_val<value_float>(v); };
     if (numeric(a) && numeric(b)) {
-        if (is_intlike(a) && is_intlike(b)) return a->as_int() == b->as_int();
-        return a->as_float() == b->as_float();
+        return py_num_cmp(a, b) == 0;
     }
     if (is_val<value_string>(a) && is_val<value_string>(b)) return a->as_string().str() == b->as_string().str();
     if (a->is_none() && b->is_none()) return true;
@@ -227,7 +278,7 @@ bool py_equal(const value & a, const value & b) {
         const auto & x = a->as_array();
         const auto & y = b->as_array();
         if (x.size() != y.size()) return false;
-        for (size_t i = 0; i < x.size(); i++) if (!py_equal(x[i], y[i])) return false;
+        for (size_t i = 0; i < x.size(); i++) if (!py_equal_elem(x[i], y[i])) return false;
         return true;
     }
     if (is_val<value_object>(a) && is_val<value_object>(b)) {
@@ -236,7 +287,7 @@ bool py_equal(const value & a, const value & b) {
         if (x.size() != y.size()) return false;
         for (const auto & kv : x) {
             bool found = false;
-            for (const auto & kw : y) if (py_equal(kv.first, kw.first)) { found = py_equal(kv.second, kw.second); break; }
+            for (const auto & kw : y) if (py_equal_elem(kv.first, kw.first)) { found = py_equal_elem(kv.second, kw.second); break; }
             if (!found) return false;
         }
         return true;
@@ -363,6 +414,20 @@ value call_method(const value & self, const std::string & name, std::vector<valu
 }
 
 // pos and keyword arguments of a filter, in the order of its parameters
+// str.splitlines() without keepends: the line boundaries are \n \r \r\n \v \f \x1c-\x1e \x85 U+2028 U+2029
+std::vector<std::u32string> splitlines_plain(const std::u32string & s) {
+    std::vector<std::u32string> out;
+    size_t i = 0;
+    while (i < s.size()) {
+        size_t j = i;
+        while (j < s.size() && !(s[j] == '\n' || s[j] == '\r' || s[j] == 0xb || s[j] == 0xc || (s[j] >= 0x1c && s[j] <= 0x1e) || s[j] == 0x85 || s[j] == 0x2028 || s[j] == 0x2029)) j++;
+        out.push_back(s.substr(i, j - i));
+        if (j < s.size()) j += (s[j] == '\r' && j + 1 < s.size() && s[j + 1] == '\n') ? 2 : 1;
+        i = j;
+    }
+    return out;
+}
+
 struct FArgs {
     std::vector<value> pos;
     std::vector<std::pair<std::string, value>> kw;
@@ -389,7 +454,7 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         int64_t n = 0;
         bool in_word = false;
         for (char32_t c : to32(value_to_py_str(input))) {
-            const bool w = is_alpha_c(c) || is_digit_c(c) || c == '_' || (c >= 0x660 && c <= 0x669);
+            const bool w = is_alpha_c(c) || is_numeric_py(c) || c == '_' || (c >= 0x660 && c <= 0x669);
             if (w && !in_word) n++;
             in_word = w;
         }
@@ -453,13 +518,9 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         if (is_val<value_float>(input) || is_intlike(input)) bytes = input->as_float();
         else if (is_val<value_string>(input)) {
             const std::string t = input->as_string().str();
-            char * end = nullptr;
-            size_t b = t.find_first_not_of(" \t\n\r"), e = t.find_last_not_of(" \t\n\r");
-            if (b == std::string::npos) fail("ValueError: could not convert string to float: " + ("'" + t + "'"));
-            const std::string core = t.substr(b, e - b + 1);
-            bytes = std::strtod(core.c_str(), &end);
-            if (end == core.c_str() || *end != 0) fail("ValueError: could not convert string to float: " + ("'" + t + "'"));
-        } else fail("TypeError: float() argument must be a string or a real number, not '" + py_type_name(input) + "'");
+            if (!py_parse_float(t, bytes)) fail("ValueError: could not convert string to float: " + ("'" + t + "'"));
+        } else if (input->is_undefined()) fail("UndefinedError: an undefined value used as a number");
+        else fail("TypeError: float() argument must be a string or a real number, not '" + py_type_name(input) + "'");
         const double base = binary ? 1024.0 : 1000.0;
         static const char * dec[] = {"kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"};
         static const char * bin[] = {"KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"};
@@ -481,6 +542,30 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         out = call_method(mk_str(value_to_py_str(input)), name, {}, args.ctx);
         return true;
     }
+    if (name == "indent") {   // do_indent(s, width=4, first=False, blank=False, indentfirst=None): (s + "\n").splitlines() re-joined with "\n"
+        fa.check("indent", 4, {"width", "first", "blank", "indentfirst"});
+        value vw = fa.get(0, "width"), vf = fa.get(1, "first"), vb = fa.get(2, "blank"), vi = fa.get(3, "indentfirst");
+        bool first = vf && vf->as_bool();
+        if (vi && !vi->is_none()) first = vi->as_bool();
+        const bool blank = vb && vb->as_bool();
+        if (vw && !is_intlike(vw)) fail("TypeError: can't multiply sequence by non-int of type '" + py_type_name(vw) + "'");
+        const int64_t width = vw ? std::max<int64_t>(vw->as_int(), 0) : 4;
+        if (input->is_undefined()) fail("UndefinedError: an undefined value cannot be indented");
+        if (is_val<value_array>(input)) fail("AttributeError: 'list' object has no attribute 'splitlines'");
+        if (!is_val<value_string>(input)) fail("TypeError: unsupported operand type(s) for +=: '" + py_type_name(input) + "' and 'str'");
+        const std::u32string indention(static_cast<size_t>(width), U' ');
+        std::vector<std::u32string> lines = splitlines_plain(to32(input->as_string().str()) + U"\n");
+        std::u32string rv;
+        if (blank) {
+            for (size_t i = 0; i < lines.size(); i++) rv += (i ? U"\n" + indention : std::u32string()) + lines[i];
+        } else {
+            rv = lines[0];
+            for (size_t i = 1; i < lines.size(); i++) rv += U"\n" + (lines[i].empty() ? std::u32string() : indention) + lines[i];
+        }
+        if (first) rv = indention + rv;
+        out = mk_str(to8(rv));
+        return true;
+    }
     if (name == "center") {
         fa.check("center", 1, {"width"});
         value w = fa.get(0, "width");
@@ -492,11 +577,21 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         value vl = fa.get(0, "length"), vk = fa.get(1, "killwords"), ve = fa.get(2, "end"), vw = fa.get(3, "leeway");
         const int64_t length = vl ? need_int(vl) : 255;
         const bool kill = vk && vk->as_bool();
-        const std::u32string end = ve ? to32(value_to_py_str(ve)) : U"...";
+        if (ve && !is_val<value_string>(ve)) fail("TypeError: object of type '" + py_type_name(ve) + "' has no len()");
+        const std::u32string end = ve ? to32(ve->as_string().str()) : U"...";
         const int64_t leeway = vw && !vw->is_none() ? need_int(vw) : 5;
         if (length < static_cast<int64_t>(end.size())) fail("AssertionError: expected length >= " + std::to_string(end.size()) + ", got " + std::to_string(length));
         if (leeway < 0) fail("AssertionError");
-        if (!is_val<value_string>(input)) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+        if (!is_val<value_string>(input)) {
+            // len(s) <= length + leeway returns the value itself (a list, a tuple, a dict, an Undefined); a longer one cannot be cut and joined with end
+            int64_t n;
+            if (is_val<value_array>(input)) n = static_cast<int64_t>(input->as_array().size());
+            else if (is_val<value_object>(input)) n = static_cast<int64_t>(input->as_ordered_object().size());
+            else if (input->is_undefined()) n = 0;
+            else fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+            if (n <= length + leeway) { out = input; return true; }
+            fail(is_val<value_object>(input) ? "TypeError: unhashable type: 'slice'" : "TypeError: can only concatenate " + py_type_name(input) + " (not \"str\") to " + py_type_name(input));
+        }
         const std::u32string s = to32(input->as_string().str());
         if (static_cast<int64_t>(s.size()) <= length + leeway) { out = input; return true; }
         std::u32string head = s.substr(0, static_cast<size_t>(length) - end.size());
@@ -538,14 +633,22 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         fa.check("batch", 2, {"linecount", "fill_with"});
         value vl = fa.get(0, "linecount"), vf = fa.get(1, "fill_with");
         if (!vl) fail("TypeError: batch() missing required argument 'linecount'");
-        const int64_t n = need_int(vl);
+        // Jinja2 only compares len(tmp) == linecount: a float that equals the size works, anything else never matches (one row)
+        const bool num = is_intlike(vl) || is_val<value_float>(vl);
+        auto reached = [&](size_t size) { return num && py_num_cmp(mk_int(static_cast<int64_t>(size)), vl) == 0; };
         std::vector<value> rows, tmp;
         for (const auto & item : iter_values(input)) {
-            if (static_cast<int64_t>(tmp.size()) == n) { rows.push_back(list_of(std::move(tmp))); tmp.clear(); }
+            if (reached(tmp.size())) { rows.push_back(list_of(std::move(tmp))); tmp.clear(); }
             tmp.push_back(item);
         }
         if (!tmp.empty()) {
-            if (vf && !vf->is_none()) while (static_cast<int64_t>(tmp.size()) < n) tmp.push_back(vf);
+            if (vf && !vf->is_none()) {
+                if (!num) fail("TypeError: '<' not supported between instances of 'int' and '" + py_type_name(vl) + "'");
+                if (py_num_cmp(mk_int(static_cast<int64_t>(tmp.size())), vl) < 0) {
+                    if (!is_intlike(vl)) fail("TypeError: can't multiply sequence by non-int of type 'float'");
+                    while (static_cast<int64_t>(tmp.size()) < vl->as_int()) tmp.push_back(vf);
+                }
+            }
             rows.push_back(list_of(std::move(tmp)));
         }
         out = list_of(std::move(rows));
@@ -681,6 +784,48 @@ value py_filter_minmax(const value & input, const func_args & args, bool want_ma
     return best;
 }
 
+namespace {
+// Python's `a + b` for what sum() meets: ints (exact, an overflow of kjinja's 64-bit ints is an OverflowError), floats, a str and a
+// str, a list and a list, a tuple and a tuple
+value sum_add(const value & a, const value & b) {
+    if (a->is_undefined() || b->is_undefined()) fail("UndefinedError: an undefined value cannot be added");
+    auto num = [](const value & v) { return is_intlike(v) || is_val<value_float>(v); };
+    if (num(a) && num(b)) {
+        if (is_intlike(a) && is_intlike(b)) {
+            int64_t r;
+            if (__builtin_add_overflow(a->as_int(), b->as_int(), &r)) fail("OverflowError: integer overflow (kjinja integers are 64-bit)");
+            return mk_val<value_int>(r);
+        }
+        return mk_val<value_float>(a->as_float() + b->as_float());
+    }
+    if (is_val<value_string>(a) && is_val<value_string>(b)) return mk_val<value_string>(a->as_string().str() + b->as_string().str());
+    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+        std::vector<value> items = a->as_array();
+        items.insert(items.end(), b->as_array().begin(), b->as_array().end());
+        if (is_val<value_tuple>(a)) return mk_val<value_tuple>(std::move(items));
+        return mk_val<value_array>(std::move(items));
+    }
+    fail("TypeError: unsupported operand type(s) for +: '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
+}
+} // namespace
+
+// Jinja2's do_sum: sum(map(attrgetter, iterable), start), CPython's sum() as a loop of `+` (a bool is an int, a float anywhere makes
+// the rest float, a list start concatenates); a str start is a TypeError
+value py_filter_sum(const value & input, const func_args & args) {
+    args.ensure_kwargs({"attribute", "start"});
+    args.ensure_count(0, 2);
+    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 0));
+    value acc = args.get_kwarg_or_pos("start", 1);
+    if (!acc || acc->is_undefined()) acc = mk_val<value_int>(0);
+    if (is_val<value_string>(acc)) fail("TypeError: sum() can't sum strings [use ''.join(seq) instead]");
+    for (const auto & x : iter_values(input)) {
+        value v = path.empty() ? x : attr_key(x, path, true);
+        acc = sum_add(acc, v);
+    }
+    if (is_val<value_bool>(acc)) return mk_val<value_bool>(acc->as_bool());
+    return acc;
+}
+
 // {x|unique(case_sensitive=False, attribute=None)}: the first item of each distinct key, in order (a set of keys)
 value py_filter_unique(const value & input, const func_args & args) {
     args.ensure_kwargs({"case_sensitive", "attribute"});
@@ -692,7 +837,7 @@ value py_filter_unique(const value & input, const func_args & args) {
         value k = attr_key(x, path, cs);
         need_hashable(k);
         bool dup = false;
-        for (const auto & s : seen) if (py_equal(s, k)) { dup = true; break; }
+        for (const auto & s : seen) if (py_equal_elem(s, k)) { dup = true; break; }
         if (!dup) { seen.push_back(k); out.push_back(x); }
     }
     return mk_val<value_array>(std::move(out));
@@ -819,14 +964,14 @@ value seq_common(const value & self, const std::string & name) {
     });
     if (name == "__contains__") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("__contains__", 1, 1);
-        for (const auto & x : a.self->as_array()) if (*x == *a.pos[0]) return mk_bool(true);
+        for (const auto & x : a.self->as_array()) if (py_equal_elem(x, a.pos[0])) return mk_bool(true);
         return mk_bool(false);
     });
     if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(Args(fa).self->as_array().size())); });
     if (name == "count") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("count", 1, 1);
         int64_t n = 0;
-        for (const auto & x : a.self->as_array()) if (*x == *a.pos[0]) n++;
+        for (const auto & x : a.self->as_array()) if (py_equal_elem(x, a.pos[0])) n++;
         return mk_int(n);
     });
     if (name == "index") return bind([](const func_args & fa) -> value {
@@ -834,7 +979,7 @@ value seq_common(const value & self, const std::string & name) {
         const auto & arr = a.self->as_array();
         int64_t start = a.pos.size() > 1 ? need_int(a.pos[1]) : 0, end = a.pos.size() > 2 ? need_int(a.pos[2]) : static_cast<int64_t>(arr.size());
         clamp_bounds(static_cast<int64_t>(arr.size()), start, end);
-        for (int64_t i = start; i < end && i < static_cast<int64_t>(arr.size()); i++) if (*arr[static_cast<size_t>(i)] == *a.pos[0]) return mk_int(i);
+        for (int64_t i = start; i < end && i < static_cast<int64_t>(arr.size()); i++) if (py_equal_elem(arr[static_cast<size_t>(i)], a.pos[0])) return mk_int(i);
         fail("ValueError: " + value_to_string_repr(a.pos[0]) + " is not in list");
     });
     return nullptr;
@@ -1030,13 +1175,13 @@ value str_method(const value & self, const std::string & name) {
             std::u32string out;
             if (name == "upper") out = upper32(s);
             else if (name == "lower") out = lower32(s);
-            else if (name == "swapcase") { for (char32_t c : s) out += is_lower_c(c) ? to_upper(c) : to_lower(c); }
+            else if (name == "swapcase") { for (char32_t c : s) out += is_lower_c(c) ? upper32(std::u32string(1, c)) : lower32(std::u32string(1, c)); }
             else if (name == "capitalize") {
-                for (size_t i = 0; i < s.size(); i++) out += i == 0 ? to_upper(s[i]) : to_lower(s[i]);
+                for (size_t i = 0; i < s.size(); i++) out += i == 0 ? title_of(s[i]) : lower32(std::u32string(1, s[i]));
             } else {
                 bool prev = false;
                 for (char32_t c : s) {
-                    if (is_cased(c)) { out += prev ? to_lower(c) : to_upper(c); prev = true; } else { out += c; prev = false; }
+                    if (is_cased(c)) { out += prev ? lower32(std::u32string(1, c)) : title_of(c); prev = true; } else { out += c; prev = false; }
                 }
             }
             return mk_str(to8(out));
@@ -1173,7 +1318,11 @@ value str_method(const value & self, const std::string & name) {
         Args a(fa); a.check("casefold", 0, 0);
         std::u32string out;
         for (char32_t c : lower32(self32(a.self))) {
-            if (c == 0xdf || c == 0x1e9e) out += U"ss"; else if (c == 0x3c2) out += static_cast<char32_t>(0x3c3); else out += c;
+            if (c == 0xdf || c == 0x1e9e) out += U"ss"; else if (c == 0x3c2) out += static_cast<char32_t>(0x3c3);
+            else if (c == 0xb5) out += static_cast<char32_t>(0x3bc);      // micro sign folds to Greek mu
+            else if (c == 0x149) out += U"\u02bcn";                       // n preceded by apostrophe
+            else if (c == 0x17f) out += U's';                              // long s
+            else out += c;
         }
         return mk_str(to8(out));
     });
@@ -1218,10 +1367,11 @@ value str_method(const value & self, const std::string & name) {
         return tuple_of({mk_str(to8(s.substr(0, p))), mk_str(to8(sep)), mk_str(to8(s.substr(p + sep.size())))});
     });
     if (name == "isdigit" || name == "isdecimal" || name == "isnumeric" || name == "isalpha" || name == "isalnum" || name == "isspace" ||
-        name == "isupper" || name == "islower" || name == "isascii" || name == "isidentifier") {
+        name == "isupper" || name == "islower" || name == "isascii" || name == "isidentifier" || name == "isprintable") {
         return bind([name](const func_args & fa) -> value {
             Args a(fa); a.check(name.c_str(), 0, 0);
             const std::u32string s = self32(a.self);
+            if (name == "isprintable") return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c < 0x80 ? (c >= 0x20 && c < 0x7f) : !py_cp_nonprintable(c); }));
             if (name == "isascii") return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c < 0x80; }));
             if (name == "isupper" || name == "islower") {
                 bool any = false;
@@ -1240,7 +1390,9 @@ value str_method(const value & self, const std::string & name) {
             return mk_bool(std::all_of(s.begin(), s.end(), [&](char32_t c) {
                 if (name == "isspace") return is_space(c);
                 if (name == "isalpha") return is_alpha_c(c);
-                if (name == "isalnum") return is_alpha_c(c) || is_digit_c(c);
+                if (name == "isalnum") return is_alpha_c(c) || is_numeric_py(c);
+                if (name == "isdigit") return is_digit_py(c);
+                if (name == "isnumeric") return is_numeric_py(c);
                 return is_digit_c(c);
             }));
         });
@@ -1273,6 +1425,7 @@ struct FormatSpec {
     char32_t align = 0;   // < > ^ = or 0
     char sign = '-';
     bool alt = false, zero = false, neg_zero_fix = false;
+    bool fill_set = false, sign_set = false;   // the spec named a fill character / a sign (even the default '-')
     long width = -1;
     char group = 0;       // ',' or '_'
     long prec = -1;
@@ -1283,38 +1436,46 @@ FormatSpec parse_spec(const std::u32string & spec) {
     FormatSpec f;
     size_t i = 0;
     auto is_align = [](char32_t c) { return c == '<' || c == '>' || c == '^' || c == '='; };
-    if (spec.size() >= 2 && is_align(spec[1])) { f.fill = spec[0]; f.align = spec[1]; i = 2; }
+    if (spec.size() >= 2 && is_align(spec[1])) { f.fill = spec[0]; f.align = spec[1]; f.fill_set = true; i = 2; }
     else if (!spec.empty() && is_align(spec[0])) { f.align = spec[0]; i = 1; }
-    if (i < spec.size() && (spec[i] == '+' || spec[i] == '-' || spec[i] == ' ')) f.sign = static_cast<char>(spec[i++]);
+    if (i < spec.size() && (spec[i] == '+' || spec[i] == '-' || spec[i] == ' ')) { f.sign = static_cast<char>(spec[i++]); f.sign_set = true; }
     if (i < spec.size() && spec[i] == 'z') { f.neg_zero_fix = true; i++; }
     if (i < spec.size() && spec[i] == '#') { f.alt = true; i++; }
-    if (i < spec.size() && spec[i] == '0') { f.zero = true; i++; }
-    if (i < spec.size() && spec[i] >= '1' && spec[i] <= '9') {
+    // the 0 flag sets the fill to '0' (keeping an explicit alignment) unless a fill character was given; a 0 after a fill is part of the width
+    if (i < spec.size() && spec[i] == '0' && !f.fill_set) { f.zero = true; i++; }
+    if (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') {
         f.width = 0;
         while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') { f.width = f.width * 10 + (spec[i] - '0'); if (f.width > 100000000) fail("ValueError: Too many decimal digits in format string"); i++; }
     } else if (f.zero) {
         f.width = 0;   // "0" alone: zero padding without a width does nothing
     }
-    if (i < spec.size() && (spec[i] == ',' || spec[i] == '_')) f.group = static_cast<char>(spec[i++]);
+    if (i < spec.size() && (spec[i] == ',' || spec[i] == '_')) {
+        f.group = static_cast<char>(spec[i++]);
+        if (i < spec.size() && (spec[i] == ',' || spec[i] == '_') && spec[i] != static_cast<char32_t>(f.group) && (f.group == '_' || spec[i] == '_')) fail("ValueError: Cannot specify both ',' and '_'.");
+    }
     if (i < spec.size() && spec[i] == '.') {
         i++;
         if (!(i < spec.size() && spec[i] >= '0' && spec[i] <= '9')) fail("ValueError: Format specifier missing precision");
         f.prec = 0;
         while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') { f.prec = f.prec * 10 + (spec[i] - '0'); if (f.prec > 100000000) fail("ValueError: Too many decimal digits in format string"); i++; }
     }
-    if (i < spec.size() && (spec[i] == ',' || spec[i] == '_') && !f.group) f.group = static_cast<char>(spec[i++]);
     if (i < spec.size()) { f.type = static_cast<char>(spec[i++]); }
     if (i < spec.size()) fail("ValueError: Invalid format specifier '" + to8(spec) + "' for object");
     return f;
 }
 
-std::u32string pad32(const FormatSpec & f, const std::u32string & lead, const std::u32string & body, char32_t default_align, bool numeric) {
+// fill and alignment after the 0 flag: fill '0', and for a number without an explicit alignment '=' (sign, then the padding)
+void resolve_pad(const FormatSpec & f, char32_t default_align, char32_t & fill, char32_t & align) {
+    fill = f.fill;
+    align = f.align ? f.align : default_align;
+    if (f.zero) { fill = U'0'; if (!f.align && default_align == U'>') align = U'='; }
+}
+
+std::u32string pad32(const FormatSpec & f, const std::u32string & lead, const std::u32string & body, char32_t default_align) {
     const long len = static_cast<long>(lead.size() + body.size());
     if (f.width < 0 || f.width <= len) return lead + body;
-    char32_t align = f.align ? f.align : default_align;
-    char32_t fill = f.fill;
-    if (f.zero && !f.align && numeric) { fill = U'0'; align = U'='; }
-    if (f.zero && !f.align && !numeric) { fill = U'0'; align = U'<'; }
+    char32_t fill, align;
+    resolve_pad(f, default_align, fill, align);
     const size_t padn = static_cast<size_t>(f.width - len);
     if (align == U'<') return lead + body + std::u32string(padn, fill);
     if (align == U'>') return std::u32string(padn, fill) + lead + body;
@@ -1322,27 +1483,50 @@ std::u32string pad32(const FormatSpec & f, const std::u32string & lead, const st
     return lead + std::u32string(padn, fill) + body;   // '='
 }
 
-// 1234567 -> 1,234,567 on the leading run of digits of `body`
-std::string group_digits(const std::string & body, char sep, int every) {
-    size_t n = 0;
-    while (n < body.size() && body[n] >= '0' && body[n] <= '9') n++;
+// Python's _PyUnicode_InsertThousandsGrouping: the digits grouped by `every` from the right with `sep`; with min_width > 0 (the
+// zero fill of a '=' aligned number) the digits are padded with zeros on the left to that many characters, separators included
+std::string group_digits_min(const std::string & digits, char sep, int every, long min_width) {
+    long remaining = static_cast<long>(digits.size());
+    long pos = remaining;
     std::string out;
-    for (size_t i = 0; i < n; i++) {
-        if (i > 0 && (n - i) % static_cast<size_t>(every) == 0) out += sep;
-        out += body[i];
+    bool first = true;
+    for (;;) {
+        const long l = std::min<long>(every, std::max<long>(std::max<long>(remaining, min_width), 1));
+        const long zeros = std::max<long>(0, l - remaining), chars = std::max<long>(0, std::min<long>(remaining, l));
+        std::string g(static_cast<size_t>(zeros), '0');
+        g += digits.substr(static_cast<size_t>(pos - chars), static_cast<size_t>(chars));
+        pos -= chars;
+        out = first ? g : g + sep + out;
+        first = false;
+        remaining -= chars;
+        min_width -= l;
+        if (remaining <= 0 && min_width <= 0) break;
+        min_width -= 1;
     }
-    return out + body.substr(n);
+    return out;
+}
+
+// the zero-fill width the grouping has to reach: only for fill '0' with '=' alignment (the 0 flag, or `0=`)
+long group_min_width(const FormatSpec & f, size_t other_chars) {
+    char32_t fill, align;
+    resolve_pad(f, U'>', fill, align);
+    if (fill != U'0' || align != U'=' || f.width < 0) return 0;
+    return std::max<long>(0, f.width - static_cast<long>(other_chars));
 }
 
 std::string format_integer(const FormatSpec & f, const value & v) {
     const int64_t x = v->as_int();
-    char t = f.type ? f.type : 'd';
+    const char orig = f.type;
+    char t = orig ? orig : 'd';
     if (t == 'n') t = 'd';
+    if (f.neg_zero_fix) fail("ValueError: Negative zero coercion (z) not allowed in format specifier for an integer");
     if (f.prec >= 0) fail("ValueError: Precision not allowed in integer format specifier");
     if (t == 'c') {
-        if (f.sign != '-' || f.alt || f.group) fail("ValueError: Sign not allowed with integer format specifier 'c'");
+        if (f.sign_set) fail("ValueError: Sign not allowed with integer format specifier 'c'");
+        if (f.alt) fail("ValueError: Alternate form (#) not allowed with integer format specifier 'c'");
+        if (f.group) fail(std::string("ValueError: Cannot specify '") + f.group + "' with 'c'.");
         if (x < 0 || x > 0x10ffff) fail("OverflowError: %c arg not in range(0x110000)");
-        return to8(pad32(f, U"", std::u32string(1, static_cast<char32_t>(x)), U'<', false));
+        return to8(pad32(f, U"", std::u32string(1, static_cast<char32_t>(x)), U'>'));
     }
     const bool neg = x < 0;
     const uint64_t m = neg ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x);
@@ -1352,14 +1536,74 @@ std::string format_integer(const FormatSpec & f, const value & v) {
     else if (t == 'x' || t == 'X' || t == 'o') { snprintf(buf, sizeof(buf), t == 'o' ? "%llo" : t == 'X' ? "%llX" : "%llx", static_cast<unsigned long long>(m)); digits = buf; }
     else if (t == 'b') { if (m == 0) digits = "0"; for (uint64_t k = m; k; k >>= 1) digits.insert(digits.begin(), static_cast<char>('0' + (k & 1))); }
     else fail(std::string("ValueError: Unknown format code '") + t + "' for object of type 'int'");
-    if (f.group) {
-        if (f.group == ',' && t != 'd') fail("ValueError: Cannot specify ',' with '" + std::string(1, t) + "'.");
-        if (f.zero && f.width > 0) fail("NotImplemented: kjinja does not zero-pad with a grouping separator");
-        digits = group_digits(digits, f.group, t == 'd' ? 3 : 4);
-    }
     std::string lead = neg ? "-" : f.sign == '+' ? "+" : f.sign == ' ' ? " " : "";
     if (f.alt) lead += t == 'x' ? "0x" : t == 'X' ? "0X" : t == 'o' ? "0o" : t == 'b' ? "0b" : "";
-    return to8(pad32(f, to32(lead), to32(digits), U'>', true));
+    if (f.group) {
+        if (orig == 'n' || (f.group == ',' && t != 'd')) fail(std::string("ValueError: Cannot specify '") + f.group + "' with '" + std::string(1, orig ? orig : 'd') + "'.");
+        digits = group_digits_min(digits, f.group, t == 'd' ? 3 : 4, group_min_width(f, lead.size()));
+    }
+    return to8(pad32(f, to32(lead), to32(digits), U'>'));
+}
+
+// repr() digits of a finite a >= 0 as Python's dtoa mode 0 gives them: no trailing zeros, value 0.d1d2... * 10**decpt
+void shortest_digits(double a, std::string & digits, long & decpt) {
+    const std::string r = float_repr(a);
+    const size_t e = r.find('e');
+    const long ex = e == std::string::npos ? 0 : std::atol(r.c_str() + e + 1);
+    const std::string m = r.substr(0, e);
+    const size_t dot = m.find('.');
+    const std::string ip = dot == std::string::npos ? m : m.substr(0, dot), fp = dot == std::string::npos ? "" : m.substr(dot + 1);
+    std::string all = ip + fp;
+    long dp = static_cast<long>(ip.size()) + ex;
+    size_t z = 0;
+    while (z + 1 < all.size() && all[z] == '0') { z++; dp--; }
+    all = all.substr(z);
+    while (all.size() > 1 && all.back() == '0') all.pop_back();
+    if (all == "0") dp = 1;
+    digits = all;
+    decpt = dp;
+}
+
+// format(x, '') with a precision or the alternate form: Python's format_float_short for the omitted type (repr when there is no
+// precision, else 'g' with at least one digit after the point; `alt` keeps trailing zeros and the point: '1.e+16')
+std::string float_short(double a, long prec, bool alt) {
+    std::string digits;
+    long decpt;
+    const bool use_r = prec < 0;
+    long p = prec;
+    if (use_r) {
+        shortest_digits(a, digits, decpt);
+    } else {
+        if (p == 0) p = 1;
+        char eb[512];
+        snprintf(eb, sizeof(eb), "%.*e", static_cast<int>(std::min<long>(p - 1, 400)), a);
+        const char * ep = std::strchr(eb, 'e');
+        decpt = std::atol(ep + 1) + 1;
+        for (const char * q = eb; q < ep; q++) if (*q >= '0' && *q <= '9') digits += *q;
+        while (digits.size() > 1 && digits.back() == '0') digits.pop_back();
+        if (a == 0.0) { digits = "0"; decpt = 1; }
+    }
+    long vend = static_cast<long>(digits.size());
+    bool use_exp = false;
+    if (use_r) { if (decpt <= -4 || decpt > 16) use_exp = true; }
+    else { if (decpt <= -4 || decpt > p - 1) use_exp = true; if (alt) vend = p; }
+    long exp10 = 0;
+    if (use_exp) { exp10 = decpt - 1; decpt = 1; }
+    const long vstart = decpt <= 0 ? decpt - 1 : 0;
+    if (!use_exp) vend = vend > decpt ? vend : decpt + 1;
+    else vend = vend > decpt ? vend : decpt;
+    const long dl = static_cast<long>(digits.size());
+    auto zeros = [](long n) { return std::string(static_cast<size_t>(n > 0 ? n : 0), '0'); };
+    std::string out;
+    if (decpt <= 0) out += zeros(decpt - vstart) + "." + zeros(-decpt);
+    else out += zeros(-vstart);
+    if (0 < decpt && decpt <= dl) out += digits.substr(0, static_cast<size_t>(decpt)) + "." + digits.substr(static_cast<size_t>(decpt));
+    else out += digits;
+    if (dl < decpt) out += zeros(decpt - dl) + "." + zeros(vend - decpt);
+    else out += zeros(vend - dl);
+    if (out.back() == '.' && !alt) out.pop_back();
+    if (use_exp) { char xb[24]; snprintf(xb, sizeof(xb), "e%c%02ld", exp10 < 0 ? '-' : '+', exp10 < 0 ? -exp10 : exp10); out += xb; }
+    return out;
 }
 
 std::string format_float(const FormatSpec & f, double v) {
@@ -1382,35 +1626,8 @@ std::string format_float(const FormatSpec & f, double v) {
         int prec;
         char c;
         if (!t) {                                    // omitted type: repr, or 'g' with at least one digit after the point
-            if (f.prec < 0) { body = float_repr(a); prec = -1; c = 0; }
-            else {
-                // 'g' with at least one digit after the point: the exponent form starts one digit earlier than C's %g
-                const int p = f.prec == 0 ? 1 : static_cast<int>(f.prec);
-                char eb[64];
-                snprintf(eb, sizeof(eb), "%.*e", p - 1, a);
-                const int e10 = std::atoi(std::strchr(eb, 'e') + 1);
-                std::string mant(eb, std::strchr(eb, 'e'));
-                if (mant.find('.') != std::string::npos) {
-                    while (mant.back() == '0') mant.pop_back();
-                    if (mant.back() == '.') mant.pop_back();
-                }
-                if (a == 0.0) { body = "0.0"; }
-                else if (e10 < -4 || e10 > p - 2) {
-                    char xb[16];
-                    snprintf(xb, sizeof(xb), "e%c%02d", e10 < 0 ? '-' : '+', std::abs(e10));
-                    body = mant + xb;
-                } else {
-                    char fb[1200];
-                    snprintf(fb, sizeof(fb), "%.*f", std::max(p - 1 - e10, 0), a);
-                    body = fb;
-                    if (body.find('.') != std::string::npos) {
-                        while (body.back() == '0') body.pop_back();
-                        if (body.back() == '.') body.pop_back();
-                    }
-                    if (body.find('.') == std::string::npos) body += ".0";
-                }
-                prec = -1; c = 0;
-            }
+            body = float_short(a, f.prec, f.alt);
+            prec = -1; c = 0;
         } else {
             prec = f.prec < 0 ? 6 : static_cast<int>(f.prec > 100000 ? 100000 : f.prec);
             c = t == '%' ? 'f' : t;
@@ -1425,30 +1642,41 @@ std::string format_float(const FormatSpec & f, double v) {
         }
         if (t == '%') body += "%";
     }
-    if (f.neg_zero_fix && neg && body.find_first_not_of("0.%") == std::string::npos) neg = false;
-    if (f.group) {
-        if (f.zero && f.width > 0) fail("NotImplemented: kjinja does not zero-pad with a grouping separator");
-        body = group_digits(body, f.group, 3);
-    }
+    if (f.neg_zero_fix && neg && body.substr(0, body.find_first_of("eE")).find_first_not_of("0.%") == std::string::npos) neg = false;
     const std::string lead = neg ? "-" : f.sign == '+' ? "+" : f.sign == ' ' ? " " : "";
-    return to8(pad32(f, to32(lead), to32(body), U'>', true));
+    if (f.group) {
+        if (f.type == 'n') fail(std::string("ValueError: Cannot specify '") + f.group + "' with 'n'.");
+        size_t n = 0;
+        while (n < body.size() && body[n] >= '0' && body[n] <= '9') n++;
+        if (n > 0 && std::isfinite(v)) {
+            const std::string rest = body.substr(n);
+            body = group_digits_min(body.substr(0, n), f.group, 3, group_min_width(f, lead.size() + rest.size())) + rest;
+        }
+    }
+    return to8(pad32(f, to32(lead), to32(body), U'>'));
 }
 
 std::string format_string(const FormatSpec & f, const std::string & s) {
     if (f.type && f.type != 's') fail(std::string("ValueError: Unknown format code '") + f.type + "' for object of type 'str'");
-    if (f.sign != '-') fail("ValueError: Sign not allowed in string format specifier");
+    if (f.neg_zero_fix) fail("ValueError: Negative zero coercion (z) not allowed in format specifier for a string");
+    if (f.sign_set) fail("ValueError: Sign not allowed in string format specifier");
     if (f.alt) fail("ValueError: Alternate form (#) not allowed in string format specifier");
     if (f.group) fail(std::string("ValueError: Cannot specify '") + f.group + "' with 's'.");
     if (f.align == U'=') fail("ValueError: '=' alignment not allowed in string format specifier");
     std::u32string t = to32(s);
     if (f.prec >= 0 && static_cast<size_t>(f.prec) < t.size()) t.resize(static_cast<size_t>(f.prec));
-    return to8(pad32(f, U"", t, U'<', false));
+    return to8(pad32(f, U"", t, U'<'));
 }
 
 } // namespace
 
 std::string py_format_value(const value & v, const std::string & spec) {
     if (spec.empty()) return value_to_py_str(v);
+    // object.__format__ refuses any non-empty spec before it is parsed: None, lists, dicts
+    if (!is_val<value_bool>(v) && !is_val<value_int>(v) && !is_val<value_float>(v) && !is_val<value_string>(v)) {
+        if (v->is_undefined()) fail("UndefinedError: an undefined value cannot be formatted");
+        fail("TypeError: unsupported format string passed to " + py_type_name(v) + ".__format__");
+    }
     const FormatSpec f = parse_spec(to32(spec));
     if (is_val<value_bool>(v) || is_val<value_int>(v)) {
         const std::string tp(1, f.type);

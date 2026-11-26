@@ -180,6 +180,7 @@ std::string value_to_py_str(const value & val);
 std::vector<std::string> utf8_chars(const std::string & s);
 // a float the way CPython prints it (shortest round-trip digits, 1e+16, 1e-05, inf, nan, -0.0)
 std::string float_repr(double val);
+bool py_cp_nonprintable(uint32_t cp);   // see value.cpp
 
 struct not_implemented_exception : public std::runtime_error {
     not_implemented_exception(const std::string & msg) : std::runtime_error("NotImplemented: " + msg) {}
@@ -224,16 +225,26 @@ inline int64_t float_to_int(double v) {
     return static_cast<int64_t>(v);
 }
 
+// Python compares an int and a float EXACTLY (no conversion of the int to a double): -1 if i < d, 0, 1 if i > d, 2 if d is nan
+inline int cmp_int_double(int64_t i, double d) {
+    if (std::isnan(d)) return 2;
+    if (d >= 9223372036854775808.0) return -1;
+    if (d < -9223372036854775808.0) return 1;
+    const double t = std::trunc(d);
+    const int64_t ti = static_cast<int64_t>(t);
+    if (i < ti) return -1;
+    if (i > ti) return 1;
+    const double f = d - t;
+    return f > 0 ? -1 : f < 0 ? 1 : 0;
+}
+
 struct value_int_t : public value_t {
     static constexpr auto kind_id = value_kind::INTEGER;
     int64_t val_int;
     double val_flt;
     value_int_t(int64_t v) : value_t(kind_id) {
         val_int = v;
-        val_flt = static_cast<double>(v);
-        if (float_to_int(val_flt) != v) {
-            val_flt = v < 0 ? -INFINITY : INFINITY;
-        }
+        val_flt = static_cast<double>(v);   // rounded to nearest, as Python's int -> float for a value above 2**53
     }
     virtual std::string type() const override { return "Integer"; }
     virtual int64_t as_int() const override { return val_int; }
@@ -252,7 +263,9 @@ struct value_int_t : public value_t {
     }
 protected:
     virtual bool equivalent(const value_t & other) const override {
-        return other.is_numeric() && val_int == other.as_int() && val_flt == other.as_float();
+        if (!other.is_numeric()) return false;
+        if (other.kind == value_kind::REAL) return cmp_int_double(val_int, other.as_float()) == 0;
+        return val_int == other.as_int();
     }
     virtual bool nonequal(const value_t & other) const override {
         return !(kind == other.kind && val_int == other.as_int());
@@ -292,7 +305,9 @@ struct value_float_t : public value_t {
     }
 protected:
     virtual bool equivalent(const value_t & other) const override {
-        return other.is_numeric() && val_int == other.as_int() && val_flt == other.as_float();
+        if (!other.is_numeric()) return false;
+        if (other.kind == value_kind::REAL) return val_flt == other.as_float();
+        return cmp_int_double(other.as_int(), val_flt) == 0;
     }
     virtual bool nonequal(const value_t & other) const override {
         return !(kind == other.kind && val_flt == other.as_float());

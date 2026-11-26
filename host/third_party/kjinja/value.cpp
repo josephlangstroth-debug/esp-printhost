@@ -201,6 +201,13 @@ static bool mod_equals(const value & a, const value & b, double want) {
     return py_num_mod(a, b)->as_float() == want;
 }
 
+// a >= b: Python's operator, so false when either is nan (not "not a < b"); anything but two numbers orders by py_compare
+static bool test_ge(const value & a, const value & b) {
+    auto num = [](const value & v) { return is_val<value_int>(v) || is_val<value_bool>(v) || is_val<value_float>(v); };
+    if (num(a) && num(b)) { const int c = py_num_cmp(a, b); return c == 0 || c == 1; }
+    return !(py_compare(a, b) < 0);
+}
+
 template<value_compare_op op>
 static value test_compare_fn(const func_args & args) {
     args.ensure_count(2, 2);
@@ -212,7 +219,7 @@ static value test_compare_fn(const func_args & args) {
         case value_compare_op::ne: r = !py_equal(a, b); break;
         case value_compare_op::lt: r = py_compare(a, b) < 0; break;
         case value_compare_op::gt: r = py_compare(b, a) < 0; break;
-        default: r = !(py_compare(a, b) < 0); break;   // ge
+        default: r = test_ge(a, b); break;   // ge
     }
     return mk_val<value_bool>(r);
 }
@@ -455,7 +462,11 @@ const func_builtins & global_builtins() {
         }},
         {"range", [](const func_args & args) -> value {
             args.ensure_count(1, 3);
-            args.ensure_vals<value_int, value_int, value_int>(true, false, false);
+            // a bool is an int in Python (range(true) is [0]); anything else is a TypeError
+            for (size_t i = 0; i < args.count(); i++) {
+                const value & a = args.get_pos(i);
+                if (!is_val<value_int>(a) && !is_val<value_bool>(a)) throw std::runtime_error("TypeError: '" + py_type_name(a) + "' object cannot be interpreted as an integer");
+            }
 
             auto arg0 = args.get_pos(0);
             auto arg1 = args.get_pos(1, mk_val<value_undefined>());
@@ -546,7 +557,7 @@ const func_builtins & global_builtins() {
         {"test_is_ge", test_compare_fn<value_compare_op::ge>},
         {"test_is_le", [](const func_args & args) -> value {
             args.ensure_count(2, 2);
-            return mk_val<value_bool>(!(py_compare(args.get_pos(1), args.get_pos(0)) < 0));
+            return mk_val<value_bool>(test_ge(args.get_pos(1), args.get_pos(0)));
         }},
         {"test_is_gt", test_compare_fn<value_compare_op::gt>},
         {"test_is_greaterthan", test_compare_fn<value_compare_op::gt>},
@@ -562,7 +573,7 @@ const func_builtins & global_builtins() {
             }
             if (is_val<value_array>(haystack)) {
                 for (const auto & item : haystack->as_array()) {
-                    if (py_equal(needle, item)) {
+                    if (py_equal_elem(needle, item)) {
                         return mk_val<value_bool>(true);
                     }
                 }
@@ -570,7 +581,7 @@ const func_builtins & global_builtins() {
             }
             if (is_val<value_string>(haystack)) {
                 if (!is_val<value_string>(needle)) {
-                    throw raised_exception("'in' test expects args[1] as string when args[0] is string, got args[1] as " + needle->type());
+                    throw raised_exception("TypeError: 'in' test expects args[1] as string when args[0] is string, got args[1] as " + needle->type());
                 }
                 return mk_val<value_bool>(
                     haystack->as_string().str().find(needle->as_string().str()) != std::string::npos);
@@ -614,8 +625,11 @@ const func_builtins & global_builtins() {
             return mk_val<value_bool>(res);
         }},
         {"test_is_escaped", [](const func_args & args) -> value {
-            (void)args;
-            throw not_implemented_exception("escaped test not implemented");
+            // hasattr(value, '__html__'): only a Markup has it, and kjinja has no Markup type, so a str cannot be told (|e, |safe
+            // and |tojson results are Markup in Jinja2); every other kind of value is certainly not escaped
+            args.ensure_count(1, 1);
+            if (is_val<value_string>(args.get_pos(0))) throw not_implemented_exception("escaped test of a str: kjinja has no Markup type");
+            return mk_val<value_bool>(false);
         }},
         {"test_is_filter", [](const func_args & args) -> value {
             (void)args;
@@ -720,7 +734,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return mk_val<value_string>(res);
     } else if (filter_id == "center" || filter_id == "truncate" || filter_id == "wordcount" || filter_id == "striptags" || filter_id == "filesizeformat" ||
                filter_id == "safe" || filter_id == "upper" || filter_id == "lower" || filter_id == "capitalize" || filter_id == "escape" || filter_id == "urlencode" || filter_id == "batch" ||
-               filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort") {
+               filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort" || filter_id == "indent") {
         value out;
         if (py_apply_filter(filter_id, input, args, out)) return out;
         throw std::runtime_error("internal: py_apply_filter does not know " + filter_id);
@@ -751,6 +765,8 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_minmax(input, args, filter_id == "max");
     } else if (filter_id == "unique") {
         return py_filter_unique(input, args);
+    } else if (filter_id == "sum") {
+        return py_filter_sum(input, args);
     } else if (filter_id == "pprint") {
         return mk_val<value_string>(py_pformat(input));   // pprint.pformat, a long dict is wrapped over lines at 80 columns
     }
@@ -776,6 +792,18 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
             return mk_val<value_array>(std::move(items));
         }
         throw std::runtime_error("FilterArgumentError: argument must be iterable");
+    }
+
+    if (filter_id == "default" && is_val<value_object>(input)) {
+        // the filter does not depend on the type of the value (a dict has no builtin methods of its own here)
+        func_args dargs(ctx);
+        dargs.push_back(input);
+        for (const auto & a : args.get_args()) dargs.push_back(a);
+        return default_value(dargs);
+    }
+    if (filter_id == "strip") {
+        // Jinja2's do_trim: soft_unicode(value).strip(chars), the str.strip of Python (whole Unicode whitespace set, chars must be a str or none)
+        return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "strip")->invoke(args);
     }
 
     // TODO: Refactor filters so this coercion can be done automatically
@@ -1731,7 +1759,7 @@ static void value_to_json_internal(std::ostringstream & oss, const value & val, 
                 case '\r': oss << "\\r"; break;
                 case '\t': oss << "\\t"; break;
                 default:
-                    if (static_cast<unsigned char>(c) < 0x20) {
+                    if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) == 0x7f) {   // json.dumps escapes everything outside ' '..'~'
                         char buf[7];
                         snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
                         oss << buf;
@@ -1828,10 +1856,7 @@ static std::string py_quote(const std::string & s) {
             continue;
         }
         const uint32_t cp = parsed.codepoint;
-        const bool nonprint = (cp >= 0x80 && cp <= 0xa0) || cp == 0xad || (cp >= 0x2000 && cp <= 0x200f) ||
-                              (cp >= 0x2028 && cp <= 0x202f) || (cp >= 0x205f && cp <= 0x206f) || cp == 0x3000 ||
-                              cp == 0xfeff || cp == 0x1680 || cp == 0x180e;
-        if (nonprint) {
+        if (py_cp_nonprintable(cp)) {
             if (cp <= 0xff) snprintf(buf, sizeof(buf), "\\x%02x", cp);
             else snprintf(buf, sizeof(buf), "\\u%04x", cp);
             out += buf;
@@ -1842,6 +1867,14 @@ static std::string py_quote(const std::string & s) {
     }
     out += q;
     return out;
+}
+
+// str.isprintable()'s verdict for one code point above ASCII, as far as kjinja knows: the control, separator and format characters
+// (exact below U+0250); unassigned and private-use code points above that are taken for printable (Python escapes them)
+bool py_cp_nonprintable(uint32_t cp) {
+    return (cp >= 0x80 && cp <= 0xa0) || cp == 0xad || (cp >= 0x2000 && cp <= 0x200f) ||
+           (cp >= 0x2028 && cp <= 0x202f) || (cp >= 0x205f && cp <= 0x206f) || cp == 0x3000 ||
+           cp == 0xfeff || cp == 0x1680 || cp == 0x180e;
 }
 
 std::string value_to_string_repr(const value & val) {

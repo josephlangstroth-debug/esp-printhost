@@ -29,6 +29,8 @@ value py_num_pow(const value & a, const value & b);
 //   float(default=0.0): float(value) or the default, an Undefined raises
 //   round(precision=0, method='common'): Python's round(value, precision) (a float stays a float, an int stays an int,
 //   ties go to the even neighbour on the exact binary value), or ceil / floor of value * 10**precision divided back
+// Python's float(text) for a str (true), false for a ValueError: the whitespace set, underscores, inf and nan as float() takes them
+bool py_parse_float(const std::string & text, double & result);
 value py_filter_int(const value & input, const func_args & args);
 value py_filter_float(const value & input, const func_args & args);
 value py_filter_round(const value & input, const func_args & args);
