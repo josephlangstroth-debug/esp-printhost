@@ -1,0 +1,7 @@
+# sha256 of the generated golden files (host/test/ratos/golden/, not committed: RatOS text).
+# Rebuild and verify with: python3 host/tools/ratos_oracle/make_golden.py
+d58efec8d97dc44d9b965837b2cfbea083ab0f760856275931068a912b7c4b2f  cases.jsonl
+1899b461edd65bd3e56d3f47e5d129a90dd9290c19700a49cd35aec7a8d2385c  ctx_cold.json
+dc65c5f051535adbbcdce4fc2cd981399c08ee247742b2577b946635ef0039f6  ctx_printing.json
+44d94b0b9f6a41c8ff5ed868687c555d4fe471e0693d64d62d8ea172ffdc8cfe  ctx_ready.json
+a5957c7bbde13227b2414f04e796ba2b5d2de89a0a0b4c7fab2248f5e9c990d5  macros.json
