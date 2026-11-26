@@ -24,13 +24,13 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 13318 passed,
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 23866 passed after probe round 2 (13318 after the review round),
 0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
 that need other parameter values or printer objects than those contexts have are untested by it (see "What the numbers do
 not say" below). The engine's Python semantics are checked well beyond the golden set by `test/test_kjinja_py.cpp`
-(generated from real Jinja2 2.11.3, about 11,100 cases including operator, printf and filter tables); the known limits
+(generated from real Jinja2 2.11.3, about 24,000 cases including operator, printf and filter tables); the known limits
 are listed under "Known gaps" in `host/third_party/kjinja/VENDORED.md` (int64 integers, dict views as lists, case mapping
 beyond Latin-1/Greek/Cyrillic).
 
@@ -50,6 +50,7 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-11-26 | `f429a43` | 936 / 0 | oracle: tuples carried faithfully (`{"__tuple__": [...]}`); lossy cases 3 -> 0; whole scoreboard re-run, still 0 |
 | 2026-11-26 | (the closing commit) | 936 / 0 | `WRONG_REASON` check of the 102 exception cases, `ratos_diff` in ctest |
 | 2026-11-26 | review round, see below | 936 / 0 | `sort`/`unique`/`min`/`max`, Python operators and tests, macro arguments, more filters, `tojson`, `{% raw %}`; 12916 -> 13318 tests; golden unchanged |
+| 2026-11-26 | probe round 2, see below | 936 / 0 | a second independent probe: 25 silently wrong findings, 19 fail-closed, 11 wrong-error-class; `(-b) ** n`, slices, ints above 2**53, trim/int whitespace, `indent`, `format` specs, `sum`, `{+`; 13318 -> 23866 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -94,6 +95,53 @@ Causes found that the first measurement did not list: the `float` filter of a `N
 (`pprint`); six cases where Klipper raises `UndefinedError` and the engine rendered (an attribute of an Undefined); dict
 keys named like filters (`max`, `first`, ...) were shadowed by the filter; statement results were printed at the end, not
 when they ran; `'a' + 1` and `'a' + none` were accepted.
+
+
+## Probe round 2 (a second independent probe, then fixes)
+
+A second set of independent testers compared kjinja with Jinja2 2.11.3 on numbers and strings and handed over 55 findings
+(25 silently wrong renders, 19 where kjinja raised and Jinja2 renders, 11 where the error class differs). Their reports cite
+batches of 40 to 2000 variants each; the number of templates tried in total was not given. The representative templates of every
+finding and their neighbours went into generated tests whose expected strings come from Jinja2 (972 of the new checks failed on the
+old engine, 0 now); the findings were taken as reported except two that needed correcting: `{+true}` is not an arithmetic unary plus
+(`{+` is Jinja2's no-strip opener, so it prints `True`), and the slice with a float bound renders an empty string only when the whole
+subscript is made of literals (Jinja2 folds it at compile time); with a variable both engines raise TypeError.
+
+The one that matters most, a silent difference in a plausible idiom: Jinja2 constant-folds `(-1)` to the literal `-1` and writes it
+into the generated Python without parentheses, so `(-1) ** i` with a run-time `i` is `-(1 ** i)` on Klipper (-1 for every i, and
+`(-2) ** 2` is -4). kjinja now computes exactly that, and only when Jinja2 would have folded the base (a literal, `(0-2)`,
+`('-2'|int)`, `(-2 if true else m)`, `([-2, 3][0])`, ...) and the exponent is not constant. The other silent ones that a macro could
+meet: a slice with an explicit negative stop and a negative step (`s[n-1:-1:-1]` is `''` in Python, kjinja gave the reversed string),
+an int above 2**53 mixed with a float (kjinja printed `inf`; conversion now rounds, `int / int` is correctly rounded, int and float
+compare exactly), `|trim`, `int()` and `float()` with non-breaking and other Unicode spaces (and `\x1c`-`\x1f`, which `int()` refuses and
+`trim` strips), `|indent` (Jinja2 uses `splitlines`, so a leading newline and CRLF behave differently), `format` with the `0` flag and
+an alignment (`'{:<06d}'` is `500000`), `{:_x}`, `{:.0}`, `{:#}`, `sum` of ints (it was computed in double), the `le`/`ge` tests with nan,
+`{+true}` (the `{+` opener), `\U00110000`, `tojson` of DEL, and a handful of Latin-1 and Latin Extended-A case and class results.
+
+Fail-closed findings fixed because a macro could write them: `sum` of bools (and any `start`, lists, attributes), `round(x, none)`,
+`range(true)`, `batch` with a float or none size, `truncate` of a list, `|default` of a dict, `isprintable`, `a is divisibleby n|int` (filters
+after a test argument: one loop, as Jinja2 parses), `escaped`, `indent(-1)` and its 4-argument form, `filesizeformat` of `'1_000'`, every
+zero-padded grouped format spec, `0 ** -inf` and the other float `**` special values (a port of CPython's `float_pow`). Two
+things were found on the way and fixed too: `'ab' * 10**11` was killed by the kernel (now MemoryError above 100 MB), and
+`round(int, p, 'floor')` overflowed in int arithmetic.
+
+Narrowed or left as they are, each documented under "Known gaps" in `VENDORED.md` with what Jinja2 prints and what kjinja does:
+a subscript of literals alone folds to an empty string in Jinja2 and raises here (with a variable both raise); a constant `inf`/`nan` as
+a call argument (Jinja2 NameError); `is sameas` of equal string literals; no Markup type; nan in `sort`/`min`/`max`; `\N{NAME}`
+(now a lexer error instead of kept as 17 characters); `round(x, p>22, 'floor')` (Jinja2 does it in big integers, kjinja raises); case
+mapping beyond Latin-1/Latin Extended-A/Greek/Cyrillic, `repr` of unassigned code points; and the error class of eleven failures that both
+engines reject.
+
+My own check after the fixes: 7500 random templates (numbers, strings, filters, methods, format specs, in a constant and a
+variable form), 56 differ, every one a documented gap (int64, complex `**`, a subscript of literals, no Markup, CPython 3.12 `sum`).
+The first batch of 1500 found two more silent differences that were fixed (`casefold` of `µ` and `ŉ`, `round(int, 2, 'floor')` of a
+huge int); the next 6000 found none.
+
+Result: `cases 936  match 936  mismatch 0`, the four failure classes 0, 193 of 193 macros, 102 matched exception cases;
+`ph_tests` and `ph_tests_fixed` 23866 passed, 0 failed (13318 before); `ctest` 4 of 4. New generated groups: `powfold`, `floatspecial`,
+`bigint`, `sumfilter`, `slicing`, `numfilters2`, `trimspace`, `formatzero`, `floatformat`, `formatgroup`, `formatinvalid`, `strfmtmore`,
+`isdivisible`, `plusopen`, `lexescape`, `jsonctl`, `escapedtest`, `latin1`, `truncatemisc`, `nanorder`, and the bulks `bigdiv`, `powfold`, `slices`,
+`fmtspec` (the generator now writes one function per group: one function of 24,000 checks needs more than 12 GB to compile).
 
 ## What the first measurement said
 

@@ -62,6 +62,15 @@ commit and re-apply each change (the "what" column says where to look).
 | `lexer.cpp` | `{% raw %}...{% endraw %}` (also `{%- raw -%}`, `{%- endraw -%}`) is lexed into one text token inside the main loop, the tags vanish; a missing `{% endraw %}` is a lexer error | `raw` was an unknown statement |
 | `value.cpp`, `pymethods.cpp`, `runtime.cpp` | filters `wordcount` (`\w+` runs), `striptags` (tags and comments dropped, whitespace squeezed, the five named and the numeric entities unescaped), `filesizeformat`, `safe` (any value to its text), `forceescape`, and `upper`/`lower`/`capitalize` through the str methods (Latin-1, Greek and Cyrillic, not only ASCII); `tojson` is Jinja2's: sorted keys, ASCII escapes, `< > & '` as `\u003c ...`, only `indent`, TypeError for an Undefined inside the value; `loop.cycle(...)` | the llama.cpp `tojson` kept keys in order and non-ASCII characters, `capitalize` and `lower` only handled ASCII, the others were missing |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
+| `runtime.cpp` | `binary_expression::execute_impl`: `**` with a base that Jinja2's optimizer folds to a negative number and an exponent that is not constant computes `-(abs(base) ** n)`; helper `kj_is_const_expr()` mirrors `nodes.Expr.as_const` (literals, unary/binary operators, `and`/`or` short circuit, conditional expressions, literals of lists, getitem on constants, every filter except the context filters) | Jinja2 2.11 writes a folded negative literal into the generated Python without parentheses: `(-1) ** i` is -1 for every i on Klipper, `(-2) ** n` is `-(2 ** n)` |
+| `runtime.cpp` | `member_expression::execute_impl` slice branch rewritten: Python's `slice.indices` for str, list and tuple (explicit `-1` stop, `None` bounds, bool bounds), a bound that is not int/bool/None is TypeError, a zero step ValueError, an Undefined object or bound UndefinedError, dict KeyError, other objects TypeError | the old code treated an explicit negative stop with a negative step as "to the beginning" (`'abcde'[1:-1:-1]` gave `ba`, Python `''`) and truncated float bounds |
+| `runtime.cpp` | ordering of an int and a float through `py_num_cmp` (exact, nan is unordered); str repetition larger than 100 MB is MemoryError; "Callee is not a function" names UndefinedError / TypeError | the int was converted to a double (wrong above 2**53); `'ab' * 10**11` was killed by the kernel |
+| `lexer.cpp` | `{+` after an expression opener is dropped (the no-strip form, as `{%+`); a `\N{...}` escape in a string literal is a lexer error; `\U` above U+10FFFF is a lexer error | Jinja2: `{+true}` is `{true}`; `\N{DEGREE SIGN}` needs the Unicode name table, and kjinja used to keep the 17 characters |
+| `parser.cpp` | filters and tests are one loop (`parse_filter_expression`), so `a is divisibleby n\|int` is `(a is divisibleby n)\|int` | Jinja2's `parse_filter_expr`; it was a parse error |
+| `value.h` | `value_int_t` keeps `double(v)` rounded to nearest (was: infinity for every int that is not exactly a double, so `9007199254740993 + 0.0` was `inf`); `cmp_int_double()`; `equivalent()` of int, float and bool compares int against float exactly | Python converts an int to float with rounding and compares int with float exactly |
+| `value.cpp` | `test_ge` (the `le`/`ge` tests follow Python's operators, nan is false); `range()` takes bools; `escaped` test is False for every non-str and NotImplemented for a str (no Markup type); `default` filter on a dict; the `trim` filter is `str.strip` of the whole Unicode whitespace set (`py_get_attr`); the `indent` filter goes to `py_apply_filter`; `sum` goes to `py_filter_sum`; `tojson` escapes DEL (`\u007f`); `py_cp_nonprintable()` shared by `repr` and `isprintable` | each was a silent difference or an error where Jinja2 renders |
+| `pyfmt.cpp` | `py_strip()` for `int()`/`float()` is the Unicode space set without `\x1c`-`\x1f` (`py_num_space`); `py_parse_float()` exported (used by `filesizeformat`); `py_num_pow` is CPython's `float_pow` (inf, nan, signed zero, odd integer exponents); `py_num_truediv` of two ints above 2**53 is the exactly rounded quotient; `round(x, none)` is the nearest int, `round(.., p > 22, 'floor'/'ceil')` is OverflowError; `int(x, base)` ignores a base for a non-str and falls back to `int(float())` for a base that is not an int; `%lld` is ValueError (one length modifier only) | the filters of `\xa012`, `1_000`; inf/nan powers; 1-ulp quotients; Jinja2's `do_round` / `do_int` |
+| `pymethods.cpp` | `py_num_cmp`, `py_compare`/`py_equal` exact for int against float, `py_equal_elem` (a container's element comparison: the same object is equal to itself, a nan too) for `==` of lists, tuples and dicts, `in`, `unique`, `.index`, `.count`; `py_filter_sum` (a loop of Python's `+`: bool is int, any start, lists, attribute, errors); `indent` filter as Jinja2 (`(s + "\n").splitlines()` joined, all line boundaries, `first`/`blank`/`indentfirst`, width must be an int); `truncate` accepts anything with a length and checks `end` is a str; `batch` compares `len == linecount` as Python (float, none, str); format-spec parser: the `0` flag keeps an explicit alignment and fills with `0` unless a fill character is given, `z` and an explicit sign are errors for str/int as Python, `,`/`_` grouping rules (`_` groups hex, octal and binary by 4, `,n` is an error), grouping through zero fill (`_PyUnicode_InsertThousandsGrouping`), the omitted type of a float is `format_float_short` (`{:.0}`, `{:#}`), a non-number with a spec is TypeError before the spec is read; `isprintable`; `trim`/`wordcount`/`isdigit`/`isnumeric`/`isalnum` for the Latin-1 superscripts and fractions; Latin Extended-A case pairs, `ß`/`µ`/`ŉ`/`İ`/`ı`/`ſ`; `title`/`capitalize`/`swapcase` through full case mappings (`ß` is `Ss` / `SS`) | see the probe round in `docs/dev/ratos-template-scoreboard.md` |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
 lexer.cpp) and `common_parse_utf8_codepoint` with `utf8_parse_result` (decoding non-ASCII text for the
@@ -122,27 +131,53 @@ empty); every Python-semantics check now lives in `test/test_kjinja.cpp` (hand-w
 `test/test_kjinja_py.cpp` (generated from Jinja2 2.11.3 by `tools/kjinja_gen_py_tests.py`). What still differs, on
 purpose or for want of a use:
 
-* **Integers are int64.** Python's are unlimited: `{9223372036854775807 + 1}`, `{10 ** 19}`, `{'1e30'|int}` raise
-  OverflowError here instead of printing the big number (tests: `test_kjinja.cpp`, "deliberate limits"). A complex
-  result of `**` (`(-8) ** (1/3)`) raises too.
+* **Integers are int64.** Python's are unlimited: `{9223372036854775807 + 1}`, `{10 ** 19}`, `{'1e30'|int}`, a `sum` of ints
+  past int64 and `(-2) ** 64` raise OverflowError here instead of printing the big number (tests: `test_kjinja.cpp`,
+  "deliberate limits"). A complex result of `**` (`(-8) ** (1/3)`, `(-2.0) ** 2.5`) raises too, and so does
+  `round(x, p, 'floor'|'ceil')` with `p > 22` (Python does it in big integers: `3.0|round(100, 'floor')` is `3.0000000000000004`,
+  kjinja raises OverflowError). `(-1e308) ** 2.5` is OverflowError in Python (through the constant-folding quirk) and ValueError here.
+  Ints above 2**53 are exact now: conversion to float rounds, `int / int` is correctly rounded, int and float compare exactly.
 * **Dict views are lists.** `d.keys()`, `d.values()`, `d.items()` return lists, so printing one shows `[..]` where
   Python prints `dict_keys([..])`; iteration, `|list`, `|length`, `in` are the same.
-* **Case mapping and character classes** (`upper`, `lower`, `title`, `isalpha`, ...) are exact for ASCII, Latin-1,
-  Greek and Cyrillic; other scripts are left unchanged / treated as letters by a coarse range test.
-* `format` with a zero-padded grouping (`'{:08,}'`) raises NotImplemented instead of Python's comma placement;
-  `str.format_map`, `float.hex`, `as_integer_ratio`, `dict.fromkeys` and slice objects are not there.
+* **Case mapping and character classes** (`upper`, `lower`, `title`, `isalpha`, ...) are exact for ASCII, Latin-1 (including `ß`,
+  `µ`, `ª`, the superscripts and fractions), Latin Extended-A (U+0100-U+017F), Greek and Cyrillic; other scripts are left unchanged /
+  treated as letters by a coarse range test (combining marks and modifier symbols below U+0370 are not letters, but U+0370 and up have no
+  table: `'ǆ'.title()`, Latin Extended-B, Greek with tonos, Armenian, ...). `repr()` and `isprintable()` know the control, separator and
+  format characters but not unassigned or private-use code points above U+024F (Python writes `\u0378`, kjinja prints the character and
+  `isprintable` says True).
+* `str.format_map`, `float.hex`, `as_integer_ratio`, `dict.fromkeys` and slice objects are not there. `format()` accepts every spec
+  Python accepts (the `0` flag with an alignment, `_` and `,` grouping through zero fill, `{:.0}`, `{:#}`) and rejects the ones Python rejects.
 * The parser is looser than Jinja2's (a missing comma in `[1 2]` parses); only valid templates are in scope.
 * **Generators and iterators print as lists.** `range(3)` prints `[0, 1, 2]` (Python: `range(0, 3)`), `[1, 2]|reverse`
   prints a list (Python: a `list_reverseiterator` object), `|batch`, `|slice`, `|unique` return lists (Jinja2 yields
   generators). Iteration, `|list`, `|length`, `|join`, `in` are the same. `|groupby` yields plain `(key, [items])`
   tuples: the namedtuple fields `.grouper` and `.list` are not there (unpack the pair).
-* **Filters and globals still missing**: `wordwrap`, `urlize`, `xmlattr`, `random`, `indent` accepts a string width
-  (Python raises), `lipsum`, `cycler`, `joiner`, `loop.changed()`, `loop.depth`; the statements `with`, `block`,
+* **Filters and globals still missing**: `wordwrap`, `urlize`, `xmlattr`, `random`, `lipsum`, `cycler`, `joiner`, `loop.changed()`, `loop.depth`; the statements `with`, `block`,
   `include`, `import`, `extends` and a filter on a block `set`; calling the result of a filter (`|attr('upper')()`).
   Klipper's environment has no `do` extension and no loop controls, kjinja is more lenient there (valid templates only).
   `break` and `continue` render in kjinja and raise TemplateSyntaxError in Klipper.
 * Non-ASCII digits (`'١٢'|int` is 0, Python 12), `'ǆ'.title()`, case mapping outside Latin-1, Greek and Cyrillic.
 * `float.hex`, `as_integer_ratio`, `str.encode` (no bytes type), `format_map` are not there.
+* **Compile-time constant folding.** Jinja2 folds constant expressions when it compiles a template, and a few folds change what a
+  template does. Reproduced: the negative literal base of `**` (above). Not reproduced, each fails or differs only for a literal
+  that no macro writes: a subscript of literals alone (`{[1,2,3,4][0:4/2]}`, `{'abc'['a':]}`, `{[1,2,3][1.0:]}`) prints an empty
+  string in Jinja2 (the fold turns the TypeError into an Undefined) and raises TypeError here, as it does in Jinja2 whenever the
+  object is a variable; a constant `inf` or `nan` (`1e308 * 10`, `'inf'|float`) used as a call argument is a NameError in Jinja2 (its
+  repr is written into the Python source) and works here (`{"{}".format('inf'|float)}`, `[..]|sort` of such a constant); `is sameas` of two equal
+  string literals is False here and True in CPython (interning); a complex constant (`(-2) ** 0.5`) prints as `(8.659560562354934e-17+1.4142135623730951j)` in Jinja2 and raises ValueError here.
+* **No Markup type.** `|safe`, `|e` and `|tojson` return plain strings, so everything that depends on a value being Markup differs: `'<'|safe + '<'`
+  (Jinja2 escapes the plain half), `'<'|e|e` (idempotent in Jinja2), `('<%s>'|safe) % '<&>'`, `'<'|safe|trim('<')`, `'<'|e|list` items,
+  `'a'|tojson|e`. The `escaped` test is NotImplemented for a str and False for every other value. Klipper's environment has autoescape
+  off, and no RatOS macro uses `|safe`, `|e` or `|tojson`.
+* **NaN in sort.** With a nan in the list CPython's sort (binary insertion, then timsort) gives an order that depends on its algorithm;
+  kjinja's stable sort gives another one once the list has a few elements: `[2, 1, nan, 0, 3]|sort` is `[0, 1, 2, nan, 3]` in Python and
+  `[1, 2, nan, 0, 3]` here (lists of up to four elements, `|min`, `|max`, `unique`, `in`, `==`, `.index`, `.count` agree, the same nan
+  object is equal to itself inside a container as in Python).
+* **Error class of some failures.** Both engines fail, only the text differs (the class name is not Python's): `[1,2,3]|truncate(1.0)`
+  (AssertionError in Python, TypeError here), `[].pop(1.0)` (TypeError / IndexError), `{[x]|sum(0.5)}`-style attribute errors and the
+  like. The filters that need a str and get a list (`[1,2]|indent` and its siblings) raise AttributeError in Python; `indent` says AttributeError here, the others TypeError.
+* **Limits that stop a runaway template, not Python's:** a str or list repetition above 100 MB is MemoryError (Python allows it until the
+  machine runs out); `\N{NAME}` in a string literal is a lexer error (needs the Unicode name table).
 * **Python-version dependence of the reference.** The oracle venv is CPython 3.12, whose `sum()` compensates float sums
   (`{[0.1, 0.2, 0.3]|sum}` is `0.6` there, `0.6000000000000001` on CPython 3.11 and older, and in kjinja). kjinja follows
   3.11, the interpreter of Raspberry Pi OS Bookworm that RatOS hosts run. No macro of the golden set sums floats.
