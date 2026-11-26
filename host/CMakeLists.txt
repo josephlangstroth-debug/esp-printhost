@@ -83,6 +83,13 @@ target_include_directories(ph_kjinja PUBLIC third_party)
 if(NOT MSVC)
     target_compile_options(ph_kjinja PRIVATE -Wno-error)
 endif()
+# ratos_diff: renders the oracle's golden cases with kjinja and prints the scoreboard (docs/dev/ratos-template-scoreboard.md).
+# PC tool only; nlohmann/json is MIT, vendored in third_party/nlohmann, and is not part of ph_core or the ESP-IDF build.
+# Not in ctest until the scoreboard reaches mismatch 0. The golden files are generated, not committed
+# (python3 tools/ratos_oracle/make_golden.py). json.hpp is a SYSTEM header so it cannot trip our -Werror.
+add_executable(ratos_diff tools/ratos_diff.cpp)
+target_link_libraries(ratos_diff ph_kjinja)
+target_include_directories(ratos_diff SYSTEM PRIVATE third_party)
 # Tests that fail only on a known Python-semantics gap are parked behind this (see VENDORED.md)
 option(KJ_KNOWN_GAPS "compile the parked kjinja gap tests in test_kjinja.cpp" OFF)
 if(KJ_KNOWN_GAPS)
