@@ -1,6 +1,6 @@
-# Macro runtime, phase 1: tasks 1 to 10 as built
+# Macro runtime, phase 1: tasks 1 to 19 as built
 
-Written 2026-11-26 from the reports of the implementers and reviewers of tasks 1 to 10 of
+Written 2026-11-26 from the reports of the implementers and reviewers of tasks 1 to 19 of
 `docs/superpowers/plans/2026-11-26-macro-runtime-phase1.md`. Where this file and the plan disagree, this file
 and the code in the tree are right: the plan was written before the code existed. Each entry gives the
 interfaces as they were built, what was done differently from the plan and why, and what the reviewer
@@ -503,4 +503,513 @@ No signature of the plan's Interfaces block differs.
 ### Open concerns
 
 - Later tasks that register recorders or macros under the names M110, M112, M115, RESTART, FIRMWARE_RESTART, ECHO, STATUS or HELP will conflict with or override the builtins. The effects table and the worlds currently have none of these names. Task 16 and Task 18 should keep it that way, or use take_command and put_command if a config renames one.
+
+
+---
+
+Suite at the end of task 19 (commit 0f8e74b, as reported by the task; see the scoreboard `docs/dev/macro-runtime-scoreboard.md`):
+`ph_tests` 13352 passed, `gcode_rt_tests` 8685 passed, `ratos_diff` 936 of 936, `gcode_rt_diff` 2052 of 2199 RatOS scenarios
+(147 mismatches in four causes, 0 state violations, 0 leaks), 46 of 46 synthetic scenarios.
+
+
+## Task 11: kjinja compile once, render many, and the step/depth hook (engine addition 1)
+
+Status: DONE; review passed: True. Commits: f1cf185 kjinja: compile once and render many, step and depth limits.
+
+
+### Interfaces as built
+
+As the plan, with these details. runtime.h: jinja::exec_limits {max_steps, max_depth, should_abort, steps, depth, max_depth_seen, tripped enum None/Steps/Depth/Abort}. It sits before struct context, which gets the member `exec_limits* limits = nullptr`. The copy constructor (and therefore snapshot()) copies it. runtime.h also gains the includes <cstdint> and <functional>. kjinja_rt.h (includes only <kjinja/kjinja.h>, <memory>, <string>): using KjLimits = jinja::exec_limits; kKjStepLimitMsg, kKjDepthLimitMsg and kKjAbortMsg as inline constexpr const char*; class KjTemplate { static compile(name, source); name(); source(); } (copyable, shared_ptr<const jinja::program>, compile throws std::runtime_error); KjResult kj_render(const KjTemplate&, const jinja::value& globals, KjLimits* limits = nullptr), declared as a friend of KjTemplate. Counting: one step and one depth level per call of statement::execute when ctx.limits is set. The call that makes steps exceed max_steps (steps == max_steps+1) or depth exceed max_depth throws. should_abort is polled when (steps & 255) == 0. A tripped limit surfaces in KjResult.error as the engine's "While executing ... Error: <msg>" wrapper text, so match it with find(), not equality. The CMake source ph_kjinja now includes kjinja_rt.cpp.
+
+
+### Done differently from the plan
+
+- Step 0 (merge the engine) was already satisfied, as the task text says; nothing done.
+- The plan lists the test additions to check.h, test_main.cpp and CMakeLists.txt; test_kjinja_rt.cpp is added to both ph_tests and ph_tests_fixed. test_kjinja_rt() is called from test_main.cpp right after test_kjinja().
+- limits_depth in the test also checks that depth returns to 0 after a render (l10.depth == 0 and l20.depth == 0), one more check than the plan lists.
+- VENDORED.md: the three new rows (runtime.h, runtime.cpp, kjinja_rt.*) went at the end of the existing Local changes table.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 14 and later: a step or depth limit is measured in statement::execute wrapper calls, not template nesting. A macro recursion level costs about 2 depth units, and each if or for body adds more. Calibrate max_depth and max_steps from measurement as Task 14 plans, not from guesses at nesting.
+- Later tasks should treat KjLimits::tripped as the authority for why a render stopped. The error text is the engine's 'While executing ...' wrapper around the message, so it needs find() and not equality.
+- kj_render(const KjTemplate&, ...) takes the globals as a jinja::value, as the string overload does. A KjLimits object can be reused or shared across renders, and its steps and max_depth_seen accumulate. Callers that want per-render counts must reset it or use a fresh object.
+
+
+### Open concerns
+
+- No engine rendering differences from Jinja2 were found, so there is nothing to report there.
+- The step counter increments at the top of the wrapper, inside the try block. A limit error is therefore wrapped by the wrapper's own source-position message, and each enclosing statement re-throws it through the rethrown_exception path. Callers that need the cause should rely on KjLimits::tripped rather than parse the text.
+- The ratos_diff numbers are the 936 cases and 0 mismatches; the macro count printed there (193 with cases) matches the 193 templates the task text mentions.
+
+
+## Task 12: kjinja deep copy and Python repr (engine addition 2)
+
+Status: DONE; review passed: True. Commits: 08b99ea kjinja: deep copy and repr entry points.
+
+
+### Interfaces as built
+
+kjinja_rt.h additions: jinja::value kj_deepcopy(const jinja::value& v); std::string kj_repr(const jinja::value& v); (wraps jinja::value_to_string_repr). kj_deepcopy copies ARRAY and TUPLE (tuple stays tuple) recursively, copies objects whose dynamic type is exactly jinja::value_object_t recursively (keys copied too, order and has_builtins kept), and shares everything else: scalars, functions, null (stays null) and any subclass of value_object_t (so the later lazy printer/status views are shared, not copied). Tuples are built with jinja::mk_val<jinja::value_tuple>(std::vector<jinja::value>); there is no kj_tuple helper in kjinja.h (the test file has a local one). Tests: repr_matches_python, deepcopy_independent, deepcopy_keeps_key_order_and_kinds in test_kjinja_rt.cpp, called from test_kjinja_rt().
+
+
+### Done differently from the plan
+
+- kj_deepcopy shares (does not copy) objects that are subclasses of value_object_t, a choice the plan did not state; the plan's 'objects are copied recursively' applies to plain objects. Later tasks that need a snapshot of a lazy view (Task 13, C4 whole-object snapshot at first access) must do it themselves.
+- The expected repr literals were checked against CPython 3.12 on the laptop before writing the tests, as the plan says; the tab case is the string with a real tab and expects 'tab\there' (backslash t).
+- Step 2 was run with the implementation temporarily reverted to confirm the failing build, then restored.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 13 and any later task needing a snapshot of a lazy view (C4 whole-object snapshot) must build it themselves: kj_deepcopy returns the same shared view for any value_object_t subclass.
+- kj_deepcopy has no cycle protection. Later tasks that deep-copy template-built data (SET_GCODE_VARIABLE values, delayed_gcode state) should know this.
+- There is no kj_tuple helper in kjinja.h. Tuples are built with jinja::mk_val<jinja::value_tuple>(std::vector<jinja::value>); Task 14's json_bridge.h and Task 15 must use that.
+- Task 12 created no docs/dev/macro-runtime-measurements.md because no engine repr gaps were found. Task 14 must create it, including the 'Engine gaps found' heading.
+
+
+### Open concerns
+
+- No engine rendering or repr differences from Python were found, so nothing was added to docs/dev/macro-runtime-measurements.md.
+
+
+## Task 13: The lazy printer object and the status registry
+
+Status: DONE; review passed: True. Commits: 36e6f21 gcode_rt: status registry and lazy printer object.
+
+
+### Interfaces as built
+
+Header host/include/ph/gcode_rt/status.h, namespace ph::gc, includes only <kjinja/kjinja.h>. Names as the plan: using StatusBuilder = std::function<jinja::value(double)>; using PrefixBuilder = std::function<jinja::value(const std::string&, double)>; class StatusRegistry { void add(const std::string&, StatusBuilder); void add_prefix(const std::string&, PrefixBuilder); jinja::value get(const std::string&, double) const; }; jinja::value make_printer_object(const StatusRegistry&, std::function<double()> now). Details beyond the plan: add() of an existing name replaces it. get() tries the exact name, then each matching prefix in order, and an empty return from an exact or prefix builder falls through to the next. PrinterObject is private to status.cpp (anonymous namespace). It overrides find, has_key, both at(const value&) overloads and as_ordered_object (which throws, so iteration, |list and the like fail). It has_builtins=false and caches per stripped name in a std::map. The registry is held by reference, so it must outlive the render. Misses are not cached, so a prefix builder is called again for each miss. Key text is value_to_py_str(key) stripped of ASCII whitespace and \x1c-\x1f. Templates in this engine use Klipper single-brace syntax ({expr}, {% %}), as the plan writes them.
+
+
+### Done differently from the plan
+
+- Step 2 (see the failing build first) was not run as a clean failing build. My first test run used {{ }} delimiters by mistake, which failed to parse, and the reference was already compiled against the new header. So I did not see the planned 'status.h missing' build failure. I fixed the braces and ran again to see the tests pass.
+- now() is called lazily at the first lookup of ANY name, including a missing one, as the plan says. Python only sets eventtime after it finds an object with get_status, so a template that touches only missing objects advances our clock once where Python's would not. Nothing observable besides a counting clock.
+- Added one check beyond the plan, in printer_iteration_unsupported_and_attribute_quirk_documented: {printer.items is defined} renders True here (the engine returns a bound dict method) and False in Python. Python's GetStatusWrapper has no such attribute and Jinja2 falls back to the failed item lookup. Documented in status.h and in the test.
+- Added a mutation check to printer_cache_and_eventtime: {% set _ = printer.toolhead.position.update({'x': 9}) %} then reading x gives 9 with one builder call. This shows the cached tree is the one the template mutates; checked against Python.
+- No runtime.cpp or other engine patch was needed: member access, `in` and `is defined` all go through the virtual find and has_key. VENDORED.md is not touched.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 16 and later: a prefix builder for `gcode_macro X` (C4, whole-object snapshot at first access) must take its own snapshot. kj_deepcopy shares PrinterObject and other value_object_t subclasses, and PrinterObject caches the tree per render, so the prefix builder must return a fresh, independent tree on each call.
+- Task 16 and later: StatusRegistry::get tries the exact name, then each matching prefix in order, and an empty return falls through. Misses are not cached, so a prefix builder is called again for every miss in a render. Keep prefix builders cheap and side-effect free.
+- Task 16 and later: iterating `printer` (`{% for n in printer %}`, `|list`) raises a render error by design. Do not add census-derived tests that iterate it.
+- If the engine engineer fixes dict_method to respect has_builtins, flip the `printer.items is defined` CHECK in test_status.cpp to False. Until then, printer objects named like dict methods (get, items, keys, values, pop, update) would read as bound methods. Klipper has no such object.
+
+
+### Open concerns
+
+- Engine difference from Jinja2, which I did not fix: the static member path (`obj.name`) calls py_get_attr first, so any object with has_builtins=false still answers dict method names (get, items, keys, values, pop, update, ...) with a bound method. Python's GetStatusWrapper answers Undefined for these. Minimal template: `{printer.items is defined}` gives Jinja2 'False' and the engine 'True'. It only matters if a template reads a printer object named like a dict method, and Klipper has none. A fix would be to make dict_method respect has_builtins. That edit belongs to the engine engineer.
+- Documented deviation: printer.cache, printer.eventtime and printer.printer are Undefined here; in Python printer.cache is defined.
+- strip() handles only ASCII whitespace and \x1c-\x1f, not Unicode spaces such as U+00A0. Python's str.strip removes those too. No status object name in Klipper or RatOS contains one.
+- kj_deepcopy shares PrinterObject, as Task 12 documented. A later task that snapshots `printer["gcode_macro X"]` (C4, whole-object snapshot at first access) must do it itself in the prefix builder or in the macro view.
+
+
+## Task 14: JSON bridge and the measurements the design asks for
+
+Status: DONE_WITH_CONCERNS; review passed: True. Commits: 693100d gcode_rt: JSON bridge; measurements of template size, render time, limits and stack.
+
+
+### Interfaces as built
+
+json_bridge.h (host/test/gcode_rt/, header-only, global namespace, includes <kjinja/kjinja.h>, <kjinja/kjinja_rt.h>, <nlohmann/json.hpp>):
+- `jinja::value json_to_value(const nlohmann::ordered_json&)` as planned. A `{"__tuple__": [...]}` object becomes a value_tuple, any other object becomes a dict with key order kept, an integer is an int, a float stays a float.
+- `nlohmann::ordered_json value_to_json(const jinja::value&)` as planned. A tuple is written tagged, a non-string key becomes kj_repr(key), none and undefined become null.
+- DIFFERENCE FROM THE PLAN: call it as `::value_to_json(v)`. The engine has jinja::value_to_json (value.h:173) with default arguments, so an unqualified call with a jinja::value argument is ambiguous through ADL.
+- Tests that use it must have `third_party` as an include dir. gcode_rt_tests already has it as a SYSTEM include dir.
+
+alloc_count.h (host/tools/): `size_t ac_live(); size_t ac_peak(); void ac_reset_peak();`. alloc_count.cpp replaces the global operator new/delete (plain, array, nothrow, sized) with a 16-byte size header. It counts requested bytes only. It is linked into kj_measure only. The plan also names gcode_rt_diff, which does not exist yet, so Task 19 links it there.
+
+kj_measure (CMake target, PC tool, not in ctest):
+- `kj_measure <golden-dir> parse-size | render-time [--macro NAME] [--ctx ready] [--runs 200] | limits | stack`. The CMake target has include dirs `tools` and `test/gcode_rt`, and `third_party` as SYSTEM.
+- Its helpers are in an anonymous namespace: Golden/load_golden, make_globals(golden, case, Counter&) (the same globals as ratos_diff's render_case, with the printer converted once per context), pick_case, scan_limits.
+
+CMake and test registration: gcode_rt_tests gets test/gcode_rt/test_json_bridge.cpp. tests.h declares `void test_json_bridge_roundtrip();` and main.cpp lists "json_bridge_roundtrip" (7 CHECKs).
+
+Numbers for Task 16, from docs/dev/macro-runtime-measurements.md: kRenderMaxSteps = 13820 (20 x 691); kRenderMaxDepth = 64 (max(64, 3 x 11)).
+
+
+### Done differently from the plan
+
+- The plan's Interfaces block names `value_to_json`, but an unqualified call is ambiguous with the engine's jinja::value_to_json. I kept the plan's name, defined the function in the global namespace and made every call site use `::value_to_json`, with a comment in the header. Task 15 and later tasks must call `::value_to_json(...)`. Renaming would have broken the plan's interface for later tasks.
+- Stack mode uses pthread_attr_setstack on an mmap'd region with a PROT_NONE guard page, painted for a high-water mark, instead of pthread_attr_setstacksize. Reason: setstacksize has no guard control and no high-water mark, and glibc and musl put the thread control block and TLS on the thread stack. My first attempt used makecontext/swapcontext; the cluster is musl and has no ucontext, so I replaced it. Sizes tried are 4, 6, 8, 12, 16, 24, 32, 48, 64, 128 KB (the plan's list plus 4, 6 and 128). The bytes per nested if level are reported from the high-water marks, with the plan's formula over the smallest passing sizes as a coarse extra row. Every stack figure includes the thread control block and TLS at the top of the stack.
+- Step 5's 'peak' for parse-size is defined as two numbers: the peak transient above baseline while compiling one template (max over templates) and the peak while loading all 193 with ASTs kept. The plan does not define 'peak'. 'Retained' subtracts the heap cost of copying the source and name strings, as the plan says.
+- The stack table also shows the render-only and compile+render columns separately. The plan asks for one smallest-passing-size per subject. I measured compile inside the small stack as well because it turned out to be the larger need. For the deepest real template the render alone needs 12 KB and compile plus render needs 24 KB.
+- The doc says 'commit' as the Task 13 tree 36e6f21 plus the Task 14 commit, because a commit's own hash cannot be written into a file in that commit.
+- render-time shares the already converted printer object between runs and builds the other globals per run. Converting the 900 KB printer JSON per run would measure the JSON bridge and not the render. The firmware uses the lazy printer object, so this is the realistic choice. The doc states it.
+
+
+### What later tasks must take into account (reviewer)
+
+- Tasks 15 to 20: call the bridge as ::value_to_json(v). An unqualified call with a jinja::value argument is ambiguous with jinja::value_to_json. Tests that use json_bridge.h need `third_party` as an include dir.
+- Task 16: limits.h must hold kRenderMaxSteps = 13820, kRenderMaxDepth = 64 and kRenderMaxOutput = 262144, citing docs/dev/macro-runtime-measurements.md. Depth counts statement::execute wrappers and one macro recursion level costs about 2 units. Recheck the 64 margin on real nested macro chains in Tasks 16 and 20.
+- Task 19: link tools/alloc_count.cpp into gcode_rt_diff. It is currently linked into kj_measure only and must never go into a test executable.
+- Firmware phase: compile plus render needs 24 KB for real templates and 128 KB for a 64-deep nested if, and the parser guard JINJA_RECURSIVE_LIMIT is 128. Templates must be compiled at load on a larger stack, and START_PRINT's render needs 16 KB, so a doubled Xtensa estimate of 32 KB leaves no slack on the 32 KB render task.
+
+
+### Open concerns
+
+- STACK RESULT, for the firmware phase: the deepest real template's render needs 12 KB, which meets the 'at most 12 KB' criterion with no slack. START_PRINT's render needs 16 KB (14.4 KB high-water), more than the template with the maximum wrapper depth, because stack depends on expression shapes and not only on wrapper depth. Compile plus render needs 24 KB for the real templates and 128 KB for a synthetic 64-deep nested if (about 1,184 B per nesting level). With a doubling for Xtensa, compile on the 32 KB render task would not fit. Templates must be compiled at load on a larger stack. The parser guard JINJA_RECURSIVE_LIMIT is 128, which at that rate does not protect a small stack. Recorded in the doc; the decision is the firmware phase's.
+- kRenderMaxDepth = 64 comes from the planned formula max(64, 3 x 11). A macro-recursion level costs about 2 wrapper depth units (Task 11 reviewer note), and the limits measurement is per template, not a whole nested macro chain. Task 16 and Task 20 should check the margin on real chains.
+- The limits pass counts the 129 golden cases that end in an error up to their error. Their steps are lower bounds, but none of them holds the maximum.
+- Hand-case choice: render-time picks the case id containing '|hand:slicer-full', which exists for START_PRINT in the ready context. For other --macro values it falls back to the first hand case that renders ok, then the first ok case.
+- The plan says 'x86-64, musl' and that is what the cluster really is (Alpine g++ 15.2.0, musl). The jogelab login node is Debian glibc and is not used for builds. Compile-time and memory figures may differ on other libcs.
+- No engine difference from Jinja2 was found while writing the JSON bridge or the measurements, so the 'Engine gaps found' section says None. The engine-side conflict was only the name clash of value_to_json described above, which is in my code's naming and not an engine bug.
+
+
+## Task 15: The Python literal parser
+
+Status: DONE; review passed: True. Commits: bf167b5 gcode_rt: Python literal parser with differential vectors and fuzz.
+
+
+### Interfaces as built
+
+Header host/include/ph/gcode_rt/py_literal.h, namespace ph::gc, includes <kjinja/kjinja.h>, <string>, <string_view>.
+- `struct LiteralResult { bool ok = false; jinja::value value; std::string error; };`
+- `LiteralResult py_literal_eval(std::string_view text);`
+- `struct PyLiteralDeviation { const char* text; const char* why; };` and `inline const PyLiteralDeviation py_literal_deviations[]`, with 5 entries (the plan said only "a constant list").
+
+Behaviour beyond the plan text that Task 16 should know:
+- A tuple is a jinja::value_tuple. `(1)` is the int, `1,2` and `1,` are tuples.
+- A dict is a plain jinja::value_object. Keys are deduplicated by Python equality before insert, so the engine's hasher never decides equality.
+- `value->kind` is INTEGER, REAL, STRING, BOOLEAN, NONE, ARRAY, TUPLE or OBJECT.
+- `error` is non-empty whenever ok is false, and it is never Python's text.
+- A sign applies only to a plain number constant. `-(5)` is accepted. `-(+5)`, `--1`, `-True` and `-(5,)` are rejected, as in CPython.
+- `-9223372036854775808` and `-(9223372036854775808)` are accepted. A bare 9223372036854775808 is rejected.
+
+Test names registered in main.cpp: py_literal_accept_reject_vectors, py_literal_documented_deviations, py_literal_fuzz_20000, py_literal_tuple_survives.
+
+Vector files (in the vectors.sha256 manifest, committed): vectors/py_literal.json (95 accept, 138 reject, 5 deviation) and vectors/fuzz/py_literal_fuzz.jsonl (20,000 lines, 1,235 of them accepted by Python, 1.05 MB).
+
+gen_vectors.py has a new `lit_ref(text)` helper. It also asserts that every hand-written repr, reject and deviation vector agrees with CPython.
+
+
+### Done differently from the plan
+
+- Step 3 (see the build fail first): I wrote the header and parser before the first run. I then removed py_literal.cpp from CMakeLists.txt temporarily and ran the test target, which gave a link failure (undefined reference to ph::gc::py_literal_eval). I restored CMakeLists.txt and ran again to see it pass.
+- tests.h and main.cpp also changed, as in earlier tasks. host/CMakeLists.txt gets py_literal.cpp in ph_gcode_rt and test_py_literal.cpp in gcode_rt_tests.
+- The plan lists two documented deviations (ints outside int64, \N{...} escapes). I documented five. The three added:
+- - A lone-surrogate escape such as '\ud800'. Python accepts it, but it cannot be written as UTF-8 in a std::string, so it is rejected.
+- - Bracket nesting deeper than 100 levels. This is the plan's own guard of 100, and CPython allows about 200. One hundred levels are accepted and 101 are rejected.
+- - -9223372036854775808 is accepted, because CPython accepts it. Only the bare positive 2^63 and beyond are rejected.
+- Dict key rule: a tuple, list or dict key is rejected. A list or dict key raises TypeError in Python, and a tuple key makes json.dumps raise TypeError.
+- I added 70 or so hand vectors beyond the plan's list. They cover newlines, comments, backslash continuation, indentation, form feed, string escapes and prefixes, radix and underscore numbers, bool/int/float key equality and the int64 edges. The plan's own vectors are all included. Every hand repr is asserted against CPython by the generator.
+- The plan's fuzz piece list has `' '` between `False` and `0x1f`, which is ambiguous. I included both a bare space piece and the quoted `' '` piece.
+- One of my own hand reprs was wrong ('((1,))' is '(1,)' in Python). The generator's assertion caught it and I fixed the vector.
+- Whitespace follows CPython 3.12 in these cases:
+- - An indented content line is an error, including `\n 5` and `\f 5`.
+- - A trailing line of only blanks with no newline is an error, as in `(1)\n  `.
+- - A backslash-newline directly at EOF is an error, but `1\\\n ` is accepted.
+- - `\r\n` and `\r` are translated to `\n` first, and a NUL byte is rejected.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 16: call py_literal_eval(text) and check ok. The result has value, whose kind is INTEGER, REAL, STRING, BOOLEAN, NONE, ARRAY, TUPLE or OBJECT. A tuple is a value_tuple and a dict is a plain value_object with Python-equality-deduplicated keys. error is non-empty whenever ok is false. error is never Python's text, so tests must compare the Option 'variable_x' ... 'is not a valid literal: ' message and the SET_GCODE_VARIABLE 'Unable to parse' message only up to the colon and space before the reason (C8).
+- Task 16: values from py_literal_eval are fresh trees. kj_deepcopy copies tuples, arrays and plain dicts but shares value_object_t subclasses. The parser returns plain objects, so deep-copying them for defaults is safe.
+- Task 16: ints outside int64 are rejected here and accepted by Python. Strings that use \N{...} or lone-surrogate escapes are also rejected here. Bracket nesting deeper than 100 is rejected. A macro-variable test that uses such a value would hit these deviations. Keep them out of scenario vectors, or add them to the deviation list.
+- Task 16: the new test names (py_literal_*) are registered in main.cpp. Continue the same tests.h and main.cpp pattern, and keep calling the JSON bridge as ::value_to_json.
+
+
+### Open concerns
+
+- Beyond the committed fuzz I ran two one-off extended differentials on the cluster, 20,000 lines each, with extra pieces. They added newline, backslash-newline, comment, form feed, tab, signs, escapes, 0b/0o, 1j, a lone dot, `_`, `01`, `r'`, `u'`, a stray backslash and so on. The second run agreed on all 20,000 lines (1,073 accepted). The first disagreed only on the intended int64 deviation, from the big-int pieces I had added. These files were not committed and the committed fuzz file was restored byte for byte (`gen_vectors.py --check` ok). Only the plan's piece set is covered by the committed fuzz.
+- Not compared: invalid UTF-8 in string literals (Python input is str, here bytes pass through) and non-printable non-ASCII characters in repr output. No vector uses them. Engine repr of such characters was not tested here.
+- No engine rendering or repr differences from Jinja2 or Python were found, so nothing is added to the measurements doc. The engine's repr matched CPython for every accepted vector and fuzz line, including inf, -0.0, tuples, bool and None keys, and non-ASCII strings.
+- Strings are stored as raw UTF-8 bytes. A lone-surrogate escape is therefore the only way a Python str cannot be represented, and it is documented as a deviation.
+- Rendered a macro template that uses tuples (colours) via this parser only in the unit test (`(0.0, 1.0, 1.0)`). Task 16 wires it into variables and SET_GCODE_VARIABLE, and its tests should cover that.
+
+
+## Task 16: The macro store: loading, variables, rename_existing, the template context, SET_GCODE_VARIABLE
+
+Status: DONE_WITH_CONCERNS; review passed: True. Commits: 4a017a2 gcode_rt: macro store with variables, rename_existing, template context, SET_GCODE_VARIABLE.
+
+
+### Interfaces as built
+
+limits.h (ph::gc): kRenderMaxSteps = 13820 (uint64_t), kRenderMaxDepth = 64 (int), kRenderMaxOutput = 262144 (size_t), with a comment citing the measurements doc.
+
+macro.h (ph::gc), as the plan with these additions:
+- MacroSpec and DelayedSpec are as the plan.
+- MacroState is the plan's fields plus `std::string name` (second word of the section as written) and `last_reprs` (kj_repr per variable at the last snapshot, used for `vars` events).
+- TemplateCache::get(name, source) is as the plan; failures are not cached.
+- MacroStore(GCodeRuntime&, StatusRegistry&, TemplateCache* = nullptr) installs `status.add_prefix("gcode_macro ", ...)`. Its builder returns a plain value_object of a kj_deepcopy of every variable, built fresh per call.
+- MacroStore methods: load_macro, apply_overrides, find (const and non-const), variable_reprs, plus new `std::vector<std::string> sections() const` (load order) and `default_reprs(section) const` (kj_repr of `defaults`).
+- apply_overrides adds a variable that does not exist, throws std::runtime_error for an unknown section or a bad literal, and re-snapshots defaults and last_reprs.
+- The handler of a macro command returns Step::push(text, {on_pop}). on_pop clears in_script and emits Observer::macro(alias, false). Every failure path emits the exit event itself, after in_script is cleared.
+- Errors: a template's own action_raise_error gives CommandError("Error evaluating '<section>:gcode': gcode.CommandError: <msg>\n"). Anything else gives "...: kjinja.RenderError: <engine text with newlines turned into spaces>". An output over kRenderMaxOutput gives "...kjinja.RenderError: output limit exceeded (more than 262144 characters)".
+
+Test kit:
+- scenario.h gains `std::vector<MacroSpec> macro_specs(const json& macros_raw)`, `struct ConfigCaseResult {stage, error}` and `ConfigCaseResult run_config_case(const json& macros_raw)` (loads the macros into `bare` and connects; stage is "load", "connect" or empty).
+- Harness gains `MacroStore* macros()`.
+- ScenarioRun gains `in_script_after` (sections) and `vars_after` (section -> kj_repr per variable).
+- check_scenario also fails if a macro is still in_script afterwards.
+- RecordingHost::remote_method emits {"e":"remote","method","kwargs"} through ::value_to_json.
+- Harness builds a world with a cfg from `expected/<world>.macros_raw.json`. Order: recorders (rename targets dropped), MacroStore, a ctx status provider added with add_prefix(""), load_macro per section, overrides, connect, ready. The ctx provider serves state_.status via json_to_value and excludes `gcode`, `gcode_macro` and `gcode_macro *`.
+- final.vars is sorted by section, then by variable, listing only variables that differ from default_reprs. final.idle.in_script lists the sorted sections still in_script.
+- Jobs of kind advance and fire still throw; a `delayed` entry in a cfg throws "needs Task 17".
+
+Oracle (runtime_oracle.py):
+- `--synthetic --update` also writes expected/<world>.macros_raw.json for each world with a cfg and expected/config_errors.json.
+- The manifest scenarios.sha256 now also lists those .json files.
+- New functions: macros_raw_dict, macros_raw_text, run_config_case, generate_artifacts.
+- World() takes cfg_path and stage_out.
+- ctx_patch and overrides were already supported.
+
+Scenario files (all committed, written for this project): worlds basic and rename (worlds/*.cfg), 22 new scenarios, config_errors.json (8 cases), expected/config_errors.json, expected/{basic,rename}.macros_raw.json. A macros_raw.json of a synthetic world is committed, not gitignored.
+
+Python-side assertion functions added in runtime_oracle.py: assert_nested_render_fail, assert_basic_prim_fail, assert_recursion, assert_stop_mid_render, assert_snapshot, assert_mutate_fail, assert_rename_chain, assert_effects_to_render, assert_view_mutation, assert_ctx_patch, assert_set_var, assert_config_errors.
+
+
+### Done differently from the plan
+
+- The plan says `--synthetic` writes macros_raw.json at a gitignored path, while its Files list names `scenarios/expected/{basic,rename}.macros_raw.json` as committed. I committed them: the cfg text is ours, and a clean checkout must be green without ref/.
+- The plan's rename.cfg prints `P_A ONE`. P_A is an extended command, so a token without `=` is `Malformed command`. I wrote `P_A WHO=ONE` and `P_B WHO=TWO`. The rename_chain cmd order is still P_B, P_A, CHAIN_CMD_ONE.
+- The C++ side has no config loader, so each config-error case in expected/config_errors.json carries an extra `raw` field with the macros_raw structure of its cfg, which run_config_case loads. The plan listed only {id, stage, error}.
+- The three error texts with Python-specific reasons (both literal cases and the template case) are stored cut after ': '. The reason holds an object address or a parser message, so the full text would make the golden non-deterministic. The C++ test compares those up to the cut and requires some reason after it. Decision 6d is honoured.
+- The engine's multi-line error text is joined into one line with spaces in 'kjinja.RenderError: ...'. Otherwise respond_error adds an info block that the Python golden, whose message is one line, does not have, and the event count differs. The text after the prefix is still compared only up to the prefix, as in Decision 6a.
+- The tests are in test_macro.cpp. I added a 'Bare' fixture, so macro_limits_are_errors and macro_variables_defaults_and_repr build their own specs without the oracle.
+- I added the sections() and default_reprs() accessors, extra MacroState fields and extra ScenarioRun fields, as listed in interfaces_as_built.
+- The ctx status provider excludes the names gcode, gcode_macro and 'gcode_macro *'. Python's printer.objects['gcode'] has a get_status of its own that is not modelled. No scenario reads printer.gcode. The Python world also serves a ctx key named 'gcode_macro X' when no such macro section exists. The C++ side never does. Neither case occurs in ctx_small.json.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 17: MacroStore::load_delayed, the timer start function and scenario.cpp need Harness support for a cfg `delayed` entry; it currently throws 'needs Task 17'. Jobs of kind advance and fire still throw. The cfg-world path already works through expected/<world>.macros_raw.json, which --synthetic --update writes and which is committed for synthetic worlds. Add expected/delayed.macros_raw.json the same way, and keep the macros_raw.json and scenarios.sha256 manifest entries in step.
+- Task 17 and later: new scenarios must be named basic_* or rename_* to be picked up by macro_scenarios_match_oracle. Any other prefix needs its own test, as the timer_* ids will have in test_timers.cpp.
+- Task 17: capture MacroStore* or MacroState* by pointer, not by value, as Task 16 does. MacroState lives in a std::deque, so addresses stay stable.
+- Task 18: the ratos world has to build a MacroStore with a TemplateCache, the ctx status provider (add_prefix with an empty prefix that excludes gcode, gcode_macro and 'gcode_macro *'), and the recorders-then-store order the Harness uses. It must also use the rename targets of the real config for recorder_names. Run_config_case and ConfigCaseResult exist for config-error cases.
+- Task 18 and Task 20: the engine's multi-line error text is joined into one line after the 'kjinja.RenderError: ' prefix, and comparisons cut at that prefix. Any ratos golden that contains a Python-side render error must be compared up to the prefix too.
+- Task 19: MacroStore takes an optional TemplateCache*. gcode_rt_diff should pass one shared cache for the whole run so each of the 193 templates compiles once.
+- Task 20: recheck kRenderMaxDepth = 64 on the deepest real macro chains, and consider the step limit per top-level call. Each macro call gets a fresh KjLimits, so the limit is per render, not per chain.
+
+
+### Open concerns
+
+- RatOS _TRY is not modelled. The plan decided recorders drive effects.json on both sides, so this is for a later phase.
+- Depth margin: kRenderMaxDepth = 64 was not rechecked on real nested macro chains. The tests only reach nesting of 3 to 4 macros. A macro recursion level costs about 2 depth units, so the first margin check is for Task 20.
+- The macro_limits_are_errors test shows the step limit and the output limit become one-line CommandErrors, leave in_script false, and the next call works. It uses `{% for i in range(10000000) %}` and `{'x' * 300000}`, which the engine handles.
+- No engine difference from Jinja2 was found in this task. `cache.__setitem__`, `printer["gcode_macro X"].count`, `.d.__setitem__`, kwargs to action_call_remote_method and `params.X|default('none')` all matched the oracle.
+- Handlers capture MacroStore* and MacroState* (states are held in a std::deque, so addresses are stable). The store must outlive the runtime's registered commands and any running frames; Harness declares it after rt_ for that reason.
+- A failing render's kjinja text carries the engine's source excerpt, which includes an arrow character and the engine's own newline marker. It is only compared up to the prefix.
+
+
+## Task 17: delayed_gcode templates and the virtual-time timer model
+
+Status: DONE_WITH_CONCERNS; review passed: True. Commits: 1a82ce3 gcode_rt: delayed_gcode templates and a virtual-time timer model.
+
+
+### Interfaces as built
+
+TimerList (runtime.h, ph::gc, reached through GCodeRuntime::timers()).
+- Aliases `Finished = std::function<void(double next_wake)>` and `Start = std::function<void(double eventtime, Finished finished)>`.
+- Constructor `explicit TimerList(std::function<bool()> runner_busy)`. GCodeRuntime builds it with `[this]{ return runner_.busy(); }`, and `timers_` is declared right after `runner_`.
+- Plan methods: `int add(const std::string& name, Start, double waketime)` (handles are 0, 1, ... in registration order), `void update(int, double)`, `double waketime(int) const`, `bool start_due(double limit)`, `bool fire(int handle, double eventtime)`, `bool any_running() const`.
+- start_due starts the earliest idle timer with waketime <= limit and < kNever, ties by registration order, with eventtime equal to its waketime. It returns false if the runner is busy, if any timer is running, or if nothing is due.
+- Not in the plan: `int find(const std::string& name) const` (-1 if absent) and `std::optional<double> next_due(double limit) const`. next_due gives the wake time of the timer start_due would start and ignores runner busy. The driver uses it to set the clock before the start.
+- fire(handle, eventtime) starts an idle timer whatever its wake time. It returns false for an unknown or running handle and does not check runner busy.
+- A second call of Finished is ignored. update() on a running timer is overwritten by Finished's next wake.
+
+host.h: `Observer::job(const std::string& kind, bool ok, const std::string& error)` is new (default no-op). It reports a script that the runtime itself submitted (a timer's run_script).
+
+macro.h:
+- `struct DelayedState { section; name; KjTemplate tpl; double duration; bool inside_timer, repeat; int handle = -1; }`.
+- `void MacroStore::load_delayed(const DelayedSpec&)` (throws ConfigError) and `const DelayedState* find_delayed(const std::string& section) const`.
+- Private: `timer_event` and `update_delayed`.
+- DelayedSpec is as the plan, and its "used by Task 17" comment is gone.
+- load_delayed order: section words, template compile, `initial_duration < 0` check, ready handler, then `register_mux_command("UPDATE_DELAYED_GCODE", "ID", name, ..., "Update the duration of a delayed_gcode")`.
+- At ready: `waketime = duration != 0 ? host.now() + duration : kNever`, `timers.add(section, ...)`, then `Observer::timer("register", section, waketime, "")`.
+
+macro.cpp: the render context and the error text moved into anonymous-namespace helpers shared by macros and timers. They are `add_template_context(value_object_t&, GCodeRuntime&, StatusRegistry&, flags)`, `eval_error(section, flags, engine_error)` and `render_limited(tpl, globals)`. Macro behaviour is unchanged.
+
+Timer behaviour:
+- timer_event renders with ONLY printer and the action_* natives, under the same limits as a macro.
+- A render failure reports `Observer::timer("fired", section, next, "Error evaluating '<section>:gcode': <text>")` and nothing is echoed. Otherwise it calls `submit_script(text, done)`.
+- done calls `obs->job("script", ok, error)` and then reports `fired`.
+- next is `repeat ? eventtime + duration : kNever`, with the duration as it is after the run. inside_timer and repeat are cleared. Then Finished(next) is called.
+- UPDATE_DELAYED_GCODE does `duration = get_float("DURATION", 0.0)`. Inside the timer it sets `repeat = duration != 0`. Outside it calls `timers.update(handle, ...)` and `Observer::timer("update", section, waketime, "")`.
+
+Test kit:
+- scenario.h gains `std::vector<DelayedSpec> delayed_specs(const json& macros_raw)`.
+- Harness gains `static bool is_timer_job(const json&)`, `void advance_timers(double to)` and `void fire_timer(const std::string& section)`. `submit_job` now accepts {"kind":"advance","to"} and {"kind":"fire","timer":"<full section name>"}. These run synchronously and throw if the runner is busy.
+- run_scenario lets the runner go idle before a timer job.
+- `Harness::tick()` NO LONGER advances `host_->clock`. It feeds the runner a private `tick_time_`, so chaos never changes the clock. The clock now moves only through advance_timers: to each timer's waketime while it runs, then max(original, to).
+- RecordingHost::job emits {"e":"job","kind","ok","error"}.
+- Scenario ids are timer_once, timer_repeat, timer_slide, timer_bad, timer_between_jobs, timer_fire and timer_update_errors, in world `delayed`.
+- Goldens: expected/timer_*.jsonl and expected/delayed.macros_raw.json (committed), plus worlds/delayed.cfg. `to` in an advance job is an absolute time (start + n).
+- Python: assert_timers plus 7 per-scenario assertion functions registered in ASSERTIONS.
+- Tests, in test_timers.cpp and registered in main.cpp and tests.h: timer_scenarios_match_oracle, timer_render_has_no_params_or_variables, timer_update_inside_uses_duration_after_run, timer_never_interrupts_running_job, timer_update_outside_rearms_and_disarm_stops, timer_update_errors, timer_list_ordering_and_states (the last is an extra, by hand).
+
+
+### Done differently from the plan
+
+- Observer gained a `job` hook (host.h) and RecordingHost implements it. The plan's interfaces do not list it. It is needed because the Python oracle's RtDispatch.run_script emits a `job` event for every run_script call, including a timer's, and nothing else in C++ could emit it. Later tasks that implement Observer (the real host) get a default no-op.
+- TimerList gained `find(name)` and `next_due(limit)`, which the plan does not list. The driver needs find to look up the timer of a `fire` job by section name. It needs next_due to set the host clock to a timer's waketime BEFORE start_due runs the timer, because the timer's render and the UPDATE_DELAYED_GCODE inside it call host.now().
+- Harness::tick() no longer adds 0.001 to RecordingHost::clock (it uses a separate tick_time_). The plan says 'chaos never changes the clock', and a ticking clock would make `now() + duration` differ between runs. I checked that nothing else read the ticking clock: test_macro's Bare fixture advances its own host clock, and no golden carries a clock value.
+- run_scenario: before a timer job (advance or fire) is submitted, the runner must be idle. The plan's driver text does not say this. Without it, chaos submit delays could queue console jobs behind the synchronous timer job and reorder the stream against Python's strictly sequential jobs.
+- Step 3 (see the failing build first) was not run as a separate red build. I wrote the implementation and the tests before the first cluster run, which was green. The 7 goldens are independent of the C++ and came from the real delayed_gcode.py.
+- Step 1's `--synthetic --check` red run was done (8 failures, no goldens on disk) and then --update and --check ended `check: ok`, as the plan says.
+- The plan's T_SLIDE and T_BAD lines were rewritten to be valid for extended commands. T_SLIDE prints `P_SLIDE V={count|default('novar')}`, because `P_SLIDE novar` is `Malformed command`. T_BAD prints `P_A X={params.X}`, because P_BAD is not a recorder in the world's list. The behaviour is unchanged: the render fails on the undefined `params`.
+- `fired.at` is the NEXT wake time, not the fire time. assert_timers and the C++ tests therefore state fire times through `at`. T_REPEAT fires at +2, +4, +6, so its fired events have at = +4, +6, +8. T_SLIDE fires at +1, +4, +7, so its fired events have at = +4, +7, +10.
+- ConfigError texts of load_delayed that Klipper's config reader would produce are approximated: a section with no name, and a negative initial_duration ('Option ... must have minimum of 0.0'). No scenario or config-error case covers them, because the config reader rejects them before C++ sees the cfg.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 18: the oracle World for the real config must register delayed_gcode timers the same way, and the `fire` job takes the full section name, for example 'delayed_gcode T_ONCE'. The `advance` job's `to` is an absolute time, not a delta.
+- Task 18 and later: a `fired` event's `at` is the NEXT wake time, not the fire time. Streams that compare timer events must account for this.
+- Task 19/20: Harness::tick() no longer advances RecordingHost::clock. The clock moves only through advance_timers and fire_timer. Any code that relied on a ticking clock must use its own time source.
+- Task 19: any harness other than the Harness class (gcode_rt_diff) needs the same runner-idle precondition before a timer job, plus the advance/fire logic. Reuse Harness rather than copying it.
+- Observer::job(kind, ok, error) is a new hook with a default no-op. Task 19's tool and the real host that implement Observer get the no-op by default. The comparison stream expects a `job` event from a timer's run_script, which only RecordingHost emits.
+- Timers fire only between jobs in this model. The Task 19 scoreboard's 'What the numbers do not say' section must keep the note that firing while a job is parked mid-wait is not modelled.
+
+
+### Open concerns
+
+- Every scenario of the world `delayed` runs the self-re-arming T_SLIDE (period 3, plus T_BAD once at +1). timer_once advances to start+100, so its stream has about 34 fires of T_SLIDE and the golden is longer than the others. This is deterministic and under 100 KB, but a reader should know it is expected.
+- Python's reactor passes the fire-time clock to a timer callback (N2/C9). Here a timer is started exactly at its waketime, so a late timer, which Klipper would drift, is not modelled. The virtual clock agrees with Klipper only when timers are not late. This was already recorded as a remark and I did not change it.
+- A timer script that waits (Wait::Until or similar) is not exercised: the scenarios only use plain commands. advance_timers and fire_timer loop with a 2,000,000-tick guard if a wait never resolves.
+- update() of a timer while it is running is overwritten by its Finished next wake. This matches Python only because UPDATE_DELAYED_GCODE for a timer's own id inside the timer only sets `repeat`. An update of another running timer is unreachable in the one-at-a-time model.
+- load_delayed pops the failed section from `delayed_` on error but load_macro does not remove its state on a ConfigError. That is existing behaviour, left alone.
+- No kjinja engine differences from Jinja2 were found: the failing `{params.X}` render fails in both, and the C++ text is compared only up to the `Error evaluating '<name>': ` prefix (Decision 6a). Nothing was written to measurements or VENDORED.md, and no kjinja file was touched.
+- docs/dev/macro-runtime-as-built.md was not edited. It still ends at Task 10 and the orchestrator is collecting reports for Tasks 11 to 17.
+
+
+## Task 18: The RatOS world and the goldens for all 193 templates (Python side)
+
+Status: DONE_WITH_CONCERNS; review passed: True. Commits: 8bb19be ratos_oracle: RatOS world, fault and perturbation families, goldens for all 193 templates.
+
+
+### Interfaces as built
+
+Oracle (host/tools/ratos_oracle/runtime_oracle.py):
+- CLI: `--ratos --generate|--check|--sensitivity`. `--list-unknown ratos` generates in memory and prints every command dispatched while ready that nothing registers. It is empty now.
+- World.__init__ gained `shared=None`: a dict with 'fileconfig', 'ctxs' ({name: untagged printer tree}) and 'templates' (a compile cache by source text, installed by wrapping gm.env.from_string). World reads sc['ctx'] from shared['ctxs'] when shared is set.
+- New names: RatosWorld(effects_base) with .run(sc, effects_base=None), .sections, .delayed_sections, .default_image, .raw, .info, .cases, .ctxs, .macros_json. Also ratos_generate(), ratos_macros_raw(), derive_overrides(rw, ctx), case_scenarios, perturb_scenarios, fault_scenarios, effects_off, check_ratos, ratos_sensitivity, do_ratos, write_ratos, jimage.
+- Constants: RATOS_SPEC, N3_RENAME_BASES, N3_RENAME_TARGETS, FAULT_TARGETS, PERTURB_CTXS, PERTURB_SEEDS, POOL_VALUES, POOL_INTS, POOL_FACTORS, MAX_CHAIN_DEPTH = 16, RATOS_FILES.
+
+Generated files in host/test/ratos/golden/:
+- macros_raw.json: format of macros_raw_dict, whole set, config order, 188 macros + 5 delayed.
+- scenarios.json: a JSON array with one scenario per line. Keys: id, world ('ratos'), family (case|fault|perturb), ctx (cold|ready|printing, which replaces world.ctx), ready, start (1000.0), ctx_patch ({'a/b/c': json}, leaf replacements applied BEFORE overrides are derived), overrides ({section: {var: repr text}}), injections, jobs.
+- Ids: case = the cases.jsonl id (e.g. 'START_PRINT|ready|hand:slicer-full'); `fault:<macro>:<ctx>:<n>`; `perturb:<macro>:<ctx>:<seed>`.
+- Jobs: {'kind':'console','text'} or {'kind':'fire','timer':'delayed_gcode NAME'}. A fire job is used for delayed cases.
+- Injection: {'cmd':'*','nth':n,'message':'inject failed','kind':'command'}.
+- streams.jsonl and streams_noeffects.jsonl: one line per scenario, {"id","events":[...]}, tuples tagged {"__tuple__":[...]}. The event vocabulary is the existing one, including `timer register` events for the 5 delayed timers at ready.
+- ctx_patch values may be bool, int or float (including 0.0 and -0.0).
+- Perturb PRNG: gen_vectors.XorShift32(20261126 + 7919*seed + 104729*k), k = index of (macro, ctx) in the sorted list of (macro key, ctx) pairs with ctx in ('printing','ready'). Draw order: parameters sorted by name (drop draw % 3; if kept, value draw % 8 from POOL_VALUES), then ctx leaves sorted by path (draw % 6; if 0, one more draw % 4 for an int or a float; a bool is flipped with no extra draw).
+- A perturb line is the macro's allparams line with the same traditional-versus-KEY=value rule as cases, or the bare macro key.
+
+effects.json:
+- New top-level "why" ({name: sentence}). The C++ loader reads only version, constants and commands, so it ignores it.
+- 12 rename bases added with empty ops: PAUSE, RESUME, CANCEL_PRINT, M84, TEMPERATURE_WAIT, SDCARD_PRINT_FILE, SKEW_PROFILE, SET_SKEW, SET_VELOCITY_LIMIT, BED_MESH_CALIBRATE, SET_GCODE_OFFSET, SCREWS_TILT_CALCULATE. The other 3 bases, M104, M109 and SET_HEATER_TEMPERATURE, were already in the table.
+- Entries under the dispatched names of the renamed originals, which are not registered as recorders in the ratos world:
+  - PAUSE_BASE sets pause_resume/is_paused to true.
+  - RESUME_BASE sets pause_resume/is_paused to false.
+  - CANCEL_PRINT_BASE sets pause_resume/is_paused to false and virtual_sdcard/is_active to false.
+  - M84.1 sets toolhead/homed_axes to "".
+  - SET_HEATER_TEMPERATURE_BASE is a copy of the SET_HEATER_TEMPERATURE ops.
+  - TEMPERATURE_WAIT_BASE has a wait op of kind TempRange.
+  - SDCARD_PRINT_FILE_BASE sets virtual_sdcard/file_path from FILENAME and virtual_sdcard/is_active to true.
+  - SET_VELOCITY_LIMIT_BASE sets four toolhead keys from VELOCITY, ACCEL, SQUARE_CORNER_VELOCITY and MINIMUM_CRUISE_RATIO.
+  - SET_GCODE_OFFSET_BASE sets gcode_move/homing_origin/x, y and z from X, Y and Z.
+- One real op: SET_FAN_SPEED sets the path 'fan_generic {FAN}/speed' from SPEED.
+- Recorders with empty ops: BED_MESH_CLEAR, BED_MESH_PROFILE, FORCE_MOVE, PID_CALIBRATE, SET_DUAL_CARRIAGE, SET_KINEMATIC_POSITION, TEST_RESONANCES, CACHE_IS_GRAPH_FILES, CONSOLE_ECHO, HELLO_RATOS, PROCESS_GCODE_FILE, RATOS_LOG, RESET_NAMED_OFFSET, RUN_SHELL_COMMAND, SET_ZERO_REFERENCE_POSITION, SHOW_IS_GRAPH_FILES, _MOVE_TO_SAFE_Z_HOME, _RAISE_ERROR, _SELECT_TOOL.
+- Total 75 commands. The synthetic worlds register the new names as ordinary recorders and their goldens did not change.
+
+Task 19 inputs:
+- The world is built per scenario from shared read-only parts, not by reset().
+- The C++ side loads macros_raw.json, scenarios.json and the ctx files, and replays the streams.
+- C++ recorder_names for the ratos world must use the real rename targets (the 15 N3_RENAME_TARGETS) and the whole effects.json commands table (75 names) as recorders, minus the 15 rename targets present in it (M104.1, M109.1 and the new ones). Targets with entries such as PAUSE_BASE and M84.1 are not registered as recorders.
+
+
+### Done differently from the plan
+
+- Plan Step 1 asks for the failing check first. I wrote check_ratos() and the generator together. The first --ratos --check run did fail, on two assertions, which I then fixed as described in the next two items. A separate no-generator red run was not made.
+- The plan says one World built once and reset() per scenario. I build a fresh World per scenario and share only what is read-only: the parsed config, the compiled Jinja templates (cache over env.from_string, keyed by source) and the contexts. It costs about 35 ms per scenario and a generation takes about 2 min 45 s. I did this because a fresh World needs no proof that no state survives between scenarios. Documented in the README.
+- N3's lists are called 'in config order', but the merged config set (read_config_set) has the rename sections in another order (M84, M104, M109, SET_HEATER_TEMPERATURE, ... then PAUSE, RESUME, CANCEL_PRINT, SCREWS_TILT_CALCULATE at the end). The check therefore asserts the 15 base to target pairs as a mapping and reports that the order differs. The order is the one in which the renames happen at connect, so Task 19 should take it from macros_raw.json and not from N3.
+- The plan's no-non-ASCII check would fail on the corpus. 43 traditional M117 lines carry U+00B0 (the degree sign), in 40 scenarios. U+00B0 has no case mapping and is not whitespace, so Python upper()/strip() and the ASCII-only C++ versions agree on it. I refined the check to fail only when a non-ASCII character on a traditional command line changes under Python's upper(), lower() or isspace(), and it prints the characters it saw. Review Focus 5's concern, the ASCII-only deviation, is still enforced.
+- effects.json got a top-level "why" object, because the commands map is name to list of ops and cannot carry a string. The C++ loader ignores it, and the cluster suite is green.
+- Beyond the plan's list (rename bases and the names --list-unknown reports), I added entries under the dispatched names of the renamed originals (PAUSE_BASE, RESUME_BASE, CANCEL_PRINT_BASE, M84.1, SET_HEATER_TEMPERATURE_BASE, TEMPERATURE_WAIT_BASE, SDCARD_PRINT_FILE_BASE, SET_VELOCITY_LIMIT_BASE, SET_GCODE_OFFSET_BASE) and a SET_FAN_SPEED op. They follow the plan's rule: add ops where a template reads the status key. SET_HEATER_TEMPERATURE_BASE is required for correctness. The ops are on the base name in the table, but the dispatched name after the rename is the _BASE name, so without it that effect would have been lost.
+- The plan's sensitivity compares ignoring `fx` keys. I also drop `final.status` from the comparison. It is the effects themselves, so every stream with an effect would differ trivially.
+- The scenario `ctx` key (the context name) is new in the ratos scenarios, along with `family`. Synthetic scenarios use the world's ctx file instead.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 19: build C++ worlds with the rename-target order taken from macros_raw.json (config-set order), not N3's listed order.
+- Task 19: for the ratos world, load scenarios.json (family, ctx and ctx_patch keys, leaf paths separated by '/') and apply ctx_patch to the ctx before deriving or applying overrides. The overrides in scenarios.json are already derived, so use them as given.
+- Task 19: every ratos stream starts with 5 `timer register` events, and `fire` jobs take the full section name ('delayed_gcode NAME'). The `timer register` stream events come only from the 5 delayed timers.
+- Task 19: the scoreboard's "What the numbers do not say" must include the sensitivity figures (12/936 case, 0/135 fault, 28/1,128 perturb) and the fact that 284 `!! The value 'T0' is not valid for MACRO` errors and 17 plus 18 shutdown streams are expected on both sides.
+- Task 20: kRenderMaxDepth = 64 and the chain-depth margin still need checking against the real chains. The oracle's maximum macro nesting is 10 (limit 16, kMaxFrames 32).
+- The macro-count reconciliation is now done in check_ratos (198 headers, 10 redefinitions, 188 distinct plus 5 delayed gives 193). Docs and tests in Tasks 19 and 20 can cite those numbers, computed from `oracle.read_config_set`.
+
+
+### Open concerns
+
+- The effects table decides very little: 40 of 2,199 scenarios (case 12 of 936, fault 0 of 135, perturb 28 of 1,128) differ with every effect op disabled, once fx and final.status are ignored. A zero-fault figure means the fault family behaves the same with or without effects. The plan says to say so in Task 19's scoreboard. The gate would not catch a wrong effect interpreter much.
+- Some scenario results depend on things that look unintended but come from the real config and contexts, identically on both sides. 284 `!! The value 'T0' is not valid for MACRO` errors come from SET_GCODE_VARIABLE MACRO=T0 when the V-Minion set has no `gcode_macro T0`. 17 case streams and 18 perturb streams end in a shutdown, from action_emergency_stop in templates. 235 case, 135 fault and 252 perturb streams contain at least one `!!` echo. Task 20 may meet more of these.
+- Each scenario ready-path also registers the 5 delayed_gcode timers, so every stream has 5 `timer register` events. Several timers have a nonzero initial_duration. No ratos scenario advances the clock, so none of them fires except through the `fire` jobs of the 5 delayed case scenarios.
+- The perturb patches change macro variables through overrides, and many numeric ctx leaves (settings, positions). A value such as -0.0 can occur, from a negative float times 0.0, and is written as -0.0 in scenarios.json. The C++ JSON bridge must keep it as a float.
+- Full generation takes about 2 min 45 s. `--ratos --check` runs it twice, plus the sensitivity pass if requested, so it takes 6 min. `make_golden.py` also takes about 3 min more than before.
+- RatOS-derived output (macros_raw.json, scenarios.json, streams) is in the gitignored host/test/ratos/golden/ only. Neither committed docs nor this report carry macro or event text beyond macro names, counts and the single character U+00B0.
+- I did not touch kjinja, the C++ test kit or docs/dev/macro-runtime-as-built.md. No engine rendering differences from Jinja2 arose in this task, since it ran only the Python side.
+
+
+## Task 19: The differential tool and the scoreboard
+
+Status: DONE_WITH_CONCERNS; review passed: True. Commits: 0f8e74b gcode_rt_diff: first scoreboard of the C++ runtime against Klipper's GCodeDispatch and GCodeMacro.
+
+
+### Interfaces as built
+
+gcode_rt_diff usage (host/tools/gcode_rt_diff.cpp, CMake target gcode_rt_diff, linked with tools/alloc_count.cpp, not in ctest):
+`gcode_rt_diff <golden-dir> [--id ID] [--macro NAME] [--family case|fault|perturb] [--effects-off] [--show N] [--chaos SEEDS [--chaos-all]] [--summary-json FILE]` and `gcode_rt_diff --synthetic [--chaos ...]`.
+- `--effects-off` is rejected with `--synthetic`.
+- Exit 0 only when mismatch, violations and leaks are 0 and chaos agrees.
+- `--summary-json` writes the totals, the families, the causes and the maxima.
+
+Additions to the test kit and runtime:
+- scenario.h: `struct RatosInputs { macros_raw, ctxs, specs, delayed; static RatosInputs load(golden_dir) }`.
+- scenario.h: `struct HarnessOptions { const RatosInputs* ratos; bool effects_off; RenderStats* render_stats; }`.
+- `Harness(scenario, world, chaos, const HarnessOptions& = {})` and `run_scenario(scenario, world, chaos, const HarnessOptions& = {})`. The Harness reads the ctx name from the scenario's `ctx` key when `opts.ratos` is set. `effects_off` empties every command's ops.
+- `TemplateCache& scenario_template_cache()` is now public. It is the one cache of the process.
+- `Harness::max_macro_depth()`.
+- `ScenarioRun` gained `max_frames` and `max_macro_depth`.
+- `RecordingHost::max_macro_depth`.
+- `StreamDiff` gained `index`, the first differing event.
+- macro.h: `struct RenderStats { max_steps, max_depth, max_output, steps_section, depth_section, output_section }` and `MacroStore::set_render_stats(RenderStats*)`.
+- macro.cpp: `render_limited` records into it for macro and timer renders.
+
+No kjinja file was touched.
+
+
+### Done differently from the plan
+
+- Step 1 (see the missing-target failure first) and the other red runs were not done. The tool and the CMake target were already in the working tree as uncommitted work from an earlier attempt. I read all of it, built and ran it, and committed it together with the scoreboard.
+- The plan lists changes to scenario.cpp only for ctx_patch and effects-off. The tool also needed RatosInputs, HarnessOptions, render-stat hooks in macro.h and macro.cpp, max_frames and max_macro_depth in ScenarioRun, and StreamDiff.index. All are optional and default to off. The default suite stayed green.
+- The chaos sample skips scenarios that already mismatch without chaos, because they are not a chaos question. The tool reports the skip count.
+- The scoreboard says 'the commit that adds this file on top of 8bb19be' instead of a hash, because a commit cannot name its own hash.
+- The sbatch --time is unchanged. The sampled chaos run took 97 s, well under the 10-minute threshold.
+
+
+### What later tasks must take into account (reviewer)
+
+- Task 20, first fix: make the Harness ctx provider serve a 'gcode_macro X' ctx key when no macro section X exists, as the oracle does. This should remove causes 1 and 2 (145 scenarios). It is a test-kit change in host/test/gcode_rt/scenario.cpp, not an engine change. After it, re-read the maxima: the C++ macro chain depth has reached only 7 against the oracle's 10, because 145 scenarios stop early. Re-check kRenderMaxDepth = 64 (currently 11 seen) and chain depth <= 16.
+- Task 20: diagnose cause 3 (M109, S0 against S-1) and cause 4 (_CHAMBER_HEATER_ON) with minimal synthetic repros of its own. Decide runtime or engine for each. If the engine, record the scenario id and a synthetic template under 'Engine causes' in the scoreboard and hand it over; do not fix it.
+- Task 20, Step 5: the chaos sample skips scenarios that mismatch without chaos. When mismatches reach 0 the skip count must be 0. Quote the chaos line and 'skipped' count in the final commit, and ideally also run --chaos 60 --chaos-all once.
+- Task 20, Step 7: add `gcode_rt_diff --synthetic` to ctest. It needs no RatOS files, prints the self-test line, and exits 0 in under a second. The target already exists and links alloc_count.cpp, which must stay out of every test executable.
+- The scoreboard's 'Current state' numbers and the cause table must be updated in place by Task 20, with one aggregate line per fix as Step 3 says. The 'Whose' column should keep naming test kit, runtime or engine.
+
+
+### Open concerns
+
+- Task 20 needs the four cause rows of the scoreboard. Cause 1 is 137 scenarios (84 case, 53 perturb) and cause 2 is 8 perturb scenarios (ECHO_T_VARS). Both have the same root. The recorded ctx has an object `gcode_macro T0` although the V-Minion macro set has no macro T0; I checked this in ctx_ready.json and macros_raw.json. Python serves that object. The C++ Harness's `add_prefix("")` provider excludes every `gcode_macro *` name, so printer["gcode_macro T0"] is undefined and the macro ends early. The fix is in the test kit's ctx provider: serve a `gcode_macro X` ctx key when no macro section X exists. This is the Task 16 note that Python does it and C++ does not. It is not an engine bug.
+- Causes 3 and 4 are one perturb scenario each and were not diagnosed. In perturb:M109:printing:2 the golden's heater target is 0 and the C++ run's is -1. In perturb:_CHAMBER_HEATER_ON:ready:1 the two sides take different branches of a numeric condition. Task 20 must decide whether either is an engine cause. I guessed at neither beyond noting int against float or a clamp for the first.
+- The effects-off output I saw was cut by `head`. The M109 mismatch still showed an `fx` difference in its cause line even though effects are off. I did not look into it, and Task 20 should check it.
+- The maxima are lower bounds. 145 scenarios stop early at cause 1, so the C++ macro chain depth reached only 7, against the oracle's 10. The kRenderMaxDepth = 64 margin on real chains must be rechecked by Task 20. Measured so far: wrapper depth 11, steps 5126, output 12,639 bytes.
+- The scoreboard states the Task 18 sensitivity figures and the other known caveats. These are the 284 T0 SET_GCODE_VARIABLE errors and the 17 case and 18 perturb shutdown streams. The timers-fire-only-between-jobs note is also in it.
 
