@@ -22,6 +22,24 @@ std::string py_format_value(const value & v, const std::string & spec);
 // -1, 0, 1 by Python's `<` and `==`; throws TypeError for types that do not order (None, a number and a str, ...)
 int py_compare(const value & a, const value & b);
 
+// Python's `a == b`
+bool py_equal(const value & a, const value & b);
+
+// The iterable's items as Python's iter() yields them (list, tuple, dict keys, str characters; Undefined is empty)
+std::vector<value> py_iterate(const value & v);
+
+// Jinja2's make_attrgetter(environment, attribute, default=default)(item): the dotted path (an all-digit part indexes), Undefined
+// where a key is missing; `default` replaces an Undefined step when it is truthy
+value py_attr_value(const value & item, const value & attribute, const value & default_value);
+
+// Jinja2's join filter: str(d).join(map(str, items)), items by `attribute` when given; any iterable, any item
+value py_filter_join(const value & input, const func_args & args);
+
+// Jinja2's sort, min, max and unique filters; `args` holds the filter's own arguments (not the input)
+value py_filter_sort(const value & input, const func_args & args);
+value py_filter_minmax(const value & input, const func_args & args, bool want_max);
+value py_filter_unique(const value & input, const func_args & args);
+
 // pprint.pformat(value) with its defaults (indent 1, width 80, sorted dict keys), what Jinja2's |pprint filter prints
 std::string py_pformat(const value & v);
 

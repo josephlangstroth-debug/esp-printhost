@@ -7,7 +7,7 @@ Vendored files: `lexer.{h,cpp}`, `parser.{h,cpp}`, `runtime.{h,cpp}`, `value.{h,
 Not vendored: `caps.h`, `caps.cpp` (chat-template capability probing, not needed), llama.cpp's
 `unicode.{h,cpp}` (big tables) and `json.h` (nlohmann).
 First-party files in this directory (GPL-3.0-only, not upstream): `kjinja.h`, `kjinja.cpp` (the
-`kj_render` entry point and value-building helpers), `unicode_min.h`, `pyfmt.h`, `pyfmt.cpp`, this file.
+`kj_render` entry point and value-building helpers), `unicode_min.h`, `pyfmt.h`, `pyfmt.cpp`, `pymethods.h`, `pymethods.cpp`, this file.
 
 Everything is kept verbatim except the local changes below. To update: re-fetch the files at the new
 commit and re-apply each change (the "what" column says where to look).
@@ -48,6 +48,7 @@ commit and re-apply each change (the "what" column says where to look).
 | `value.cpp` | `apply_filter_by_name()`: the `pprint` filter is `py_pformat()` | Jinja2's `do_pprint` |
 | `lexer.cpp` | string literal escapes follow Python's unicode-escape as Jinja2 uses it: `\uhhhh`, `\Uhhhhhhhh`, octal, `\a`, backslash-newline vanishes, an unknown escape keeps its backslash (was a lexer error) | `'a\u00a0b'`, `'\q'` |
 | `runtime.h`, `runtime.cpp` | `output_value()`: a statement result that is a value (`{ x }`) becomes its string at the moment it runs | the engine collected the VALUES and printed them at the end, so `{l.append(1)} {l}` printed the final list everywhere |
+| `value.cpp`, `pymethods.h`, `pymethods.cpp` | `sort`, `min`, `max`, `unique` and `join` are Jinja2 2.11's: `apply_filter_by_name()` sends them to `py_filter_sort/minmax/unique/join` before the per-type tables, for any iterable (list, tuple, dict keys, str). Case-insensitive by default (`case_sensitive=true` turns it off, as `.lower()` of Jinja2's `ignore_case`), `sort` is a stable sort to a list whose key is a list (`make_multi_attrgetter`, comma-separated attributes), `reverse` keeps equal items in order, items are ordered by `py_compare` (lists and tuples by element, TypeError for mixed types), `unique` keys by Python equality and raises for an unhashable key. New `py_equal`, `py_iterate`, `py_attr_value` (dotted attribute path with int parts, shared by `map(attribute=)`, `selectattr`, `sum(attribute=)`, `join`); `py_compare` raises UndefinedError for an Undefined. The llama.cpp array builtins `sort`, `min`, `max`, `unique`, `join` and the static `get_attribute()` are deleted | llama.cpp's were always case sensitive (its own FIXME), used the unstable `std::sort`, did not order lists or tuples, did not raise on mixed types and `join` refused lists, None and dicts |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,

@@ -302,30 +302,6 @@ static value tojson(const func_args & args) {
     return mk_val<value_string>(json_str);
 }
 
-static value & get_attribute(const value & val, const value & attr, value & default_val) {
-    if (!attr->is_undefined()) {
-        if (is_val<value_array>(val)) {
-            value idx = attr;
-
-            if (is_val<value_string>(attr)) {
-                const std::string s = attr->as_string().str();
-                if (!s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c); })) {
-                    try {
-                        idx = mk_val<value_int>(std::stoll(s));
-                    } catch (...) {
-                        idx = mk_val<value_undefined>();
-                    }
-                }
-            }
-
-            return val->at(idx, default_val);
-        } else if (is_val<value_object>(val)) {
-            return val->at(attr, default_val);
-        }
-    }
-    return default_val;
-}
-
 template<bool is_reject, bool lookup_attr>
 static value select_or_reject(const func_args & args) {
     // example: array | select("odd") -> test_is_odd(item)
@@ -357,7 +333,7 @@ static value select_or_reject(const func_args & args) {
     for (const auto & item : arr) {
         value val = item;
         if constexpr (lookup_attr) {
-            val = get_attribute(item, attr, val_default);
+            val = py_attr_value(item, attr, val_default);
         }
         bool is_selected;
         if (test_it == builtins.end()) {
@@ -694,6 +670,14 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_float(input, args);
     } else if (filter_id == "round") {
         return py_filter_round(input, args);
+    } else if (filter_id == "join") {
+        return py_filter_join(input, args);
+    } else if (filter_id == "sort") {
+        return py_filter_sort(input, args);
+    } else if (filter_id == "min" || filter_id == "max") {
+        return py_filter_minmax(input, args, filter_id == "max");
+    } else if (filter_id == "unique") {
+        return py_filter_unique(input, args);
     } else if (filter_id == "pprint") {
         return mk_val<value_string>(py_pformat(input));   // pprint.pformat, a long dict is wrapped over lines at 80 columns
     }
@@ -1155,7 +1139,7 @@ static value array_sum(const func_args & args) {
     bool   is_float = is_val<value_float>(start);
     double sum      = start->is_undefined() ? 0.0 : start->as_float();
     for (const auto & item : args.get_pos(0)->as_array()) {
-        value v = attribute->is_undefined() ? item : get_attribute(item, attribute, undef);
+        value v = attribute->is_undefined() ? item : py_attr_value(item, attribute, undef);
         if (v->is_undefined() && !attribute->is_undefined()) {
             throw raised_exception("sum: " + item->type() + " has no attribute '" + attribute->as_string().str() + "'");
         }
@@ -1235,33 +1219,6 @@ const func_builtins & value_array_t::get_builtins() const {
         {"rejectattr", select_or_reject<true, true>},
         {"reject", select_or_reject<true, false>},
         {"sum", array_sum},
-        {"join", [](const func_args & args) -> value {
-            args.ensure_kwargs({"d", "attribute"});
-            args.ensure_count(1, 3);
-            if (!is_val<value_array>(args.get_pos(0))) {
-                throw raised_exception("join() first argument must be an array");
-            }
-            value val_delim = args.get_kwarg_or_pos("d",         1);
-            value attribute = args.get_kwarg_or_pos("attribute", 2);
-            value undef = mk_val<value_undefined>();
-            const auto & arr = args.get_pos(0)->as_array();
-            const std::string delim = val_delim->is_undefined() ? "" : val_delim->as_string().str();
-            std::string result;
-            for (size_t i = 0; i < arr.size(); ++i) {
-                value val_arr = arr[i];
-                if (!attribute->is_undefined()) {
-                    val_arr = get_attribute(val_arr, attribute, undef);
-                }
-                if (!is_val<value_string>(val_arr) && !is_val<value_int>(val_arr) && !is_val<value_float>(val_arr)) {
-                    throw raised_exception("join() can only join arrays of strings or numerics");
-                }
-                result += val_arr->as_string().str();
-                if (i < arr.size() - 1) {
-                    result += delim;
-                }
-            }
-            return mk_val<value_string>(result);
-        }},
         {"string", [](const func_args & args) -> value {
             args.ensure_vals<value_array>();
             if (args.ctx.is_get_stats) {
@@ -1301,7 +1258,7 @@ const func_builtins & value_array_t::get_builtins() const {
             auto out = mk_val<value_array>();
             auto arr = val->as_array();
             for (const auto & item : arr) {
-                value attr_val = get_attribute(item, attribute, default_val);
+                value attr_val = py_attr_value(item, attribute, default_val);
                 out->push_back(attr_val);
             }
             return is_val<value_tuple>(val) ? mk_val<value_tuple>(out->as_array()) : out;
@@ -1326,119 +1283,12 @@ const func_builtins & value_array_t::get_builtins() const {
             value_array_t * arr_editable = const_cast<value_array_t *>(arr);
             return arr_editable->pop_at(index);
         }},
-        {"sort", [](const func_args & args) -> value {
-            args.ensure_count(1, 4);
-            if (!is_val<value_array>(args.get_pos(0))) {
-                throw raised_exception("sort: first argument must be an array");
-            }
-            value val         = args.get_pos(0);
-            value val_reverse = args.get_kwarg_or_pos("reverse",        1);
-            value val_case    = args.get_kwarg_or_pos("case_sensitive", 2);
-            value attribute   = args.get_kwarg_or_pos("attribute",      3);
-            // FIXME: sorting is currently always case sensitive
-            //const bool case_sensitive = val_case->as_bool(); // undefined == false
-            const bool reverse = val_reverse->as_bool(); // undefined == false
-            value undef = mk_val<value_undefined>();
-            std::vector<value> arr = val->as_array(); // copy
-            std::sort(arr.begin(), arr.end(),[&](const value & a, const value & b) {
-                value val_a = a;
-                value val_b = b;
-                if (!attribute->is_undefined()) {
-                    val_a = get_attribute(a, attribute, undef);
-                    val_b = get_attribute(b, attribute, undef);
-                }
-                return value_compare(val_a, val_b, reverse ? value_compare_op::gt : value_compare_op::lt);
-            });
-            return is_val<value_tuple>(val) ? mk_val<value_tuple>(std::move(arr)) : mk_val<value_array>(std::move(arr));
-        }},
         {"reverse", [](const func_args & args) -> value {
             args.ensure_vals<value_array>();
             value val = args.get_pos(0);
             std::vector<value> arr = val->as_array(); // copy
             std::reverse(arr.begin(), arr.end());
             return is_val<value_tuple>(val) ? mk_val<value_tuple>(std::move(arr)) : mk_val<value_array>(std::move(arr));
-        }},
-        {"min", [](const func_args & args) -> value {
-            args.ensure_count(1, 4);
-            args.ensure_vals<value_array>();
-            value val_case    = args.get_kwarg_or_pos("case_sensitive", 1);
-            value attribute   = args.get_kwarg_or_pos("attribute",      2);
-            // FIXME: min is currently always case sensitive
-            (void) val_case;
-            value undef = mk_val<value_undefined>();
-            const auto & arr = args.get_pos(0)->as_array();
-            if (arr.empty()) {
-                return undef;
-            }
-            value result = arr[0];
-            for (const auto & item : arr) {
-                value val_arr = item;
-                value val_cmp = result;
-                if (!attribute->is_undefined()) {
-                    val_arr = get_attribute(val_arr, attribute, undef);
-                    val_cmp = get_attribute(val_cmp, attribute, undef);
-                }
-                if (value_compare(val_arr, val_cmp, value_compare_op::lt)) {
-                    result = item;
-                }
-            }
-            return result;
-        }},
-        {"max", [](const func_args & args) -> value {
-            args.ensure_count(1, 4);
-            args.ensure_vals<value_array>();
-            value val_case    = args.get_kwarg_or_pos("case_sensitive", 1);
-            value attribute   = args.get_kwarg_or_pos("attribute",      2);
-            // FIXME: max is currently always case sensitive
-            (void) val_case;
-            value undef = mk_val<value_undefined>();
-            const auto & arr = args.get_pos(0)->as_array();
-            if (arr.empty()) {
-                return undef;
-            }
-            value result = arr[0];
-            for (const auto & item : arr) {
-                value val_arr = item;
-                value val_cmp = result;
-                if (!attribute->is_undefined()) {
-                    val_arr = get_attribute(val_arr, attribute, undef);
-                    val_cmp = get_attribute(val_cmp, attribute, undef);
-                }
-                if (value_compare(val_arr, val_cmp, value_compare_op::gt)) {
-                    result = item;
-                }
-            }
-            return result;
-        }},
-        {"unique", [](const func_args & args) -> value {
-            args.ensure_count(1, 3);
-            args.ensure_vals<value_array>();
-            value val       = args.get_pos(0);
-            value val_case  = args.get_kwarg_or_pos("case_sensitive", 1);
-            value attribute = args.get_kwarg_or_pos("attribute",      2);
-            // FIXME: unique is currently always case sensitive
-            //const bool case_sensitive = val_case->as_bool(); // undefined == false
-            value undef = mk_val<value_undefined>();
-            std::vector<value> result;
-            std::vector<value> seen;
-            for (const auto & item : val->as_array()) {
-                value key = item;
-                if (!attribute->is_undefined()) {
-                    key = get_attribute(item, attribute, undef);
-                }
-                bool dup = false;
-                for (const auto & s : seen) {
-                    if (value_compare(s, key, value_compare_op::eq)) {
-                        dup = true;
-                        break;
-                    }
-                }
-                if (!dup) {
-                    seen.push_back(key);
-                    result.push_back(item);
-                }
-            }
-            return mk_val<value_array>(std::move(result));
         }},
     };
     return builtins;

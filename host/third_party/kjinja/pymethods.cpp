@@ -187,6 +187,8 @@ std::vector<value> iter_values(const value & v) {
 } // namespace
 
 int py_compare(const value & a, const value & b) {
+    // Jinja2's default Undefined fails every ordering comparison (and Python's would on None)
+    if (a->is_undefined() || b->is_undefined()) fail("UndefinedError: an undefined value cannot be ordered");
     auto numeric = [](const value & v) { return is_intlike(v) || is_val<value_float>(v); };
     if (numeric(a) && numeric(b)) {
         if (is_intlike(a) && is_intlike(b)) {
@@ -204,11 +206,189 @@ int py_compare(const value & a, const value & b) {
         const auto & x = a->as_array();
         const auto & y = b->as_array();
         for (size_t i = 0; i < x.size() && i < y.size(); i++) {
-            if (!(*x[i] == *y[i])) return py_compare(x[i], y[i]);
+            if (!py_equal(x[i], y[i])) return py_compare(x[i], y[i]);
         }
         return x.size() < y.size() ? -1 : x.size() > y.size() ? 1 : 0;
     }
     fail("TypeError: '<' not supported between instances of '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
+}
+
+// Python's `a == b` for the value kinds a template holds
+bool py_equal(const value & a, const value & b) {
+    auto numeric = [](const value & v) { return is_intlike(v) || is_val<value_float>(v); };
+    if (numeric(a) && numeric(b)) {
+        if (is_intlike(a) && is_intlike(b)) return a->as_int() == b->as_int();
+        return a->as_float() == b->as_float();
+    }
+    if (is_val<value_string>(a) && is_val<value_string>(b)) return a->as_string().str() == b->as_string().str();
+    if (a->is_none() && b->is_none()) return true;
+    if (a->is_undefined() && b->is_undefined()) return true;
+    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+        const auto & x = a->as_array();
+        const auto & y = b->as_array();
+        if (x.size() != y.size()) return false;
+        for (size_t i = 0; i < x.size(); i++) if (!py_equal(x[i], y[i])) return false;
+        return true;
+    }
+    if (is_val<value_object>(a) && is_val<value_object>(b)) {
+        const auto & x = a->as_ordered_object();
+        const auto & y = b->as_ordered_object();
+        if (x.size() != y.size()) return false;
+        for (const auto & kv : x) {
+            bool found = false;
+            for (const auto & kw : y) if (py_equal(kv.first, kw.first)) { found = py_equal(kv.second, kw.second); break; }
+            if (!found) return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+namespace {
+
+// hash() raises TypeError for a list or a dict, also inside a tuple
+void need_hashable(const value & v) {
+    if (is_val<value_tuple>(v)) { for (const auto & x : v->as_array()) need_hashable(x); return; }
+    if (is_val<value_array>(v) || is_val<value_object>(v)) fail("TypeError: unhashable type: '" + py_type_name(v) + "'");
+}
+
+// Jinja2's _prepare_attribute_parts(attr): None is no path, a string is split at '.' with all-digit parts as ints, anything else
+// is one part
+std::vector<value> attr_parts(const value & attribute) {
+    std::vector<value> parts;
+    if (!attribute || attribute->is_undefined() || attribute->is_none()) return parts;
+    if (!is_val<value_string>(attribute)) { parts.push_back(attribute); return parts; }
+    const std::string s = attribute->as_string().str();
+    size_t b = 0;
+    for (;;) {
+        const size_t e = s.find('.', b);
+        const std::string part = s.substr(b, e == std::string::npos ? std::string::npos : e - b);
+        const bool digits = !part.empty() && part.size() < 19 && std::all_of(part.begin(), part.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
+        if (digits) parts.push_back(mk_val<value_int>(std::stoll(part))); else parts.push_back(mk_val<value_string>(part));
+        if (e == std::string::npos) break;
+        b = e + 1;
+    }
+    return parts;
+}
+
+// ignore_case(environment.getitem(...)) along a path: Undefined where an item or key is missing
+value attr_key(const value & item, const std::vector<value> & parts, bool case_sensitive, const value & default_value = nullptr) {
+    value cur = item;
+    for (const auto & part : parts) {
+        value next = mk_val<value_undefined>();
+        if ((is_val<value_array>(cur) || is_val<value_string>(cur)) && is_intlike(part)) {
+            const std::vector<value> els = is_val<value_string>(cur) ? iter_values(cur) : cur->as_array();
+            int64_t i = part->as_int();
+            if (i < 0) i += static_cast<int64_t>(els.size());
+            if (i >= 0 && i < static_cast<int64_t>(els.size())) next = els[static_cast<size_t>(i)];
+        } else if (is_val<value_object>(cur)) {
+            for (const auto & kv : cur->as_ordered_object()) if (py_equal(kv.first, part)) { next = kv.second; break; }
+        } else if (cur->is_undefined()) {
+            fail("UndefinedError: an attribute of an undefined value");
+        }
+        cur = next;
+        if (default_value && default_value->as_bool() && cur->is_undefined()) cur = default_value;
+    }
+    if (!case_sensitive && is_val<value_string>(cur)) cur = mk_val<value_string>(to8(lower32(to32(cur->as_string().str()))));
+    return cur;
+}
+
+bool flag(const value & v) { return v && !v->is_undefined() && v->as_bool(); }
+
+} // namespace
+
+value py_attr_value(const value & item, const value & attribute, const value & default_value) {
+    return attr_key(item, attr_parts(attribute), true, default_value);
+}
+
+value py_filter_join(const value & input, const func_args & args) {
+    args.ensure_kwargs({"d", "attribute"});
+    args.ensure_count(0, 2);
+    const value d = args.get_kwarg_or_pos("d", 0);
+    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    const std::string delim = d->is_undefined() ? "" : value_to_py_str(d);
+    std::string out;
+    bool first = true;
+    for (const auto & x : iter_values(input)) {
+        if (!first) out += delim;
+        first = false;
+        out += value_to_py_str(attr_key(x, path, true));
+    }
+    return mk_val<value_string>(out);
+}
+
+std::vector<value> py_iterate(const value & v) { return iter_values(v); }
+
+// {x|sort(reverse=False, case_sensitive=False, attribute=None)}: sorted(value, key=..., reverse=...) is a stable sort
+// to a list, and a reverse sort keeps equal items in their original order
+value py_filter_sort(const value & input, const func_args & args) {
+    args.ensure_kwargs({"reverse", "case_sensitive", "attribute"});
+    args.ensure_count(0, 3);
+    const bool reverse = flag(args.get_kwarg_or_pos("reverse", 0));
+    const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 1));
+    const value attribute = args.get_kwarg_or_pos("attribute", 2);
+    // Jinja2 2.11 sorts by make_multi_attrgetter: the key of an item is a LIST with one entry per comma-separated attribute
+    // (always a list, so two None keys or two Undefined keys compare equal and nothing raises)
+    std::vector<std::vector<value>> paths;
+    if (is_val<value_string>(attribute)) {
+        const std::string s = attribute->as_string().str();
+        size_t b = 0;
+        for (;;) {
+            const size_t e = s.find(',', b);
+            paths.push_back(attr_parts(mk_val<value_string>(s.substr(b, e == std::string::npos ? std::string::npos : e - b))));
+            if (e == std::string::npos) break;
+            b = e + 1;
+        }
+    } else {
+        paths.push_back(attr_parts(attribute));
+    }
+    std::vector<std::pair<value, value>> keyed;   // (key, item)
+    for (const auto & x : iter_values(input)) {
+        std::vector<value> key;
+        for (const auto & path : paths) key.push_back(attr_key(x, path, cs));
+        keyed.emplace_back(mk_val<value_array>(std::move(key)), x);
+    }
+    std::stable_sort(keyed.begin(), keyed.end(), [&](const auto & p, const auto & q) {
+        return reverse ? py_compare(q.first, p.first) < 0 : py_compare(p.first, q.first) < 0;
+    });
+    std::vector<value> out;
+    for (auto & kv : keyed) out.push_back(kv.second);
+    return mk_val<value_array>(std::move(out));
+}
+
+// {x|min(case_sensitive=False, attribute=None)} and |max: the first smallest / largest item, Undefined when empty
+value py_filter_minmax(const value & input, const func_args & args, bool want_max) {
+    args.ensure_kwargs({"case_sensitive", "attribute"});
+    args.ensure_count(0, 2);
+    const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 0));
+    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    const std::vector<value> items = iter_values(input);
+    if (items.empty()) return mk_val<value_undefined>();
+    value best = items[0];
+    value best_key = attr_key(items[0], path, cs);
+    for (size_t i = 1; i < items.size(); i++) {
+        value k = attr_key(items[i], path, cs);
+        const int c = py_compare(k, best_key);
+        if (want_max ? c > 0 : c < 0) { best = items[i]; best_key = k; }
+    }
+    return best;
+}
+
+// {x|unique(case_sensitive=False, attribute=None)}: the first item of each distinct key, in order (a set of keys)
+value py_filter_unique(const value & input, const func_args & args) {
+    args.ensure_kwargs({"case_sensitive", "attribute"});
+    args.ensure_count(0, 2);
+    const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 0));
+    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    std::vector<value> seen, out;
+    for (const auto & x : iter_values(input)) {
+        value k = attr_key(x, path, cs);
+        need_hashable(k);
+        bool dup = false;
+        for (const auto & s : seen) if (py_equal(s, k)) { dup = true; break; }
+        if (!dup) { seen.push_back(k); out.push_back(x); }
+    }
+    return mk_val<value_array>(std::move(out));
 }
 
 namespace {
