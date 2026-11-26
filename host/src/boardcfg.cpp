@@ -908,9 +908,9 @@ bool handled_section(const std::string& n) {
                     "heater_fan ", "controller_fan ", "verify_heater ", "gcode_macro "})
         if (n.rfind(p, 0) == 0) return true;
     return n == "extruder" || n == "heater_bed" || n == "fan" || n == "printer" || n == "probe" || n == "homing_override" ||
-           n == "safe_z_home" || n == "input_shaper" || n == "bed_mesh" || n == "bed_mesh default" ||
+           n == "input_shaper" || n == "bed_mesh" || n == "bed_mesh default" ||
            n == "screws_tilt_adjust" || n == "firmware_retraction" || n == "gcode_arcs" ||
-           n == "resonance_tester" || n == "exclude_object" || n == "ratos";
+           n == "resonance_tester" || n == "exclude_object";
 }
 
 // G-code lines of a macro: comments and blank lines dropped. Klipper's Jinja templates ({...}) are
@@ -964,27 +964,6 @@ void build_macros(Ctx& c) {
             std::string k = std::string("set_position_") + "xyz"[a];
             if (s->has(k)) c.plan.homing_override_set[a] = s->getf(k, 0.0, -1e6, 1e6);
         }
-    } else if (const ConfigSection* s = c.cfg.section("safe_z_home")) {
-        std::string xy = s->get("home_xy_position", "");
-        for (auto& ch : xy)
-            if (ch == ',') ch = ' ';
-        std::istringstream in(xy);
-        double hx = 0, hy = 0;
-        if (!(in >> hx >> hy)) {
-            s->report("home_xy_position: x, y required" + line_ref(s, "home_xy_position"));
-        } else {
-            double sp = s->getf("speed", 50.0, 1.0, 2000.0);
-            double zh = s->getf("z_hop", 5.0, 0.0, 100.0);
-            double zsp = s->getf("z_hop_speed", 15.0, 0.5, 200.0);
-            if (s->has("move_to_previous")) s->get("move_to_previous", "");
-            char l1[64], l2[96], l3[64];
-            snprintf(l1, sizeof l1, "G1 Z%.2f F%.0f", zh > 0 ? zh : 5.0, zsp * 60.0);
-            snprintf(l2, sizeof l2, "G1 X%.2f Y%.2f F%.0f", hx, hy, sp * 60.0);
-            snprintf(l3, sizeof l3, "G1 Z%.2f F%.0f", zh >= 5.0 ? zh : 10.0, zsp * 60.0);
-            c.plan.homing_override_axes = "z";
-            c.plan.homing_override_set[2] = 0.0;
-            c.plan.homing_override = {"G90", l1, "G28 X Y", l2, "G28 Z", l3};
-        }
     }
 }
 
@@ -995,7 +974,6 @@ BoardPlan build_board_plan(const std::string& cfg_text, const MsgProto& mp, doub
     plan.clock_freq = clock_freq;
     Config cfg;
     cfg.parse(cfg_text);
-    plan.ratos = cfg.section("ratos") != nullptr;
     Ctx c{plan, cfg, mp, clock_freq, {}, {}};
     for (auto* s : cfg.sections_prefixed("neopixel ")) {
         NeopixelObj n;

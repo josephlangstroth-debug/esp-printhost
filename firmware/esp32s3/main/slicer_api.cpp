@@ -46,24 +46,52 @@ static esp_err_t version_get(httpd_req_t *req)
     httpd_resp_set_type(req, "application/json");
     // PrusaSlicer checks that "text" starts with "OctoPrint"
     return httpd_resp_sendstr(req, "{\"api\":\"0.1\",\"server\":\"1.9.0\",\"text\":\"OctoPrint 1.9.0 "
-                                   "(RatOS ESP32-S3 V-Minion " SF_VERSION ")\"}");
+                                   "(compatible shim, Skipper Flipper " SF_VERSION ")\"}");
+}
+
+// state_message text into a JSON string body (the link's error texts can hold quotes)
+static void json_escape(const char *in, char *out, size_t n)
+{
+    size_t o = 0;
+    for (; *in && o + 2 < n; in++) {
+        unsigned char c = (unsigned char)*in;
+        if (c == '"' || c == '\\') {
+            out[o++] = '\\';
+            out[o++] = (char)c;
+        } else if (c >= 0x20) {
+            out[o++] = (char)c;
+        }
+    }
+    out[o] = 0;
 }
 
 static esp_err_t moon_server_info_get(httpd_req_t *req)
 {
+    char msg[100], em[220], b[700];
+    const char *st = sf_klippy_state(msg, sizeof msg);
+    json_escape(msg, em, sizeof em);
+    bool conn = strcmp(st, "ready") == 0 || strcmp(st, "shutdown") == 0;
     httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, "{\"result\":{\"klippy_connected\":true,\"klippy_state\":\"ready\","
-                                   "\"components\":[\"file_manager\",\"klippy_apis\",\"machine\",\"octoprint_compat\"],"
-                                   "\"moonraker_version\":\"v0.8.0-ratos-esp\",\"api_version\":[1,4,0],"
-                                   "\"api_version_string\":\"1.4.0\"}}");
+    snprintf(b, sizeof b,
+             "{\"result\":{\"klippy_connected\":%s,\"klippy_state\":\"%s\",\"state_message\":\"%s\","
+             "\"components\":[\"file_manager\",\"klippy_apis\",\"machine\",\"octoprint_compat\"],"
+             "\"moonraker_version\":\"skipper-flipper-shim\",\"api_version\":[1,4,0],"
+             "\"api_version_string\":\"1.4.0\"}}",
+             conn ? "true" : "false", st, em);
+    return httpd_resp_sendstr(req, b);
 }
 
 static esp_err_t moon_printer_info_get(httpd_req_t *req)
 {
+    char msg[100], em[220], b[500];
+    const char *st = sf_klippy_state(msg, sizeof msg);
+    json_escape(msg, em, sizeof em);
     httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, "{\"result\":{\"state\":\"ready\","
-                                   "\"state_message\":\"RatOS ESP32-S3 V-Minion Ready\","
-                                   "\"hostname\":\"ratos-vminion\",\"software_version\":\"v0.13.0-ratos-esp\"}}");
+    snprintf(b, sizeof b,
+             "{\"result\":{\"state\":\"%s\",\"state_message\":\"%s\","
+             "\"hostname\":\"skipper-flipper\",\"software_version\":\"skipper-flipper " SF_VERSION "\"}}",
+             st, em);
+    return httpd_resp_sendstr(req, b);
 }
 
 static esp_err_t send_json_err(httpd_req_t *req, const char *status, const char *msg)

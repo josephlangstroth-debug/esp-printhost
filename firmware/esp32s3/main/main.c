@@ -614,7 +614,7 @@ static esp_err_t heater_log_get(httpd_req_t *req)
 static const char PRINTER_HTML[] =
     "<!doctype html><html><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>RatOS ESP32-S3 | RatRig V-Minion</title><style>"
+    "<title>Skipper Flipper printer</title><style>"
     "body{background:#e9e6dc;color:#141414;font:16px/1.5 Georgia,serif;margin:0}"
     ".b{background:#0f172a;color:#34d399;text-align:center;padding:10px;font:700 14px system-ui,sans-serif;letter-spacing:.08em;border-bottom:3px solid #10b981}"
     "main{max-width:760px;margin:0 auto;padding:16px}h1{font:700 2rem Impact,Arial Black,sans-serif;"
@@ -657,19 +657,9 @@ static const char PRINTER_HTML[] =
     "<symbol id=\"ip\" viewBox=\"0 0 24 24\"><path d=\"M6 3v18l15-9z\"/></symbol>"
     "<symbol id=\"iz\" viewBox=\"0 0 24 24\"><path d=\"M5 3h5v18H5zM14 3h5v18h-5z\"/></symbol>"
     "<symbol id=\"ix\" viewBox=\"0 0 24 24\"><path d=\"M5 5l14 14M19 5 5 19\" stroke=\"currentColor\" stroke-width=\"4\"/></symbol>"
-    "</svg><div class=\"b\">" SF_BANNER "</div><main><h1>RatOS &middot; V-Minion</h1>"
+    "</svg><div class=\"b\">" SF_BANNER "</div><main><h1>Printer</h1>"
     "<button class=\"stop\" id=\"stop\">STOP EVERYTHING</button><div id=\"sd\" class=\"sd\" hidden></div>"
     "<div id=\"nb\" class=\"sd\" hidden></div>"
-    "<div style=\"background:#0f172a;color:#e2e8f0;border:3px solid #10b981;padding:10px 12px;margin:10px 0\">"
-    "<div style=\"color:#34d399;font:700 14px system-ui,sans-serif;letter-spacing:.06em;margin-bottom:6px\">RATOS V-MINION MACROS</div>"
-    "<button class=\"bb\" style=\"background:#10b981;color:#0f172a;border-color:#34d399\" data-g=\"MAYBE_HOME\">Maybe Home</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"LOAD_FILAMENT\">Load Filament</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"UNLOAD_FILAMENT\">Unload Filament</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"BED_MESH_CALIBRATE\">Calibrate Mesh</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"CENTER\">Center</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"PARK\">Park</button>"
-    "<button class=\"bb\" style=\"background:#1e293b;color:#34d399;border-color:#34d399\" data-g=\"QUERY_PROBE\">Check SuperPINDA</button>"
-    "</div>"
     "<div class=\"go\"><h2>Print</h2><div id=\"gst\"><select id=\"pfs\"><option value=\"\">(no G-code files yet)</option></select>"
     "<button class=\"gob\" id=\"gob\" disabled><svg class=\"i\"><use href=\"#ip\"/></svg>START PRINT</button>"
     "<div class=\"dt\">or a new file: <input type=\"file\" id=\"fi\" accept=\".gcode,.gco,.g,.txt\"> "
@@ -706,10 +696,10 @@ static const char PRINTER_HTML[] =
     "<div id=\"sdb\" class=\"dt\">SD card: checking...</div>"
     "<table id=\"sdt\" class=\"ft\"></table>"
     "<div><button data-sdm=\"1\">Remount SD card</button></div>"
-    "<p class=\"dt\"><b>Send straight from OrcaSlicer / PrusaSlicer (RatRig V-Minion RatOS profile)</b>: add a physical "
-    "printer of type <b>Klipper (Moonraker)</b> or <b>OctoPrint</b>, host <b>http://192.0.2.157</b> (or 192.168.4.1), "
-    "any API key. RatOS <code>START_PRINT</code> (with adaptive bed meshing), <code>END_PRINT</code>, and <code>M600</code> "
-    "run natively, and uploads stream directly to internal flash (up to 1.75 MB) or microSD.</p>"
+    "<p class=\"dt\"><b>Send straight from the slicer</b> (PrusaSlicer, OrcaSlicer): add a physical printer of "
+    "type <b>OctoPrint</b> (or Klipper/Moonraker: only a small part of that API exists here), host "
+    "<b>http://192.168.4.1</b> (or this ESP32's home WiFi address, see Settings), any API key. Uploads stream "
+    "to internal flash or the SD card; \"Upload and print\" starts them.</p>"
     "<h2>Recent prints</h2><table id=\"hi\" class=\"ft hi\"><tr><td>-</td></tr></table>"
     "<p class=\"dt\"><a href=\"/sdfile?f=skipper/events.log&amp;tail=65536\">Event log</a> (SD card: board connects, "
     "shutdowns, prints, restarts) &middot; <a href=\"/sdfile?f=skipper/history.csv\">history.csv</a></p>"
@@ -1309,16 +1299,13 @@ static esp_err_t config_get(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
     }
     char qs[32];
-    bool want_vminion = false, want_ender3 = false, want_skr = false;
+    bool want_ender3 = false, want_skr = false;
     if (httpd_req_get_url_query_str(req, qs, sizeof qs) == ESP_OK) {
-        want_vminion = strstr(qs, "default=vminion") != NULL;
         want_ender3 = strstr(qs, "default=ender3") != NULL;
         want_skr = strstr(qs, "default=1") != NULL;
     }
-    bool want_default = want_vminion || want_ender3 || want_skr;
-    if (want_vminion) {
-        sf_printer_cfg_default_vminion(text, CFG_TEXT_MAX);
-    } else if (want_ender3) {
+    bool want_default = want_ender3 || want_skr;
+    if (want_ender3) {
         sf_printer_cfg_default_ender3(text, CFG_TEXT_MAX);
     } else if (want_skr) {
         sf_printer_cfg_default(text, CFG_TEXT_MAX);
@@ -1351,13 +1338,11 @@ static esp_err_t config_get(httpd_req_t *req)
         "Other sections are listed below as not used yet. Saving reconfigures the board (it restarts its Klipper "
         "firmware once). Maximum " SF_STR(CONFIG_SKIPPER_CFG_KB) " KB (comments count too). <a href=\"/printer.cfg\">Download</a> &middot; "
         "Load a preset into the editor (not saved until you press Save): "
-        "<a href=\"/config?default=vminion\"><b>RatOS V-Minion 1.0 (BTT SKR 2 + LGX Lite + SuperPINDA)</b></a> &middot; "
         "<a href=\"/config?default=1\">SKR Pico</a> &middot; "
         "<a href=\"/config?default=ender3\">Creality Ender 3 (SKR Pico)</a>.</p>"
         "<h2>Last check</h2><pre>");
     if (want_default) {
-        chunk(req, want_vminion ? "The RatOS V-Minion 1.0 (BTT SKR 2) printer.cfg is in the editor below. Press Save and apply to store it.\n\n"
-                 : want_ender3  ? "The Ender 3 printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n"
+        chunk(req, want_ender3  ? "The Ender 3 printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n"
                                 : "The SKR Pico printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n");
     }
     chunk(req, rep);

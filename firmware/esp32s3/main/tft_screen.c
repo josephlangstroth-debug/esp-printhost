@@ -352,8 +352,8 @@ typedef struct {
 
 static const touch_btn_t BUTTONS[6] = {
     {  6, 166, 100, 33, "HOME G28", "G28",                   false },
-    {110, 166, 100, 33, "LOAD FIL", "LOAD_FILAMENT",         false },
-    {214, 166, 100, 33, "UNLOAD",   "UNLOAD_FILAMENT",       false },
+    {110, 166, 100, 33, "LOAD FIL", "SF_LOAD_FILAMENT",      false },
+    {214, 166, 100, 33, "UNLOAD",   "SF_UNLOAD_FILAMENT",    false },
     {  6, 203, 100, 33, "BED MESH", "BED_MESH_CALIBRATE",    false },
     {110, 203, 100, 33, "RESTART",  "FIRMWARE_RESTART",      false },
     {214, 203, 100, 33, "E-STOP!",  "M112",                  true  },
@@ -455,21 +455,21 @@ static void tft_task(void *arg)
         float esp_pk = s_esp_peak_c;
         uint16_t tcol = (esp_c >= 75.0f) ? COL_RED : (esp_c >= 60.0f) ? COL_AMBER : COL_GREEN;
 
-        // Background + RatOS V-Minion Header with live ESP32-S3 Temperature
+        // Background + header with live ESP32-S3 Temperature
         fb_rect(0, 0, TFT_W, TFT_H, COL_BG);
         fb_rect(0, 0, TFT_W, 28, COL_HEADER);
         fb_rect(0, 28, TFT_W, 1, COL_GREEN);
-        fb_text(8, 7, "RATOS", COL_GREEN, 2);
-        fb_text(78, 10, "ESP", COL_MUTED, 1);
+        fb_text(8, 7, "SKIPPER", COL_GREEN, 2);
+        fb_text(100, 10, "ESP", COL_MUTED, 1);
         if (s_have_esp_temp) {
             snprintf(line1, sizeof(line1), "%.1fC", (double)esp_c);
         } else {
             snprintf(line1, sizeof(line1), "--.-C");
         }
-        fb_text(100, 7, line1, tcol, 2);
+        fb_text(124, 7, line1, tcol, 2);
 
         // Status badge
-        const char *badge = (s_tft_cfg.link_enabled == 0) ? "LINK OFF" : "WAIT SKR2";
+        const char *badge = (s_tft_cfg.link_enabled == 0) ? "LINK OFF" : "WAIT BOARD";
         uint16_t bcol = COL_AMBER;
         if (li.state == SF_LINK_OK) {
             if (li.shutdown || strcmp(dp.state, "shutdown") == 0) {
@@ -485,7 +485,7 @@ static void tft_task(void *arg)
                 badge = "PRINTING";
                 bcol = COL_BLUE;
             } else {
-                badge = "V-MINION";
+                badge = "READY";
                 bcol = COL_GREEN;
             }
         }
@@ -493,7 +493,7 @@ static void tft_task(void *arg)
         fb_rect(TFT_W - bw - 6, 5, bw, 18, bcol);
         fb_text(TFT_W - bw, 10, badge, COL_BG, 1);
 
-        // Card 1: RatRig V-Minion (BTT SKR 2) & Motion / Heater Temps (y=32..92)
+        // Card 1: printer board & Motion / Heater Temps (y=32..92)
         fb_box(6, 32, 308, 60, COL_CARD, COL_BORDER);
         if (li.state == SF_LINK_OK) {
             snprintf(line1, sizeof(line1), "X:%6.1f  Y:%6.1f  Z:%6.2f  Hm:%-4.4s", pos[0], pos[1], pos[2], homed);
@@ -504,21 +504,21 @@ static void tft_task(void *arg)
                 fb_text(14, 54, line2, COL_AMBER, 1);
             } else {
                 snprintf(line2, sizeof(line2), "E:%6.1f  MCU: %.16s  Job:%3d%%",
-                         pos[3], li.mcu[0] ? li.mcu : "skr2", (int)(dp.progress * 100.0f));
+                         pos[3], li.mcu[0] ? li.mcu : "board", (int)(dp.progress * 100.0f));
                 fb_text(14, 54, line2, COL_CYAN, 1);
             }
             snprintf(line1, sizeof(line1), "Clk: %u Hz  RTT: %.2f ms  CRC err: %u",
                      (unsigned)li.clk_hz, (double)li.rtt_ms, (unsigned)li.crc_errors);
             fb_text(14, 69, line1, COL_MUTED, 1);
         } else {
-            snprintf(line1, sizeof(line1), "V-Minion (BTT SKR 2): %.14s (#%u)",
+            snprintf(line1, sizeof(line1), "Printer board: %.14s (#%u)",
                      sf_link_state_name(li.state), (unsigned)li.attempts);
             fb_text(14, 39, line1, COL_AMBER, 1);
-            snprintf(line2, sizeof(line2), "SKR2 TFT: PA9->GPIO%d  PA10->GPIO%d",
+            snprintf(line2, sizeof(line2), "UART: board TX->GPIO%d  board RX<-GPIO%d",
                      s_tft_cfg.uart_rx, s_tft_cfg.uart_tx);
             fb_text(14, 54, line2, COL_CYAN, 1);
             snprintf(line1, sizeof(line1), "%.48s",
-                     li.last_error[0] ? li.last_error : "250000 baud | LGX Lite + SuperPINDA (^PE4)");
+                     li.last_error[0] ? li.last_error : "waiting for the printer board");
             fb_text(14, 69, line1, COL_MUTED, 1);
         }
 

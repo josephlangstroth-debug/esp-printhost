@@ -241,7 +241,6 @@ private:
         std::vector<std::string> lines;
         size_t pos = 0;
         bool active = false;
-        bool allow_override_g28 = false;
         std::string error;
         int wait_heater = -1;
         double wait_target = 0;
@@ -304,8 +303,6 @@ private:
     // machine_panel.cpp: the buttons on the case (SF_PREHEAT, SF_LOAD_FILAMENT, ...)
     static bool is_panel_command(const std::string& name);
     std::string panel_command(const std::string& name, const std::map<std::string, std::string>& p, double now);
-    static bool is_ratos_command(const std::string& name);
-    std::string ratos_command(const std::string& name, const std::map<std::string, std::string>& p, double now);
     bool in_override_ = false, in_macro_ = false;
     std::string start_macro(const std::string& name, const std::vector<std::string>& lines, double now);
     void macro_tick(double now);
