@@ -31,6 +31,7 @@ public:
     std::vector<json> events;
     double clock = 1000.0;
     int macro_depth = 0;
+    int max_macro_depth = 0;  // high-water mark of macro_depth
     bool mutex_held = false;
     bool hold_waits = false;  // every wait stays Pending while set (tests that abort a parked wait)
     int cancel_count = 0;     // cancel_wait calls
@@ -97,7 +98,7 @@ public:
     void macro(const std::string& alias, bool enter) override {
         if (!enter) macro_depth--;
         emit(json{{"e", "macro"}, {"phase", enter ? "enter" : "exit"}, {"name", alias}});
-        if (enter) macro_depth++;
+        if (enter && ++macro_depth > max_macro_depth) max_macro_depth = macro_depth;
     }
     void vars_changed(const std::string& section,
                       const std::vector<std::pair<std::string, std::string>>& changed) override {

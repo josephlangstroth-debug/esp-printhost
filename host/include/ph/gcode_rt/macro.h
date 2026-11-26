@@ -61,6 +61,15 @@ struct DelayedState {
 };
 
 // Compiles each (name, source) once, so the gate (Task 19) does not compile a template per scenario.
+// What the renders of a MacroStore needed, for the differential tool (gcode_rt_diff): the maxima over every macro and
+// timer render, and the section that held each maximum (the first to reach it). Optional; see set_render_stats.
+struct RenderStats {
+    uint64_t max_steps = 0;
+    int max_depth = 0;
+    size_t max_output = 0;  // characters of rendered text, before the output cap is applied
+    std::string steps_section, depth_section, output_section;
+};
+
 class TemplateCache {
 public:
     // throws std::runtime_error like KjTemplate::compile (failures are not cached)
@@ -91,6 +100,9 @@ public:
     void apply_overrides(const std::map<std::string, std::map<std::string, std::string>>& by_section);
     MacroState* find(const std::string& section);
     const MacroState* find(const std::string& section) const;
+    // Every later render adds its steps, depth and output size to *stats (nullptr: off). The pointer must outlive the
+    // store's renders.
+    void set_render_stats(RenderStats* stats) { stats_ = stats; }
     // sections in load order
     std::vector<std::string> sections() const;
     // kj_repr of every variable, in order; empty for an unknown section
@@ -109,6 +121,7 @@ private:
     GCodeRuntime& rt_;
     StatusRegistry& status_;
     TemplateCache* cache_;
+    RenderStats* stats_ = nullptr;
     std::deque<MacroState> states_;  // stable addresses: handlers capture a MacroState*
     std::map<std::string, MacroState*> by_section_;
     std::deque<DelayedState> delayed_;

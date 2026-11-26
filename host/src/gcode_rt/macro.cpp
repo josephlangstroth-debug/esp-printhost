@@ -98,11 +98,26 @@ std::string eval_error(const std::string& section, const RenderFlags& flags, con
 }
 
 // Renders with the limits of limits.h; an output over kRenderMaxOutput is a failure.
-KjResult render_limited(const KjTemplate& tpl, const jinja::value& globals) {
+KjResult render_limited(const KjTemplate& tpl, const jinja::value& globals, RenderStats* stats = nullptr,
+                        const std::string& section = std::string()) {
     KjLimits limits;
     limits.max_steps = kRenderMaxSteps;
     limits.max_depth = kRenderMaxDepth;
     KjResult r = kj_render(tpl, globals, &limits);
+    if (stats) {
+        if (limits.steps > stats->max_steps) {
+            stats->max_steps = limits.steps;
+            stats->steps_section = section;
+        }
+        if (limits.max_depth_seen > stats->max_depth) {
+            stats->max_depth = limits.max_depth_seen;
+            stats->depth_section = section;
+        }
+        if (r.ok && r.out.size() > stats->max_output) {
+            stats->max_output = r.out.size();
+            stats->output_section = section;
+        }
+    }
     if (r.ok && r.out.size() > kRenderMaxOutput) {
         r.ok = false;
         r.out.clear();
@@ -311,7 +326,7 @@ Step MacroStore::run(MacroState& m, GCodeCommand& gcmd) {
     g->insert("rawparams", kj_str(gcmd.rawparams()));
 
     m.in_script = true;  // C2: set before the render
-    KjResult r = render_limited(m.tpl, g);
+    KjResult r = render_limited(m.tpl, g, stats_, m.section);
     // a failing template may already have changed an own variable in place
     snapshot_vars(m);
     if (!r.ok) {
@@ -383,7 +398,7 @@ void MacroStore::timer_event(DelayedState& d, double eventtime, TimerList::Finis
     auto flags = std::make_shared<RenderFlags>();
     auto g = jinja::mk_val<jinja::value_object>();
     add_template_context(*g, rt_, status_, flags);
-    KjResult r = render_limited(d.tpl, g);
+    KjResult r = render_limited(d.tpl, g, stats_, d.section);
     if (!r.ok) {
         finish(eval_error(d.section, *flags, r.error));
         return;

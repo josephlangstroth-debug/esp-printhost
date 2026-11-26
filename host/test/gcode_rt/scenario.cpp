@@ -50,13 +50,23 @@ void set_path(json& root, const std::string& path, const json& value) {
     }
 }
 
+}  // namespace
+
 // One cache for every scenario run of the process: a template is compiled once.
-TemplateCache& template_cache() {
+TemplateCache& scenario_template_cache() {
     static TemplateCache cache;
     return cache;
 }
 
-}  // namespace
+RatosInputs RatosInputs::load(const std::string& golden_dir) {
+    RatosInputs in;
+    in.macros_raw = load_json_file(golden_dir + "/macros_raw.json");
+    in.specs = macro_specs(in.macros_raw);
+    in.delayed = delayed_specs(in.macros_raw);
+    for (const char* name : {"cold", "ready", "printing"})
+        in.ctxs[name] = load_json_file(golden_dir + "/ctx_" + name + ".json").at("printer");
+    return in;
+}
 
 std::vector<MacroSpec> macro_specs(const json& macros_raw) {
     std::vector<MacroSpec> out;
@@ -119,12 +129,15 @@ std::vector<std::string> recorder_names(const EffectsTable& base, const World& w
     return out;
 }
 
-Harness::Harness(const json& scenario, const World& world, const ChaosConfig& chaos) : scenario_(scenario) {
+Harness::Harness(const json& scenario, const World& world, const ChaosConfig& chaos, const HarnessOptions& opts)
+    : scenario_(scenario) {
     const EffectsTable& base = base_effects();
     effects_ = base;
     if (world.skip_global) effects_.commands = json::object();
     effects_.add_extra(world.effects_extra);
-    json ctx = ctx_file(world.ctx).at("printer");
+    if (opts.effects_off)
+        for (auto it = effects_.commands.begin(); it != effects_.commands.end(); ++it) it.value() = json::array();
+    json ctx = opts.ratos ? opts.ratos->ctxs.at(scenario.at("ctx").get<std::string>()) : ctx_file(world.ctx).at("printer");
     if (scenario.contains("ctx_patch"))
         for (auto it = scenario.at("ctx_patch").begin(); it != scenario.at("ctx_patch").end(); ++it)
             set_path(ctx, it.key(), it.value());
@@ -140,18 +153,24 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
     std::vector<MacroSpec> specs;
     std::vector<DelayedSpec> delayed;
     std::set<std::string> rename_targets;
-    if (world.cfg) {
+    if (opts.ratos) {
+        specs = opts.ratos->specs;
+        delayed = opts.ratos->delayed;
+    } else if (world.cfg) {
         json raw = load_json_file(scen_path("expected/" + world.name + ".macros_raw.json"));
         specs = macro_specs(raw);
         delayed = delayed_specs(raw);
+    }
+    if (opts.ratos || world.cfg) {
         for (const MacroSpec& m : specs)
             if (m.rename_existing) rename_targets.insert(*m.rename_existing);
     }
     // recorders first, then the macros (the oracle registers them in this order), then connect
     for (const std::string& name : recorder_names(base, world, rename_targets))
         rt_->registry().register_command(name, [this](GCodeCommand& g) { return recorder(g); });
-    if (world.cfg) {
-        macros_ = std::make_unique<MacroStore>(*rt_, status_, &template_cache());
+    if (opts.ratos || world.cfg) {
+        macros_ = std::make_unique<MacroStore>(*rt_, status_, &scenario_template_cache());
+        macros_->set_render_stats(opts.render_stats);
         // every ctx object that a macro does not own: printer.<name> is the ctx tree as it is when the render reads it
         // (the recorders change it). `gcode` and `gcode_macro` are objects of Klipper's that are not modelled.
         status_.add_prefix("", [this](const std::string& name, double) -> jinja::value {
@@ -294,6 +313,8 @@ void Harness::tick() {
     rt_->runner().tick(tick_time_, host_->draw_budget());
 }
 
+int Harness::max_macro_depth() const { return host_->max_macro_depth; }
+
 bool Harness::busy() const { return rt_->runner().busy(); }
 
 void Harness::finish() {
@@ -323,8 +344,8 @@ void Harness::finish() {
                      {"idle", json{{"mutex_held", host_->mutex_held}, {"in_script", in_script}}}});
 }
 
-ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig chaos) {
-    Harness h(scenario, world, chaos);
+ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig chaos, const HarnessOptions& opts) {
+    Harness h(scenario, world, chaos, opts);
     const json& jobs = scenario.at("jobs");
     size_t next = 0;
     int delay = h.host().draw_submit_delay();
@@ -348,6 +369,8 @@ ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig c
     ScenarioRun r;
     r.depth_after = h.runtime().runner().depth();
     r.busy_after = h.busy();
+    r.max_frames = h.runtime().runner().max_depth_seen();
+    r.max_macro_depth = h.max_macro_depth();
     if (MacroStore* ms = h.macros())
         for (const std::string& sec : ms->sections()) {
             r.vars_after[sec] = ms->variable_reprs(sec);
