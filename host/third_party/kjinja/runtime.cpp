@@ -1,5 +1,6 @@
 #include "lexer.h"
 #include "runtime.h"
+#include "pyfmt.h"
 #include "value.h"
 #include "utils.h"
 
@@ -144,6 +145,11 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         return global_builtins().at("test_is_in")(args)->as_bool();
     };
 
+    // str % value: printf-style formatting, whatever the right operand is (None and Undefined included)
+    if (op.value == "%" && is_val<value_string>(left_val)) {
+        return mk_val<value_string>(py_percent_format(left_val->as_string().str(), right_val));
+    }
+
     // Handle undefined and null values
     if (is_val<value_undefined>(left_val) || is_val<value_undefined>(right_val)) {
         if (is_val<value_undefined>(right_val) && (op.value == "in" || op.value == "not in")) {
@@ -161,63 +167,42 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         throw std::runtime_error("Cannot perform operation on null values");
     }
 
-    // Float operations
-    if ((is_val<value_int>(left_val) || is_val<value_float>(left_val)) &&
-        (is_val<value_int>(right_val) || is_val<value_float>(right_val))) {
-        double a = left_val->as_float();
-        double b = right_val->as_float();
-        if (op.value == "+" || op.value == "-" || op.value == "*") {
-            double res = (op.value == "+") ? a + b : (op.value == "-") ? a - b : a * b;
-            JJ_DEBUG("Arithmetic operation: %f %s %f = %f", a, op.value.c_str(), b, res);
-            bool is_float = is_val<value_float>(left_val) || is_val<value_float>(right_val);
-            if (is_float) {
-                return mk_val<value_float>(res);
+    // Number operations (bool is an int, as in Python); ints are exact 64-bit, an overflow is an error
+    auto is_i = [](const value & v) { return is_val<value_int>(v) || is_val<value_bool>(v); };
+    auto is_num = [&](const value & v) { return is_i(v) || is_val<value_float>(v); };
+    if (is_num(left_val) && is_num(right_val)) {
+        const bool ints = is_i(left_val) && is_i(right_val);
+        const std::string & o = op.value;
+        if (o == "+" || o == "-" || o == "*") {
+            if (ints) {
+                const int64_t x = left_val->as_int(), y = right_val->as_int();
+                int64_t r;
+                const bool overflow = o == "+" ? __builtin_add_overflow(x, y, &r) : o == "-" ? __builtin_sub_overflow(x, y, &r) : __builtin_mul_overflow(x, y, &r);
+                if (overflow) {
+                    throw std::runtime_error("OverflowError: integer overflow (kjinja integers are 64-bit)");
+                }
+                return mk_val<value_int>(r);
+            }
+            const double a = left_val->as_float(), b = right_val->as_float();
+            return mk_val<value_float>(o == "+" ? a + b : o == "-" ? a - b : a * b);
+        } else if (o == "/") {
+            return py_num_truediv(left_val, right_val);
+        } else if (o == "//") {
+            return py_num_floordiv(left_val, right_val);
+        } else if (o == "%") {
+            return py_num_mod(left_val, right_val);
+        } else if (o == "**") {
+            return py_num_pow(left_val, right_val);
+        } else if (o == "<" || o == ">" || o == ">=" || o == "<=") {
+            bool r;
+            if (ints) {
+                const int64_t x = left_val->as_int(), y = right_val->as_int();
+                r = o == "<" ? x < y : o == ">" ? x > y : o == ">=" ? x >= y : x <= y;
             } else {
-                return mk_val<value_int>(float_to_int(res));
+                const double a = left_val->as_float(), b = right_val->as_float();
+                r = o == "<" ? a < b : o == ">" ? a > b : o == ">=" ? a >= b : a <= b;
             }
-        } else if (op.value == "/") {
-            JJ_DEBUG("Division operation: %f / %f", a, b);
-            return mk_val<value_float>(a / b);
-        } else if (op.value == "//") {
-            // python semantics: round toward -inf
-            if (is_val<value_int>(left_val) && is_val<value_int>(right_val)) {
-                const int64_t x = left_val->as_int();
-                const int64_t y = right_val->as_int();
-                if (y == 0) {
-                    throw std::runtime_error("integer division by zero");
-                }
-                if (y == -1) {
-                    // INT64_MIN / -1 is UB, wrap around instead
-                    return mk_val<value_int>((int64_t) (0 - (uint64_t) x));
-                }
-                int64_t q = x / y;
-                if (x % y != 0 && (x < 0) != (y < 0)) {
-                    q -= 1;
-                }
-                return mk_val<value_int>(q);
-            }
-            return mk_val<value_float>(std::floor(a / b));
-        } else if (op.value == "%") {
-            double rem = std::fmod(a, b);
-            JJ_DEBUG("Modulo operation: %f %% %f = %f", a, b, rem);
-            bool is_float = is_val<value_float>(left_val) || is_val<value_float>(right_val);
-            if (is_float) {
-                return mk_val<value_float>(rem);
-            } else {
-                return mk_val<value_int>(float_to_int(rem));
-            }
-        } else if (op.value == "<") {
-            JJ_DEBUG("Comparison operation: %f < %f is %d", a, b, a < b);
-            return mk_val<value_bool>(a < b);
-        } else if (op.value == ">") {
-            JJ_DEBUG("Comparison operation: %f > %f is %d", a, b, a > b);
-            return mk_val<value_bool>(a > b);
-        } else if (op.value == ">=") {
-            JJ_DEBUG("Comparison operation: %f >= %f is %d", a, b, a >= b);
-            return mk_val<value_bool>(a >= b);
-        } else if (op.value == "<=") {
-            JJ_DEBUG("Comparison operation: %f <= %f is %d", a, b, a <= b);
-            return mk_val<value_bool>(a <= b);
+            return mk_val<value_bool>(r);
         }
     }
 

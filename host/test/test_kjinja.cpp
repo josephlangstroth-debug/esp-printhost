@@ -627,6 +627,62 @@ line3)KJ");
     KJ("rf1a", R"KJ({1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2})KJ", kj_obj({}),
        R"KJ(1.0 0.30000000000000004 0.3333333333333333 0.5 2.0 6.0)KJ");
 
+    // ---- deliberate limits (not gaps to close): Python's integers have no size limit, kjinja's are int64 and fail loudly
+    KJ_ERR(R"KJ({9223372036854775807 + 1})KJ", kj_obj({}));       // Python: 9223372036854775808
+    KJ_ERR(R"KJ({9223372036854775807 * 2})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({(-9223372036854775807) - 2})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({3037000500 * 3037000500})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({10 ** 19})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({(-8) ** (1/3)})KJ", kj_obj({}));                 // Python: a complex number
+
+    // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
+    // arith
+    KJ("arith073", R"KJ({2 ** 3} {7 % 3} {1 + 2 * 3} {(1 + 2) * 3} {10 // 3})KJ",
+       kj_obj({}),
+       R"KJ(8 1 7 9 3)KJ");
+    // arith
+    KJ("arith077", R"KJ({-7 // 2} {7 // -2} {-7 % 3} {7 % -3} {-7 / 2})KJ",
+       kj_obj({}),
+       R"KJ(3 -41 -23.5)KJ");
+    // arith
+    KJ("arith078", R"KJ({1e3})KJ",
+       kj_obj({}),
+       R"KJ(1000.0)KJ");
+    // arith
+    KJ("arith079", R"KJ({(-7) // 2} {7 // (-2)} {(-7) % 3} {7 % (-3)} {(-7) / 2})KJ",
+       kj_obj({}),
+       R"KJ(-4 -4 2 -2 -3.5)KJ");
+    // gapx
+    KJ("gapx086", R"KJ({2 ** 3})KJ",
+       kj_obj({}),
+       R"KJ(8)KJ");
+    // gapx
+    KJ("gapx087", R"KJ({2 ** 0.5})KJ",
+       kj_obj({}),
+       R"KJ(1.4142135623730951)KJ");
+    // gapx
+    KJ("gapx088", R"KJ({(-7) % 3})KJ",
+       kj_obj({}),
+       R"KJ(2)KJ");
+    // gapx
+    KJ("gapx089", R"KJ({7 % (-3)})KJ",
+       kj_obj({}),
+       R"KJ(-2)KJ");
+    // filt
+    KJ("filt072", R"KJ({'%s'|format('a')} {'%d-%d'|format(1, 2)})KJ",
+       kj_obj({}),
+       R"KJ(a 1-2)KJ");
+    // gapx
+    KJ("gapx096", R"KJ({'%s'|format('a')})KJ",
+       kj_obj({}),
+       R"KJ(a)KJ");
+    // gapx
+    KJ("gapx097", R"KJ({'%d-%d'|format(1, 2)})KJ",
+       kj_obj({}),
+       R"KJ(1-2)KJ");
+    KJ("rf5b", R"KJ({(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(2 -2 -3.5 3.5)KJ");
+    KJ("rf5c", R"KJ({(-7) // 2.0} {7.5 % 2} {(-7.5) % 2})KJ", kj_obj({}), R"KJ(-4.0 1.5 0.5)KJ");
+
 #ifdef KJ_KNOWN_GAPS
     // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
     auto rf_g2 = kj_obj({{"printer", rf_printer()}});
@@ -639,10 +695,6 @@ line3)KJ");
     KJ_ERR(R"KJ({printer.nosuch.x|default('G')})KJ", rf_g2);
     KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
     KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
-    // GAP: % has C++ sign semantics: printed [-1 1 -3.5 3.5]
-    KJ("rf5b", R"KJ({(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(2 -2 -3.5 3.5)KJ");
-    // GAP: % on floats has C++ fmod semantics: printed [-4.0 1.5 -1.5]
-    KJ("rf5c", R"KJ({(-7) // 2.0} {7.5 % 2} {(-7.5) % 2})KJ", kj_obj({}), R"KJ(-4.0 1.5 0.5)KJ");
     // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist); the {1.0} and {0.1 + 0.2} parts are measured separately below
     // plan
@@ -654,31 +706,6 @@ line3)KJ");
     KJ("filt068", R"KJ({x|round(1)})KJ",
        kj_obj({{"x", kj_float(2.34)}}),
        R"KJ(2.3)KJ");
-    // GAP: printed [%s %d-%d]: the format filter returns its input unchanged (no %-formatting)
-    // filt
-    KJ("filt072", R"KJ({'%s'|format('a')} {'%d-%d'|format(1, 2)})KJ",
-       kj_obj({}),
-       R"KJ(a 1-2)KJ");
-    // GAP: parser error: Expected } (Got **): the ** operator is lexed but not parsed
-    // arith
-    KJ("arith073", R"KJ({2 ** 3} {7 % 3} {1 + 2 * 3} {(1 + 2) * 3} {10 // 3})KJ",
-       kj_obj({}),
-       R"KJ(8 1 7 9 3)KJ");
-    // GAP: printed [3 -41 13.5]: Python's % takes the sign of the divisor, C++'s the dividend ({7 % -3} gives 1, not -2); the leading {- strips whitespace, as in Jinja2, so this is not a negative literal
-    // arith
-    KJ("arith077", R"KJ({-7 // 2} {7 // -2} {-7 % 3} {7 % -3} {-7 / 2})KJ",
-       kj_obj({}),
-       R"KJ(3 -41 -23.5)KJ");
-    // GAP: parser error: Expected } (Got e3): no exponent notation in float literals
-    // arith
-    KJ("arith078", R"KJ({1e3})KJ",
-       kj_obj({}),
-       R"KJ(1000.0)KJ");
-    // GAP: printed [-4 -4 -1 1 -3.5]: // is floor division as in Python, but % is C++ fmod semantics (-7 % 3 gives -1 not 2, 7 % -3 gives 1 not -2)
-    // arith
-    KJ("arith079", R"KJ({(-7) // 2} {7 // (-2)} {(-7) % 3} {7 % (-3)} {(-7) / 2})KJ",
-       kj_obj({}),
-       R"KJ(-4 -4 2 -2 -3.5)KJ");
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
     // gapx
     KJ("gapx083", R"KJ({2.5|round})KJ",
@@ -694,41 +721,11 @@ line3)KJ");
     KJ("gapx085", R"KJ({1.25|round(1)})KJ",
        kj_obj({}),
        R"KJ(1.2)KJ");
-    // GAP: parser error: Expected } (Got **): the ** operator is lexed but not parsed
-    // gapx
-    KJ("gapx086", R"KJ({2 ** 3})KJ",
-       kj_obj({}),
-       R"KJ(8)KJ");
-    // GAP: parser error: Expected } (Got **): the ** operator is lexed but not parsed
-    // gapx
-    KJ("gapx087", R"KJ({2 ** 0.5})KJ",
-       kj_obj({}),
-       R"KJ(1.4142135623730951)KJ");
-    // GAP: printed [-1]: % has C++ sign semantics
-    // gapx
-    KJ("gapx088", R"KJ({(-7) % 3})KJ",
-       kj_obj({}),
-       R"KJ(2)KJ");
-    // GAP: printed [1]: % has C++ sign semantics
-    // gapx
-    KJ("gapx089", R"KJ({7 % (-3)})KJ",
-       kj_obj({}),
-       R"KJ(-2)KJ");
     // GAP: printed []: a negative index into a string gives undefined (works for lists)
     // gapx
     KJ("gapx094", R"KJ({s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(o)KJ");
-    // GAP: printed [%s]: the format filter does not format
-    // gapx
-    KJ("gapx096", R"KJ({'%s'|format('a')})KJ",
-       kj_obj({}),
-       R"KJ(a)KJ");
-    // GAP: printed [%d-%d]: the format filter does not format
-    // gapx
-    KJ("gapx097", R"KJ({'%d-%d'|format(1, 2)})KJ",
-       kj_obj({}),
-       R"KJ(1-2)KJ");
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
     // gapx
     KJ("gapx098", R"KJ({x|round(1)})KJ",

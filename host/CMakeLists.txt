@@ -78,6 +78,7 @@ add_library(ph_kjinja STATIC
     third_party/kjinja/runtime.cpp
     third_party/kjinja/value.cpp
     third_party/kjinja/string.cpp
+    third_party/kjinja/pyfmt.cpp
     third_party/kjinja/kjinja.cpp)
 target_include_directories(ph_kjinja PUBLIC third_party)
 if(NOT MSVC)

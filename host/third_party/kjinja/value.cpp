@@ -1,6 +1,7 @@
 #include "runtime.h"
 #include "unicode_min.h"
 #include "value.h"
+#include "pyfmt.h"
 
 #include <sstream>
 #include <stdexcept>
@@ -639,6 +640,23 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
 }
 
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
+    if (filter_id == "format") {
+        // Jinja2's do_format filter is `str(value) % (kwargs or args)`; the `.format()` string METHOD is a different thing
+        std::vector<value> pos;
+        auto kw = mk_val<value_object>();
+        for (const auto & a : args.get_args()) {
+            if (auto * k = cast_val<value_kwarg>(a)) {
+                kw->insert(k->key, k->val);
+            } else {
+                pos.push_back(a);
+            }
+        }
+        if (!pos.empty() && !kw->val_obj.empty()) {
+            throw raised_exception("can't handle positional and keyword arguments at the same time");
+        }
+        value rhs = kw->val_obj.empty() ? value(mk_val<value_tuple>(std::move(pos))) : value(kw);
+        return mk_val<value_string>(py_percent_format(value_to_py_str(input), rhs));
+    }
     if (filter_id == "count") {
         filter_id = "length";
     } else if (filter_id == "d") {

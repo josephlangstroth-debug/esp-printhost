@@ -7,7 +7,7 @@ Vendored files: `lexer.{h,cpp}`, `parser.{h,cpp}`, `runtime.{h,cpp}`, `value.{h,
 Not vendored: `caps.h`, `caps.cpp` (chat-template capability probing, not needed), llama.cpp's
 `unicode.{h,cpp}` (big tables) and `json.h` (nlohmann).
 First-party files in this directory (GPL-3.0-only, not upstream): `kjinja.h`, `kjinja.cpp` (the
-`kj_render` entry point and value-building helpers), `unicode_min.h`, this file.
+`kj_render` entry point and value-building helpers), `unicode_min.h`, `pyfmt.h`, `pyfmt.cpp`, this file.
 
 Everything is kept verbatim except the local changes below. To update: re-fetch the files at the new
 commit and re-apply each change (the "what" column says where to look).
@@ -33,6 +33,9 @@ commit and re-apply each change (the "what" column says where to look).
 | `parser.cpp` | `parse_primary_expression()`: a numeric token with `.`, `e` or `E` is a float (read with `strtod`, so `1e999` is inf like in Python); `(` handles `()` (empty tuple), `(a,)` and `(a, b,)`; `parse_expression_sequence()` accepts a trailing comma; `{ a, b }` is a tuple expression | `(1,)` and `()` were parse errors; Jinja2 allows them |
 | `parser.cpp` | new levels `parse_power_expression()` (`**`, left-associative, operands are unary expressions with their filters, so `-2 ** 2` is 4 and `2 ** 3 ** 2` is 64: Jinja2's `parse_pow`, NOT Python's grammar) and `parse_concat_expression()` (`~` binds tighter than `+` and `-`, looser than `*`) | the parser lexed `**` and never used it; `~` shared a level with `+`/`-` |
 | `runtime.cpp` | `exec_binary_op()`: list + list is a list, tuple + tuple a tuple, a mix is an error | the result was always a list |
+| `pyfmt.h`, `pyfmt.cpp` | NEW first-party files (GPL-3.0-only): `py_percent_format()` (CPython's `str % value`) and `py_num_mod/floordiv/truediv/pow` | the engine had no printf-style `%` on strings; its `%` on numbers was C's (sign of the dividend), `/` and `//` by zero gave inf, `**` did not exist |
+| `runtime.cpp` | `exec_binary_op()`: `str % x` goes to `py_percent_format` before the None/Undefined checks (`'%s' % none` is `None`); the number block is rewritten: bool is an int, int `+ - *` are exact int64 with an overflow error (was double arithmetic), `/ // % **` call the `py_num_*` helpers, int/int comparisons are exact | Python semantics; Python integers have no limit, kjinja's are int64 and an overflow raises instead of rounding |
+| `value.cpp` | `apply_filter_by_name()`: the `format` FILTER is `str(value) % (args or kwargs)` (Jinja2's `do_format`), handled before the per-type table whose `format` is the `str.format` METHOD | `'%s'\|format(x)` returned the format string unchanged |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
@@ -98,21 +101,10 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 |---|---|---|
 | `plan009` | `{1.0} {0.1 + 0.2} {2.5\|round} {3.5\|round} {1.25\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist); the {1.0} and {0.1 + 0.2} parts are measured separately below |
 | `filt068` | `{x\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `filt072` | `{'%s'\|format('a')} {'%d-%d'\|format(1, 2)}` | printed [%s %d-%d]: the format filter returns its input unchanged (no %-formatting) |
-| `arith073` | `{2 ** 3} {7 % 3} {1 + 2 * 3} {(1 + 2) * 3} {10 // 3}` | parser error: Expected } (Got **): the ** operator is lexed but not parsed |
-| `arith077` | `{-7 // 2} {7 // -2} {-7 % 3} {7 % -3} {-7 / 2}` | printed [3 -41 13.5]: Python's % takes the sign of the divisor, C++'s the dividend ({7 % -3} gives 1, not -2); the leading {- strips whitespace, as in Jinja2, so this is not a negative literal |
-| `arith078` | `{1e3}` | parser error: Expected } (Got e3): no exponent notation in float literals |
-| `arith079` | `{(-7) // 2} {7 // (-2)} {(-7) % 3} {7 % (-3)} {(-7) / 2}` | printed [-4 -4 -1 1 -3.5]: // is floor division as in Python, but % is C++ fmod semantics (-7 % 3 gives -1 not 2, 7 % -3 gives 1 not -2) |
 | `gapx083` | `{2.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `gapx084` | `{3.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `gapx085` | `{1.25\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `gapx086` | `{2 ** 3}` | parser error: Expected } (Got **): the ** operator is lexed but not parsed |
-| `gapx087` | `{2 ** 0.5}` | parser error: Expected } (Got **): the ** operator is lexed but not parsed |
-| `gapx088` | `{(-7) % 3}` | printed [-1]: % has C++ sign semantics |
-| `gapx089` | `{7 % (-3)}` | printed [1]: % has C++ sign semantics |
 | `gapx094` | `{s[-1]}` | printed []: a negative index into a string gives undefined (works for lists) |
-| `gapx096` | `{'%s'\|format('a')}` | printed [%s]: the format filter does not format |
-| `gapx097` | `{'%d-%d'\|format(1, 2)}` | printed [%d-%d]: the format filter does not format |
 | `gapx098` | `{x\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `str116` | `{s[1:3]} {s[0]} {s[-1]}` | printed [el h ]: negative string index gives undefined |
 
@@ -124,8 +116,6 @@ same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboa
 |---|---|---|
 | `rf1c` | `{2.5\|round} {3.5\|round} {1.25\|round(1)} {2.675\|round(2)}` | error: no `round` filter |
 | `rf2` (4 checks) | `{printer.nosuch.x}`, the same with `\|default('G')`, `{printer.toolhead.nokey.x\|default('H')}`, `{undefinedname.x}` | renders as empty (or the default); Jinja2 raises UndefinedError for an attribute of an Undefined, and `\|default` does not rescue it |
-| `rf5b` | `{(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2}` | `%` takes the sign of the dividend (`-1 1`), Python's takes the divisor's (`2 -2`) |
-| `rf5c` | `{(-7) // 2.0} {7.5 % 2} {(-7.5) % 2}` | float `%` is fmod: `-1.5` instead of `0.5` |
 
 Notes for Task 6: `{-7 // 2}` in the plan's step-1 list is not a negative literal in Klipper's environment (see the
 `{-` change above), so the plan's expected `"3 -4 2 3.5"` for `"{7 // 2} {-7 // 2} {-7 % 3} {7 / 2}"` is not what
