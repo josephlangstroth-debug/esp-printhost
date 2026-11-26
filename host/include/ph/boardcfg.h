@@ -205,7 +205,6 @@ struct BoardPlan {
     ResonanceParams resonance;           // [resonance_tester]
     bool resonance_point_set = false;
     double resonance_point[3] = {0, 0, 0};
-    bool ratos = false;                  // [ratos]: enables built-in RatOS macros (START_PRINT, END_PRINT, ...) in prints
     std::vector<MacroObj> macros;        // [gcode_macro ...]
     std::vector<std::string> homing_override;   // [homing_override] gcode: G28 runs these instead
     std::string homing_override_axes = "xyz";   // only when homing one of these (Klipper's "axes")
