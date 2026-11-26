@@ -329,6 +329,20 @@ static value tojson(const func_args & args) {
     return mk_val<value_string>(json_str);
 }
 
+// the number of arguments a test takes besides the value (Jinja2's own signatures): a surplus or a missing one is a TypeError in Python
+void check_test_signature(const std::string & test_name, size_t given) {
+    struct sig { const char * name; size_t nargs; };
+    static const sig sigs[] = {
+#include "test_sigs.inc"
+    };
+    for (const sig & sg : sigs) {
+        if (test_name == sg.name) {
+            if (given != sg.nargs) throw std::runtime_error("TypeError: test '" + test_name + "' takes " + std::to_string(sg.nargs) + " argument(s) besides the value, " + std::to_string(given) + " given");
+            return;
+        }
+    }
+}
+
 template<bool is_reject, bool lookup_attr>
 static value select_or_reject(const func_args & args) {
     // example: array | select("odd") -> test_is_odd(item)
@@ -351,6 +365,7 @@ static value select_or_reject(const func_args & args) {
         if (test_it == builtins.end()) {
             throw raised_exception(args.func_name + ": unknown test '" + test_name + "'");
         }
+        check_test_signature(test_name, args.count() - test_pos - 1);
     }
 
     auto arr = args.get_pos(0)->as_array();
@@ -446,6 +461,7 @@ const func_builtins & global_builtins() {
             // unlike a dict, a namespace has no methods: ns.items is the attribute, as in jinja2
             value out = toobject(args);
             cast_val<value_object>(out)->has_builtins = false;
+            cast_val<value_object>(out)->is_namespace = true;
             return out;
         }},
         {"strftime_now", [](const func_args & args) -> value {
@@ -500,13 +516,15 @@ const func_builtins & global_builtins() {
                     out->push_back(mk_val<value_int>(i));
                 }
             }
+            static_cast<value_array_t *>(out.get())->seq = value_array_t::SEQ_RANGE;
+            out->aux[0] = start; out->aux[1] = stop; out->aux[2] = step;
             return out;
         }},
         {"tojson", tojson},
 
         // tests
         {"test_is_boolean", test_type_fn<value_bool>},
-        {"test_is_callable", test_type_fn<value_func>},
+        {"test_is_callable", test_type_fn<value_func, value_undefined>},   // an Undefined is callable until it is called
         {"test_is_odd", [](const func_args & args) -> value {
             return mk_val<value_bool>(mod_equals(args.get_pos(0), mk_val<value_int>(2), 1.0));
         }},
@@ -531,9 +549,23 @@ const func_builtins & global_builtins() {
         {"test_is_integer", test_type_fn<value_int>},
         {"test_is_float", test_type_fn<value_float>},
         {"test_is_number", test_type_fn<value_int, value_float, value_bool>},
-        {"test_is_iterable", test_type_fn<value_object, value_array, value_string, value_undefined>},
-        {"test_is_sequence", test_type_fn<value_object, value_array, value_string, value_undefined>},
-        {"test_is_mapping", test_type_fn<value_object>},
+        {"test_is_iterable", [](const func_args & args) -> value {
+            const value & v = args.get_pos(0);
+            if (is_val<value_object>(v) && cast_val<value_object>(v)->is_namespace) return mk_val<value_bool>(false);
+            return mk_val<value_bool>(is_val<value_object>(v) || is_val<value_array>(v) || is_val<value_string>(v) || is_val<value_undefined>(v));
+        }},
+        {"test_is_sequence", [](const func_args & args) -> value {
+            // len(value) and value.__getitem__: a generator and a dict view fail one of them
+            const value & v = args.get_pos(0);
+            if (is_val<value_object>(v) && cast_val<value_object>(v)->is_namespace) return mk_val<value_bool>(false);
+            const auto sq = array_seq(v);
+            if (sq == value_array_t::SEQ_GENERATOR || sq == value_array_t::SEQ_DICT_VIEW) return mk_val<value_bool>(false);
+            return mk_val<value_bool>(is_val<value_object>(v) || is_val<value_array>(v) || is_val<value_string>(v) || is_val<value_undefined>(v));
+        }},
+        {"test_is_mapping", [](const func_args & args) -> value {
+            const value & v = args.get_pos(0);
+            return mk_val<value_bool>(is_val<value_object>(v) && !cast_val<value_object>(v)->is_namespace);
+        }},
         {"test_is_lower", [](const func_args & args) -> value {
             args.ensure_count(1, 1);   // Jinja2: str(value).islower()
             func_args none_args(args.ctx);
@@ -553,6 +585,15 @@ const func_builtins & global_builtins() {
         }},
         {"test_is_undefined", test_type_fn<value_undefined>},
         {"test_is_eq", test_compare_fn<value_compare_op::eq>},
+        {"test_is_==", test_compare_fn<value_compare_op::eq>},
+        {"test_is_!=", test_compare_fn<value_compare_op::ne>},
+        {"test_is_<", test_compare_fn<value_compare_op::lt>},
+        {"test_is_>", test_compare_fn<value_compare_op::gt>},
+        {"test_is_>=", test_compare_fn<value_compare_op::ge>},
+        {"test_is_<=", [](const func_args & args) -> value {
+            args.ensure_count(2, 2);
+            return mk_val<value_bool>(test_ge(args.get_pos(1), args.get_pos(0)));
+        }},
         {"test_is_equalto", test_compare_fn<value_compare_op::eq>},
         {"test_is_ge", test_compare_fn<value_compare_op::ge>},
         {"test_is_le", [](const func_args & args) -> value {
@@ -665,7 +706,78 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
     throw std::runtime_error("TypeError: the filter '" + name + "' does not apply to type " + input->type() + " (Unknown (built-in) filter)");
 }
 
+static value apply_filter_impl(context & ctx, std::string filter_id, value input, const func_args & args);
+
+value py_take_all(const value & v) {
+    auto out = mk_val<value_array>(v->as_array());
+    if (array_seq(v) == value_array_t::SEQ_GENERATOR) static_cast<value_array_t *>(v.get())->val_arr.clear();
+    return out;
+}
+
+// Jinja2 2.11's |select, |reject, |selectattr, |rejectattr, |map, |batch, |slice, |unique return generators and |reverse an iterator
+// (|dictsort, |sort, |groupby, |list, |sort return lists). A generator is true, has no length, cannot be indexed, and gives its items once.
+// Python rejects a surplus positional argument and an unknown keyword (TypeError); the table is generated from Jinja2's own signatures
+static void check_filter_signature(const std::string & filter_id, const func_args & args) {
+    struct sig { const char * name; int maxpos; const char * kws; bool variadic; };
+    static const sig sigs[] = {
+#include "filter_sigs.inc"
+    };
+    for (const sig & sg : sigs) {
+        if (filter_id != sg.name) continue;
+        if (sg.variadic) return;
+        int pos = 0;
+        const std::string kws = std::string(" ") + sg.kws + " ";
+        for (const auto & a : args.get_args()) {
+            if (const auto * k = cast_val<value_kwarg>(a)) {
+                if (kws.find(" " + k->key + " ") == std::string::npos) throw std::runtime_error("TypeError: filter '" + filter_id + "' got an unexpected keyword argument '" + k->key + "'");
+            } else {
+                pos++;
+            }
+        }
+        if (pos > sg.maxpos) throw std::runtime_error("TypeError: filter '" + filter_id + "' takes at most " + std::to_string(sg.maxpos) + " argument(s) besides the value, " + std::to_string(pos) + " were given");
+        return;
+    }
+}
+
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
+    check_filter_signature(filter_id, args);
+    if (filter_id == "items") throw std::runtime_error("TemplateAssertionError: no filter named 'items'");   // Jinja 3.x only
+    if (filter_id == "string") return mk_val<value_string>(value_to_py_str(input));   // soft_unicode(value): str() of anything, Undefined is ''
+    const auto seq = array_seq(input);
+    // the input was a list, tuple, range, dict view or dict: reversed() of it is an iterator (of a generator it is a list)
+    const bool from_seq = seq != value_array_t::SEQ_GENERATOR && (is_val<value_array>(input) || is_val<value_object>(input));
+    if (seq == value_array_t::SEQ_GENERATOR) {
+        if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'generator' has no len()");
+        if (filter_id == "last") throw std::runtime_error("TypeError: 'generator' object is not reversible");
+        if (filter_id == "first") {   // next(iter(g)): takes one item
+            auto * g = cast_val<value_array>(input);
+            if (g->val_arr.empty()) return mk_val<value_undefined>("No first item, sequence was empty.");
+            value f = g->val_arr.front();
+            g->val_arr.erase(g->val_arr.begin());
+            return f;
+        }
+        static const char * const iterating[] = {"list", "join", "sum", "min", "max", "sort", "unique", "map", "select", "reject", "selectattr",
+                                                 "rejectattr", "batch", "slice", "groupby", "reverse", "dictsort"};
+        for (const char * n : iterating) {
+            if (filter_id == n) { input = py_take_all(input); break; }
+        }
+    } else if (seq != value_array_t::SEQ_LIST) {
+        input = mk_val<value_array>(input->as_array());   // a view or a range filters like a list
+    }
+    value out = apply_filter_impl(ctx, filter_id, input, args);
+    if (is_val<value_array>(out) && array_seq(out) == value_array_t::SEQ_LIST) {
+        const bool gen = filter_id == "select" || filter_id == "reject" || filter_id == "selectattr" || filter_id == "rejectattr" ||
+                         filter_id == "map" || filter_id == "batch" || filter_id == "slice" || filter_id == "unique" ||
+                         (filter_id == "reverse" && from_seq);
+        if (gen) {
+            if (is_val<value_tuple>(out)) out = mk_val<value_array>(out->as_array());   // reversed(tuple) is an iterator too, not a tuple
+            static_cast<value_array_t *>(out.get())->seq = value_array_t::SEQ_GENERATOR;
+        }
+    }
+    return out;
+}
+
+static value apply_filter_impl(context & ctx, std::string filter_id, value input, const func_args & args) {
     if (filter_id == "format") {
         // Jinja2's do_format filter is `str(value) % (kwargs or args)`; the `.format()` string METHOD is a different thing
         std::vector<value> pos;
@@ -711,7 +823,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         {
             // json.dumps raises TypeError for an Undefined (or a function) anywhere inside the value
             std::function<void(const value &, int)> check = [&](const value & x, int depth) {
-                if (x->is_undefined() || is_val<value_func>(x)) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
+                if (x->is_undefined() || is_val<value_func>(x) || (is_val<value_object>(x) && cast_val<value_object>(x)->is_namespace)) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
                 if (depth > 200) return;
                 if (is_val<value_array>(x)) for (const auto & e : x->as_array()) check(e, depth + 1);
                 else if (is_val<value_object>(x)) for (const auto & kv : x->as_ordered_object()) check(kv.second, depth + 1);
@@ -1350,7 +1462,7 @@ const func_builtins & value_array_t::get_builtins() const {
                 auto val_input = args.get_pos(0);
                 value_t::stats_t::mark_used(val_input, true);
             }
-            return mk_val<value_string>(args.get_pos(0)->as_string());
+            return mk_val<value_string>(value_to_string_repr(args.get_pos(0)));   // str() of a container is its repr, with [...] for a cycle
         }},
         {"tojson", tojson},
         {"map", [](const func_args & args) -> value {
@@ -1491,7 +1603,7 @@ const func_builtins & value_object_t::get_builtins() const {
                 auto val_input = args.get_pos(0);
                 value_t::stats_t::mark_used(val_input, true);
             }
-            return mk_val<value_string>(args.get_pos(0)->as_string());
+            return mk_val<value_string>(value_to_string_repr(args.get_pos(0)));   // str() of a container is its repr, with [...] for a cycle
         }},
         {"length", [](const func_args & args) -> value {
             args.ensure_vals<value_object>();
@@ -1792,11 +1904,25 @@ static void value_to_json_internal(std::ostringstream & oss, const value & val, 
         std::vector<std::pair<std::string, value>> items;
         items.reserve(obj.size());
         for (const auto & pair : obj) {
-            items.emplace_back(is_val<value_float>(pair.first) ? float_json(pair.first->as_float()) : pair.first->as_string().str(), pair.second);
+            // json.dumps: a str key as it is, int/float/bool/None keys as their JSON text, any other key (a tuple) is a TypeError
+            const value & k = pair.first;
+            std::string ks;
+            if (is_val<value_float>(k)) ks = float_json(k->as_float());
+            else if (is_val<value_bool>(k)) ks = k->as_bool() ? "true" : "false";
+            else if (is_val<value_none>(k)) ks = "null";
+            else if (is_val<value_string>(k) || is_val<value_int>(k)) ks = k->as_string().str();
+            else throw std::runtime_error("TypeError: keys must be str, int, float, bool or None, not " + py_type_name(k));
+            items.emplace_back(ks, pair.second);
         }
         if (sort_keys) {
-            // same order as python json.dumps(sort_keys=True): utf-8 byte order is code point order
-            std::stable_sort(items.begin(), items.end(), [](const auto & a, const auto & b) { return a.first < b.first; });
+            // python json.dumps(sort_keys=True) sorts the ORIGINAL keys: numbers by value (10 after 9), str by code point (UTF-8 byte
+            // order is the same), a str against a number or None against anything is a TypeError
+            std::vector<size_t> order(obj.size());
+            for (size_t i = 0; i < order.size(); i++) order[i] = i;
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return py_compare(obj[a].first, obj[b].first) < 0; });
+            std::vector<std::pair<std::string, value>> sorted;
+            for (size_t i : order) sorted.push_back(items[i]);
+            items = std::move(sorted);
         }
         oss << "{";
         if (!items.empty()) {
@@ -1858,7 +1984,8 @@ static std::string py_quote(const std::string & s) {
         const uint32_t cp = parsed.codepoint;
         if (py_cp_nonprintable(cp)) {
             if (cp <= 0xff) snprintf(buf, sizeof(buf), "\\x%02x", cp);
-            else snprintf(buf, sizeof(buf), "\\u%04x", cp);
+            else if (cp <= 0xffff) snprintf(buf, sizeof(buf), "\\u%04x", cp);
+            else snprintf(buf, sizeof(buf), "\\U%08x", cp);
             out += buf;
         } else {
             out.append(s, i, parsed.bytes_consumed);
@@ -1872,6 +1999,11 @@ static std::string py_quote(const std::string & s) {
 // str.isprintable()'s verdict for one code point above ASCII, as far as kjinja knows: the control, separator and format characters
 // (exact below U+0250); unassigned and private-use code points above that are taken for printable (Python escapes them)
 bool py_cp_nonprintable(uint32_t cp) {
+    // the Cf (format) and Co (private use) code points above U+024F, as Unicode 15 has them
+    if ((cp >= 0x600 && cp <= 0x605) || cp == 0x61c || cp == 0x6dd || cp == 0x70f || cp == 0x890 || cp == 0x891 || cp == 0x8e2 ||
+        (cp >= 0xe000 && cp <= 0xf8ff) || (cp >= 0xfff9 && cp <= 0xfffb) || cp == 0x110bd || cp == 0x110cd || (cp >= 0x13430 && cp <= 0x1343f) ||
+        (cp >= 0x1bca0 && cp <= 0x1bca3) || (cp >= 0x1d173 && cp <= 0x1d17a) || cp == 0xe0001 || (cp >= 0xe0020 && cp <= 0xe007f) ||
+        (cp >= 0xf0000 && cp <= 0xffffd) || (cp >= 0x100000 && cp <= 0x10fffd)) return true;
     return (cp >= 0x80 && cp <= 0xa0) || cp == 0xad || (cp >= 0x2000 && cp <= 0x200f) ||
            (cp >= 0x2028 && cp <= 0x202f) || (cp >= 0x205f && cp <= 0x206f) || cp == 0x3000 ||
            cp == 0xfeff || cp == 0x1680 || cp == 0x180e;
@@ -1885,6 +2017,18 @@ std::string value_to_string_repr(const value & val) {
     } else if (is_val<value_int>(val) || is_val<value_float>(val) || is_val<value_bool>(val) || is_val<value_none>(val) ||
                is_val<value_array>(val) || is_val<value_object>(val)) {
         // the containers' as_string() calls this again for every item; a list that contains itself ends at the guard
+        // Python writes [...] / {...} for a container met again inside itself
+        static std::vector<const value_t *> printing;
+        if (is_val<value_array>(val) || is_val<value_object>(val)) {
+            for (const value_t * p : printing) {
+                if (p == val.get()) return is_val<value_object>(val) ? "{...}" : (val->kind == value_kind::TUPLE ? "(...)" : "[...]");
+            }
+        }
+        struct pushed {
+            bool on;
+            explicit pushed(const value & v) : on(is_val<value_array>(v) || is_val<value_object>(v)) { if (on) printing.push_back(v.get()); }
+            ~pushed() { if (on) printing.pop_back(); }
+        } pu(val);
         static int depth = 0;
         struct guard {
             guard() { if (++depth > JINJA_RECURSIVE_LIMIT) { depth = 0; throw std::runtime_error("value is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep"); } }

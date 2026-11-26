@@ -538,9 +538,15 @@ bool py_int_from_float(double f, int64_t & result) {
 
 bool py_parse_float(const std::string & text, double & result) { return py_float_from_string(text, result); }
 
+value py_arg_or_null(const func_args & args, const char * key, size_t pos) {
+    if (value k = args.get_kwarg(key, nullptr)) return k;
+    if (pos < args.count() && !is_val<value_kwarg>(args.get_args()[pos])) return args.get_args()[pos];
+    return nullptr;
+}
+
 value py_filter_int(const value & input, const func_args & args) {
-    value dflt = args.get_kwarg_or_pos("default", 0);
-    if (dflt->is_undefined()) dflt = mk_val<value_int>(0);
+    value dflt = py_arg_or_null(args, "default", 0);
+    if (!dflt) dflt = mk_val<value_int>(0);
     value vbase = args.get_kwarg_or_pos("base", 1);
     // the base only matters for a str, and a base that is not an int is a TypeError there, which falls through to int(float(value))
     const bool base_ok = vbase->is_undefined() || is_val<value_int>(vbase) || is_val<value_bool>(vbase);
@@ -563,8 +569,8 @@ value py_filter_int(const value & input, const func_args & args) {
 }
 
 value py_filter_float(const value & input, const func_args & args) {
-    value dflt = args.get_kwarg_or_pos("default", 0);
-    if (dflt->is_undefined()) dflt = mk_val<value_float>(0.0);
+    value dflt = py_arg_or_null(args, "default", 0);
+    if (!dflt) dflt = mk_val<value_float>(0.0);
     if (input->is_undefined()) undefined_error(input);
     if (is_val<value_string>(input)) {
         double f;
@@ -630,8 +636,12 @@ double round_double(double x, long nd) {
 } // namespace
 
 value py_filter_round(const value & input, const func_args & args) {
-    value vprec = args.get_kwarg_or_pos("precision", 0);
-    value vmeth = args.get_kwarg_or_pos("method", 1);
+    value vprec = py_arg_or_null(args, "precision", 0);
+    if (!vprec) vprec = mk_val<value_undefined>();
+    else if (vprec->is_undefined()) fail("TypeError: type Undefined cannot be interpreted as an integer");   // round(x, undef)
+    value vmeth = py_arg_or_null(args, "method", 1);
+    if (!vmeth) vmeth = mk_val<value_undefined>();
+    else if (vmeth->is_undefined()) fail("FilterArgumentError: method must be common, ceil or floor");
     const bool prec_none = vprec->is_none();   // round(x, None) is the int nearest to x (a tie goes to the even one)
     if (!vprec->is_undefined() && !prec_none && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
     const long nd = vprec->is_undefined() || prec_none ? 0 : static_cast<long>(vprec->as_int());

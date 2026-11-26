@@ -48,12 +48,6 @@ static std::string get_line_col(const std::string & source, size_t pos) {
     return "line " + std::to_string(line) + ", column " + std::to_string(col);
 }
 
-static void ensure_key_type_allowed(const value & val) {
-    if (!val->is_hashable()) {
-        throw std::runtime_error("Type: " + val->type() + " is not allowed as object key");
-    }
-}
-
 // execute with error handling
 value statement::execute(context & ctx) const {
     std::exception_ptr pending;
@@ -150,6 +144,25 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
     // str % value: printf-style formatting, whatever the right operand is (None and Undefined included)
     if (op.value == "%" && is_val<value_string>(left_val)) {
         return mk_val<value_string>(py_percent_format(left_val->as_string().str(), right_val));
+    }
+
+    // generators (one pass: `x in g` takes the items up to the match) and dict views (no + or *)
+    {
+        const bool in_op = op.value == "in" || op.value == "not in";
+        if (in_op && array_seq(right_val) == value_array_t::SEQ_GENERATOR) {
+            auto * g = static_cast<value_array_t *>(right_val.get());
+            size_t n = 0;
+            bool member = false;
+            while (n < g->val_arr.size() && !member) { member = py_equal_elem(left_val, g->val_arr[n]); n++; }
+            g->val_arr.erase(g->val_arr.begin(), g->val_arr.begin() + static_cast<std::ptrdiff_t>(n));
+            return mk_val<value_bool>(op.value == "in" ? member : !member);
+        }
+        const auto lseq = array_seq(left_val), rseq = array_seq(right_val);
+        const bool lodd = lseq != value_array_t::SEQ_LIST;   // generator, dict view, range: none of them adds or repeats
+        const bool rodd = rseq != value_array_t::SEQ_LIST;
+        if ((lodd || rodd) && (op.value == "+" || op.value == "*")) {
+            throw std::runtime_error("TypeError: unsupported operand type(s) for " + op.value + ": '" + py_type_name(left_val) + "' and '" + py_type_name(right_val) + "'");
+        }
     }
 
     // Handle undefined and null values
@@ -296,6 +309,9 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
     }
 
     // Value key in object
+    if (is_val<value_object>(right_val) && cast_val<value_object>(right_val)->is_namespace && (op.value == "in" || op.value == "not in")) {
+        throw std::runtime_error("TypeError: argument of type 'Namespace' is not iterable");
+    }
     if (is_val<value_object>(right_val)) {
         // case: key in {key: value}
         bool member = test_is_in();
@@ -349,6 +365,10 @@ static bool kj_is_const_expr(const statement * st, context & ctx) {
         }
         return kj_is_const_expr(m->property.get(), ctx);
     }
+    if (auto o = dynamic_cast<const object_literal *>(st)) {
+        for (const auto & kv : o->val) if (!kj_is_const_expr(kv.first.get(), ctx) || !kj_is_const_expr(kv.second.get(), ctx)) return false;
+        return true;
+    }
     if (auto a = dynamic_cast<const array_literal *>(st)) { for (const auto & i : a->val) if (!kj_is_const_expr(i.get(), ctx)) return false; return true; }
     if (auto a = dynamic_cast<const tuple_literal *>(st)) { for (const auto & i : a->val) if (!kj_is_const_expr(i.get(), ctx)) return false; return true; }
     if (auto f = dynamic_cast<const filter_expression *>(st)) {
@@ -400,7 +420,25 @@ value binary_expression::execute_impl(context & ctx) const {
         }
         return exec_binary_op(ctx, op, std::move(left_val), std::move(right_val));
     }
-    return exec_binary_op(ctx, op, std::move(left_val), right->execute(ctx));
+    value r = exec_binary_op(ctx, op, std::move(left_val), right->execute(ctx));
+    if (op.value == "*" && (is_val<value_array>(r)) && kj_is_const_expr(this, ctx)) {
+        // Jinja2 folds `[[0]] * 3` to a constant and writes it into the Python source as three separate lists: no aliasing
+        std::function<value(const value &)> detach = [&](const value & v) -> value {
+            if (is_val<value_array>(v) && array_seq(v) == value_array_t::SEQ_LIST) {
+                std::vector<value> items;
+                for (const auto & i : v->as_array()) items.push_back(detach(i));
+                return is_val<value_tuple>(v) ? value(mk_val<value_tuple>(std::move(items))) : value(mk_val<value_array>(std::move(items)));
+            }
+            if (is_val<value_object>(v) && !cast_val<value_object>(v)->is_namespace) {
+                auto o = mk_val<value_object>();
+                for (const auto & kv : v->as_ordered_object()) o->insert(kv.first, detach(kv.second));
+                return o;
+            }
+            return v;
+        };
+        return detach(r);
+    }
+    return r;
 }
 
 value comparison_chain_expression::execute_impl(context & ctx) const {
@@ -439,10 +477,10 @@ static void exec_call_args(context & ctx, const statements & arg_stmts, func_arg
                 args.push_back(mk_val<value_kwarg>(pair.first->as_string().str(), pair.second));
             }
         } else {
-            if (!is_val<value_array>(val)) {
-                throw std::runtime_error("Argument after * must be an array, got " + val->type());
+            if (!is_val<value_array>(val) && !is_val<value_string>(val) && !is_val<value_object>(val)) {
+                throw std::runtime_error("TypeError: argument after * must be an iterable, not " + py_type_name(val));
             }
-            for (const auto & item : val->as_array()) {
+            for (const auto & item : py_iterate(val)) {   // a list, a str's characters, a dict's keys, a generator's items
                 args.push_back(item);
             }
         }
@@ -481,7 +519,8 @@ value filter_expression::execute_impl(context & ctx) const {
 
 value filter_statement::execute_impl(context & ctx) const {
     // eval body as string, then apply filter
-    auto body_val = exec_statements(body, ctx);
+    context inner(ctx);   // a filter block is a scope of its own
+    auto body_val = exec_statements(body, inner);
     value_string parts = mk_val<value_string>();
     gather_string_parts_recursive(body_val, parts);
 
@@ -527,6 +566,7 @@ value test_expression::execute_impl(context & ctx) const {
         input->stats.ops.insert(test_name);
     }
 
+    check_test_signature(test_id, args.count() - 1);
     auto res = it->second(args);
 
     if (negate) {
@@ -587,7 +627,31 @@ value if_statement::execute_impl(context & ctx) const {
     return str;
 }
 
+// Python's tuple unpacking `a, (b, c) = value`: the value is iterated (a list, a tuple, a str's characters, a dict's keys, a
+// generator's items); the number of items must match. A target is an identifier or a tuple of targets.
+static void assign_target(const statement_ptr & target, const value & v, context & ctx, const char * where) {
+    if (auto * id = cast_stmt<identifier>(target)) {
+        ctx.set_val(id->val, v);
+        return;
+    }
+    auto * tuple = cast_stmt<tuple_literal>(target);
+    if (!tuple) throw std::runtime_error(std::string("Cannot unpack to non-identifier") + where + ": " + target->type());
+    std::vector<value> els;
+    if (is_val<value_array>(v)) els = array_seq(v) == value_array_t::SEQ_GENERATOR ? py_take_all(v)->as_array() : v->as_array();
+    else if (is_val<value_string>(v) || is_val<value_object>(v)) els = py_iterate(v);
+    else throw std::runtime_error(std::string("TypeError: cannot unpack non-iterable ") + py_type_name(v) + " object" + where);
+    if (els.size() != tuple->val.size()) {
+        throw std::runtime_error(std::string("ValueError: ") + (tuple->val.size() > els.size() ? "not enough values to unpack" : "too many values to unpack") + where +
+                                 " (expected " + std::to_string(tuple->val.size()) + ", got " + std::to_string(els.size()) + ")");
+    }
+    for (size_t i = 0; i < els.size(); ++i) assign_target(tuple->val[i], els[i], ctx, where);
+}
+
 value for_statement::execute_impl(context & ctx) const {
+    return run(ctx, nullptr, 0);
+}
+
+value for_statement::run(context & ctx, const value * iterable_override, int depth) const {
     context scope(ctx); // new scope for loop variables
 
     const jinja::select_expression * select_expr = cast_stmt<select_expression>(iterable);
@@ -598,7 +662,7 @@ value for_statement::execute_impl(context & ctx) const {
 
     JJ_DEBUG("Executing for statement, iterable type: %s", iter_expr->type().c_str());
 
-    value iterable_val = iter_expr->execute(scope);
+    value iterable_val = iterable_override ? *iterable_override : iter_expr->execute(scope);
 
     // mark the variable being iterated as used for stats
     if (ctx.is_get_stats) {
@@ -614,6 +678,9 @@ value for_statement::execute_impl(context & ctx) const {
     if (is_val<value_string>(iterable_val)) {
         iterable_val = mk_val<value_array>(py_iterate(iterable_val));   // a str iterates over its characters
     }
+    if (is_val<value_object>(iterable_val) && cast_val<value_object>(iterable_val)->is_namespace) {
+        throw std::runtime_error("TypeError: 'Namespace' object is not iterable");
+    }
     if (!is_val<value_array>(iterable_val) && !is_val<value_object>(iterable_val)) {
         throw std::runtime_error("TypeError: '" + py_type_name(iterable_val) + "' object is not iterable: expected iterable or object type in for loop: got " + iterable_val->type());
     }
@@ -623,8 +690,7 @@ value for_statement::execute_impl(context & ctx) const {
         JJ_DEBUG("%s", "For loop over object keys");
         auto & obj = iterable_val->as_ordered_object();
         for (auto & p : obj) {
-            auto tuple = mk_val<value_tuple>(p);
-            items.push_back(std::move(tuple));
+            items.push_back(p.first);   // Python iterates the KEYS of a dict; `for k, v in d` unpacks each key, `d.items()` gives pairs
         }
         if (ctx.is_get_stats) {
             value_t::stats_t::mark_used(iterable_val);
@@ -632,7 +698,7 @@ value for_statement::execute_impl(context & ctx) const {
         }
     } else {
         JJ_DEBUG("%s", "For loop over array items");
-        auto & arr = iterable_val->as_array();
+        const std::vector<value> arr = array_seq(iterable_val) == value_array_t::SEQ_GENERATOR ? py_take_all(iterable_val)->as_array() : iterable_val->as_array();
         for (const auto & item : arr) {
             items.push_back(item);
         }
@@ -642,92 +708,81 @@ value for_statement::execute_impl(context & ctx) const {
         }
     }
 
-    std::vector<std::function<void(context &)>> scope_update_fns;
+    if (!is_stmt<identifier>(loopvar) && !is_stmt<tuple_literal>(loopvar)) {
+        throw std::runtime_error("Invalid loop variable(s): " + loopvar->type());
+    }
+    // bind one item to the loop variable(s): an identifier, or a (nested) tuple target that unpacks any iterable item
+    const auto bind_item = [this](context & c, const value & item) {
+        if (auto * id = cast_stmt<identifier>(loopvar)) c.set_val(id->val, item);
+        else assign_target(loopvar, item, c, "");
+    };
+
+    // Python iterates a list as it is NOW (index by index): a body that appends, pops or sorts the list it loops over changes the loop.
+    // A filtered loop (`if`), a tuple, a range or a generator is a snapshot.
+    const bool live = is_val<value_array>(iterable_val) && !is_val<value_tuple>(iterable_val) && array_seq(iterable_val) == value_array_t::SEQ_LIST &&
+                      !(select_expr && test_expr);
+    const size_t dict_size_at_start = is_val<value_object>(iterable_val) ? iterable_val->as_ordered_object().size() : 0;
 
     std::vector<value> filtered_items;
-    for (size_t i = 0; i < items.size(); ++i) {
-        value current = items[i];
-
-        std::function<void(context&)> scope_update_fn = [](context &) { /* no-op */};
-        if (is_stmt<identifier>(loopvar)) {
-            auto id = cast_stmt<identifier>(loopvar)->val;
-
-            if (is_val<value_object>(iterable_val)) {
-                // case example: {% for key in dict %}
-                current = items[i]->as_array()[0];
-                scope_update_fn = [id, &items, i](context & ctx) {
-                    ctx.set_val(id, items[i]->as_array()[0]);
-                };
-            } else {
-                // case example: {% for item in list %}
-                scope_update_fn = [id, &items, i](context & ctx) {
-                    ctx.set_val(id, items[i]);
-                };
+    if (!live) {
+        for (size_t i = 0; i < items.size(); ++i) {
+            value current = items[i];
+            if (is_stmt<tuple_literal>(loopvar)) {
+                context probe(scope);
+                assign_target(loopvar, current, probe, "");   // raises now, as Jinja2 does when it unpacks the item
             }
-
-        } else if (is_stmt<tuple_literal>(loopvar)) {
-            // case example: {% for key, value in dict %}
-            auto tuple = cast_stmt<tuple_literal>(loopvar);
-            if (!is_val<value_array>(current)) {
-                throw std::runtime_error("Cannot unpack non-iterable type: " + current->type());
-            }
-            auto & c_arr = current->as_array();
-            if (tuple->val.size() != c_arr.size()) {
-                throw std::runtime_error(std::string("Too ") + (tuple->val.size() > c_arr.size() ? "few" : "many") + " items to unpack");
-            }
-            scope_update_fn = [tuple, &items, i](context & ctx) {
-                auto & c_arr = items[i]->as_array();
-                for (size_t j = 0; j < tuple->val.size(); ++j) {
-                    if (!is_stmt<identifier>(tuple->val[j])) {
-                        throw std::runtime_error("Cannot unpack non-identifier type: " + tuple->val[j]->type());
-                    }
-                    auto id = cast_stmt<identifier>(tuple->val[j])->val;
-                    ctx.set_val(id, c_arr[j]);
+            if (select_expr && test_expr) {
+                context loop_scope(scope);
+                bind_item(loop_scope, current);
+                value test_val = test_expr->execute(loop_scope);
+                if (!test_val->as_bool()) {
+                    continue;
                 }
-            };
-
-        } else {
-            throw std::runtime_error("Invalid loop variable(s): " + loopvar->type());
-        }
-
-        if (select_expr && test_expr) {
-            context loop_scope(scope);
-            scope_update_fn(loop_scope);
-            value test_val = test_expr->execute(loop_scope);
-            if (!test_val->as_bool()) {
-                continue;
             }
+            filtered_items.push_back(current);
         }
-        JJ_DEBUG("For loop: adding item type %s at index %zu", current->type().c_str(), i);
-        filtered_items.push_back(current);
-        scope_update_fns.push_back(scope_update_fn);
     }
-    JJ_DEBUG("For loop: %zu items after filtering", filtered_items.size());
+    const std::vector<value> & seq = live ? iterable_val->as_array() : filtered_items;
+    JJ_DEBUG("For loop: %zu items after filtering", seq.size());
 
     auto result = mk_val<value_array>();
 
-    bool noIteration = true;
-    for (size_t i = 0; i < filtered_items.size(); i++) {
-        JJ_DEBUG("For loop iteration %zu/%zu", i + 1, filtered_items.size());
+    bool noIteration = true, broke = false;
+    const int64_t length0 = static_cast<int64_t>(seq.size());   // loop.length is read once (Jinja2 caches len() at its first use)
+    for (size_t i = 0; i < seq.size(); i++) {
+        if (is_val<value_object>(iterable_val) && iterable_val->as_ordered_object().size() != dict_size_at_start) {
+            throw std::runtime_error("RuntimeError: dictionary changed size during iteration");
+        }
+        const value current_item = seq[i];
         context loop_scope(scope);
         value_object loop_obj = mk_val<value_object>();
         loop_obj->has_builtins = false; // loop object has no builtins
         loop_obj->insert("index", mk_val<value_int>(i + 1));
         loop_obj->insert("index0", mk_val<value_int>(i));
-        loop_obj->insert("revindex", mk_val<value_int>(filtered_items.size() - i));
-        loop_obj->insert("revindex0", mk_val<value_int>(filtered_items.size() - i - 1));
+        loop_obj->insert("revindex", mk_val<value_int>(length0 - static_cast<int64_t>(i)));
+        loop_obj->insert("revindex0", mk_val<value_int>(length0 - static_cast<int64_t>(i) - 1));
         loop_obj->insert("first", mk_val<value_bool>(i == 0));
-        loop_obj->insert("last", mk_val<value_bool>(i == filtered_items.size() - 1));
-        loop_obj->insert("length", mk_val<value_int>(filtered_items.size()));
-        loop_obj->insert("previtem", i > 0 ? filtered_items[i - 1] : mk_val<value_undefined>("previtem"));
-        loop_obj->insert("nextitem", i < filtered_items.size() - 1 ? filtered_items[i + 1] : mk_val<value_undefined>("nextitem"));
+        loop_obj->insert("last", mk_val<value_bool>(i == seq.size() - 1));
+        loop_obj->insert("length", mk_val<value_int>(length0));
+        loop_obj->insert("depth", mk_val<value_int>(depth + 1));
+        loop_obj->insert("depth0", mk_val<value_int>(depth));
+        if (recursive) {
+            loop_obj->val_call = mk_val<value_func>("loop", [this, &ctx, depth](const func_args & a) -> value {
+                if (a.count() != 1 || is_val<value_kwarg>(a.get_pos(0))) throw std::runtime_error("TypeError: loop() takes exactly one argument");
+                if (depth + 1 >= JINJA_RECURSIVE_LIMIT) throw std::runtime_error("RecursionError: the loop is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
+                value it = a.get_pos(0);
+                return run(ctx, &it, depth + 1);
+            });
+        }
+        loop_obj->insert("previtem", i > 0 ? seq[i - 1] : mk_val<value_undefined>("previtem"));
+        loop_obj->insert("nextitem", i < seq.size() - 1 ? seq[i + 1] : mk_val<value_undefined>("nextitem"));
         loop_obj->insert("cycle", mk_val<value_func>("cycle", [i](const func_args & a) -> value {
             // loop.cycle(a, b, ...): the argument number (index0 % count)
             if (a.count() == 0) throw std::runtime_error("TypeError: no items for cycling given");
             return a.get_pos(i % a.count());
         }));
         loop_scope.set_val("loop", loop_obj);
-        scope_update_fns[i](loop_scope);
+        bind_item(loop_scope, current_item);
         try {
             for (auto & stmt : body) {
                 value val = stmt->execute(loop_scope);
@@ -736,15 +791,20 @@ value for_statement::execute_impl(context & ctx) const {
         } catch (const continue_statement::signal &) {
             continue;
         } catch (const break_statement::signal &) {
+            broke = true;
             break;
         }
         noIteration = false;
     }
 
-    JJ_DEBUG("For loop complete, total iterations: %zu", filtered_items.size());
+    if (!broke && is_val<value_object>(iterable_val) && iterable_val->as_ordered_object().size() != dict_size_at_start) {
+        throw std::runtime_error("RuntimeError: dictionary changed size during iteration");   // raised by the iterator's last next() too
+    }
+    JJ_DEBUG("For loop complete, total iterations: %zu", seq.size());
     if (noIteration) {
+        context else_scope(ctx);   // the else body is in the loop's own scope in Jinja2: a set in it does not reach the enclosing one
         for (auto & stmt : default_block) {
-            value val = stmt->execute(ctx);
+            value val = stmt->execute(else_scope);
             result->push_back(output_value(val));
         }
     }
@@ -756,7 +816,8 @@ value for_statement::execute_impl(context & ctx) const {
 }
 
 value set_statement::execute_impl(context & ctx) const {
-    auto rhs = val ? val->execute(ctx) : exec_statements(body, ctx);
+    context block_scope(ctx);   // a block set ({% set x %}..{% endset %}) is a scope of its own
+    auto rhs = val ? val->execute(ctx) : exec_statements(body, block_scope);
 
     if (is_stmt<identifier>(assignee)) {
         // case: {% set my_var = value %}
@@ -766,22 +827,7 @@ value set_statement::execute_impl(context & ctx) const {
 
     } else if (is_stmt<tuple_literal>(assignee)) {
         // case: {% set a, b = value %}
-        auto tuple = cast_stmt<tuple_literal>(assignee);
-        if (!is_val<value_array>(rhs)) {
-            throw std::runtime_error("Cannot unpack non-iterable type in set: " + rhs->type());
-        }
-        auto & arr = rhs->as_array();
-        if (arr.size() != tuple->val.size()) {
-            throw std::runtime_error(std::string("Too ") + (tuple->val.size() > arr.size() ? "few" : "many") + " items to unpack in set");
-        }
-        for (size_t i = 0; i < tuple->val.size(); ++i) {
-            auto & elem = tuple->val[i];
-            if (!is_stmt<identifier>(elem)) {
-                throw std::runtime_error("Cannot unpack to non-identifier in set: " + elem->type());
-            }
-            auto var_name = cast_stmt<identifier>(elem)->val;
-            ctx.set_val(var_name, arr[i]);
-        }
+        assign_target(assignee, rhs, ctx, " in set");
 
     } else if (is_stmt<member_expression>(assignee)) {
         // case: {% set ns.my_var = value %}
@@ -795,8 +841,8 @@ value set_statement::execute_impl(context & ctx) const {
         auto prop_name = cast_stmt<identifier>(member->property)->val;
 
         value object = member->object->execute(ctx);
-        if (!is_val<value_object>(object)) {
-            throw std::runtime_error("Cannot assign to member of non-object");
+        if (!is_val<value_object>(object) || !cast_val<value_object>(object)->is_namespace) {
+            throw std::runtime_error("TemplateRuntimeError: cannot assign attribute on non-namespace object");
         }
         auto obj_ptr = cast_val<value_object>(object);
         JJ_DEBUG("Setting object property '%s' with value type %s", prop_name.c_str(), rhs->type().c_str());
@@ -811,7 +857,7 @@ value set_statement::execute_impl(context & ctx) const {
 // Binds a call's arguments to the parameters of a macro the way Jinja2 does: positional arguments in order, keyword
 // arguments by name, a parameter that was not passed takes its default or is Undefined, a surplus positional argument, an
 // unknown keyword and a doubly given name are TypeErrors
-static inline void bind_parameters(const std::string & name, const statements & this_args, const func_args & args, context & ctx) {
+static inline void bind_parameters(const std::string & name, const statements & this_args, const func_args & args, context & ctx, bool uses_varargs = false, bool uses_kwargs = false) {
     std::vector<value> pos;
     std::vector<std::pair<std::string, value>> kw;
     for (const auto & a : args.get_args()) {
@@ -833,13 +879,25 @@ static inline void bind_parameters(const std::string & name, const statements & 
         names.push_back(id->val);
     }
     if (pos.size() > names.size()) {
-        throw std::runtime_error("TypeError: macro '" + name + "' takes not more than " + std::to_string(names.size()) + " argument(s)");
+        if (!uses_varargs) throw std::runtime_error("TypeError: macro '" + name + "' takes not more than " + std::to_string(names.size()) + " argument(s)");
+        ctx.set_val("varargs", mk_val<value_tuple>(std::vector<value>(pos.begin() + static_cast<std::ptrdiff_t>(names.size()), pos.end())));
+        pos.resize(names.size());
+    } else if (uses_varargs) {
+        ctx.set_val("varargs", mk_val<value_tuple>(std::vector<value>()));
     }
-    for (const auto & k : kw) {
-        if (std::find(names.begin(), names.end(), k.first) == names.end()) {
-            throw std::runtime_error("TypeError: macro '" + name + "' takes no keyword argument '" + k.first + "'");
+    {
+        auto extra = mk_val<value_object>();
+        for (const auto & k : kw) {
+            if (std::find(names.begin(), names.end(), k.first) == names.end()) {
+                if (!uses_kwargs) throw std::runtime_error("TypeError: macro '" + name + "' takes no keyword argument '" + k.first + "'");
+                extra->insert(k.first, k.second);
+            }
         }
+        if (uses_kwargs) ctx.set_val("kwargs", extra);
     }
+    // Jinja2: the arguments that were passed are bound first, the missing ones are Undefined until their default runs (in order),
+    // so a default that names its own parameter (m(x=x)) or a later one that was not passed sees an Undefined, not an outer x
+    std::vector<bool> missing(names.size(), false);
     for (size_t i = 0; i < names.size(); ++i) {
         const value * given = nullptr;
         for (const auto & k : kw) if (k.first == names[i]) given = &k.second;
@@ -848,10 +906,14 @@ static inline void bind_parameters(const std::string & name, const statements & 
             ctx.set_val(names[i], pos[i]);
         } else if (given) {
             ctx.set_val(names[i], *given);
-        } else if (is_stmt<keyword_argument_expression>(this_args[i])) {
-            ctx.set_val(names[i], cast_stmt<keyword_argument_expression>(this_args[i])->val->execute(ctx));   // in the macro's scope: a default can use an earlier parameter
         } else {
+            missing[i] = true;
             ctx.set_val(names[i], mk_val<value_undefined>(names[i]));
+        }
+    }
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (missing[i] && is_stmt<keyword_argument_expression>(this_args[i])) {
+            ctx.set_val(names[i], cast_stmt<keyword_argument_expression>(this_args[i])->val->execute(ctx));
         }
     }
 }
@@ -862,14 +924,29 @@ value macro_statement::execute_impl(context & ctx) const {
     }
     std::string name = cast_stmt<identifier>(this->name)->val;
 
-    const func_handler func = [this, name](const func_args & args) -> value {
+    // Jinja2 resolves the free names of a macro where it is DEFINED (not where it is called): a macro at the top level sees the
+    // template's own variables (looked up at call time), never the locals of its caller; one defined inside a loop or another
+    // macro sees a copy of the scope it was defined in
+    context * def_root = ctx.is_root() ? &ctx : nullptr;
+    context * def_live = &ctx;   // a macro called while its defining scope still exists sees that scope as it is NOW, like a closure
+    const std::weak_ptr<bool> def_alive = def_root ? std::weak_ptr<bool>() : ctx.alive_token();
+    std::shared_ptr<context> def_snap = def_root ? nullptr : std::make_shared<context>(ctx.snapshot());
+    auto self_box = std::make_shared<std::weak_ptr<value_t>>();
+
+    const func_handler func = [this, name, def_root, def_live, def_alive, def_snap, self_box](const func_args & args) -> value {
         if (args.ctx.macro_depth >= JINJA_RECURSIVE_LIMIT) {
             throw std::runtime_error("macro calls are nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
         }
-        context macro_ctx(args.ctx); // new scope for macro execution
+        const auto alive = def_alive.lock();
+        const context & lexical = def_root ? *def_root : (alive && *alive) ? *def_live : *def_snap;
+        context macro_ctx(lexical); // new scope for macro execution
         macro_ctx.macro_depth = args.ctx.macro_depth + 1;
+        if (def_snap) {
+            if (value self = self_box->lock()) macro_ctx.set_val(name, self);   // a nested macro can call itself
+        }
+        if (args.ctx.pending_caller) macro_ctx.set_val("caller", args.ctx.pending_caller);
 
-        bind_parameters(name, this->args, args, macro_ctx);
+        bind_parameters(name, this->args, args, macro_ctx, this->uses_varargs, this->uses_kwargs);
 
         // execute macro body
         JJ_DEBUG("Executing macro '%s' body with %zu statements", name.c_str(), this->body.size());
@@ -879,7 +956,17 @@ value macro_statement::execute_impl(context & ctx) const {
     };
 
     JJ_DEBUG("Defining macro '%s' with %zu parameters", name.c_str(), args.size());
-    ctx.set_val(name, mk_val<value_func>(name, func));
+    value_func fv = mk_val<value_func>(name, func);
+    fv->is_macro = true;
+    fv->macro_catch_kwargs = uses_kwargs;
+    fv->macro_catch_varargs = uses_varargs;
+    fv->macro_caller = uses_caller;
+    for (const auto & a : this->args) {
+        if (const auto * id = cast_stmt<identifier>(a)) fv->macro_args.push_back(id->val);
+        else if (const auto * kw = cast_stmt<keyword_argument_expression>(a)) { if (const auto * kid = cast_stmt<identifier>(kw->key)) fv->macro_args.push_back(kid->val); }
+    }
+    *self_box = fv;
+    ctx.set_val(name, fv);
     return mk_val<value_undefined>();
 }
 
@@ -914,7 +1001,9 @@ value call_statement::execute_impl(context & ctx) const {
     };
 
     context call_ctx(ctx);
-    call_ctx.set_val("caller", mk_val<value_func>("caller", func));
+    value_func caller_fn = mk_val<value_func>("caller", func);
+    caller_fn->is_macro = true;
+    call_ctx.pending_caller = caller_fn;
 
     func_args args(call_ctx);
     exec_call_args(ctx, call_expr->args, args);
@@ -936,7 +1025,20 @@ member_expression::member_expression(statement_ptr && object, statement_ptr && p
     }
 }
 
+// Jinja2 folds a subscript of constants (`[1,2,3][1.0:]`, `{'a':1}[1:]`) when it compiles the template, and its getitem turns a
+// TypeError or LookupError into an Undefined there; with a variable the same subscript raises. Reproduce the fold.
 value member_expression::execute_impl(context & ctx) const {
+    try {
+        return execute_member(ctx);
+    } catch (const std::runtime_error & e) {
+        const std::string what = e.what();
+        const bool swallowed = what.rfind("TypeError", 0) == 0 || what.rfind("KeyError", 0) == 0 || what.rfind("IndexError", 0) == 0;
+        if (swallowed && computed && kj_is_const_expr(this, ctx)) return mk_val<value_undefined>("object_property");
+        throw;
+    }
+}
+
+value member_expression::execute_member(context & ctx) const {
     value object = this->object->execute(ctx);
 
     value property;
@@ -954,6 +1056,9 @@ value member_expression::execute_impl(context & ctx) const {
             // Jinja2 compiles obj[a:b] to a plain Python subscript (no Undefined fallback at run time), so all of these are errors
             // (a subscript of literals alone is folded at compile time and prints an empty string instead: Known gaps)
             if (object->is_undefined()) throw std::runtime_error("UndefinedError: an undefined value cannot be sliced");
+            if (array_seq(object) == value_array_t::SEQ_GENERATOR || array_seq(object) == value_array_t::SEQ_DICT_VIEW) {
+                throw std::runtime_error("TypeError: '" + py_type_name(object) + "' object is not subscriptable");
+            }
             if (is_val<value_object>(object)) throw std::runtime_error("KeyError: slice(...)");
             const bool seq = is_val<value_array>(object) || is_val<value_string>(object);
             if (!seq) throw std::runtime_error("TypeError: '" + py_type_name(object) + "' object is not subscriptable");
@@ -995,7 +1100,16 @@ value member_expression::execute_impl(context & ctx) const {
             std::vector<value> items;
             const auto & src = object->as_array();
             for (int64_t i : pick) items.push_back(src[static_cast<size_t>(i)]);
-            return is_val<value_tuple>(object) ? mk_val<value_tuple>(std::move(items)) : mk_val<value_array>(std::move(items));
+            if (is_val<value_tuple>(object)) return mk_val<value_tuple>(std::move(items));
+            auto res = mk_val<value_array>(std::move(items));
+            if (array_seq(object) == value_array_t::SEQ_RANGE) {   // a slice of a range is a range
+                const auto * r = cast_val<value_array>(object);
+                res->seq = value_array_t::SEQ_RANGE;
+                res->aux[0] = r->aux[0] + b0 * r->aux[2];
+                res->aux[1] = r->aux[0] + e0 * r->aux[2];
+                res->aux[2] = r->aux[2] * step;
+            }
+            return res;
         } else {
             property = this->property->execute(ctx);
         }
@@ -1034,7 +1148,10 @@ value member_expression::execute_impl(context & ctx) const {
         return mk_val<value_undefined>("object_property");
     }
 
-    ensure_key_type_allowed(property);
+    if ((!property->is_hashable() || !property->is_immutable()) && !is_val<value_undefined>(object)) {
+        // d[[0]]: TypeError: unhashable type, which Jinja2's getitem turns into an Undefined
+        return mk_val<value_undefined>("object_property");
+    }
 
     if (is_val<value_undefined>(object)) {
         // Jinja2's default Undefined raises for any attribute or item of an undefined value, also in front of |default
@@ -1047,6 +1164,8 @@ value member_expression::execute_impl(context & ctx) const {
         }
         JJ_DEBUG("Accessed property '%s' value, got type: %s", property->as_string().str().c_str(), val->type().c_str());
 
+    } else if (array_seq(object) == value_array_t::SEQ_GENERATOR || array_seq(object) == value_array_t::SEQ_DICT_VIEW) {
+        // a generator and a dict view have no __getitem__ and no attributes of a list: Undefined
     } else if (is_val<value_array>(object) || is_val<value_string>(object)) {
         if (is_val<value_int>(property) || is_val<value_bool>(property)) {
             int64_t index = property->as_int();
@@ -1112,6 +1231,7 @@ value call_expression::execute_impl(context & ctx) const {
     exec_call_args(ctx, this->args, args);
     // execute callee
     value callee_val = callee->execute(ctx);
+    if (is_val<value_object>(callee_val) && cast_val<value_object>(callee_val)->val_call) callee_val = cast_val<value_object>(callee_val)->val_call;   // loop(...)
     if (!is_val<value_func>(callee_val)) {
         throw std::runtime_error((callee_val->is_undefined() ? "UndefinedError: " : "TypeError: ") + std::string("Callee is not a function: got ") + callee_val->type());
     }

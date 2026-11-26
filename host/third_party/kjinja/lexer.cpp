@@ -13,22 +13,35 @@
 
 namespace jinja {
 
-static void string_lstrip(std::string & s, const char * chars) {
-    size_t start = s.find_first_not_of(chars);
-    if (start == std::string::npos) {
-        s.clear();
-    } else {
-        s.erase(0, start);
-    }
+// Python's str.isspace() / re `\s` set, as UTF-8: Jinja2's `-` markers strip exactly these (NBSP, U+2000-U+200A, U+3000 ... included)
+static size_t py_space_len(const std::string & s, size_t i) {
+    if (i >= s.size()) return 0;
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if ((c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20)) return 1;
+    auto at = [&](size_t k) { return i + k < s.size() ? static_cast<unsigned char>(s[i + k]) : 0u; };
+    if (c == 0xC2 && (at(1) == 0x85 || at(1) == 0xA0)) return 2;
+    if (c == 0xE1 && at(1) == 0x9A && at(2) == 0x80) return 3;                                  // U+1680
+    if (c == 0xE2 && at(1) == 0x80 && ((at(2) >= 0x80 && at(2) <= 0x8A) || at(2) == 0xA8 || at(2) == 0xA9 || at(2) == 0xAF)) return 3;   // U+2000-200A, 2028, 2029, 202F
+    if (c == 0xE2 && at(1) == 0x81 && at(2) == 0x9F) return 3;                                  // U+205F
+    if (c == 0xE3 && at(1) == 0x80 && at(2) == 0x80) return 3;                                  // U+3000
+    return 0;
 }
-
-static void string_rstrip(std::string & s, const char * chars) {
-    size_t end = s.find_last_not_of(chars);
-    if (end == std::string::npos) {
-        s.clear();
-    } else {
-        s.erase(end + 1);
+// the byte length of the whitespace character that ends at s[end), 0 if the character before `end` is not one
+static size_t py_space_len_before(const std::string & s, size_t end) {
+    for (size_t n = 1; n <= 3 && n <= end; n++) {
+        if (py_space_len(s, end - n) == n) return n;
     }
+    return 0;
+}
+static void py_lstrip(std::string & s) {
+    size_t i = 0;
+    while (size_t n = py_space_len(s, i)) i += n;
+    s.erase(0, i);
+}
+static void py_rstrip(std::string & s) {
+    size_t e = s.size();
+    while (size_t n = py_space_len_before(s, e)) e -= n;
+    s.erase(e);
 }
 
 lexer_result lexer::tokenize(const std::string & source) {
@@ -42,21 +55,36 @@ lexer_result lexer::tokenize(const std::string & source) {
         return {tokens, src};
     }
 
-    // Normalize \r\n or \r to \n
-    for (std::string::size_type pos = 0; (pos = src.find("\r\n", pos)) != std::string::npos; ) {
-        src.erase(pos, 1);
-        ++pos;
+    // Jinja2's lexer rebuilds the source as '\n'.join(source.splitlines()): every line boundary of str.splitlines() (\n \r \r\n
+    // \v \f \x1c \x1d \x1e U+0085 U+2028 U+2029) becomes \n and ONE terminator at the very end disappears (keep_trailing_newline is off)
+    {
+        std::string out;
+        out.reserve(src.size());
+        size_t i = 0;
+        bool pending = false;   // a line boundary was seen and no character since: a boundary at the end is dropped
+        while (i < src.size()) {
+            const unsigned char c = static_cast<unsigned char>(src[i]);
+            size_t n = 0;
+            if (c == '\r') n = (i + 1 < src.size() && src[i + 1] == '\n') ? 2 : 1;
+            else if (c == '\n' || c == 0x0b || c == 0x0c || c == 0x1c || c == 0x1d || c == 0x1e) n = 1;
+            else if (c == 0xC2 && i + 1 < src.size() && static_cast<unsigned char>(src[i + 1]) == 0x85) n = 2;
+            else if (c == 0xE2 && i + 2 < src.size() && static_cast<unsigned char>(src[i + 1]) == 0x80 &&
+                     (static_cast<unsigned char>(src[i + 2]) == 0xA8 || static_cast<unsigned char>(src[i + 2]) == 0xA9)) n = 3;
+            if (n) {
+                if (pending) out += '\n';   // the previous boundary now has a line after it
+                pending = true;
+                i += n;
+                continue;
+            }
+            if (pending) { out += '\n'; pending = false; }
+            out += static_cast<char>(c);
+            i++;
+        }
+        // "a\n" -> "a" (the boundary is the terminator of the last line); "a\n\n" -> "a\n": one boundary pending at the end is dropped
+        src = out;
     }
-    for (std::string::size_type pos = 0; (pos = src.find("\r", pos)) != std::string::npos; ) {
-        src.replace(pos, 1, 1, '\n');
-        ++pos;
-    }
-
-    // In the default configuration:
-    //  - a single trailing newline is stripped if present
-    //  - other whitespace (spaces, tabs, newlines etc.) is returned unchanged
-    if (source.back() == '\n') {
-        src.pop_back();
+    if (src.empty()) {
+        return {tokens, src};
     }
 
     size_t pos = 0;
@@ -259,7 +287,7 @@ lexer_result lexer::tokenize(const std::string & source) {
                 // example: {last_block}[space]text
                 // doing lstrip on text, effectively rstrip the LAST block
                 // JJ_DEBUG("RSTRIP block detected, current text: '%s'", text.c_str());
-                string_lstrip(text, " \t\r\n");
+                py_lstrip(text);
             }
 
             // kjinja: "{-" is an expression opener that strips (the old "{{-"), as "{%-" and "{#-"
@@ -268,7 +296,7 @@ lexer_result lexer::tokenize(const std::string & source) {
                 // example: text[space]{current_block}
                 // doing rstrip on text, effectively lstrip the CURRENT block
                 // JJ_DEBUG("LSTRIP block detected, current text: '%s'", text.c_str());
-                string_rstrip(text, " \t\r\n");
+                py_rstrip(text);
             }
 
             if (!text.empty()) {
@@ -375,10 +403,10 @@ lexer_result lexer::tokenize(const std::string & source) {
                         const bool minus_before = q < src.size() && (src[q] == '-' || src[q] == '+');
                         const bool is_minus = q < src.size() && src[q] == '-';
                         if (minus_before) ++q;
-                        while (q < src.size() && std::isspace(static_cast<unsigned char>(src[q]))) ++q;
+                        while (size_t sn = py_space_len(src, q)) q += sn;
                         if (src.compare(q, 6, "endraw") == 0) {
                             q += 6;
-                            while (q < src.size() && std::isspace(static_cast<unsigned char>(src[q]))) ++q;
+                            while (size_t sn = py_space_len(src, q)) q += sn;
                             if (q < src.size() && src[q] == '-') { strip_after = true; ++q; }
                             if (q + 1 < src.size() && src[q] == '%' && src[q + 1] == '}') {
                                 body_end = scan; strip_tail = is_minus; after = q + 2;
@@ -389,16 +417,18 @@ lexer_result lexer::tokenize(const std::string & source) {
                         scan += 2;
                     }
                     if (body_end == std::string::npos) {
-                        throw lexer_exception("Missing end of raw directive", source, pos);
+                        // Jinja2 2.11: a raw block that never ends is a syntax error, except at the very end of the template ("{% raw %}" alone renders "")
+                        if (pos < src.size()) throw lexer_exception("Missing end of raw directive", source, pos);
+                        body_end = pos; after = src.size(); strip_tail = false; strip_after = false;
                     }
                     std::string body = src.substr(pos, body_end - pos);
-                    if (strip_head) string_lstrip(body, " \t\r\n");
-                    if (strip_tail) string_rstrip(body, " \t\r\n");
+                    if (strip_head) py_lstrip(body);
+                    if (strip_tail) py_rstrip(body);
                     const size_t raw_start = tokens[nt - 3].pos;
                     tokens.resize(nt - 3);
                     if (!body.empty()) tokens.push_back({token::text, body, raw_start});
                     pos = after;
-                    if (strip_after) while (pos < src.size() && std::isspace(static_cast<unsigned char>(src[pos]))) ++pos;
+                    if (strip_after) while (size_t sn = py_space_len(src, pos)) pos += sn;
                     // an empty comment makes the next text count as text after a closed tag
                     tokens.push_back({token::comment, "", pos});
                 }

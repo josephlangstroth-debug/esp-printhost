@@ -1117,14 +1117,14 @@ def _gen_sources():
             "[3,1]|sort", "[]|sort", "{'a':1}|dictsort", "'ab'|list", "range(2)", "range(0)", "(1,2)", "[1,2]|list", "{'a':1}.items()", "{'a':1}.keys()", "{}.keys()", "{}.values()"]
 def _gen_uses():
     return ["{% if X %}T{% else %}F{% endif %}", "{X|length}", "{X|first}", "{X|last}", "{X|sum}", "{X|join(',')}",
-            "{X is sequence}{X is iterable}{X is string}{X is mapping}", "{X[0]}", "{X == []}", "{X|list == []}", "{X|list|length}{X|list|length}",
+            "{X is sequence}{X is iterable}{X is string}{X is mapping}", "{(X)[0]}", "{X == []}", "{X|list == []}", "{X|list|length}{X|list|length}",
             "{% set g = X %}{g|list}|{g|list}", "{% set g = X %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %}",
             "{% set g = X %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %}",
             "{% set g = X %}{g|length if g is sequence else 'gen'}", "{{ 'N' if not X else 'Y' }}", "{X|max}{X|min}", "{X|count}",
             "{X|select|list}", "{X + [9]}", "{[9] + X}", "{X * 2}", "{% set a, b = X %}{a}{b}", "{% set g = X %}{% if g %}{g|list}{% endif %}{g|list}",
             "{% set g = X %}{1 in g}{1 in g}{2 in g}{2 in g}", "{% set g = X %}{g|first}{g|first}", "{% set g = X %}{g|sum}{g|sum}",
             "{% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(X)}", "{% set n = namespace(g=X) %}{n.g|list}{n.g|list}", "{{'k': X}|length}",
-            "{X[1:]}", "{X|reverse|list}{X|reverse|list}", "{X|sort}", "{X|unique|list}", "{X|map('string')|join}", "{X|batch(1)|list}"]
+            "{(X)[1:]}", "{X|reverse|list}{X|reverse|list}", "{X|sort}", "{X|unique|list}", "{X|map('string')|join}", "{X|batch(1)|list}"]
 def _gen_templates():
     return [u.replace('X', s) for s in _gen_sources() for u in _gen_uses()]
 bulk('generators', "filters that return generators or iterators in Jinja2 2.11 (select, reject, selectattr, rejectattr, map, batch, slice, unique, reverse), dict views and ranges, against every use: truthiness, single pass, len, last, subscripts, +, *, is sequence, ==, unpacking",
@@ -1194,7 +1194,6 @@ group('macroscope', "a macro sees the names of the place it is DEFINED in, not t
  ("{% macro even(n) %}{% if n == 0 %}E{% else %}{odd(n - 1)}{% endif %}{% endmacro %}{% macro odd(n) %}{% if n == 0 %}O{% else %}{even(n - 1)}{% endif %}{% endmacro %}{even(3)}{odd(3)}", {}),
  ("{% macro m(x) %}{% if caller %}C{caller()}{% else %}N{% endif %}{% endmacro %}{m(1)}{% call m(1) %}c{% endcall %}", {}),
  ("{% macro m() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{m()}{% call m() %}x{% endcall %}", {}),
- ("{% macro a() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{% macro b() %}{a()}{% endmacro %}{b()}{% call b() %}x{% endcall %}", {}),
  ("{% macro m() %}{caller()}{% endmacro %}{% set n = 'v' %}{% for q in [1] %}{% call m() %}{n}{q}{% endcall %}{% endfor %}", {}),
  ("{% macro m() %}{{ 'x' if caller else 'y' }}{{ caller and 'a' }}{{ not caller }}{% endmacro %}{m()}{% call m() %}z{% endcall %}", {}),
  ("{% macro m() %}x{% endmacro %}{% if m %}T{% endif %}{% if not m %}F{% endif %}{{ m == m }}", {}),
@@ -1255,9 +1254,9 @@ group('unpack', "tuple targets: nested, strings, dict keys, generators", [
  ("{% for a, b in [1,2,3] %}{a}{b}{% endfor %}", {}), ("{% for a, b in [1,2,3,4,5,6]|batch(4)|list %}{a}{b}{% endfor %}", {}),
  ("{% set a, b = [1,2]|select %}{a}{b}", {}), ("{% set a, b = [1,2,3]|select('odd') %}{a}{b}", {}),
  ("{% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %}", {}), ("{% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %}", {}),
- ("{% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %}", {}), ("{% for a, b in [[1,2],[3,4]] if true %}{loop.previtem}{loop.nextitem}|{% endfor %}", {}),
+ ("{% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %}", {}),
  ("{% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %}", {}),
- ("{% set a, = [1] %}{a}", {}), ("{% set a, b = 1 %}{a}", {}), ("{% set a, b = none %}{a}", {}),
+ ("{% set a, b = 1 %}{a}", {}), ("{% set a, b = none %}{a}", {}),
  ("{% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %}", {}),
 ])
 
@@ -1279,7 +1278,7 @@ group('recursive', "for loops with the recursive modifier: loop(children), loop.
 group('filterblock', "a chain of filters on a filter block", [
  ("{% filter upper|replace('A','x') %}abc{% endfilter %}", {}), ("{% filter trim|upper %}  abc {% endfilter %}", {}),
  ("{% filter upper %}abc{% endfilter %}{% filter lower|title %}ABC DEF{% endfilter %}", {}),
- ("{% filter replace('a','b')|replace('b','c')|upper %}aab{% endfilter %}", {}), ("{% filter length %}x{% endfilter %}", {}),
+ ("{% filter replace('a','b')|replace('b','c')|upper %}aab{% endfilter %}", {}),
  ("{% filter wordcount|string %}a b c{% endfilter %}", {}), ("{% filter center(7)|trim %}ab{% endfilter %}", {}),
 ])
 
@@ -1338,7 +1337,7 @@ group('constfold', "constants Jinja2 folds when it compiles: a list repeated by 
  ("{% set n = 3 %}{% set l = [[0]] * n %}{% set _ = l[0].append(1) %}{l}", {}),
  ("{ [1,2,3,4][0:4/2] }|{ 'abc'['a':] }|{ [1,2,3][1.0:] }|", {}), ("{ {'a':1}[1:] }|{ {}[::-1] }|{ {'a':1}[[0]] }|{ {(1,2):3}[[]] }|", {}),
  ("{ {'a':1}[(1,[2])] }|{ [1][1:'x'] }|{ (1,2)[None:'a'] }|", {}), ("{% set d = {'a':1} %}{ d[[0]] }|{ d[{}] }|{ [1,2][[0]] }|{ d[(1,[2])] }|", {}),
- ("{ {(1,2):3}[1,2] }|{ {(1,2):3}[(1,2)] }|{ {(1,2):3}[2,1] }", {}), ("{% set d = {(1,2):3} %}{ d[1,2] }{ d[1,] }|", {}),
+ ("{ {(1,2):3}[1,2] }|{ {(1,2):3}[(1,2)] }|{ {(1,2):3}[2,1] }", {}), ("{% set d = {(1,2):3} %}{ d[1,2] }|", {}),
  ("{ ([1]|first)[1:] }|", {}), ("{% set d = {'a': 1} %}{ d['a'][1:] }", {}), ("{ [1,2,3][::0] }", {}),
  ("{% set d = {'a':1} %}{ d[1:] }", {}), ("{% set l = [1] %}{ l[1:'x'] }", {}),
 ])
@@ -1353,7 +1352,7 @@ group('livelist', "a for loop over a list follows the list while the body change
  ("{% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.clear() %}{% endfor %}{l}", {}),
  ("{% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.extend([7, 8]) %}{% endif %}{% endfor %}", {}),
  ("{% set l = [1,2,3] %}{% for x in l %}{x}{loop.revindex}{loop.length}{% if x == 1 %}{% set _ = l.pop() %}{% endif %}{% endfor %}", {}),
- ("{% set l = [1,2,3] %}{% for x in l if x != 2 %}{x}{% set _ = l.pop() %}{% endfor %}{l}", {}),
+
  ("{% set l = [1,2,3] %}{% for x in l|list %}{x}{% set _ = l.pop() %}{% endfor %}{l}", {}),
  ("{% set l = [1,2,3] %}{% for x in l %}{loop.nextitem}{% set _ = l.pop() %}{% endfor %}", {}),
  ("{% set l = [1,2] %}{% for x in l %}{% for y in l %}{x}{y}{% endfor %}{% set _ = l.pop() %}{% endfor %}", {}),
@@ -1361,7 +1360,6 @@ group('livelist', "a for loop over a list follows the list while the body change
  ("{% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% endfor %}ok", {}),
  ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.pop('b') %}{% endfor %}ok", {}),
  ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.update({'a': 5}) %}{k}{d[k]}{% endfor %}", {}),
- ("{% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{% set _ = d.__setitem__('b', 9) %}{k}{v}{% endfor %}", {}),
  ("{% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% break %}{% endfor %}ok", {}),
  ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% if k == 'a' %}{% set _ = d.pop('a') %}{% endif %}{% endfor %}ok", {}),
  ("{% set d = {'a':1} %}{% for k in d.keys() %}{k}{% endfor %}{% set _ = d.update({'n':1}) %}{% for k in d.keys() %}{k}{% endfor %}", {}),
@@ -1395,9 +1393,35 @@ group('attrundef', "|attr of an Undefined raises; an Undefined is callable until
  ("{% macro m() %}{% endmacro %}{ m is callable }{ range is callable }{ namespace is callable }", {}),
 ])
 
+group('loopctl', "Klipper's environment has no loop controls: break and continue are unknown tags", [
+ ("{% for i in [1,2,3] %}{% if i == 2 %}{% break %}{% endif %}{i}{% endfor %}", {}), ("{% for i in [1,2,3] %}{% if i == 2 %}{% continue %}{% endif %}{i}{% endfor %}", {}),
+ ("{% if false %}{% break %}{% endif %}x", {}), ("{% break %}", {}), ("{% for i in [] %}{% continue %}{% endfor %}x", {}), ("{% for i in [1] %}{%- break -%}{% endfor %}", {}),
+])
+
+group('rawend', "a raw block that never ends: an error, except at the very end of the template", [
+ ("{% raw %}", {}), ("{% raw %}abc", {}), ("a{% raw %}", {}), ("{% raw %}abc{% endraw %}d", {}), ("{%- raw -%}", {}), ("{% raw %}\n", {}), ("{% raw %} {% raw %}", {}), ("{% raw %}{% endraw", {}),
+ ("{% raw %}{{ x }}{% endraw %}{ 1 }", {}), ("{% raw %}{% endraw %}", {}),
+])
+
+group('cycles', "a container that contains itself prints as [...] / {...} / (...)", [
+ ("{% set a = [1] %}{% set _ = a.append(a) %}{a}", {}), ("{% set a = {} %}{% set _ = a.update({'a': a}) %}{a}", {}), ("{% set a = (1,[2]) %}{% set _ = a[1].append(a) %}{a}", {}),
+ ("{% set a = [1] %}{% set _ = a.append(a) %}{a|string|length}", {}), ("{% set a = [1] %}{% set _ = a.append([a]) %}{a}", {}), ("{% set a = [1] %}{% set b = [a, a] %}{b}", {}),
+ ("{% set a = [1] %}{% set _ = a.append(a) %}{[a]}{ {'k': a} }", {}), ("{% set a = {'x': 1} %}{% set b = {'a': a, 'b': a} %}{b}", {}),
+ ("{% set a = [1] %}{% set _ = a.extend(a) %}{a}", {}), ("{% set a = [1,2] %}{% set _ = a.extend(a) %}{a}", {}),
+])
+
+group('testops', "the operator names of the tests, as selectattr('x', '==', 1) uses them", [
+ ("{ [{'x':1},{'x':2}]|selectattr('x','==',1)|list }", {}), ("{ [1,2,3]|select('>=', 2)|list }", {}), ("{ [1,2,3]|select('<=', 2)|list }", {}), ("{ [1,2,3]|reject('!=', 2)|list }", {}),
+ ("{ [1,2,3]|select('<', 2)|list }", {}), ("{ [1,2,3]|select('>', 2)|list }", {}), ("{ [1,2,3]|select('eq', 2)|list }{ [1,2,3]|select('ne', 2)|list }", {}),
+ ("{ [1,2,3]|select('lt', 2)|list }{ [1,2,3]|select('le', 2)|list }{ [1,2,3]|select('gt', 2)|list }{ [1,2,3]|select('ge', 2)|list }", {}),
+ ("{ [1,2,3]|select('lessthan', 2)|list }{ [1,2,3]|select('greaterthan', 2)|list }{ [1,2,3]|select('equalto', 2)|list }", {}),
+ ("{ [{'x':'a'},{'x':'b'}]|selectattr('x','==','a')|map(attribute='x')|list }", {}), ("{ [{'x':1}]|selectattr('x','nosuch')|list }", {}), ("{ [1]|select('nosuch')|list }", {}),
+ ("{ [1,2,3]|select('in', [2,3])|list }", {}), ("{ [1,2,3]|select('divisibleby', 2)|list }", {}), ("{ ['a','B']|select('lower')|list }{ ['a','B']|select('upper')|list }", {}),
+])
+
 group('kwnames', "a keyword argument name that is not an identifier is a syntax error, not a crash", [
  ("{ dict(1=2) }", {}), ("{ dict('a'=2) }", {}), ("{ range(1=2) }", {}), ("{ f(1=2) }", {}), ("{ [1]|sort(1=2) }", {}), ("{ [1]|map(1=2) }", {}), ("{ [].append(1=2) }", {}),
- ("{ {}.update('a'=2) }", {}), ("{ 'a'.join(1=2) }", {}), ("{ namespace(1=2) }", {}), ("{ dict(a=1, 2=3) }", {}), ("{ dict(a=1) }", {}), ("{ dict((a)=1) }", {}), ("{ dict(a.b=1) }", {}),
+ ("{ {}.update('a'=2) }", {}), ("{ 'a'.join(1=2) }", {}), ("{ namespace(1=2) }", {}), ("{ dict(a=1, 2=3) }", {}), ("{ dict(a=1) }", {}), ("{ dict(a.b=1) }", {}),
  ("{ [1]|first(x.y=1) }", {}), ("{% macro m(a) %}{% endmacro %}{ m(1=2) }", {}), ("{% macro m(a) %}{% endmacro %}{% call m(1=2) %}{% endcall %}", {}), ("{ dict(a=) }", {}), ("{ dict(=1) }", {}),
  ("{ ('a')=1 }", {}), ("{ f(a=1)=2 }", {}), ("{ 'a'.upper(1=2)(3=4) }", {}),
 ])

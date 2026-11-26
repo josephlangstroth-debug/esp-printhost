@@ -31,6 +31,9 @@ value py_num_pow(const value & a, const value & b);
 //   ties go to the even neighbour on the exact binary value), or ceil / floor of value * 10**precision divided back
 // Python's float(text) for a str (true), false for a ValueError: the whitespace set, underscores, inf and nan as float() takes them
 bool py_parse_float(const std::string & text, double & result);
+// an argument as given (keyword `key`, else positional `pos`), nullptr when it was not given: an Undefined that WAS given is
+// a value of its own (Jinja2 returns it from int(x, undef), and round(x, undef) is a TypeError), unlike an absent argument
+value py_arg_or_null(const func_args & args, const char * key, size_t pos);
 value py_filter_int(const value & input, const func_args & args);
 value py_filter_float(const value & input, const func_args & args);
 value py_filter_round(const value & input, const func_args & args);

@@ -165,13 +165,9 @@ private:
             expect_identifier("endfor");
             expect(token::close_statement, "Expected %}");
 
-        } else if (name == "break") {
-            expect(token::close_statement, "Expected %}");
-            result = mk_stmt<break_statement>(start_pos);
-
-        } else if (name == "continue") {
-            expect(token::close_statement, "Expected %}");
-            result = mk_stmt<continue_statement>(start_pos);
+        } else if (name == "break" || name == "continue") {
+            // Klipper's Environment has no loop-controls extension: Jinja2 raises TemplateSyntaxError for both
+            throw std::runtime_error("TemplateSyntaxError: Encountered unknown tag '" + name + "'");
 
         } else if (name == "call") {
             statements caller_args;
@@ -200,9 +196,16 @@ private:
             result = mk_stmt<call_statement>(start_pos, std::move(call_expr), std::move(caller_args), std::move(body));
 
         } else if (name == "filter") {
-            auto filter_node = parse_primary_expression();
-            if (is_type<identifier>(filter_node) && is(token::open_paren)) {
-                filter_node = parse_call_expression(std::move(filter_node));
+            // {% filter a|b(1) %}: b(a(body)); each filter is an identifier or a call
+            std::vector<statement_ptr> chain;
+            while (true) {
+                auto filter_node = parse_primary_expression();
+                if (is_type<identifier>(filter_node) && is(token::open_paren)) {
+                    filter_node = parse_call_expression(std::move(filter_node));
+                }
+                chain.push_back(std::move(filter_node));
+                if (!is(token::pipe)) break;
+                ++current;   // consume |
             }
             expect(token::close_statement, "Expected %}");
 
@@ -214,7 +217,12 @@ private:
             expect(token::open_statement, "Expected {%");
             expect_identifier("endfilter");
             expect(token::close_statement, "Expected %}");
-            result = mk_stmt<filter_statement>(start_pos, std::move(filter_node), std::move(body));
+            for (auto & f : chain) {
+                statements inner = std::move(body);
+                body.clear();
+                body.push_back(mk_stmt<filter_statement>(start_pos, std::move(f), std::move(inner)));
+            }
+            result = std::move(body[0]);
 
         } else if (name == "generation" || name == "endgeneration") {
             // Ignore generation blocks (transformers-specific)
@@ -286,11 +294,24 @@ private:
         auto args = parse_args(false);
         expect(token::close_statement, "Expected %}");
         statements body;
+        const size_t body_start = current;
         // Keep going until we hit {% endmacro
         while (!is_statement({"endmacro"})) {
             body.push_back(parse_any());
         }
-        return mk_stmt<macro_statement>(start_pos, std::move(name), std::move(args), std::move(body));
+        // Jinja2 gives a macro the names `varargs` and `kwargs` (the surplus positional and keyword arguments) only if its body mentions them
+        bool uses_varargs = false, uses_kwargs = false, uses_caller = false;
+        for (size_t i = body_start; i < current && i < tokens.size(); i++) {
+            if (tokens[i].t != token::identifier) continue;
+            if (tokens[i].value == "varargs") uses_varargs = true;
+            else if (tokens[i].value == "kwargs") uses_kwargs = true;
+            else if (tokens[i].value == "caller") uses_caller = true;
+        }
+        auto ms = mk_stmt<macro_statement>(start_pos, std::move(name), std::move(args), std::move(body));
+        ms->uses_varargs = uses_varargs;
+        ms->uses_kwargs = uses_kwargs;
+        ms->uses_caller = uses_caller;
+        return ms;
     }
 
     statement_ptr parse_expression_sequence(bool primary = false) {
@@ -315,6 +336,8 @@ private:
 
         // `messages` in `for message in messages`
         auto iterable = parse_expression();
+        bool recursive = false;
+        if (is_identifier("recursive")) { ++current; recursive = true; }   // {% for x in tree recursive %}
         expect(token::close_statement, "Expected %}");
 
         statements body;
@@ -333,10 +356,12 @@ private:
                 alternate.push_back(parse_any());
             }
         }
-        return mk_stmt<for_statement>(
+        auto fs = mk_stmt<for_statement>(
             start_pos,
             std::move(loop_var), std::move(iterable),
             std::move(body), std::move(alternate));
+        fs->recursive = recursive;
+        return fs;
     }
 
     statement_ptr parse_expression() {
@@ -542,6 +567,7 @@ private:
         // comma-separated arguments list
         expect(token::open_paren, "Expected (");
         statements args;
+        std::vector<std::string> seen_kw;
         while (!is(token::close_paren)) {
             statement_ptr arg;
             // unpacking: *expr or **expr
@@ -560,6 +586,15 @@ private:
                     // keyword argument
                     // e.g., func(x = 5, y = a or b)
                     size_t start_pos = current;
+                    // the name must be an identifier: dict(1=2) is a TemplateSyntaxError in Jinja2 (the node constructor asserts, so check first)
+                    if (!dynamic_cast<identifier *>(arg.get())) {
+                        throw std::runtime_error("TemplateSyntaxError: expected token ')', got '='");
+                    }
+                    const std::string kwname = static_cast<identifier *>(arg.get())->val;
+                    for (const std::string & seen : seen_kw) {
+                        if (seen == kwname) throw std::runtime_error("SyntaxError: keyword argument repeated: " + kwname);
+                    }
+                    seen_kw.push_back(kwname);
                     ++current; // consume equals
                     arg = mk_stmt<keyword_argument_expression>(start_pos, std::move(arg), parse_expression());
                 }
@@ -594,7 +629,7 @@ private:
         // NOTE: This also handles slice expressions colon-separated arguments list
         // e.g., ['test'], [0], [:2], [1:], [1:2], [1:2:3]
         statements slices;
-        bool is_slice = false;
+        bool is_slice = false, tuple_subscript = false;
         size_t start_pos = current;
         while (!is(token::close_square_bracket)) {
             if (is(token::colon)) {
@@ -608,6 +643,9 @@ private:
                 if (is(token::colon)) {
                     ++current; // consume colon after expression, if it exists
                     is_slice = true;
+                } else if (is(token::comma) && !is_slice) {
+                    ++current;   // d[1, 2] is d[(1, 2)]
+                    tuple_subscript = true;
                 }
             }
         }
@@ -620,6 +658,7 @@ private:
         if (slices.empty()) {
             return mk_stmt<blank_expression>(start_pos);
         }
+        if (tuple_subscript) return mk_stmt<tuple_literal>(start_pos, std::move(slices));
         return std::move(slices[0]);
     }
 

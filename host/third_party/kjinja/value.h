@@ -168,6 +168,7 @@ const func_builtins & global_builtins();
 value find_builtin_func(context & ctx, const std::string & name, value & input);
 // returns value_undefined(name) if not found and undef_on_missing is set, throws otherwise
 value try_builtin_func(context & ctx, const std::string & name, value & input, bool undef_on_missing = false);
+void check_test_signature(const std::string & test_name, size_t given);
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args);
 
 std::string value_to_json(const value & val, int indent = -1, const std::string_view item_sep = ", ", const std::string_view key_sep = ": ", bool sort_keys = false);
@@ -388,6 +389,13 @@ using value_bool = std::shared_ptr<value_bool_t>;
 struct value_array_t : public value_t {
     static constexpr auto kind_id = value_kind::ARRAY;
     std::vector<value> val_arr;
+    // What Python object this array stands for. A plain list is SEQ_LIST. The others exist because Jinja2 2.11 returns them
+    // from filters and methods and they behave differently from a list: a generator (|select, |map, ... : always true, one
+    // pass only, no len, no subscript), a dict view (d.keys(): has len, not subscriptable, not a sequence), a range
+    // (has len and subscripts, but is not equal to a list). A tuple is a separate class and is always SEQ_LIST here.
+    enum seq_t : uint8_t { SEQ_LIST = 0, SEQ_GENERATOR, SEQ_DICT_VIEW, SEQ_RANGE };
+    seq_t seq = SEQ_LIST;
+    int64_t aux[3] = {0, 0, 0};   // a range: start, stop, step; a dict view: aux[0] is 0 keys, 1 values, 2 items
 
     value_array_t() : value_t(kind_id) {}
     value_array_t(value & v) : value_t(kind_id), val_arr(v->as_array()) {}
@@ -431,6 +439,13 @@ struct value_array_t : public value_t {
     virtual string as_string() const override {
         const bool immutable = is_immutable();
         std::ostringstream ss;
+        if (seq == SEQ_RANGE) {
+            ss << "range(" << aux[0] << ", " << aux[1];
+            if (aux[2] != 1) ss << ", " << aux[2];
+            ss << ")";
+            return ss.str();
+        }
+        if (seq == SEQ_DICT_VIEW) ss << (aux[0] == 0 ? "dict_keys(" : aux[0] == 1 ? "dict_values(" : "dict_items(");
         ss << (immutable ? "(" : "[");
         for (size_t i = 0; i < val_arr.size(); i++) {
             if (i > 0) ss << ", ";
@@ -441,10 +456,11 @@ struct value_array_t : public value_t {
             ss << ",";
         }
         ss << (immutable ? ")" : "]");
+        if (seq == SEQ_DICT_VIEW) ss << ")";
         return ss.str();
     }
     virtual bool as_bool() const override {
-        return !val_arr.empty();
+        return seq == SEQ_GENERATOR || !val_arr.empty();   // a generator object is always true, even an empty one
     }
     virtual value & at(int64_t index, value & default_val) override {
         if (index < 0) {
@@ -498,6 +514,15 @@ protected:
 };
 using value_array = std::shared_ptr<value_array_t>;
 
+// the Python class behind an array value (SEQ_LIST for everything that is not a value_array_t or is a plain list/tuple)
+inline value_array_t::seq_t array_seq(const value_t * v) {
+    if (v && v->kind == value_kind::ARRAY) return static_cast<const value_array_t *>(v)->seq;
+    return value_array_t::SEQ_LIST;
+}
+inline value_array_t::seq_t array_seq(const value & v) { return array_seq(v.get()); }
+// the same elements as a fresh plain list (a generator is emptied: one pass only)
+value py_take_all(const value & v);
+
 
 struct value_tuple_t : public value_array_t {
     static constexpr auto kind_id = value_kind::TUPLE;
@@ -525,6 +550,8 @@ struct value_object_t : public value_t {
     std::vector<std::pair<value, value>> val_obj;
     std::unordered_map<value, size_t, value_hasher, value_equivalence> key_index; // key -> index in val_obj
     bool has_builtins = true; // context and loop objects do not have builtins
+    bool is_namespace = false; // the result of namespace(): attributes only, always true, not iterable, equal only to itself
+    value val_call;           // set on the `loop` object of a `recursive` for loop: calling the object calls this function
     value_object_t() : value_t(kind_id) {}
     value_object_t(value & v) : value_t(kind_id) {
         val_obj = v->as_ordered_object();
@@ -550,6 +577,7 @@ struct value_object_t : public value_t {
     virtual const std::vector<std::pair<value, value>> & as_ordered_object() const override { return val_obj; }
     virtual string as_string() const override {
         std::ostringstream ss;
+        if (is_namespace) ss << "<Namespace ";
         ss << "{";
         for (size_t i = 0; i < val_obj.size(); i++) {
             if (i > 0) ss << ", ";
@@ -557,10 +585,11 @@ struct value_object_t : public value_t {
             ss << value_to_string_repr(key) << ": " << value_to_string_repr(val);
         }
         ss << "}";
+        if (is_namespace) ss << ">";
         return ss.str();
     }
     virtual bool as_bool() const override {
-        return !val_obj.empty();
+        return is_namespace || !val_obj.empty();
     }
     virtual bool has_key(const value & key) override {
         if (!key->is_immutable() || !key->is_hashable()) {
@@ -760,6 +789,9 @@ struct value_func_t : public value_t {
     func_handler val_func;
     std::string name;
     value arg0; // bound "this" argument, if any
+    // set for a macro (and a call block's caller): Jinja2's Macro object, which prints as <Macro 'name'> and has attributes
+    bool is_macro = false, macro_catch_kwargs = false, macro_catch_varargs = false, macro_caller = false;
+    std::vector<std::string> macro_args;
     value_func_t(const std::string & name, const func_handler & func) : value_t(kind_id), name(name) {
         val_func = func;
     }
@@ -775,8 +807,12 @@ struct value_func_t : public value_t {
         return val_func(new_args);
     }
     virtual std::string type() const override { return "Function"; }
-    virtual std::string as_repr() const override { return type() + "<" + name + ">(" + (arg0 ? arg0->as_repr() : "") + ")"; }
+    virtual std::string as_repr() const override {
+        if (is_macro) return "<Macro '" + name + "'>";
+        return type() + "<" + name + ">(" + (arg0 ? arg0->as_repr() : "") + ")";
+    }
     virtual bool is_hashable() const override { return false; }
+    virtual bool as_bool() const override { return true; }   // a macro or caller is true (`{% if caller %}`)
     virtual hasher unique_hash() const noexcept override {
         // Note: this is unused for now, we don't support function as object keys
         // use function pointer as unique identifier
@@ -791,6 +827,7 @@ protected:
         if (kind != other.kind) {
             return false;
         }
+        if (this == &other) return true;
         const auto target_this  = this->val_func.target<func_hptr>();
         const auto target_other = static_cast<const value_func_t &>(other).val_func.target<func_hptr>();
         return target_this == target_other;

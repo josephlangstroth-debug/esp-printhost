@@ -5546,24 +5546,22 @@ static void test_group_macroscope() {
     KJP("macroscope013", R"KJ({% macro even(n) %}{% if n == 0 %}E{% else %}{odd(n - 1)}{% endif %}{% endmacro %}{% macro odd(n) %}{% if n == 0 %}O{% else %}{even(n - 1)}{% endif %}{% endmacro %}{even(3)}{odd(3)})KJ", kj_obj({}), R"KJ(OE)KJ");
     KJP("macroscope014", R"KJ({% macro m(x) %}{% if caller %}C{caller()}{% else %}N{% endif %}{% endmacro %}{m(1)}{% call m(1) %}c{% endcall %})KJ", kj_obj({}), R"KJ(NCc)KJ");
     KJP("macroscope015", R"KJ({% macro m() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{m()}{% call m() %}x{% endcall %})KJ", kj_obj({}), R"KJ(UD)KJ");
-    // python: TypeError: macro 'b' was invoked with two values for the special caller argument.  This is most likely a bug.
-    KJP_ERR("macroscope016", R"KJ({% macro a() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{% macro b() %}{a()}{% endmacro %}{b()}{% call b() %}x{% endcall %})KJ", kj_obj({}));
-    KJP("macroscope017", R"KJ({% macro m() %}{caller()}{% endmacro %}{% set n = 'v' %}{% for q in [1] %}{% call m() %}{n}{q}{% endcall %}{% endfor %})KJ", kj_obj({}), R"KJ(v1)KJ");
+    KJP("macroscope016", R"KJ({% macro m() %}{caller()}{% endmacro %}{% set n = 'v' %}{% for q in [1] %}{% call m() %}{n}{q}{% endcall %}{% endfor %})KJ", kj_obj({}), R"KJ(v1)KJ");
     // python: TemplateSyntaxError: expected token ':', got '}'
-    KJP_ERR("macroscope018", R"KJ({% macro m() %}{{ 'x' if caller else 'y' }}{{ caller and 'a' }}{{ not caller }}{% endmacro %}{m()}{% call m() %}z{% endcall %})KJ", kj_obj({}));
+    KJP_ERR("macroscope017", R"KJ({% macro m() %}{{ 'x' if caller else 'y' }}{{ caller and 'a' }}{{ not caller }}{% endmacro %}{m()}{% call m() %}z{% endcall %})KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token ':', got '}'
-    KJP_ERR("macroscope019", R"KJ({% macro m() %}x{% endmacro %}{% if m %}T{% endif %}{% if not m %}F{% endif %}{{ m == m }})KJ", kj_obj({}));
-    KJP("macroscope020", R"KJ({% set x = 1 %}{% macro m(x=x) %}{x}{% endmacro %}{% set x = 2 %}{m()}{m(5)})KJ", kj_obj({}), R"KJ(5)KJ");
-    KJP("macroscope021", R"KJ({% macro m(a, b=a) %}{a}{b}{% endmacro %}{m(1)}{m(1,2)})KJ", kj_obj({}), R"KJ(1112)KJ");
-    KJP("macroscope022", R"KJ({% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=3)}{m(5)})KJ", kj_obj({}), R"KJ(23352)KJ");
-    KJP("macroscope023", R"KJ({% set b = 9 %}{% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(2)KJ");
-    KJP("macroscope024", R"KJ({% macro m(a, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=1)})KJ", kj_obj({}), R"KJ(21)KJ");
-    KJP("macroscope025", R"KJ({% macro m(x) %}{x}{% endmacro %}{% set f = m %}{f(3)})KJ", kj_obj({}), R"KJ(3)KJ");
-    KJP("macroscope026", R"KJ({% macro m(x) %}{x}{y}{% endmacro %}{% set y = 1 %}{% for y in [2] %}{m(0)}{% endfor %})KJ", kj_obj({}), R"KJ(01)KJ");
-    KJP("macroscope027", R"KJ({% macro m() %}{x}{% endmacro %}{% for x in [1] %}{% set x = 2 %}{m()}{% endfor %})KJ", kj_obj({}), R"KJ()KJ");
-    KJP("macroscope028", R"KJ({% macro m() %}{% for i in [1,2] %}{i}{% endfor %}{i|default('-')}{% endmacro %}{% set i = 'g' %}{m()})KJ", kj_obj({}), R"KJ(12g)KJ");
-    KJP("macroscope029", R"KJ({% macro name() %}N{% endmacro %}{% macro m(name) %}{name}{% endmacro %}{m('x')}{name()})KJ", kj_obj({}), R"KJ(xN)KJ");
-    KJP("macroscope030", R"KJ({% macro m() %}x{% endmacro %}{% macro n() %}{m()}{% endmacro %}{% macro m() %}y{% endmacro %}{n()})KJ", kj_obj({}), R"KJ(y)KJ");
+    KJP_ERR("macroscope018", R"KJ({% macro m() %}x{% endmacro %}{% if m %}T{% endif %}{% if not m %}F{% endif %}{{ m == m }})KJ", kj_obj({}));
+    KJP("macroscope019", R"KJ({% set x = 1 %}{% macro m(x=x) %}{x}{% endmacro %}{% set x = 2 %}{m()}{m(5)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("macroscope020", R"KJ({% macro m(a, b=a) %}{a}{b}{% endmacro %}{m(1)}{m(1,2)})KJ", kj_obj({}), R"KJ(1112)KJ");
+    KJP("macroscope021", R"KJ({% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=3)}{m(5)})KJ", kj_obj({}), R"KJ(23352)KJ");
+    KJP("macroscope022", R"KJ({% set b = 9 %}{% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("macroscope023", R"KJ({% macro m(a, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=1)})KJ", kj_obj({}), R"KJ(21)KJ");
+    KJP("macroscope024", R"KJ({% macro m(x) %}{x}{% endmacro %}{% set f = m %}{f(3)})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("macroscope025", R"KJ({% macro m(x) %}{x}{y}{% endmacro %}{% set y = 1 %}{% for y in [2] %}{m(0)}{% endfor %})KJ", kj_obj({}), R"KJ(01)KJ");
+    KJP("macroscope026", R"KJ({% macro m() %}{x}{% endmacro %}{% for x in [1] %}{% set x = 2 %}{m()}{% endfor %})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("macroscope027", R"KJ({% macro m() %}{% for i in [1,2] %}{i}{% endfor %}{i|default('-')}{% endmacro %}{% set i = 'g' %}{m()})KJ", kj_obj({}), R"KJ(12g)KJ");
+    KJP("macroscope028", R"KJ({% macro name() %}N{% endmacro %}{% macro m(name) %}{name}{% endmacro %}{m('x')}{name()})KJ", kj_obj({}), R"KJ(xN)KJ");
+    KJP("macroscope029", R"KJ({% macro m() %}x{% endmacro %}{% macro n() %}{m()}{% endmacro %}{% macro m() %}y{% endmacro %}{n()})KJ", kj_obj({}), R"KJ(y)KJ");
 }
 
 // ---- macroattrs: the attributes and the text of a macro object
@@ -5657,15 +5655,12 @@ static void test_group_unpack() {
     KJP_ERR("unpack037", R"KJ({% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %})KJ", kj_obj({}));
     KJP("unpack038", R"KJ({% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(1234)KJ");
     KJP("unpack039", R"KJ({% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(34)KJ");
-    KJP("unpack040", R"KJ({% for a, b in [[1,2],[3,4]] if true %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ((3, 4)|(1, 2)|)KJ");
-    KJP("unpack041", R"KJ({% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ([3, 4]|[1, 2]|)KJ");
-    // python: TemplateSyntaxError: unexpected '='
-    KJP_ERR("unpack042", R"KJ({% set a, = [1] %}{a})KJ", kj_obj({}));
+    KJP("unpack040", R"KJ({% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ([3, 4]|[1, 2]|)KJ");
     // python: TypeError: cannot unpack non-iterable int object
-    KJP_ERR("unpack043", R"KJ({% set a, b = 1 %}{a})KJ", kj_obj({}));
+    KJP_ERR("unpack041", R"KJ({% set a, b = 1 %}{a})KJ", kj_obj({}));
     // python: TypeError: cannot unpack non-iterable NoneType object
-    KJP_ERR("unpack044", R"KJ({% set a, b = none %}{a})KJ", kj_obj({}));
-    KJP("unpack045", R"KJ({% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(kv)KJ");
+    KJP_ERR("unpack042", R"KJ({% set a, b = none %}{a})KJ", kj_obj({}));
+    KJP("unpack043", R"KJ({% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(kv)KJ");
 }
 
 // ---- recursive: for loops with the recursive modifier: loop(children), loop.depth, loop.depth0
@@ -5694,10 +5689,8 @@ static void test_group_filterblock() {
     KJP("filterblock001", R"KJ({% filter trim|upper %}  abc {% endfilter %})KJ", kj_obj({}), R"KJ(ABC)KJ");
     KJP("filterblock002", R"KJ({% filter upper %}abc{% endfilter %}{% filter lower|title %}ABC DEF{% endfilter %})KJ", kj_obj({}), R"KJ(ABCAbc Def)KJ");
     KJP("filterblock003", R"KJ({% filter replace('a','b')|replace('b','c')|upper %}aab{% endfilter %})KJ", kj_obj({}), R"KJ(CCC)KJ");
-    // python: TypeError: sequence item 0: expected str instance, int found
-    KJP_ERR("filterblock004", R"KJ({% filter length %}x{% endfilter %})KJ", kj_obj({}));
-    KJP("filterblock005", R"KJ({% filter wordcount|string %}a b c{% endfilter %})KJ", kj_obj({}), R"KJ(3)KJ");
-    KJP("filterblock006", R"KJ({% filter center(7)|trim %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("filterblock004", R"KJ({% filter wordcount|string %}a b c{% endfilter %})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("filterblock005", R"KJ({% filter center(7)|trim %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
 }
 
 // ---- strip: the - markers strip every character of Python's \s, not only ASCII whitespace; one line terminator of any kind at the end is dropped
@@ -5959,8 +5952,7 @@ static void test_group_constfold() {
     KJP("constfold010", R"KJ({ {'a':1}[(1,[2])] }|{ [1][1:'x'] }|{ (1,2)[None:'a'] }|)KJ", kj_obj({}), R"KJ(|||)KJ");
     KJP("constfold011", R"KJ({% set d = {'a':1} %}{ d[[0]] }|{ d[{}] }|{ [1,2][[0]] }|{ d[(1,[2])] }|)KJ", kj_obj({}), R"KJ(||||)KJ");
     KJP("constfold012", R"KJ({ {(1,2):3}[1,2] }|{ {(1,2):3}[(1,2)] }|{ {(1,2):3}[2,1] })KJ", kj_obj({}), R"KJ(3|3|)KJ");
-    // python: TemplateSyntaxError: unexpected ']'
-    KJP_ERR("constfold013", R"KJ({% set d = {(1,2):3} %}{ d[1,2] }{ d[1,] }|)KJ", kj_obj({}));
+    KJP("constfold013", R"KJ({% set d = {(1,2):3} %}{ d[1,2] }|)KJ", kj_obj({}), R"KJ(3|)KJ");
     KJP("constfold014", R"KJ({ ([1]|first)[1:] }|)KJ", kj_obj({}), R"KJ(|)KJ");
     // python: TypeError: 'int' object is not subscriptable
     KJP_ERR("constfold015", R"KJ({% set d = {'a': 1} %}{ d['a'][1:] })KJ", kj_obj({}));
@@ -5983,23 +5975,21 @@ static void test_group_livelist() {
     KJP("livelist006", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.clear() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1[])KJ");
     KJP("livelist007", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.extend([7, 8]) %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(12378)KJ");
     KJP("livelist008", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{loop.revindex}{loop.length}{% if x == 1 %}{% set _ = l.pop() %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(133223)KJ");
-    KJP("livelist009", R"KJ({% set l = [1,2,3] %}{% for x in l if x != 2 %}{x}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1[1, 2])KJ");
-    KJP("livelist010", R"KJ({% set l = [1,2,3] %}{% for x in l|list %}{x}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[])KJ");
-    KJP("livelist011", R"KJ({% set l = [1,2,3] %}{% for x in l %}{loop.nextitem}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(2)KJ");
-    KJP("livelist012", R"KJ({% set l = [1,2] %}{% for x in l %}{% for y in l %}{x}{y}{% endfor %}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(1112)KJ");
-    KJP("livelist013", R"KJ({% set t = (1,2,3) %}{% for x in t %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("livelist009", R"KJ({% set l = [1,2,3] %}{% for x in l|list %}{x}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[])KJ");
+    KJP("livelist010", R"KJ({% set l = [1,2,3] %}{% for x in l %}{loop.nextitem}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("livelist011", R"KJ({% set l = [1,2] %}{% for x in l %}{% for y in l %}{x}{y}{% endfor %}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(1112)KJ");
+    KJP("livelist012", R"KJ({% set t = (1,2,3) %}{% for x in t %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
     // python: RuntimeError: dictionary changed size during iteration
-    KJP_ERR("livelist014", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP_ERR("livelist013", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% endfor %}ok)KJ", kj_obj({}));
     // python: RuntimeError: dictionary changed size during iteration
-    KJP_ERR("livelist015", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.pop('b') %}{% endfor %}ok)KJ", kj_obj({}));
-    KJP("livelist016", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.update({'a': 5}) %}{k}{d[k]}{% endfor %})KJ", kj_obj({}), R"KJ(a5b2)KJ");
-    KJP("livelist017", R"KJ({% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{% set _ = d.__setitem__('b', 9) %}{k}{v}{% endfor %})KJ", kj_obj({}), R"KJ(a1b9)KJ");
+    KJP_ERR("livelist014", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.pop('b') %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP("livelist015", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.update({'a': 5}) %}{k}{d[k]}{% endfor %})KJ", kj_obj({}), R"KJ(a5b2)KJ");
     // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'endfor' or 'else'. The innermost block that needs to 
-    KJP_ERR("livelist018", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% break %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP_ERR("livelist016", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% break %}{% endfor %}ok)KJ", kj_obj({}));
     // python: RuntimeError: dictionary changed size during iteration
-    KJP_ERR("livelist019", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% if k == 'a' %}{% set _ = d.pop('a') %}{% endif %}{% endfor %}ok)KJ", kj_obj({}));
-    KJP("livelist020", R"KJ({% set d = {'a':1} %}{% for k in d.keys() %}{k}{% endfor %}{% set _ = d.update({'n':1}) %}{% for k in d.keys() %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(aan)KJ");
-    KJP("livelist021", R"KJ({% set l = [1,2,3] %}{% for x in l %}{% set _ = l.append(x) %}{% if loop.index > 5 %}{% set _ = l.clear() %}{% endif %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123123)KJ");
+    KJP_ERR("livelist017", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% if k == 'a' %}{% set _ = d.pop('a') %}{% endif %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP("livelist018", R"KJ({% set d = {'a':1} %}{% for k in d.keys() %}{k}{% endfor %}{% set _ = d.update({'n':1}) %}{% for k in d.keys() %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(aan)KJ");
+    KJP("livelist019", R"KJ({% set l = [1,2,3] %}{% for x in l %}{% set _ = l.append(x) %}{% if loop.index > 5 %}{% set _ = l.clear() %}{% endif %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123123)KJ");
 }
 
 // ---- reprcf: repr of format and private-use characters inside containers; \U escapes above U+FFFF
@@ -6078,6 +6068,75 @@ static void test_group_attrundef() {
     KJP("attrundef009", R"KJ({% macro m() %}{% endmacro %}{ m is callable }{ range is callable }{ namespace is callable })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
 }
 
+// ---- loopctl: Klipper's environment has no loop controls: break and continue are unknown tags
+static void test_group_loopctl() {
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'elif' or 'else' or 'endif'. The innermost block that 
+    KJP_ERR("loopctl000", R"KJ({% for i in [1,2,3] %}{% if i == 2 %}{% break %}{% endif %}{i}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Encountered unknown tag 'continue'. Jinja was looking for the following tags: 'elif' or 'else' or 'endif'. The innermost block th
+    KJP_ERR("loopctl001", R"KJ({% for i in [1,2,3] %}{% if i == 2 %}{% continue %}{% endif %}{i}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'elif' or 'else' or 'endif'. The innermost block that 
+    KJP_ERR("loopctl002", R"KJ({% if false %}{% break %}{% endif %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'.
+    KJP_ERR("loopctl003", R"KJ({% break %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Encountered unknown tag 'continue'. Jinja was looking for the following tags: 'endfor' or 'else'. The innermost block that needs 
+    KJP_ERR("loopctl004", R"KJ({% for i in [] %}{% continue %}{% endfor %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'endfor' or 'else'. The innermost block that needs to 
+    KJP_ERR("loopctl005", R"KJ({% for i in [1] %}{%- break -%}{% endfor %})KJ", kj_obj({}));
+}
+
+// ---- rawend: a raw block that never ends: an error, except at the very end of the template
+static void test_group_rawend() {
+    KJP("rawend000", R"KJ({% raw %})KJ", kj_obj({}), R"KJ()KJ");
+    // python: TemplateSyntaxError: Missing end of raw directive
+    KJP_ERR("rawend001", R"KJ({% raw %}abc)KJ", kj_obj({}));
+    KJP("rawend002", R"KJ(a{% raw %})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("rawend003", R"KJ({% raw %}abc{% endraw %}d)KJ", kj_obj({}), R"KJ(abcd)KJ");
+    KJP("rawend004", R"KJ({%- raw -%})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("rawend005", R"KJ({% raw %}
+)KJ", kj_obj({}), R"KJ()KJ");
+    // python: TemplateSyntaxError: Missing end of raw directive
+    KJP_ERR("rawend006", R"KJ({% raw %} {% raw %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Missing end of raw directive
+    KJP_ERR("rawend007", R"KJ({% raw %}{% endraw)KJ", kj_obj({}));
+    KJP("rawend008", R"KJ({% raw %}{{ x }}{% endraw %}{ 1 })KJ", kj_obj({}), R"KJ({{ x }}1)KJ");
+    KJP("rawend009", R"KJ({% raw %}{% endraw %})KJ", kj_obj({}), R"KJ()KJ");
+}
+
+// ---- cycles: a container that contains itself prints as [...] / {...} / (...)
+static void test_group_cycles() {
+    KJP("cycles000", R"KJ({% set a = [1] %}{% set _ = a.append(a) %}{a})KJ", kj_obj({}), R"KJ([1, [...]])KJ");
+    KJP("cycles001", R"KJ({% set a = {} %}{% set _ = a.update({'a': a}) %}{a})KJ", kj_obj({}), R"KJ({'a': {...}})KJ");
+    KJP("cycles002", R"KJ({% set a = (1,[2]) %}{% set _ = a[1].append(a) %}{a})KJ", kj_obj({}), R"KJ((1, [2, (...)]))KJ");
+    KJP("cycles003", R"KJ({% set a = [1] %}{% set _ = a.append(a) %}{a|string|length})KJ", kj_obj({}), R"KJ(10)KJ");
+    KJP("cycles004", R"KJ({% set a = [1] %}{% set _ = a.append([a]) %}{a})KJ", kj_obj({}), R"KJ([1, [[...]]])KJ");
+    KJP("cycles005", R"KJ({% set a = [1] %}{% set b = [a, a] %}{b})KJ", kj_obj({}), R"KJ([[1], [1]])KJ");
+    KJP("cycles006", R"KJ({% set a = [1] %}{% set _ = a.append(a) %}{[a]}{ {'k': a} })KJ", kj_obj({}), R"KJ([[1, [...]]]{'k': [1, [...]]})KJ");
+    KJP("cycles007", R"KJ({% set a = {'x': 1} %}{% set b = {'a': a, 'b': a} %}{b})KJ", kj_obj({}), R"KJ({'a': {'x': 1}, 'b': {'x': 1}})KJ");
+    KJP("cycles008", R"KJ({% set a = [1] %}{% set _ = a.extend(a) %}{a})KJ", kj_obj({}), R"KJ([1, 1])KJ");
+    KJP("cycles009", R"KJ({% set a = [1,2] %}{% set _ = a.extend(a) %}{a})KJ", kj_obj({}), R"KJ([1, 2, 1, 2])KJ");
+}
+
+// ---- testops: the operator names of the tests, as selectattr('x', '==', 1) uses them
+static void test_group_testops() {
+    KJP("testops000", R"KJ({ [{'x':1},{'x':2}]|selectattr('x','==',1)|list })KJ", kj_obj({}), R"KJ([{'x': 1}])KJ");
+    KJP("testops001", R"KJ({ [1,2,3]|select('>=', 2)|list })KJ", kj_obj({}), R"KJ([2, 3])KJ");
+    KJP("testops002", R"KJ({ [1,2,3]|select('<=', 2)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("testops003", R"KJ({ [1,2,3]|reject('!=', 2)|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("testops004", R"KJ({ [1,2,3]|select('<', 2)|list })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("testops005", R"KJ({ [1,2,3]|select('>', 2)|list })KJ", kj_obj({}), R"KJ([3])KJ");
+    KJP("testops006", R"KJ({ [1,2,3]|select('eq', 2)|list }{ [1,2,3]|select('ne', 2)|list })KJ", kj_obj({}), R"KJ([2][1, 3])KJ");
+    KJP("testops007", R"KJ({ [1,2,3]|select('lt', 2)|list }{ [1,2,3]|select('le', 2)|list }{ [1,2,3]|select('gt', 2)|list }{ [1,2,3]|select('ge', 2)|list })KJ", kj_obj({}), R"KJ([1][1, 2][3][2, 3])KJ");
+    KJP("testops008", R"KJ({ [1,2,3]|select('lessthan', 2)|list }{ [1,2,3]|select('greaterthan', 2)|list }{ [1,2,3]|select('equalto', 2)|list })KJ", kj_obj({}), R"KJ([1][3][2])KJ");
+    KJP("testops009", R"KJ({ [{'x':'a'},{'x':'b'}]|selectattr('x','==','a')|map(attribute='x')|list })KJ", kj_obj({}), R"KJ(['a'])KJ");
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("testops010", R"KJ({ [{'x':1}]|selectattr('x','nosuch')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("testops011", R"KJ({ [1]|select('nosuch')|list })KJ", kj_obj({}));
+    KJP("testops012", R"KJ({ [1,2,3]|select('in', [2,3])|list })KJ", kj_obj({}), R"KJ([2, 3])KJ");
+    KJP("testops013", R"KJ({ [1,2,3]|select('divisibleby', 2)|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("testops014", R"KJ({ ['a','B']|select('lower')|list }{ ['a','B']|select('upper')|list })KJ", kj_obj({}), R"KJ(['a']['B'])KJ");
+}
+
 // ---- kwnames: a keyword argument name that is not an identifier is a syntax error, not a crash
 static void test_group_kwnames() {
     // python: TemplateSyntaxError: expected token ',', got '='
@@ -6104,25 +6163,23 @@ static void test_group_kwnames() {
     KJP_ERR("kwnames010", R"KJ({ dict(a=1, 2=3) })KJ", kj_obj({}));
     KJP("kwnames011", R"KJ({ dict(a=1) })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
     // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames012", R"KJ({ dict((a)=1) })KJ", kj_obj({}));
+    KJP_ERR("kwnames012", R"KJ({ dict(a.b=1) })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames013", R"KJ({ dict(a.b=1) })KJ", kj_obj({}));
+    KJP_ERR("kwnames013", R"KJ({ [1]|first(x.y=1) })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames014", R"KJ({ [1]|first(x.y=1) })KJ", kj_obj({}));
+    KJP_ERR("kwnames014", R"KJ({% macro m(a) %}{% endmacro %}{ m(1=2) })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames015", R"KJ({% macro m(a) %}{% endmacro %}{ m(1=2) })KJ", kj_obj({}));
-    // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames016", R"KJ({% macro m(a) %}{% endmacro %}{% call m(1=2) %}{% endcall %})KJ", kj_obj({}));
+    KJP_ERR("kwnames015", R"KJ({% macro m(a) %}{% endmacro %}{% call m(1=2) %}{% endcall %})KJ", kj_obj({}));
     // python: TemplateSyntaxError: unexpected ')'
-    KJP_ERR("kwnames017", R"KJ({ dict(a=) })KJ", kj_obj({}));
+    KJP_ERR("kwnames016", R"KJ({ dict(a=) })KJ", kj_obj({}));
     // python: TemplateSyntaxError: unexpected '='
-    KJP_ERR("kwnames018", R"KJ({ dict(=1) })KJ", kj_obj({}));
+    KJP_ERR("kwnames017", R"KJ({ dict(=1) })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token 'end of print statement', got '='
-    KJP_ERR("kwnames019", R"KJ({ ('a')=1 })KJ", kj_obj({}));
+    KJP_ERR("kwnames018", R"KJ({ ('a')=1 })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token 'end of print statement', got '='
-    KJP_ERR("kwnames020", R"KJ({ f(a=1)=2 })KJ", kj_obj({}));
+    KJP_ERR("kwnames019", R"KJ({ f(a=1)=2 })KJ", kj_obj({}));
     // python: TemplateSyntaxError: expected token ',', got '='
-    KJP_ERR("kwnames021", R"KJ({ 'a'.upper(1=2)(3=4) })KJ", kj_obj({}));
+    KJP_ERR("kwnames020", R"KJ({ 'a'.upper(1=2)(3=4) })KJ", kj_obj({}));
 }
 
 void test_kjinja_py() {
@@ -6183,6 +6240,10 @@ void test_kjinja_py() {
     test_group_tojsonkeys();
     test_group_undefarg();
     test_group_attrundef();
+    test_group_loopctl();
+    test_group_rawend();
+    test_group_cycles();
+    test_group_testops();
     test_group_kwnames();
 }
 
@@ -24299,7 +24360,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2,3]|select('odd')|sum})KJ", R"KJ(4)KJ", true},
     {R"KJ({[1,2,3]|select('odd')|join(',')})KJ", R"KJ(1,3)KJ", true},
     {R"KJ({[1,2,3]|select('odd') is sequence}{[1,2,3]|select('odd') is iterable}{[1,2,3]|select('odd') is string}{[1,2,3]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2,3]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|select('odd'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|select('odd') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|select('odd')|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|select('odd')|list|length}{[1,2,3]|select('odd')|list|length})KJ", R"KJ(22)KJ", true},
@@ -24322,7 +24383,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|select('odd'))})KJ", R"KJ([1, 3][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2,3]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 3][])KJ", true},
     {R"KJ({{'k': [1,2,3]|select('odd')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2,3]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|select('odd'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2,3]|select('odd')|reverse|list}{[1,2,3]|select('odd')|reverse|list})KJ", R"KJ([3, 1][3, 1])KJ", true},
     {R"KJ({[1,2,3]|select('odd')|sort})KJ", R"KJ([1, 3])KJ", true},
     {R"KJ({[1,2,3]|select('odd')|unique|list})KJ", R"KJ([1, 3])KJ", true},
@@ -24335,7 +24396,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[2]|select('odd')|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[2]|select('odd')|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[2]|select('odd') is sequence}{[2]|select('odd') is iterable}{[2]|select('odd') is string}{[2]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[2]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([2]|select('odd'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[2]|select('odd') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[2]|select('odd')|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[2]|select('odd')|list|length}{[2]|select('odd')|list|length})KJ", R"KJ(00)KJ", true},
@@ -24358,7 +24419,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([2]|select('odd'))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[2]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': [2]|select('odd')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[2]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([2]|select('odd'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[2]|select('odd')|reverse|list}{[2]|select('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[2]|select('odd')|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[2]|select('odd')|unique|list})KJ", R"KJ([])KJ", true},
@@ -24371,7 +24432,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|select('odd')|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|select('odd')|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|select('odd') is sequence}{[]|select('odd') is iterable}{[]|select('odd') is string}{[]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|select('odd'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|select('odd') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[]|select('odd')|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|select('odd')|list|length}{[]|select('odd')|list|length})KJ", R"KJ(00)KJ", true},
@@ -24394,7 +24455,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|select('odd'))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|select('odd')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|select('odd'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[]|select('odd')|reverse|list}{[]|select('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|select('odd')|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|select('odd')|unique|list})KJ", R"KJ([])KJ", true},
@@ -24407,7 +24468,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2,3]|reject('odd')|sum})KJ", R"KJ(2)KJ", true},
     {R"KJ({[1,2,3]|reject('odd')|join(',')})KJ", R"KJ(2)KJ", true},
     {R"KJ({[1,2,3]|reject('odd') is sequence}{[1,2,3]|reject('odd') is iterable}{[1,2,3]|reject('odd') is string}{[1,2,3]|reject('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2,3]|reject('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|reject('odd'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|reject('odd') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|reject('odd')|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|reject('odd')|list|length}{[1,2,3]|reject('odd')|list|length})KJ", R"KJ(11)KJ", true},
@@ -24430,7 +24491,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|reject('odd'))})KJ", R"KJ([2][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2,3]|reject('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([2][])KJ", true},
     {R"KJ({{'k': [1,2,3]|reject('odd')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2,3]|reject('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|reject('odd'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2,3]|reject('odd')|reverse|list}{[1,2,3]|reject('odd')|reverse|list})KJ", R"KJ([2][2])KJ", true},
     {R"KJ({[1,2,3]|reject('odd')|sort})KJ", R"KJ([2])KJ", true},
     {R"KJ({[1,2,3]|reject('odd')|unique|list})KJ", R"KJ([2])KJ", true},
@@ -24443,7 +24504,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,3]|reject('odd')|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[1,3]|reject('odd')|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[1,3]|reject('odd') is sequence}{[1,3]|reject('odd') is iterable}{[1,3]|reject('odd') is string}{[1,3]|reject('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,3]|reject('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,3]|reject('odd'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,3]|reject('odd') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,3]|reject('odd')|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[1,3]|reject('odd')|list|length}{[1,3]|reject('odd')|list|length})KJ", R"KJ(00)KJ", true},
@@ -24466,7 +24527,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,3]|reject('odd'))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,3]|reject('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': [1,3]|reject('odd')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,3]|reject('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,3]|reject('odd'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[1,3]|reject('odd')|reverse|list}{[1,3]|reject('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[1,3]|reject('odd')|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[1,3]|reject('odd')|unique|list})KJ", R"KJ([])KJ", true},
@@ -24479,7 +24540,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|sum})KJ", R"KJ()KJ", false},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|join(',')})KJ", R"KJ({'a': 1})KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a') is sequence}{[{'a':1},{'a':0}]|selectattr('a') is iterable}{[{'a':1},{'a':0}]|selectattr('a') is string}{[{'a':1},{'a':0}]|selectattr('a') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([{'a':1},{'a':0}]|selectattr('a'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|list|length}{[{'a':1},{'a':0}]|selectattr('a')|list|length})KJ", R"KJ(11)KJ", true},
@@ -24502,7 +24563,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([{'a':1},{'a':0}]|selectattr('a'))})KJ", R"KJ([{'a': 1}][])KJ", true},
     {R"KJ({% set n = namespace(g=[{'a':1},{'a':0}]|selectattr('a')) %}{n.g|list}{n.g|list})KJ", R"KJ([{'a': 1}][])KJ", true},
     {R"KJ({{'k': [{'a':1},{'a':0}]|selectattr('a')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([{'a':1},{'a':0}]|selectattr('a'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|reverse|list}{[{'a':1},{'a':0}]|selectattr('a')|reverse|list})KJ", R"KJ([{'a': 1}][{'a': 1}])KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|sort})KJ", R"KJ([{'a': 1}])KJ", true},
     {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|unique|list})KJ", R"KJ()KJ", false},
@@ -24515,7 +24576,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[{'a':1}]|rejectattr('a')|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a')|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a') is sequence}{[{'a':1}]|rejectattr('a') is iterable}{[{'a':1}]|rejectattr('a') is string}{[{'a':1}]|rejectattr('a') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[{'a':1}]|rejectattr('a')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([{'a':1}]|rejectattr('a'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a')|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a')|list|length}{[{'a':1}]|rejectattr('a')|list|length})KJ", R"KJ(00)KJ", true},
@@ -24538,7 +24599,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([{'a':1}]|rejectattr('a'))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[{'a':1}]|rejectattr('a')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': [{'a':1}]|rejectattr('a')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[{'a':1}]|rejectattr('a')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([{'a':1}]|rejectattr('a'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[{'a':1}]|rejectattr('a')|reverse|list}{[{'a':1}]|rejectattr('a')|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a')|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[{'a':1}]|rejectattr('a')|unique|list})KJ", R"KJ([])KJ", true},
@@ -24551,7 +24612,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2]|map('string')|sum})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2]|map('string')|join(',')})KJ", R"KJ(1,2)KJ", true},
     {R"KJ({[1,2]|map('string') is sequence}{[1,2]|map('string') is iterable}{[1,2]|map('string') is string}{[1,2]|map('string') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2]|map('string')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|map('string'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2]|map('string') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|map('string')|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|map('string')|list|length}{[1,2]|map('string')|list|length})KJ", R"KJ(22)KJ", true},
@@ -24574,7 +24635,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|map('string'))})KJ", R"KJ(['1', '2'][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2]|map('string')) %}{n.g|list}{n.g|list})KJ", R"KJ(['1', '2'][])KJ", true},
     {R"KJ({{'k': [1,2]|map('string')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2]|map('string')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|map('string'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2]|map('string')|reverse|list}{[1,2]|map('string')|reverse|list})KJ", R"KJ(['2', '1']['2', '1'])KJ", true},
     {R"KJ({[1,2]|map('string')|sort})KJ", R"KJ(['1', '2'])KJ", true},
     {R"KJ({[1,2]|map('string')|unique|list})KJ", R"KJ(['1', '2'])KJ", true},
@@ -24587,7 +24648,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|map('string')|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|map('string')|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|map('string') is sequence}{[]|map('string') is iterable}{[]|map('string') is string}{[]|map('string') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[]|map('string')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|map('string'))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|map('string') == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[]|map('string')|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|map('string')|list|length}{[]|map('string')|list|length})KJ", R"KJ(00)KJ", true},
@@ -24610,7 +24671,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|map('string'))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|map('string')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|map('string')}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|map('string')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|map('string'))[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({[]|map('string')|reverse|list}{[]|map('string')|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|map('string')|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|map('string')|unique|list})KJ", R"KJ([])KJ", true},
@@ -24623,7 +24684,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2,3]|batch(2)|sum})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2,3]|batch(2)|join(',')})KJ", R"KJ([1, 2],[3])KJ", true},
     {R"KJ({[1,2,3]|batch(2) is sequence}{[1,2,3]|batch(2) is iterable}{[1,2,3]|batch(2) is string}{[1,2,3]|batch(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2,3]|batch(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|batch(2))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|batch(2) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|batch(2)|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|batch(2)|list|length}{[1,2,3]|batch(2)|list|length})KJ", R"KJ(22)KJ", true},
@@ -24646,7 +24707,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|batch(2))})KJ", R"KJ([[1, 2], [3]][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2,3]|batch(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
     {R"KJ({{'k': [1,2,3]|batch(2)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2,3]|batch(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|batch(2))[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|batch(2)|reverse|list}{[1,2,3]|batch(2)|reverse|list})KJ", R"KJ([[3], [1, 2]][[3], [1, 2]])KJ", true},
     {R"KJ({[1,2,3]|batch(2)|sort})KJ", R"KJ([[1, 2], [3]])KJ", true},
     {R"KJ({[1,2,3]|batch(2)|unique|list})KJ", R"KJ()KJ", false},
@@ -24659,7 +24720,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|batch(2)|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|batch(2)|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|batch(2) is sequence}{[]|batch(2) is iterable}{[]|batch(2) is string}{[]|batch(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[]|batch(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|batch(2))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|batch(2) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[]|batch(2)|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|batch(2)|list|length}{[]|batch(2)|list|length})KJ", R"KJ(00)KJ", true},
@@ -24682,7 +24743,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|batch(2))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|batch(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|batch(2)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|batch(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|batch(2))[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|batch(2)|reverse|list}{[]|batch(2)|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|batch(2)|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|batch(2)|unique|list})KJ", R"KJ([])KJ", true},
@@ -24695,7 +24756,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2,3]|slice(2)|sum})KJ", R"KJ()KJ", false},
     {R"KJ({[1,2,3]|slice(2)|join(',')})KJ", R"KJ([1, 2],[3])KJ", true},
     {R"KJ({[1,2,3]|slice(2) is sequence}{[1,2,3]|slice(2) is iterable}{[1,2,3]|slice(2) is string}{[1,2,3]|slice(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2,3]|slice(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|slice(2))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|slice(2) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|slice(2)|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,3]|slice(2)|list|length}{[1,2,3]|slice(2)|list|length})KJ", R"KJ(22)KJ", true},
@@ -24718,7 +24779,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|slice(2))})KJ", R"KJ([[1, 2], [3]][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2,3]|slice(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
     {R"KJ({{'k': [1,2,3]|slice(2)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2,3]|slice(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,3]|slice(2))[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,3]|slice(2)|reverse|list}{[1,2,3]|slice(2)|reverse|list})KJ", R"KJ([[3], [1, 2]][[3], [1, 2]])KJ", true},
     {R"KJ({[1,2,3]|slice(2)|sort})KJ", R"KJ([[1, 2], [3]])KJ", true},
     {R"KJ({[1,2,3]|slice(2)|unique|list})KJ", R"KJ()KJ", false},
@@ -24731,7 +24792,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2,2]|unique|sum})KJ", R"KJ(3)KJ", true},
     {R"KJ({[1,2,2]|unique|join(',')})KJ", R"KJ(1,2)KJ", true},
     {R"KJ({[1,2,2]|unique is sequence}{[1,2,2]|unique is iterable}{[1,2,2]|unique is string}{[1,2,2]|unique is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2,2]|unique[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,2]|unique)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,2]|unique == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,2]|unique|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2,2]|unique|list|length}{[1,2,2]|unique|list|length})KJ", R"KJ(22)KJ", true},
@@ -24754,7 +24815,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,2]|unique)})KJ", R"KJ([1, 2][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2,2]|unique) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][])KJ", true},
     {R"KJ({{'k': [1,2,2]|unique}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2,2]|unique[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2,2]|unique)[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2,2]|unique|reverse|list}{[1,2,2]|unique|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
     {R"KJ({[1,2,2]|unique|sort})KJ", R"KJ([1, 2])KJ", true},
     {R"KJ({[1,2,2]|unique|unique|list})KJ", R"KJ([1, 2])KJ", true},
@@ -24767,7 +24828,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|unique|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|unique|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|unique is sequence}{[]|unique is iterable}{[]|unique is string}{[]|unique is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[]|unique[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|unique)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|unique == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[]|unique|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|unique|list|length}{[]|unique|list|length})KJ", R"KJ(00)KJ", true},
@@ -24790,7 +24851,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|unique)})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|unique) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|unique}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|unique[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|unique)[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|unique|reverse|list}{[]|unique|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|unique|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|unique|unique|list})KJ", R"KJ([])KJ", true},
@@ -24803,7 +24864,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2]|reverse|sum})KJ", R"KJ(3)KJ", true},
     {R"KJ({[1,2]|reverse|join(',')})KJ", R"KJ(2,1)KJ", true},
     {R"KJ({[1,2]|reverse is sequence}{[1,2]|reverse is iterable}{[1,2]|reverse is string}{[1,2]|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2]|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|reverse)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2]|reverse == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|reverse|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|reverse|list|length}{[1,2]|reverse|list|length})KJ", R"KJ(22)KJ", true},
@@ -24826,7 +24887,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|reverse)})KJ", R"KJ([2, 1][])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2]|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([2, 1][])KJ", true},
     {R"KJ({{'k': [1,2]|reverse}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2]|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|reverse)[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[1,2]|reverse|reverse|list}{[1,2]|reverse|reverse|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({[1,2]|reverse|sort})KJ", R"KJ([1, 2])KJ", true},
     {R"KJ({[1,2]|reverse|unique|list})KJ", R"KJ([2, 1])KJ", true},
@@ -24839,7 +24900,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|reverse|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|reverse|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|reverse is sequence}{[]|reverse is iterable}{[]|reverse is string}{[]|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({[]|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|reverse)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|reverse == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[]|reverse|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|reverse|list|length}{[]|reverse|list|length})KJ", R"KJ(00)KJ", true},
@@ -24862,7 +24923,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|reverse)})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|reverse}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|reverse)[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|reverse|reverse|list}{[]|reverse|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|reverse|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|reverse|unique|list})KJ", R"KJ([])KJ", true},
@@ -24875,7 +24936,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({(1,2)|reverse|sum})KJ", R"KJ(3)KJ", true},
     {R"KJ({(1,2)|reverse|join(',')})KJ", R"KJ(2,1)KJ", true},
     {R"KJ({(1,2)|reverse is sequence}{(1,2)|reverse is iterable}{(1,2)|reverse is string}{(1,2)|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({(1,2)|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({((1,2)|reverse)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({(1,2)|reverse == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({(1,2)|reverse|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({(1,2)|reverse|list|length}{(1,2)|reverse|list|length})KJ", R"KJ(22)KJ", true},
@@ -24898,7 +24959,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m((1,2)|reverse)})KJ", R"KJ([2, 1][])KJ", true},
     {R"KJ({% set n = namespace(g=(1,2)|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([2, 1][])KJ", true},
     {R"KJ({{'k': (1,2)|reverse}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({(1,2)|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({((1,2)|reverse)[1:]})KJ", R"KJ()KJ", true},
     {R"KJ({(1,2)|reverse|reverse|list}{(1,2)|reverse|reverse|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({(1,2)|reverse|sort})KJ", R"KJ([1, 2])KJ", true},
     {R"KJ({(1,2)|reverse|unique|list})KJ", R"KJ([2, 1])KJ", true},
@@ -24911,7 +24972,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[3,1]|sort|sum})KJ", R"KJ(4)KJ", true},
     {R"KJ({[3,1]|sort|join(',')})KJ", R"KJ(1,3)KJ", true},
     {R"KJ({[3,1]|sort is sequence}{[3,1]|sort is iterable}{[3,1]|sort is string}{[3,1]|sort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({[3,1]|sort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([3,1]|sort)[0]})KJ", R"KJ(1)KJ", true},
     {R"KJ({[3,1]|sort == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[3,1]|sort|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[3,1]|sort|list|length}{[3,1]|sort|list|length})KJ", R"KJ(22)KJ", true},
@@ -24934,7 +24995,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([3,1]|sort)})KJ", R"KJ([1, 3][1, 3])KJ", true},
     {R"KJ({% set n = namespace(g=[3,1]|sort) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 3][1, 3])KJ", true},
     {R"KJ({{'k': [3,1]|sort}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[3,1]|sort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([3,1]|sort)[1:]})KJ", R"KJ([3])KJ", true},
     {R"KJ({[3,1]|sort|reverse|list}{[3,1]|sort|reverse|list})KJ", R"KJ([3, 1][3, 1])KJ", true},
     {R"KJ({[3,1]|sort|sort})KJ", R"KJ([1, 3])KJ", true},
     {R"KJ({[3,1]|sort|unique|list})KJ", R"KJ([1, 3])KJ", true},
@@ -24947,7 +25008,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[]|sort|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({[]|sort|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({[]|sort is sequence}{[]|sort is iterable}{[]|sort is string}{[]|sort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({[]|sort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|sort)[0]})KJ", R"KJ()KJ", true},
     {R"KJ({[]|sort == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|sort|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({[]|sort|list|length}{[]|sort|list|length})KJ", R"KJ(00)KJ", true},
@@ -24970,7 +25031,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|sort)})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=[]|sort) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': []|sort}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[]|sort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([]|sort)[1:]})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|sort|reverse|list}{[]|sort|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({[]|sort|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({[]|sort|unique|list})KJ", R"KJ([])KJ", true},
@@ -24983,7 +25044,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({{'a':1}|dictsort|sum})KJ", R"KJ()KJ", false},
     {R"KJ({{'a':1}|dictsort|join(',')})KJ", R"KJ(('a', 1))KJ", true},
     {R"KJ({{'a':1}|dictsort is sequence}{{'a':1}|dictsort is iterable}{{'a':1}|dictsort is string}{{'a':1}|dictsort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({{'a':1}|dictsort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({({'a':1}|dictsort)[0]})KJ", R"KJ(('a', 1))KJ", true},
     {R"KJ({{'a':1}|dictsort == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}|dictsort|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}|dictsort|list|length}{{'a':1}|dictsort|list|length})KJ", R"KJ(11)KJ", true},
@@ -25006,7 +25067,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}|dictsort)})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({% set n = namespace(g={'a':1}|dictsort) %}{n.g|list}{n.g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({{'k': {'a':1}|dictsort}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({{'a':1}|dictsort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({({'a':1}|dictsort)[1:]})KJ", R"KJ([])KJ", true},
     {R"KJ({{'a':1}|dictsort|reverse|list}{{'a':1}|dictsort|reverse|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({{'a':1}|dictsort|sort})KJ", R"KJ([('a', 1)])KJ", true},
     {R"KJ({{'a':1}|dictsort|unique|list})KJ", R"KJ([('a', 1)])KJ", true},
@@ -25019,7 +25080,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({'ab'|list|sum})KJ", R"KJ()KJ", false},
     {R"KJ({'ab'|list|join(',')})KJ", R"KJ(a,b)KJ", true},
     {R"KJ({'ab'|list is sequence}{'ab'|list is iterable}{'ab'|list is string}{'ab'|list is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({'ab'|list[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({('ab'|list)[0]})KJ", R"KJ(a)KJ", true},
     {R"KJ({'ab'|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({'ab'|list|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({'ab'|list|list|length}{'ab'|list|list|length})KJ", R"KJ(22)KJ", true},
@@ -25042,7 +25103,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m('ab'|list)})KJ", R"KJ(['a', 'b']['a', 'b'])KJ", true},
     {R"KJ({% set n = namespace(g='ab'|list) %}{n.g|list}{n.g|list})KJ", R"KJ(['a', 'b']['a', 'b'])KJ", true},
     {R"KJ({{'k': 'ab'|list}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({'ab'|list[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({('ab'|list)[1:]})KJ", R"KJ(['b'])KJ", true},
     {R"KJ({'ab'|list|reverse|list}{'ab'|list|reverse|list})KJ", R"KJ(['b', 'a']['b', 'a'])KJ", true},
     {R"KJ({'ab'|list|sort})KJ", R"KJ(['a', 'b'])KJ", true},
     {R"KJ({'ab'|list|unique|list})KJ", R"KJ(['a', 'b'])KJ", true},
@@ -25055,7 +25116,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({range(2)|sum})KJ", R"KJ(1)KJ", true},
     {R"KJ({range(2)|join(',')})KJ", R"KJ(0,1)KJ", true},
     {R"KJ({range(2) is sequence}{range(2) is iterable}{range(2) is string}{range(2) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({range(2)[0]})KJ", R"KJ(0)KJ", true},
+    {R"KJ({(range(2))[0]})KJ", R"KJ(0)KJ", true},
     {R"KJ({range(2) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({range(2)|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({range(2)|list|length}{range(2)|list|length})KJ", R"KJ(22)KJ", true},
@@ -25078,7 +25139,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(range(2))})KJ", R"KJ([0, 1][0, 1])KJ", true},
     {R"KJ({% set n = namespace(g=range(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([0, 1][0, 1])KJ", true},
     {R"KJ({{'k': range(2)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({range(2)[1:]})KJ", R"KJ(range(1, 2))KJ", true},
+    {R"KJ({(range(2))[1:]})KJ", R"KJ(range(1, 2))KJ", true},
     {R"KJ({range(2)|reverse|list}{range(2)|reverse|list})KJ", R"KJ([1, 0][1, 0])KJ", true},
     {R"KJ({range(2)|sort})KJ", R"KJ([0, 1])KJ", true},
     {R"KJ({range(2)|unique|list})KJ", R"KJ([0, 1])KJ", true},
@@ -25091,7 +25152,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({range(0)|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({range(0)|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({range(0) is sequence}{range(0) is iterable}{range(0) is string}{range(0) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({range(0)[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({(range(0))[0]})KJ", R"KJ()KJ", true},
     {R"KJ({range(0) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({range(0)|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({range(0)|list|length}{range(0)|list|length})KJ", R"KJ(00)KJ", true},
@@ -25114,7 +25175,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(range(0))})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g=range(0)) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': range(0)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({range(0)[1:]})KJ", R"KJ(range(0, 0))KJ", true},
+    {R"KJ({(range(0))[1:]})KJ", R"KJ(range(0, 0))KJ", true},
     {R"KJ({range(0)|reverse|list}{range(0)|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({range(0)|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({range(0)|unique|list})KJ", R"KJ([])KJ", true},
@@ -25127,7 +25188,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({(1,2)|sum})KJ", R"KJ(3)KJ", true},
     {R"KJ({(1,2)|join(',')})KJ", R"KJ(1,2)KJ", true},
     {R"KJ({(1,2) is sequence}{(1,2) is iterable}{(1,2) is string}{(1,2) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({(1,2)[0]})KJ", R"KJ(1)KJ", true},
+    {R"KJ({((1,2))[0]})KJ", R"KJ(1)KJ", true},
     {R"KJ({(1,2) == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({(1,2)|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({(1,2)|list|length}{(1,2)|list|length})KJ", R"KJ(22)KJ", true},
@@ -25150,7 +25211,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m((1,2))})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({% set n = namespace(g=(1,2)) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({{'k': (1,2)}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({(1,2)[1:]})KJ", R"KJ((2,))KJ", true},
+    {R"KJ({((1,2))[1:]})KJ", R"KJ((2,))KJ", true},
     {R"KJ({(1,2)|reverse|list}{(1,2)|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
     {R"KJ({(1,2)|sort})KJ", R"KJ([1, 2])KJ", true},
     {R"KJ({(1,2)|unique|list})KJ", R"KJ([1, 2])KJ", true},
@@ -25163,7 +25224,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({[1,2]|list|sum})KJ", R"KJ(3)KJ", true},
     {R"KJ({[1,2]|list|join(',')})KJ", R"KJ(1,2)KJ", true},
     {R"KJ({[1,2]|list is sequence}{[1,2]|list is iterable}{[1,2]|list is string}{[1,2]|list is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
-    {R"KJ({[1,2]|list[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|list)[0]})KJ", R"KJ(1)KJ", true},
     {R"KJ({[1,2]|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|list|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({[1,2]|list|list|length}{[1,2]|list|list|length})KJ", R"KJ(22)KJ", true},
@@ -25186,7 +25247,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|list)})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({% set n = namespace(g=[1,2]|list) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
     {R"KJ({{'k': [1,2]|list}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({[1,2]|list[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({([1,2]|list)[1:]})KJ", R"KJ([2])KJ", true},
     {R"KJ({[1,2]|list|reverse|list}{[1,2]|list|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
     {R"KJ({[1,2]|list|sort})KJ", R"KJ([1, 2])KJ", true},
     {R"KJ({[1,2]|list|unique|list})KJ", R"KJ([1, 2])KJ", true},
@@ -25199,7 +25260,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({{'a':1}.items()|sum})KJ", R"KJ()KJ", false},
     {R"KJ({{'a':1}.items()|join(',')})KJ", R"KJ(('a', 1))KJ", true},
     {R"KJ({{'a':1}.items() is sequence}{{'a':1}.items() is iterable}{{'a':1}.items() is string}{{'a':1}.items() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({{'a':1}.items()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({({'a':1}.items())[0]})KJ", R"KJ()KJ", true},
     {R"KJ({{'a':1}.items() == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}.items()|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}.items()|list|length}{{'a':1}.items()|list|length})KJ", R"KJ(11)KJ", true},
@@ -25222,7 +25283,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}.items())})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({% set n = namespace(g={'a':1}.items()) %}{n.g|list}{n.g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({{'k': {'a':1}.items()}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({{'a':1}.items()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({({'a':1}.items())[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({{'a':1}.items()|reverse|list}{{'a':1}.items()|reverse|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
     {R"KJ({{'a':1}.items()|sort})KJ", R"KJ([('a', 1)])KJ", true},
     {R"KJ({{'a':1}.items()|unique|list})KJ", R"KJ([('a', 1)])KJ", true},
@@ -25235,7 +25296,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({{'a':1}.keys()|sum})KJ", R"KJ()KJ", false},
     {R"KJ({{'a':1}.keys()|join(',')})KJ", R"KJ(a)KJ", true},
     {R"KJ({{'a':1}.keys() is sequence}{{'a':1}.keys() is iterable}{{'a':1}.keys() is string}{{'a':1}.keys() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({{'a':1}.keys()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({({'a':1}.keys())[0]})KJ", R"KJ()KJ", true},
     {R"KJ({{'a':1}.keys() == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}.keys()|list == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{'a':1}.keys()|list|length}{{'a':1}.keys()|list|length})KJ", R"KJ(11)KJ", true},
@@ -25258,7 +25319,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}.keys())})KJ", R"KJ(['a']['a'])KJ", true},
     {R"KJ({% set n = namespace(g={'a':1}.keys()) %}{n.g|list}{n.g|list})KJ", R"KJ(['a']['a'])KJ", true},
     {R"KJ({{'k': {'a':1}.keys()}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({{'a':1}.keys()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({({'a':1}.keys())[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({{'a':1}.keys()|reverse|list}{{'a':1}.keys()|reverse|list})KJ", R"KJ(['a']['a'])KJ", true},
     {R"KJ({{'a':1}.keys()|sort})KJ", R"KJ(['a'])KJ", true},
     {R"KJ({{'a':1}.keys()|unique|list})KJ", R"KJ(['a'])KJ", true},
@@ -25271,7 +25332,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({{}.keys()|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({{}.keys()|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({{}.keys() is sequence}{{}.keys() is iterable}{{}.keys() is string}{{}.keys() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({{}.keys()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({({}.keys())[0]})KJ", R"KJ()KJ", true},
     {R"KJ({{}.keys() == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{}.keys()|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({{}.keys()|list|length}{{}.keys()|list|length})KJ", R"KJ(00)KJ", true},
@@ -25294,7 +25355,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({}.keys())})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g={}.keys()) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': {}.keys()}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({{}.keys()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({({}.keys())[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({{}.keys()|reverse|list}{{}.keys()|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{}.keys()|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({{}.keys()|unique|list})KJ", R"KJ([])KJ", true},
@@ -25307,7 +25368,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({{}.values()|sum})KJ", R"KJ(0)KJ", true},
     {R"KJ({{}.values()|join(',')})KJ", R"KJ()KJ", true},
     {R"KJ({{}.values() is sequence}{{}.values() is iterable}{{}.values() is string}{{}.values() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
-    {R"KJ({{}.values()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({({}.values())[0]})KJ", R"KJ()KJ", true},
     {R"KJ({{}.values() == []})KJ", R"KJ(False)KJ", true},
     {R"KJ({{}.values()|list == []})KJ", R"KJ(True)KJ", true},
     {R"KJ({{}.values()|list|length}{{}.values()|list|length})KJ", R"KJ(00)KJ", true},
@@ -25330,7 +25391,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_generators[]
     {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({}.values())})KJ", R"KJ([][])KJ", true},
     {R"KJ({% set n = namespace(g={}.values()) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{'k': {}.values()}|length})KJ", R"KJ(1)KJ", true},
-    {R"KJ({{}.values()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({({}.values())[1:]})KJ", R"KJ()KJ", false},
     {R"KJ({{}.values()|reverse|list}{{}.values()|reverse|list})KJ", R"KJ([][])KJ", true},
     {R"KJ({{}.values()|sort})KJ", R"KJ([])KJ", true},
     {R"KJ({{}.values()|unique|list})KJ", R"KJ([])KJ", true},

@@ -22,9 +22,15 @@ std::string py_type_name(const value & v) {
         case value_kind::REAL: return "float";
         case value_kind::STRING: return "str";
         case value_kind::BOOLEAN: return "bool";
-        case value_kind::ARRAY: return "list";
+        case value_kind::ARRAY:
+            switch (array_seq(v)) {
+                case value_array_t::SEQ_GENERATOR: return "generator";
+                case value_array_t::SEQ_DICT_VIEW: return "dict_keys";
+                case value_array_t::SEQ_RANGE: return "range";
+                default: return "list";
+            }
         case value_kind::TUPLE: return "tuple";
-        case value_kind::OBJECT: return "dict";
+        case value_kind::OBJECT: return cast_val<value_object>(v)->is_namespace ? "Namespace" : "dict";
         case value_kind::NONE: return "NoneType";
         case value_kind::UNDEFINED: return "Undefined";
         case value_kind::FUNCTION: return "function";
@@ -205,8 +211,9 @@ value tuple_of(std::vector<value> && v) { return mk_val<value_tuple>(std::move(v
 
 // the elements of an iterable argument: list, tuple, dict (its keys), str (its characters)
 std::vector<value> iter_values(const value & v) {
-    if (is_val<value_array>(v)) return v->as_array();
+    if (is_val<value_array>(v)) return array_seq(v) == value_array_t::SEQ_GENERATOR ? py_take_all(v)->as_array() : v->as_array();
     if (is_val<value_object>(v)) {
+        if (cast_val<value_object>(v)->is_namespace) fail("TypeError: 'Namespace' object is not iterable");
         std::vector<value> out;
         for (const auto & kv : v->as_ordered_object()) out.push_back(kv.first);
         return out;
@@ -274,7 +281,10 @@ bool py_equal(const value & a, const value & b) {
     if (is_val<value_string>(a) && is_val<value_string>(b)) return a->as_string().str() == b->as_string().str();
     if (a->is_none() && b->is_none()) return true;
     if (a->is_undefined() && b->is_undefined()) return true;
+    if (is_val<value_func>(a) && is_val<value_func>(b) && a.get() == b.get()) return true;   // a macro equals itself
     if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+        if (array_seq(a) != array_seq(b)) return false;   // a range, a dict view and a generator are never equal to a list
+        if (array_seq(a) == value_array_t::SEQ_GENERATOR) return a.get() == b.get();
         const auto & x = a->as_array();
         const auto & y = b->as_array();
         if (x.size() != y.size()) return false;
@@ -282,6 +292,7 @@ bool py_equal(const value & a, const value & b) {
         return true;
     }
     if (is_val<value_object>(a) && is_val<value_object>(b)) {
+        if (cast_val<value_object>(a)->is_namespace || cast_val<value_object>(b)->is_namespace) return a.get() == b.get();   // identity
         const auto & x = a->as_ordered_object();
         const auto & y = b->as_ordered_object();
         if (x.size() != y.size()) return false;
@@ -701,6 +712,7 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         if (!vn) fail("TypeError: attr() missing required argument 'name'");
         // Jinja2's do_attr: getattr(obj, str(name)) only, a dict key is not an attribute; a missing one is Undefined
         const std::string n = value_to_py_str(vn);
+        if (input->is_undefined()) fail("UndefinedError: an undefined value has no attribute '" + n + "'");
         value m = py_get_attr(input, n);
         out = m ? m : mk_val<value_undefined>(n);
         return true;
@@ -815,8 +827,9 @@ value py_filter_sum(const value & input, const func_args & args) {
     args.ensure_kwargs({"attribute", "start"});
     args.ensure_count(0, 2);
     const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 0));
-    value acc = args.get_kwarg_or_pos("start", 1);
-    if (!acc || acc->is_undefined()) acc = mk_val<value_int>(0);
+    value acc = py_arg_or_null(args, "start", 1);
+    if (!acc) acc = mk_val<value_int>(0);
+    else if (acc->is_undefined()) fail("UndefinedError: an undefined value used as the start of sum()");
     if (is_val<value_string>(acc)) fail("TypeError: sum() can't sum strings [use ''.join(seq) instead]");
     for (const auto & x : iter_values(input)) {
         value v = path.empty() ? x : attr_key(x, path, true);
@@ -902,7 +915,10 @@ value dict_method(const value & self, const std::string & name) {
         for (const auto & kv : a.self->as_ordered_object()) {
             out.push_back(name == "keys" ? kv.first : name == "values" ? kv.second : tuple_of({kv.first, kv.second}));
         }
-        return list_of(std::move(out));
+        value r = list_of(std::move(out));
+        static_cast<value_array_t *>(r.get())->seq = value_array_t::SEQ_DICT_VIEW;
+        static_cast<value_array_t *>(r.get())->aux[0] = name == "keys" ? 0 : name == "values" ? 1 : 2;   // dict_keys / dict_values / dict_items: len, no subscript
+        return r;
     });
     if (name == "pop") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("pop", 1, 2);
@@ -1974,10 +1990,20 @@ value number_attr(const value & self, const std::string & name) {
 } // namespace
 
 value py_get_attr(const value & object, const std::string & name) {
-    if (is_val<value_object>(object)) return dict_method(object, name);
+    if (is_val<value_object>(object)) return cast_val<value_object>(object)->is_namespace ? nullptr : dict_method(object, name);   // a namespace has no methods
     if (object->kind == value_kind::TUPLE) return seq_common(object, name);
     if (is_val<value_array>(object)) return list_method(object, name);
     if (is_val<value_string>(object)) return str_method(object, name);
+    if (const auto * fn = cast_val<value_func>(object)) {
+        if (fn->is_macro) {   // the attributes of Jinja2's Macro
+            if (name == "name") return fn->name == "caller" ? mk_val<value_none>() : mk_str(fn->name);   // a call block's caller has no name
+            if (name == "arguments") { std::vector<value> a; for (const auto & n : fn->macro_args) a.push_back(mk_str(n)); return tuple_of(std::move(a)); }
+            if (name == "catch_kwargs") return mk_bool(fn->macro_catch_kwargs);
+            if (name == "catch_varargs") return mk_bool(fn->macro_catch_varargs);
+            if (name == "caller") return mk_bool(fn->macro_caller);
+        }
+        return nullptr;
+    }
     if (is_intlike(object) || is_val<value_float>(object)) return number_attr(object, name);
     return nullptr;
 }
