@@ -9,10 +9,10 @@
 
 namespace ph::gc {
 
-// Python int(s): strips Python whitespace, optional sign, ASCII digits with single '_' between
+// Python int(s): strips ASCII whitespace (space, \t..\r), optional sign, ASCII digits with single '_' between
 // digits, no base prefix. False where Python raises or the value does not fit int64.
 bool py_int(std::string_view s, int64_t& out);
-// Python float(s): strips whitespace; "1e5", ".5", "5.", "1_0", "inf", "infinity", "nan" in any
+// Python float(s): strips ASCII whitespace; "1e5", ".5", "5.", "1_0", "inf", "infinity", "nan" in any
 // case with sign. False where Python raises.
 bool py_float(std::string_view s, double& out);
 // Python repr(float).

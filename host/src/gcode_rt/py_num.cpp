@@ -12,8 +12,10 @@ namespace ph::gc {
 namespace {
 
 bool is_space(char c) {
-    // str.strip() whitespace in the ASCII range
-    return c == ' ' || (c >= '\t' && c <= '\r') || (c >= '\x1c' && c <= '\x1f');
+    // What int()/float() ignore around a number, ASCII only: ' ' and \t..\r. (\x1c-\x1f are
+    // str.isspace() but CPython's int()/float() reject them; Unicode whitespace such as U+0085
+    // and U+00A0 is accepted by Python and deliberately rejected here.)
+    return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
 std::string_view strip(std::string_view s) {

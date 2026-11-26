@@ -77,6 +77,11 @@ void test_py_num_documented_deviations() {
     int64_t v = 0;
     // Python: int('١٢') == 12 (any Unicode decimal digit); here ASCII digits only
     CHECK(!py_int("\xd9\xa1\xd9\xa2", v));
+    // Python strips Unicode whitespace: int('5\xa0') == 5, float('5\xa0') == 5.0; here ASCII only
+    double d = 0;
+    CHECK(!py_int("5\xc2\xa0", v));
+    CHECK(!py_float("5\xc2\xa0", d));
+    CHECK(!py_int("\xc2\x85" "5", v));
     // Python: an arbitrary-precision int; here int64 only
     CHECK(!py_int("9223372036854775808", v));
     CHECK(py_int("9223372036854775807", v) && v == INT64_MAX);
