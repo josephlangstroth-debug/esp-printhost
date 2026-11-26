@@ -121,6 +121,18 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 | `str117` | `{l[0]} {l[-1]} {l[1:]}` | printed [1 3 23]: list slice printed without repr |
 | native `f()` | `a{f()}b` with a native function returning none | prints `ab`, Jinja2 prints `aNoneb` (same cause as `gapx091`) |
 
+Review Focus checks added by the differential-tool task (plan stage 0/1, Task 5), expected strings from
+`oracle.py --eval`; the passing ones live in `test_kjinja_review_focus()`, these fail today and are parked the
+same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboard.md`):
+
+| id | template | what the engine does instead |
+|---|---|---|
+| `rf1a` | `{1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2}` | floats print through `std::to_string`: `0.3`, `0.333333` instead of Python's shortest repr |
+| `rf1c` | `{2.5\|round} {3.5\|round} {1.25\|round(1)} {2.675\|round(2)}` | error: no `round` filter |
+| `rf2` (4 checks) | `{printer.nosuch.x}`, the same with `\|default('G')`, `{printer.toolhead.nokey.x\|default('H')}`, `{undefinedname.x}` | renders as empty (or the default); Jinja2 raises UndefinedError for an attribute of an Undefined, and `\|default` does not rescue it |
+| `rf5b` | `{(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2}` | `%` takes the sign of the dividend (`-1 1`), Python's takes the divisor's (`2 -2`) |
+| `rf5c` | `{(-7) // 2.0} {7.5 % 2} {(-7.5) % 2}` | float `%` is fmod: `-1.5` instead of `0.5` |
+
 Notes for Task 6: `{-7 // 2}` in the plan's step-1 list is not a negative literal in Klipper's environment (see the
 `{-` change above), so the plan's expected `"3 -4 2 3.5"` for `"{7 // 2} {-7 // 2} {-7 % 3} {7 / 2}"` is not what
 real Jinja2 prints; it prints `"331 3.5"` (the `{-` also strips the space before it), which the engine now matches

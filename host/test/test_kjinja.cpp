@@ -113,9 +113,60 @@ static void test_kjinja_robust() {
     CHECK(!kj_render(deepif, g).ok);
 }
 
+
+// ---- the five Review Focus items of the RatOS plan (stage 0/1), one named block each --------------
+// Expected strings are what Klipper's Jinja2 prints (host/tools/ratos_oracle/oracle.py --eval). A check
+// that fails on a known engine gap is parked under KJ_KNOWN_GAPS with a // GAP: comment.
+static jinja::value rf_printer() {
+    return kj_obj({{"toolhead", kj_obj({{"homed_axes", kj_str("xyz")}, {"position", kj_arr({kj_float(1.0), kj_int(2)})}})}});
+}
+static void test_kjinja_review_focus() {
+    using namespace jinja;
+    // 1. number formatting follows Python's str()/round()
+    KJ("rf1b", R"KJ({x} {y} {z})KJ", kj_obj({{"x", kj_float(21.0)}, {"y", kj_int(21)}, {"z", kj_float(0.1)}}),
+       R"KJ(21.0 21 0.1)KJ");
+    // 2. a missing printer object or key is Undefined, and |default applies
+    auto g2 = kj_obj({{"printer", rf_printer()}});
+    KJ("rf2a", R"KJ({printer.nosuch|default('D')} {printer['nosuch']|default('E')})KJ", g2, R"KJ(D E)KJ");
+    KJ("rf2b", R"KJ({printer.toolhead.nokey|default('F')} {printer.toolhead.homed_axes})KJ", g2, R"KJ(F xyz)KJ");
+    KJ("rf2c", R"KJ({undefinedname|default('I')}[{undefinedname}])KJ", g2, R"KJ(I[])KJ");
+    KJ("rf2d", R"KJ({% if printer.nosuch is defined %}yes{% else %}no{% endif %})KJ", g2, R"KJ(no)KJ");
+    // 3. the expression ends at the matching brace
+    KJ("rf3a", R"KJ({'a}b'} {'}'}{ {'k': '}'}['k'] } {[1,2][0]}x})KJ", kj_obj({}), R"KJ(a}b }} 1x})KJ");
+    KJ("rf3b", R"KJ({ {'a': [1, {'b': '}'}]}['a'][1]['b'] }|{'{'}|{ '}{' }|{[1,2,3]|length})KJ", kj_obj({}),
+       R"KJ(}|{|}{|3)KJ");
+    KJ("rf3c", R"KJ({% for k, v in {'a': 1, 'b': 2}.items() %}{k}={v};{% endfor %})KJ", kj_obj({}), R"KJ(a=1;b=2;)KJ");
+    // 4. action_raise_error stops the render; text before the call is not emitted; earlier actions are kept
+    {
+        std::vector<std::string> acts;
+        bool raised = false;
+        auto g = kj_obj();
+        g->insert("action_respond_info", kj_func("action_respond_info", [&](const func_args& a) {
+            acts.push_back("info:" + a.get_pos(0)->as_string().str());
+            return kj_str("");
+        }));
+        g->insert("action_raise_error", kj_func("action_raise_error", [&](const func_args& a) -> value {
+            acts.push_back("raise:" + a.get_pos(0)->as_string().str());
+            raised = true;
+            throw std::runtime_error(a.get_pos(0)->as_string().str());
+        }));
+        KjResult r = kj_render("before{action_respond_info('m')}{action_raise_error('boom')}after", g);
+        CHECK(!r.ok); CHECK(r.out.empty()); CHECK(raised);
+        CHECK(acts.size() == 2 && acts[0] == "info:m" && acts[1] == "raise:boom");
+        CHECK(r.error.find("boom") != std::string::npos);
+        acts.clear(); raised = false;
+        r = kj_render("a{action_respond_info('hi')}b", g);
+        CHECK(r.ok && r.out == "ab" && !raised);   // respond_info returns "" in Klipper
+    }
+    // 5. division and modulo follow Python for negative operands ({-7 is "{-" in this environment, so negatives are parenthesised)
+    KJ("rf5a", R"KJ({(-7) // 2} {7 // (-2)} {7 // 2} {1 // 3})KJ", kj_obj({}), R"KJ(-4 -4 3 0)KJ");
+    KJ("rf5d", R"KJ({(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(-3.5 3.5)KJ");
+}
+
 void test_kjinja() {
     test_kjinja_native();
     test_kjinja_robust();
+    test_kjinja_review_focus();
 
     // ---- table: template, globals, expected (from real Jinja2) ----
     // plan
@@ -519,6 +570,24 @@ line3)KJ");
     KJ_ERR(R"KJ({% if %}x{% endif %})KJ", kj_obj({}));
 
 #ifdef KJ_KNOWN_GAPS
+    // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
+    auto rf_g2 = kj_obj({{"printer", rf_printer()}});
+    // GAP: printed [1.0 0.3 0.333333 0.5 2.0 6.0]: floats print with at most 6 decimals, not Python's shortest repr
+    KJ("rf1a", R"KJ({1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2})KJ", kj_obj({}),
+       R"KJ(1.0 0.30000000000000004 0.3333333333333333 0.5 2.0 6.0)KJ");
+    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
+    KJ("rf1c", R"KJ({2.5|round} {3.5|round} {1.25|round(1)} {2.675|round(2)})KJ", kj_obj({}),
+       R"KJ(2.0 4.0 1.2 2.67)KJ");
+    // GAP: an attribute of an Undefined renders as empty (Jinja2 raises UndefinedError, also with |default): at a
+    // missing printer object, at a missing key inside an object, and at a plain undefined name
+    KJ_ERR(R"KJ({printer.nosuch.x})KJ", rf_g2);
+    KJ_ERR(R"KJ({printer.nosuch.x|default('G')})KJ", rf_g2);
+    KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
+    KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
+    // GAP: % has C++ sign semantics: printed [-1 1 -3.5 3.5]
+    KJ("rf5b", R"KJ({(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(2 -2 -3.5 3.5)KJ");
+    // GAP: % on floats has C++ fmod semantics: printed [-4.0 1.5 -1.5]
+    KJ("rf5c", R"KJ({(-7) // 2.0} {7.5 % 2} {(-7.5) % 2})KJ", kj_obj({}), R"KJ(-4.0 1.5 0.5)KJ");
     // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist); the {1.0} and {0.1 + 0.2} parts are measured separately below
     // plan
