@@ -23,6 +23,11 @@ void test_registry_is_traditional_vectors();
 void test_registry_cases_match_python();
 void test_registry_take_put_keeps_help_and_flags();
 void test_step_constructors();
+void test_effects_replay_golden_matrix();
+void test_effects_ops_by_hand();
+void test_normalize_message_rule();
+void test_strict_equal_and_diff();
+void test_compare_streams_reports_first_difference();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

@@ -41,6 +41,11 @@ const TestEntry kTests[] = {
     {"registry_cases_match_python", gcrt::test_registry_cases_match_python},
     {"registry_take_put_keeps_help_and_flags", gcrt::test_registry_take_put_keeps_help_and_flags},
     {"step_constructors", gcrt::test_step_constructors},
+    {"effects_replay_golden_matrix", gcrt::test_effects_replay_golden_matrix},
+    {"effects_ops_by_hand", gcrt::test_effects_ops_by_hand},
+    {"normalize_message_rule", gcrt::test_normalize_message_rule},
+    {"strict_equal_and_diff", gcrt::test_strict_equal_and_diff},
+    {"compare_streams_reports_first_difference", gcrt::test_compare_streams_reports_first_difference},
 };
 }  // namespace
 

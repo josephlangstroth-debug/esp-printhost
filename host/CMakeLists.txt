@@ -114,14 +114,23 @@ add_library(ph_gcode_rt STATIC
     src/gcode_rt/registry.cpp)
 target_link_libraries(ph_gcode_rt PUBLIC ph_kjinja)
 target_include_directories(ph_gcode_rt PUBLIC include)
+# ph_gcode_rt_testkit: the test-side helpers (effects interpreter, stream comparison) that the runner tests and the
+# differential tool share; every .cpp of test/gcode_rt/ that is not test_*.cpp or main.cpp goes here, never in both.
+add_library(ph_gcode_rt_testkit STATIC
+    test/gcode_rt/effects.cpp
+    test/gcode_rt/stream.cpp)
+target_link_libraries(ph_gcode_rt_testkit PUBLIC ph_gcode_rt)
+target_include_directories(ph_gcode_rt_testkit SYSTEM PUBLIC third_party)
+target_include_directories(ph_gcode_rt_testkit PUBLIC test/gcode_rt)
 # gcode_rt_tests: own main, ./gcode_rt_tests [name-substring]. Each later task appends its test file here.
 # nlohmann/json is test-only and a SYSTEM header, as for ratos_diff.
 add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_py_num.cpp
     test/gcode_rt/test_shlex.cpp
     test/gcode_rt/test_command.cpp
-    test/gcode_rt/test_registry.cpp)
-target_link_libraries(gcode_rt_tests ph_gcode_rt)
+    test/gcode_rt/test_registry.cpp
+    test/gcode_rt/test_effects.cpp)
+target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
 
