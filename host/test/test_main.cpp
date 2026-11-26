@@ -338,6 +338,7 @@ int main() {
     test_multipart();
     test_shaping();
     test_resonance();
+    test_kjinja();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
