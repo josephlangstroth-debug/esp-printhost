@@ -107,6 +107,7 @@ struct lexer {
     const std::vector<std::pair<std::string, token::type>> ordered_mapping_table = {
         // Trimmed control sequences
         {"{%-", token::open_statement},
+        {"{%+", token::open_statement},   // kjinja: Jinja2's "do not strip" opener (it only matters with lstrip_blocks, which is off)
         {"-%}", token::close_statement},
         // Control sequences
         // (kjinja: "{" opens an expression and the matching "}" closes it; the lexer handles

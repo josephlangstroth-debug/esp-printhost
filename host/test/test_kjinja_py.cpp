@@ -1424,6 +1424,12 @@ b)KJ");
     KJP("raw015", R"KJ({%raw%}{%endraw%})KJ", kj_obj({}), R"KJ()KJ");
     KJP("raw016", R"KJ({% if true %}{% raw %}{x}{% endraw %}{% endif %})KJ", kj_obj({}), R"KJ({x})KJ");
     KJP("raw017", R"KJ({% raw %}  {% endraw %}|)KJ", kj_obj({}), R"KJ(  |)KJ");
+    KJP("raw018", R"KJ(a {%+ if true %} b {% endif %})KJ", kj_obj({}), R"KJ(a  b )KJ");
+    KJP("raw019", R"KJ(x  {%+ raw %}y{% endraw %})KJ", kj_obj({}), R"KJ(x  y)KJ");
+    KJP("raw020", R"KJ(x
+  {%+ if true %}y{% endif %})KJ", kj_obj({}), R"KJ(x
+  y)KJ");
+    KJP("raw021", R"KJ({%+ set a = 1 %}{a})KJ", kj_obj({}), R"KJ(1)KJ");
     // ---- filters3: wordcount, striptags, filesizeformat, safe, forceescape, tojson as Jinja2 writes it (sorted keys, ASCII, html-safe), upper/lower/capitalize beyond ASCII, loop.cycle
     KJP("filters3000", R"KJ({'élan'|capitalize})KJ", kj_obj({}), R"KJ(Élan)KJ");
     KJP("filters3001", R"KJ({'ÄB'|lower})KJ", kj_obj({}), R"KJ(äb)KJ");

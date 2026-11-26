@@ -695,6 +695,7 @@ group('raw', '{% raw %} is literal text, with the whitespace control of Jinja2',
  ("line1\n{% raw %}\n{x}\n{% endraw %}\nline2", {}), ("{% for i in [1, 2] %}{% raw %}{i}{% endraw %}{i}{% endfor %}", {}),
  ("a\n  {%- raw %}\n  {x}\n{%- endraw %}\nb", {}), ("{% raw %}{#{% endraw %}", {}), ("{%raw%}{%endraw%}", {}),
  ("{% if true %}{% raw %}{x}{% endraw %}{% endif %}", {}), ("{% raw %}  {% endraw %}|", {}),
+ ("a {%+ if true %} b {% endif %}", {}), ("x  {%+ raw %}y{% endraw %}", {}), ("x\n  {%+ if true %}y{% endif %}", {}), ("{%+ set a = 1 %}{a}", {}),
 ])
 
 group('filters3','wordcount, striptags, filesizeformat, safe, forceescape, tojson as Jinja2 writes it (sorted keys, ASCII, html-safe), upper/lower/capitalize beyond ASCII, loop.cycle', [

@@ -17,6 +17,7 @@ commit and re-apply each change (the "what" column says where to look).
 | File | What | Why |
 |---|---|---|
 | `lexer.h` | removed `{{-`, `-}}`, `{{`, `}}` from `ordered_mapping_table`; comments on `open_expression` / `close_expression` | Klipper's expression delimiters are `{` and `}`, handled in `tokenize()` instead |
+| `lexer.h` | `{%+` added to `ordered_mapping_table` as an `open_statement` | Jinja2's "do not strip" opener was a parse error |
 | `lexer.cpp` | `opt_lstrip_blocks` and `opt_trim_blocks` set to `false` | Klipper's environment sets neither; a newline after a `{% %}` tag is kept |
 | `lexer.cpp` | text scan stops at every `{` (was: only `{%`, `{{`, `{#`); the `{#` comment test and the `{%` table match still come first, so `{%` and `{#` win over `{` | single-brace expressions |
 | `lexer.cpp` | new `in_expression` flag; a `{` in the text state (after text, a close token or a comment) emits `open_expression`; a `}` at brace depth 0 inside an expression emits `close_expression`, deeper `}` are dict-literal braces (the existing `curly_bracket_depth`, now reset at `{%` and at the expression opener, and not allowed to go negative); braces in string literals never reach this code because strings are consumed whole | the expression ends at the MATCHING brace, `'a}b'` and `{'k': 1}` work, a lone `}` in text is plain text |
