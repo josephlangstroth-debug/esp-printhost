@@ -24,13 +24,13 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 12916 passed,
-0 failed. `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 13318 passed,
+0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
 that need other parameter values or printer objects than those contexts have are untested by it (see "What the numbers do
 not say" below). The engine's Python semantics are checked well beyond the golden set by `test/test_kjinja_py.cpp`
-(generated from real Jinja2 2.11.3, about 11,000 cases including operator, printf and filter tables); the known limits
+(generated from real Jinja2 2.11.3, about 11,100 cases including operator, printf and filter tables); the known limits
 are listed under "Known gaps" in `host/third_party/kjinja/VENDORED.md` (int64 integers, dict views as lists, case mapping
 beyond Latin-1/Greek/Cyrillic).
 
@@ -49,6 +49,46 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-11-26 | `5e957ad` | 936 / 0 | methods on dict/list/str, `str.format`, `pprint`, eager output (cause 5; `pprint` was hidden behind it) |
 | 2026-11-26 | `f429a43` | 936 / 0 | oracle: tuples carried faithfully (`{"__tuple__": [...]}`); lossy cases 3 -> 0; whole scoreboard re-run, still 0 |
 | 2026-11-26 | (the closing commit) | 936 / 0 | `WRONG_REASON` check of the 102 exception cases, `ratos_diff` in ctest |
+| 2026-11-26 | review round, see below | 936 / 0 | `sort`/`unique`/`min`/`max`, Python operators and tests, macro arguments, more filters, `tojson`, `{% raw %}`; 12916 -> 13318 tests; golden unchanged |
+
+## Review round (final reviewer's blocking findings)
+
+The reviewer re-ran the 936 cases (936/936, 102 exception cases for the right reason, no weakened check) and then
+probed about 800 templates the engineers had not seen. The golden set is a floor: no V-Minion macro uses `sort`,
+`unique`, `min` or `max`, so 936/936 said nothing about them. Findings reproduced first (48 of the new generated tests
+failed before the fix), then fixed in general, with every expected string taken from Jinja2 2.11.3:
+
+| Finding | Was | Now |
+|---|---|---|
+| `sort` case-sensitive, unstable, no list/tuple order, no TypeError | `{['b','B','a','A']\|sort}` gave `['A','B','a','b']`; a 20-dict sort by `k` came out as `btrpnljhfdig..` | Jinja2's: case-insensitive by default, a stable sort to a list (a key is a list, `make_multi_attrgetter`, so `attribute='a,b'` works), `reverse` keeps ties in order, `py_compare` for lists and tuples, TypeError for mixed types |
+| `unique`, `min`, `max` case-sensitive, lists not compared | `{['a','B']\|max}` gave `a`, `{[[1],[2]]\|max}` gave `[1]` | Jinja2's: case-insensitive default, Python ordering, `unique` by Python equality with TypeError for an unhashable key |
+| `true is number`, `title`, `abs(-0.0)` | False, `Hello-world`, `-0.0` | `True`, `Hello-World` (Jinja2's `do_title`, not `str.title`), `0.0` |
+
+Findings of the non-blocking list that were small and clearly right were fixed too (each has generated tests): macro
+calls (a missing argument is Undefined, a surplus or unknown argument is TypeError, a default may use an earlier
+parameter), `join` of any item, list and tuple `<`, `>`, `==`, `in` and repetition, the `le` test and the other
+comparison tests by Python's operators, `even`/`odd`/`divisibleby` on floats, a str as an iterable (for, `list`, `first`,
+`last`, `reverse`, `map`), `replace` with a count, `{% raw %}`, `{%+`, str `expandtabs`/`removeprefix`/`removesuffix`/
+`casefold`/`istitle`, and the filters `center`, `truncate`, `escape`/`e`/`forceescape`, `urlencode`, `batch`, `slice`,
+`groupby`, `attr`, `dictsort` (now a list of tuples).
+
+A second probe of about 270 everyday templates (capitalize/lower/upper beyond ASCII, `wordcount`, `striptags`,
+`filesizeformat`, `tojson`, `loop.cycle`, `safe`, ...) found more silent differences of the same kind; the worst was
+`tojson`, which kept dict order and non-ASCII characters and printed `null` for an Undefined where Jinja2 sorts keys,
+escapes to ASCII and raises. Fixed and tested the same way.
+
+Not closed, with the reason (all listed under "Known gaps" in `VENDORED.md`): integers beyond int64 and a complex `**`
+(a deliberate limit of the value model, they fail closed), generators and iterators printing as lists, the missing
+`wordwrap`/`urlize`/`xmlattr`/`random`, `lipsum`/`cycler`/`joiner`, the `with`/`block`/`include` statements, `groupby`'s
+namedtuple field names, non-ASCII digits, and the oracle's two limits (CPython 3.12's compensated float `sum`, which
+differs from the 3.11 that RatOS hosts run, now stated in the oracle README; Coord namedtuples carried as dicts).
+
+Result after the round: `cases 936  match 936  mismatch 0`, all eight failure classes 0, 193 of 193 macros,
+102 matched exception cases and 0 vacuous matches; `ph_tests` and `ph_tests_fixed` 13318 passed, 0 failed; `ctest`
+4 of 4. The new generated groups (`ordering`, `itemfilters`, `pyops`, `macros`, `strings`, `filters2`, `filters3`, `raw`) are
+in `test/test_kjinja_py.cpp` via `tools/kjinja_gen_py_tests.py`. The honest reading of this round: the differential
+probe is what finds this kind of defect, the golden set cannot, and the surface outside it is measured only as far as
+someone has probed it.
 
 Causes found that the first measurement did not list: the `float` filter of a `None`; a macro that pretty-prints a dict
 (`pprint`); six cases where Klipper raises `UndefinedError` and the engine rendered (an attribute of an Undefined); dict

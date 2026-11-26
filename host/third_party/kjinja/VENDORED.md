@@ -132,5 +132,21 @@ purpose or for want of a use:
 * `format` with a zero-padded grouping (`'{:08,}'`) raises NotImplemented instead of Python's comma placement;
   `str.format_map`, `float.hex`, `as_integer_ratio`, `dict.fromkeys` and slice objects are not there.
 * The parser is looser than Jinja2's (a missing comma in `[1 2]` parses); only valid templates are in scope.
-* Filters that Jinja2 has and no macro used yet may be missing: the tables are the llama.cpp ones plus `int`,
-  `float`, `round`, `format`, `pprint`, `default`.
+* **Generators and iterators print as lists.** `range(3)` prints `[0, 1, 2]` (Python: `range(0, 3)`), `[1, 2]|reverse`
+  prints a list (Python: a `list_reverseiterator` object), `|batch`, `|slice`, `|unique` return lists (Jinja2 yields
+  generators). Iteration, `|list`, `|length`, `|join`, `in` are the same. `|groupby` yields plain `(key, [items])`
+  tuples: the namedtuple fields `.grouper` and `.list` are not there (unpack the pair).
+* **Filters and globals still missing**: `wordwrap`, `urlize`, `xmlattr`, `random`, `indent` accepts a string width
+  (Python raises), `lipsum`, `cycler`, `joiner`, `loop.changed()`, `loop.depth`; the statements `with`, `block`,
+  `include`, `import`, `extends` and a filter on a block `set`; calling the result of a filter (`|attr('upper')()`).
+  Klipper's environment has no `do` extension and no loop controls, kjinja is more lenient there (valid templates only).
+  `break` and `continue` render in kjinja and raise TemplateSyntaxError in Klipper.
+* Non-ASCII digits (`'١٢'|int` is 0, Python 12), `'ǆ'.title()`, case mapping outside Latin-1, Greek and Cyrillic.
+* `float.hex`, `as_integer_ratio`, `str.encode` (no bytes type), `format_map` are not there.
+* **Python-version dependence of the reference.** The oracle venv is CPython 3.12, whose `sum()` compensates float sums
+  (`{[0.1, 0.2, 0.3]|sum}` is `0.6` there, `0.6000000000000001` on CPython 3.11 and older, and in kjinja). kjinja follows
+  3.11, the interpreter of Raspberry Pi OS Bookworm that RatOS hosts run. No macro of the golden set sums floats.
+* **Coord namedtuples.** Klipper's `toolhead.position` and the axis limits are namedtuples; the oracle carries them as
+  plain dicts (see the oracle README), so a macro that printed one whole would print `Coord(x=..)` on a printer.
+* Every other Jinja2 filter and test is as in the 2.11 source; the ones listed in the rows above were checked
+  differentially against `jinja2` 2.11.3 (see `docs/dev/ratos-template-scoreboard.md`, "Review round")

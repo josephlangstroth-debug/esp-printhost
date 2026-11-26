@@ -47,6 +47,10 @@ oracle.py --eval '{ 7 // -2 } { -7 % 3 } { 2.5|round } { 3.5|round } { 0.1+0.2 }
 | MarkupSafe | **1.1.1**, pure-Python (`markupsafe._native`); see below |
 | Python | 3.12.3 here (`greenlet` etc. in that requirements file are not needed) |
 
+**The reference interpreter matters in one place.** CPython 3.12 made `sum()` of floats compensated, so
+`{[0.1, 0.2, 0.3]|sum}` is `0.6` under this oracle and `0.6000000000000001` under CPython 3.11 and older (Raspberry
+Pi OS Bookworm, which RatOS hosts run, has 3.11). kjinja follows 3.11 there; the golden set has no float `sum`.
+
 Jinja2 2.11.3 semantics are the standard for the C++ engine, not Jinja 3.x. The oracle imports
 the real modules and mocks only what they call on the printer (`MockPrinter`, reactor, webhooks).
 `gcode_macro.GetStatusWrapper`, `TemplateWrapper`, `PrinterGCodeMacro` (which owns
