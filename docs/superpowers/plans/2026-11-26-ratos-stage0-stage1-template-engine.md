@@ -57,7 +57,7 @@ Each of these gets a named test in Task 5 (`test_kjinja.cpp`) in addition to wha
 - Create: `host/tools/jogelab-test.sh`, `host/tools/jogelab-build.sbatch`
 
 **Interfaces:**
-- Produces: `host/tools/jogelab-test.sh [--name NAME] [--target TGT ...] [--run "CMD"]`. It rsyncs `host/` and `firmware/esp32s3/components/ktft_oled/` to `/shared/home/hpc/ratos-esp/NAME/` (default NAME `main`), submits the sbatch on partition `fast`, waits with a `sacct` loop, prints the last 60 log lines and exits with the job's status. With no `--target` it builds everything and runs `ctest`. `--run "CMD"` runs CMD in the build directory after the build (used by Task 6). Build output goes to `/shared/home/hpc/ratos-esp/NAME/build-out/` so tools can be copied back.
+- Produces: `host/tools/jogelab-test.sh [--name NAME] [--target TGT ...] [--run "CMD"]`. It rsyncs `host/` and `firmware/esp32s3/components/ktft_oled/` to `/shared/home/hpc/ratos-esp/NAME/` (default NAME `main`), submits the sbatch on partition `fast`, waits with a `sacct` loop, prints the last 60 log lines and exits with the job's status. With no `--target` it builds the test programs (`ph_tests ph_tests_fixed oled_tests bench_gcode`; the two serial-port tools need glibc) and runs `ctest`. `--run "CMD"` runs CMD in the build directory after the build, with `$HOSTSRC` set to the `host/` sources; its output is printed. It also copies `docs/configs` and `docs/bench`, which the tests read.
 
 - [ ] **Step 1:** Write the sbatch following the rootless pattern in `/mnt/nas/_joge_verify/flo-display-fix/jogelab-build.sbatch` (Alpine minirootfs under bwrap, `apk add build-base cmake zlib-dev`), cached in `/shared/home/hpc/ratos-esp/rootfs/` so setup runs once. Build in `/tmp`, `cmake --build -j16`.
 - [ ] **Step 2:** Write `jogelab-test.sh`.
@@ -117,7 +117,7 @@ Each of these gets a named test in Task 5 (`test_kjinja.cpp`) in addition to wha
 
 - [ ] **Step 1:** Add the five Review Focus tests to `test_kjinja.cpp` (they may fail; mark `// GAP:` as in Task 4).
 - [ ] **Step 2:** Write `ratos_diff.cpp`.
-- [ ] **Step 3:** `host/tools/jogelab-test.sh --run "./ratos_diff ../test/ratos/golden --show 3"`; save the output.
+- [ ] **Step 3:** `host/tools/jogelab-test.sh --target ratos_diff --run './ratos_diff $HOSTSRC/test/ratos/golden --show 3'`; save the output.
 - [ ] **Step 4:** Write `docs/dev/ratos-template-scoreboard.md`: date, commit, the three numbers, and the grouped causes ranked by case count. This is the measurement Stage 1 was for.
 - [ ] **Step 5: Commit** "ratos_diff: first scoreboard of kjinja against Klipper's Jinja2".
 
@@ -129,7 +129,7 @@ Each of these gets a named test in Task 5 (`test_kjinja.cpp`) in addition to wha
 - [ ] **Step 1:** Take the cause with the most cases from the scoreboard.
 - [ ] **Step 2:** Write the smallest template that reproduces it as a failing `CHECK` in `test_kjinja.cpp`, with the expected string taken from the Python oracle (`oracle.py --eval '<template>' --ctx ready` prints it).
 - [ ] **Step 3:** Fix the engine. Python is the standard: number formatting as `str()`/`repr()`, `round()` to even, `%` string formatting, `dict` and `str` methods the macros call (`is_integer`, `pop`, `format`, `split`, `__setitem__`), `|pprint`, lazy `printer` lookups.
-- [ ] **Step 4:** `host/tools/jogelab-test.sh --run "./ratos_diff ../test/ratos/golden"`; the match count must go up and no unit test may regress. Append one line to the scoreboard file.
+- [ ] **Step 4:** `host/tools/jogelab-test.sh --target ratos_diff --target ph_tests --run './ph_tests | tail -1; ./ratos_diff $HOSTSRC/test/ratos/golden'`; the match count must go up and no unit test may regress. Append one line to the scoreboard file.
 - [ ] **Step 5: Commit** one cause per commit.
 - [ ] **Step 6:** Repeat from Step 1 until `mismatch 0`. Then add `ratos_diff` to `ctest`, run the full suite once more, and commit "kjinja renders all RatOS V-Minion macros identically to Klipper".
 
