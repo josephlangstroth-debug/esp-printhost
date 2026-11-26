@@ -232,6 +232,36 @@
   ]
  },
  {
+  "id": "builtins_help",
+  "world": "cmddefault",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "HELP\nFIRMWARE_RESTART\nHELP"
+   }
+  ]
+ },
+ {
+  "id": "builtins_help_not_ready",
+  "world": "cmddefault",
+  "ready": false,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "HELP\nSTATUS"
+   }
+  ]
+ },
+ {
   "id": "builtins_m112",
   "world": "bare",
   "ready": true,

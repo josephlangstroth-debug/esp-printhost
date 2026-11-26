@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"// Available extended commands:\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// RESTART   : Reload config file and restart host software\n// STATUS    : Report the printer status"}
+{"e":"say","text":"ok"}
+{"e":"restart","kind":"firmware_restart"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Available extended commands:\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// RESTART   : Reload config file and restart host software\n// STATUS    : Report the printer status"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

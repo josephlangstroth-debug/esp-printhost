@@ -45,6 +45,9 @@ void test_runner_depth_limit_32();
 void test_runner_abort_all_leaves_no_state();
 void test_runner_wait_failed_unwinds();
 void test_cmd_default_blank_line_when_not_ready_raises();
+void test_builtins_scenarios_match_oracle();
+void test_builtins_echo_bare_word_is_malformed();
+void test_builtins_m112_then_everything_errors();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

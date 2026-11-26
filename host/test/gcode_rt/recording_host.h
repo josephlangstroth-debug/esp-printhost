@@ -74,6 +74,7 @@ public:
         if (shutdown) return reason + constants_.value("shutdown_suffix", std::string());
         return constants_.at("not_ready_message").get<std::string>();
     }
+    void request_restart(const std::string& kind) override { emit(json{{"e", "restart"}, {"kind", kind}}); }
     std::string software_version() override { return constants_.value("software_version", std::string()); }
 
     // --- Observer

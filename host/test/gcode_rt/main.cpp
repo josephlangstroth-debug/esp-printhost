@@ -63,6 +63,9 @@ const TestEntry kTests[] = {
     {"runner_abort_all_leaves_no_state", gcrt::test_runner_abort_all_leaves_no_state},
     {"runner_wait_failed_unwinds", gcrt::test_runner_wait_failed_unwinds},
     {"cmd_default_blank_line_when_not_ready_raises", gcrt::test_cmd_default_blank_line_when_not_ready_raises},
+    {"builtins_scenarios_match_oracle", gcrt::test_builtins_scenarios_match_oracle},
+    {"builtins_echo_bare_word_is_malformed", gcrt::test_builtins_echo_bare_word_is_malformed},
+    {"builtins_m112_then_everything_errors", gcrt::test_builtins_m112_then_everything_errors},
 };
 }  // namespace
 

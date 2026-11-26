@@ -46,6 +46,9 @@ public:
     Step cmd_default(GCodeCommand& gcmd);
 
 private:
+    // gcode.py:108-113: M110, M112, M115, RESTART, FIRMWARE_RESTART, ECHO, STATUS, HELP (all when_not_ready)
+    void register_builtins();
+
     RuntimeHost& host_;
     Observer* obs_;
     CommandRegistry registry_;

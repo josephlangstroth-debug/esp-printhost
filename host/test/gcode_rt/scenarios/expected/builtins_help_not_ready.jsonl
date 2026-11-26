@@ -1,0 +1,10 @@
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"// Printer is not ready - not all commands available.\n// Available extended commands:\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// RESTART   : Reload config file and restart host software\n// STATUS    : Report the printer status"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Printer is not ready\n// The klippy host software is attempting to connect.  Please\n// retry in a few moments.\n// Klipper state: Not ready"}
+{"e":"say","text":"!! Printer is not ready"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

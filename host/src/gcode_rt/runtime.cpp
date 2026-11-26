@@ -22,11 +22,66 @@ std::vector<std::string> split_nl(const std::string& s) {
     }
 }
 
+bool is_py_space(char c) { return c == ' ' || (c >= '\t' && c <= '\r') || (c >= 0x1c && c <= 0x1f); }
+
 std::string strip(const std::string& s) { return std::string(py_strip(s)); }
 
 }  // namespace
 
-GCodeRuntime::GCodeRuntime(RuntimeHost& host, Observer* obs) : host_(host), obs_(obs), runner_(*this) {}
+GCodeRuntime::GCodeRuntime(RuntimeHost& host, Observer* obs) : host_(host), obs_(obs), runner_(*this) {
+    register_builtins();
+}
+
+void GCodeRuntime::register_builtins() {
+    auto& reg = registry_;
+    reg.register_command("M110", [](GCodeCommand&) { return Step::done(); }, true);  // Set Current Line Number
+    reg.register_command("M112", [this](GCodeCommand&) {
+        shutdown("Shutdown due to M112 command");
+        return Step::done();
+    }, true);
+    reg.register_command("M115", [this](GCodeCommand& g) {
+        const std::string msg = "FIRMWARE_NAME:Klipper FIRMWARE_VERSION:" + host_.software_version();
+        if (!g.ack(msg)) g.respond_info(msg);
+        return Step::done();
+    }, true);
+    reg.register_command("RESTART", [this](GCodeCommand&) {
+        host_.request_restart("restart");
+        return Step::done();
+    }, true, "Reload config file and restart host software");
+    reg.register_command("FIRMWARE_RESTART", [this](GCodeCommand&) {
+        host_.request_restart("firmware_restart");
+        return Step::done();
+    }, true, "Restart firmware, host, and reload config");
+    reg.register_command("ECHO", [](GCodeCommand& g) {
+        g.respond_info(g.commandline());
+        return Step::done();
+    }, true);
+    reg.register_command("STATUS", [this](GCodeCommand& g) {
+        if (ready_) {
+            g.respond_info("Klipper state: Ready");
+            return Step::done();
+        }
+        std::string msg = host_.state_message(shutdown_, shutdown_msg_);
+        size_t end = msg.size();
+        while (end > 0 && is_py_space(msg[end - 1])) end--;
+        msg.resize(end);
+        throw CommandError(msg + "\nKlipper state: Not ready");
+    }, true, "Report the printer status");
+    reg.register_command("HELP", [this](GCodeCommand& g) {
+        std::string out;
+        if (!ready_) out += "Printer is not ready - not all commands available.\n";
+        out += "Available extended commands:";
+        for (const std::string& name : registry_.names()) {
+            const Entry* e = registry_.find(name);
+            if (!e || e->help.empty()) continue;
+            std::string pad = name;
+            if (pad.size() < 10) pad.append(10 - pad.size(), ' ');
+            out += "\n" + pad + ": " + e->help;
+        }
+        g.respond_info(out);
+        return Step::done();
+    }, true, "Report the list of available extended G-Code commands");
+}
 
 void GCodeRuntime::connect() {
     for (auto& fn : connect_handlers_) fn();
