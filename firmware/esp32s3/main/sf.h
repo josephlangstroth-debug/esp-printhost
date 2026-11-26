@@ -10,8 +10,8 @@
 extern "C" {
 #endif
 
-#define SF_VERSION "0.1.0-ratos"
-#define SF_BANNER "RATOS ESP32-S3 EDITION  |  RATRIG V-MINION (BTT SKR 2)"
+#define SF_VERSION "0.1.0-wip-ratosdev"
+#define SF_BANNER "SKIPPER FLIPPER  |  RATOS PORT IN PROGRESS (NOT RATOS YET)"
 
 // The left bar on every page: fixed (it does not scroll with the page), the current page lit,
 // STOP at the bottom. No '%' anywhere in it: it goes into printf formats too.
@@ -27,7 +27,7 @@ extern "C" {
     "Black,sans-serif;padding:12px 2px;letter-spacing:.05em;cursor:pointer}body{padding-left:108px}"              \
     "@media(max-width:600px){.sn{width:62px}.sn a{font-size:10px;padding:9px 1px}.sn a i{font-size:18px}"           \
     ".sn button{font-size:12px;padding:10px 1px}body{padding-left:62px}}</style>"                                  \
-    "<nav class=\"sn\"><div class=\"brand\">RATOS<small>V-MINION</small></div>"                                     \
+    "<nav class=\"sn\"><div class=\"brand\">SKIPPER<small>FLIPPER</small></div>"                                     \
     "<a href=\"/\"><i>&#9654;</i>Printer</a><a href=\"/status\"><i>&#9432;</i>Status</a>"                           \
     "<a href=\"/test\"><i>&#9881;</i>Test bench</a><a href=\"/tune\"><i>&#8776;</i>Tune</a>"                    \
     "<a href=\"/config\"><i>&#9776;</i>printer.cfg</a>"                                                             \
@@ -109,6 +109,9 @@ typedef struct {
 
 void sf_link_start(const sf_settings_t *s);
 void sf_link_get(sf_link_info_t *out);
+// Klippy state for the Moonraker replies, from the real link state: returns "ready" (board identified and
+// configured), "startup", "shutdown" or "error"; msg gets a short state_message.
+const char *sf_klippy_state(char *msg, size_t n);
 // printer.cfg, stored on the chip. sf_printer_cfg_copy() copies the current text; set() saves a new
 // one and makes the link task reconfigure the board (the board restarts once). report() gives the
 // last check's errors and notes as text (one per line).
@@ -123,7 +126,6 @@ char *sf_moon_status_dup(long have_rev);   // {"eventtime","rev","status"}; -1 =
 // The default printer.cfg (BTT SKR Pico), for the "load default" button. Returns the length.
 size_t sf_printer_cfg_default(char *out, size_t n);
 size_t sf_printer_cfg_default_ender3(char *out, size_t n);
-size_t sf_printer_cfg_default_vminion(char *out, size_t n);
 // Heaters, fans, motors and tests as a JSON object ("" when the board is not configured).
 // The printer status JSON (ph::Machine::status_json), as a malloc'd copy the caller frees; NULL if none.
 char *sf_machine_json_dup(void);

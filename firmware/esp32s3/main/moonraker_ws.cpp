@@ -136,6 +136,21 @@ static bool run_gcode(const std::string &line, std::string &text)
     return strncmp(rep, "error", 5) != 0 && strncmp(rep, "!!", 2) != 0;
 }
 
+static void ws_json_escape(const char *in, char *out, size_t n)
+{
+    size_t o = 0;
+    for (; *in && o + 2 < n; in++) {
+        unsigned char c = (unsigned char)*in;
+        if (c == '"' || c == '\\') {
+            out[o++] = '\\';
+            out[o++] = (char)c;
+        } else if (c >= 0x20) {
+            out[o++] = (char)c;
+        }
+    }
+    out[o] = 0;
+}
+
 static void handle_request(int fd, const std::string &req)
 {
     std::string method, id = "null", sc;
@@ -148,9 +163,20 @@ static void handle_request(int fd, const std::string &req)
     if (method == "server.connection.identify") {
         out = reply_ok(id, "{\"connection_id\":1}");
     } else if (method == "server.info") {
-        out = reply_ok(id, "{\"klippy_connected\":true,\"klippy_state\":\"ready\",\"moonraker_version\":\"v0.8.0-ratos-esp\"}");
+        char msg[100], em[220], b[500];
+        const char *st = sf_klippy_state(msg, sizeof msg);
+        ws_json_escape(msg, em, sizeof em);
+        bool conn = strcmp(st, "ready") == 0 || strcmp(st, "shutdown") == 0;
+        snprintf(b, sizeof b, "{\"klippy_connected\":%s,\"klippy_state\":\"%s\",\"state_message\":\"%s\","
+                 "\"moonraker_version\":\"skipper-flipper-shim\"}", conn ? "true" : "false", st, em);
+        out = reply_ok(id, b);
     } else if (method == "printer.info") {
-        out = reply_ok(id, "{\"state\":\"ready\",\"state_message\":\"RatOS ESP32-S3 V-Minion\",\"hostname\":\"ratos-vminion\",\"software_version\":\"v0.13.0-ratos-esp\"}");
+        char msg[100], em[220], b[500];
+        const char *st = sf_klippy_state(msg, sizeof msg);
+        ws_json_escape(msg, em, sizeof em);
+        snprintf(b, sizeof b, "{\"state\":\"%s\",\"state_message\":\"%s\",\"hostname\":\"skipper-flipper\","
+                 "\"software_version\":\"skipper-flipper " SF_VERSION "\"}", st, em);
+        out = reply_ok(id, b);
     } else if (method == "printer.objects.list") {
         out = reply_ok(id, "{\"objects\":[\"print_stats\",\"toolhead\",\"motion_report\",\"pause_resume\","
                            "\"idle_timeout\",\"virtual_sdcard\",\"display_status\",\"extruder\",\"heater_bed\",\"fan\",\"exclude_object\"]}");

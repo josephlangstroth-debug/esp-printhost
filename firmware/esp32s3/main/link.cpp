@@ -357,6 +357,33 @@ void sf_link_get(sf_link_info_t *out)
     xSemaphoreGive(s_mux);
 }
 
+extern "C" const char *sf_klippy_state(char *msg, size_t n)
+{
+    sf_link_info_t li;
+    sf_link_get(&li);
+    const char *st;
+    if (li.state == SF_LINK_OK && li.shutdown) {
+        st = "shutdown";
+        snprintf(msg, n, "The printer board is in shutdown. Restart the firmware (FIRMWARE_RESTART) after fixing the cause.");
+    } else if (li.state == SF_LINK_OK && li.configured && li.cfg_ok) {
+        st = "ready";
+        snprintf(msg, n, "Printer is ready");
+    } else if (li.state == SF_LINK_OK && !li.cfg_ok && li.cfg_status[0] && !li.configured) {
+        st = "error";
+        snprintf(msg, n, "%.90s", li.cfg_status);
+    } else if (li.state == SF_LINK_ERROR) {
+        st = "error";
+        snprintf(msg, n, "%.90s", li.last_error[0] ? li.last_error : "The printer board link failed");
+    } else if (li.state == SF_LINK_OFF) {
+        st = "startup";
+        snprintf(msg, n, "The printer board link is switched off");
+    } else {
+        st = "startup";
+        snprintf(msg, n, "Waiting for the printer board");
+    }
+    return st;
+}
+
 extern "C" size_t sf_printer_cfg_copy(char *out, size_t n)
 {
     xSemaphoreTake(s_mux, portMAX_DELAY);
@@ -425,12 +452,6 @@ extern "C" size_t sf_printer_cfg_default_ender3(char *out, size_t n)
     return strlen(out);
 }
 
-extern "C" size_t sf_printer_cfg_default_vminion(char *out, size_t n)
-{
-    snprintf(out, n, "%s", ph::default_printer_cfg_vminion_skr2());
-    return strlen(out);
-}
-
 extern "C" size_t sf_prev_heater_log(char *out, size_t n)
 {
     xSemaphoreTake(s_mux, portMAX_DELAY);
@@ -457,7 +478,7 @@ extern "C" char *sf_machine_json_dup(void)
 
 static void cfg_load(void)
 {
-    s_cfg_text = s_cfg.link_enabled == 2 ? ph::default_printer_cfg_esp32s3() : ph::default_printer_cfg_vminion_skr2();
+    s_cfg_text = s_cfg.link_enabled == 2 ? ph::default_printer_cfg_esp32s3() : ph::default_printer_cfg();
     size_t m = sf_cfgstore_max();
     if (m) {   // since 2026-10-27: the end of the gcode partition
         std::string t(m + 1, '\0');
