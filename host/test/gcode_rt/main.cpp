@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// ./gcode_rt_tests [name-substring]  runs every test, or those whose name contains the argument.
+#include "tests.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+int g_fail = 0, g_pass = 0;
+
+namespace gcrt {
+
+const char* vector_dir() {
+    const char* e = std::getenv("GCRT_VECTORS");
+    return e && *e ? e : GCRT_VECTOR_DIR;
+}
+
+}  // namespace gcrt
+
+namespace {
+struct TestEntry {
+    const char* name;
+    void (*fn)();
+};
+const TestEntry kTests[] = {
+    {"py_num_vectors", gcrt::test_py_num_vectors},
+    {"py_float_repr_cases", gcrt::test_py_float_repr_cases},
+    {"py_num_documented_deviations", gcrt::test_py_num_documented_deviations},
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+    const char* filter = argc > 1 ? argv[1] : nullptr;
+    int ran = 0;
+    for (const auto& t : kTests) {
+        if (filter && !std::strstr(t.name, filter)) continue;
+        int before = g_fail;
+        t.fn();
+        printf("%s %s\n", g_fail == before ? "ok  " : "FAIL", t.name);
+        ran++;
+    }
+    if (filter && ran == 0) {
+        printf("no test matches '%s'\n", filter);
+        return 1;
+    }
+    printf("%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}

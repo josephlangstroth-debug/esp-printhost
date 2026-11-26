@@ -105,6 +105,20 @@ endif()
 add_executable(ph_tests test/segq_core.c test/test_main.cpp test/test_segq_core.cpp test/test_engine.cpp test/test_kboard.cpp test/test_machine.cpp test/test_toolhead.cpp test/test_multipart.cpp test/test_shaping.cpp test/test_resonance.cpp test/test_kjinja.cpp test/test_kjinja_py.cpp)
 target_link_libraries(ph_tests ph_core ph_kjinja)
 
+# ph_gcode_rt: the G-code command runtime (parser, registry, script runner, macro store), PC-only until it is
+# wired into Machine; not in PH_SRCS, so the firmware build is untouched. Links the template engine.
+add_library(ph_gcode_rt STATIC
+    src/gcode_rt/py_num.cpp)
+target_link_libraries(ph_gcode_rt PUBLIC ph_kjinja)
+target_include_directories(ph_gcode_rt PUBLIC include)
+# gcode_rt_tests: own main, ./gcode_rt_tests [name-substring]. Each later task appends its test file here.
+# nlohmann/json is test-only and a SYSTEM header, as for ratos_diff.
+add_executable(gcode_rt_tests test/gcode_rt/main.cpp
+    test/gcode_rt/test_py_num.cpp)
+target_link_libraries(gcode_rt_tests ph_gcode_rt)
+target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
+target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
+
 add_executable(bench_gcode tools/bench_gcode.cpp)
 target_link_libraries(bench_gcode ph_core)
 
@@ -136,6 +150,7 @@ enable_testing()
 add_test(NAME ph_tests COMMAND ph_tests)
 add_test(NAME ph_tests_fixed COMMAND ph_tests_fixed)
 add_test(NAME oled_tests COMMAND oled_tests)
+add_test(NAME gcode_rt_tests COMMAND gcode_rt_tests)
 # kjinja against Klipper's Jinja2 on every golden RatOS macro case: passes only at mismatch 0, SKIPPED (exit 77) when the
 # gitignored golden directory test/ratos/golden is not there
 add_test(NAME ratos_diff COMMAND ratos_diff ${CMAKE_CURRENT_LIST_DIR}/test/ratos/golden --skip-if-missing --groups 10)
