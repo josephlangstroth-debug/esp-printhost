@@ -62,14 +62,24 @@ KLIPPER_FILES = {   # local name under ref/klippy/  ->  path in the Klipper repo
     'configfile.py': 'klippy/configfile.py',
     'delayed_gcode.py': 'klippy/extras/delayed_gcode.py',
     'gcode.py': 'klippy/gcode.py',
+    'toolhead.py': 'klippy/toolhead.py',
+    'klippy.py': 'klippy/klippy.py',
+    'reactor.py': 'klippy/reactor.py',
     'klippy-requirements.txt': 'scripts/klippy-requirements.txt',
 }
+for _n in ('heaters', 'gcode_move', 'pause_resume', 'virtual_sdcard', 'save_variables', 'respond',
+           'display_status', 'idle_timeout', 'homing', 'homing_override', 'print_stats'):
+    KLIPPER_FILES[_n + '.py'] = 'klippy/extras/' + _n + '.py'
+
+# RatOS's own Python extensions (RatOS-configurator configuration/klippy/<name>), kept under ref/klippy/ratos/
+RATOS_PY_FILES = ['ratos.py', 'named_offsets.py', 'ratos_homing.py', 'gcode_shell_command.py']
 
 
 def targets():
     """[(local path relative to REF_DIR, repo, commit, path in repo)]"""
     out = [('config/' + p, RATOS_REPO, RATOS_COMMIT, 'configuration/' + p) for p in RATOS_FILES]
     out += [('klippy/' + k, KLIPPER_REPO, KLIPPER_COMMIT, v) for k, v in sorted(KLIPPER_FILES.items())]
+    out += [('klippy/ratos/' + n, RATOS_REPO, RATOS_COMMIT, 'configuration/klippy/' + n) for n in RATOS_PY_FILES]
     return out
 
 
