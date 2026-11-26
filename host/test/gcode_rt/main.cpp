@@ -66,6 +66,11 @@ const TestEntry kTests[] = {
     {"builtins_scenarios_match_oracle", gcrt::test_builtins_scenarios_match_oracle},
     {"builtins_echo_bare_word_is_malformed", gcrt::test_builtins_echo_bare_word_is_malformed},
     {"builtins_m112_then_everything_errors", gcrt::test_builtins_m112_then_everything_errors},
+    {"printer_lookup_basics", gcrt::test_printer_lookup_basics},
+    {"printer_missing_is_undefined", gcrt::test_printer_missing_is_undefined},
+    {"printer_cache_and_eventtime", gcrt::test_printer_cache_and_eventtime},
+    {"printer_builder_throw_fails_render", gcrt::test_printer_builder_throw_fails_render},
+    {"printer_iteration_unsupported_and_attribute_quirk_documented", gcrt::test_printer_iteration_unsupported_and_attribute_quirk_documented},
 };
 }  // namespace
 

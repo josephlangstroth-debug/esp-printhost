@@ -48,6 +48,11 @@ void test_cmd_default_blank_line_when_not_ready_raises();
 void test_builtins_scenarios_match_oracle();
 void test_builtins_echo_bare_word_is_malformed();
 void test_builtins_m112_then_everything_errors();
+void test_printer_lookup_basics();
+void test_printer_missing_is_undefined();
+void test_printer_cache_and_eventtime();
+void test_printer_builder_throw_fails_render();
+void test_printer_iteration_unsupported_and_attribute_quirk_documented();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();
