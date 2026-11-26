@@ -23,3 +23,4 @@ void test_multipart();   // test_multipart.cpp
 void test_shaping();     // test_shaping.cpp
 void test_resonance();   // test_resonance.cpp
 void test_kjinja();      // test_kjinja.cpp
+void test_kjinja_rt();   // test_kjinja_rt.cpp

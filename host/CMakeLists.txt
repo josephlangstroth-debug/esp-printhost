@@ -80,7 +80,8 @@ add_library(ph_kjinja STATIC
     third_party/kjinja/string.cpp
     third_party/kjinja/pyfmt.cpp
     third_party/kjinja/pymethods.cpp
-    third_party/kjinja/kjinja.cpp)
+    third_party/kjinja/kjinja.cpp
+    third_party/kjinja/kjinja_rt.cpp)
 target_include_directories(ph_kjinja PUBLIC third_party)
 if(NOT MSVC)
     target_compile_options(ph_kjinja PRIVATE -Wno-error)
@@ -102,7 +103,7 @@ endif()
 if(NOT MSVC)
     set_source_files_properties(test/segq_core.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-pedantic")
 endif()
-add_executable(ph_tests test/segq_core.c test/test_main.cpp test/test_segq_core.cpp test/test_engine.cpp test/test_kboard.cpp test/test_machine.cpp test/test_toolhead.cpp test/test_multipart.cpp test/test_shaping.cpp test/test_resonance.cpp test/test_kjinja.cpp test/test_kjinja_py.cpp)
+add_executable(ph_tests test/segq_core.c test/test_main.cpp test/test_segq_core.cpp test/test_engine.cpp test/test_kboard.cpp test/test_machine.cpp test/test_toolhead.cpp test/test_multipart.cpp test/test_shaping.cpp test/test_resonance.cpp test/test_kjinja.cpp test/test_kjinja_py.cpp test/test_kjinja_rt.cpp)
 target_link_libraries(ph_tests ph_core ph_kjinja)
 
 # ph_gcode_rt: the G-code command runtime (parser, registry, script runner, macro store), PC-only until it is
@@ -148,7 +149,7 @@ target_link_libraries(bench_gcode ph_core)
 add_library(ph_core_fixed STATIC ${PH_SRCS})
 target_include_directories(ph_core_fixed PUBLIC include)
 target_compile_definitions(ph_core_fixed PUBLIC PH_FIXED=1)
-add_executable(ph_tests_fixed test/segq_core.c test/test_main.cpp test/test_segq_core.cpp test/test_engine.cpp test/test_kboard.cpp test/test_machine.cpp test/test_toolhead.cpp test/test_multipart.cpp test/test_shaping.cpp test/test_resonance.cpp test/test_kjinja.cpp test/test_kjinja_py.cpp)
+add_executable(ph_tests_fixed test/segq_core.c test/test_main.cpp test/test_segq_core.cpp test/test_engine.cpp test/test_kboard.cpp test/test_machine.cpp test/test_toolhead.cpp test/test_multipart.cpp test/test_shaping.cpp test/test_resonance.cpp test/test_kjinja.cpp test/test_kjinja_py.cpp test/test_kjinja_rt.cpp)
 target_link_libraries(ph_tests_fixed ph_core_fixed ph_kjinja)
 
 # The little OLED's drawing code (firmware/esp32s3/components/ktft_oled, from KlipperTFT-Pico): plain

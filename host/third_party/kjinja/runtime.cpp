@@ -55,10 +55,37 @@ static void ensure_key_type_allowed(const value & val) {
 }
 
 // execute with error handling
+namespace {
+struct depth_guard {
+    exec_limits * lim;
+    explicit depth_guard(exec_limits * l) : lim(l) {}
+    ~depth_guard() { if (lim) lim->depth--; }
+};
+}
+
 value statement::execute(context & ctx) const {
     std::exception_ptr pending;
     std::string message;
+    exec_limits * lim = ctx.limits;
+    depth_guard guard(lim);
     try {
+        if (lim) {
+            lim->steps++;
+            lim->depth++;
+            if (lim->depth > lim->max_depth_seen) lim->max_depth_seen = lim->depth;
+            if (lim->max_steps && lim->steps > lim->max_steps) {
+                lim->tripped = exec_limits::Steps;
+                throw std::runtime_error("template step limit exceeded");
+            }
+            if (lim->max_depth && lim->depth > lim->max_depth) {
+                lim->tripped = exec_limits::Depth;
+                throw std::runtime_error("template depth limit exceeded");
+            }
+            if ((lim->steps & 255) == 0 && lim->should_abort && lim->should_abort()) {
+                lim->tripped = exec_limits::Abort;
+                throw std::runtime_error("template render aborted");
+            }
+        }
         return execute_impl(ctx);
     } catch (const continue_statement::signal & /* ex */) {
         pending = std::current_exception();

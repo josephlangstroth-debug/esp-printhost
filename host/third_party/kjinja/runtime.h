@@ -4,6 +4,8 @@
 #include "value.h"
 
 #include <cassert>
+#include <cstdint>
+#include <functional>
 #include <ctime>
 #include <memory>
 #include <sstream>
@@ -52,7 +54,19 @@ void enable_debug(bool enable);
 using visitor_pair = std::pair<std::string, std::vector<const statement *>>;
 using visitor_fn = std::function<void(bool, const statement *, std::vector<visitor_pair>)>;
 
+// Execution limits (kjinja_rt.h): counted in the statement::execute wrapper. 0 means unlimited.
+struct exec_limits {
+    uint64_t max_steps = 0;
+    int max_depth = 0;
+    std::function<bool()> should_abort;
+    uint64_t steps = 0;
+    int depth = 0;
+    int max_depth_seen = 0;
+    enum Tripped { None, Steps, Depth, Abort } tripped = None;
+};
+
 struct context {
+    exec_limits * limits = nullptr; // null: no counting
     std::shared_ptr<std::string> src; // for debugging; use shared_ptr to avoid copying on scope creation
     std::time_t current_time; // for functions that need current time
 
@@ -77,6 +91,7 @@ struct context {
     ~context() = default;
 
     context(const context & parent) :
+        limits(parent.limits),
         src(parent.src),
         current_time(parent.current_time),
         is_get_stats(parent.is_get_stats),
