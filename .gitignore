@@ -16,3 +16,8 @@ esp-printhost-logs/
 # local secrets and fetched third-party trees
 wifi_secrets.h
 firmware/esp32s3/components/klipper/klipper/
+
+# RatOS (unlicensed) references and everything generated from their text
+host/test/ratos/ref/
+host/test/ratos/golden/
+host/tools/ratos_oracle/.venv/
