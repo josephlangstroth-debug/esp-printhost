@@ -7,10 +7,52 @@
 #include "ph/gcode_rt/runner.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace ph::gc {
+
+// The reactor timers of the delayed_gcode sections, on a virtual clock that the caller drives: a timer is started by
+// start_due(limit) or fire(), never by itself, and only while the script runner is idle (a timer cannot interrupt a
+// running job, Decision 7). A started timer is `running` until the Finished it was given is called, which also
+// carries its next wake time (reactor.py: the value the callback returns).
+class TimerList {
+public:
+    using Finished = std::function<void(double next_wake)>;
+    using Start = std::function<void(double eventtime, Finished finished)>;
+    explicit TimerList(std::function<bool()> runner_busy) : runner_busy_(std::move(runner_busy)) {}
+
+    // register_timer: returns the handle (0, 1, ... in registration order)
+    int add(const std::string& name, Start start, double waketime);
+    // update_timer
+    void update(int handle, double waketime);
+    double waketime(int handle) const;
+    // the handle of the timer registered under `name`, -1 when there is none
+    int find(const std::string& name) const;
+    // The wake time of the timer that start_due(limit) would start (earliest idle timer with waketime <= limit and not
+    // kNever, ties by registration order); the driver sets its clock to it before the start.
+    std::optional<double> next_due(double limit) const;
+    // Starts that timer with eventtime == its waketime when the runner is idle and no timer is running. False when
+    // nothing was started.
+    bool start_due(double limit);
+    // Starts timer `handle` now with `eventtime` whatever its wake time is (reactor timers can be called by hand).
+    // False when the handle is unknown or the timer is running.
+    bool fire(int handle, double eventtime);
+    bool any_running() const;
+
+private:
+    struct Timer {
+        std::string name;
+        Start start;
+        double waketime = kNever;
+        bool running = false;
+    };
+    void begin(int handle, double eventtime);
+
+    std::function<bool()> runner_busy_;
+    std::vector<Timer> timers_;
+};
 
 class GCodeRuntime {
 public:
@@ -20,6 +62,7 @@ public:
 
     CommandRegistry& registry() { return registry_; }
     ScriptRunner& runner() { return runner_; }
+    TimerList& timers() { return timers_; }
     RuntimeHost& host() { return host_; }
     Observer* observer() { return obs_; }
 
@@ -53,6 +96,7 @@ private:
     Observer* obs_;
     CommandRegistry registry_;
     ScriptRunner runner_;
+    TimerList timers_;
     std::vector<std::function<void()>> connect_handlers_, ready_handlers_;
     bool ready_ = false, shutdown_ = false;
     std::string shutdown_msg_;

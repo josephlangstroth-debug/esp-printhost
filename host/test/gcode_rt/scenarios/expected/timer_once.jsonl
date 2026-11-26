@@ -1,0 +1,182 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode T_ONCE","at":1005.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_REPEAT","at":null,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_SLIDE","at":1001.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_BAD","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1004.0,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_BAD","at":null,"error":"Error evaluating 'delayed_gcode T_BAD:gcode': jinja2.exceptions.UndefinedError: 'params' is undefined\n"}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1007.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_TIMER_ONCE","line":"P_TIMER_ONCE","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_ONCE","at":null,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1010.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1013.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1016.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1019.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1022.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1025.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1028.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1031.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1034.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1037.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1040.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1043.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1046.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1049.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1052.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1055.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1058.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1061.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1064.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1067.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1070.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1073.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1076.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1079.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1082.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1085.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1088.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1091.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1094.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1097.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1100.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1103.0,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

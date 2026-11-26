@@ -34,5 +34,12 @@
   "recorders": ["CHAIN_CMD", "P_A", "P_B", "P_C"],
   "effects_extra": {},
   "skip_global": false
+ },
+ "delayed": {
+  "cfg": "worlds/delayed.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_TIMER_ONCE", "P_TIMER_REPEAT", "P_SLIDE", "P_A", "P_B"],
+  "effects_extra": {},
+  "skip_global": false
  }
 }

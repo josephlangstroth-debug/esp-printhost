@@ -30,7 +30,6 @@ struct MacroSpec {
     std::string description = "G-Code macro";
 };
 
-// Used by the delayed_gcode store (Task 17)
 struct DelayedSpec {
     std::string section;
     std::string gcode;
@@ -49,6 +48,16 @@ struct MacroState {
     bool in_script = false;
     // kj_repr of vars at the last snapshot (a `vars` event lists what differs from it)
     std::vector<std::pair<std::string, std::string>> last_reprs;
+};
+
+// One [delayed_gcode NAME] section (delayed_gcode.py): a template and a timer
+struct DelayedState {
+    std::string section;
+    std::string name;  // the second word of the section as written (the UPDATE_DELAYED_GCODE ID= value)
+    KjTemplate tpl;
+    double duration = 0.0;
+    bool inside_timer = false, repeat = false;
+    int handle = -1;  // the TimerList handle, from klippy:ready on
 };
 
 // Compiles each (name, source) once, so the gate (Task 19) does not compile a template per scenario.
@@ -72,6 +81,10 @@ public:
     // GCodeMacro.__init__ in Klipper's order; throws ConfigError. With rename_existing the take-over runs at
     // connect (rt.on_connect), so a rename of a missing command is a ConfigError of rt.connect().
     void load_macro(const MacroSpec& spec);
+    // DelayedGcode.__init__ (delayed_gcode.py:11-24) in its order; throws ConfigError. The timer is registered with
+    // rt.timers() at klippy:ready, with waketime host.now() + initial_duration (kNever when that is 0).
+    void load_delayed(const DelayedSpec& spec);
+    const DelayedState* find_delayed(const std::string& section) const;
     // by_section: section -> {variable -> literal text}. Replaces the default and the current value (adds the
     // variable when it does not exist) and takes the snapshots of the defaults and of the `vars` events anew.
     // Throws std::runtime_error for an unknown section or a bad literal.
@@ -88,6 +101,8 @@ public:
 private:
     Step run(MacroState& m, GCodeCommand& gcmd);
     Step set_variable(MacroState& m, GCodeCommand& gcmd);
+    void timer_event(DelayedState& d, double eventtime, TimerList::Finished finished);
+    Step update_delayed(DelayedState& d, GCodeCommand& gcmd);
     void snapshot_vars(MacroState& m);
     void take_snapshots(MacroState& m);
 
@@ -96,6 +111,7 @@ private:
     TemplateCache* cache_;
     std::deque<MacroState> states_;  // stable addresses: handlers capture a MacroState*
     std::map<std::string, MacroState*> by_section_;
+    std::deque<DelayedState> delayed_;
 };
 
 }  // namespace ph::gc

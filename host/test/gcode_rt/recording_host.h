@@ -114,6 +114,10 @@ public:
                   {"error", error.empty() ? json(nullptr) : json(error)}});
     }
 
+    void job(const std::string& kind, bool ok, const std::string& error) override {
+        emit(json{{"e", "job"}, {"kind", kind}, {"ok", ok}, {"error", ok ? json(nullptr) : json(error)}});
+    }
+
     // --- chaos
     int draw_budget() {
         if (chaos_.budget_max <= chaos_.budget_min) return chaos_.budget_min;

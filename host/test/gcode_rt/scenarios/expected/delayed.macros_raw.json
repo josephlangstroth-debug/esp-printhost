@@ -1,0 +1,40 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro ARM",
+   "gcode": "\nUPDATE_DELAYED_GCODE ID=T_REPEAT DURATION=2",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro DISARM",
+   "gcode": "\nUPDATE_DELAYED_GCODE ID=T_REPEAT DURATION=0",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": [
+  {
+   "section": "delayed_gcode T_ONCE",
+   "gcode": "\nP_TIMER_ONCE",
+   "initial_duration": 5.0
+  },
+  {
+   "section": "delayed_gcode T_REPEAT",
+   "gcode": "\nP_TIMER_REPEAT\nUPDATE_DELAYED_GCODE ID=T_REPEAT DURATION=2",
+   "initial_duration": 0.0
+  },
+  {
+   "section": "delayed_gcode T_SLIDE",
+   "gcode": "\nP_SLIDE V={count|default('novar')}\nUPDATE_DELAYED_GCODE ID=T_SLIDE DURATION=3",
+   "initial_duration": 1.0
+  },
+  {
+   "section": "delayed_gcode T_BAD",
+   "gcode": "\nP_A X={params.X}",
+   "initial_duration": 1.0
+  }
+ ]
+}

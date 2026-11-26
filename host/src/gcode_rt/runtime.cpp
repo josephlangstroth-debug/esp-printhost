@@ -28,7 +28,79 @@ std::string strip(const std::string& s) { return std::string(py_strip(s)); }
 
 }  // namespace
 
-GCodeRuntime::GCodeRuntime(RuntimeHost& host, Observer* obs) : host_(host), obs_(obs), runner_(*this) {
+int TimerList::add(const std::string& name, Start start, double waketime) {
+    Timer t;
+    t.name = name;
+    t.start = std::move(start);
+    t.waketime = waketime;
+    timers_.push_back(std::move(t));
+    return int(timers_.size()) - 1;
+}
+
+void TimerList::update(int handle, double waketime) {
+    if (handle >= 0 && size_t(handle) < timers_.size()) timers_[size_t(handle)].waketime = waketime;
+}
+
+double TimerList::waketime(int handle) const {
+    return handle >= 0 && size_t(handle) < timers_.size() ? timers_[size_t(handle)].waketime : kNever;
+}
+
+int TimerList::find(const std::string& name) const {
+    for (size_t i = 0; i < timers_.size(); i++)
+        if (timers_[i].name == name) return int(i);
+    return -1;
+}
+
+std::optional<double> TimerList::next_due(double limit) const {
+    int best = -1;
+    for (size_t i = 0; i < timers_.size(); i++) {
+        const Timer& t = timers_[i];
+        if (t.running || t.waketime >= kNever || t.waketime > limit) continue;
+        if (best < 0 || t.waketime < timers_[size_t(best)].waketime) best = int(i);
+    }
+    if (best < 0) return std::nullopt;
+    return timers_[size_t(best)].waketime;
+}
+
+bool TimerList::any_running() const {
+    for (const Timer& t : timers_)
+        if (t.running) return true;
+    return false;
+}
+
+void TimerList::begin(int handle, double eventtime) {
+    timers_[size_t(handle)].running = true;
+    // The index is kept, not a reference: a Start may register timers
+    Start start = timers_[size_t(handle)].start;
+    start(eventtime, [this, handle](double next) {
+        Timer& t = timers_[size_t(handle)];
+        if (!t.running) return;  // a second call is ignored
+        t.running = false;
+        t.waketime = next;
+    });
+}
+
+bool TimerList::start_due(double limit) {
+    if (any_running() || (runner_busy_ && runner_busy_())) return false;
+    int best = -1;
+    for (size_t i = 0; i < timers_.size(); i++) {
+        const Timer& t = timers_[i];
+        if (t.waketime >= kNever || t.waketime > limit) continue;
+        if (best < 0 || t.waketime < timers_[size_t(best)].waketime) best = int(i);
+    }
+    if (best < 0) return false;
+    begin(best, timers_[size_t(best)].waketime);
+    return true;
+}
+
+bool TimerList::fire(int handle, double eventtime) {
+    if (handle < 0 || size_t(handle) >= timers_.size() || timers_[size_t(handle)].running) return false;
+    begin(handle, eventtime);
+    return true;
+}
+
+GCodeRuntime::GCodeRuntime(RuntimeHost& host, Observer* obs)
+    : host_(host), obs_(obs), runner_(*this), timers_([this] { return runner_.busy(); }) {
     register_builtins();
 }
 

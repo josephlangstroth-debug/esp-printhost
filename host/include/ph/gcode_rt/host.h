@@ -51,6 +51,9 @@ public:
                               const std::vector<std::pair<std::string, std::string>>& /*changed*/) {}
     virtual void timer(const std::string& /*op*/, const std::string& /*section*/, double /*at_or_never*/,
                        const std::string& /*error*/) {}
+    // A script that the runtime itself submitted (a delayed_gcode timer's run_script) is done. Console jobs and the
+    // test driver's own jobs report through their JobDone.
+    virtual void job(const std::string& /*kind*/, bool /*ok*/, const std::string& /*error*/) {}
 };
 
 }  // namespace ph::gc

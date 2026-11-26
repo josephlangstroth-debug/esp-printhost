@@ -89,6 +89,13 @@ const TestEntry kTests[] = {
     {"macro_variables_defaults_and_repr", gcrt::test_macro_variables_defaults_and_repr},
     {"macro_limits_are_errors", gcrt::test_macro_limits_are_errors},
     {"macro_bad_respond_info_argument", gcrt::test_macro_bad_respond_info_argument},
+    {"timer_scenarios_match_oracle", gcrt::test_timer_scenarios_match_oracle},
+    {"timer_render_has_no_params_or_variables", gcrt::test_timer_render_has_no_params_or_variables},
+    {"timer_update_inside_uses_duration_after_run", gcrt::test_timer_update_inside_uses_duration_after_run},
+    {"timer_never_interrupts_running_job", gcrt::test_timer_never_interrupts_running_job},
+    {"timer_update_outside_rearms_and_disarm_stops", gcrt::test_timer_update_outside_rearms_and_disarm_stops},
+    {"timer_update_errors", gcrt::test_timer_update_errors},
+    {"timer_list_ordering_and_states", gcrt::test_timer_list_ordering_and_states},
 };
 }  // namespace
 

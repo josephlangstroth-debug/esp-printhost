@@ -71,6 +71,13 @@ void test_set_gcode_variable_macro_is_case_sensitive();
 void test_macro_variables_defaults_and_repr();
 void test_macro_limits_are_errors();
 void test_macro_bad_respond_info_argument();
+void test_timer_scenarios_match_oracle();
+void test_timer_render_has_no_params_or_variables();
+void test_timer_update_inside_uses_duration_after_run();
+void test_timer_never_interrupts_running_job();
+void test_timer_update_outside_rearms_and_disarm_stops();
+void test_timer_update_errors();
+void test_timer_list_ordering_and_states();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

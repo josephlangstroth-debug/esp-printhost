@@ -72,6 +72,18 @@ std::vector<MacroSpec> macro_specs(const json& macros_raw) {
     return out;
 }
 
+std::vector<DelayedSpec> delayed_specs(const json& macros_raw) {
+    std::vector<DelayedSpec> out;
+    for (const json& d : macros_raw.at("delayed")) {
+        DelayedSpec s;
+        s.section = d.at("section").get<std::string>();
+        s.gcode = d.at("gcode").get<std::string>();
+        s.initial_duration = d.at("initial_duration").get<double>();
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
 World World::from_json(const std::string& name, const json& spec) {
     World w;
     w.name = name;
@@ -126,11 +138,12 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
 
     // the world's cfg, as the oracle exported it
     std::vector<MacroSpec> specs;
+    std::vector<DelayedSpec> delayed;
     std::set<std::string> rename_targets;
     if (world.cfg) {
         json raw = load_json_file(scen_path("expected/" + world.name + ".macros_raw.json"));
-        if (!raw.at("delayed").empty()) throw std::runtime_error("delayed_gcode sections need Task 17");
         specs = macro_specs(raw);
+        delayed = delayed_specs(raw);
         for (const MacroSpec& m : specs)
             if (m.rename_existing) rename_targets.insert(*m.rename_existing);
     }
@@ -147,6 +160,7 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
             return json_to_value(state_.status.at(name));
         });
         for (const MacroSpec& m : specs) macros_->load_macro(m);
+        for (const DelayedSpec& d : delayed) macros_->load_delayed(d);
         if (scenario.contains("overrides") && !scenario.at("overrides").empty()) {
             std::map<std::string, std::map<std::string, std::string>> by_section;
             for (auto sec = scenario.at("overrides").begin(); sec != scenario.at("overrides").end(); ++sec)
@@ -214,8 +228,54 @@ Step Harness::recorder(GCodeCommand& g) {
     return Step::done();
 }
 
+bool Harness::is_timer_job(const json& job) {
+    const std::string kind = job.at("kind").get<std::string>();
+    return kind == "advance" || kind == "fire";
+}
+
+void Harness::advance_timers(double to) {
+    if (busy()) throw std::runtime_error("advance with a busy runner");
+    TimerList& timers = rt_->timers();
+    const double orig_clock = host_->clock;
+    // A timer that keeps re-arming within `to` is the oracle's 'a timer keeps re-arming' failure
+    for (int rounds = 0;; rounds++) {
+        if (rounds >= 100000) throw std::runtime_error("advance: a timer keeps re-arming");
+        std::optional<double> wake = timers.next_due(to);
+        if (!wake) break;
+        host_->clock = *wake;
+        if (!timers.start_due(to)) break;
+        long guard = 0;
+        while (busy() || timers.any_running()) {
+            tick();
+            if (++guard > 2000000) throw std::runtime_error("advance: a timer script did not finish");
+        }
+    }
+    host_->clock = std::max(orig_clock, to);
+}
+
+void Harness::fire_timer(const std::string& section) {
+    if (busy()) throw std::runtime_error("fire with a busy runner");
+    TimerList& timers = rt_->timers();
+    const int handle = timers.find(section);
+    if (handle < 0) throw std::runtime_error("fire: no timer '" + section + "'");
+    timers.fire(handle, host_->clock);
+    long guard = 0;
+    while (busy() || timers.any_running()) {
+        tick();
+        if (++guard > 2000000) throw std::runtime_error("fire: the timer script did not finish");
+    }
+}
+
 void Harness::submit_job(const json& job) {
     const std::string kind = job.at("kind").get<std::string>();
+    if (kind == "advance") {
+        advance_timers(job.at("to").get<double>());
+        return;
+    }
+    if (kind == "fire") {
+        fire_timer(job.at("timer").get<std::string>());
+        return;
+    }
     const std::string text = job.at("text").get<std::string>();
     RecordingHost* h = host_.get();
     JobDone done = [h, kind](const JobResult& r) {
@@ -226,12 +286,12 @@ void Harness::submit_job(const json& job) {
     else if (kind == "script")
         rt_->runner().submit_script(text, done);
     else
-        throw std::runtime_error("job kind '" + kind + "' is not supported yet");
+        throw std::runtime_error("job kind '" + kind + "' is not supported");
 }
 
 void Harness::tick() {
-    host_->clock += 0.001;
-    rt_->runner().tick(host_->clock, host_->draw_budget());
+    tick_time_ += 0.001;
+    rt_->runner().tick(tick_time_, host_->draw_budget());
 }
 
 bool Harness::busy() const { return rt_->runner().busy(); }
@@ -272,8 +332,11 @@ ScenarioRun run_scenario(const json& scenario, const World& world, ChaosConfig c
     for (long guard = 0; guard < 2000000 && !done; guard++) {
         if (next < jobs.size()) {
             if (delay <= 0) {
-                h.submit_job(jobs[next++]);
-                delay = h.host().draw_submit_delay();
+                // a timer job runs to the end in the middle of the job list: everything before it must be done first
+                if (!Harness::is_timer_job(jobs[next]) || !h.busy()) {
+                    h.submit_job(jobs[next++]);
+                    delay = h.host().draw_submit_delay();
+                }
             } else {
                 delay--;
             }

@@ -1,0 +1,76 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode T_ONCE","at":1005.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_REPEAT","at":null,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_SLIDE","at":1001.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_BAD","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"ARM"}
+{"e":"timer","op":"update","timer":"delayed_gcode T_REPEAT","at":1002.0,"error":null}
+{"e":"macro","phase":"exit","name":"ARM"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1004.0,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_BAD","at":null,"error":"Error evaluating 'delayed_gcode T_BAD:gcode': jinja2.exceptions.UndefinedError: 'params' is undefined\n"}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_TIMER_REPEAT","line":"P_TIMER_REPEAT","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_REPEAT","at":1004.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_TIMER_REPEAT","line":"P_TIMER_REPEAT","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_REPEAT","at":1006.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1007.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_TIMER_ONCE","line":"P_TIMER_ONCE","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_ONCE","at":null,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_TIMER_REPEAT","line":"P_TIMER_REPEAT","raw":"","params":[],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_REPEAT","at":1008.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1010.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"DISARM"}
+{"e":"timer","op":"update","timer":"delayed_gcode T_REPEAT","at":null,"error":null}
+{"e":"macro","phase":"exit","name":"DISARM"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1013.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1016.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1019.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1022.0,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

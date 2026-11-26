@@ -68,9 +68,18 @@ public:
     EffectsTable& effects() { return effects_; }
     // the macro store of a world with a cfg, else nullptr
     MacroStore* macros() { return macros_.get(); }
-    // {"kind":"console"|"script","text"}: submits a root job whose completion emits the `job` event
+    // {"kind":"console"|"script","text"}: submits a root job whose completion emits the `job` event.
+    // {"kind":"advance","to"} and {"kind":"fire","timer"} are timer jobs: they run to the end inside this call (see
+    // advance_timers) and need an idle runner; they throw std::runtime_error otherwise.
     void submit_job(const json& job);
-    // one tick with the clock advanced and a budget drawn from the chaos config
+    // True for the job kinds that run synchronously (advance, fire): run_scenario lets the runner go idle before them
+    static bool is_timer_job(const json& job);
+    // Python's World.advance: every timer due at or before `to` is started in wake order (ties by registration order)
+    // with the clock at its wake time, and the runner is ticked to idle after each; then the clock is max(clock, to).
+    void advance_timers(double to);
+    // Python's World.fire: the timer of `section` runs at the current clock whatever its wake time
+    void fire_timer(const std::string& section);
+    // one tick with a budget drawn from the chaos config. The host clock is not touched: chaos never changes it.
     void tick();
     bool busy() const;
     // appends the `final` event
@@ -91,6 +100,7 @@ private:
     std::unique_ptr<GCodeRuntime> rt_;
     StatusRegistry status_;
     std::unique_ptr<MacroStore> macros_;
+    double tick_time_ = 0.0;  // what the runner is told as `now`; the host clock (RecordingHost::clock) is separate
 };
 
 // Runs every job of the scenario to the end (the jobs are submitted per the chaos config), then `final`.
@@ -101,8 +111,10 @@ ScenarioRun run_scenario(const json& scenario, const World&, ChaosConfig);
 StreamDiff check_scenario(const std::string& id, ChaosConfig);
 
 // The macros of a macros_raw.json (expected/<world>.macros_raw.json, written by the oracle) as MacroSpecs, in config
-// order. `delayed` entries are not read here.
+// order. `delayed` entries are read by delayed_specs.
 std::vector<MacroSpec> macro_specs(const json& macros_raw);
+// The [delayed_gcode] sections of a macros_raw.json, in config order
+std::vector<DelayedSpec> delayed_specs(const json& macros_raw);
 
 // What loading a config does (the cases of config_errors.json): the macros of `macros_raw` are loaded into the world
 // `bare` and the runtime is connected. stage is "load" or "connect" when a ConfigError came, with its what() in

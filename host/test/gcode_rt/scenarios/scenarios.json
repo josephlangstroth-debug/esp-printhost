@@ -648,5 +648,158 @@
     "text": "SET_GCODE_VARIABLE MACRO=Chain_Cmd VARIABLE=v VALUE=3"
    }
   ]
+ },
+ {
+  "id": "timer_once",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1004.0
+   },
+   {
+    "kind": "advance",
+    "to": 1005.0
+   },
+   {
+    "kind": "advance",
+    "to": 1100.0
+   }
+  ]
+ },
+ {
+  "id": "timer_repeat",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "ARM"
+   },
+   {
+    "kind": "advance",
+    "to": 1001.0
+   },
+   {
+    "kind": "advance",
+    "to": 1002.0
+   },
+   {
+    "kind": "advance",
+    "to": 1004.0
+   },
+   {
+    "kind": "advance",
+    "to": 1007.0
+   },
+   {
+    "kind": "console",
+    "text": "DISARM"
+   },
+   {
+    "kind": "advance",
+    "to": 1020.0
+   }
+  ]
+ },
+ {
+  "id": "timer_slide",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1001.0
+   },
+   {
+    "kind": "advance",
+    "to": 1004.0
+   },
+   {
+    "kind": "advance",
+    "to": 1007.0
+   }
+  ]
+ },
+ {
+  "id": "timer_bad",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1001.0
+   }
+  ]
+ },
+ {
+  "id": "timer_between_jobs",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "P_A"
+   },
+   {
+    "kind": "advance",
+    "to": 1005.0
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ },
+ {
+  "id": "timer_fire",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "fire",
+    "timer": "delayed_gcode T_ONCE"
+   }
+  ]
+ },
+ {
+  "id": "timer_update_errors",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPDATE_DELAYED_GCODE ID=T_ONCE DURATION=-1\nUPDATE_DELAYED_GCODE ID=NOPE DURATION=1\nUPDATE_DELAYED_GCODE ID=T_ONCE"
+   }
+  ]
  }
 ]

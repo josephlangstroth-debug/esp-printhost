@@ -1,0 +1,12 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode T_ONCE","at":1005.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_REPEAT","at":null,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_SLIDE","at":1001.0,"error":null}
+{"e":"timer","op":"register","timer":"delayed_gcode T_BAD","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"cmd","cmd":"P_SLIDE","line":"P_SLIDE V=novar","raw":"V=novar","params":[["V","novar"]],"depth":0,"fx":{}}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"script","ok":true,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_SLIDE","at":1004.0,"error":null}
+{"e":"timer","op":"fired","timer":"delayed_gcode T_BAD","at":null,"error":"Error evaluating 'delayed_gcode T_BAD:gcode': jinja2.exceptions.UndefinedError: 'params' is undefined\n"}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -49,6 +49,68 @@ jinja::value arg_of(const jinja::func_args& a, const char* fn, const char* key, 
     throw std::runtime_error(std::string(fn) + "() missing 1 required positional argument: '" + key + "'");
 }
 
+// create_template_context (gcode_macro.py:94-125): printer and the action_* natives. `flags` records the template's
+// own action_raise_error.
+void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, StatusRegistry& status,
+                          const std::shared_ptr<RenderFlags>& flags) {
+    RuntimeHost& host = rt_ref.host();
+    g.insert("printer", make_printer_object(status, [&host] { return host.now(); }));
+    GCodeRuntime* rt = &rt_ref;
+    g.insert("action_emergency_stop", kj_func("action_emergency_stop", [rt](const jinja::func_args& a) {
+        jinja::value msg = a.get_kwarg("msg", jinja::value());
+        if (!msg && a.count() > 0 && !jinja::is_val<jinja::value_kwarg>(a.get_args()[0])) msg = a.get_args()[0];
+        const std::string text = msg ? jinja::value_to_py_str(msg) : std::string("action_emergency_stop");
+        rt->shutdown("Shutdown due to " + text);
+        return kj_str("");
+    }));
+    g.insert("action_respond_info", kj_func("action_respond_info", [rt](const jinja::func_args& a) {
+        jinja::value msg = arg_of(a, "action_respond_info", "msg", 0);
+        // Python calls msg.strip(): anything but a str is an AttributeError (an Undefined raises too)
+        if (msg->kind != jinja::value_kind::STRING)
+            throw std::runtime_error("AttributeError: '" + msg->type() + "' object has no attribute 'strip'");
+        rt->respond_info(msg->as_string().str());
+        return kj_str("");
+    }));
+    g.insert("action_raise_error", kj_func("action_raise_error", [flags](const jinja::func_args& a) -> jinja::value {
+        jinja::value msg = arg_of(a, "action_raise_error", "msg", 0);
+        flags->raised = true;
+        flags->message = jinja::value_to_py_str(msg);
+        throw std::runtime_error(flags->message);
+    }));
+    g.insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
+        jinja::value method = arg_of(a, "action_call_remote_method", "method", 0);
+        std::vector<std::pair<std::string, jinja::value>> kwargs;
+        for (const jinja::value& arg : a.get_args())
+            if (jinja::is_val<jinja::value_kwarg>(arg)) {
+                auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
+                if (kw->key != "method") kwargs.emplace_back(kw->key, kw->val);
+            }
+        rt->host().remote_method(jinja::value_to_py_str(method), kwargs);
+        return kj_str("");
+    }));
+}
+
+// TemplateWrapper.render's error text for a failed render (gcode_macro.py:62-69)
+std::string eval_error(const std::string& section, const RenderFlags& flags, const std::string& engine_error) {
+    const std::string text = flags.raised ? "gcode.CommandError: " + flags.message + "\n"
+                                          : "kjinja.RenderError: " + one_line(engine_error);
+    return "Error evaluating '" + section + ":gcode': " + text;
+}
+
+// Renders with the limits of limits.h; an output over kRenderMaxOutput is a failure.
+KjResult render_limited(const KjTemplate& tpl, const jinja::value& globals) {
+    KjLimits limits;
+    limits.max_steps = kRenderMaxSteps;
+    limits.max_depth = kRenderMaxDepth;
+    KjResult r = kj_render(tpl, globals, &limits);
+    if (r.ok && r.out.size() > kRenderMaxOutput) {
+        r.ok = false;
+        r.out.clear();
+        r.error = "output limit exceeded (more than " + std::to_string(kRenderMaxOutput) + " characters)";
+    }
+    return r;
+}
+
 }  // namespace
 
 const KjTemplate& TemplateCache::get(const std::string& name, const std::string& source) {
@@ -241,41 +303,7 @@ Step MacroStore::run(MacroState& m, GCodeCommand& gcmd) {
     auto flags = std::make_shared<RenderFlags>();
     auto g = jinja::mk_val<jinja::value_object>();
     for (const auto& kv : m.vars) g->insert(kv.first, kv.second);  // shared, not copied
-    RuntimeHost& host = rt_.host();
-    g->insert("printer", make_printer_object(status_, [&host] { return host.now(); }));
-    GCodeRuntime* rt = &rt_;
-    g->insert("action_emergency_stop", kj_func("action_emergency_stop", [rt](const jinja::func_args& a) {
-        jinja::value msg = a.get_kwarg("msg", jinja::value());
-        if (!msg && a.count() > 0 && !jinja::is_val<jinja::value_kwarg>(a.get_args()[0])) msg = a.get_args()[0];
-        const std::string text = msg ? jinja::value_to_py_str(msg) : std::string("action_emergency_stop");
-        rt->shutdown("Shutdown due to " + text);
-        return kj_str("");
-    }));
-    g->insert("action_respond_info", kj_func("action_respond_info", [rt](const jinja::func_args& a) {
-        jinja::value msg = arg_of(a, "action_respond_info", "msg", 0);
-        // Python calls msg.strip(): anything but a str is an AttributeError (an Undefined raises too)
-        if (msg->kind != jinja::value_kind::STRING)
-            throw std::runtime_error("AttributeError: '" + msg->type() + "' object has no attribute 'strip'");
-        rt->respond_info(msg->as_string().str());
-        return kj_str("");
-    }));
-    g->insert("action_raise_error", kj_func("action_raise_error", [flags](const jinja::func_args& a) -> jinja::value {
-        jinja::value msg = arg_of(a, "action_raise_error", "msg", 0);
-        flags->raised = true;
-        flags->message = jinja::value_to_py_str(msg);
-        throw std::runtime_error(flags->message);
-    }));
-    g->insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
-        jinja::value method = arg_of(a, "action_call_remote_method", "method", 0);
-        std::vector<std::pair<std::string, jinja::value>> kwargs;
-        for (const jinja::value& arg : a.get_args())
-            if (jinja::is_val<jinja::value_kwarg>(arg)) {
-                auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
-                if (kw->key != "method") kwargs.emplace_back(kw->key, kw->val);
-            }
-        rt->host().remote_method(jinja::value_to_py_str(method), kwargs);
-        return kj_str("");
-    }));
+    add_template_context(*g, rt_, status_, flags);
     // C5: a per-render copy of the parameters
     auto params = jinja::mk_val<jinja::value_object>();
     for (const auto& kv : gcmd.params().items()) params->insert(kv.first, kj_str(kv.second));
@@ -283,23 +311,13 @@ Step MacroStore::run(MacroState& m, GCodeCommand& gcmd) {
     g->insert("rawparams", kj_str(gcmd.rawparams()));
 
     m.in_script = true;  // C2: set before the render
-    KjLimits limits;
-    limits.max_steps = kRenderMaxSteps;
-    limits.max_depth = kRenderMaxDepth;
-    KjResult r = kj_render(m.tpl, g, &limits);
-    if (r.ok && r.out.size() > kRenderMaxOutput) {
-        r.ok = false;
-        r.out.clear();
-        r.error = "output limit exceeded (more than " + std::to_string(kRenderMaxOutput) + " characters)";
-    }
+    KjResult r = render_limited(m.tpl, g);
     // a failing template may already have changed an own variable in place
     snapshot_vars(m);
     if (!r.ok) {
         m.in_script = false;
         if (obs) obs->macro(m.alias, false);
-        std::string text = flags->raised ? "gcode.CommandError: " + flags->message + "\n"
-                                         : "kjinja.RenderError: " + one_line(r.error);
-        throw CommandError("Error evaluating '" + m.section + ":gcode': " + text);
+        throw CommandError(eval_error(m.section, *flags, r.error));
     }
     FrameOpts opts;
     MacroState* st = &m;
@@ -308,6 +326,85 @@ Step MacroStore::run(MacroState& m, GCodeCommand& gcmd) {
         if (obs) obs->macro(st->alias, false);
     };
     return Step::push(std::move(r.out), std::move(opts));
+}
+
+const DelayedState* MacroStore::find_delayed(const std::string& section) const {
+    for (const DelayedState& d : delayed_)
+        if (d.section == section) return &d;
+    return nullptr;
+}
+
+void MacroStore::load_delayed(const DelayedSpec& spec) {
+    // delayed_gcode.py:11-24, in its order
+    std::vector<std::string> words = split_words(spec.section);
+    if (words.size() < 2) throw ConfigError("Section '" + spec.section + "' has no delayed_gcode name");
+    delayed_.emplace_back();
+    DelayedState* st = &delayed_.back();
+    st->section = spec.section;
+    st->name = words[1];
+    const std::string tname = spec.section + ":gcode";
+    try {
+        st->tpl = cache_ ? cache_->get(tname, spec.gcode) : KjTemplate::compile(tname, spec.gcode);
+    } catch (const std::runtime_error& e) {
+        delayed_.pop_back();
+        throw ConfigError("Error loading template '" + tname + "': " + e.what());
+    }
+    if (spec.initial_duration < 0.0) {
+        delayed_.pop_back();
+        throw ConfigError("Option 'initial_duration' in section '" + spec.section + "' must have minimum of 0.0");
+    }
+    st->duration = spec.initial_duration;
+    rt_.on_ready([this, st]() {
+        const double waketime = st->duration != 0.0 ? rt_.host().now() + st->duration : kNever;
+        st->handle = rt_.timers().add(
+            st->section, [this, st](double eventtime, TimerList::Finished fin) { timer_event(*st, eventtime, std::move(fin)); },
+            waketime);
+        if (Observer* o = rt_.observer()) o->timer("register", st->section, waketime, "");
+    });
+    rt_.registry().register_mux_command("UPDATE_DELAYED_GCODE", "ID", st->name,
+                                        [this, st](GCodeCommand& g) { return update_delayed(*st, g); },
+                                        "Update the duration of a delayed_gcode");
+}
+
+// DelayedGcode._gcode_timer_event (delayed_gcode.py:30-41). The template gets a fresh context with only `printer` and
+// the action_* natives (create_template_context with no per-call additions): no `params`, no variables. A failure of
+// the render or of the script is not echoed, only reported through the `fired` event.
+void MacroStore::timer_event(DelayedState& d, double eventtime, TimerList::Finished finished) {
+    d.inside_timer = true;
+    DelayedState* st = &d;
+    Observer* obs = rt_.observer();
+    // nextwake is computed with the duration as it is after the run; repeat and inside_timer are cleared
+    auto finish = [this, st, obs, eventtime, finished](const std::string& error) {
+        const double next = st->repeat ? eventtime + st->duration : kNever;
+        st->inside_timer = st->repeat = false;
+        if (obs) obs->timer("fired", st->section, next, error);
+        finished(next);
+    };
+    auto flags = std::make_shared<RenderFlags>();
+    auto g = jinja::mk_val<jinja::value_object>();
+    add_template_context(*g, rt_, status_, flags);
+    KjResult r = render_limited(d.tpl, g);
+    if (!r.ok) {
+        finish(eval_error(d.section, *flags, r.error));
+        return;
+    }
+    rt_.runner().submit_script(r.out, [obs, finish](const JobResult& jr) {
+        if (obs) obs->job("script", jr.ok, jr.ok ? std::string() : jr.error);
+        finish(jr.ok ? std::string() : jr.error);
+    });
+}
+
+// DelayedGcode.cmd_UPDATE_DELAYED_GCODE (delayed_gcode.py:44-52)
+Step MacroStore::update_delayed(DelayedState& d, GCodeCommand& g) {
+    d.duration = g.get_float("DURATION", 0.0);
+    if (d.inside_timer) {
+        d.repeat = d.duration != 0.0;
+    } else if (d.handle >= 0) {
+        const double waketime = d.duration != 0.0 ? rt_.host().now() + d.duration : kNever;
+        rt_.timers().update(d.handle, waketime);
+        if (Observer* o = rt_.observer()) o->timer("update", d.section, waketime, "");
+    }
+    return Step::done();
 }
 
 }  // namespace ph::gc

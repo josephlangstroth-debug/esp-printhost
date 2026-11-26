@@ -214,6 +214,93 @@ def assert_set_var(stream):
     assert len(shows) == 1 and _params(shows[0])[0] == ('COUNT', '5'), shows
 
 
+def _timer_events(stream, op, section):
+    return [ev for ev in stream if ev['e'] == 'timer' and ev['op'] == op and ev['timer'] == section]
+
+
+START = 1000.0
+
+
+def assert_timers(stream, name=None):
+    """The timer scenarios, looking at the `register`, `update` and `fired` events of the named timers.  A `fired`
+    event's `at` is the NEXT wake time, so a fire time is `at` minus the duration the timer had after the run."""
+    ids = {ev['timer'] for ev in stream if ev['e'] == 'timer'}
+    assert ids == {'delayed_gcode T_ONCE', 'delayed_gcode T_REPEAT', 'delayed_gcode T_SLIDE', 'delayed_gcode T_BAD'}, ids
+    regs = {ev['timer']: ev['at'] for ev in stream if ev['e'] == 'timer' and ev['op'] == 'register'}
+    assert regs == {'delayed_gcode T_ONCE': START + 5, 'delayed_gcode T_REPEAT': None,
+                    'delayed_gcode T_SLIDE': START + 1, 'delayed_gcode T_BAD': START + 1}, regs
+
+
+def _fired_at(stream, section):
+    return [ev['at'] for ev in _timer_events(stream, 'fired', section)]
+
+
+def assert_timers_once(stream):
+    assert_timers(stream)
+    assert _fired_at(stream, 'delayed_gcode T_ONCE') == [None], _fired_at(stream, 'delayed_gcode T_ONCE')
+    assert [c['cmd'] for c in _cmds(stream, 'P_TIMER_ONCE')] == ['P_TIMER_ONCE']
+    assert not _timer_events(stream, 'fired', 'delayed_gcode T_REPEAT')
+
+
+def assert_timers_repeat(stream):
+    """T_REPEAT is armed by ARM at START (+2) and fires at +2, +4, +6; each fire re-arms inside the timer (the next
+    wake is the fire time plus 2); DISARM at +7 stops it for good."""
+    assert_timers(stream)
+    at = _fired_at(stream, 'delayed_gcode T_REPEAT')
+    assert at == [START + 4, START + 6, START + 8], at
+    ups = [(ev['at']) for ev in _timer_events(stream, 'update', 'delayed_gcode T_REPEAT')]
+    assert ups == [START + 2, None], ups
+    assert len(_cmds(stream, 'P_TIMER_REPEAT')) == 3
+
+
+def assert_timers_slide(stream):
+    """T_SLIDE has duration 1 at the start and sets 3 inside the timer, so it fires at +1, +4, +7 and the next wake
+    after each fire is the fire time plus 3 (the duration after the run)."""
+    assert_timers(stream)
+    at = _fired_at(stream, 'delayed_gcode T_SLIDE')
+    assert at == [START + 4, START + 7, START + 10], at
+    slides = _cmds(stream, 'P_SLIDE')
+    assert len(slides) == 3 and all(_params(c) == [('V', 'novar')] for c in slides), slides
+    assert _fired_at(stream, 'delayed_gcode T_ONCE') == [None]
+
+
+def assert_timers_bad(stream):
+    """T_BAD's render fails (a timer has no `params`): its `fired` event carries an error, the wake time goes back to
+    NEVER, no script runs (no job event, no say between the previous fired event and this one) and nothing is echoed."""
+    assert_timers(stream)
+    idx = [i for i, ev in enumerate(stream) if ev['e'] == 'timer' and ev['op'] == 'fired' and ev['timer'] == 'delayed_gcode T_BAD']
+    assert len(idx) == 1, idx
+    ev = stream[idx[0]]
+    assert ev['at'] is None and ev['error'] and ev['error'].startswith("Error evaluating 'delayed_gcode T_BAD:gcode': "), ev
+    assert stream[idx[0] - 1]['e'] == 'timer', stream[idx[0] - 1]
+    assert not [t for t in _says(stream) if t.startswith('!!')], _says(stream)
+    assert not _cmds(stream, 'P_A')
+
+
+def assert_timers_between_jobs(stream):
+    """A timer never interrupts a job: P_A runs first, the timers of the advance after it, then P_B."""
+    assert_timers(stream)
+    order = [c['cmd'] for c in _cmds(stream)]
+    assert order[0] == 'P_A' and order[-1] == 'P_B' and 'P_TIMER_ONCE' in order[1:-1], order
+
+
+def assert_timers_fire(stream):
+    """`fire` runs T_ONCE at the clock (START): its script runs and the next wake is NEVER."""
+    assert_timers(stream)
+    assert [c['cmd'] for c in _cmds(stream)] == ['P_TIMER_ONCE']
+    assert _fired_at(stream, 'delayed_gcode T_ONCE') == [None]
+    assert len([ev for ev in stream if ev['e'] == 'job']) == 1
+
+
+def assert_timers_update_errors(stream):
+    says = _says(stream)
+    assert 'Error on \'UPDATE_DELAYED_GCODE ID=T_ONCE DURATION=-1\': DURATION must have minimum of 0.0' in [t[3:] for t in says], says
+    assert "!! The value 'NOPE' is not valid for ID" in says, says
+    assert any(t.startswith('!!') and 'missing DURATION' in t for t in says), says
+    assert not _timer_events(stream, 'update', 'delayed_gcode T_ONCE')
+    assert not [ev for ev in stream if ev['e'] == 'timer' and ev['op'] in ('update', 'fired')]
+
+
 CONFIG_EXPECT = collections.OrderedDict([
     ('rename_missing_base', ('connect', "Existing command 'NOPE_CMD' not found in gcode_macro rename")),
     ('rename_different_types', ('load', "G-Code macro rename of different types ('G1' vs 'SOME_OLD')")),
@@ -249,6 +336,13 @@ ASSERTIONS = {
     'basic_view_mutation': [assert_view_mutation],
     'basic_ctx_patch': [assert_ctx_patch],
     'basic_set_var': [assert_set_var],
+    'timer_once': [assert_timers_once],
+    'timer_repeat': [assert_timers_repeat],
+    'timer_slide': [assert_timers_slide],
+    'timer_bad': [assert_timers_bad],
+    'timer_between_jobs': [assert_timers_between_jobs],
+    'timer_fire': [assert_timers_fire],
+    'timer_update_errors': [assert_timers_update_errors],
 }
 GLOBAL_ASSERTIONS = [assert_post_state]
 
