@@ -35,6 +35,11 @@ value py_attr_value(const value & item, const value & attribute, const value & d
 // Jinja2's join filter: str(d).join(map(str, items)), items by `attribute` when given; any iterable, any item
 value py_filter_join(const value & input, const func_args & args);
 
+// The filters center, truncate, escape, urlencode, batch, slice, groupby, attr and dictsort as Jinja2 2.11 defines them: true and
+// `out` set when `name` is one of them. escape returns the escaped text as a plain str (no Markup type), batch, slice and groupby
+// return lists (Jinja2 returns generators and a namedtuple, so `.grouper` and `.list` are not there: unpack the pair instead)
+bool py_apply_filter(const std::string & name, const value & input, const func_args & args, value & out);
+
 // Jinja2's abs (Python's abs: a bool is an int, -0.0 gives 0.0, anything else TypeError) and title (the first character of
 // every run of non-separator characters upper case, the rest lower case; separators are - whitespace ( { [ <)
 value py_filter_abs(const value & input);

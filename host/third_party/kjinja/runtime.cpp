@@ -537,8 +537,11 @@ value for_statement::execute_impl(context & ctx) const {
         iterable_val = mk_val<value_array>();
     }
 
+    if (is_val<value_string>(iterable_val)) {
+        iterable_val = mk_val<value_array>(py_iterate(iterable_val));   // a str iterates over its characters
+    }
     if (!is_val<value_array>(iterable_val) && !is_val<value_object>(iterable_val)) {
-        throw std::runtime_error("Expected iterable or object type in for loop: got " + iterable_val->type());
+        throw std::runtime_error("TypeError: '" + py_type_name(iterable_val) + "' object is not iterable: expected iterable or object type in for loop: got " + iterable_val->type());
     }
 
     std::vector<value> items;

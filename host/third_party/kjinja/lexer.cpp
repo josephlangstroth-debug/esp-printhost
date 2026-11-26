@@ -350,6 +350,46 @@ lexer_result lexer::tokenize(const std::string & source) {
 
                 pos += seq.size();
                 matched = true;
+                // kjinja: `{% raw %}...{% endraw %}` is literal text, as in Jinja2 (the tags vanish, `-` strips whitespace)
+                const size_t nt = tokens.size();
+                if (typ == token::close_statement && nt >= 3 && tokens[nt - 2].t == token::identifier && tokens[nt - 2].value == "raw" &&
+                        tokens[nt - 3].t == token::open_statement) {
+                    const bool strip_head = seq == "-%}";
+                    size_t scan = pos;
+                    size_t body_end = std::string::npos, after = 0;
+                    bool strip_tail = false, strip_after = false;
+                    while ((scan = src.find("{%", scan)) != std::string::npos) {
+                        size_t q = scan + 2;
+                        const bool minus_before = q < src.size() && (src[q] == '-' || src[q] == '+');
+                        const bool is_minus = q < src.size() && src[q] == '-';
+                        if (minus_before) ++q;
+                        while (q < src.size() && std::isspace(static_cast<unsigned char>(src[q]))) ++q;
+                        if (src.compare(q, 6, "endraw") == 0) {
+                            q += 6;
+                            while (q < src.size() && std::isspace(static_cast<unsigned char>(src[q]))) ++q;
+                            if (q < src.size() && src[q] == '-') { strip_after = true; ++q; }
+                            if (q + 1 < src.size() && src[q] == '%' && src[q + 1] == '}') {
+                                body_end = scan; strip_tail = is_minus; after = q + 2;
+                                break;
+                            }
+                            strip_after = false;
+                        }
+                        scan += 2;
+                    }
+                    if (body_end == std::string::npos) {
+                        throw lexer_exception("Missing end of raw directive", source, pos);
+                    }
+                    std::string body = src.substr(pos, body_end - pos);
+                    if (strip_head) string_lstrip(body, " \t\r\n");
+                    if (strip_tail) string_rstrip(body, " \t\r\n");
+                    const size_t raw_start = tokens[nt - 3].pos;
+                    tokens.resize(nt - 3);
+                    if (!body.empty()) tokens.push_back({token::text, body, raw_start});
+                    pos = after;
+                    if (strip_after) while (pos < src.size() && std::isspace(static_cast<unsigned char>(src[pos]))) ++pos;
+                    // an empty comment makes the next text count as text after a closed tag
+                    tokens.push_back({token::comment, "", pos});
+                }
                 break; // continue main loop
             }
         }

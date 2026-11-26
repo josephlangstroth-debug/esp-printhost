@@ -340,6 +340,193 @@ value py_filter_title(const value & input) {
     return mk_val<value_string>(to8(out));
 }
 
+
+namespace {
+
+std::string url_quote(const std::string & s, bool for_qs) {
+    // urllib.parse.quote_from_bytes(bytes, safe=b'' if for_qs else b'/') as Jinja2's unicode_urlencode uses it
+    std::string out;
+    static const char * hex = "0123456789ABCDEF";
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || c == '~' || (!for_qs && c == '/')) out += static_cast<char>(c);
+        else if (for_qs && c == ' ') out += '+';
+        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
+    }
+    return out;
+}
+
+value call_method(const value & self, const std::string & name, std::vector<value> args, context & ctx) {
+    func_args fa(ctx);
+    for (const auto & a : args) fa.push_back(a);
+    value m = py_get_attr(self, name);
+    return m->invoke(fa);
+}
+
+// pos and keyword arguments of a filter, in the order of its parameters
+struct FArgs {
+    std::vector<value> pos;
+    std::vector<std::pair<std::string, value>> kw;
+    explicit FArgs(const func_args & a) {
+        for (const auto & x : a.get_args()) { if (auto * k = cast_val<value_kwarg>(x)) kw.emplace_back(k->key, k->val); else pos.push_back(x); }
+    }
+    // parameter i named `name`, or nullptr
+    value get(size_t i, const char * name) const {
+        for (const auto & k : kw) if (k.first == name) return k.second;
+        return i < pos.size() ? pos[i] : nullptr;
+    }
+    void check(const char * fname, size_t max, std::initializer_list<const char *> names) const {
+        if (pos.size() > max) fail(std::string("TypeError: ") + fname + "() takes at most " + std::to_string(max) + " arguments");
+        for (const auto & k : kw) if (std::find_if(names.begin(), names.end(), [&](const char * n) { return k.first == n; }) == names.end()) fail(std::string("TypeError: ") + fname + "() got an unexpected keyword argument '" + k.first + "'");
+    }
+};
+
+} // namespace
+
+bool py_apply_filter(const std::string & name, const value & input, const func_args & args, value & out) {
+    FArgs fa(args);
+    if (name == "center") {
+        fa.check("center", 1, {"width"});
+        value w = fa.get(0, "width");
+        out = call_method(mk_str(value_to_py_str(input)), "center", {w ? w : mk_int(80)}, args.ctx);
+        return true;
+    }
+    if (name == "truncate") {
+        fa.check("truncate", 4, {"length", "killwords", "end", "leeway"});
+        value vl = fa.get(0, "length"), vk = fa.get(1, "killwords"), ve = fa.get(2, "end"), vw = fa.get(3, "leeway");
+        const int64_t length = vl ? need_int(vl) : 255;
+        const bool kill = vk && vk->as_bool();
+        const std::u32string end = ve ? to32(value_to_py_str(ve)) : U"...";
+        const int64_t leeway = vw && !vw->is_none() ? need_int(vw) : 5;
+        if (length < static_cast<int64_t>(end.size())) fail("AssertionError: expected length >= " + std::to_string(end.size()) + ", got " + std::to_string(length));
+        if (leeway < 0) fail("AssertionError");
+        if (!is_val<value_string>(input)) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+        const std::u32string s = to32(input->as_string().str());
+        if (static_cast<int64_t>(s.size()) <= length + leeway) { out = input; return true; }
+        std::u32string head = s.substr(0, static_cast<size_t>(length) - end.size());
+        if (!kill) { const size_t sp = head.rfind(U' '); if (sp != std::u32string::npos) head = head.substr(0, sp); }
+        out = mk_str(to8(head + end));
+        return true;
+    }
+    if (name == "escape") {   // markupsafe.escape(str(value)); the Markup type is not kept, its text is what prints
+        std::string r;
+        for (char c : value_to_py_str(input)) {
+            switch (c) {
+                case '&': r += "&amp;"; break; case '<': r += "&lt;"; break; case '>': r += "&gt;"; break;
+                case '\'': r += "&#39;"; break; case '"': r += "&#34;"; break; default: r += c;
+            }
+        }
+        out = mk_str(r);
+        return true;
+    }
+    if (name == "urlencode") {
+        fa.check("urlencode", 0, {});
+        if (is_val<value_string>(input) || !(is_val<value_array>(input) || is_val<value_object>(input))) { out = mk_str(url_quote(value_to_py_str(input), false)); return true; }
+        std::string r;
+        bool first = true;
+        auto add = [&](const value & k, const value & v) {
+            if (!first) r += "&";
+            first = false;
+            r += url_quote(value_to_py_str(k), true) + "=" + url_quote(value_to_py_str(v), true);
+        };
+        if (is_val<value_object>(input)) { for (const auto & kv : input->as_ordered_object()) add(kv.first, kv.second); }
+        else for (const auto & item : input->as_array()) {
+            const auto els = py_iterate(item);
+            if (els.size() != 2) fail("ValueError: not enough values to unpack (expected 2, got " + std::to_string(els.size()) + ")");
+            add(els[0], els[1]);
+        }
+        out = mk_str(r);
+        return true;
+    }
+    if (name == "batch") {
+        fa.check("batch", 2, {"linecount", "fill_with"});
+        value vl = fa.get(0, "linecount"), vf = fa.get(1, "fill_with");
+        if (!vl) fail("TypeError: batch() missing required argument 'linecount'");
+        const int64_t n = need_int(vl);
+        std::vector<value> rows, tmp;
+        for (const auto & item : iter_values(input)) {
+            if (static_cast<int64_t>(tmp.size()) == n) { rows.push_back(list_of(std::move(tmp))); tmp.clear(); }
+            tmp.push_back(item);
+        }
+        if (!tmp.empty()) {
+            if (vf && !vf->is_none()) while (static_cast<int64_t>(tmp.size()) < n) tmp.push_back(vf);
+            rows.push_back(list_of(std::move(tmp)));
+        }
+        out = list_of(std::move(rows));
+        return true;
+    }
+    if (name == "slice") {
+        fa.check("slice", 2, {"slices", "fill_with"});
+        value vs = fa.get(0, "slices"), vf = fa.get(1, "fill_with");
+        if (!vs) fail("TypeError: slice() missing required argument 'slices'");
+        const int64_t slices = need_int(vs);
+        const std::vector<value> seq = iter_values(input);
+        if (slices == 0) fail("ZeroDivisionError: integer division or modulo by zero");
+        const int64_t len = static_cast<int64_t>(seq.size());
+        const int64_t per = len / slices, extra = len % slices;
+        int64_t offset = 0;
+        std::vector<value> res;
+        for (int64_t i = 0; i < slices; i++) {
+            const int64_t start = offset + i * per;
+            if (i < extra) offset++;
+            const int64_t end = offset + (i + 1) * per;
+            std::vector<value> tmp(seq.begin() + std::min(start, len), seq.begin() + std::min(std::max(end, start), len));
+            if (vf && !vf->is_none() && i >= extra) tmp.push_back(vf);
+            res.push_back(list_of(std::move(tmp)));
+        }
+        out = list_of(std::move(res));
+        return true;
+    }
+    if (name == "groupby") {
+        fa.check("groupby", 1, {"attribute"});
+        value va = fa.get(0, "attribute");
+        if (!va) fail("TypeError: groupby() missing required argument 'attribute'");
+        const std::vector<value> path = attr_parts(va);
+        std::vector<std::pair<value, value>> keyed;
+        for (const auto & x : iter_values(input)) keyed.emplace_back(attr_key(x, path, true), x);
+        std::stable_sort(keyed.begin(), keyed.end(), [&](const auto & p, const auto & q) { return py_compare(p.first, q.first) < 0; });
+        std::vector<value> groups;
+        for (size_t i = 0; i < keyed.size();) {
+            std::vector<value> members;
+            size_t j = i;
+            while (j < keyed.size() && py_equal(keyed[j].first, keyed[i].first)) members.push_back(keyed[j++].second);
+            groups.push_back(tuple_of({keyed[i].first, list_of(std::move(members))}));
+            i = j;
+        }
+        out = list_of(std::move(groups));
+        return true;
+    }
+    if (name == "attr") {
+        fa.check("attr", 1, {"name"});
+        value vn = fa.get(0, "name");
+        if (!vn) fail("TypeError: attr() missing required argument 'name'");
+        // Jinja2's do_attr: getattr(obj, str(name)) only, a dict key is not an attribute; a missing one is Undefined
+        const std::string n = value_to_py_str(vn);
+        value m = py_get_attr(input, n);
+        out = m ? m : mk_val<value_undefined>(n);
+        return true;
+    }
+    if (name == "dictsort") {
+        fa.check("dictsort", 3, {"case_sensitive", "by", "reverse"});
+        value vc = fa.get(0, "case_sensitive"), vb = fa.get(1, "by"), vr = fa.get(2, "reverse");
+        const bool cs = vc && vc->as_bool(), rev = vr && vr->as_bool();
+        const std::string by = vb ? value_to_py_str(vb) : "key";
+        if (by != "key" && by != "value") fail("FilterArgumentError: You can only sort by either \"key\" or \"value\"");
+        if (!is_val<value_object>(input)) fail("AttributeError: '" + py_type_name(input) + "' object has no attribute 'items'");
+        std::vector<std::pair<value, value>> items;   // (sort key, (k, v) tuple)
+        for (const auto & kv : input->as_ordered_object()) {
+            value k = by == "key" ? kv.first : kv.second;
+            if (!cs && is_val<value_string>(k)) k = mk_str(to8(lower32(to32(k->as_string().str()))));
+            items.emplace_back(k, tuple_of({kv.first, kv.second}));
+        }
+        std::stable_sort(items.begin(), items.end(), [&](const auto & p, const auto & q) { return rev ? py_compare(q.first, p.first) < 0 : py_compare(p.first, q.first) < 0; });
+        std::vector<value> res;
+        for (auto & it : items) res.push_back(it.second);
+        out = list_of(std::move(res));
+        return true;
+    }
+    return false;
+}
+
 std::vector<value> py_iterate(const value & v) { return iter_values(v); }
 
 // {x|sort(reverse=False, case_sensitive=False, attribute=None)}: sorted(value, key=..., reverse=...) is a stable sort
@@ -861,6 +1048,47 @@ value str_method(const value & self, const std::string & name) {
         const int64_t r = find32(s, sub, start, end, name[0] == 'r');
         if (r < 0 && (name == "index" || name == "rindex")) fail("ValueError: substring not found");
         return mk_int(r);
+    });
+    if (name == "expandtabs") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("expandtabs", 0, 1, {"tabsize"});
+        const value ts = a.get(0, "tabsize");
+        const int64_t tab = ts ? need_int(ts) : 8;
+        std::u32string out;
+        int64_t col = 0;
+        for (char32_t c : self32(a.self)) {
+            if (c == '\t') {
+                if (tab > 0) { const int64_t n = tab - col % tab; out += std::u32string(static_cast<size_t>(n), U' '); col += n; }
+            } else {
+                out += c;
+                col++;
+                if (c == '\n' || c == '\r') col = 0;
+            }
+        }
+        return mk_str(to8(out));
+    });
+    if (name == "removeprefix" || name == "removesuffix") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 1, 1);
+        const std::u32string s = self32(a.self), w = to32(need_str(a.pos[0]));
+        if (name == "removeprefix") return mk_str(to8(s.compare(0, w.size(), w) == 0 && s.size() >= w.size() ? s.substr(w.size()) : s));
+        return mk_str(to8(s.size() >= w.size() && s.compare(s.size() - w.size(), w.size(), w) == 0 ? s.substr(0, s.size() - w.size()) : s));
+    });
+    if (name == "casefold") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("casefold", 0, 0);
+        std::u32string out;
+        for (char32_t c : lower32(self32(a.self))) {
+            if (c == 0xdf || c == 0x1e9e) out += U"ss"; else if (c == 0x3c2) out += static_cast<char32_t>(0x3c3); else out += c;
+        }
+        return mk_str(to8(out));
+    });
+    if (name == "istitle") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("istitle", 0, 0);
+        bool prev_cased = false, any = false;
+        for (char32_t c : self32(a.self)) {
+            if (is_upper_c(c)) { if (prev_cased) return mk_bool(false); prev_cased = true; any = true; }
+            else if (is_lower_c(c)) { if (!prev_cased) return mk_bool(false); prev_cased = true; any = true; }
+            else prev_cased = false;
+        }
+        return mk_bool(any);
     });
     if (name == "zfill") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("zfill", 1, 1);

@@ -647,7 +647,7 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
     if (undef_on_missing) {
         return mk_val<value_undefined>(name);
     }
-    throw std::runtime_error("Unknown (built-in) filter '" + name + "' for type " + input->type());
+    throw std::runtime_error("TypeError: the filter '" + name + "' does not apply to type " + input->type() + " (Unknown (built-in) filter)");
 }
 
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
@@ -685,6 +685,26 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_float(input, args);
     } else if (filter_id == "round") {
         return py_filter_round(input, args);
+    } else if (filter_id == "center" || filter_id == "truncate" || filter_id == "escape" || filter_id == "urlencode" || filter_id == "batch" ||
+               filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort") {
+        value out;
+        if (py_apply_filter(filter_id, input, args, out)) return out;
+        throw std::runtime_error("internal: py_apply_filter does not know " + filter_id);
+    } else if (filter_id == "replace") {
+        // Jinja2's do_replace: str(value).replace(str(old), str(new), count) with count=None meaning all
+        std::vector<value> pos;
+        value count = nullptr;
+        for (const auto & a : args.get_args()) {
+            if (auto * k = cast_val<value_kwarg>(a)) { if (k->key == "count") count = k->val; else throw raised_exception("Function 'replace' got an unexpected keyword argument '" + k->key + "'"); }
+            else pos.push_back(a);
+        }
+        if (pos.size() > 2 && !count) count = pos[2];
+        if (pos.size() < 2) throw std::runtime_error("TypeError: replace() missing required argument");
+        func_args margs(ctx);
+        margs.push_back(mk_val<value_string>(value_to_py_str(pos[0])));
+        margs.push_back(mk_val<value_string>(value_to_py_str(pos[1])));
+        if (count && !count->is_none() && !count->is_undefined()) margs.push_back(count);
+        return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "replace")->invoke(margs);
     } else if (filter_id == "abs") {
         return py_filter_abs(input);
     } else if (filter_id == "title") {
@@ -699,6 +719,29 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_unique(input, args);
     } else if (filter_id == "pprint") {
         return mk_val<value_string>(py_pformat(input));   // pprint.pformat, a long dict is wrapped over lines at 80 columns
+    }
+
+    // a str iterates over its characters and a dict over its keys in Python: the list filters accept both
+    if ((is_val<value_string>(input) || is_val<value_object>(input)) && (
+        filter_id == "list" || filter_id == "first" || filter_id == "last" || filter_id == "map" || filter_id == "select" ||
+        filter_id == "reject" || filter_id == "selectattr" || filter_id == "rejectattr" || filter_id == "sum" ||
+        filter_id == "batch" || filter_id == "slice" || filter_id == "groupby")) {
+        input = mk_val<value_array>(py_iterate(input));
+    }
+    if (filter_id == "reverse" && !is_val<value_array>(input)) {
+        // Jinja2's do_reverse: a str is reversed to a str, anything else iterable to a list
+        if (is_val<value_string>(input)) {
+            std::vector<std::string> chars = utf8_chars(input->as_string().str());
+            std::string out;
+            for (auto it = chars.rbegin(); it != chars.rend(); ++it) out += *it;
+            return mk_val<value_string>(out);
+        }
+        if (is_val<value_object>(input) || input->is_undefined()) {
+            std::vector<value> items = py_iterate(input);
+            std::reverse(items.begin(), items.end());
+            return mk_val<value_array>(std::move(items));
+        }
+        throw std::runtime_error("FilterArgumentError: argument must be iterable");
     }
 
     // TODO: Refactor filters so this coercion can be done automatically
@@ -1163,7 +1206,7 @@ static value array_sum(const func_args & args) {
             throw raised_exception("sum: " + item->type() + " has no attribute '" + attribute->as_string().str() + "'");
         }
         if (!is_val<value_int>(v) && !is_val<value_float>(v)) {
-            throw raised_exception("sum: unsupported operand type " + v->type());
+            throw raised_exception("TypeError: sum: unsupported operand type " + v->type());
         }
         is_float = is_float || is_val<value_float>(v);
         sum += v->as_float();
