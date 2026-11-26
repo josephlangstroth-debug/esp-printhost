@@ -195,6 +195,36 @@ group('filters', 'the int, float and round filters of Jinja2 2.11 (not Python ro
  ("{'12'|int + 1} {'3.7'|float * 2} {('5'|int) % 3} {'%.2f' % ('2.675'|float)} {'%d' % ('7'|int)}", {}),
 ])
 
+
+group('undefined', "Jinja2's default Undefined, None and numbers as subscript targets, |default, and code-point indexing of str", [
+ ("{missing}|{missing.x}", {}), ("{missing.x}", {}), ("{missing['x']}", {}), ("{missing[0]}", {}), ("{missing.x|default(1)}", {}),
+ ("{missing.x.y}", {}), ("{missing()}", {}), ("{missing.x()}", {}), ("{params.X|default('2.5')}", {}), ("{(params.X|default('2.5'))|float|round(1)}", {}),
+ ("{% set d = {'a': {}} %}{d.a.b}|{d['a']['b']}|{d.x|default('dflt')}|{d.a.b|default('dflt')}", {}),
+ ("{% set d = {'a': {}} %}{d.a.b.c}", {}), ("{% set d = {'a': {}} %}{d.x.y|default(1)}", {}), ("{% set d = {'a': {}} %}{d.x.y is defined}", {}),
+ ("{% set d = {'a': {}} %}{d.a.b is defined} {d.x is defined} {d.a is defined} {d.a is not defined}", {}),
+ ("{d.x}|{d['x']}|{d.x|default('z')}", dict(d={'k': 1})), ("{d.k.x}", dict(d={'k': 1})), ("{d.k[0]}|{d.k['x']}", dict(d={'k': 1})),
+ ("{none[0]}|{none['x']}|{none.x}|{5[0]}|{5.5.x}|{true[0]}|{(1,2)['a']}|{[1][none]}|{none.x|default('d')}", {}),
+ ("{% set x = none %}{x[0]} {x.y} {x['y']|default('d')} {x is none}", {}), ("{% set x = none %}{x.y.z}", {}), ("{% set x = none %}{x[0][1]}", {}),
+ ("{% set l = [1] %}{l.x}|{l['x']}|{l.0}|{l.1}|{l[1]}|{l[-1]}|{l[-2]}|{l[5]|default('d')}", {}),
+ ("{% set s = 'ab' %}{s.x}|{s.0}|{s.1}|{s[5]}|{s[-1]}|{s[-3]}", {}),
+ ("{'héllo'[1]} {'héllo'[-1]} {'héllo'[1:3]} {'héllo'[::-1]} {'日本語'[1]} {'日本語'[1:]} {'日本語'|length} {'日本語'[-1]} {'日本語'[:2]}", {}),
+ ("{'abc'[5]}|{'abc'[-5]}|{'abc'[1:]}|{'abc'[:-1]}|{'abc'[::2]}|{'abc'[-2:]}|{'abc'[10:]}|{'abc'[::-1]}|{'abc'[-1:-4:-1]}", {}),
+ ("{[1,2,3][::-1]} {[1,2,3][5]}|{[1,2,3][-1]} {[1,2,3][-4]}| {(1,2,3)[1:]} {[1,2,3][:2]} {[1,2,3][::2]} {[1,2,3][-2:]}", {}),
+ ("{% for i in missing %}x{% endfor %}ok", {}), ("{% for i in none %}x{% endfor %}ok", {}), ("{missing|length} {missing|list} {missing|string|length} {missing|upper}x", {}),
+ ("{missing + 1}", {}), ("{1 + missing}", {}), ("{missing < 1}", {}), ("{missing * 2}", {}), ("{-missing}", {}), ("{missing % 2}", {}), ("{missing ~ 1}", {}),
+ ("{missing == missing} {missing == none} {missing != 1} {1 == missing} {missing is none} {none is none} {missing is defined} {missing is undefined}", {}),
+ ("{missing and 1}|{missing or 'o'}|{not missing}|{1 and missing}|{0 or missing}x", {}),
+ ("{% if missing %}y{% else %}n{% endif %} {% if not missing %}y{% else %}n{% endif %} {'a' if missing else 'b'}", {}),
+ ("{[1,2][missing]}|{ {'a': 1}[missing] }", {}),
+ ("{missing|default('d')} {none|default('d')} {''|default('d')} {''|default('d', true)} {0|default('d', true)} {false|default('d', true)} {none|default('d', true)} {[]|default('d', true)} {0|default('d')} {false|default('d')}", {}),
+ ("{missing|default} {missing|default|length} {none|default} {missing|default(none)} {missing|default(boolean=true)}|{''|default(boolean=true)}|{missing|default(default_value='k')}|{0|default(default_value='k', boolean=true)}", {}),
+ ("{missing|d('x')} {none|d('x')} {x|default('q')}", dict(x=0)), ("{missing|default('a', 'b', 'c')}", {}), ("{missing|default(foo='a')}", {}),
+ ("{'a' in missing} {'a' not in missing} {missing in [1]} {missing not in [1]} {missing in {'a': 1}} {missing in [missing]} {1 in [1, missing]}", {}),
+ ("{missing in 'abc'}", {}), ("{[missing, 1]|length} {[missing]|first}x {[missing]}", {}),
+ ("{% for i in [1] %}{loop.previtem}|{loop.nextitem}|{loop.first}{% endfor %}", {}), ("{% for i in [1] %}{loop.previtem.x}{% endfor %}", {}),
+ ("{loop.index}", {}), ("{loop.index|default('none')}", {}), ("{caller}", {}),
+])
+
 # ---- bulk tables: many templates each, run in a loop by the generated test ----
 def _printf_templates():
     rnd = random.Random(20261126)

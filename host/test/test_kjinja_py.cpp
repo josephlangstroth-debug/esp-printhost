@@ -358,6 +358,88 @@ void test_kjinja_py() {
     // python: UndefinedError: 'missing' is undefined
     KJP_ERR("filters040", R"KJ({missing|float(1.5)})KJ", kj_obj({}));
     KJP("filters041", R"KJ({'12'|int + 1} {'3.7'|float * 2} {('5'|int) % 3} {'%.2f' % ('2.675'|float)} {'%d' % ('7'|int)})KJ", kj_obj({}), R"KJ(13 7.4 2 2.67 7)KJ");
+    // ---- undefined: Jinja2's default Undefined, None and numbers as subscript targets, |default, and code-point indexing of str
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined000", R"KJ({missing}|{missing.x})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined001", R"KJ({missing.x})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined002", R"KJ({missing['x']})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined003", R"KJ({missing[0]})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined004", R"KJ({missing.x|default(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined005", R"KJ({missing.x.y})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined006", R"KJ({missing()})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined007", R"KJ({missing.x()})KJ", kj_obj({}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("undefined008", R"KJ({params.X|default('2.5')})KJ", kj_obj({}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("undefined009", R"KJ({(params.X|default('2.5'))|float|round(1)})KJ", kj_obj({}));
+    KJP("undefined010", R"KJ({% set d = {'a': {}} %}{d.a.b}|{d['a']['b']}|{d.x|default('dflt')}|{d.a.b|default('dflt')})KJ", kj_obj({}), R"KJ(||dflt|dflt)KJ");
+    // python: UndefinedError: 'dict object' has no attribute 'b'
+    KJP_ERR("undefined011", R"KJ({% set d = {'a': {}} %}{d.a.b.c})KJ", kj_obj({}));
+    // python: UndefinedError: 'dict object' has no attribute 'x'
+    KJP_ERR("undefined012", R"KJ({% set d = {'a': {}} %}{d.x.y|default(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'dict object' has no attribute 'x'
+    KJP_ERR("undefined013", R"KJ({% set d = {'a': {}} %}{d.x.y is defined})KJ", kj_obj({}));
+    KJP("undefined014", R"KJ({% set d = {'a': {}} %}{d.a.b is defined} {d.x is defined} {d.a is defined} {d.a is not defined})KJ", kj_obj({}), R"KJ(False False True False)KJ");
+    KJP("undefined015", R"KJ({d.x}|{d['x']}|{d.x|default('z')})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(k)KJ", kj_int(1LL)}})}}), R"KJ(||z)KJ");
+    KJP("undefined016", R"KJ({d.k.x})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(k)KJ", kj_int(1LL)}})}}), R"KJ()KJ");
+    KJP("undefined017", R"KJ({d.k[0]}|{d.k['x']})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(k)KJ", kj_int(1LL)}})}}), R"KJ(|)KJ");
+    KJP("undefined018", R"KJ({none[0]}|{none['x']}|{none.x}|{5[0]}|{5.5.x}|{true[0]}|{(1,2)['a']}|{[1][none]}|{none.x|default('d')})KJ", kj_obj({}), R"KJ(||||||||d)KJ");
+    KJP("undefined019", R"KJ({% set x = none %}{x[0]} {x.y} {x['y']|default('d')} {x is none})KJ", kj_obj({}), R"KJ(  d True)KJ");
+    // python: UndefinedError: 'None' has no attribute 'y'
+    KJP_ERR("undefined020", R"KJ({% set x = none %}{x.y.z})KJ", kj_obj({}));
+    // python: UndefinedError: None has no element 0
+    KJP_ERR("undefined021", R"KJ({% set x = none %}{x[0][1]})KJ", kj_obj({}));
+    KJP("undefined022", R"KJ({% set l = [1] %}{l.x}|{l['x']}|{l.0}|{l.1}|{l[1]}|{l[-1]}|{l[-2]}|{l[5]|default('d')})KJ", kj_obj({}), R"KJ(||1|||1||d)KJ");
+    KJP("undefined023", R"KJ({% set s = 'ab' %}{s.x}|{s.0}|{s.1}|{s[5]}|{s[-1]}|{s[-3]})KJ", kj_obj({}), R"KJ(|a|b||b|)KJ");
+    KJP("undefined024", R"KJ({'héllo'[1]} {'héllo'[-1]} {'héllo'[1:3]} {'héllo'[::-1]} {'日本語'[1]} {'日本語'[1:]} {'日本語'|length} {'日本語'[-1]} {'日本語'[:2]})KJ", kj_obj({}), R"KJ(é o él olléh 本 本語 3 語 日本)KJ");
+    KJP("undefined025", R"KJ({'abc'[5]}|{'abc'[-5]}|{'abc'[1:]}|{'abc'[:-1]}|{'abc'[::2]}|{'abc'[-2:]}|{'abc'[10:]}|{'abc'[::-1]}|{'abc'[-1:-4:-1]})KJ", kj_obj({}), R"KJ(||bc|ab|ac|bc||cba|cba)KJ");
+    KJP("undefined026", R"KJ({[1,2,3][::-1]} {[1,2,3][5]}|{[1,2,3][-1]} {[1,2,3][-4]}| {(1,2,3)[1:]} {[1,2,3][:2]} {[1,2,3][::2]} {[1,2,3][-2:]})KJ", kj_obj({}), R"KJ([3, 2, 1] |3 | (2, 3) [1, 2] [1, 3] [2, 3])KJ");
+    KJP("undefined027", R"KJ({% for i in missing %}x{% endfor %}ok)KJ", kj_obj({}), R"KJ(ok)KJ");
+    // python: TypeError: 'NoneType' object is not iterable
+    KJP_ERR("undefined028", R"KJ({% for i in none %}x{% endfor %}ok)KJ", kj_obj({}));
+    KJP("undefined029", R"KJ({missing|length} {missing|list} {missing|string|length} {missing|upper}x)KJ", kj_obj({}), R"KJ(0 [] 0 x)KJ");
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined030", R"KJ({missing + 1})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined031", R"KJ({1 + missing})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined032", R"KJ({missing < 1})KJ", kj_obj({}));
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined033", R"KJ({missing * 2})KJ", kj_obj({}));
+    KJP("undefined034", R"KJ({-missing})KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'missing' is undefined
+    KJP_ERR("undefined035", R"KJ({missing % 2})KJ", kj_obj({}));
+    KJP("undefined036", R"KJ({missing ~ 1})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("undefined037", R"KJ({missing == missing} {missing == none} {missing != 1} {1 == missing} {missing is none} {none is none} {missing is defined} {missing is undefined})KJ", kj_obj({}), R"KJ(True False True False False True False True)KJ");
+    KJP("undefined038", R"KJ({missing and 1}|{missing or 'o'}|{not missing}|{1 and missing}|{0 or missing}x)KJ", kj_obj({}), R"KJ(|o|True||x)KJ");
+    KJP("undefined039", R"KJ({% if missing %}y{% else %}n{% endif %} {% if not missing %}y{% else %}n{% endif %} {'a' if missing else 'b'})KJ", kj_obj({}), R"KJ(n y b)KJ");
+    KJP("undefined040", R"KJ({[1,2][missing]}|{ {'a': 1}[missing] })KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("undefined041", R"KJ({missing|default('d')} {none|default('d')} {''|default('d')} {''|default('d', true)} {0|default('d', true)} {false|default('d', true)} {none|default('d', true)} {[]|default('d', true)} {0|default('d')} {false|default('d')})KJ", kj_obj({}), R"KJ(d None  d d d d d 0 False)KJ");
+    KJP("undefined042", R"KJ({missing|default} {missing|default|length} {none|default} {missing|default(none)} {missing|default(boolean=true)}|{''|default(boolean=true)}|{missing|default(default_value='k')}|{0|default(default_value='k', boolean=true)})KJ", kj_obj({}), R"KJ( 0 None None ||k|k)KJ");
+    KJP("undefined043", R"KJ({missing|d('x')} {none|d('x')} {x|default('q')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(x None 0)KJ");
+    // python: TypeError: do_default() takes from 1 to 3 positional arguments but 4 were given
+    KJP_ERR("undefined044", R"KJ({missing|default('a', 'b', 'c')})KJ", kj_obj({}));
+    // python: TypeError: do_default() got an unexpected keyword argument 'foo'
+    KJP_ERR("undefined045", R"KJ({missing|default(foo='a')})KJ", kj_obj({}));
+    KJP("undefined046", R"KJ({'a' in missing} {'a' not in missing} {missing in [1]} {missing not in [1]} {missing in {'a': 1}} {missing in [missing]} {1 in [1, missing]})KJ", kj_obj({}), R"KJ(False True False True False True True)KJ");
+    // python: TypeError: 'in <string>' requires string as left operand, not Undefined
+    KJP_ERR("undefined047", R"KJ({missing in 'abc'})KJ", kj_obj({}));
+    KJP("undefined048", R"KJ({[missing, 1]|length} {[missing]|first}x {[missing]})KJ", kj_obj({}), R"KJ(2 x [Undefined])KJ");
+    KJP("undefined049", R"KJ({% for i in [1] %}{loop.previtem}|{loop.nextitem}|{loop.first}{% endfor %})KJ", kj_obj({}), R"KJ(||True)KJ");
+    // python: UndefinedError: there is no previous item
+    KJP_ERR("undefined050", R"KJ({% for i in [1] %}{loop.previtem.x}{% endfor %})KJ", kj_obj({}));
+    // python: UndefinedError: 'loop' is undefined
+    KJP_ERR("undefined051", R"KJ({loop.index})KJ", kj_obj({}));
+    // python: UndefinedError: 'loop' is undefined
+    KJP_ERR("undefined052", R"KJ({loop.index|default('none')})KJ", kj_obj({}));
+    KJP("undefined053", R"KJ({caller})KJ", kj_obj({}), R"KJ()KJ");
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)

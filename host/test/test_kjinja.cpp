@@ -712,25 +712,25 @@ line3)KJ");
     KJ("rf1c", R"KJ({2.5|round} {3.5|round} {1.25|round(1)} {2.675|round(2)})KJ", kj_obj({}),
        R"KJ(2.0 4.0 1.2 2.67)KJ");
 
-#ifdef KJ_KNOWN_GAPS
-    // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
-    auto rf_g2 = kj_obj({{"printer", rf_printer()}});
-    // GAP: an attribute of an Undefined renders as empty (Jinja2 raises UndefinedError, also with |default): at a
-    // missing printer object, at a missing key inside an object, and at a plain undefined name
-    KJ_ERR(R"KJ({printer.nosuch.x})KJ", rf_g2);
-    KJ_ERR(R"KJ({printer.nosuch.x|default('G')})KJ", rf_g2);
-    KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
-    KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
-    // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
-    // GAP: printed []: a negative index into a string gives undefined (works for lists)
+    // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
     // gapx
     KJ("gapx094", R"KJ({s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(o)KJ");
-    // GAP: printed [el h ]: negative string index gives undefined
     // str
     KJ("str116", R"KJ({s[1:3]} {s[0]} {s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(el h o)KJ");
+
+    // ---- an attribute of an Undefined raises in Jinja2, also in front of |default (formerly parked: rf2) ----
+    auto rf_g2 = kj_obj({{"printer", rf_printer()}});
+    KJ_ERR(R"KJ({printer.nosuch.x})KJ", rf_g2);
+    KJ_ERR(R"KJ({printer.nosuch.x|default('G')})KJ", rf_g2);
+    KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
+    KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
+
+#ifdef KJ_KNOWN_GAPS
+    // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
+    // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
 #endif
 }

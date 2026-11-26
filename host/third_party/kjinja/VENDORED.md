@@ -38,6 +38,10 @@ commit and re-apply each change (the "what" column says where to look).
 | `value.cpp` | `apply_filter_by_name()`: the `format` FILTER is `str(value) % (args or kwargs)` (Jinja2's `do_format`), handled before the per-type table whose `format` is the `str.format` METHOD | `'%s'\|format(x)` returned the format string unchanged |
 | `pyfmt.cpp` | `py_filter_int()`, `py_filter_float()`, `py_filter_round()`: Jinja2 2.11's `do_int`, `do_float` and `do_round` | the `int` and `float` filters existed per type with std::stoi/stod semantics (an Undefined or a None had none), `round` did not exist |
 | `value.cpp` | `apply_filter_by_name()` sends `int`, `float` and `round` to those functions before the per-type tables | in Jinja2 these filters accept every type |
+| `runtime.cpp` | `member_expression::execute_impl()`: an attribute or item of an Undefined raises UndefinedError (was: Undefined); a subscript of None, a number, a bool or a function by anything but a name is Undefined (was: an error for an int index); a str index counts code points and accepts negative values | Jinja2's default Undefined; its getitem swallows the TypeError; Python's str |
+| `runtime.cpp` | `exec_binary_op()`: `missing in [..]` / `in {..}` with an Undefined on the left is a membership test by equality | Jinja2 gives False, the engine raised |
+| `value.cpp` | `default_value()` is Jinja2's `do_default(value, default_value='', boolean=False)`: only an Undefined is replaced (None stays None), one argument is enough, keyword names `default_value` and `boolean` | the llama.cpp version also replaced None and required the default |
+| `value.cpp`, `value.h`, `runtime.cpp` | new `utf8_chars()`; the str `length` and `slice` builtins and the slice bound in `member_expression` count code points | `'日本語'|length` was 9, `'héllo'[::-1]` cut inside a character |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
@@ -101,8 +105,6 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 
 | id | template | what the engine does instead |
 |---|---|---|
-| `gapx094` | `{s[-1]}` | printed []: a negative index into a string gives undefined (works for lists) |
-| `str116` | `{s[1:3]} {s[0]} {s[-1]}` | printed [el h ]: negative string index gives undefined |
 
 Review Focus checks added by the differential-tool task (plan stage 0/1, Task 5), expected strings from
 `oracle.py --eval`; the passing ones live in `test_kjinja_review_focus()`, these fail today and are parked the
@@ -110,7 +112,6 @@ same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboa
 
 | id | template | what the engine does instead |
 |---|---|---|
-| `rf2` (4 checks) | `{printer.nosuch.x}`, the same with `\|default('G')`, `{printer.toolhead.nokey.x\|default('H')}`, `{undefinedname.x}` | renders as empty (or the default); Jinja2 raises UndefinedError for an attribute of an Undefined, and `\|default` does not rescue it |
 
 Notes for Task 6: `{-7 // 2}` in the plan's step-1 list is not a negative literal in Klipper's environment (see the
 `{-` change above), so the plan's expected `"3 -4 2 3.5"` for `"{7 // 2} {-7 // 2} {-7 % 3} {7 / 2}"` is not what

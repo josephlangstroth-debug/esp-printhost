@@ -81,6 +81,17 @@ void func_args::ensure_kwargs(std::initializer_list<const char *> names) const {
     }
 }
 
+std::vector<std::string> utf8_chars(const std::string & s) {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < s.size();) {
+        size_t j = i + 1;
+        while (j < s.size() && (static_cast<unsigned char>(s[j]) & 0xC0) == 0x80) j++;
+        out.push_back(s.substr(i, j - i));
+        i = j;
+    }
+    return out;
+}
+
 /**
  * Function that mimics Python's array slicing.
  */
@@ -364,14 +375,22 @@ static value select_or_reject(const func_args & args) {
     return out;
 }
 
+// Jinja2's do_default(value, default_value='', boolean=False): only an Undefined is replaced, None is a value;
+// with boolean=True anything falsy is replaced too
 static value default_value(const func_args & args) {
-    args.ensure_count(2, 3);
-    value val_check = args.get_kwarg_or_pos("boolean", 2);
-    bool check_bool = val_check->as_bool(); // undefined == false
-    bool no_value = check_bool
-        ? (!args.get_pos(0)->as_bool())
-        : (args.get_pos(0)->is_undefined() || args.get_pos(0)->is_none());
-    return no_value ? args.get_pos(1) : args.get_pos(0);
+    args.ensure_kwargs({"default_value", "boolean"});
+    args.ensure_count(1, 3);
+    value input = args.get_pos(0);
+    value dflt = args.get_kwarg("default_value", nullptr);
+    if (!dflt && args.count() > 1 && !is_val<value_kwarg>(args.get_args()[1])) {
+        dflt = args.get_args()[1];
+    }
+    if (!dflt) {
+        dflt = mk_val<value_string>("");
+    }
+    bool check_bool = args.get_kwarg_or_pos("boolean", 2)->as_bool(); // undefined == false
+    const bool no_value = input->is_undefined() || (check_bool && !input->as_bool());
+    return no_value ? dflt : input;
 }
 
 static value toobject(const func_args & args) {
@@ -827,8 +846,7 @@ const func_builtins & value_string_t::get_builtins() const {
         }},
         {"length", [](const func_args & args) -> value {
             args.ensure_vals<value_string>();
-            jinja::string str = args.get_pos(0)->as_string();
-            return mk_val<value_int>(str.length());
+            return mk_val<value_int>(utf8_chars(args.get_pos(0)->as_string().str()).size());
         }},
         {"startswith", [](const func_args & args) -> value {
             args.ensure_vals<value_string, value_string>();
@@ -1039,7 +1057,8 @@ const func_builtins & value_string_t::get_builtins() const {
                 throw raised_exception("slice step cannot be zero");
             }
             auto input = args.get_pos(0);
-            auto sliced = slice(input->as_string().str(), start, stop, step);
+            std::string sliced;
+            for (const auto & ch : slice(utf8_chars(input->as_string().str()), start, stop, step)) sliced += ch;
             auto res = mk_val<value_string>(sliced);
             res->val_str.mark_input_based_on(input->as_string());
             return res;

@@ -156,6 +156,15 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             // Special case: `anything in undefined` is `false` and `anything not in undefined` is `true`
             return mk_val<value_bool>(op.value == "not in");
         }
+        if (is_val<value_undefined>(left_val) && (op.value == "in" || op.value == "not in") &&
+                (is_val<value_array>(right_val) || is_val<value_object>(right_val))) {
+            // an Undefined compares equal to nothing but another Undefined: `missing in [1]` is False
+            bool member = false;
+            if (is_val<value_array>(right_val)) {
+                for (const auto & item : right_val->as_array()) member = member || item->is_undefined();
+            }
+            return mk_val<value_bool>(op.value == "in" ? member : !member);
+        }
         throw std::runtime_error("Cannot perform operation " + op.value + " on undefined values");
     } else if (is_val<value_none>(left_val) || is_val<value_none>(right_val)) {
         if (!is_val<value_none>(right_val) && (op.value == "in" || op.value == "not in")) {
@@ -833,7 +842,7 @@ value member_expression::execute_impl(context & ctx) const {
             if (is_val<value_array>(object)) {
                 arr_size = static_cast<int64_t>(object->as_array().size());
             } else if (is_val<value_string>(object)) {
-                arr_size = static_cast<int64_t>(cast_val<value_string>(object)->val_str.length());
+                arr_size = static_cast<int64_t>(utf8_chars(cast_val<value_string>(object)->val_str.str()).size());
             }
             auto s = cast_stmt<slice_expression>(this->property);
             value step_val  = s->step_expr  ? s->step_expr->execute(ctx)  : mk_val<value_int>(1);
@@ -892,8 +901,8 @@ value member_expression::execute_impl(context & ctx) const {
     ensure_key_type_allowed(property);
 
     if (is_val<value_undefined>(object)) {
-        JJ_DEBUG("%s", "Accessing property on undefined object, returning undefined");
-        return mk_val<value_undefined>("object_property");
+        // Jinja2's default Undefined raises for any attribute or item of an undefined value, also in front of |default
+        throw std::runtime_error("UndefinedError: " + object->type() + " has no attribute or item '" + property->as_string().str() + "'");
 
     } else if (is_val<value_object>(object)) {
         val = object->find(property);
@@ -918,12 +927,18 @@ value member_expression::execute_impl(context & ctx) const {
                 } else if (static_cast<uint64_t>(index) < count) {
                     val = arr->as_array().at(static_cast<size_t>(index));
                 }
-            } else { // value_string
-                if (index >= 0) {
-                    const auto byte = cast_val<value_string>(object)->val_str.byte_at(static_cast<size_t>(index));
-                    if (byte) {
-                        val = mk_val<value_string>(std::string(1, *byte));
-                    }
+            } else { // value_string: an index counts code points, a negative one from the end
+                const std::string str = cast_val<value_string>(object)->val_str.str();
+                std::vector<size_t> starts;   // byte offset of each code point
+                for (size_t b = 0; b < str.size(); b++) {
+                    if ((static_cast<unsigned char>(str[b]) & 0xC0) != 0x80) starts.push_back(b);
+                }
+                const int64_t count = static_cast<int64_t>(starts.size());
+                const int64_t at = index < 0 ? index + count : index;
+                if (at >= 0 && at < count) {
+                    const size_t from = starts[static_cast<size_t>(at)];
+                    const size_t to = at + 1 < count ? starts[static_cast<size_t>(at) + 1] : str.size();
+                    val = mk_val<value_string>(str.substr(from, to - from));
                 }
             }
 
@@ -933,13 +948,11 @@ value member_expression::execute_impl(context & ctx) const {
             val = try_builtin_func(ctx, key, object, true);
 
         }
-    } else {
-        if (!is_val<value_string>(property)) {
-            throw std::runtime_error("Cannot access property with non-string: got " + property->type());
-        }
+    } else if (is_val<value_string>(property)) {
+        // None, a number, a bool, a function: an attribute that does not exist is Undefined
         auto key = property->as_string().str();
         val = try_builtin_func(ctx, key, object, true);
-    }
+    }   // any other subscript of a non-container (none[0], 5[1]) is Undefined: Jinja2 swallows the TypeError
 
     if (!val) {
         val = mk_val<value_undefined>("object_property");

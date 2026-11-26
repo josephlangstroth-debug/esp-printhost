@@ -176,6 +176,8 @@ std::string value_to_json(const value & val, int indent = -1, const std::string_
 std::string value_to_string_repr(const value & val);
 // Python's str() of a value as `{ }` prints it: strings as they are, Undefined as empty, everything else as repr
 std::string value_to_py_str(const value & val);
+// a UTF-8 string as its code points (Python's str indexes, slices and measures in code points, not bytes)
+std::vector<std::string> utf8_chars(const std::string & s);
 // a float the way CPython prints it (shortest round-trip digits, 1e+16, 1e-05, inf, nan, -0.0)
 std::string float_repr(double val);
 
