@@ -23,4 +23,14 @@ value py_num_floordiv(const value & a, const value & b);
 value py_num_truediv(const value & a, const value & b);
 value py_num_pow(const value & a, const value & b);
 
+// Jinja2 2.11's `int`, `float` and `round` filters, type independent. `args` are the arguments after the filtered value.
+//   int(default=0, base=10): int(str, base), else int(value), else int(float(value)), else the default; an Undefined
+//   raises (its __int__ does), as does an infinity (OverflowError is not caught by Jinja2)
+//   float(default=0.0): float(value) or the default, an Undefined raises
+//   round(precision=0, method='common'): Python's round(value, precision) (a float stays a float, an int stays an int,
+//   ties go to the even neighbour on the exact binary value), or ceil / floor of value * 10**precision divided back
+value py_filter_int(const value & input, const func_args & args);
+value py_filter_float(const value & input, const func_args & args);
+value py_filter_round(const value & input, const func_args & args);
+
 } // namespace jinja

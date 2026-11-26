@@ -346,3 +346,253 @@ value py_num_pow(const value & a, const value & b) {
 }
 
 } // namespace jinja
+
+// ---- the int, float and round filters ----------------------------------------------------------------
+
+namespace jinja {
+
+namespace {
+
+bool py_space(unsigned char c) { return c == ' ' || (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x1f); }
+
+std::string py_strip(const std::string & s) {
+    size_t a = 0, b = s.size();
+    while (a < b && py_space(static_cast<unsigned char>(s[a]))) a++;
+    while (b > a && py_space(static_cast<unsigned char>(s[b - 1]))) b--;
+    return s.substr(a, b - a);
+}
+
+// digits of `base` with single underscores between digits; false when the text is not exactly such a run
+bool digit_run(const std::string & s, size_t & i, int base, std::string & out) {
+    bool any = false, last_us = false;
+    for (; i < s.size(); i++) {
+        const char c = s[i];
+        int d = -1;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'Z') d = c - 'A' + 10;
+        if (d >= 0 && d < base) { out += c; any = true; last_us = false; }
+        else if (c == '_' && any && !last_us) last_us = true;
+        else break;
+    }
+    return any && !last_us;
+}
+
+// Python's int(text, base): nullopt for a ValueError; throws for an integer beyond int64
+bool py_int_from_string(const std::string & text, int base, int64_t & result) {
+    std::string s = py_strip(text);
+    if (s.empty() || (base != 0 && (base < 2 || base > 36))) return false;
+    size_t i = 0;
+    bool neg = false;
+    if (s[i] == '+' || s[i] == '-') { neg = s[i] == '-'; i++; }
+    int b = base;
+    if (i + 1 < s.size() && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X' || s[i + 1] == 'o' || s[i + 1] == 'O' || s[i + 1] == 'b' || s[i + 1] == 'B')) {
+        const char p = static_cast<char>(s[i + 1] | 0x20);
+        const int pb = p == 'x' ? 16 : p == 'o' ? 8 : 2;
+        if (base == 0 || base == pb) {
+            b = pb;
+            i += 2;
+            if (i < s.size() && s[i] == '_') i++;   // 0x_ff is allowed
+        }
+    }
+    if (b == 0) b = 10;
+    std::string digits;
+    if (!digit_run(s, i, b, digits) || i != s.size()) return false;
+    if (base == 0 && b == 10 && digits.size() > 1 && digits[0] == '0') {
+        for (char c : digits) if (c != '0') return false;   // base 0 rejects leading zeros ("010"), not "00"
+    }
+    uint64_t acc = 0;
+    for (char c : digits) {
+        const int d = c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+        if (__builtin_mul_overflow(acc, static_cast<uint64_t>(b), &acc) || __builtin_add_overflow(acc, static_cast<uint64_t>(d), &acc)) {
+            fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+        }
+    }
+    if (neg ? acc > static_cast<uint64_t>(INT64_MAX) + 1 : acc > static_cast<uint64_t>(INT64_MAX)) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+    result = neg ? static_cast<int64_t>(0 - acc) : static_cast<int64_t>(acc);
+    return true;
+}
+
+// Python's float(text): false for a ValueError
+bool py_float_from_string(const std::string & text, double & result) {
+    std::string s = py_strip(text);
+    size_t i = 0;
+    bool neg = false;
+    if (i < s.size() && (s[i] == '+' || s[i] == '-')) { neg = s[i] == '-'; i++; }
+    std::string rest = s.substr(i), low = rest;
+    for (char & c : low) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    if (low == "inf" || low == "infinity") { result = neg ? -INFINITY : INFINITY; return true; }
+    if (low == "nan") { result = NAN; return true; }
+    std::string clean;
+    size_t j = i;
+    bool int_digits = false, frac_digits = false;
+    if (j < s.size() && s[j] >= '0' && s[j] <= '9') { if (!digit_run(s, j, 10, clean)) return false; int_digits = true; }
+    if (j < s.size() && s[j] == '.') {
+        clean += '.';
+        j++;
+        if (j < s.size() && s[j] >= '0' && s[j] <= '9') { if (!digit_run(s, j, 10, clean)) return false; frac_digits = true; }
+    }
+    if (!int_digits && !frac_digits) return false;
+    if (j < s.size() && (s[j] == 'e' || s[j] == 'E')) {
+        clean += 'e';
+        j++;
+        if (j < s.size() && (s[j] == '+' || s[j] == '-')) clean += s[j++];
+        if (!(j < s.size() && s[j] >= '0' && s[j] <= '9') || !digit_run(s, j, 10, clean)) return false;
+    }
+    if (j != s.size()) return false;
+    result = std::strtod(clean.c_str(), nullptr);   // overflow gives inf, as Python's float('1e999')
+    if (neg) result = -result;
+    return true;
+}
+
+// int(float): trunc; nan is a ValueError (false), an infinity an OverflowError (throws), beyond int64 throws
+bool py_int_from_float(double f, int64_t & result) {
+    if (std::isnan(f)) return false;
+    if (std::isinf(f)) fail("OverflowError: cannot convert float infinity to integer");
+    if (f >= 9223372036854775808.0 || f <= -9223372036854775809.0) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+    result = static_cast<int64_t>(f);
+    return true;
+}
+
+[[noreturn]] void undefined_error(const value & v) { fail("UndefinedError: " + v->type() + " used as a number"); }
+
+} // namespace
+
+value py_filter_int(const value & input, const func_args & args) {
+    value dflt = args.get_kwarg_or_pos("default", 0);
+    if (dflt->is_undefined()) dflt = mk_val<value_int>(0);
+    value vbase = args.get_kwarg_or_pos("base", 1);
+    const int base = vbase->is_undefined() ? 10 : static_cast<int>(vbase->as_int());
+    if (input->is_undefined()) undefined_error(input);
+    int64_t r;
+    if (is_val<value_string>(input)) {
+        const std::string s = input->as_string().str();
+        if (py_int_from_string(s, base, r)) return mk_val<value_int>(r);
+        double f;
+        if (py_float_from_string(s, f) && py_int_from_float(f, r)) return mk_val<value_int>(r);
+        return dflt;
+    }
+    if (is_val<value_int>(input) || is_val<value_bool>(input)) return mk_val<value_int>(input->as_int());
+    if (is_val<value_float>(input)) {
+        if (py_int_from_float(input->as_float(), r)) return mk_val<value_int>(r);
+        return dflt;
+    }
+    return dflt;   // None, a list, a dict, a function: TypeError, then TypeError again, so the default
+}
+
+value py_filter_float(const value & input, const func_args & args) {
+    value dflt = args.get_kwarg_or_pos("default", 0);
+    if (dflt->is_undefined()) dflt = mk_val<value_float>(0.0);
+    if (input->is_undefined()) undefined_error(input);
+    if (is_val<value_string>(input)) {
+        double f;
+        if (py_float_from_string(input->as_string().str(), f)) return mk_val<value_float>(f);
+        return dflt;
+    }
+    if (is_val<value_int>(input) || is_val<value_bool>(input) || is_val<value_float>(input)) return mk_val<value_float>(input->as_float());
+    return dflt;
+}
+
+namespace {
+
+// the exact decimal digits of |x| (x finite): integer part and fraction, no trailing zeros in the fraction
+void exact_decimal(double x, std::string & ip, std::string & fp) {
+    std::vector<char> buf(1500);
+    snprintf(buf.data(), buf.size(), "%.1100f", std::fabs(x));
+    std::string t = buf.data();
+    const size_t dot = t.find('.');
+    ip = t.substr(0, dot);
+    fp = dot == std::string::npos ? "" : t.substr(dot + 1);
+    while (!fp.empty() && fp.back() == '0') fp.pop_back();
+}
+
+// round(x, ndigits) for a finite float, CPython's double_round: the correctly rounded decimal, ties to even
+double round_double(double x, long nd) {
+    if (!std::isfinite(x)) return x;
+    if (nd > 323) return x;                       // NDIGITS_MAX
+    if (nd < -307) return 0.0 * x;                // NDIGITS_MIN: a signed zero
+    if (nd >= 0) {
+        char buf[1500];
+        snprintf(buf, sizeof(buf), "%.*f", static_cast<int>(nd), x);
+        return std::strtod(buf, nullptr);
+    }
+    std::string ip, fp;
+    exact_decimal(x, ip, fp);
+    const size_t k = static_cast<size_t>(-nd);    // digits of the integer part that become zero
+    std::string head;                             // what stays, as a decimal integer
+    bool up = false;
+    if (ip.size() < k) {
+        head = "0";
+    } else if (ip.size() == k) {
+        head = "0";
+        const char d = ip[0];
+        const bool rest_zero = ip.find_first_not_of('0', 1) == std::string::npos && fp.empty();
+        up = d > '5' || (d == '5' && !rest_zero);   // a tie goes to 0, which is even
+    } else {
+        head = ip.substr(0, ip.size() - k);
+        const std::string tail = ip.substr(ip.size() - k);
+        const char d = tail[0];
+        const bool rest_zero = tail.find_first_not_of('0', 1) == std::string::npos && fp.empty();
+        up = d > '5' || (d == '5' && (!rest_zero || ((head.back() - '0') & 1)));
+    }
+    if (up) {                                     // head + 1
+        size_t p = head.size();
+        while (p > 0 && head[p - 1] == '9') head[--p] = '0';
+        if (p == 0) head.insert(0, "1"); else head[p - 1]++;
+    }
+    const std::string text = head + std::string(k, '0');
+    const double r = std::strtod(text.c_str(), nullptr);
+    return std::signbit(x) ? -r : r;
+}
+
+} // namespace
+
+value py_filter_round(const value & input, const func_args & args) {
+    value vprec = args.get_kwarg_or_pos("precision", 0);
+    value vmeth = args.get_kwarg_or_pos("method", 1);
+    if (!vprec->is_undefined() && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
+    const long nd = vprec->is_undefined() ? 0 : static_cast<long>(vprec->as_int());
+    std::string method = "common";
+    if (!vmeth->is_undefined()) {
+        if (!is_val<value_string>(vmeth)) fail("FilterArgumentError: method must be common, ceil or floor");
+        method = vmeth->as_string().str();
+    }
+    if (method != "common" && method != "ceil" && method != "floor") fail("FilterArgumentError: method must be common, ceil or floor");
+    if (input->is_undefined()) fail("TypeError: type Undefined doesn't define __round__ method");
+    if (!is_intlike(input) && !is_val<value_float>(input)) fail("TypeError: type " + input->type() + " doesn't define __round__ method");
+
+    if (method == "common") {
+        if (is_val<value_float>(input)) return mk_val<value_float>(round_double(input->as_float(), nd));
+        const int64_t x = input->as_int();
+        if (nd >= 0) return mk_val<value_int>(x);
+        // an int rounded to tens, hundreds, ...: ties to even
+        if (nd < -38) return mk_val<value_int>(0);
+        __int128 p = 1;
+        for (long i = 0; i < -nd; i++) p *= 10;
+        __int128 q = static_cast<__int128>(x) / p, r = static_cast<__int128>(x) % p;
+        const __int128 ar = r < 0 ? -r : r;
+        if (ar * 2 > p || (ar * 2 == p && (q & 1))) q += x < 0 ? -1 : 1;
+        const __int128 res = q * p;
+        if (res > INT64_MAX || res < INT64_MIN) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+        return mk_val<value_int>(static_cast<int64_t>(res));
+    }
+    // ceil / floor: func(value * 10 ** precision) / 10 ** precision, a true division, so always a float
+    const bool ceil_mode = method == "ceil";
+    if (is_intlike(input) && nd >= 0 && nd <= 18) {
+        int64_t scale = 1;
+        for (long i = 0; i < nd; i++) scale *= 10;
+        int64_t prod;
+        if (__builtin_mul_overflow(input->as_int(), scale, &prod)) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+        return mk_val<value_float>(static_cast<double>(prod) / static_cast<double>(scale));
+    }
+    if (is_intlike(input) && nd > 18) return mk_val<value_float>(input->as_float());   // v * 10**nd / 10**nd is v exactly
+    const double scale = std::strtod(("1e" + std::to_string(nd)).c_str(), nullptr);
+    const double prod = input->as_float() * scale;
+    if (std::isnan(prod)) fail("ValueError: cannot convert float NaN to integer");
+    if (std::isinf(prod)) fail("OverflowError: cannot convert float infinity to integer");
+    const double r = ceil_mode ? std::ceil(prod) : std::floor(prod);
+    // math.ceil gives an int, so -0.0 and -0.5 become 0 and the quotient is +0.0; beyond int64 the double r is still exact
+    return mk_val<value_float>((r == 0.0 ? 0.0 : r) / scale);
+}
+
+} // namespace jinja

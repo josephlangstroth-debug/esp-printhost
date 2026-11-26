@@ -633,6 +633,7 @@ line3)KJ");
     KJ_ERR(R"KJ({(-9223372036854775807) - 2})KJ", kj_obj({}));
     KJ_ERR(R"KJ({3037000500 * 3037000500})KJ", kj_obj({}));
     KJ_ERR(R"KJ({10 ** 19})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({'1e30'|int})KJ", kj_obj({}));                      // Python: 1000000000000000019884624838656
     KJ_ERR(R"KJ({(-8) ** (1/3)})KJ", kj_obj({}));                 // Python: a complex number
 
     // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
@@ -683,12 +684,37 @@ line3)KJ");
     KJ("rf5b", R"KJ({(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(2 -2 -3.5 3.5)KJ");
     KJ("rf5c", R"KJ({(-7) // 2.0} {7.5 % 2} {(-7.5) % 2})KJ", kj_obj({}), R"KJ(-4.0 1.5 0.5)KJ");
 
+    // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
+    // plan
+    KJ("plan009", R"KJ({1.0} {0.1 + 0.2} {2.5|round} {3.5|round} {1.25|round(1)})KJ",
+       kj_obj({}),
+       R"KJ(1.0 0.30000000000000004 2.0 4.0 1.2)KJ");
+    // filt
+    KJ("filt068", R"KJ({x|round(1)})KJ",
+       kj_obj({{"x", kj_float(2.34)}}),
+       R"KJ(2.3)KJ");
+    // gapx
+    KJ("gapx083", R"KJ({2.5|round})KJ",
+       kj_obj({}),
+       R"KJ(2.0)KJ");
+    // gapx
+    KJ("gapx084", R"KJ({3.5|round})KJ",
+       kj_obj({}),
+       R"KJ(4.0)KJ");
+    // gapx
+    KJ("gapx085", R"KJ({1.25|round(1)})KJ",
+       kj_obj({}),
+       R"KJ(1.2)KJ");
+    // gapx
+    KJ("gapx098", R"KJ({x|round(1)})KJ",
+       kj_obj({{"x", kj_float(2.34)}}),
+       R"KJ(2.3)KJ");
+    KJ("rf1c", R"KJ({2.5|round} {3.5|round} {1.25|round(1)} {2.675|round(2)})KJ", kj_obj({}),
+       R"KJ(2.0 4.0 1.2 2.67)KJ");
+
 #ifdef KJ_KNOWN_GAPS
     // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
     auto rf_g2 = kj_obj({{"printer", rf_printer()}});
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    KJ("rf1c", R"KJ({2.5|round} {3.5|round} {1.25|round(1)} {2.675|round(2)})KJ", kj_obj({}),
-       R"KJ(2.0 4.0 1.2 2.67)KJ");
     // GAP: an attribute of an Undefined renders as empty (Jinja2 raises UndefinedError, also with |default): at a
     // missing printer object, at a missing key inside an object, and at a plain undefined name
     KJ_ERR(R"KJ({printer.nosuch.x})KJ", rf_g2);
@@ -696,41 +722,11 @@ line3)KJ");
     KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
     KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
     // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist); the {1.0} and {0.1 + 0.2} parts are measured separately below
-    // plan
-    KJ("plan009", R"KJ({1.0} {0.1 + 0.2} {2.5|round} {3.5|round} {1.25|round(1)})KJ",
-       kj_obj({}),
-       R"KJ(1.0 0.30000000000000004 2.0 4.0 1.2)KJ");
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    // filt
-    KJ("filt068", R"KJ({x|round(1)})KJ",
-       kj_obj({{"x", kj_float(2.34)}}),
-       R"KJ(2.3)KJ");
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    // gapx
-    KJ("gapx083", R"KJ({2.5|round})KJ",
-       kj_obj({}),
-       R"KJ(2.0)KJ");
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    // gapx
-    KJ("gapx084", R"KJ({3.5|round})KJ",
-       kj_obj({}),
-       R"KJ(4.0)KJ");
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    // gapx
-    KJ("gapx085", R"KJ({1.25|round(1)})KJ",
-       kj_obj({}),
-       R"KJ(1.2)KJ");
     // GAP: printed []: a negative index into a string gives undefined (works for lists)
     // gapx
     KJ("gapx094", R"KJ({s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(o)KJ");
-    // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
-    // gapx
-    KJ("gapx098", R"KJ({x|round(1)})KJ",
-       kj_obj({{"x", kj_float(2.34)}}),
-       R"KJ(2.3)KJ");
     // GAP: printed [el h ]: negative string index gives undefined
     // str
     KJ("str116", R"KJ({s[1:3]} {s[0]} {s[-1]})KJ",

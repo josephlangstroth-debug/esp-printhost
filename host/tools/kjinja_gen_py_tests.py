@@ -167,6 +167,34 @@ group('syntax', 'literals and trailing commas', [
 ])
 
 
+
+group('filters', 'the int, float and round filters of Jinja2 2.11 (not Python round(): the filter passes a precision, a float stays a float)', [
+ ("{2.5|round} {3.5|round} {1.5|round} {0.5|round} {-0.5|round} {-1.5|round} {(-2.5)|round} {0.49999999999999994|round}", {}),
+ ("{1.25|round(1)} {2.675|round(2)} {0.125|round(2)} {0.375|round(2)} {1.005|round(2)} {5.055|round(2)} {2.5|round(0)}", {}),
+ ("{123.456|round(-1)} {155.0|round(-1)} {145.0|round(-1)} {5.0|round(-1)} {4.9|round(-1)} {15.0|round(-1)} {25.0|round(-1)} {1234.5|round(-2)} {0.4|round(-1)} {-5.0|round(-1)} {-15.0|round(-1)}", {}),
+ ("{5|round} {5|round(2)} {true|round} {false|round(1)} {15|round(-1)} {25|round(-1)} {35|round(-1)} {(-15)|round(-1)} {(-25)|round(-1)} {4|round(-1)} {5|round(-1)} {7|round(-5)}", {}),
+ ("{x|round} {x|round(3)} {x|round(1)}", dict(x=1e16)), ("{x|round(2)}", dict(x=float('inf'))), ("{x|round(2)}", dict(x=float('nan'))),
+ ("{x|round(2)} {x|round(400)} {x|round(-400)}", dict(x=-1.5e-5)), ("{x|round(2)} {x|round(-1)}", dict(x=-0.0)),
+ ("{x|round(-1)} {x|round(-3)} {x|round(-2)}", dict(x=123456789.0)),
+ ("{1.2|round(0, 'ceil')} {1.2|round(0, 'floor')} {-1.2|round(0, 'ceil')} {-1.2|round(0, 'floor')} {1.234|round(2, 'ceil')} {1.236|round(2, 'floor')} {5|round(1, 'ceil')} {5|round(0, 'floor')}", {}),
+ ("{12.34|round(-1, 'ceil')} {12.34|round(-1, 'floor')} {1.5|round(method='ceil')} {1.5|round(precision=1, method='floor')} {true|round(0, 'ceil')}", {}),
+ ("{1.5|round(1, 'nearest')}", {}), ("{1.5|round(1, none)}", {}), ("{1.5|round('a')}", {}), ("{'1.5'|round}", {}), ("{none|round}", {}), ("{missing|round}", {}), ("{[1]|round}", {}),
+ ("{1.5|round(1.5)}", {}), ("{x|round(0, 'ceil')}", dict(x=float('inf'))), ("{x|round(0, 'floor')}", dict(x=float('nan'))),
+ ("{'12'|int} {' 12 '|int} {'-12'|int} {'+7'|int} {'007'|int} {'1_000'|int} {'abc'|int} {''|int} {'1.5'|int} {'-1.5'|int} {'1e3'|int} {' 2.9 '|int}", {}),
+ ("{'12'|int(7)} {'abc'|int(7)} {'abc'|int(default=7)} {'abc'|int(none)} {'abc'|int('x')} {''|int(-1)} {none|int(5)} {[1]|int(5)} {{'a': 1}|int(5)}", {}),
+ ("{'ff'|int(0, 16)} {'0xff'|int(0, 16)} {'0xff'|int(0, 0)} {'0o17'|int(0, 0)} {'0b101'|int(0, 0)} {'101'|int(0, 2)} {'z'|int(0, 36)} {'12'|int(0, 8)} {'9'|int(0, 8)} {'010'|int(0, 0)} {'010'|int(0, 10)} {'00'|int(0, 0)} {'0x_ff'|int(0, 16)}", {}),
+ ("{'12'|int(base=3)} {'12'|int(0, 1)} {'12'|int(0, 37)} {'12'|int(0, 0)}", {}),
+ ("{1.9|int} {-1.9|int} {0.5|int} {-0.5|int} {true|int} {false|int} {5|int} {1e15|int} {x|int}", dict(x=-0.0)),
+ ("{x|int}", dict(x=float('nan'))), ("{x|int}", dict(x=float('inf'))), ("{'inf'|int}", {}), ("{'nan'|int(9)}", {}), ("{'-inf'|int(9)}", {}),
+ ("{missing|int}", {}), ("{missing|int(3)}", {}),
+ ("{'1.5'|float} {'-1.5'|float} {' 2 '|float} {'1e3'|float} {'1E-3'|float} {'.5'|float} {'5.'|float} {'+1.5'|float} {'1_0.5_0'|float} {'0.1'|float}", {}),
+ ("{'inf'|float} {'-inf'|float} {'Infinity'|float} {'nan'|float} {'-NaN'|float} {'1e999'|float} {'-1e999'|float}", {}),
+ ("{'abc'|float} {''|float} {'1.5.2'|float} {'1__0'|float} {'_1'|float} {'1_'|float} {'0x10'|float} {'1e'|float} {'e5'|float} {'- 5'|float} {'1,5'|float} {'.'|float} {'+'|float}", {}),
+ ("{'abc'|float(7)} {'abc'|float(default=1.5)} {none|float(2)} {[1]|float('d')} {''|float(none)} {5|float} {true|float} {false|float} {-0.0|float} {1.5|float}", {}),
+ ("{none|float} {[1, 2]|float} {{'a': 1}|float}", {}), ("{missing|float}", {}), ("{missing|float(1.5)}", {}),
+ ("{'12'|int + 1} {'3.7'|float * 2} {('5'|int) % 3} {'%.2f' % ('2.675'|float)} {'%d' % ('7'|int)}", {}),
+])
+
 # ---- bulk tables: many templates each, run in a loop by the generated test ----
 def _printf_templates():
     rnd = random.Random(20261126)
@@ -229,6 +257,27 @@ def _numop_keep(t, ok, r):
     return True
 
 bulk('numops', 'binary operators on numbers: every pair of 27 values with + - * / // % ** < >= ==', _numop_templates(), _numop_keep)
+
+
+def _filter_templates():
+    vals = ['0', '1', '-1', '7', '-7', '255', '12345', '2147483648', 'true', 'false', '0.0', '-0.0', '0.5', '-0.5', '1.5', '2.5', '-2.5', '3.5',
+            '0.125', '2.675', '1.005', '123.456', '1e-5', '1e15', '1e16', '5e-324', '1.7976931348623157e308', '1e999', '-1e999', '(1e999 - 1e999)',
+            "'0'", "'12'", "' 12 '", "'-12'", "'1_000'", "'0x1f'", "'1e3'", "'inf'", "'nan'", "'-inf'", "'abc'", "''", "'1.5'", "'+5'", "'1__0'", "'_1'", "'1_'", "'.5'", "'5.'", "'0b11'", "'1e'", "'e5'", "'- 5'", "'12abc'", "'2.5e-3'",
+            'none', '[1]', "{'a': 1}", '(1, 2)', 'missing']
+    forms = ['|int', '|int(7)', '|int(default=7)', '|int(0, 16)', '|int(0, 0)', '|int(0, 2)', '|float', '|float(7)', '|float(default=1.5)',
+             '|round', '|round(1)', '|round(2)', '|round(3)', '|round(-1)', '|round(-2)', "|round(0, 'ceil')", "|round(1, 'floor')", "|round(2, 'ceil')", "|round(-1, 'floor')",
+             "|round(method='ceil')", "|round(1, 'x')"]
+    return ['{(%s)%s}' % (v, f) for v in vals for f in forms]
+
+def _filter_keep(t, ok, r):
+    if not ok: return True
+    try:
+        if r.lstrip('-').isdigit() and not (-2**63 <= int(r) < 2**63): return False
+    except ValueError:
+        pass
+    return True
+
+bulk('filters', 'int, float and round of 60 values with 21 argument forms', _filter_templates(), _filter_keep)
 
 HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only
 // GENERATED by host/tools/kjinja_gen_py_tests.py, do not edit. Every expected string is what real Jinja2 2.11.3 on CPython

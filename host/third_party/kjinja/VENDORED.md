@@ -36,6 +36,8 @@ commit and re-apply each change (the "what" column says where to look).
 | `pyfmt.h`, `pyfmt.cpp` | NEW first-party files (GPL-3.0-only): `py_percent_format()` (CPython's `str % value`) and `py_num_mod/floordiv/truediv/pow` | the engine had no printf-style `%` on strings; its `%` on numbers was C's (sign of the dividend), `/` and `//` by zero gave inf, `**` did not exist |
 | `runtime.cpp` | `exec_binary_op()`: `str % x` goes to `py_percent_format` before the None/Undefined checks (`'%s' % none` is `None`); the number block is rewritten: bool is an int, int `+ - *` are exact int64 with an overflow error (was double arithmetic), `/ // % **` call the `py_num_*` helpers, int/int comparisons are exact | Python semantics; Python integers have no limit, kjinja's are int64 and an overflow raises instead of rounding |
 | `value.cpp` | `apply_filter_by_name()`: the `format` FILTER is `str(value) % (args or kwargs)` (Jinja2's `do_format`), handled before the per-type table whose `format` is the `str.format` METHOD | `'%s'\|format(x)` returned the format string unchanged |
+| `pyfmt.cpp` | `py_filter_int()`, `py_filter_float()`, `py_filter_round()`: Jinja2 2.11's `do_int`, `do_float` and `do_round` | the `int` and `float` filters existed per type with std::stoi/stod semantics (an Undefined or a None had none), `round` did not exist |
+| `value.cpp` | `apply_filter_by_name()` sends `int`, `float` and `round` to those functions before the per-type tables | in Jinja2 these filters accept every type |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
@@ -99,13 +101,7 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 
 | id | template | what the engine does instead |
 |---|---|---|
-| `plan009` | `{1.0} {0.1 + 0.2} {2.5\|round} {3.5\|round} {1.25\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist); the {1.0} and {0.1 + 0.2} parts are measured separately below |
-| `filt068` | `{x\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `gapx083` | `{2.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `gapx084` | `{3.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `gapx085` | `{1.25\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `gapx094` | `{s[-1]}` | printed []: a negative index into a string gives undefined (works for lists) |
-| `gapx098` | `{x\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `str116` | `{s[1:3]} {s[0]} {s[-1]}` | printed [el h ]: negative string index gives undefined |
 
 Review Focus checks added by the differential-tool task (plan stage 0/1, Task 5), expected strings from
@@ -114,7 +110,6 @@ same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboa
 
 | id | template | what the engine does instead |
 |---|---|---|
-| `rf1c` | `{2.5\|round} {3.5\|round} {1.25\|round(1)} {2.675\|round(2)}` | error: no `round` filter |
 | `rf2` (4 checks) | `{printer.nosuch.x}`, the same with `\|default('G')`, `{printer.toolhead.nokey.x\|default('H')}`, `{undefinedname.x}` | renders as empty (or the default); Jinja2 raises UndefinedError for an attribute of an Undefined, and `\|default` does not rescue it |
 
 Notes for Task 6: `{-7 // 2}` in the plan's step-1 list is not a negative literal in Klipper's environment (see the

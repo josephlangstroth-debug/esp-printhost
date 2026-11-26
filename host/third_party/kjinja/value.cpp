@@ -667,6 +667,15 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         filter_id = "strip";
     }
 
+    // these three do not depend on the type of the value in Jinja2 (and an Undefined or a None must reach them)
+    if (filter_id == "int") {
+        return py_filter_int(input, args);
+    } else if (filter_id == "float") {
+        return py_filter_float(input, args);
+    } else if (filter_id == "round") {
+        return py_filter_round(input, args);
+    }
+
     // TODO: Refactor filters so this coercion can be done automatically
     if (!input->is_undefined() && !is_val<value_string>(input) && (
         filter_id == "capitalize" ||
