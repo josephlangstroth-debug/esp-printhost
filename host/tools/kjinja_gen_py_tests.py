@@ -31,6 +31,15 @@ def cpp(v):
 
 def esc(s):
     assert ')KJ"' not in s
+    # control characters (\r, \f, ...) and the Unicode line separators do not survive a raw string literal in every compiler:
+    # (and the bidirectional controls, which GCC rejects under -Werror) go out as a normal literal with fixed-width octal escapes
+    if any((ord(c) < 32 and c not in '\n\t') or ord(c) == 127 or c in '\x85\u2028\u2029\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069' for c in s):
+        out = []
+        for b in s.encode('utf-8'):
+            ch = chr(b)
+            if 32 <= b < 127 and ch not in '"\\?': out.append(ch)
+            else: out.append('\\%03o' % b)
+        return '"%s"' % ''.join(out)
     return 'R"KJ(%s)KJ"' % s
 
 GROUPS = []   # (group name, comment, [(template, globals)])
@@ -1096,6 +1105,301 @@ group('nanorder', "a nan in sort, min, max, unique, in and == (CPython's algorit
  ("{x in [x]}", dict(x=_nan)), ("{[x] == [x]}", dict(x=_nan)), ("{[x]|first == x}", dict(x=_nan)), ("{x == x} {x != x} {x is eq x}", dict(x=_nan)), ("{[x, 1].index(x)} {[x, 1].count(x)} {[1, x].__contains__(x)}", dict(x=_nan)), ("{ {'k': x} == {'k': x} }", dict(x=_nan)), ("{x in [1, x]}", dict(x=_nan)), ("{1 in [x, 1]}", dict(x=_nan)),
  ("{[1.5, x, 0.5, 2.5, x, -1]|max}", dict(x=_nan)), ("{[1.5, x, 0.5, 2.5, x, -1]|min}", dict(x=_nan)),
  ("{[1, 2, x]|sort}", dict(x=_nan)), ("{[x, 2, 1]|sort}", dict(x=_nan)), ("{[2, x, 1]|sort}", dict(x=_nan)), ("{[[1, x], [1, 0]]|sort}", dict(x=_nan)), ("{[[x], [1]]|sort}", dict(x=_nan)),
+])
+
+# ---- probe round 3 ------------------------------------------------------------------------------------------------
+# What the third independent probe found, and its neighbours (the general behaviour, not the one template).
+
+def _gen_sources():
+    return ["[1,2,3]|select('odd')", "[2]|select('odd')", "[]|select('odd')", "[1,2,3]|reject('odd')", "[1,3]|reject('odd')",
+            "[{'a':1},{'a':0}]|selectattr('a')", "[{'a':1}]|rejectattr('a')", "[1,2]|map('string')", "[]|map('string')",
+            "[1,2,3]|batch(2)", "[]|batch(2)", "[1,2,3]|slice(2)", "[1,2,2]|unique", "[]|unique", "[1,2]|reverse", "[]|reverse", "(1,2)|reverse",
+            "[3,1]|sort", "[]|sort", "{'a':1}|dictsort", "'ab'|list", "range(2)", "range(0)", "(1,2)", "[1,2]|list", "{'a':1}.items()", "{'a':1}.keys()", "{}.keys()", "{}.values()"]
+def _gen_uses():
+    return ["{% if X %}T{% else %}F{% endif %}", "{X|length}", "{X|first}", "{X|last}", "{X|sum}", "{X|join(',')}",
+            "{X is sequence}{X is iterable}{X is string}{X is mapping}", "{X[0]}", "{X == []}", "{X|list == []}", "{X|list|length}{X|list|length}",
+            "{% set g = X %}{g|list}|{g|list}", "{% set g = X %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %}",
+            "{% set g = X %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %}",
+            "{% set g = X %}{g|length if g is sequence else 'gen'}", "{{ 'N' if not X else 'Y' }}", "{X|max}{X|min}", "{X|count}",
+            "{X|select|list}", "{X + [9]}", "{[9] + X}", "{X * 2}", "{% set a, b = X %}{a}{b}", "{% set g = X %}{% if g %}{g|list}{% endif %}{g|list}",
+            "{% set g = X %}{1 in g}{1 in g}{2 in g}{2 in g}", "{% set g = X %}{g|first}{g|first}", "{% set g = X %}{g|sum}{g|sum}",
+            "{% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(X)}", "{% set n = namespace(g=X) %}{n.g|list}{n.g|list}", "{{'k': X}|length}",
+            "{X[1:]}", "{X|reverse|list}{X|reverse|list}", "{X|sort}", "{X|unique|list}", "{X|map('string')|join}", "{X|batch(1)|list}"]
+def _gen_templates():
+    return [u.replace('X', s) for s in _gen_sources() for u in _gen_uses()]
+bulk('generators', "filters that return generators or iterators in Jinja2 2.11 (select, reject, selectattr, rejectattr, map, batch, slice, unique, reverse), dict views and ranges, against every use: truthiness, single pass, len, last, subscripts, +, *, is sequence, ==, unpacking",
+     _gen_templates(), lambda t, ok, r: ' at 0x' not in r and 'object at' not in r)
+
+group('genmisc', "generators in macros, namespaces and loops; the single pass of |first and of in", [
+ ("{% if []|select %}Y{% else %}N{% endif %}", {}), ("{% set v = [1]|select %}{v|list}{v|list}", {}),
+ ("{ [1,2,3]|batch(2)|last }", {}), ("{ [1,2,3]|map('string')|length }", {}), ("{ [1,2,3]|slice(2)|length }", {}), ("{ [1,2]|reverse|length }", {}),
+ ("{ ([3,1,2]|reverse)[0] }|{ ([3,1,2]|reverse)[1:] }", {}),
+ ("{% set g = [1,2,3]|select('odd') %}{g|first}{g|first}{g|first}", {}),
+ ("{% set g = [1,2,3,4]|select('even') %}{2 in g}{2 in g}{4 in g}", {}),
+ ("{% set g = [1,2,3]|reverse %}{g|list}{g|list}", {}),
+ ("{% set g = [3,1,2]|sort %}{g|list}{g|list}", {}),
+ ("{% set g = [3,1,2]|map('string')|reverse %}{g|list}", {}),
+ ("{% set g = [1,2,3]|batch(2) %}{% for b in g %}{b|sum}{% endfor %}{% for b in g %}{b|sum}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% set a = l|select('odd')|list %}{a}{a}{a|length}", {}),
+ ("{% set x = [] %}{% for i in [1,2,3]|reject('odd') %}{% set _ = x.append(i) %}{% endfor %}{x}", {}),
+ ("{ range(5) == [0,1,2,3,4] }{ range(3) == range(3) }{ range(0) == range(0) }{ range(3) != [0,1,2] }", {}),
+ ("{ range(3) }{ range(1, 5) }{ range(0, 10, 3) }{ range(5, 0, -2) }{ range(0) }", {}),
+ ("{{'a': 1}.keys()}{{'a': 1}.values()}{{'a': 1}.items()}{ {}.keys() }", {}),
+ ("{ range(2) + [1] }", {}), ("{ [1] + range(2) }", {}), ("{ range(2) * 2 }", {}),
+ ("{% set r = range(3) %}{r|length}{r[0]}{r[-1]}{r[1:]}{r|list}{r|reverse|list}{r|sum}{3 in r}{r|first}{r|last}{r|max}", {}),
+ ("{% set d = {'a':1,'b':2} %}{% set k = d.keys() %}{k|length}{k|list}{k|first}{k|last}{'a' in k}{k|sort}{k|join(',')}{k is iterable}{k is sequence}", {}),
+ ("{% set d = {'a':1} %}{ d.keys()[0] }|{ d.values()[0] }|{ d.items()[0] }|", {}),
+ ("{% set d = {'a':1} %}{ d.items()[1:] }", {}), ("{% set d = {'a':1} %}{ d.keys() + ['b'] }", {}), ("{% set d = {'a':1} %}{ d.keys() * 2 }", {}),
+ ("{% set d = {'a':1} %}{ d.values()|list }{ d.items()|list }{ d.keys()|reverse|list }", {}),
+ ("{% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{k}{v}{% endfor %}{% for k in d.keys() %}{k}{% endfor %}{% for k in d.keys() %}{k}{% endfor %}", {}),
+ ("{% if {}.keys() %}T{% else %}F{% endif %}{% if {'a':1}.items() %}T{% else %}F{% endif %}{% if range(0) %}T{% else %}F{% endif %}", {}),
+ ("{ x|default('d') }{ [1]|select|default('d') is iterable }", {}),
+])
+
+group('scopes', "scope of the else part of a for loop, of a filter block and of a block set: a set inside does not leak out", [
+ ("{% for q in [] %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')}", {}),
+ ("{% set n = 0 %}{% for q in [] %}{% else %}{% set n = 1 %}{% endfor %}{n}", {}),
+ ("{% for q in [] %}{% else %}{% set n = 1 %}{n}{% endfor %}", {}),
+ ("{% for q in [1] if q > 3 %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')}", {}),
+ ("{% for q in [] %}{% else %}{% if true %}{% set n = 1 %}{% endif %}{n}{% endfor %}{n|default('-')}", {}),
+ ("{% for q in [] %}{% else %}{% for z in [1] %}{% set n = z %}{% endfor %}{n|default('-')}{% endfor %}{n|default('-')}", {}),
+ ("{% for q in [] %}{% else %}{% set a, b = 1, 2 %}{% endfor %}{a|default('-')}{b|default('-')}", {}),
+ ("{% for q in [] %}{% else %}{% set a %}z{% endset %}{% endfor %}{a|default('-')}", {}),
+ ("{% set n = 5 %}{% for q in [] %}{% else %}{n}{% endfor %}", {}),
+ ("{% for q in [1] %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')}", {}),
+ ("{% set n = 'g' %}{% filter upper %}{% set n = 'a' %}{n}{% endfilter %}{n}", {}),
+ ("{% set z %}{% set n = 'a' %}{n}{% endset %}{z}{n|default('-')}", {}),
+ ("{% set n = 'g' %}{% set z %}{% set n = 'a' %}{n}{% endset %}{z}{n}", {}),
+ ("{% set n = 'g' %}{% set z %}{n}{% endset %}{z}", {}),
+ ("{% filter upper %}{% for i in [1,2] %}{% set k = i %}{k}{% endfor %}{% endfilter %}{k|default('-')}", {}),
+ ("{% set n = namespace(a=1) %}{% filter upper %}{% set n.a = 2 %}{% endfilter %}{n.a}", {}),
+ ("{% set n = namespace(a=1) %}{% set z %}{% set n.a = 3 %}{% endset %}{n.a}", {}),
+ ("{% macro m() %}{% filter upper %}{% set x = 'a' %}{x}{% endfilter %}{x|default('-')}{% endmacro %}{m()}", {}),
+])
+
+group('macroscope', "a macro sees the names of the place it is DEFINED in, not those of its caller", [
+ ("{% set speed = 100 %}{% macro show() %}F{speed}{% endmacro %}{% macro move(speed) %}G1 F{speed} {show()}{% endmacro %}{move(5)}", {}),
+ ("{% set i = 7 %}{% macro show() %}{i}{% endmacro %}{% for i in range(2) %}{show()}{% endfor %}", {}),
+ ("{% macro show() %}{i}{% endmacro %}{% for i in range(2) %}{show()}{% endfor %}", {}),
+ ("{% macro m() %}{loop.index|default('nl')}{% endmacro %}{% for q in [1] %}{m()}{% endfor %}", {}),
+ ("{% macro a() %}{x}{% endmacro %}{% macro b() %}{% set x = 'bx' %}{a()}{% endmacro %}{b()}", {}),
+ ("{% macro a() %}{x}{% endmacro %}{% set x = 'late' %}{a()}", {}),
+ ("{% set x = 'early' %}{% macro a() %}{x}{% endmacro %}{% set x = 'late' %}{a()}", {}),
+ ("{% macro a() %}{x}{% endmacro %}{% macro b(x) %}{a()}{% endmacro %}{b(1)}{a()}", dict(x='g')),
+ ("{% macro a() %}{x}{% endmacro %}{% macro b(x) %}{a()}{% endmacro %}{b(1)}{a()}", {}),
+ ("{% macro m() %}{% macro n() %}{k}{% endmacro %}{% set k = 5 %}{n()}{% endmacro %}{m()}", {}),
+ ("{% macro m(k) %}{% macro n() %}{k}{% endmacro %}{n()}{% endmacro %}{m(1)}{m(2)}", {}),
+ ("{% macro m() %}{% macro fact(n) %}{% if n < 2 %}1{% else %}{n * fact(n - 1)|int}{% endif %}{% endmacro %}{fact(4)}{% endmacro %}{m()}", {}),
+ ("{% for i in [1,2] %}{% macro p() %}{i}{% endmacro %}{p()}{% endfor %}", {}),
+ ("{% macro even(n) %}{% if n == 0 %}E{% else %}{odd(n - 1)}{% endif %}{% endmacro %}{% macro odd(n) %}{% if n == 0 %}O{% else %}{even(n - 1)}{% endif %}{% endmacro %}{even(3)}{odd(3)}", {}),
+ ("{% macro m(x) %}{% if caller %}C{caller()}{% else %}N{% endif %}{% endmacro %}{m(1)}{% call m(1) %}c{% endcall %}", {}),
+ ("{% macro m() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{m()}{% call m() %}x{% endcall %}", {}),
+ ("{% macro a() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{% macro b() %}{a()}{% endmacro %}{b()}{% call b() %}x{% endcall %}", {}),
+ ("{% macro m() %}{caller()}{% endmacro %}{% set n = 'v' %}{% for q in [1] %}{% call m() %}{n}{q}{% endcall %}{% endfor %}", {}),
+ ("{% macro m() %}{{ 'x' if caller else 'y' }}{{ caller and 'a' }}{{ not caller }}{% endmacro %}{m()}{% call m() %}z{% endcall %}", {}),
+ ("{% macro m() %}x{% endmacro %}{% if m %}T{% endif %}{% if not m %}F{% endif %}{{ m == m }}", {}),
+ ("{% set x = 1 %}{% macro m(x=x) %}{x}{% endmacro %}{% set x = 2 %}{m()}{m(5)}", {}),
+ ("{% macro m(a, b=a) %}{a}{b}{% endmacro %}{m(1)}{m(1,2)}", {}),
+ ("{% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=3)}{m(5)}", {}),
+ ("{% set b = 9 %}{% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()}", {}),
+ ("{% macro m(a, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=1)}", {}),
+ ("{% macro m(x) %}{x}{% endmacro %}{% set f = m %}{f(3)}", {}),
+ ("{% macro m(x) %}{x}{y}{% endmacro %}{% set y = 1 %}{% for y in [2] %}{m(0)}{% endfor %}", {}),
+ ("{% macro m() %}{x}{% endmacro %}{% for x in [1] %}{% set x = 2 %}{m()}{% endfor %}", {}),
+ ("{% macro m() %}{% for i in [1,2] %}{i}{% endfor %}{i|default('-')}{% endmacro %}{% set i = 'g' %}{m()}", {}),
+ ("{% macro name() %}N{% endmacro %}{% macro m(name) %}{name}{% endmacro %}{m('x')}{name()}", {}),
+ ("{% macro m() %}x{% endmacro %}{% macro n() %}{m()}{% endmacro %}{% macro m() %}y{% endmacro %}{n()}", {}),
+])
+
+group('macroattrs', "the attributes and the text of a macro object", [
+ ("{% macro m(a, b=2) %}{% endmacro %}{m.name}{m.arguments}{m.catch_varargs}{m.catch_kwargs}{m.caller}", {}),
+ ("{% macro m(a) %}{caller()}{% endmacro %}{m.caller}", {}),
+ ("{% macro m(a) %}{varargs}{% endmacro %}{m.catch_varargs}{m.catch_kwargs}", {}),
+ ("{% macro m(a) %}{kwargs}{% endmacro %}{m.catch_varargs}{m.catch_kwargs}", {}),
+ ("{% macro m() %}x{% endmacro %}{ m }", {}), ("{% macro m() %}x{% endmacro %}{ [m] }", {}),
+ ("{% macro m() %}{caller.name}{caller.arguments}{% endmacro %}{% call m() %}x{% endcall %}", {}),
+ ("{% macro m() %}x{% endmacro %}{ m.nosuch|default('u') }", {}),
+])
+
+group('varargs', "varargs and kwargs of a macro, star arguments of a call", [
+ ("{% macro f() %}{varargs}{kwargs}{% endmacro %}{f(1,2,a=3)}", {}),
+ ("{% macro f() %}{varargs}{kwargs}{% endmacro %}{f()}", {}),
+ ("{% macro m(a) %}{varargs}{% endmacro %}{m(1,2,3)}", {}), ("{% macro m(a) %}{varargs}{% endmacro %}{m(1)}", {}),
+ ("{% macro m(a) %}{kwargs}{% endmacro %}{m(1,b=2)}", {}), ("{% macro m(a) %}{kwargs}{% endmacro %}{m(a=1)}", {}),
+ ("{% macro m(a) %}{a}{% endmacro %}{m(1,2)}", {}), ("{% macro m(a) %}{a}{% endmacro %}{m(1,b=2)}", {}),
+ ("{% macro m(a, b) %}{a}{b}{% endmacro %}{m(*[1,2])}{m(**{'a':3,'b':4})}{m(*[1], **{'b': 5})}", {}),
+ ("{% macro m(a) %}{a}{varargs|length}{% endmacro %}{m(*'abc')}", {}),
+ ("{% macro m(a, b) %}{a}{b}{% endmacro %}{m(*'xy')}{m(*(1, 2))}{m(*{'k': 1, 'j': 2})}", {}),
+ ("{% macro m(a) %}{a}{% endmacro %}{m(*[1], *[2])}", {}),
+ ("{ 'a b'.format(*'ab') }{ '{}{}'.format(*{'x':1,'y':2}) }{ '{}'.format(*[5]) }", {}),
+ ("{% macro m(x) %}{x}{caller()}{% endmacro %}{% call m(1) %}c{% endcall %}", {}),
+ ("{% macro m(x) %}{x}{caller()}{% endmacro %}{% call m(caller=1) %}c{% endcall %}", {}),
+ ("{% macro m(x, caller) %}{x}{% endmacro %}{m(1)}", {}),
+])
+
+group('unpack', "tuple targets: nested, strings, dict keys, generators", [
+ ("{% for a, b in {'xy':1} %}{a}{b}{% endfor %}", {}), ("{% for a, b in {(5,6):2} %}{a}{b}{% endfor %}", {}), ("{% for a, b in {1:2} %}{a}{b}{% endfor %}", {}),
+ ("{% for a, b in {'ab': 1} %}{a}{b};{% endfor %}", {}), ("{% for a, b in {'a': 1} %}{a}{b};{% endfor %}", {}), ("{% for a, b in {'abc': 1} %}{a}{b};{% endfor %}", {}),
+ ("{% for a, b in {'xy':1, 'zw': 2} %}{a}{b};{% endfor %}", {}), ("{% for a, b in {} %}{a}{b};{% else %}E{% endfor %}", {}),
+ ("{% for a, (b, c) in [(1,(2,3))] %}{a}{b}{c}{% endfor %}", {}), ("{% for (a, b), c in [((1,2),3)] %}{a}{b}{c}{% endfor %}", {}),
+ ("{% for a, (b, c) in [[1,[2,3]]] %}{a}{b}{c}{% endfor %}", {}), ("{% for (a, b), c in [[[1,2],3]] %}{a}{b}{c}{% endfor %}", {}),
+ ("{% for a, (b, (c, d)) in [(1,(2,(3,4)))] %}{a}{b}{c}{d}{% endfor %}", {}), ("{% for a, (b, c) in [(1,(2,3,4))] %}{a}{b}{c}{% endfor %}", {}),
+ ("{% for k, (a, b) in {'x': (1, 2)}.items() %}{k}{a}{b}{% endfor %}", {}),
+ ("{% set a, (b, c) = 1, (2, 3) %}{a}{b}{c}", {}), ("{% set (a, b), c = (1, 2), 3 %}{a}{b}{c}", {}), ("{% set a, (b, c) = [1,[2,3]] %}{a}{b}{c}", {}),
+ ("{% set (a, b), c = [[1,2],3] %}{a}{b}{c}", {}), ("{% set a, (b, c) = 1, 2 %}{a}{b}{c}", {}),
+ ("{% for a, b in ['ab','cd'] %}{a}{b};{% endfor %}", {}), ("{% for a, b in ['xy','zw'] %}{a}-{b};{% endfor %}", {}), ("{% for a, b in ['abc'] %}{a}{b};{% endfor %}", {}),
+ ("{% for a, b in [{'x':1,'y':2}] %}{a}{b}{% endfor %}", {}), ("{% for a, b in [{'k':1,'j':2}] %}{a}{b};{% endfor %}", {}),
+ ("{% set a, b = 'xy' %}{a}{b}", {}), ("{% set a, b = 'xyz' %}{a}{b}", {}), ("{% set a, b = {'x': 1, 'y': 2} %}{a}{b}", {}), ("{% set a, b = {'x': 1} %}{a}{b}", {}),
+ ("{% for a, b in {'ab':2}|list %}{a}{b}{% endfor %}", {}), ("{% for a, b in {'ab':2}.keys() %}{a}{b}{% endfor %}", {}),
+ ("{% for a, b in {'a':1}.keys() %}{a}{b}{% endfor %}", {}), ("{% for a, b in 'abc' %}{a}{b}{% endfor %}", {}),
+ ("{% for a, b in [1,2,3] %}{a}{b}{% endfor %}", {}), ("{% for a, b in [1,2,3,4,5,6]|batch(4)|list %}{a}{b}{% endfor %}", {}),
+ ("{% set a, b = [1,2]|select %}{a}{b}", {}), ("{% set a, b = [1,2,3]|select('odd') %}{a}{b}", {}),
+ ("{% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %}", {}), ("{% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %}", {}),
+ ("{% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %}", {}), ("{% for a, b in [[1,2],[3,4]] if true %}{loop.previtem}{loop.nextitem}|{% endfor %}", {}),
+ ("{% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %}", {}),
+ ("{% set a, = [1] %}{a}", {}), ("{% set a, b = 1 %}{a}", {}), ("{% set a, b = none %}{a}", {}),
+ ("{% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %}", {}),
+])
+
+group('recursive', "for loops with the recursive modifier: loop(children), loop.depth, loop.depth0", [
+ ("{% for x in tree recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% endfor %}", dict(tree=[{'n':'a','c':[{'n':'b','c':[{'n':'c','c':[]}]},{'n':'d','c':[]}]}])),
+ ("{% for x in tree recursive %}{x.n}{loop.depth}{loop.depth0}{loop.index}{loop.length}{% if x.c %}[{loop(x.c)}]{% endif %}{% endfor %}", dict(tree=[{'n':'a','c':[{'n':'b','c':[]},{'n':'c','c':[{'n':'d','c':[]}]}]},{'n':'e','c':[]}])),
+ ("{% for x in [] recursive %}x{% endfor %}", {}), ("{% for x in [1] recursive %}{x}{loop.depth}{% endfor %}", {}),
+ ("{% for x in [1,2,3,4] if x != 2 recursive %}{x}{% endfor %}", {}),
+ ("{% for x in tree if x.k recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% endfor %}", dict(tree=[{'n':'a','k':1,'c':[{'n':'b','k':0,'c':[]},{'n':'c','k':1,'c':[]}]},{'n':'z','k':0,'c':[]}])),
+ ("{% for x in tree recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% else %}E{% endfor %}", dict(tree=[])),
+ ("{% for x in tree recursive %}{x}{% if x is iterable and x is not string %}<{loop(x)}>{% endif %}{% endfor %}", dict(tree=[1,[2,[3]],4])),
+ ("{% for k, v in d.items() recursive %}{k}{% if v is mapping %}{{{loop(v.items())}}}{% else %}={v}{% endif %};{% endfor %}", dict(d={'a': 1, 'b': {'c': 2}})),
+ ("{% for x in [1,2] %}{loop.depth}{loop.depth0}{% endfor %}", {}),
+ ("{% for x in [1,2] recursive %}{loop(5)}{% endfor %}", {}),
+ ("{% for x in tree recursive %}{x}{% if x < 3 %}{loop([x + 1])}{% endif %}{% endfor %}", dict(tree=[0])),
+ ("{% for x in [1] %}{{ loop(1) }}{% endfor %}", {}),
+])
+
+group('filterblock', "a chain of filters on a filter block", [
+ ("{% filter upper|replace('A','x') %}abc{% endfilter %}", {}), ("{% filter trim|upper %}  abc {% endfilter %}", {}),
+ ("{% filter upper %}abc{% endfilter %}{% filter lower|title %}ABC DEF{% endfilter %}", {}),
+ ("{% filter replace('a','b')|replace('b','c')|upper %}aab{% endfilter %}", {}), ("{% filter length %}x{% endfilter %}", {}),
+ ("{% filter wordcount|string %}a b c{% endfilter %}", {}), ("{% filter center(7)|trim %}ab{% endfilter %}", {}),
+])
+
+group('strip', "the - markers strip every character of Python's \\s, not only ASCII whitespace; one line terminator of any kind at the end is dropped", [
+ ("x {%- if true %}y{% endif %}", {}), ("{% if true -%} y{% endif %}", {}), ("{ 1 -} y", {}), ("{# c -#} y", {}), ("{% raw -%} y {%- endraw %}z", {}),
+ ("a  {%- if true %}y{% endif %}", {}), ("a{% if true -%}  y{% endif %}", {}), ("a　{%- if true %}y{% endif %}", {}), ("a{% if true -%}　y{% endif %}", {}),
+ ("a  {%- if true %}y{% endif %}", {}), ("a{# x -#} b", {}), ("a {%- raw %}b{% endraw %}", {}),
+ ("a\x1f{%- if true %}y{% endif %}", {}), ("a\x0b{%- if true %}y{% endif %}", {}), ("a\x1c{%- if true %}y{% endif %}", {}), ("a\u0085{%- if true %}y{% endif %}", {}),
+ ("a {%- if true %}y{% endif %}", {}), ("a {%- if true %}y{% endif %}", {}), ("a {%- if true %}y{% endif %}", {}), ("a {%- if true %}y{% endif %}", {}),
+ ("a​{%- if true %}y{% endif %}", {}), ("a﻿{%- if true %}y{% endif %}", {}), ("a᠎{%- if true %}y{% endif %}", {}),
+ ("{% if true -%}   x\n y{% endif %}", {}), ("{{- 1 }} ", {}), (" {{- 1 }}", {}),
+ ("{% raw %}a {% endraw -%} b", {}), ("{%- raw %} a {% endraw %}", {}), ("{% raw %} a {%- endraw %}", {}),
+ ("{% for i in [1,2] -%} {i} {%- endfor %}", {}), ("{% set x -%} a {%- endset %}[{x}]", {}),
+])
+
+group('lines', "the lexer rebuilds the source as '\\n'.join(source.splitlines())", [
+ ("a\fb", {}), ("a\x0bb", {}), ("a\x1cb", {}), ("a\x1db", {}), ("a\x1eb", {}), ("a\u0085b", {}), ("a b", {}), ("a b", {}), ("a\rb", {}), ("a\r\nb", {}), ("a\n\rb", {}),
+ ("a\r", {}), ("\r", {}), ("a\r\r", {}), ("{ 1 }\x0c", {}), ("a\n\r", {}), ("a\n", {}), ("a\n\n", {}), ("\n", {}), ("\n\n", {}), ("", {}), ("a ", {}), ("a\u0085", {}), ("a\x0b\x0b", {}),
+ ("{ 'a\x0cb' }", {}), ("{% set s %}a\x0cb{% endset %}{s}", {}), ("{% raw %}a\x0cb c{% endraw %}", {}), ("{ 'a\rb' }", {}),
+ ("{ 'a' }\x0c{ 'b' }", {}), ("{% if true %}\x0c{% endif %}x", {}), ("{# a\x0cb #}c", {}), ("a\x0c\x0cb", {}), ("a\r\n\r\nb\r\n", {}),
+ ("x\n{%- if true %}\ry{% endif %}\x0c", {}), ("a\x1fb", {}), ("a b", {}),
+])
+
+group('sigs', "a surplus positional or an unknown keyword argument of a filter is a TypeError", [
+ ("{ [1]|first(1) }", {}), ("{ [1]|length(1) }", {}), ("{ [1]|list(1) }", {}), ("{ [1]|reverse(1) }", {}), ("{ [1]|string(1) }", {}), ("{ [1]|first(a=1) }", {}),
+ ("{ [1]|last(1) }", {}), ("{ 'a'|upper(1) }", {}), ("{ 'a'|trim(1, 2) }", {}), ("{ 'a'|trim('a') }", {}), ("{ [2,1]|sort(false, false, none, 1) }", {}),
+ ("{ [2,1]|sort(reverse=true) }{ [2,1]|sort(true) }{ [2,1]|sort(foo=1) }", {}), ("{ [1,2]|join(',', none, 3) }", {}), ("{ [1,2]|join(d=',') }", {}),
+ ("{ 'a'|replace('a','b',1,2) }", {}), ("{ 'a'|replace('a') }", {}), ("{ 'abc'|truncate(2, true, '', 0, 1) }", {}), ("{ x|default(1, true, 3) }", {}),
+ ("{ x|default(default_value=1) }{ x|default(1, boolean=true) }{ x|default(nosuch=1) }", {}), ("{ 1.5|round(1, 'floor', 3) }", {}), ("{ 1.5|round(precision=1, method='ceil') }", {}),
+ ("{ [1,2]|batch(2, 0, 1) }", {}), ("{ [1,2]|slice(2, 0, 1) }", {}), ("{ [1]|map('string', 5)|list }", {}), ("{ [1]|sum(none, 0, 1) }", {}),
+ ("{ [{'x':1}]|selectattr('x','odd')|list }", {}), ("{ [{'x':1}]|selectattr('x','odd',1)|list }", {}), ("{ [{'x':1}]|selectattr('x','defined',1)|list }", {}),
+ ("{ [1]|tojson(1,2) }", {}), ("{ [1]|tojson(indent=2) }", {}), ("{ 'x'|int(1, 2, 3) }", {}), ("{ 'x'|float(1, 2) }", {}), ("{ 'x'|int(base=2) }", {}), ("{ 'x'|int(default=3) }", {}),
+ ("{ [3,1]|max(true, none, 1) }", {}), ("{ [3,1]|unique(true, none, 1)|list }", {}), ("{ 'a'|center(5, 1) }", {}), ("{ {'a':1}|dictsort(false, 'key', false, 1) }", {}),
+ ("{ [1]|first|string(1) }", {}), ("{ 'a%s'|format(1) }", {}), ("{ [[1,2]]|groupby(0, 1) }", {}), ("{ [1]|attr('x', 1) }", {}), ("{ [1]|items }", {}), ("{ {'a':1}|items }", {}),
+])
+
+group('namespace', "namespace() is its own class: always true, attributes only, not iterable, equal only to itself", [
+ ("{% set n = namespace(a=1) %}{ n == namespace(a=1) }{ n == n }{ n != n }", {}), ("{% set n = namespace(a=1) %}{ n|list }", {}), ("{% set n = namespace(a=1) %}{ n.items() }", {}),
+ ("{% set n = namespace(a=1) %}{ 'a' in n }", {}), ("{% set n = namespace(a=1) %}{n}", {}), ("{% set n = namespace() %}{n}", {}), ("{% set n = namespace(a=[1,'x']) %}{n}{ [n] }", {}),
+ ("{% if namespace() %}T{% else %}F{% endif %}", {}), ("{% set n = namespace(a=1) %}{ n is mapping }{ n is iterable }{ n is sequence }{ n is defined }{ n is string }", {}),
+ ("{% set n = namespace(a=1) %}{ n.a }{ n['a'] }{ n.b|default('d') }", {}), ("{% set n = namespace(a=1) %}{% set n.a = n.a + 1 %}{% set n.b = 5 %}{ n.a }{ n.b }", {}),
+ ("{% set n = namespace(a=1) %}{ n.get('a') }", {}), ("{% set n = namespace(a=1) %}{ n.keys() }", {}), ("{% set n = namespace(a=1) %}{ n.update({'a': 2}) }", {}),
+ ("{% set n = namespace(a=1) %}{ n|tojson }", {}), ("{% set n = namespace(a=1) %}{ n|length }", {}), ("{% set n = namespace(a=1) %}{ n|string }", {}),
+ ("{% set n = namespace(a=1) %}{ [n]|map('string')|join }", {}), ("{% set n = namespace(a=1) %}{% for k in n %}{k}{% endfor %}", {}),
+ ("{% set ns = {} %}{% set ns.a = 1 %}{ ns }", {}), ("{% set ns = [] %}{% set ns.a = 1 %}", {}), ("{% set ns = namespace(a=1, a=2) %}{ns.a}", {}),
+ ("{% set n = namespace(a=1) %}{% set m = n %}{% set m.a = 9 %}{ n.a }", {}), ("{% set n = namespace(a=1) %}{% macro f(x) %}{% set x.a = 5 %}{% endmacro %}{ f(n) }{ n.a }", {}),
+ ("{% set n = namespace({'a': 1}) %}{ n.a }", {}), ("{% set n = namespace(**{'a': 1}) %}{ n.a }", {}),
+ ("{% set ns = namespace(c=0) %}{% for i in [1,2,3] %}{% set ns.c = ns.c + i %}{% endfor %}{ ns.c }", {}),
+ ("{% set n = namespace(a=1) %}{ n == {'a': 1} }{ {'a': 1} == n }", {}),
+])
+
+group('constfold', "constants Jinja2 folds when it compiles: a list repeated by an int has independent members; a subscript of constants gives an Undefined", [
+ ("{% set l = [[0]] * 3 %}{% set _ = l[0].append(1) %}{l}", {}), ("{% set t = ([0],) * 2 %}{% set _ = t[0].append(1) %}{t}", {}), ("{% set l = 2 * [[]] %}{% set _ = l[0].append(1) %}{l}", {}),
+ ("{% set l = [{}] * 2 %}{% set _ = l[0].update({'a':1}) %}{l}", {}), ("{% set b = [0] %}{% set l = [b] * 3 %}{% set _ = l[0].append(1) %}{l}", {}),
+ ("{% set l = [[[0]]] * 2 %}{% set _ = l[0][0].append(1) %}{l}", {}), ("{% set l = [[0]] * 3 %}{% set m = l * 2 %}{% set _ = m[0].append(1) %}{m}", {}),
+ ("{% set n = 3 %}{% set l = [[0]] * n %}{% set _ = l[0].append(1) %}{l}", {}),
+ ("{ [1,2,3,4][0:4/2] }|{ 'abc'['a':] }|{ [1,2,3][1.0:] }|", {}), ("{ {'a':1}[1:] }|{ {}[::-1] }|{ {'a':1}[[0]] }|{ {(1,2):3}[[]] }|", {}),
+ ("{ {'a':1}[(1,[2])] }|{ [1][1:'x'] }|{ (1,2)[None:'a'] }|", {}), ("{% set d = {'a':1} %}{ d[[0]] }|{ d[{}] }|{ [1,2][[0]] }|{ d[(1,[2])] }|", {}),
+ ("{ {(1,2):3}[1,2] }|{ {(1,2):3}[(1,2)] }|{ {(1,2):3}[2,1] }", {}), ("{% set d = {(1,2):3} %}{ d[1,2] }{ d[1,] }|", {}),
+ ("{ ([1]|first)[1:] }|", {}), ("{% set d = {'a': 1} %}{ d['a'][1:] }", {}), ("{ [1,2,3][::0] }", {}),
+ ("{% set d = {'a':1} %}{ d[1:] }", {}), ("{% set l = [1] %}{ l[1:'x'] }", {}),
+])
+
+group('livelist', "a for loop over a list follows the list while the body changes it; a dict may not change size under its loop", [
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.pop(0) %}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3,4] %}{% for i in l %}{% set _ = l.remove(i) %}{i}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{% if x==1 %}{% set _ = l.append(9) %}{% endif %}{% endfor %}{l}", {}),
+ ("{% set l = [3,1,2] %}{% for x in l %}{% set _ = l.sort() %}{x}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{loop.last}{% if x==1 %}{% set _ = l.pop() %}{% endif %}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.insert(0, 0) %}{% endif %}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.clear() %}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.extend([7, 8]) %}{% endif %}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{x}{loop.revindex}{loop.length}{% if x == 1 %}{% set _ = l.pop() %}{% endif %}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l if x != 2 %}{x}{% set _ = l.pop() %}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l|list %}{x}{% set _ = l.pop() %}{% endfor %}{l}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{loop.nextitem}{% set _ = l.pop() %}{% endfor %}", {}),
+ ("{% set l = [1,2] %}{% for x in l %}{% for y in l %}{x}{y}{% endfor %}{% set _ = l.pop() %}{% endfor %}", {}),
+ ("{% set t = (1,2,3) %}{% for x in t %}{x}{% endfor %}", {}),
+ ("{% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% endfor %}ok", {}),
+ ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.pop('b') %}{% endfor %}ok", {}),
+ ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.update({'a': 5}) %}{k}{d[k]}{% endfor %}", {}),
+ ("{% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{% set _ = d.__setitem__('b', 9) %}{k}{v}{% endfor %}", {}),
+ ("{% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% break %}{% endfor %}ok", {}),
+ ("{% set d = {'a':1,'b':2} %}{% for k in d %}{% if k == 'a' %}{% set _ = d.pop('a') %}{% endif %}{% endfor %}ok", {}),
+ ("{% set d = {'a':1} %}{% for k in d.keys() %}{k}{% endfor %}{% set _ = d.update({'n':1}) %}{% for k in d.keys() %}{k}{% endfor %}", {}),
+ ("{% set l = [1,2,3] %}{% for x in l %}{% set _ = l.append(x) %}{% if loop.index > 5 %}{% set _ = l.clear() %}{% endif %}{x}{% endfor %}", {}),
+])
+
+group('reprcf', "repr of format and private-use characters inside containers; \\U escapes above U+FFFF", [
+ ("{ ['؀'] }{ ('￹',) }{ {'': 1} }{ ['\U000e0001'] }", {}), ("{ [''] }{ [''] }{ ['\U000f0000'] }{ ['\U0010fffd'] }", {}),
+ ("{ ['؜'] }{ ['۝'] }{ ['܏'] }{ ['࢐'] }{ ['࣢'] }{ ['￺'] }{ ['\U0001d173'] }{ ['\U000e0020'] }{ ['\U000e007f'] }", {}),
+ ("{ ['a؀b']|string|length }", {}), ("{ 'a؀b'|list|length }{ ['؀'][0]|length }", {}), ("{ {'؀': ''} }", {}),
+ ("{ ['­', '​', '⁠', '﻿', '⁦'] }", {}), ("{ ['؅', '؆'] }", {}), ("{ ['\U00013430', '\U0001bca0', '\U000110bd'] }", {}),
+ ("{ ['\U0001f600'] }{ ['é', 'ü', '日本'] }", {}), ("{ '؀'|string }{ ['؀']|join }", {}), ("{ ('؀', '') }", {}),
+])
+
+group('tojsonkeys', "|tojson of a dict with non-string keys", [
+ ("{ {1:2}|tojson }{ {None:1}|tojson }{ {true:1}|tojson }{ {false:1}|tojson }{ {1.5:1}|tojson }", {}), ("{ {(1,2):3}|tojson }", {}),
+ ("{ {1:2, 'a': 3}|tojson }", {}), ("{ {2:1, 1:2}|tojson }", {}), ("{ {'b': 1, 2: 1, None: 0}|tojson }", {}), ("{ {1: {2: 3}}|tojson }", {}), ("{ {1e20: 1}|tojson }{ {0.1: 1}|tojson }", {}),
+])
+
+group('undefarg', "an Undefined given as an argument is a value, not a missing argument", [
+ ("{ 'x'|int(nosuch) }|{ 'x'|float(nosuch) }|{ 'x'|int(5) }{ 'x'|float(2) }{ 'x'|int }{ 'x'|float }", {}), ("{ '7'|int(nosuch) }{ '7'|float(nosuch) }", {}),
+ ("{ x|int(nosuch) }", {}), ("{ none|int(nosuch) }|{ none|float(nosuch) }|{ [1]|int(nosuch) }|{ {}|float(nosuch) }", {}),
+ ("{ 'x'|int(default=nosuch) }|{ 'x'|float(default=nosuch) }", {}), ("{ params.X|int(params.Y) }", {}), ("{ 'x'|int(nosuch, 16) }|", {}), ("{ 'ff'|int(nosuch, 16) }", {}),
+ ("{ 'x'|int(nosuch) + 1 }", {}), ("{ ('x'|int(nosuch)) is defined }{ ('x'|int(nosuch)) is undefined }", {}), ("{ 'x'|int(nosuch)|default('d') }", {}),
+ ("{ (1.5)|round(nosuch) }", {}), ("{ (1.5)|round(precision=nosuch) }", {}), ("{ (1.5)|round(1, nosuch) }", {}), ("{ [1,2,3]|sum(start=nosuch) }", {}), ("{ [1,2,3]|sum(0, nosuch) }", {}),
+])
+
+group('attrundef', "|attr of an Undefined raises; an Undefined is callable until it is called", [
+ ("{ []|first|attr('x') }", {}), ("{ ((1,)[3])|attr('0') }", {}), ("{ {}.x|attr('y') }", {}), ("{ x_|attr('y') }", {}), ("{ [1]|attr('x') }|{ 'a'|attr('upper') is callable }", {}),
+ ("{ ([]|first) is callable }", {}), ("{ u_ is callable }{ x is callable }", {}), ("{ u_ is callable != 0 }", {}), ("{ [] is callable }{ 1 is callable }{ none is callable }", {}),
+ ("{% macro m() %}{% endmacro %}{ m is callable }{ range is callable }{ namespace is callable }", {}),
+])
+
+group('kwnames', "a keyword argument name that is not an identifier is a syntax error, not a crash", [
+ ("{ dict(1=2) }", {}), ("{ dict('a'=2) }", {}), ("{ range(1=2) }", {}), ("{ f(1=2) }", {}), ("{ [1]|sort(1=2) }", {}), ("{ [1]|map(1=2) }", {}), ("{ [].append(1=2) }", {}),
+ ("{ {}.update('a'=2) }", {}), ("{ 'a'.join(1=2) }", {}), ("{ namespace(1=2) }", {}), ("{ dict(a=1, 2=3) }", {}), ("{ dict(a=1) }", {}), ("{ dict((a)=1) }", {}), ("{ dict(a.b=1) }", {}),
+ ("{ [1]|first(x.y=1) }", {}), ("{% macro m(a) %}{% endmacro %}{ m(1=2) }", {}), ("{% macro m(a) %}{% endmacro %}{% call m(1=2) %}{% endcall %}", {}), ("{ dict(a=) }", {}), ("{ dict(=1) }", {}),
+ ("{ ('a')=1 }", {}), ("{ f(a=1)=2 }", {}), ("{ 'a'.upper(1=2)(3=4) }", {}),
 ])
 
 HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only

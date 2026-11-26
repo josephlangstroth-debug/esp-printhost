@@ -2040,7 +2040,7 @@ static void test_group_trimspace() {
     KJP("trimspace001", R"KJ({'\xa0hi\xa0'.strip()}|{'\x1ca\x1f'.strip()}|{'\xa0 a'.lstrip()}|{'a \xa0'.rstrip()})KJ", kj_obj({}), R"KJ(hi|a|a|a)KJ");
     KJP("trimspace002", R"KJ({x|trim}|{x|trim|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ( x)KJ")}}), R"KJ(x|1)KJ");
     KJP("trimspace003", R"KJ({x|trim|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ( )KJ")}}), R"KJ(0)KJ");
-    KJP("trimspace004", R"KJ({x|trim|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ()KJ")}}), R"KJ(0)KJ");
+    KJP("trimspace004", R"KJ({x|trim|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str("\034")}}), R"KJ(0)KJ");
     KJP("trimspace005", R"KJ({x|trim|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(​)KJ")}}), R"KJ(1)KJ");
     KJP("trimspace006", R"KJ({x|trim('x')}|{x|trim(' x')})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(xx hi xx)KJ")}}), R"KJ( hi |hi)KJ");
     KJP("trimspace007", R"KJ({x|trim(none)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(  hi  )KJ")}}), R"KJ(hi)KJ");
@@ -2054,7 +2054,7 @@ static void test_group_trimspace() {
     KJP("trimspace013", R"KJ({'ÉCOLE élan'|trim(none)})KJ", kj_obj({}), R"KJ(ÉCOLE élan)KJ");
     KJP("trimspace014", R"KJ({true|trim(none)})KJ", kj_obj({}), R"KJ(True)KJ");
     KJP("trimspace015", R"KJ({'éxé'|trim('é')}|{'日本日'|trim('日')})KJ", kj_obj({}), R"KJ(x|本)KJ");
-    KJP("trimspace016", R"KJ({'\xa012'|int}|{'\xa012\xa0'|int}|{'\x1c12\x1c'|int}|{'\x1f12'|int}|{'\x8512'|int}|{' 12'|int}|{' 12'|int}|{'​12'|int}|{' 12'|int}|{'　12'|int}|{' 12'|int}|{' 12'|int})KJ", kj_obj({}), R"KJ(12|12|0|0|12|12|12|0|12|12|12|12)KJ");
+    KJP("trimspace016", "{'\134xa012'|int}|{'\134xa012\134xa0'|int}|{'\134x1c12\134x1c'|int}|{'\134x1f12'|int}|{'\134x8512'|int}|{'\341\232\20012'|int}|{'\342\200\20312'|int}|{'\342\200\21312'|int}|{'\342\200\25012'|int}|{'\343\200\20012'|int}|{'\342\201\23712'|int}|{'\342\200\25712'|int}", kj_obj({}), R"KJ(12|12|0|0|12|12|12|0|12|12|12|12)KJ");
     KJP("trimspace017", R"KJ({'\xa01.5'|float}|{'\x1c1.5'|float}|{'\x851.5 '|float}|{'​1.5'|float}|{'\xa0inf'|float}|{'\xa0nan\xa0'|float}|{'\x1fa'|float(9)})KJ", kj_obj({}), R"KJ(1.5|0.0|1.5|0.0|inf|nan|9)KJ");
     KJP("trimspace018", R"KJ({'\xa012'|int(7)}|{'\xa012'|int(base=16)}|{'\xa0 12 \xa0'|int}|{'1\xa02'|int}|{'\xa0-12'|int}|{'-\xa012'|int}|{'\xa012.5'|int}|{'\x1c12.5'|int})KJ", kj_obj({}), R"KJ(12|18|12|0|-12|0|12|0)KJ");
     KJP("trimspace019", R"KJ({'\xa01500'|filesizeformat}|{x|filesizeformat}|{y|filesizeformat})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(1_000)KJ")}, {R"KJ(y)KJ", kj_str(R"KJ( 2048 )KJ")}}), R"KJ(1.5 kB|1.0 kB|2.0 kB)KJ");
@@ -2071,7 +2071,7 @@ static void test_group_trimspace() {
     KJP("trimspace026", R"KJ({'\nG1 X1\nG1 X2'|indent(4)})KJ", kj_obj({}), R"KJ(
     G1 X1
     G1 X2)KJ");
-    KJP("trimspace027", R"KJ({'a\r\nb'|indent(2)}|{'a\rb'|indent(2)}|{'\n\n'|indent}|{'a\x0bb'|indent(1)}|{'a\x0cb'|indent(1)}|{'a\x1cb\x1db\x1eb'|indent(1)}|{'a\x85b'|indent(1)}|{'a b c'|indent(1)})KJ", kj_obj({}), R"KJ(a
+    KJP("trimspace027", "{'a\134r\134nb'|indent(2)}|{'a\134rb'|indent(2)}|{'\134n\134n'|indent}|{'a\134x0bb'|indent(1)}|{'a\134x0cb'|indent(1)}|{'a\134x1cb\134x1db\134x1eb'|indent(1)}|{'a\134x85b'|indent(1)}|{'a\342\200\250b\342\200\251c'|indent(1)}", kj_obj({}), R"KJ(a
   b|a
   b|
 
@@ -2192,14 +2192,14 @@ static void test_group_formatzero() {
     KJP("formatzero026", R"KJ({'{:>08.3f}|'.format(2.5)})KJ", kj_obj({}), R"KJ(0002.500|)KJ");
     // python: ValueError: Unknown format code 'f' for object of type 'str'
     KJP_ERR("formatzero027", R"KJ({'{:>08.3f}|'.format('ab')})KJ", kj_obj({}));
-    KJP("formatzero028", R"KJ({'{:06c}|'.format(5)})KJ", kj_obj({}), R"KJ(00000|)KJ");
+    KJP("formatzero028", R"KJ({'{:06c}|'.format(5)})KJ", kj_obj({}), "00000\005|");
     // python: OverflowError: %c arg not in range(0x110000)
     KJP_ERR("formatzero029", R"KJ({'{:06c}|'.format(-42)})KJ", kj_obj({}));
     // python: ValueError: Unknown format code 'c' for object of type 'float'
     KJP_ERR("formatzero030", R"KJ({'{:06c}|'.format(2.5)})KJ", kj_obj({}));
     // python: ValueError: Unknown format code 'c' for object of type 'str'
     KJP_ERR("formatzero031", R"KJ({'{:06c}|'.format('ab')})KJ", kj_obj({}));
-    KJP("formatzero032", R"KJ({'{:6c}|'.format(5)})KJ", kj_obj({}), R"KJ(     |)KJ");
+    KJP("formatzero032", R"KJ({'{:6c}|'.format(5)})KJ", kj_obj({}), "     \005|");
     // python: OverflowError: %c arg not in range(0x110000)
     KJP_ERR("formatzero033", R"KJ({'{:6c}|'.format(-42)})KJ", kj_obj({}));
     // python: ValueError: Unknown format code 'c' for object of type 'float'
@@ -5378,10 +5378,10 @@ static void test_group_jsonctl() {
     KJP("jsonctl000", R"KJ({'\x7f'|tojson})KJ", kj_obj({}), R"KJ("\u007f")KJ");
     KJP("jsonctl001", R"KJ({'a\x7fb\x1f'|tojson})KJ", kj_obj({}), R"KJ("a\u007fb\u001f")KJ");
     KJP("jsonctl002", R"KJ({['\x7f']|tojson})KJ", kj_obj({}), R"KJ(["\u007f"])KJ");
-    KJP("jsonctl003", R"KJ({ {'k': 1}|tojson })KJ", kj_obj({}), R"KJ({"k\u007f": 1})KJ");
+    KJP("jsonctl003", "{ {'k\177': 1}|tojson }", kj_obj({}), R"KJ({"k\u007f": 1})KJ");
     KJP("jsonctl004", R"KJ({'é\x7f'|tojson})KJ", kj_obj({}), R"KJ("\u00e9\u007f")KJ");
     KJP("jsonctl005", R"KJ({'abc'.isprintable()}|{''.isprintable()}|{'a\nb'.isprintable()}|{'a\x7f'.isprintable()}|{'a b'.isprintable()}|{'\xa0'.isprintable()}|{'é'.isprintable()}|{'a\xad'.isprintable()}|{'\x85'.isprintable()}|{'\t'.isprintable()})KJ", kj_obj({}), R"KJ(True|True|False|False|True|False|True|False|False|False)KJ");
-    KJP("jsonctl006", R"KJ({' '.isprintable()}|{'　'.isprintable()}|{'日本'.isprintable()}|{'​'.isprintable()}|{'~'.isprintable()}|{'\x1f'.isprintable()}|{'ÿ'.isprintable()})KJ", kj_obj({}), R"KJ(False|False|True|False|True|False|True)KJ");
+    KJP("jsonctl006", "{'\342\200\250'.isprintable()}|{'\343\200\200'.isprintable()}|{'\346\227\245\346\234\254'.isprintable()}|{'\342\200\213'.isprintable()}|{'~'.isprintable()}|{'\134x1f'.isprintable()}|{'\303\277'.isprintable()}", kj_obj({}), R"KJ(False|False|True|False|True|False|True)KJ");
     // python: TypeError: str.isprintable() takes no arguments (1 given)
     KJP_ERR("jsonctl007", R"KJ({'abc'.isprintable(1)})KJ", kj_obj({}));
     KJP("jsonctl008", R"KJ({x.isprintable()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(ok)KJ")}}), R"KJ(True)KJ");
@@ -5460,6 +5460,671 @@ static void test_group_nanorder() {
     KJP("nanorder025", R"KJ({[[x], [1]]|sort})KJ", kj_obj({{R"KJ(x)KJ", kj_float(NAN)}}), R"KJ([[nan], [1]])KJ");
 }
 
+// ---- genmisc: generators in macros, namespaces and loops; the single pass of |first and of in
+static void test_group_genmisc() {
+    KJP("genmisc000", R"KJ({% if []|select %}Y{% else %}N{% endif %})KJ", kj_obj({}), R"KJ(Y)KJ");
+    KJP("genmisc001", R"KJ({% set v = [1]|select %}{v|list}{v|list})KJ", kj_obj({}), R"KJ([1][])KJ");
+    // python: TypeError: 'generator' object is not reversible
+    KJP_ERR("genmisc002", R"KJ({ [1,2,3]|batch(2)|last })KJ", kj_obj({}));
+    // python: TypeError: object of type 'generator' has no len()
+    KJP_ERR("genmisc003", R"KJ({ [1,2,3]|map('string')|length })KJ", kj_obj({}));
+    // python: TypeError: object of type 'generator' has no len()
+    KJP_ERR("genmisc004", R"KJ({ [1,2,3]|slice(2)|length })KJ", kj_obj({}));
+    // python: TypeError: object of type 'list_reverseiterator' has no len()
+    KJP_ERR("genmisc005", R"KJ({ [1,2]|reverse|length })KJ", kj_obj({}));
+    KJP("genmisc006", R"KJ({ ([3,1,2]|reverse)[0] }|{ ([3,1,2]|reverse)[1:] })KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("genmisc007", R"KJ({% set g = [1,2,3]|select('odd') %}{g|first}{g|first}{g|first})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("genmisc008", R"KJ({% set g = [1,2,3,4]|select('even') %}{2 in g}{2 in g}{4 in g})KJ", kj_obj({}), R"KJ(TrueFalseFalse)KJ");
+    KJP("genmisc009", R"KJ({% set g = [1,2,3]|reverse %}{g|list}{g|list})KJ", kj_obj({}), R"KJ([3, 2, 1][])KJ");
+    KJP("genmisc010", R"KJ({% set g = [3,1,2]|sort %}{g|list}{g|list})KJ", kj_obj({}), R"KJ([1, 2, 3][1, 2, 3])KJ");
+    KJP("genmisc011", R"KJ({% set g = [3,1,2]|map('string')|reverse %}{g|list})KJ", kj_obj({}), R"KJ(['2', '1', '3'])KJ");
+    KJP("genmisc012", R"KJ({% set g = [1,2,3]|batch(2) %}{% for b in g %}{b|sum}{% endfor %}{% for b in g %}{b|sum}{% endfor %})KJ", kj_obj({}), R"KJ(33)KJ");
+    KJP("genmisc013", R"KJ({% set l = [1,2,3] %}{% set a = l|select('odd')|list %}{a}{a}{a|length})KJ", kj_obj({}), R"KJ([1, 3][1, 3]2)KJ");
+    KJP("genmisc014", R"KJ({% set x = [] %}{% for i in [1,2,3]|reject('odd') %}{% set _ = x.append(i) %}{% endfor %}{x})KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("genmisc015", R"KJ({ range(5) == [0,1,2,3,4] }{ range(3) == range(3) }{ range(0) == range(0) }{ range(3) != [0,1,2] })KJ", kj_obj({}), R"KJ(FalseTrueTrueTrue)KJ");
+    KJP("genmisc016", R"KJ({ range(3) }{ range(1, 5) }{ range(0, 10, 3) }{ range(5, 0, -2) }{ range(0) })KJ", kj_obj({}), R"KJ(range(0, 3)range(1, 5)range(0, 10, 3)range(5, 0, -2)range(0, 0))KJ");
+    KJP("genmisc017", R"KJ({{'a': 1}.keys()}{{'a': 1}.values()}{{'a': 1}.items()}{ {}.keys() })KJ", kj_obj({}), R"KJ(dict_keys(['a'])dict_values([1])dict_items([('a', 1)])dict_keys([]))KJ");
+    // python: TypeError: unsupported operand type(s) for +: 'range' and 'list'
+    KJP_ERR("genmisc018", R"KJ({ range(2) + [1] })KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "range") to list
+    KJP_ERR("genmisc019", R"KJ({ [1] + range(2) })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for *: 'range' and 'int'
+    KJP_ERR("genmisc020", R"KJ({ range(2) * 2 })KJ", kj_obj({}));
+    KJP("genmisc021", R"KJ({% set r = range(3) %}{r|length}{r[0]}{r[-1]}{r[1:]}{r|list}{r|reverse|list}{r|sum}{3 in r}{r|first}{r|last}{r|max})KJ", kj_obj({}), R"KJ(302range(1, 3)[0, 1, 2][2, 1, 0]3False022)KJ");
+    KJP("genmisc022", R"KJ({% set d = {'a':1,'b':2} %}{% set k = d.keys() %}{k|length}{k|list}{k|first}{k|last}{'a' in k}{k|sort}{k|join(',')}{k is iterable}{k is sequence})KJ", kj_obj({}), R"KJ(2['a', 'b']abTrue['a', 'b']a,bTrueFalse)KJ");
+    KJP("genmisc023", R"KJ({% set d = {'a':1} %}{ d.keys()[0] }|{ d.values()[0] }|{ d.items()[0] }|)KJ", kj_obj({}), R"KJ(|||)KJ");
+    // python: TypeError: 'dict_items' object is not subscriptable
+    KJP_ERR("genmisc024", R"KJ({% set d = {'a':1} %}{ d.items()[1:] })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for +: 'dict_keys' and 'list'
+    KJP_ERR("genmisc025", R"KJ({% set d = {'a':1} %}{ d.keys() + ['b'] })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for *: 'dict_keys' and 'int'
+    KJP_ERR("genmisc026", R"KJ({% set d = {'a':1} %}{ d.keys() * 2 })KJ", kj_obj({}));
+    KJP("genmisc027", R"KJ({% set d = {'a':1} %}{ d.values()|list }{ d.items()|list }{ d.keys()|reverse|list })KJ", kj_obj({}), R"KJ([1][('a', 1)]['a'])KJ");
+    KJP("genmisc028", R"KJ({% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{k}{v}{% endfor %}{% for k in d.keys() %}{k}{% endfor %}{% for k in d.keys() %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(a1b2abab)KJ");
+    KJP("genmisc029", R"KJ({% if {}.keys() %}T{% else %}F{% endif %}{% if {'a':1}.items() %}T{% else %}F{% endif %}{% if range(0) %}T{% else %}F{% endif %})KJ", kj_obj({}), R"KJ(FTF)KJ");
+    KJP("genmisc030", R"KJ({ x|default('d') }{ [1]|select|default('d') is iterable })KJ", kj_obj({}), R"KJ(dTrue)KJ");
+}
+
+// ---- scopes: scope of the else part of a for loop, of a filter block and of a block set: a set inside does not leak out
+static void test_group_scopes() {
+    KJP("scopes000", R"KJ({% for q in [] %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')})KJ", kj_obj({}), R"KJ(-)KJ");
+    KJP("scopes001", R"KJ({% set n = 0 %}{% for q in [] %}{% else %}{% set n = 1 %}{% endfor %}{n})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("scopes002", R"KJ({% for q in [] %}{% else %}{% set n = 1 %}{n}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("scopes003", R"KJ({% for q in [1] if q > 3 %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')})KJ", kj_obj({}), R"KJ(-)KJ");
+    KJP("scopes004", R"KJ({% for q in [] %}{% else %}{% if true %}{% set n = 1 %}{% endif %}{n}{% endfor %}{n|default('-')})KJ", kj_obj({}), R"KJ(1-)KJ");
+    KJP("scopes005", R"KJ({% for q in [] %}{% else %}{% for z in [1] %}{% set n = z %}{% endfor %}{n|default('-')}{% endfor %}{n|default('-')})KJ", kj_obj({}), R"KJ(--)KJ");
+    KJP("scopes006", R"KJ({% for q in [] %}{% else %}{% set a, b = 1, 2 %}{% endfor %}{a|default('-')}{b|default('-')})KJ", kj_obj({}), R"KJ(--)KJ");
+    KJP("scopes007", R"KJ({% for q in [] %}{% else %}{% set a %}z{% endset %}{% endfor %}{a|default('-')})KJ", kj_obj({}), R"KJ(-)KJ");
+    KJP("scopes008", R"KJ({% set n = 5 %}{% for q in [] %}{% else %}{n}{% endfor %})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("scopes009", R"KJ({% for q in [1] %}{% else %}{% set n = 1 %}{% endfor %}{n|default('-')})KJ", kj_obj({}), R"KJ(-)KJ");
+    KJP("scopes010", R"KJ({% set n = 'g' %}{% filter upper %}{% set n = 'a' %}{n}{% endfilter %}{n})KJ", kj_obj({}), R"KJ(Ag)KJ");
+    KJP("scopes011", R"KJ({% set z %}{% set n = 'a' %}{n}{% endset %}{z}{n|default('-')})KJ", kj_obj({}), R"KJ(a-)KJ");
+    KJP("scopes012", R"KJ({% set n = 'g' %}{% set z %}{% set n = 'a' %}{n}{% endset %}{z}{n})KJ", kj_obj({}), R"KJ(ag)KJ");
+    KJP("scopes013", R"KJ({% set n = 'g' %}{% set z %}{n}{% endset %}{z})KJ", kj_obj({}), R"KJ(g)KJ");
+    KJP("scopes014", R"KJ({% filter upper %}{% for i in [1,2] %}{% set k = i %}{k}{% endfor %}{% endfilter %}{k|default('-')})KJ", kj_obj({}), R"KJ(12-)KJ");
+    KJP("scopes015", R"KJ({% set n = namespace(a=1) %}{% filter upper %}{% set n.a = 2 %}{% endfilter %}{n.a})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("scopes016", R"KJ({% set n = namespace(a=1) %}{% set z %}{% set n.a = 3 %}{% endset %}{n.a})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("scopes017", R"KJ({% macro m() %}{% filter upper %}{% set x = 'a' %}{x}{% endfilter %}{x|default('-')}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(A-)KJ");
+}
+
+// ---- macroscope: a macro sees the names of the place it is DEFINED in, not those of its caller
+static void test_group_macroscope() {
+    KJP("macroscope000", R"KJ({% set speed = 100 %}{% macro show() %}F{speed}{% endmacro %}{% macro move(speed) %}G1 F{speed} {show()}{% endmacro %}{move(5)})KJ", kj_obj({}), R"KJ(G1 F5 F100)KJ");
+    KJP("macroscope001", R"KJ({% set i = 7 %}{% macro show() %}{i}{% endmacro %}{% for i in range(2) %}{show()}{% endfor %})KJ", kj_obj({}), R"KJ(77)KJ");
+    KJP("macroscope002", R"KJ({% macro show() %}{i}{% endmacro %}{% for i in range(2) %}{show()}{% endfor %})KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'loop' is undefined
+    KJP_ERR("macroscope003", R"KJ({% macro m() %}{loop.index|default('nl')}{% endmacro %}{% for q in [1] %}{m()}{% endfor %})KJ", kj_obj({}));
+    KJP("macroscope004", R"KJ({% macro a() %}{x}{% endmacro %}{% macro b() %}{% set x = 'bx' %}{a()}{% endmacro %}{b()})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("macroscope005", R"KJ({% macro a() %}{x}{% endmacro %}{% set x = 'late' %}{a()})KJ", kj_obj({}), R"KJ(late)KJ");
+    KJP("macroscope006", R"KJ({% set x = 'early' %}{% macro a() %}{x}{% endmacro %}{% set x = 'late' %}{a()})KJ", kj_obj({}), R"KJ(late)KJ");
+    KJP("macroscope007", R"KJ({% macro a() %}{x}{% endmacro %}{% macro b(x) %}{a()}{% endmacro %}{b(1)}{a()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(g)KJ")}}), R"KJ(gg)KJ");
+    KJP("macroscope008", R"KJ({% macro a() %}{x}{% endmacro %}{% macro b(x) %}{a()}{% endmacro %}{b(1)}{a()})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("macroscope009", R"KJ({% macro m() %}{% macro n() %}{k}{% endmacro %}{% set k = 5 %}{n()}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("macroscope010", R"KJ({% macro m(k) %}{% macro n() %}{k}{% endmacro %}{n()}{% endmacro %}{m(1)}{m(2)})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("macroscope011", R"KJ({% macro m() %}{% macro fact(n) %}{% if n < 2 %}1{% else %}{n * fact(n - 1)|int}{% endif %}{% endmacro %}{fact(4)}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(24)KJ");
+    KJP("macroscope012", R"KJ({% for i in [1,2] %}{% macro p() %}{i}{% endmacro %}{p()}{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("macroscope013", R"KJ({% macro even(n) %}{% if n == 0 %}E{% else %}{odd(n - 1)}{% endif %}{% endmacro %}{% macro odd(n) %}{% if n == 0 %}O{% else %}{even(n - 1)}{% endif %}{% endmacro %}{even(3)}{odd(3)})KJ", kj_obj({}), R"KJ(OE)KJ");
+    KJP("macroscope014", R"KJ({% macro m(x) %}{% if caller %}C{caller()}{% else %}N{% endif %}{% endmacro %}{m(1)}{% call m(1) %}c{% endcall %})KJ", kj_obj({}), R"KJ(NCc)KJ");
+    KJP("macroscope015", R"KJ({% macro m() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{m()}{% call m() %}x{% endcall %})KJ", kj_obj({}), R"KJ(UD)KJ");
+    // python: TypeError: macro 'b' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("macroscope016", R"KJ({% macro a() %}{% if caller is defined %}D{% else %}U{% endif %}{% endmacro %}{% macro b() %}{a()}{% endmacro %}{b()}{% call b() %}x{% endcall %})KJ", kj_obj({}));
+    KJP("macroscope017", R"KJ({% macro m() %}{caller()}{% endmacro %}{% set n = 'v' %}{% for q in [1] %}{% call m() %}{n}{q}{% endcall %}{% endfor %})KJ", kj_obj({}), R"KJ(v1)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("macroscope018", R"KJ({% macro m() %}{{ 'x' if caller else 'y' }}{{ caller and 'a' }}{{ not caller }}{% endmacro %}{m()}{% call m() %}z{% endcall %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("macroscope019", R"KJ({% macro m() %}x{% endmacro %}{% if m %}T{% endif %}{% if not m %}F{% endif %}{{ m == m }})KJ", kj_obj({}));
+    KJP("macroscope020", R"KJ({% set x = 1 %}{% macro m(x=x) %}{x}{% endmacro %}{% set x = 2 %}{m()}{m(5)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("macroscope021", R"KJ({% macro m(a, b=a) %}{a}{b}{% endmacro %}{m(1)}{m(1,2)})KJ", kj_obj({}), R"KJ(1112)KJ");
+    KJP("macroscope022", R"KJ({% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=3)}{m(5)})KJ", kj_obj({}), R"KJ(23352)KJ");
+    KJP("macroscope023", R"KJ({% set b = 9 %}{% macro m(a=b, b=2) %}{a}{b}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("macroscope024", R"KJ({% macro m(a, b=2) %}{a}{b}{% endmacro %}{m()}{m(b=1)})KJ", kj_obj({}), R"KJ(21)KJ");
+    KJP("macroscope025", R"KJ({% macro m(x) %}{x}{% endmacro %}{% set f = m %}{f(3)})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("macroscope026", R"KJ({% macro m(x) %}{x}{y}{% endmacro %}{% set y = 1 %}{% for y in [2] %}{m(0)}{% endfor %})KJ", kj_obj({}), R"KJ(01)KJ");
+    KJP("macroscope027", R"KJ({% macro m() %}{x}{% endmacro %}{% for x in [1] %}{% set x = 2 %}{m()}{% endfor %})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("macroscope028", R"KJ({% macro m() %}{% for i in [1,2] %}{i}{% endfor %}{i|default('-')}{% endmacro %}{% set i = 'g' %}{m()})KJ", kj_obj({}), R"KJ(12g)KJ");
+    KJP("macroscope029", R"KJ({% macro name() %}N{% endmacro %}{% macro m(name) %}{name}{% endmacro %}{m('x')}{name()})KJ", kj_obj({}), R"KJ(xN)KJ");
+    KJP("macroscope030", R"KJ({% macro m() %}x{% endmacro %}{% macro n() %}{m()}{% endmacro %}{% macro m() %}y{% endmacro %}{n()})KJ", kj_obj({}), R"KJ(y)KJ");
+}
+
+// ---- macroattrs: the attributes and the text of a macro object
+static void test_group_macroattrs() {
+    KJP("macroattrs000", R"KJ({% macro m(a, b=2) %}{% endmacro %}{m.name}{m.arguments}{m.catch_varargs}{m.catch_kwargs}{m.caller})KJ", kj_obj({}), R"KJ(m('a', 'b')FalseFalseFalse)KJ");
+    KJP("macroattrs001", R"KJ({% macro m(a) %}{caller()}{% endmacro %}{m.caller})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("macroattrs002", R"KJ({% macro m(a) %}{varargs}{% endmacro %}{m.catch_varargs}{m.catch_kwargs})KJ", kj_obj({}), R"KJ(TrueFalse)KJ");
+    KJP("macroattrs003", R"KJ({% macro m(a) %}{kwargs}{% endmacro %}{m.catch_varargs}{m.catch_kwargs})KJ", kj_obj({}), R"KJ(FalseTrue)KJ");
+    KJP("macroattrs004", R"KJ({% macro m() %}x{% endmacro %}{ m })KJ", kj_obj({}), R"KJ(<Macro 'm'>)KJ");
+    KJP("macroattrs005", R"KJ({% macro m() %}x{% endmacro %}{ [m] })KJ", kj_obj({}), R"KJ([<Macro 'm'>])KJ");
+    KJP("macroattrs006", R"KJ({% macro m() %}{caller.name}{caller.arguments}{% endmacro %}{% call m() %}x{% endcall %})KJ", kj_obj({}), R"KJ(None())KJ");
+    KJP("macroattrs007", R"KJ({% macro m() %}x{% endmacro %}{ m.nosuch|default('u') })KJ", kj_obj({}), R"KJ(u)KJ");
+}
+
+// ---- varargs: varargs and kwargs of a macro, star arguments of a call
+static void test_group_varargs() {
+    KJP("varargs000", R"KJ({% macro f() %}{varargs}{kwargs}{% endmacro %}{f(1,2,a=3)})KJ", kj_obj({}), R"KJ((1, 2){'a': 3})KJ");
+    KJP("varargs001", R"KJ({% macro f() %}{varargs}{kwargs}{% endmacro %}{f()})KJ", kj_obj({}), R"KJ((){})KJ");
+    KJP("varargs002", R"KJ({% macro m(a) %}{varargs}{% endmacro %}{m(1,2,3)})KJ", kj_obj({}), R"KJ((2, 3))KJ");
+    KJP("varargs003", R"KJ({% macro m(a) %}{varargs}{% endmacro %}{m(1)})KJ", kj_obj({}), R"KJ(())KJ");
+    KJP("varargs004", R"KJ({% macro m(a) %}{kwargs}{% endmacro %}{m(1,b=2)})KJ", kj_obj({}), R"KJ({'b': 2})KJ");
+    KJP("varargs005", R"KJ({% macro m(a) %}{kwargs}{% endmacro %}{m(a=1)})KJ", kj_obj({}), R"KJ({})KJ");
+    // python: TypeError: macro 'm' takes not more than 1 argument(s)
+    KJP_ERR("varargs006", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(1,2)})KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'b'
+    KJP_ERR("varargs007", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(1,b=2)})KJ", kj_obj({}));
+    KJP("varargs008", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(*[1,2])}{m(**{'a':3,'b':4})}{m(*[1], **{'b': 5})})KJ", kj_obj({}), R"KJ(123415)KJ");
+    KJP("varargs009", R"KJ({% macro m(a) %}{a}{varargs|length}{% endmacro %}{m(*'abc')})KJ", kj_obj({}), R"KJ(a2)KJ");
+    KJP("varargs010", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(*'xy')}{m(*(1, 2))}{m(*{'k': 1, 'j': 2})})KJ", kj_obj({}), R"KJ(xy12kj)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("varargs011", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*[1], *[2])})KJ", kj_obj({}));
+    KJP("varargs012", R"KJ({ 'a b'.format(*'ab') }{ '{}{}'.format(*{'x':1,'y':2}) }{ '{}'.format(*[5]) })KJ", kj_obj({}), R"KJ(a bxy5)KJ");
+    KJP("varargs013", R"KJ({% macro m(x) %}{x}{caller()}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({}), R"KJ(1c)KJ");
+    // python: SyntaxError: keyword argument repeated: caller (<template>, line 32)
+    KJP_ERR("varargs014", R"KJ({% macro m(x) %}{x}{caller()}{% endmacro %}{% call m(caller=1) %}c{% endcall %})KJ", kj_obj({}));
+    KJP("varargs015", R"KJ({% macro m(x, caller) %}{x}{% endmacro %}{m(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+}
+
+// ---- unpack: tuple targets: nested, strings, dict keys, generators
+static void test_group_unpack() {
+    KJP("unpack000", R"KJ({% for a, b in {'xy':1} %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(xy)KJ");
+    KJP("unpack001", R"KJ({% for a, b in {(5,6):2} %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(56)KJ");
+    // python: TypeError: cannot unpack non-iterable int object
+    KJP_ERR("unpack002", R"KJ({% for a, b in {1:2} %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    KJP("unpack003", R"KJ({% for a, b in {'ab': 1} %}{a}{b};{% endfor %})KJ", kj_obj({}), R"KJ(ab;)KJ");
+    // python: ValueError: not enough values to unpack (expected 2, got 1)
+    KJP_ERR("unpack004", R"KJ({% for a, b in {'a': 1} %}{a}{b};{% endfor %})KJ", kj_obj({}));
+    // python: ValueError: too many values to unpack (expected 2)
+    KJP_ERR("unpack005", R"KJ({% for a, b in {'abc': 1} %}{a}{b};{% endfor %})KJ", kj_obj({}));
+    KJP("unpack006", R"KJ({% for a, b in {'xy':1, 'zw': 2} %}{a}{b};{% endfor %})KJ", kj_obj({}), R"KJ(xy;zw;)KJ");
+    KJP("unpack007", R"KJ({% for a, b in {} %}{a}{b};{% else %}E{% endfor %})KJ", kj_obj({}), R"KJ(E)KJ");
+    KJP("unpack008", R"KJ({% for a, (b, c) in [(1,(2,3))] %}{a}{b}{c}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack009", R"KJ({% for (a, b), c in [((1,2),3)] %}{a}{b}{c}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack010", R"KJ({% for a, (b, c) in [[1,[2,3]]] %}{a}{b}{c}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack011", R"KJ({% for (a, b), c in [[[1,2],3]] %}{a}{b}{c}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack012", R"KJ({% for a, (b, (c, d)) in [(1,(2,(3,4)))] %}{a}{b}{c}{d}{% endfor %})KJ", kj_obj({}), R"KJ(1234)KJ");
+    // python: ValueError: too many values to unpack (expected 2)
+    KJP_ERR("unpack013", R"KJ({% for a, (b, c) in [(1,(2,3,4))] %}{a}{b}{c}{% endfor %})KJ", kj_obj({}));
+    KJP("unpack014", R"KJ({% for k, (a, b) in {'x': (1, 2)}.items() %}{k}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(x12)KJ");
+    KJP("unpack015", R"KJ({% set a, (b, c) = 1, (2, 3) %}{a}{b}{c})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack016", R"KJ({% set (a, b), c = (1, 2), 3 %}{a}{b}{c})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack017", R"KJ({% set a, (b, c) = [1,[2,3]] %}{a}{b}{c})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("unpack018", R"KJ({% set (a, b), c = [[1,2],3] %}{a}{b}{c})KJ", kj_obj({}), R"KJ(123)KJ");
+    // python: TypeError: cannot unpack non-iterable int object
+    KJP_ERR("unpack019", R"KJ({% set a, (b, c) = 1, 2 %}{a}{b}{c})KJ", kj_obj({}));
+    KJP("unpack020", R"KJ({% for a, b in ['ab','cd'] %}{a}{b};{% endfor %})KJ", kj_obj({}), R"KJ(ab;cd;)KJ");
+    KJP("unpack021", R"KJ({% for a, b in ['xy','zw'] %}{a}-{b};{% endfor %})KJ", kj_obj({}), R"KJ(x-y;z-w;)KJ");
+    // python: ValueError: too many values to unpack (expected 2)
+    KJP_ERR("unpack022", R"KJ({% for a, b in ['abc'] %}{a}{b};{% endfor %})KJ", kj_obj({}));
+    KJP("unpack023", R"KJ({% for a, b in [{'x':1,'y':2}] %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(xy)KJ");
+    KJP("unpack024", R"KJ({% for a, b in [{'k':1,'j':2}] %}{a}{b};{% endfor %})KJ", kj_obj({}), R"KJ(kj;)KJ");
+    KJP("unpack025", R"KJ({% set a, b = 'xy' %}{a}{b})KJ", kj_obj({}), R"KJ(xy)KJ");
+    // python: ValueError: too many values to unpack (expected 2)
+    KJP_ERR("unpack026", R"KJ({% set a, b = 'xyz' %}{a}{b})KJ", kj_obj({}));
+    KJP("unpack027", R"KJ({% set a, b = {'x': 1, 'y': 2} %}{a}{b})KJ", kj_obj({}), R"KJ(xy)KJ");
+    // python: ValueError: not enough values to unpack (expected 2, got 1)
+    KJP_ERR("unpack028", R"KJ({% set a, b = {'x': 1} %}{a}{b})KJ", kj_obj({}));
+    KJP("unpack029", R"KJ({% for a, b in {'ab':2}|list %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("unpack030", R"KJ({% for a, b in {'ab':2}.keys() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    // python: ValueError: not enough values to unpack (expected 2, got 1)
+    KJP_ERR("unpack031", R"KJ({% for a, b in {'a':1}.keys() %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    // python: ValueError: not enough values to unpack (expected 2, got 1)
+    KJP_ERR("unpack032", R"KJ({% for a, b in 'abc' %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    // python: TypeError: cannot unpack non-iterable int object
+    KJP_ERR("unpack033", R"KJ({% for a, b in [1,2,3] %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    // python: ValueError: too many values to unpack (expected 2)
+    KJP_ERR("unpack034", R"KJ({% for a, b in [1,2,3,4,5,6]|batch(4)|list %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    KJP("unpack035", R"KJ({% set a, b = [1,2]|select %}{a}{b})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("unpack036", R"KJ({% set a, b = [1,2,3]|select('odd') %}{a}{b})KJ", kj_obj({}), R"KJ(13)KJ");
+    // python: ValueError: not enough values to unpack (expected 2, got 1)
+    KJP_ERR("unpack037", R"KJ({% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    KJP("unpack038", R"KJ({% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(1234)KJ");
+    KJP("unpack039", R"KJ({% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(34)KJ");
+    KJP("unpack040", R"KJ({% for a, b in [[1,2],[3,4]] if true %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ((3, 4)|(1, 2)|)KJ");
+    KJP("unpack041", R"KJ({% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ([3, 4]|[1, 2]|)KJ");
+    // python: TemplateSyntaxError: unexpected '='
+    KJP_ERR("unpack042", R"KJ({% set a, = [1] %}{a})KJ", kj_obj({}));
+    // python: TypeError: cannot unpack non-iterable int object
+    KJP_ERR("unpack043", R"KJ({% set a, b = 1 %}{a})KJ", kj_obj({}));
+    // python: TypeError: cannot unpack non-iterable NoneType object
+    KJP_ERR("unpack044", R"KJ({% set a, b = none %}{a})KJ", kj_obj({}));
+    KJP("unpack045", R"KJ({% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(kv)KJ");
+}
+
+// ---- recursive: for loops with the recursive modifier: loop(children), loop.depth, loop.depth0
+static void test_group_recursive() {
+    KJP("recursive000", R"KJ({% for x in tree recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(a)KJ")}, {R"KJ(c)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(b)KJ")}, {R"KJ(c)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(c)KJ")}, {R"KJ(c)KJ", kj_arr({})}})})}}), kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(d)KJ")}, {R"KJ(c)KJ", kj_arr({})}})})}})})}}), R"KJ(a(b(c)d))KJ");
+    KJP("recursive001", R"KJ({% for x in tree recursive %}{x.n}{loop.depth}{loop.depth0}{loop.index}{loop.length}{% if x.c %}[{loop(x.c)}]{% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(a)KJ")}, {R"KJ(c)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(b)KJ")}, {R"KJ(c)KJ", kj_arr({})}}), kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(c)KJ")}, {R"KJ(c)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(d)KJ")}, {R"KJ(c)KJ", kj_arr({})}})})}})})}}), kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(e)KJ")}, {R"KJ(c)KJ", kj_arr({})}})})}}), R"KJ(a1012[b2112c2122[d3211]]e1022)KJ");
+    KJP("recursive002", R"KJ({% for x in [] recursive %}x{% endfor %})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("recursive003", R"KJ({% for x in [1] recursive %}{x}{loop.depth}{% endfor %})KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("recursive004", R"KJ({% for x in [1,2,3,4] if x != 2 recursive %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(134)KJ");
+    KJP("recursive005", R"KJ({% for x in tree if x.k recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(a)KJ")}, {R"KJ(k)KJ", kj_int(1LL)}, {R"KJ(c)KJ", kj_arr({kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(b)KJ")}, {R"KJ(k)KJ", kj_int(0LL)}, {R"KJ(c)KJ", kj_arr({})}}), kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(c)KJ")}, {R"KJ(k)KJ", kj_int(1LL)}, {R"KJ(c)KJ", kj_arr({})}})})}}), kj_obj({{R"KJ(n)KJ", kj_str(R"KJ(z)KJ")}, {R"KJ(k)KJ", kj_int(0LL)}, {R"KJ(c)KJ", kj_arr({})}})})}}), R"KJ(a(c))KJ");
+    KJP("recursive006", R"KJ({% for x in tree recursive %}{x.n}{% if x.c %}({loop(x.c)}){% endif %}{% else %}E{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({})}}), R"KJ(E)KJ");
+    KJP("recursive007", R"KJ({% for x in tree recursive %}{x}{% if x is iterable and x is not string %}<{loop(x)}>{% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_int(1LL), kj_arr({kj_int(2LL), kj_arr({kj_int(3LL)})}), kj_int(4LL)})}}), R"KJ(1[2, [3]]<2[3]<3>>4)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("recursive008", R"KJ({% for k, v in d.items() recursive %}{k}{% if v is mapping %}{{{loop(v.items())}}}{% else %}={v}{% endif %};{% endfor %})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_int(1LL)}, {R"KJ(b)KJ", kj_obj({{R"KJ(c)KJ", kj_int(2LL)}})}})}}));
+    KJP("recursive009", R"KJ({% for x in [1,2] %}{loop.depth}{loop.depth0}{% endfor %})KJ", kj_obj({}), R"KJ(1010)KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("recursive010", R"KJ({% for x in [1,2] recursive %}{loop(5)}{% endfor %})KJ", kj_obj({}));
+    KJP("recursive011", R"KJ({% for x in tree recursive %}{x}{% if x < 3 %}{loop([x + 1])}{% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_int(0LL)})}}), R"KJ(0123)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("recursive012", R"KJ({% for x in [1] %}{{ loop(1) }}{% endfor %})KJ", kj_obj({}));
+}
+
+// ---- filterblock: a chain of filters on a filter block
+static void test_group_filterblock() {
+    KJP("filterblock000", R"KJ({% filter upper|replace('A','x') %}abc{% endfilter %})KJ", kj_obj({}), R"KJ(xBC)KJ");
+    KJP("filterblock001", R"KJ({% filter trim|upper %}  abc {% endfilter %})KJ", kj_obj({}), R"KJ(ABC)KJ");
+    KJP("filterblock002", R"KJ({% filter upper %}abc{% endfilter %}{% filter lower|title %}ABC DEF{% endfilter %})KJ", kj_obj({}), R"KJ(ABCAbc Def)KJ");
+    KJP("filterblock003", R"KJ({% filter replace('a','b')|replace('b','c')|upper %}aab{% endfilter %})KJ", kj_obj({}), R"KJ(CCC)KJ");
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock004", R"KJ({% filter length %}x{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock005", R"KJ({% filter wordcount|string %}a b c{% endfilter %})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("filterblock006", R"KJ({% filter center(7)|trim %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
+}
+
+// ---- strip: the - markers strip every character of Python's \s, not only ASCII whitespace; one line terminator of any kind at the end is dropped
+static void test_group_strip() {
+    KJP("strip000", R"KJ(x {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(xy)KJ");
+    KJP("strip001", R"KJ({% if true -%} y{% endif %})KJ", kj_obj({}), R"KJ(y)KJ");
+    KJP("strip002", R"KJ({ 1 -} y)KJ", kj_obj({}), R"KJ(1y)KJ");
+    KJP("strip003", R"KJ({# c -#} y)KJ", kj_obj({}), R"KJ(y)KJ");
+    KJP("strip004", R"KJ({% raw -%} y {%- endraw %}z)KJ", kj_obj({}), R"KJ(yz)KJ");
+    KJP("strip005", R"KJ(a  {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip006", R"KJ(a{% if true -%}  y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip007", R"KJ(a　{%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip008", R"KJ(a{% if true -%}　y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip009", R"KJ(a  {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip010", R"KJ(a{# x -#} b)KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("strip011", R"KJ(a {%- raw %}b{% endraw %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("strip012", "a\037{%- if true %}y{% endif %}", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip013", "a\013{%- if true %}y{% endif %}", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip014", "a\034{%- if true %}y{% endif %}", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip015", "a\302\205{%- if true %}y{% endif %}", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip016", "a\342\200\250{%- if true %}y{% endif %}", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip017", R"KJ(a {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip018", R"KJ(a {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip019", R"KJ(a {%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(ay)KJ");
+    KJP("strip020", R"KJ(a​{%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(a​y)KJ");
+    KJP("strip021", R"KJ(a﻿{%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(a﻿y)KJ");
+    KJP("strip022", R"KJ(a᠎{%- if true %}y{% endif %})KJ", kj_obj({}), R"KJ(a᠎y)KJ");
+    KJP("strip023", R"KJ({% if true -%}   x
+ y{% endif %})KJ", kj_obj({}), R"KJ(x
+ y)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("strip024", R"KJ({{- 1 }} )KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("strip025", R"KJ( {{- 1 }})KJ", kj_obj({}));
+    KJP("strip026", R"KJ({% raw %}a {% endraw -%} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("strip027", R"KJ({%- raw %} a {% endraw %})KJ", kj_obj({}), R"KJ( a )KJ");
+    KJP("strip028", R"KJ({% raw %} a {%- endraw %})KJ", kj_obj({}), R"KJ( a)KJ");
+    KJP("strip029", R"KJ({% for i in [1,2] -%} {i} {%- endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("strip030", R"KJ({% set x -%} a {%- endset %}[{x}])KJ", kj_obj({}), R"KJ([a])KJ");
+}
+
+// ---- lines: the lexer rebuilds the source as '\n'.join(source.splitlines())
+static void test_group_lines() {
+    KJP("lines000", "a\014b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines001", "a\013b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines002", "a\034b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines003", "a\035b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines004", "a\036b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines005", "a\302\205b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines006", "a\342\200\250b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines007", "a\342\200\251b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines008", "a\015b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines009", "a\015\012b", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines010", "a\012\015b", kj_obj({}), R"KJ(a
+
+b)KJ");
+    KJP("lines011", "a\015", kj_obj({}), R"KJ(a)KJ");
+    KJP("lines012", "\015", kj_obj({}), R"KJ()KJ");
+    KJP("lines013", "a\015\015", kj_obj({}), R"KJ(a
+)KJ");
+    KJP("lines014", "{ 1 }\014", kj_obj({}), R"KJ(1)KJ");
+    KJP("lines015", "a\012\015", kj_obj({}), R"KJ(a
+)KJ");
+    KJP("lines016", R"KJ(a
+)KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("lines017", R"KJ(a
+
+)KJ", kj_obj({}), R"KJ(a
+)KJ");
+    KJP("lines018", R"KJ(
+)KJ", kj_obj({}), R"KJ()KJ");
+    KJP("lines019", R"KJ(
+
+)KJ", kj_obj({}), R"KJ(
+)KJ");
+    KJP("lines020", R"KJ()KJ", kj_obj({}), R"KJ()KJ");
+    KJP("lines021", "a\342\200\250", kj_obj({}), R"KJ(a)KJ");
+    KJP("lines022", "a\302\205", kj_obj({}), R"KJ(a)KJ");
+    KJP("lines023", "a\013\013", kj_obj({}), R"KJ(a
+)KJ");
+    KJP("lines024", "{ 'a\014b' }", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines025", "{% set s %}a\014b{% endset %}{s}", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines026", "{% raw %}a\014b\342\200\250c{% endraw %}", kj_obj({}), R"KJ(a
+b
+c)KJ");
+    KJP("lines027", "{ 'a\015b' }", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines028", "{ 'a' }\014{ 'b' }", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("lines029", "{% if true %}\014{% endif %}x", kj_obj({}), R"KJ(
+x)KJ");
+    KJP("lines030", "{# a\014b #}c", kj_obj({}), R"KJ(c)KJ");
+    KJP("lines031", "a\014\014b", kj_obj({}), R"KJ(a
+
+b)KJ");
+    KJP("lines032", "a\015\012\015\012b\015\012", kj_obj({}), R"KJ(a
+
+b)KJ");
+    KJP("lines033", "x\012{%- if true %}\015y{% endif %}\014", kj_obj({}), R"KJ(x
+y)KJ");
+    KJP("lines034", "a\037b", kj_obj({}), "a\037b");
+    KJP("lines035", R"KJ(a b)KJ", kj_obj({}), R"KJ(a b)KJ");
+}
+
+// ---- sigs: a surplus positional or an unknown keyword argument of a filter is a TypeError
+static void test_group_sigs() {
+    // python: TypeError: do_first() takes 2 positional arguments but 3 were given
+    KJP_ERR("sigs000", R"KJ({ [1]|first(1) })KJ", kj_obj({}));
+    // python: TypeError: len() takes exactly one argument (2 given)
+    KJP_ERR("sigs001", R"KJ({ [1]|length(1) })KJ", kj_obj({}));
+    // python: TypeError: do_list() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs002", R"KJ({ [1]|list(1) })KJ", kj_obj({}));
+    // python: TypeError: do_reverse() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs003", R"KJ({ [1]|reverse(1) })KJ", kj_obj({}));
+    // python: TypeError: soft_unicode() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs004", R"KJ({ [1]|string(1) })KJ", kj_obj({}));
+    // python: TypeError: do_first() got an unexpected keyword argument 'a'
+    KJP_ERR("sigs005", R"KJ({ [1]|first(a=1) })KJ", kj_obj({}));
+    // python: TypeError: do_last() takes 2 positional arguments but 3 were given
+    KJP_ERR("sigs006", R"KJ({ [1]|last(1) })KJ", kj_obj({}));
+    // python: TypeError: do_upper() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs007", R"KJ({ 'a'|upper(1) })KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("sigs008", R"KJ({ 'a'|trim(1, 2) })KJ", kj_obj({}));
+    KJP("sigs009", R"KJ({ 'a'|trim('a') })KJ", kj_obj({}), R"KJ()KJ");
+    // python: TypeError: do_sort() takes from 2 to 5 positional arguments but 6 were given
+    KJP_ERR("sigs010", R"KJ({ [2,1]|sort(false, false, none, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_sort() got an unexpected keyword argument 'foo'
+    KJP_ERR("sigs011", R"KJ({ [2,1]|sort(reverse=true) }{ [2,1]|sort(true) }{ [2,1]|sort(foo=1) })KJ", kj_obj({}));
+    // python: TypeError: do_join() takes from 2 to 4 positional arguments but 5 were given
+    KJP_ERR("sigs012", R"KJ({ [1,2]|join(',', none, 3) })KJ", kj_obj({}));
+    KJP("sigs013", R"KJ({ [1,2]|join(d=',') })KJ", kj_obj({}), R"KJ(1,2)KJ");
+    // python: TypeError: do_replace() takes from 4 to 5 positional arguments but 6 were given
+    KJP_ERR("sigs014", R"KJ({ 'a'|replace('a','b',1,2) })KJ", kj_obj({}));
+    // python: TypeError: do_replace() missing 1 required positional argument: 'new'
+    KJP_ERR("sigs015", R"KJ({ 'a'|replace('a') })KJ", kj_obj({}));
+    // python: TypeError: do_truncate() takes from 2 to 6 positional arguments but 7 were given
+    KJP_ERR("sigs016", R"KJ({ 'abc'|truncate(2, true, '', 0, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_default() takes from 1 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs017", R"KJ({ x|default(1, true, 3) })KJ", kj_obj({}));
+    // python: TypeError: do_default() got an unexpected keyword argument 'nosuch'
+    KJP_ERR("sigs018", R"KJ({ x|default(default_value=1) }{ x|default(1, boolean=true) }{ x|default(nosuch=1) })KJ", kj_obj({}));
+    // python: TypeError: do_round() takes from 1 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs019", R"KJ({ 1.5|round(1, 'floor', 3) })KJ", kj_obj({}));
+    KJP("sigs020", R"KJ({ 1.5|round(precision=1, method='ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    // python: TypeError: do_batch() takes from 2 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs021", R"KJ({ [1,2]|batch(2, 0, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_slice() takes from 2 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs022", R"KJ({ [1,2]|slice(2, 0, 1) })KJ", kj_obj({}));
+    // python: TypeError: soft_unicode() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs023", R"KJ({ [1]|map('string', 5)|list })KJ", kj_obj({}));
+    // python: TypeError: do_sum() takes from 2 to 4 positional arguments but 5 were given
+    KJP_ERR("sigs024", R"KJ({ [1]|sum(none, 0, 1) })KJ", kj_obj({}));
+    KJP("sigs025", R"KJ({ [{'x':1}]|selectattr('x','odd')|list })KJ", kj_obj({}), R"KJ([{'x': 1}])KJ");
+    // python: TypeError: test_odd() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs026", R"KJ({ [{'x':1}]|selectattr('x','odd',1)|list })KJ", kj_obj({}));
+    // python: TypeError: test_defined() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs027", R"KJ({ [{'x':1}]|selectattr('x','defined',1)|list })KJ", kj_obj({}));
+    // python: TypeError: do_tojson() takes from 2 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs028", R"KJ({ [1]|tojson(1,2) })KJ", kj_obj({}));
+    KJP("sigs029", R"KJ({ [1]|tojson(indent=2) })KJ", kj_obj({}), R"KJ([
+  1
+])KJ");
+    // python: TypeError: do_int() takes from 1 to 3 positional arguments but 4 were given
+    KJP_ERR("sigs030", R"KJ({ 'x'|int(1, 2, 3) })KJ", kj_obj({}));
+    // python: TypeError: do_float() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("sigs031", R"KJ({ 'x'|float(1, 2) })KJ", kj_obj({}));
+    KJP("sigs032", R"KJ({ 'x'|int(base=2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("sigs033", R"KJ({ 'x'|int(default=3) })KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: TypeError: do_max() takes from 2 to 4 positional arguments but 5 were given
+    KJP_ERR("sigs034", R"KJ({ [3,1]|max(true, none, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_unique() takes from 2 to 4 positional arguments but 5 were given
+    KJP_ERR("sigs035", R"KJ({ [3,1]|unique(true, none, 1)|list })KJ", kj_obj({}));
+    // python: TypeError: do_center() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("sigs036", R"KJ({ 'a'|center(5, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_dictsort() takes from 1 to 4 positional arguments but 5 were given
+    KJP_ERR("sigs037", R"KJ({ {'a':1}|dictsort(false, 'key', false, 1) })KJ", kj_obj({}));
+    // python: TypeError: soft_unicode() takes 1 positional argument but 2 were given
+    KJP_ERR("sigs038", R"KJ({ [1]|first|string(1) })KJ", kj_obj({}));
+    KJP("sigs039", R"KJ({ 'a%s'|format(1) })KJ", kj_obj({}), R"KJ(a1)KJ");
+    // python: TypeError: do_groupby() takes 3 positional arguments but 4 were given
+    KJP_ERR("sigs040", R"KJ({ [[1,2]]|groupby(0, 1) })KJ", kj_obj({}));
+    // python: TypeError: do_attr() takes 3 positional arguments but 4 were given
+    KJP_ERR("sigs041", R"KJ({ [1]|attr('x', 1) })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'items'
+    KJP_ERR("sigs042", R"KJ({ [1]|items })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'items'
+    KJP_ERR("sigs043", R"KJ({ {'a':1}|items })KJ", kj_obj({}));
+}
+
+// ---- namespace: namespace() is its own class: always true, attributes only, not iterable, equal only to itself
+static void test_group_namespace() {
+    KJP("namespace000", R"KJ({% set n = namespace(a=1) %}{ n == namespace(a=1) }{ n == n }{ n != n })KJ", kj_obj({}), R"KJ(FalseTrueFalse)KJ");
+    // python: TypeError: 'Namespace' object is not iterable
+    KJP_ERR("namespace001", R"KJ({% set n = namespace(a=1) %}{ n|list })KJ", kj_obj({}));
+    // python: UndefinedError: 'jinja2.utils.Namespace object' has no attribute 'items'
+    KJP_ERR("namespace002", R"KJ({% set n = namespace(a=1) %}{ n.items() })KJ", kj_obj({}));
+    // python: TypeError: argument of type 'Namespace' is not iterable
+    KJP_ERR("namespace003", R"KJ({% set n = namespace(a=1) %}{ 'a' in n })KJ", kj_obj({}));
+    KJP("namespace004", R"KJ({% set n = namespace(a=1) %}{n})KJ", kj_obj({}), R"KJ(<Namespace {'a': 1}>)KJ");
+    KJP("namespace005", R"KJ({% set n = namespace() %}{n})KJ", kj_obj({}), R"KJ(<Namespace {}>)KJ");
+    KJP("namespace006", R"KJ({% set n = namespace(a=[1,'x']) %}{n}{ [n] })KJ", kj_obj({}), R"KJ(<Namespace {'a': [1, 'x']}>[<Namespace {'a': [1, 'x']}>])KJ");
+    KJP("namespace007", R"KJ({% if namespace() %}T{% else %}F{% endif %})KJ", kj_obj({}), R"KJ(T)KJ");
+    KJP("namespace008", R"KJ({% set n = namespace(a=1) %}{ n is mapping }{ n is iterable }{ n is sequence }{ n is defined }{ n is string })KJ", kj_obj({}), R"KJ(FalseFalseFalseTrueFalse)KJ");
+    KJP("namespace009", R"KJ({% set n = namespace(a=1) %}{ n.a }{ n['a'] }{ n.b|default('d') })KJ", kj_obj({}), R"KJ(11d)KJ");
+    KJP("namespace010", R"KJ({% set n = namespace(a=1) %}{% set n.a = n.a + 1 %}{% set n.b = 5 %}{ n.a }{ n.b })KJ", kj_obj({}), R"KJ(25)KJ");
+    // python: UndefinedError: 'jinja2.utils.Namespace object' has no attribute 'get'
+    KJP_ERR("namespace011", R"KJ({% set n = namespace(a=1) %}{ n.get('a') })KJ", kj_obj({}));
+    // python: UndefinedError: 'jinja2.utils.Namespace object' has no attribute 'keys'
+    KJP_ERR("namespace012", R"KJ({% set n = namespace(a=1) %}{ n.keys() })KJ", kj_obj({}));
+    // python: UndefinedError: 'jinja2.utils.Namespace object' has no attribute 'update'
+    KJP_ERR("namespace013", R"KJ({% set n = namespace(a=1) %}{ n.update({'a': 2}) })KJ", kj_obj({}));
+    // python: TypeError: Object of type Namespace is not JSON serializable
+    KJP_ERR("namespace014", R"KJ({% set n = namespace(a=1) %}{ n|tojson })KJ", kj_obj({}));
+    // python: TypeError: object of type 'Namespace' has no len()
+    KJP_ERR("namespace015", R"KJ({% set n = namespace(a=1) %}{ n|length })KJ", kj_obj({}));
+    KJP("namespace016", R"KJ({% set n = namespace(a=1) %}{ n|string })KJ", kj_obj({}), R"KJ(<Namespace {'a': 1}>)KJ");
+    KJP("namespace017", R"KJ({% set n = namespace(a=1) %}{ [n]|map('string')|join })KJ", kj_obj({}), R"KJ(<Namespace {'a': 1}>)KJ");
+    // python: TypeError: 'Namespace' object is not iterable
+    KJP_ERR("namespace018", R"KJ({% set n = namespace(a=1) %}{% for k in n %}{k}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateRuntimeError: cannot assign attribute on non-namespace object
+    KJP_ERR("namespace019", R"KJ({% set ns = {} %}{% set ns.a = 1 %}{ ns })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: cannot assign attribute on non-namespace object
+    KJP_ERR("namespace020", R"KJ({% set ns = [] %}{% set ns.a = 1 %})KJ", kj_obj({}));
+    // python: SyntaxError: keyword argument repeated: a (<template>, line 13)
+    KJP_ERR("namespace021", R"KJ({% set ns = namespace(a=1, a=2) %}{ns.a})KJ", kj_obj({}));
+    KJP("namespace022", R"KJ({% set n = namespace(a=1) %}{% set m = n %}{% set m.a = 9 %}{ n.a })KJ", kj_obj({}), R"KJ(9)KJ");
+    KJP("namespace023", R"KJ({% set n = namespace(a=1) %}{% macro f(x) %}{% set x.a = 5 %}{% endmacro %}{ f(n) }{ n.a })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("namespace024", R"KJ({% set n = namespace({'a': 1}) %}{ n.a })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("namespace025", R"KJ({% set n = namespace(**{'a': 1}) %}{ n.a })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("namespace026", R"KJ({% set ns = namespace(c=0) %}{% for i in [1,2,3] %}{% set ns.c = ns.c + i %}{% endfor %}{ ns.c })KJ", kj_obj({}), R"KJ(6)KJ");
+    KJP("namespace027", R"KJ({% set n = namespace(a=1) %}{ n == {'a': 1} }{ {'a': 1} == n })KJ", kj_obj({}), R"KJ(FalseFalse)KJ");
+}
+
+// ---- constfold: constants Jinja2 folds when it compiles: a list repeated by an int has independent members; a subscript of constants gives an Undefined
+static void test_group_constfold() {
+    KJP("constfold000", R"KJ({% set l = [[0]] * 3 %}{% set _ = l[0].append(1) %}{l})KJ", kj_obj({}), R"KJ([[0, 1], [0], [0]])KJ");
+    KJP("constfold001", R"KJ({% set t = ([0],) * 2 %}{% set _ = t[0].append(1) %}{t})KJ", kj_obj({}), R"KJ(([0, 1], [0]))KJ");
+    KJP("constfold002", R"KJ({% set l = 2 * [[]] %}{% set _ = l[0].append(1) %}{l})KJ", kj_obj({}), R"KJ([[1], []])KJ");
+    KJP("constfold003", R"KJ({% set l = [{}] * 2 %}{% set _ = l[0].update({'a':1}) %}{l})KJ", kj_obj({}), R"KJ([{'a': 1}, {}])KJ");
+    KJP("constfold004", R"KJ({% set b = [0] %}{% set l = [b] * 3 %}{% set _ = l[0].append(1) %}{l})KJ", kj_obj({}), R"KJ([[0, 1], [0, 1], [0, 1]])KJ");
+    KJP("constfold005", R"KJ({% set l = [[[0]]] * 2 %}{% set _ = l[0][0].append(1) %}{l})KJ", kj_obj({}), R"KJ([[[0, 1]], [[0]]])KJ");
+    KJP("constfold006", R"KJ({% set l = [[0]] * 3 %}{% set m = l * 2 %}{% set _ = m[0].append(1) %}{m})KJ", kj_obj({}), R"KJ([[0, 1], [0], [0], [0, 1], [0], [0]])KJ");
+    KJP("constfold007", R"KJ({% set n = 3 %}{% set l = [[0]] * n %}{% set _ = l[0].append(1) %}{l})KJ", kj_obj({}), R"KJ([[0, 1], [0, 1], [0, 1]])KJ");
+    KJP("constfold008", R"KJ({ [1,2,3,4][0:4/2] }|{ 'abc'['a':] }|{ [1,2,3][1.0:] }|)KJ", kj_obj({}), R"KJ(|||)KJ");
+    KJP("constfold009", R"KJ({ {'a':1}[1:] }|{ {}[::-1] }|{ {'a':1}[[0]] }|{ {(1,2):3}[[]] }|)KJ", kj_obj({}), R"KJ(||||)KJ");
+    KJP("constfold010", R"KJ({ {'a':1}[(1,[2])] }|{ [1][1:'x'] }|{ (1,2)[None:'a'] }|)KJ", kj_obj({}), R"KJ(|||)KJ");
+    KJP("constfold011", R"KJ({% set d = {'a':1} %}{ d[[0]] }|{ d[{}] }|{ [1,2][[0]] }|{ d[(1,[2])] }|)KJ", kj_obj({}), R"KJ(||||)KJ");
+    KJP("constfold012", R"KJ({ {(1,2):3}[1,2] }|{ {(1,2):3}[(1,2)] }|{ {(1,2):3}[2,1] })KJ", kj_obj({}), R"KJ(3|3|)KJ");
+    // python: TemplateSyntaxError: unexpected ']'
+    KJP_ERR("constfold013", R"KJ({% set d = {(1,2):3} %}{ d[1,2] }{ d[1,] }|)KJ", kj_obj({}));
+    KJP("constfold014", R"KJ({ ([1]|first)[1:] }|)KJ", kj_obj({}), R"KJ(|)KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("constfold015", R"KJ({% set d = {'a': 1} %}{ d['a'][1:] })KJ", kj_obj({}));
+    // python: ValueError: slice step cannot be zero
+    KJP_ERR("constfold016", R"KJ({ [1,2,3][::0] })KJ", kj_obj({}));
+    // python: KeyError: slice(1, None, None)
+    KJP_ERR("constfold017", R"KJ({% set d = {'a':1} %}{ d[1:] })KJ", kj_obj({}));
+    // python: TypeError: slice indices must be integers or None or have an __index__ method
+    KJP_ERR("constfold018", R"KJ({% set l = [1] %}{ l[1:'x'] })KJ", kj_obj({}));
+}
+
+// ---- livelist: a for loop over a list follows the list while the body changes it; a dict may not change size under its loop
+static void test_group_livelist() {
+    KJP("livelist000", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(13[3])KJ");
+    KJP("livelist001", R"KJ({% set l = [1,2,3,4] %}{% for i in l %}{% set _ = l.remove(i) %}{i}{% endfor %}{l})KJ", kj_obj({}), R"KJ(13[2, 4])KJ");
+    KJP("livelist002", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% if x==1 %}{% set _ = l.append(9) %}{% endif %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1239[1, 2, 3, 9])KJ");
+    KJP("livelist003", R"KJ({% set l = [3,1,2] %}{% for x in l %}{% set _ = l.sort() %}{x}{% endfor %}{l})KJ", kj_obj({}), R"KJ(323[1, 2, 3])KJ");
+    KJP("livelist004", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{loop.last}{% if x==1 %}{% set _ = l.pop() %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(1False2True)KJ");
+    KJP("livelist005", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.insert(0, 0) %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(1123)KJ");
+    KJP("livelist006", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% set _ = l.clear() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1[])KJ");
+    KJP("livelist007", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{% if loop.first %}{% set _ = l.extend([7, 8]) %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(12378)KJ");
+    KJP("livelist008", R"KJ({% set l = [1,2,3] %}{% for x in l %}{x}{loop.revindex}{loop.length}{% if x == 1 %}{% set _ = l.pop() %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(133223)KJ");
+    KJP("livelist009", R"KJ({% set l = [1,2,3] %}{% for x in l if x != 2 %}{x}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1[1, 2])KJ");
+    KJP("livelist010", R"KJ({% set l = [1,2,3] %}{% for x in l|list %}{x}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[])KJ");
+    KJP("livelist011", R"KJ({% set l = [1,2,3] %}{% for x in l %}{loop.nextitem}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("livelist012", R"KJ({% set l = [1,2] %}{% for x in l %}{% for y in l %}{x}{y}{% endfor %}{% set _ = l.pop() %}{% endfor %})KJ", kj_obj({}), R"KJ(1112)KJ");
+    KJP("livelist013", R"KJ({% set t = (1,2,3) %}{% for x in t %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("livelist014", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% endfor %}ok)KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("livelist015", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.pop('b') %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP("livelist016", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% set _ = d.update({'a': 5}) %}{k}{d[k]}{% endfor %})KJ", kj_obj({}), R"KJ(a5b2)KJ");
+    KJP("livelist017", R"KJ({% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{% set _ = d.__setitem__('b', 9) %}{k}{v}{% endfor %})KJ", kj_obj({}), R"KJ(a1b9)KJ");
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'endfor' or 'else'. The innermost block that needs to 
+    KJP_ERR("livelist018", R"KJ({% set d = {'a':1} %}{% for k in d %}{% set _ = d.update({'n':1}) %}{% break %}{% endfor %}ok)KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("livelist019", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d %}{% if k == 'a' %}{% set _ = d.pop('a') %}{% endif %}{% endfor %}ok)KJ", kj_obj({}));
+    KJP("livelist020", R"KJ({% set d = {'a':1} %}{% for k in d.keys() %}{k}{% endfor %}{% set _ = d.update({'n':1}) %}{% for k in d.keys() %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(aan)KJ");
+    KJP("livelist021", R"KJ({% set l = [1,2,3] %}{% for x in l %}{% set _ = l.append(x) %}{% if loop.index > 5 %}{% set _ = l.clear() %}{% endif %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(123123)KJ");
+}
+
+// ---- reprcf: repr of format and private-use characters inside containers; \U escapes above U+FFFF
+static void test_group_reprcf() {
+    KJP("reprcf000", R"KJ({ ['؀'] }{ ('￹',) }{ {'': 1} }{ ['󠀁'] })KJ", kj_obj({}), R"KJ(['\u0600']('\ufff9',){'': 1}['\U000e0001'])KJ");
+    KJP("reprcf001", R"KJ({ [''] }{ [''] }{ ['󰀀'] }{ ['􏿽'] })KJ", kj_obj({}), R"KJ(['\ue000']['\uf8ff']['\U000f0000']['\U0010fffd'])KJ");
+    KJP("reprcf002", "{ ['\330\234'] }{ ['\333\235'] }{ ['\334\217'] }{ ['\340\242\220'] }{ ['\340\243\242'] }{ ['\357\277\272'] }{ ['\360\235\205\263'] }{ ['\363\240\200\240'] }{ ['\363\240\201\277'] }", kj_obj({}), R"KJ(['\u061c']['\u06dd']['\u070f']['\u0890']['\u08e2']['\ufffa']['\U0001d173']['\U000e0020']['\U000e007f'])KJ");
+    KJP("reprcf003", R"KJ({ ['a؀b']|string|length })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("reprcf004", R"KJ({ 'a؀b'|list|length }{ ['؀'][0]|length })KJ", kj_obj({}), R"KJ(31)KJ");
+    KJP("reprcf005", R"KJ({ {'؀': ''} })KJ", kj_obj({}), R"KJ({'\u0600': '\ue000'})KJ");
+    KJP("reprcf006", "{ ['\302\255', '\342\200\213', '\342\201\240', '\357\273\277', '\342\201\246'] }", kj_obj({}), R"KJ(['\xad', '\u200b', '\u2060', '\ufeff', '\u2066'])KJ");
+    KJP("reprcf007", R"KJ({ ['؅', '؆'] })KJ", kj_obj({}), R"KJ(['\u0605', '؆'])KJ");
+    KJP("reprcf008", R"KJ({ ['𓐰', '𛲠', '𑂽'] })KJ", kj_obj({}), R"KJ(['\U00013430', '\U0001bca0', '\U000110bd'])KJ");
+    KJP("reprcf009", R"KJ({ ['😀'] }{ ['é', 'ü', '日本'] })KJ", kj_obj({}), R"KJ(['😀']['é', 'ü', '日本'])KJ");
+    KJP("reprcf010", R"KJ({ '؀'|string }{ ['؀']|join })KJ", kj_obj({}), R"KJ(؀؀)KJ");
+    KJP("reprcf011", R"KJ({ ('؀', '') })KJ", kj_obj({}), R"KJ(('\u0600', '\ue000'))KJ");
+}
+
+// ---- tojsonkeys: |tojson of a dict with non-string keys
+static void test_group_tojsonkeys() {
+    KJP("tojsonkeys000", R"KJ({ {1:2}|tojson }{ {None:1}|tojson }{ {true:1}|tojson }{ {false:1}|tojson }{ {1.5:1}|tojson })KJ", kj_obj({}), R"KJ({"1": 2}{"null": 1}{"true": 1}{"false": 1}{"1.5": 1})KJ");
+    // python: TypeError: keys must be str, int, float, bool or None, not tuple
+    KJP_ERR("tojsonkeys001", R"KJ({ {(1,2):3}|tojson })KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'str' and 'int'
+    KJP_ERR("tojsonkeys002", R"KJ({ {1:2, 'a': 3}|tojson })KJ", kj_obj({}));
+    KJP("tojsonkeys003", R"KJ({ {2:1, 1:2}|tojson })KJ", kj_obj({}), R"KJ({"1": 2, "2": 1})KJ");
+    // python: TypeError: '<' not supported between instances of 'int' and 'str'
+    KJP_ERR("tojsonkeys004", R"KJ({ {'b': 1, 2: 1, None: 0}|tojson })KJ", kj_obj({}));
+    KJP("tojsonkeys005", R"KJ({ {1: {2: 3}}|tojson })KJ", kj_obj({}), R"KJ({"1": {"2": 3}})KJ");
+    KJP("tojsonkeys006", R"KJ({ {1e20: 1}|tojson }{ {0.1: 1}|tojson })KJ", kj_obj({}), R"KJ({"1e+20": 1}{"0.1": 1})KJ");
+}
+
+// ---- undefarg: an Undefined given as an argument is a value, not a missing argument
+static void test_group_undefarg() {
+    KJP("undefarg000", R"KJ({ 'x'|int(nosuch) }|{ 'x'|float(nosuch) }|{ 'x'|int(5) }{ 'x'|float(2) }{ 'x'|int }{ 'x'|float })KJ", kj_obj({}), R"KJ(||5200.0)KJ");
+    KJP("undefarg001", R"KJ({ '7'|int(nosuch) }{ '7'|float(nosuch) })KJ", kj_obj({}), R"KJ(77.0)KJ");
+    // python: UndefinedError: 'x' is undefined
+    KJP_ERR("undefarg002", R"KJ({ x|int(nosuch) })KJ", kj_obj({}));
+    KJP("undefarg003", R"KJ({ none|int(nosuch) }|{ none|float(nosuch) }|{ [1]|int(nosuch) }|{ {}|float(nosuch) })KJ", kj_obj({}), R"KJ(|||)KJ");
+    KJP("undefarg004", R"KJ({ 'x'|int(default=nosuch) }|{ 'x'|float(default=nosuch) })KJ", kj_obj({}), R"KJ(|)KJ");
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("undefarg005", R"KJ({ params.X|int(params.Y) })KJ", kj_obj({}));
+    KJP("undefarg006", R"KJ({ 'x'|int(nosuch, 16) }|)KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("undefarg007", R"KJ({ 'ff'|int(nosuch, 16) })KJ", kj_obj({}), R"KJ(255)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg008", R"KJ({ 'x'|int(nosuch) + 1 })KJ", kj_obj({}));
+    KJP("undefarg009", R"KJ({ ('x'|int(nosuch)) is defined }{ ('x'|int(nosuch)) is undefined })KJ", kj_obj({}), R"KJ(FalseTrue)KJ");
+    KJP("undefarg010", R"KJ({ 'x'|int(nosuch)|default('d') })KJ", kj_obj({}), R"KJ(d)KJ");
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("undefarg011", R"KJ({ (1.5)|round(nosuch) })KJ", kj_obj({}));
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("undefarg012", R"KJ({ (1.5)|round(precision=nosuch) })KJ", kj_obj({}));
+    // python: FilterArgumentError: method must be common, ceil or floor
+    KJP_ERR("undefarg013", R"KJ({ (1.5)|round(1, nosuch) })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg014", R"KJ({ [1,2,3]|sum(start=nosuch) })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg015", R"KJ({ [1,2,3]|sum(0, nosuch) })KJ", kj_obj({}));
+}
+
+// ---- attrundef: |attr of an Undefined raises; an Undefined is callable until it is called
+static void test_group_attrundef() {
+    // python: UndefinedError: No first item, sequence was empty.
+    KJP_ERR("attrundef000", R"KJ({ []|first|attr('x') })KJ", kj_obj({}));
+    // python: UndefinedError: tuple object has no element 3
+    KJP_ERR("attrundef001", R"KJ({ ((1,)[3])|attr('0') })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict object' has no attribute 'x'
+    KJP_ERR("attrundef002", R"KJ({ {}.x|attr('y') })KJ", kj_obj({}));
+    // python: UndefinedError: 'x_' is undefined
+    KJP_ERR("attrundef003", R"KJ({ x_|attr('y') })KJ", kj_obj({}));
+    KJP("attrundef004", R"KJ({ [1]|attr('x') }|{ 'a'|attr('upper') is callable })KJ", kj_obj({}), R"KJ(|True)KJ");
+    KJP("attrundef005", R"KJ({ ([]|first) is callable })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("attrundef006", R"KJ({ u_ is callable }{ x is callable })KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("attrundef007", R"KJ({ u_ is callable != 0 })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("attrundef008", R"KJ({ [] is callable }{ 1 is callable }{ none is callable })KJ", kj_obj({}), R"KJ(FalseFalseFalse)KJ");
+    KJP("attrundef009", R"KJ({% macro m() %}{% endmacro %}{ m is callable }{ range is callable }{ namespace is callable })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+}
+
+// ---- kwnames: a keyword argument name that is not an identifier is a syntax error, not a crash
+static void test_group_kwnames() {
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames000", R"KJ({ dict(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames001", R"KJ({ dict('a'=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames002", R"KJ({ range(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames003", R"KJ({ f(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames004", R"KJ({ [1]|sort(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames005", R"KJ({ [1]|map(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames006", R"KJ({ [].append(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames007", R"KJ({ {}.update('a'=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames008", R"KJ({ 'a'.join(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames009", R"KJ({ namespace(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("kwnames010", R"KJ({ dict(a=1, 2=3) })KJ", kj_obj({}));
+    KJP("kwnames011", R"KJ({ dict(a=1) })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames012", R"KJ({ dict((a)=1) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames013", R"KJ({ dict(a.b=1) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames014", R"KJ({ [1]|first(x.y=1) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames015", R"KJ({% macro m(a) %}{% endmacro %}{ m(1=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames016", R"KJ({% macro m(a) %}{% endmacro %}{% call m(1=2) %}{% endcall %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ')'
+    KJP_ERR("kwnames017", R"KJ({ dict(a=) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected '='
+    KJP_ERR("kwnames018", R"KJ({ dict(=1) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '='
+    KJP_ERR("kwnames019", R"KJ({ ('a')=1 })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '='
+    KJP_ERR("kwnames020", R"KJ({ f(a=1)=2 })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '='
+    KJP_ERR("kwnames021", R"KJ({ 'a'.upper(1=2)(3=4) })KJ", kj_obj({}));
+}
+
 void test_kjinja_py() {
     test_kjinja_py_bulk();
     test_group_repr();
@@ -5500,6 +6165,25 @@ void test_kjinja_py() {
     test_group_latin1();
     test_group_truncatemisc();
     test_group_nanorder();
+    test_group_genmisc();
+    test_group_scopes();
+    test_group_macroscope();
+    test_group_macroattrs();
+    test_group_varargs();
+    test_group_unpack();
+    test_group_recursive();
+    test_group_filterblock();
+    test_group_strip();
+    test_group_lines();
+    test_group_sigs();
+    test_group_namespace();
+    test_group_constfold();
+    test_group_livelist();
+    test_group_reprcf();
+    test_group_tojsonkeys();
+    test_group_undefarg();
+    test_group_attrundef();
+    test_group_kwnames();
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)
@@ -7249,9 +7933,9 @@ b     )KJ", true},
     {R"KJ({'%+#0c' % 'é'})KJ", R"KJ(é)KJ", true},
     {R"KJ({'%+08.c' % 'é'})KJ", R"KJ(       é)KJ", true},
     {R"KJ({'% 15.c' % 233})KJ", R"KJ(              é)KJ", true},
-    {R"KJ({'%#15.8c' % true})KJ", R"KJ(              )KJ", true},
+    {R"KJ({'%#15.8c' % true})KJ", "              \001", true},
     {R"KJ({'%-1.8c' % 128512})KJ", R"KJ(😀)KJ", true},
-    {R"KJ({'%1.c' % true})KJ", R"KJ()KJ", true},
+    {R"KJ({'%1.c' % true})KJ", "\001", true},
     {R"KJ({'% 08c' % 65})KJ", R"KJ(       A)KJ", true},
     {R"KJ({'%#.3c' % 1114112})KJ", R"KJ()KJ", false},
     {R"KJ({'%-03.3c' % 'é'})KJ", R"KJ(é  )KJ", true},
@@ -7270,7 +7954,7 @@ b     )KJ", true},
     {R"KJ({'%+#0.c' % ''})KJ", R"KJ()KJ", false},
     {R"KJ({'% 01.8c' % 'ab'})KJ", R"KJ()KJ", false},
     {R"KJ({'%+15.3c' % 'x'})KJ", R"KJ(              x)KJ", true},
-    {R"KJ({'% .c' % true})KJ", R"KJ()KJ", true},
+    {R"KJ({'% .c' % true})KJ", "\001", true},
     {R"KJ({'%#-3.3c' % 128512})KJ", R"KJ(😀  )KJ", true},
     {R"KJ({'%0.3c' % 233})KJ", R"KJ(é)KJ", true},
     {R"KJ({'%+ 15.3c' % 233})KJ", R"KJ(              é)KJ", true},
@@ -7283,7 +7967,7 @@ b     )KJ", true},
     {R"KJ({'%-8.8c' % 1.5})KJ", R"KJ()KJ", false},
     {R"KJ({'% 015.0c' % 65})KJ", R"KJ(              A)KJ", true},
     {R"KJ({'%#-8.0c' % 1.5})KJ", R"KJ()KJ", false},
-    {R"KJ({'%+01.1c' % true})KJ", R"KJ()KJ", true},
+    {R"KJ({'%+01.1c' % true})KJ", "\001", true},
     {R"KJ({'%#-15.1c' % 233})KJ", R"KJ(é              )KJ", true},
     {R"KJ({'%+#03.c' % 128512})KJ", R"KJ(  😀)KJ", true},
     {R"KJ({'%03.8c' % 'x'})KJ", R"KJ(  x)KJ", true},
@@ -7294,7 +7978,7 @@ b     )KJ", true},
     {R"KJ({'%-+8.0c' % 'é'})KJ", R"KJ(é       )KJ", true},
     {R"KJ({'%+#08.8c' % -1})KJ", R"KJ()KJ", false},
     {R"KJ({'%c' % -1})KJ", R"KJ()KJ", false},
-    {R"KJ({'%-15.3c' % true})KJ", R"KJ(              )KJ", true},
+    {R"KJ({'%-15.3c' % true})KJ", "\001              ", true},
     {R"KJ({'%#-.3c' % 65})KJ", R"KJ(A)KJ", true},
     {R"KJ({'%+15.c' % 1114112})KJ", R"KJ()KJ", false},
     {R"KJ({'%#1.0c' % 'é'})KJ", R"KJ(é)KJ", true},
@@ -7333,9 +8017,9 @@ b     )KJ", true},
     {R"KJ({'%c' % 1114112})KJ", R"KJ()KJ", false},
     {R"KJ({'[%+10.3c]' % 1114112})KJ", R"KJ()KJ", false},
     {R"KJ({'%-#8c' % 1114112})KJ", R"KJ()KJ", false},
-    {R"KJ({'%c' % true})KJ", R"KJ()KJ", true},
-    {R"KJ({'[%+10.3c]' % true})KJ", R"KJ([         ])KJ", true},
-    {R"KJ({'%-#8c' % true})KJ", R"KJ(       )KJ", true},
+    {R"KJ({'%c' % true})KJ", "\001", true},
+    {R"KJ({'[%+10.3c]' % true})KJ", "[         \001]", true},
+    {R"KJ({'%-#8c' % true})KJ", "\001       ", true},
     {R"KJ({'%*d %r' % (0, 2.5)})KJ", R"KJ()KJ", false},
     {R"KJ({'%r' % ()})KJ", R"KJ()KJ", false},
     {R"KJ({'%d' % (-255, 2.5, 255, -0.5)})KJ", R"KJ()KJ", false},
@@ -19902,7 +20586,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_fmtspec[] = 
     {R"KJ({'{:^#010,.10%}|'.format(true)})KJ", R"KJ(100.0000000000%|)KJ", true},
     {R"KJ({'{:<08F}|'.format(-1e-5)})KJ", R"KJ(-0.000010|)KJ", true},
     {R"KJ({'{:020_.3c}|'.format(1e22)})KJ", R"KJ()KJ", false},
-    {R"KJ({'{:*<14c}|'.format(true)})KJ", R"KJ(*************|)KJ", true},
+    {R"KJ({'{:*<14c}|'.format(true)})KJ", "\001*************|", true},
     {R"KJ({'{:#_.0}|'.format(-42)})KJ", R"KJ()KJ", false},
     {R"KJ({'{:8d}|'.format(12345678901234567.0)})KJ", R"KJ()KJ", false},
     {R"KJ({'{:=02.3n}|'.format(true)})KJ", R"KJ()KJ", false},
@@ -21188,7 +21872,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_fmtspec[] = 
     {R"KJ({'{:1_d}|'.format('é')})KJ", R"KJ()KJ", false},
     {R"KJ({'{:-014}|'.format(0)})KJ", R"KJ(00000000000000|)KJ", true},
     {R"KJ({'{:>g}|'.format(2.5)})KJ", R"KJ(2.5|)KJ", true},
-    {R"KJ({'{:*>010c}|'.format(5)})KJ", R"KJ(*********|)KJ", true},
+    {R"KJ({'{:*>010c}|'.format(5)})KJ", "*********\005|", true},
     {R"KJ({'{: ^08o}|'.format(-42)})KJ", R"KJ(  -52   |)KJ", true},
     {R"KJ({'{:2.2d}|'.format(2.5)})KJ", R"KJ()KJ", false},
     {R"KJ({'{: ^0.10}|'.format(-1e-5)})KJ", R"KJ(-1e-05|)KJ", true},
@@ -21537,7 +22221,7 @@ static const struct { const char* t; const char* e; bool ok; } BULK_fmtspec[] = 
     {R"KJ({'{:8x}|'.format(0.0)})KJ", R"KJ()KJ", false},
     {R"KJ({'{:z5f}|'.format(0)})KJ", R"KJ(0.000000|)KJ", true},
     {R"KJ({'{:+z_%}|'.format(12345678901234567.0)})KJ", R"KJ(+1_234_567_890_123_456_768.000000%|)KJ", true},
-    {R"KJ({'{:<2c}|'.format(5)})KJ", R"KJ( |)KJ", true},
+    {R"KJ({'{:<2c}|'.format(5)})KJ", "\005 |", true},
     {R"KJ({'{:é=+2b}|'.format('ab')})KJ", R"KJ()KJ", false},
     {R"KJ({'{:*^010.3s}|'.format(255)})KJ", R"KJ()KJ", false},
     {R"KJ({'{:-8_}|'.format(-0.0)})KJ", R"KJ(    -0.0|)KJ", true},
@@ -23606,6 +24290,1062 @@ static void run_bulk_fmtspec() {
     }
 }
 
+// generators: filters that return generators or iterators in Jinja2 2.11 (select, reject, selectattr, rejectattr, map, batch, slice, unique, reverse), dict views and ranges, against every use: truthiness, single pass, len, last, subscripts, +, *, is sequence, ==, unpacking
+static const struct { const char* t; const char* e; bool ok; } BULK_generators[] = {
+    {R"KJ({% if [1,2,3]|select('odd') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd')|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd')|sum})KJ", R"KJ(4)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|join(',')})KJ", R"KJ(1,3)KJ", true},
+    {R"KJ({[1,2,3]|select('odd') is sequence}{[1,2,3]|select('odd') is iterable}{[1,2,3]|select('odd') is string}{[1,2,3]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|list|length}{[1,2,3]|select('odd')|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{g|list}|{g|list})KJ", R"KJ([1, 3]|[])KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(13|)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2,3]|select('odd') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd')|max}{[1,2,3]|select('odd')|min})KJ", R"KJ(31)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd')|select|list})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[1,2,3]|select('odd') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2,3]|select('odd')})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2,3]|select('odd') %}{a}{b})KJ", R"KJ(13)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([1, 3][])KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{g|first}{g|first})KJ", R"KJ(13)KJ", true},
+    {R"KJ({% set g = [1,2,3]|select('odd') %}{g|sum}{g|sum})KJ", R"KJ(40)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|select('odd'))})KJ", R"KJ([1, 3][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2,3]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 3][])KJ", true},
+    {R"KJ({{'k': [1,2,3]|select('odd')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|select('odd')|reverse|list}{[1,2,3]|select('odd')|reverse|list})KJ", R"KJ([3, 1][3, 1])KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|sort})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|unique|list})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|map('string')|join})KJ", R"KJ(13)KJ", true},
+    {R"KJ({[1,2,3]|select('odd')|batch(1)|list})KJ", R"KJ([[1], [3]])KJ", true},
+    {R"KJ({% if [2]|select('odd') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[2]|select('odd')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd')|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[2]|select('odd')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd')|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[2]|select('odd')|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[2]|select('odd') is sequence}{[2]|select('odd') is iterable}{[2]|select('odd') is string}{[2]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[2]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[2]|select('odd')|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[2]|select('odd')|list|length}{[2]|select('odd')|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [2]|select('odd') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd')|max}{[2]|select('odd')|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[2]|select('odd')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd')|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[2]|select('odd') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [2]|select('odd')})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [2]|select('odd') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = [2]|select('odd') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = [2]|select('odd') %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([2]|select('odd'))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[2]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': [2]|select('odd')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[2]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[2]|select('odd')|reverse|list}{[2]|select('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[2]|select('odd')|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[2]|select('odd')|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[2]|select('odd')|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[2]|select('odd')|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if []|select('odd') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[]|select('odd')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd')|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|select('odd')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd')|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|select('odd')|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|select('odd') is sequence}{[]|select('odd') is iterable}{[]|select('odd') is string}{[]|select('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[]|select('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[]|select('odd')|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|select('odd')|list|length}{[]|select('odd')|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not []|select('odd') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd')|max}{[]|select('odd')|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|select('odd')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd')|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|select('odd') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + []|select('odd')})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = []|select('odd') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|select('odd') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|select('odd') %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|select('odd'))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|select('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|select('odd')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|select('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|select('odd')|reverse|list}{[]|select('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|select('odd')|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|select('odd')|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|select('odd')|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|select('odd')|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [1,2,3]|reject('odd') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd')|first})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd')|sum})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|join(',')})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd') is sequence}{[1,2,3]|reject('odd') is iterable}{[1,2,3]|reject('odd') is string}{[1,2,3]|reject('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|list|length}{[1,2,3]|reject('odd')|list|length})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{g|list}|{g|list})KJ", R"KJ([2]|[])KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(2|)KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(1E)KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2,3]|reject('odd') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd')|max}{[1,2,3]|reject('odd')|min})KJ", R"KJ(22)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd')|select|list})KJ", R"KJ([2])KJ", true},
+    {R"KJ({[1,2,3]|reject('odd') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2,3]|reject('odd')})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2,3]|reject('odd') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([2][])KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{g|first}{g|first})KJ", R"KJ(2)KJ", true},
+    {R"KJ({% set g = [1,2,3]|reject('odd') %}{g|sum}{g|sum})KJ", R"KJ(20)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|reject('odd'))})KJ", R"KJ([2][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2,3]|reject('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([2][])KJ", true},
+    {R"KJ({{'k': [1,2,3]|reject('odd')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|reject('odd')|reverse|list}{[1,2,3]|reject('odd')|reverse|list})KJ", R"KJ([2][2])KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|sort})KJ", R"KJ([2])KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|unique|list})KJ", R"KJ([2])KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|map('string')|join})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2,3]|reject('odd')|batch(1)|list})KJ", R"KJ([[2]])KJ", true},
+    {R"KJ({% if [1,3]|reject('odd') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,3]|reject('odd')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd')|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[1,3]|reject('odd')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd')|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[1,3]|reject('odd')|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[1,3]|reject('odd') is sequence}{[1,3]|reject('odd') is iterable}{[1,3]|reject('odd') is string}{[1,3]|reject('odd') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,3]|reject('odd')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,3]|reject('odd')|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[1,3]|reject('odd')|list|length}{[1,3]|reject('odd')|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,3]|reject('odd') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd')|max}{[1,3]|reject('odd')|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[1,3]|reject('odd')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd')|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[1,3]|reject('odd') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,3]|reject('odd')})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,3]|reject('odd') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = [1,3]|reject('odd') %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,3]|reject('odd'))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,3]|reject('odd')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': [1,3]|reject('odd')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,3]|reject('odd')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,3]|reject('odd')|reverse|list}{[1,3]|reject('odd')|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[1,3]|reject('odd')|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[1,3]|reject('odd')|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[1,3]|reject('odd')|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[1,3]|reject('odd')|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [{'a':1},{'a':0}]|selectattr('a') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|first})KJ", R"KJ({'a': 1})KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|join(',')})KJ", R"KJ({'a': 1})KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a') is sequence}{[{'a':1},{'a':0}]|selectattr('a') is iterable}{[{'a':1},{'a':0}]|selectattr('a') is string}{[{'a':1},{'a':0}]|selectattr('a') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|list|length}{[{'a':1},{'a':0}]|selectattr('a')|list|length})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{g|list}|{g|list})KJ", R"KJ([{'a': 1}]|[])KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ({'a': 1}|)KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(1E)KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [{'a':1},{'a':0}]|selectattr('a') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|max}{[{'a':1},{'a':0}]|selectattr('a')|min})KJ", R"KJ({'a': 1}{'a': 1})KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|select|list})KJ", R"KJ([{'a': 1}])KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [{'a':1},{'a':0}]|selectattr('a')})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [{'a':1},{'a':0}]|selectattr('a') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([{'a': 1}][])KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{g|first}{g|first})KJ", R"KJ({'a': 1})KJ", true},
+    {R"KJ({% set g = [{'a':1},{'a':0}]|selectattr('a') %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([{'a':1},{'a':0}]|selectattr('a'))})KJ", R"KJ([{'a': 1}][])KJ", true},
+    {R"KJ({% set n = namespace(g=[{'a':1},{'a':0}]|selectattr('a')) %}{n.g|list}{n.g|list})KJ", R"KJ([{'a': 1}][])KJ", true},
+    {R"KJ({{'k': [{'a':1},{'a':0}]|selectattr('a')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|reverse|list}{[{'a':1},{'a':0}]|selectattr('a')|reverse|list})KJ", R"KJ([{'a': 1}][{'a': 1}])KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|sort})KJ", R"KJ([{'a': 1}])KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|unique|list})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|map('string')|join})KJ", R"KJ({'a': 1})KJ", true},
+    {R"KJ({[{'a':1},{'a':0}]|selectattr('a')|batch(1)|list})KJ", R"KJ([[{'a': 1}]])KJ", true},
+    {R"KJ({% if [{'a':1}]|rejectattr('a') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a')|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a')|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a') is sequence}{[{'a':1}]|rejectattr('a') is iterable}{[{'a':1}]|rejectattr('a') is string}{[{'a':1}]|rejectattr('a') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|list|length}{[{'a':1}]|rejectattr('a')|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [{'a':1}]|rejectattr('a') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a')|max}{[{'a':1}]|rejectattr('a')|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a')|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [{'a':1}]|rejectattr('a')})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [{'a':1}]|rejectattr('a') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = [{'a':1}]|rejectattr('a') %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([{'a':1}]|rejectattr('a'))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[{'a':1}]|rejectattr('a')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': [{'a':1}]|rejectattr('a')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[{'a':1}]|rejectattr('a')|reverse|list}{[{'a':1}]|rejectattr('a')|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[{'a':1}]|rejectattr('a')|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [1,2]|map('string') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2]|map('string')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2]|map('string')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|join(',')})KJ", R"KJ(1,2)KJ", true},
+    {R"KJ({[1,2]|map('string') is sequence}{[1,2]|map('string') is iterable}{[1,2]|map('string') is string}{[1,2]|map('string') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2]|map('string')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|map('string')|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|map('string')|list|length}{[1,2]|map('string')|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{g|list}|{g|list})KJ", R"KJ(['1', '2']|[])KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(12|)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2]|map('string') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|max}{[1,2]|map('string')|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({[1,2]|map('string')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|select|list})KJ", R"KJ(['1', '2'])KJ", true},
+    {R"KJ({[1,2]|map('string') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2]|map('string')})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2]|map('string') %}{a}{b})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ(['1', '2'][])KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{g|first}{g|first})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = [1,2]|map('string') %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|map('string'))})KJ", R"KJ(['1', '2'][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2]|map('string')) %}{n.g|list}{n.g|list})KJ", R"KJ(['1', '2'][])KJ", true},
+    {R"KJ({{'k': [1,2]|map('string')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2]|map('string')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|map('string')|reverse|list}{[1,2]|map('string')|reverse|list})KJ", R"KJ(['2', '1']['2', '1'])KJ", true},
+    {R"KJ({[1,2]|map('string')|sort})KJ", R"KJ(['1', '2'])KJ", true},
+    {R"KJ({[1,2]|map('string')|unique|list})KJ", R"KJ(['1', '2'])KJ", true},
+    {R"KJ({[1,2]|map('string')|map('string')|join})KJ", R"KJ(12)KJ", true},
+    {R"KJ({[1,2]|map('string')|batch(1)|list})KJ", R"KJ([['1'], ['2']])KJ", true},
+    {R"KJ({% if []|map('string') %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[]|map('string')|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string')|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|map('string')|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string')|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|map('string')|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|map('string') is sequence}{[]|map('string') is iterable}{[]|map('string') is string}{[]|map('string') is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[]|map('string')[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string') == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[]|map('string')|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|map('string')|list|length}{[]|map('string')|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|map('string') %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|map('string') %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|map('string') %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|map('string') %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not []|map('string') else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string')|max}{[]|map('string')|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|map('string')|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string')|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|map('string') + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + []|map('string')})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string') * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = []|map('string') %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|map('string') %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = []|map('string') %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|map('string') %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|map('string') %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|map('string'))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|map('string')) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|map('string')}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|map('string')[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|map('string')|reverse|list}{[]|map('string')|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|map('string')|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|map('string')|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|map('string')|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|map('string')|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [1,2,3]|batch(2) %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|first})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|join(',')})KJ", R"KJ([1, 2],[3])KJ", true},
+    {R"KJ({[1,2,3]|batch(2) is sequence}{[1,2,3]|batch(2) is iterable}{[1,2,3]|batch(2) is string}{[1,2,3]|batch(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2,3]|batch(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|list|length}{[1,2,3]|batch(2)|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{g|list}|{g|list})KJ", R"KJ([[1, 2], [3]]|[])KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ([1, 2][3]|)KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2,3]|batch(2) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|max}{[1,2,3]|batch(2)|min})KJ", R"KJ([3][1, 2])KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|select|list})KJ", R"KJ([[1, 2], [3]])KJ", true},
+    {R"KJ({[1,2,3]|batch(2) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2,3]|batch(2)})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2) * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2,3]|batch(2) %}{a}{b})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{g|first}{g|first})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({% set g = [1,2,3]|batch(2) %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|batch(2))})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2,3]|batch(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({{'k': [1,2,3]|batch(2)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,3]|batch(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|reverse|list}{[1,2,3]|batch(2)|reverse|list})KJ", R"KJ([[3], [1, 2]][[3], [1, 2]])KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|sort})KJ", R"KJ([[1, 2], [3]])KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|unique|list})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|batch(2)|map('string')|join})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({[1,2,3]|batch(2)|batch(1)|list})KJ", R"KJ([[[1, 2]], [[3]]])KJ", true},
+    {R"KJ({% if []|batch(2) %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[]|batch(2)|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2)|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|batch(2)|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2)|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|batch(2)|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|batch(2) is sequence}{[]|batch(2) is iterable}{[]|batch(2) is string}{[]|batch(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[]|batch(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[]|batch(2)|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|batch(2)|list|length}{[]|batch(2)|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not []|batch(2) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2)|max}{[]|batch(2)|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|batch(2)|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2)|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|batch(2) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + []|batch(2)})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2) * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = []|batch(2) %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|batch(2) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|batch(2) %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|batch(2))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|batch(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|batch(2)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|batch(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|batch(2)|reverse|list}{[]|batch(2)|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|batch(2)|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|batch(2)|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|batch(2)|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|batch(2)|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [1,2,3]|slice(2) %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|first})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|join(',')})KJ", R"KJ([1, 2],[3])KJ", true},
+    {R"KJ({[1,2,3]|slice(2) is sequence}{[1,2,3]|slice(2) is iterable}{[1,2,3]|slice(2) is string}{[1,2,3]|slice(2) is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2,3]|slice(2)[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|list|length}{[1,2,3]|slice(2)|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{g|list}|{g|list})KJ", R"KJ([[1, 2], [3]]|[])KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ([1, 2][3]|)KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2,3]|slice(2) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|max}{[1,2,3]|slice(2)|min})KJ", R"KJ([3][1, 2])KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|select|list})KJ", R"KJ([[1, 2], [3]])KJ", true},
+    {R"KJ({[1,2,3]|slice(2) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2,3]|slice(2)})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2) * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2,3]|slice(2) %}{a}{b})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{g|first}{g|first})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({% set g = [1,2,3]|slice(2) %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,3]|slice(2))})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2,3]|slice(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([[1, 2], [3]][])KJ", true},
+    {R"KJ({{'k': [1,2,3]|slice(2)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,3]|slice(2)[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|reverse|list}{[1,2,3]|slice(2)|reverse|list})KJ", R"KJ([[3], [1, 2]][[3], [1, 2]])KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|sort})KJ", R"KJ([[1, 2], [3]])KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|unique|list})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,3]|slice(2)|map('string')|join})KJ", R"KJ([1, 2][3])KJ", true},
+    {R"KJ({[1,2,3]|slice(2)|batch(1)|list})KJ", R"KJ([[[1, 2]], [[3]]])KJ", true},
+    {R"KJ({% if [1,2,2]|unique %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2,2]|unique|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,2]|unique|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique|sum})KJ", R"KJ(3)KJ", true},
+    {R"KJ({[1,2,2]|unique|join(',')})KJ", R"KJ(1,2)KJ", true},
+    {R"KJ({[1,2,2]|unique is sequence}{[1,2,2]|unique is iterable}{[1,2,2]|unique is string}{[1,2,2]|unique is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2,2]|unique[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,2]|unique|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2,2]|unique|list|length}{[1,2,2]|unique|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{g|list}|{g|list})KJ", R"KJ([1, 2]|[])KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(12|)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2,2]|unique else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique|max}{[1,2,2]|unique|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({[1,2,2]|unique|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique|select|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2,2]|unique + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2,2]|unique})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2,2]|unique %}{a}{b})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([1, 2][])KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{g|first}{g|first})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = [1,2,2]|unique %}{g|sum}{g|sum})KJ", R"KJ(30)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2,2]|unique)})KJ", R"KJ([1, 2][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2,2]|unique) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][])KJ", true},
+    {R"KJ({{'k': [1,2,2]|unique}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2,2]|unique[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2,2]|unique|reverse|list}{[1,2,2]|unique|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
+    {R"KJ({[1,2,2]|unique|sort})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2,2]|unique|unique|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2,2]|unique|map('string')|join})KJ", R"KJ(12)KJ", true},
+    {R"KJ({[1,2,2]|unique|batch(1)|list})KJ", R"KJ([[1], [2]])KJ", true},
+    {R"KJ({% if []|unique %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[]|unique|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|unique|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|unique|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|unique is sequence}{[]|unique is iterable}{[]|unique is string}{[]|unique is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[]|unique[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[]|unique|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|unique|list|length}{[]|unique|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|unique %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|unique %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|unique %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|unique %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not []|unique else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique|max}{[]|unique|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|unique|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|unique + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + []|unique})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = []|unique %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|unique %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = []|unique %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|unique %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|unique %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|unique)})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|unique) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|unique}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|unique[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|unique|reverse|list}{[]|unique|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|unique|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|unique|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|unique|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|unique|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if [1,2]|reverse %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2]|reverse|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse|first})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2]|reverse|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse|sum})KJ", R"KJ(3)KJ", true},
+    {R"KJ({[1,2]|reverse|join(',')})KJ", R"KJ(2,1)KJ", true},
+    {R"KJ({[1,2]|reverse is sequence}{[1,2]|reverse is iterable}{[1,2]|reverse is string}{[1,2]|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2]|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|reverse|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|reverse|list|length}{[1,2]|reverse|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{g|list}|{g|list})KJ", R"KJ([2, 1]|[])KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(21|)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not [1,2]|reverse else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse|max}{[1,2]|reverse|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({[1,2]|reverse|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse|select|list})KJ", R"KJ([2, 1])KJ", true},
+    {R"KJ({[1,2]|reverse + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + [1,2]|reverse})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = [1,2]|reverse %}{a}{b})KJ", R"KJ(21)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{g|first}{g|first})KJ", R"KJ(21)KJ", true},
+    {R"KJ({% set g = [1,2]|reverse %}{g|sum}{g|sum})KJ", R"KJ(30)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|reverse)})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2]|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({{'k': [1,2]|reverse}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2]|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|reverse|reverse|list}{[1,2]|reverse|reverse|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({[1,2]|reverse|sort})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2]|reverse|unique|list})KJ", R"KJ([2, 1])KJ", true},
+    {R"KJ({[1,2]|reverse|map('string')|join})KJ", R"KJ(21)KJ", true},
+    {R"KJ({[1,2]|reverse|batch(1)|list})KJ", R"KJ([[2], [1]])KJ", true},
+    {R"KJ({% if []|reverse %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[]|reverse|length})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|reverse|last})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|reverse|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|reverse is sequence}{[]|reverse is iterable}{[]|reverse is string}{[]|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({[]|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[]|reverse|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|reverse|list|length}{[]|reverse|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|reverse %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|reverse %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|reverse %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|reverse %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not []|reverse else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse|max}{[]|reverse|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|reverse|count})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|reverse + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + []|reverse})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = []|reverse %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|reverse %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set g = []|reverse %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|reverse %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|reverse %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|reverse)})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|reverse}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|reverse|reverse|list}{[]|reverse|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|reverse|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|reverse|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|reverse|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|reverse|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if (1,2)|reverse %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({(1,2)|reverse|length})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse|first})KJ", R"KJ(2)KJ", true},
+    {R"KJ({(1,2)|reverse|last})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse|sum})KJ", R"KJ(3)KJ", true},
+    {R"KJ({(1,2)|reverse|join(',')})KJ", R"KJ(2,1)KJ", true},
+    {R"KJ({(1,2)|reverse is sequence}{(1,2)|reverse is iterable}{(1,2)|reverse is string}{(1,2)|reverse is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({(1,2)|reverse[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({(1,2)|reverse|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({(1,2)|reverse|list|length}{(1,2)|reverse|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{g|list}|{g|list})KJ", R"KJ([2, 1]|[])KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(21|)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(22E)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not (1,2)|reverse else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse|max}{(1,2)|reverse|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({(1,2)|reverse|count})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse|select|list})KJ", R"KJ([2, 1])KJ", true},
+    {R"KJ({(1,2)|reverse + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + (1,2)|reverse})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = (1,2)|reverse %}{a}{b})KJ", R"KJ(21)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{g|first}{g|first})KJ", R"KJ(21)KJ", true},
+    {R"KJ({% set g = (1,2)|reverse %}{g|sum}{g|sum})KJ", R"KJ(30)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m((1,2)|reverse)})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({% set n = namespace(g=(1,2)|reverse) %}{n.g|list}{n.g|list})KJ", R"KJ([2, 1][])KJ", true},
+    {R"KJ({{'k': (1,2)|reverse}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({(1,2)|reverse[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|reverse|reverse|list}{(1,2)|reverse|reverse|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({(1,2)|reverse|sort})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({(1,2)|reverse|unique|list})KJ", R"KJ([2, 1])KJ", true},
+    {R"KJ({(1,2)|reverse|map('string')|join})KJ", R"KJ(21)KJ", true},
+    {R"KJ({(1,2)|reverse|batch(1)|list})KJ", R"KJ([[2], [1]])KJ", true},
+    {R"KJ({% if [3,1]|sort %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[3,1]|sort|length})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[3,1]|sort|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[3,1]|sort|last})KJ", R"KJ(3)KJ", true},
+    {R"KJ({[3,1]|sort|sum})KJ", R"KJ(4)KJ", true},
+    {R"KJ({[3,1]|sort|join(',')})KJ", R"KJ(1,3)KJ", true},
+    {R"KJ({[3,1]|sort is sequence}{[3,1]|sort is iterable}{[3,1]|sort is string}{[3,1]|sort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({[3,1]|sort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[3,1]|sort == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[3,1]|sort|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[3,1]|sort|list|length}{[3,1]|sort|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{g|list}|{g|list})KJ", R"KJ([1, 3]|[1, 3])KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(13|13)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(2212)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{g|length if g is sequence else 'gen'})KJ", R"KJ(2)KJ", true},
+    {R"KJ({{ 'N' if not [3,1]|sort else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[3,1]|sort|max}{[3,1]|sort|min})KJ", R"KJ(31)KJ", true},
+    {R"KJ({[3,1]|sort|count})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[3,1]|sort|select|list})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[3,1]|sort + [9]})KJ", R"KJ([1, 3, 9])KJ", true},
+    {R"KJ({[9] + [3,1]|sort})KJ", R"KJ([9, 1, 3])KJ", true},
+    {R"KJ({[3,1]|sort * 2})KJ", R"KJ([1, 3, 1, 3])KJ", true},
+    {R"KJ({% set a, b = [3,1]|sort %}{a}{b})KJ", R"KJ(13)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([1, 3][1, 3])KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{g|first}{g|first})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = [3,1]|sort %}{g|sum}{g|sum})KJ", R"KJ(44)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([3,1]|sort)})KJ", R"KJ([1, 3][1, 3])KJ", true},
+    {R"KJ({% set n = namespace(g=[3,1]|sort) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 3][1, 3])KJ", true},
+    {R"KJ({{'k': [3,1]|sort}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[3,1]|sort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[3,1]|sort|reverse|list}{[3,1]|sort|reverse|list})KJ", R"KJ([3, 1][3, 1])KJ", true},
+    {R"KJ({[3,1]|sort|sort})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[3,1]|sort|unique|list})KJ", R"KJ([1, 3])KJ", true},
+    {R"KJ({[3,1]|sort|map('string')|join})KJ", R"KJ(13)KJ", true},
+    {R"KJ({[3,1]|sort|batch(1)|list})KJ", R"KJ([[1], [3]])KJ", true},
+    {R"KJ({% if []|sort %}T{% else %}F{% endif %})KJ", R"KJ(F)KJ", true},
+    {R"KJ({[]|sort|length})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|sort|first})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|sort|last})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|sort|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|sort|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|sort is sequence}{[]|sort is iterable}{[]|sort is string}{[]|sort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({[]|sort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|sort == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|sort|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({[]|sort|list|length}{[]|sort|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = []|sort %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = []|sort %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = []|sort %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = []|sort %}{g|length if g is sequence else 'gen'})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{ 'N' if not []|sort else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|sort|max}{[]|sort|min})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|sort|count})KJ", R"KJ(0)KJ", true},
+    {R"KJ({[]|sort|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|sort + [9]})KJ", R"KJ([9])KJ", true},
+    {R"KJ({[9] + []|sort})KJ", R"KJ([9])KJ", true},
+    {R"KJ({[]|sort * 2})KJ", R"KJ([])KJ", true},
+    {R"KJ({% set a, b = []|sort %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = []|sort %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% set g = []|sort %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = []|sort %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = []|sort %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([]|sort)})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=[]|sort) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': []|sort}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[]|sort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[]|sort|reverse|list}{[]|sort|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({[]|sort|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|sort|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({[]|sort|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({[]|sort|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if {'a':1}|dictsort %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({{'a':1}|dictsort|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}|dictsort|first})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}|dictsort|last})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}|dictsort|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}|dictsort|join(',')})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}|dictsort is sequence}{{'a':1}|dictsort is iterable}{{'a':1}|dictsort is string}{{'a':1}|dictsort is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({{'a':1}|dictsort[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}|dictsort == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}|dictsort|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}|dictsort|list|length}{{'a':1}|dictsort|list|length})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{g|list}|{g|list})KJ", R"KJ([('a', 1)]|[('a', 1)])KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(('a', 1)|('a', 1))KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{g|length if g is sequence else 'gen'})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{ 'N' if not {'a':1}|dictsort else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}|dictsort|max}{{'a':1}|dictsort|min})KJ", R"KJ(('a', 1)('a', 1))KJ", true},
+    {R"KJ({{'a':1}|dictsort|count})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}|dictsort|select|list})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}|dictsort + [9]})KJ", R"KJ([('a', 1), 9])KJ", true},
+    {R"KJ({[9] + {'a':1}|dictsort})KJ", R"KJ([9, ('a', 1)])KJ", true},
+    {R"KJ({{'a':1}|dictsort * 2})KJ", R"KJ([('a', 1), ('a', 1)])KJ", true},
+    {R"KJ({% set a, b = {'a':1}|dictsort %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = {'a':1}|dictsort %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{g|first}{g|first})KJ", R"KJ(('a', 1)('a', 1))KJ", true},
+    {R"KJ({% set g = {'a':1}|dictsort %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}|dictsort)})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({% set n = namespace(g={'a':1}|dictsort) %}{n.g|list}{n.g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({{'k': {'a':1}|dictsort}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}|dictsort[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}|dictsort|reverse|list}{{'a':1}|dictsort|reverse|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({{'a':1}|dictsort|sort})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}|dictsort|unique|list})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}|dictsort|map('string')|join})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}|dictsort|batch(1)|list})KJ", R"KJ([[('a', 1)]])KJ", true},
+    {R"KJ({% if 'ab'|list %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({'ab'|list|length})KJ", R"KJ(2)KJ", true},
+    {R"KJ({'ab'|list|first})KJ", R"KJ(a)KJ", true},
+    {R"KJ({'ab'|list|last})KJ", R"KJ(b)KJ", true},
+    {R"KJ({'ab'|list|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({'ab'|list|join(',')})KJ", R"KJ(a,b)KJ", true},
+    {R"KJ({'ab'|list is sequence}{'ab'|list is iterable}{'ab'|list is string}{'ab'|list is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({'ab'|list[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({'ab'|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({'ab'|list|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({'ab'|list|list|length}{'ab'|list|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{g|list}|{g|list})KJ", R"KJ(['a', 'b']|['a', 'b'])KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(ab|ab)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(2212)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{g|length if g is sequence else 'gen'})KJ", R"KJ(2)KJ", true},
+    {R"KJ({{ 'N' if not 'ab'|list else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({'ab'|list|max}{'ab'|list|min})KJ", R"KJ(ba)KJ", true},
+    {R"KJ({'ab'|list|count})KJ", R"KJ(2)KJ", true},
+    {R"KJ({'ab'|list|select|list})KJ", R"KJ(['a', 'b'])KJ", true},
+    {R"KJ({'ab'|list + [9]})KJ", R"KJ(['a', 'b', 9])KJ", true},
+    {R"KJ({[9] + 'ab'|list})KJ", R"KJ([9, 'a', 'b'])KJ", true},
+    {R"KJ({'ab'|list * 2})KJ", R"KJ(['a', 'b', 'a', 'b'])KJ", true},
+    {R"KJ({% set a, b = 'ab'|list %}{a}{b})KJ", R"KJ(ab)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ(['a', 'b']['a', 'b'])KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{g|first}{g|first})KJ", R"KJ(aa)KJ", true},
+    {R"KJ({% set g = 'ab'|list %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m('ab'|list)})KJ", R"KJ(['a', 'b']['a', 'b'])KJ", true},
+    {R"KJ({% set n = namespace(g='ab'|list) %}{n.g|list}{n.g|list})KJ", R"KJ(['a', 'b']['a', 'b'])KJ", true},
+    {R"KJ({{'k': 'ab'|list}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({'ab'|list[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({'ab'|list|reverse|list}{'ab'|list|reverse|list})KJ", R"KJ(['b', 'a']['b', 'a'])KJ", true},
+    {R"KJ({'ab'|list|sort})KJ", R"KJ(['a', 'b'])KJ", true},
+    {R"KJ({'ab'|list|unique|list})KJ", R"KJ(['a', 'b'])KJ", true},
+    {R"KJ({'ab'|list|map('string')|join})KJ", R"KJ(ab)KJ", true},
+    {R"KJ({'ab'|list|batch(1)|list})KJ", R"KJ([['a'], ['b']])KJ", true},
+    {R"KJ({% if range(2) %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({range(2)|length})KJ", R"KJ(2)KJ", true},
+    {R"KJ({range(2)|first})KJ", R"KJ(0)KJ", true},
+    {R"KJ({range(2)|last})KJ", R"KJ(1)KJ", true},
+    {R"KJ({range(2)|sum})KJ", R"KJ(1)KJ", true},
+    {R"KJ({range(2)|join(',')})KJ", R"KJ(0,1)KJ", true},
+    {R"KJ({range(2) is sequence}{range(2) is iterable}{range(2) is string}{range(2) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({range(2)[0]})KJ", R"KJ(0)KJ", true},
+    {R"KJ({range(2) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({range(2)|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({range(2)|list|length}{range(2)|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = range(2) %}{g|list}|{g|list})KJ", R"KJ([0, 1]|[0, 1])KJ", true},
+    {R"KJ({% set g = range(2) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(01|01)KJ", true},
+    {R"KJ({% set g = range(2) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(2212)KJ", true},
+    {R"KJ({% set g = range(2) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(2)KJ", true},
+    {R"KJ({{ 'N' if not range(2) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({range(2)|max}{range(2)|min})KJ", R"KJ(10)KJ", true},
+    {R"KJ({range(2)|count})KJ", R"KJ(2)KJ", true},
+    {R"KJ({range(2)|select|list})KJ", R"KJ([1])KJ", true},
+    {R"KJ({range(2) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + range(2)})KJ", R"KJ()KJ", false},
+    {R"KJ({range(2) * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = range(2) %}{a}{b})KJ", R"KJ(01)KJ", true},
+    {R"KJ({% set g = range(2) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([0, 1][0, 1])KJ", true},
+    {R"KJ({% set g = range(2) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({% set g = range(2) %}{g|first}{g|first})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = range(2) %}{g|sum}{g|sum})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(range(2))})KJ", R"KJ([0, 1][0, 1])KJ", true},
+    {R"KJ({% set n = namespace(g=range(2)) %}{n.g|list}{n.g|list})KJ", R"KJ([0, 1][0, 1])KJ", true},
+    {R"KJ({{'k': range(2)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({range(2)[1:]})KJ", R"KJ(range(1, 2))KJ", true},
+    {R"KJ({range(2)|reverse|list}{range(2)|reverse|list})KJ", R"KJ([1, 0][1, 0])KJ", true},
+    {R"KJ({range(2)|sort})KJ", R"KJ([0, 1])KJ", true},
+    {R"KJ({range(2)|unique|list})KJ", R"KJ([0, 1])KJ", true},
+    {R"KJ({range(2)|map('string')|join})KJ", R"KJ(01)KJ", true},
+    {R"KJ({range(2)|batch(1)|list})KJ", R"KJ([[0], [1]])KJ", true},
+    {R"KJ({% if range(0) %}T{% else %}F{% endif %})KJ", R"KJ(F)KJ", true},
+    {R"KJ({range(0)|length})KJ", R"KJ(0)KJ", true},
+    {R"KJ({range(0)|first})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0)|last})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0)|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({range(0)|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0) is sequence}{range(0) is iterable}{range(0) is string}{range(0) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({range(0)[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({range(0)|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({range(0)|list|length}{range(0)|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = range(0) %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = range(0) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = range(0) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = range(0) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{ 'N' if not range(0) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({range(0)|max}{range(0)|min})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0)|count})KJ", R"KJ(0)KJ", true},
+    {R"KJ({range(0)|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({range(0) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + range(0)})KJ", R"KJ()KJ", false},
+    {R"KJ({range(0) * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = range(0) %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = range(0) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% set g = range(0) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = range(0) %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = range(0) %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m(range(0))})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g=range(0)) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': range(0)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({range(0)[1:]})KJ", R"KJ(range(0, 0))KJ", true},
+    {R"KJ({range(0)|reverse|list}{range(0)|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({range(0)|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({range(0)|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({range(0)|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({range(0)|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if (1,2) %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({(1,2)|length})KJ", R"KJ(2)KJ", true},
+    {R"KJ({(1,2)|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({(1,2)|last})KJ", R"KJ(2)KJ", true},
+    {R"KJ({(1,2)|sum})KJ", R"KJ(3)KJ", true},
+    {R"KJ({(1,2)|join(',')})KJ", R"KJ(1,2)KJ", true},
+    {R"KJ({(1,2) is sequence}{(1,2) is iterable}{(1,2) is string}{(1,2) is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({(1,2)[0]})KJ", R"KJ(1)KJ", true},
+    {R"KJ({(1,2) == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({(1,2)|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({(1,2)|list|length}{(1,2)|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = (1,2) %}{g|list}|{g|list})KJ", R"KJ([1, 2]|[1, 2])KJ", true},
+    {R"KJ({% set g = (1,2) %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(12|12)KJ", true},
+    {R"KJ({% set g = (1,2) %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(2212)KJ", true},
+    {R"KJ({% set g = (1,2) %}{g|length if g is sequence else 'gen'})KJ", R"KJ(2)KJ", true},
+    {R"KJ({{ 'N' if not (1,2) else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2)|max}{(1,2)|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({(1,2)|count})KJ", R"KJ(2)KJ", true},
+    {R"KJ({(1,2)|select|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({(1,2) + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + (1,2)})KJ", R"KJ()KJ", false},
+    {R"KJ({(1,2) * 2})KJ", R"KJ((1, 2, 1, 2))KJ", true},
+    {R"KJ({% set a, b = (1,2) %}{a}{b})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = (1,2) %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({% set g = (1,2) %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueTrueTrueTrue)KJ", true},
+    {R"KJ({% set g = (1,2) %}{g|first}{g|first})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = (1,2) %}{g|sum}{g|sum})KJ", R"KJ(33)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m((1,2))})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({% set n = namespace(g=(1,2)) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({{'k': (1,2)}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({(1,2)[1:]})KJ", R"KJ((2,))KJ", true},
+    {R"KJ({(1,2)|reverse|list}{(1,2)|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
+    {R"KJ({(1,2)|sort})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({(1,2)|unique|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({(1,2)|map('string')|join})KJ", R"KJ(12)KJ", true},
+    {R"KJ({(1,2)|batch(1)|list})KJ", R"KJ([[1], [2]])KJ", true},
+    {R"KJ({% if [1,2]|list %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({[1,2]|list|length})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2]|list|first})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2]|list|last})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2]|list|sum})KJ", R"KJ(3)KJ", true},
+    {R"KJ({[1,2]|list|join(',')})KJ", R"KJ(1,2)KJ", true},
+    {R"KJ({[1,2]|list is sequence}{[1,2]|list is iterable}{[1,2]|list is string}{[1,2]|list is mapping})KJ", R"KJ(TrueTrueFalseFalse)KJ", true},
+    {R"KJ({[1,2]|list[0]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|list|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({[1,2]|list|list|length}{[1,2]|list|list|length})KJ", R"KJ(22)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{g|list}|{g|list})KJ", R"KJ([1, 2]|[1, 2])KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(12|12)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(2212)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{g|length if g is sequence else 'gen'})KJ", R"KJ(2)KJ", true},
+    {R"KJ({{ 'N' if not [1,2]|list else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|list|max}{[1,2]|list|min})KJ", R"KJ(21)KJ", true},
+    {R"KJ({[1,2]|list|count})KJ", R"KJ(2)KJ", true},
+    {R"KJ({[1,2]|list|select|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2]|list + [9]})KJ", R"KJ([1, 2, 9])KJ", true},
+    {R"KJ({[9] + [1,2]|list})KJ", R"KJ([9, 1, 2])KJ", true},
+    {R"KJ({[1,2]|list * 2})KJ", R"KJ([1, 2, 1, 2])KJ", true},
+    {R"KJ({% set a, b = [1,2]|list %}{a}{b})KJ", R"KJ(12)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(TrueTrueTrueTrue)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{g|first}{g|first})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = [1,2]|list %}{g|sum}{g|sum})KJ", R"KJ(33)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m([1,2]|list)})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({% set n = namespace(g=[1,2]|list) %}{n.g|list}{n.g|list})KJ", R"KJ([1, 2][1, 2])KJ", true},
+    {R"KJ({{'k': [1,2]|list}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({[1,2]|list[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({[1,2]|list|reverse|list}{[1,2]|list|reverse|list})KJ", R"KJ([2, 1][2, 1])KJ", true},
+    {R"KJ({[1,2]|list|sort})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2]|list|unique|list})KJ", R"KJ([1, 2])KJ", true},
+    {R"KJ({[1,2]|list|map('string')|join})KJ", R"KJ(12)KJ", true},
+    {R"KJ({[1,2]|list|batch(1)|list})KJ", R"KJ([[1], [2]])KJ", true},
+    {R"KJ({% if {'a':1}.items() %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({{'a':1}.items()|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.items()|first})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}.items()|last})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}.items()|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.items()|join(',')})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}.items() is sequence}{{'a':1}.items() is iterable}{{'a':1}.items() is string}{{'a':1}.items() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({{'a':1}.items()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({{'a':1}.items() == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}.items()|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}.items()|list|length}{{'a':1}.items()|list|length})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{g|list}|{g|list})KJ", R"KJ([('a', 1)]|[('a', 1)])KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(('a', 1)|('a', 1))KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not {'a':1}.items() else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.items()|max}{{'a':1}.items()|min})KJ", R"KJ(('a', 1)('a', 1))KJ", true},
+    {R"KJ({{'a':1}.items()|count})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.items()|select|list})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}.items() + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + {'a':1}.items()})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.items() * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = {'a':1}.items() %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = {'a':1}.items() %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{g|first}{g|first})KJ", R"KJ(('a', 1)('a', 1))KJ", true},
+    {R"KJ({% set g = {'a':1}.items() %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}.items())})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({% set n = namespace(g={'a':1}.items()) %}{n.g|list}{n.g|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({{'k': {'a':1}.items()}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.items()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.items()|reverse|list}{{'a':1}.items()|reverse|list})KJ", R"KJ([('a', 1)][('a', 1)])KJ", true},
+    {R"KJ({{'a':1}.items()|sort})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}.items()|unique|list})KJ", R"KJ([('a', 1)])KJ", true},
+    {R"KJ({{'a':1}.items()|map('string')|join})KJ", R"KJ(('a', 1))KJ", true},
+    {R"KJ({{'a':1}.items()|batch(1)|list})KJ", R"KJ([[('a', 1)]])KJ", true},
+    {R"KJ({% if {'a':1}.keys() %}T{% else %}F{% endif %})KJ", R"KJ(T)KJ", true},
+    {R"KJ({{'a':1}.keys()|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.keys()|first})KJ", R"KJ(a)KJ", true},
+    {R"KJ({{'a':1}.keys()|last})KJ", R"KJ(a)KJ", true},
+    {R"KJ({{'a':1}.keys()|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.keys()|join(',')})KJ", R"KJ(a)KJ", true},
+    {R"KJ({{'a':1}.keys() is sequence}{{'a':1}.keys() is iterable}{{'a':1}.keys() is string}{{'a':1}.keys() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({{'a':1}.keys()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({{'a':1}.keys() == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}.keys()|list == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{'a':1}.keys()|list|length}{{'a':1}.keys()|list|length})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{g|list}|{g|list})KJ", R"KJ(['a']|['a'])KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(a|a)KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(11)KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not {'a':1}.keys() else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.keys()|max}{{'a':1}.keys()|min})KJ", R"KJ(aa)KJ", true},
+    {R"KJ({{'a':1}.keys()|count})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.keys()|select|list})KJ", R"KJ(['a'])KJ", true},
+    {R"KJ({{'a':1}.keys() + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + {'a':1}.keys()})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.keys() * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = {'a':1}.keys() %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = {'a':1}.keys() %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ(['a']['a'])KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{g|first}{g|first})KJ", R"KJ(aa)KJ", true},
+    {R"KJ({% set g = {'a':1}.keys() %}{g|sum}{g|sum})KJ", R"KJ()KJ", false},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({'a':1}.keys())})KJ", R"KJ(['a']['a'])KJ", true},
+    {R"KJ({% set n = namespace(g={'a':1}.keys()) %}{n.g|list}{n.g|list})KJ", R"KJ(['a']['a'])KJ", true},
+    {R"KJ({{'k': {'a':1}.keys()}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{'a':1}.keys()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({{'a':1}.keys()|reverse|list}{{'a':1}.keys()|reverse|list})KJ", R"KJ(['a']['a'])KJ", true},
+    {R"KJ({{'a':1}.keys()|sort})KJ", R"KJ(['a'])KJ", true},
+    {R"KJ({{'a':1}.keys()|unique|list})KJ", R"KJ(['a'])KJ", true},
+    {R"KJ({{'a':1}.keys()|map('string')|join})KJ", R"KJ(a)KJ", true},
+    {R"KJ({{'a':1}.keys()|batch(1)|list})KJ", R"KJ([['a']])KJ", true},
+    {R"KJ({% if {}.keys() %}T{% else %}F{% endif %})KJ", R"KJ(F)KJ", true},
+    {R"KJ({{}.keys()|length})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.keys()|first})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys()|last})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys()|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.keys()|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys() is sequence}{{}.keys() is iterable}{{}.keys() is string}{{}.keys() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({{}.keys()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys() == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{}.keys()|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({{}.keys()|list|length}{{}.keys()|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = {}.keys() %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = {}.keys() %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = {}.keys() %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = {}.keys() %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not {}.keys() else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.keys()|max}{{}.keys()|min})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys()|count})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.keys()|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.keys() + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + {}.keys()})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.keys() * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = {}.keys() %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = {}.keys() %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% set g = {}.keys() %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = {}.keys() %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = {}.keys() %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({}.keys())})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g={}.keys()) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': {}.keys()}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{}.keys()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.keys()|reverse|list}{{}.keys()|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{}.keys()|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.keys()|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.keys()|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.keys()|batch(1)|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% if {}.values() %}T{% else %}F{% endif %})KJ", R"KJ(F)KJ", true},
+    {R"KJ({{}.values()|length})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.values()|first})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values()|last})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values()|sum})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.values()|join(',')})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values() is sequence}{{}.values() is iterable}{{}.values() is string}{{}.values() is mapping})KJ", R"KJ(FalseTrueFalseFalse)KJ", true},
+    {R"KJ({{}.values()[0]})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values() == []})KJ", R"KJ(False)KJ", true},
+    {R"KJ({{}.values()|list == []})KJ", R"KJ(True)KJ", true},
+    {R"KJ({{}.values()|list|length}{{}.values()|list|length})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% set g = {}.values() %}{g|list}|{g|list})KJ", R"KJ([]|[])KJ", true},
+    {R"KJ({% set g = {}.values() %}{% for i in g %}{i}{% endfor %}|{% for i in g %}{i}{% endfor %})KJ", R"KJ(|)KJ", true},
+    {R"KJ({% set g = {}.values() %}{% for i in g %}{loop.length}{% endfor %}{% for i in g %}{loop.index}{% else %}E{% endfor %})KJ", R"KJ(E)KJ", true},
+    {R"KJ({% set g = {}.values() %}{g|length if g is sequence else 'gen'})KJ", R"KJ(gen)KJ", true},
+    {R"KJ({{ 'N' if not {}.values() else 'Y' }})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.values()|max}{{}.values()|min})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values()|count})KJ", R"KJ(0)KJ", true},
+    {R"KJ({{}.values()|select|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.values() + [9]})KJ", R"KJ()KJ", false},
+    {R"KJ({[9] + {}.values()})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.values() * 2})KJ", R"KJ()KJ", false},
+    {R"KJ({% set a, b = {}.values() %}{a}{b})KJ", R"KJ()KJ", false},
+    {R"KJ({% set g = {}.values() %}{% if g %}{g|list}{% endif %}{g|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({% set g = {}.values() %}{1 in g}{1 in g}{2 in g}{2 in g})KJ", R"KJ(FalseFalseFalseFalse)KJ", true},
+    {R"KJ({% set g = {}.values() %}{g|first}{g|first})KJ", R"KJ()KJ", true},
+    {R"KJ({% set g = {}.values() %}{g|sum}{g|sum})KJ", R"KJ(00)KJ", true},
+    {R"KJ({% macro m(l) %}{l|list}{l|list}{% endmacro %}{m({}.values())})KJ", R"KJ([][])KJ", true},
+    {R"KJ({% set n = namespace(g={}.values()) %}{n.g|list}{n.g|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{'k': {}.values()}|length})KJ", R"KJ(1)KJ", true},
+    {R"KJ({{}.values()[1:]})KJ", R"KJ()KJ", false},
+    {R"KJ({{}.values()|reverse|list}{{}.values()|reverse|list})KJ", R"KJ([][])KJ", true},
+    {R"KJ({{}.values()|sort})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.values()|unique|list})KJ", R"KJ([])KJ", true},
+    {R"KJ({{}.values()|map('string')|join})KJ", R"KJ()KJ", true},
+    {R"KJ({{}.values()|batch(1)|list})KJ", R"KJ([])KJ", true},
+};
+static void run_bulk_generators() {
+    for (const auto& c : BULK_generators) {
+        KjResult r = kj_render(c.t, kj_obj({}));
+        const bool good = c.ok ? (r.ok && r.out == c.e) : !r.ok;
+        CHECK(good);
+        if (!good) printf("   bulk generators\n   template [%s]\n   expected [%s%s]\n   got      [%s]\n", c.t, c.ok ? "" : "<error> ", c.e, r.ok ? r.out.c_str() : ("<<ERROR: " + r.error + ">>").c_str());
+    }
+}
+
 void test_kjinja_py_bulk() {
     run_bulk_printf();
     run_bulk_numops();
@@ -23614,4 +25354,5 @@ void test_kjinja_py_bulk() {
     run_bulk_powfold();
     run_bulk_slices();
     run_bulk_fmtspec();
+    run_bulk_generators();
 }
