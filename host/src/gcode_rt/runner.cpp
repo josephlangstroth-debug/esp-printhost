@@ -4,6 +4,7 @@
 #include "ph/gcode_rt/runtime.h"
 
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace ph::gc {
@@ -18,6 +19,7 @@ struct ScriptRunner::Frame {
     JobDone done;
     State state = State::Idle;
     Wait wait;                         // while Waiting
+    std::string cur_name;              // the command name as parsed, for 'Internal error on command:"<cmd>"'
     std::unique_ptr<GCodeCommand> cmd;  // the command in progress while Waiting or Child
 };
 
@@ -52,12 +54,30 @@ void ScriptRunner::submit(const std::string& text, bool need_ack, JobDone done) 
 bool ScriptRunner::busy() const { return !frames_.empty() || !queue_.empty(); }
 size_t ScriptRunner::depth() const { return frames_.size(); }
 
-void ScriptRunner::abort_all(const std::string& /*reason*/) {
-    // Task 9
+void ScriptRunner::abort_all(const std::string& reason) {
+    // Take the state out first: a done callback may submit a new job, which must survive the abort.
+    std::vector<std::unique_ptr<Frame>> frames = std::move(frames_);
+    frames_.clear();
+    frames_.reserve(kMaxFrames);
+    std::deque<Job> queue = std::move(queue_);
+    queue_.clear();
+    std::vector<JobDone> dones;
+    for (size_t i = frames.size(); i-- > 0;) {
+        Frame& f = *frames[i];
+        if (f.state == Frame::State::Waiting) rt_.host().cancel_wait(f.wait);
+        if (f.opts.on_pop) f.opts.on_pop();
+        if (f.root) {
+            if (Observer* o = rt_.observer()) o->mutex(false);
+            if (f.done) dones.push_back(std::move(f.done));
+        }
+    }
+    for (Job& j : queue)
+        if (j.done) dones.push_back(std::move(j.done));
+    for (JobDone& d : dones) d(JobResult{false, reason});
 }
 
 void ScriptRunner::push_frame(std::unique_ptr<Frame> f) {
-    // Task 9 refuses a frame beyond kMaxFrames; frames are heap objects, so the stack never recurses on the C stack
+    // the caller has checked kMaxFrames; frames are heap objects, so the stack never recurses on the C stack
     frames_.push_back(std::move(f));
     if (frames_.size() > max_depth_) max_depth_ = frames_.size();
 }
@@ -81,11 +101,16 @@ void ScriptRunner::finish_command(Frame& f) {
     f.state = Frame::State::Idle;
 }
 
-// Normal end of the top frame
-void ScriptRunner::pop_frame() {
+std::unique_ptr<ScriptRunner::Frame> ScriptRunner::take_top() {
     std::unique_ptr<Frame> fr = std::move(frames_.back());
     frames_.pop_back();
     if (fr->opts.on_pop) fr->opts.on_pop();
+    return fr;
+}
+
+// Normal end of the top frame
+void ScriptRunner::pop_frame() {
+    std::unique_ptr<Frame> fr = take_top();
     if (fr->root) {
         if (Observer* o = rt_.observer()) o->mutex(false);
         if (fr->done) fr->done(JobResult{});
@@ -94,30 +119,83 @@ void ScriptRunner::pop_frame() {
     }
 }
 
+void ScriptRunner::raise_at(bool internal, const std::string& msg) {
+    for (;;) {
+        Frame& f = *frames_.back();
+        if (!internal) {
+            rt_.respond_error(msg);
+            if (Observer* o = rt_.observer()) o->send_event("gcode:command_error");
+        } else {
+            const std::string text = "Internal error on command:\"" + f.cur_name + "\"";
+            rt_.shutdown(text);
+            rt_.respond_error(text);
+        }
+        if (f.need_ack) {
+            finish_command(f);  // gcmd.ack() after the except, then the next line
+            return;
+        }
+        const bool catching = f.opts.catch_errors && !internal;
+        std::unique_ptr<Frame> fr = take_top();
+        if (fr->root) {
+            if (Observer* o = rt_.observer()) o->mutex(false);
+            if (fr->done) fr->done(JobResult{false, msg});
+            return;
+        }
+        if (catching) {
+            if (fr->opts.on_caught) fr->opts.on_caught(msg);
+            finish_command(*frames_.back());
+            return;
+        }
+        // raised at the parent's current line
+    }
+}
+
 void ScriptRunner::dispatch_line(Frame& f, const std::string& line) {
     ParsedLine pl = parse_line(line);
     GCodeRuntime& rt = rt_;
-    auto cmd = std::make_unique<GCodeCommand>(pl.cmd, pl.origline, std::move(pl.params), f.need_ack,
-                                              [&rt](const std::string& s) { rt.respond_raw(s); });
+    f.cur_name = pl.cmd;
+    f.cmd = std::make_unique<GCodeCommand>(pl.cmd, pl.origline, std::move(pl.params), f.need_ack,
+                                           [&rt](const std::string& s) { rt.respond_raw(s); });
+    f.state = Frame::State::Idle;
     Step step;
-    if (const Entry* e = rt.registry().find(cmd->command())) {
-        Handler fn = e->fn;  // the handler may re-register commands
-        if (e->extended) cmd->reparse_extended();
-        step = fn(*cmd);
-    } else {
-        step = rt.cmd_default(*cmd);
+    bool failed = false, internal = false;
+    std::string err;
+    try {
+        if (const Entry* e = rt.registry().find(f.cmd->command())) {
+            Handler fn = e->fn;  // the handler may re-register commands
+            if (e->extended) f.cmd->reparse_extended();
+            step = fn(*f.cmd);
+        } else {
+            step = rt.cmd_default(*f.cmd);
+        }
+        if (step.kind == Step::Kind::PushScript && frames_.size() >= kMaxFrames) {
+            // the child frame is refused; its on_pop still runs once, so hooks the handler set up are undone
+            if (step.opts.on_pop) step.opts.on_pop();
+            throw CommandError("Macro nesting too deep (" + std::to_string(kMaxFrames) + ")");
+        }
+    } catch (const CommandError& e) {
+        failed = true;
+        err = e.what();
+    } catch (const std::exception& e) {
+        failed = internal = true;
+        err = e.what();
+    } catch (...) {
+        failed = internal = true;
+        err = "unknown exception";
+    }
+    if (failed) {
+        raise_at(internal, err);
+        return;
     }
     switch (step.kind) {
     case Step::Kind::Done:
-        cmd->ack();
+        finish_command(f);
         break;
     case Step::Kind::Wait:
-        f.cmd = std::move(cmd);
         f.wait = step.wait;
         f.state = Frame::State::Waiting;
         break;
     case Step::Kind::PushScript: {
-        f.cmd = std::move(cmd);
         f.state = Frame::State::Child;
         auto child = std::make_unique<Frame>();
         child->lines = split_nl(step.script);
@@ -142,7 +220,10 @@ void ScriptRunner::tick(double now, int max_lines) {
             std::string err;
             WaitState ws = rt_.host().wait_done(f.wait, now, &err);
             if (ws == WaitState::Pending) return;
-            if (ws == WaitState::Failed) throw std::logic_error("a failed wait needs the unwinding of Task 9: " + err);
+            if (ws == WaitState::Failed) {
+                raise_at(false, err);  // CommandError(err) at the line that began the wait
+                continue;
+            }
             finish_command(f);
             continue;
         }

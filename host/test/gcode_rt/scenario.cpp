@@ -125,6 +125,13 @@ Step Harness::recorder(GCodeCommand& g) {
             host_->emit(json{{"e", "inject"}, {"cmd", name}, {"nth", inj.at("nth")}});
             if (inj.value("kind", std::string("command")) == "internal")
                 throw std::logic_error(inj.value("message", std::string("injected internal error")));
+            if (host_->chaos().wait_fail_injections) {
+                // the same failure, delivered by a wait that fails instead of a throw
+                host_->arm_wait_failure(inj.at("message").get<std::string>());
+                Wait w;
+                w.kind = Wait::Until;
+                return Step::wait_for(w);
+            }
             throw CommandError(inj.at("message").get<std::string>());
         }
     }

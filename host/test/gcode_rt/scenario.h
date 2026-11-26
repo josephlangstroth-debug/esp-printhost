@@ -24,7 +24,7 @@ struct ChaosConfig {
     int max_wait_ticks = 0;
     int budget_min = 60, budget_max = 60;
     int max_submit_delay = 0;
-    bool wait_fail_injections = false;  // Task 9: deliver an injected command failure as a failing wait
+    bool wait_fail_injections = false;  // deliver an injected command failure as a failing wait
 };
 
 // A world of worlds.json

@@ -5,6 +5,7 @@
 #include "ph/gcode_rt/host.h"
 #include "scenario.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,26 +31,43 @@ public:
     double clock = 1000.0;
     int macro_depth = 0;
     bool mutex_held = false;
+    bool hold_waits = false;  // every wait stays Pending while set (tests that abort a parked wait)
+    int cancel_count = 0;     // cancel_wait calls
+    // The next wait that begins fails with this message after its pending polls (a command failure delivered as a
+    // failing wait, ChaosConfig.wait_fail_injections; also used by tests)
+    void arm_wait_failure(std::string msg) { armed_fail_ = std::move(msg); }
 
     void emit(json ev) { events.push_back(std::move(ev)); }
 
     // --- RuntimeHost
-    WaitState wait_done(const Wait&, double, std::string*) override {
+    WaitState wait_done(const Wait&, double, std::string* err) override {
         if (!active_) {
             active_ = true;
             wait_seq_++;
+            fail_ = std::move(armed_fail_);
+            armed_fail_.reset();
             left_ = chaos_.max_wait_ticks > 0
                         ? int(chaos_draw(chaos_.seed, 1, wait_seq_) % uint32_t(chaos_.max_wait_ticks + 1))
                         : 0;
         }
+        if (hold_waits) return WaitState::Pending;
         if (left_ > 0) {
             left_--;
             return WaitState::Pending;
         }
         active_ = false;
+        if (fail_) {
+            if (err) *err = *fail_;
+            fail_.reset();
+            return WaitState::Failed;
+        }
         return WaitState::Done;
     }
-    void cancel_wait(const Wait&) override { active_ = false; }
+    void cancel_wait(const Wait&) override {
+        active_ = false;
+        fail_.reset();
+        cancel_count++;
+    }
     void respond_raw(const std::string& text) override { emit(json{{"e", "say"}, {"text", text}}); }
     double now() override { return clock; }
     std::string state_message(bool shutdown, const std::string& reason) override {
@@ -104,6 +122,7 @@ private:
     json constants_;
     ChaosConfig chaos_;
     bool active_ = false;
+    std::optional<std::string> armed_fail_, fail_;
     int left_ = 0;
     uint32_t wait_seq_ = 0, budget_seq_ = 0, delay_seq_ = 0;
 };

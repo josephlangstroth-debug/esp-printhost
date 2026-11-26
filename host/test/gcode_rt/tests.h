@@ -36,6 +36,15 @@ void test_cmd_default_m117_space_redispatch();
 void test_runner_effects_table_one_step_per_command();
 void test_runtime_respond_error_multiline();
 void test_runtime_shutdown_order_and_idempotence();
+void test_runner_scenarios_match_oracle_all();
+void test_runner_nested_error_echo_per_level();
+void test_runner_console_continues_after_error();
+void test_runner_catch_frame_stops_error();
+void test_runner_internal_error_shuts_down();
+void test_runner_depth_limit_32();
+void test_runner_abort_all_leaves_no_state();
+void test_runner_wait_failed_unwinds();
+void test_cmd_default_blank_line_when_not_ready_raises();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();

@@ -54,6 +54,15 @@ const TestEntry kTests[] = {
     {"runner_effects_table_one_step_per_command", gcrt::test_runner_effects_table_one_step_per_command},
     {"runtime_respond_error_multiline", gcrt::test_runtime_respond_error_multiline},
     {"runtime_shutdown_order_and_idempotence", gcrt::test_runtime_shutdown_order_and_idempotence},
+    {"runner_scenarios_match_oracle_all", gcrt::test_runner_scenarios_match_oracle_all},
+    {"runner_nested_error_echo_per_level", gcrt::test_runner_nested_error_echo_per_level},
+    {"runner_console_continues_after_error", gcrt::test_runner_console_continues_after_error},
+    {"runner_catch_frame_stops_error", gcrt::test_runner_catch_frame_stops_error},
+    {"runner_internal_error_shuts_down", gcrt::test_runner_internal_error_shuts_down},
+    {"runner_depth_limit_32", gcrt::test_runner_depth_limit_32},
+    {"runner_abort_all_leaves_no_state", gcrt::test_runner_abort_all_leaves_no_state},
+    {"runner_wait_failed_unwinds", gcrt::test_runner_wait_failed_unwinds},
+    {"cmd_default_blank_line_when_not_ready_raises", gcrt::test_cmd_default_blank_line_when_not_ready_raises},
 };
 }  // namespace
 

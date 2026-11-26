@@ -133,7 +133,8 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_command.cpp
     test/gcode_rt/test_registry.cpp
     test/gcode_rt/test_effects.cpp
-    test/gcode_rt/test_runner.cpp)
+    test/gcode_rt/test_runner.cpp
+    test/gcode_rt/test_unwind.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
