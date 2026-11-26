@@ -72,9 +72,51 @@ def gen_py_num():
     return {"python": PYVER, "generator": "gen_vectors.py", "int": ints, "float": floats}
 
 
-# name -> (relative path under vectors/, generator)
+# ---------------------------------------------------------------- shlex
+# the configuration of gcode.py:258-260: posix=True, whitespace_split=True, commenters='#;'
+
+def shlex_ref(text):
+    import shlex
+    s = shlex.shlex(text, posix=True)
+    s.whitespace_split = True
+    s.commenters = '#;'
+    try:
+        return list(s)
+    except ValueError:
+        return None
+
+
+SHLEX_HAND = ['A=1;B=2', 'X=a#b', 'MSG="a;b" Y=2', "X='\"#fff\"'", 'A=b\\"c',
+              'A="unterminated', "A='x' B=", 'A=1 B', '', '   ', 'A=1\\',
+              'A=1#c\nB=2', '#c\nB=2', ';x\n;y\nz', '""', "''", 'A=""', 'A="" B',
+              '\\', '\\x', '"a\\b"', '"a\\"b"', '"a\\\\b"', "'a\\b'", "'a\\'b'",
+              '\r\n', 'a\rb\nc\td', 'A="x"y\'z\'w', 'A=\\ B', 'A="x', "'", '"',
+              'a=\xc3\xa9', 'A=\u00e9 B=\u4e2d', 'A\x00B C', '\x0b\x0cA']
+SHLEX_ALPHA = "ab= \t\"'\\#;"
+SHLEX_FUZZ_COUNT = 20000
+
+
+def gen_shlex():
+    cases = [{"text": t, "tokens": shlex_ref(t)} for t in SHLEX_HAND]
+    return {"python": PYVER, "generator": "gen_vectors.py", "cases": cases}
+
+
+def gen_shlex_fuzz():
+    rng = XorShift32(SEED)
+    lines = []
+    for _ in range(SHLEX_FUZZ_COUNT):
+        n = rng.below(15)
+        t = "".join(SHLEX_ALPHA[rng.below(len(SHLEX_ALPHA))] for _ in range(n))
+        lines.append({"text": t, "tokens": shlex_ref(t)})
+    return lines
+
+
+# name -> (relative path under vectors/, generator); a generator returns an object (one JSON
+# document) or, for the fuzz files, a list of objects written one per line (JSONL)
 SECTIONS = {
     "py_num": ("py_num.json", gen_py_num),
+    "shlex": ("shlex.json", gen_shlex),
+    "shlex_fuzz": ("fuzz/shlex_fuzz.jsonl", gen_shlex_fuzz),
 }
 
 
@@ -83,7 +125,8 @@ def build_all(only=None):
     for name, (rel, fn) in SECTIONS.items():
         if only and name != only:
             continue
-        out[rel] = dump(fn())
+        obj = fn()
+        out[rel] = "".join(dump(o) for o in obj) if rel.endswith(".jsonl") else dump(obj)
     return out
 
 

@@ -1,2 +1,4 @@
 # python 3.12.3
+6882e99fb857a58f458c739787fc53ea1b424b86e7ed26768899aa241f99a215  test/gcode_rt/vectors/fuzz/shlex_fuzz.jsonl
 f976b709838852b9168f10225a2100068744a749c474aa7664e854b9f646b067  test/gcode_rt/vectors/py_num.json
+28fed4278dc2823d44a34979063ddfca471d9ff2ff09b9deaf8f12eaca22c974  test/gcode_rt/vectors/shlex.json

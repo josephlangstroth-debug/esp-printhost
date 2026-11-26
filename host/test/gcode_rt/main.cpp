@@ -26,6 +26,8 @@ const TestEntry kTests[] = {
     {"py_num_vectors", gcrt::test_py_num_vectors},
     {"py_float_repr_cases", gcrt::test_py_float_repr_cases},
     {"py_num_documented_deviations", gcrt::test_py_num_documented_deviations},
+    {"shlex_vectors", gcrt::test_shlex_vectors},
+    {"shlex_fuzz_20000", gcrt::test_shlex_fuzz_20000},
 };
 }  // namespace
 

@@ -108,13 +108,15 @@ target_link_libraries(ph_tests ph_core ph_kjinja)
 # ph_gcode_rt: the G-code command runtime (parser, registry, script runner, macro store), PC-only until it is
 # wired into Machine; not in PH_SRCS, so the firmware build is untouched. Links the template engine.
 add_library(ph_gcode_rt STATIC
-    src/gcode_rt/py_num.cpp)
+    src/gcode_rt/py_num.cpp
+    src/gcode_rt/shlex.cpp)
 target_link_libraries(ph_gcode_rt PUBLIC ph_kjinja)
 target_include_directories(ph_gcode_rt PUBLIC include)
 # gcode_rt_tests: own main, ./gcode_rt_tests [name-substring]. Each later task appends its test file here.
 # nlohmann/json is test-only and a SYSTEM header, as for ratos_diff.
 add_executable(gcode_rt_tests test/gcode_rt/main.cpp
-    test/gcode_rt/test_py_num.cpp)
+    test/gcode_rt/test_py_num.cpp
+    test/gcode_rt/test_shlex.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
