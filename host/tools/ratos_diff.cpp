@@ -693,7 +693,8 @@ int main(int argc, char** argv) {
         for (const Group* g : gs) {
             json jg;
             jg["class"] = c; jg["count"] = g->count; jg["macros"] = g->macros.size(); jg["cause"] = g->json_cause;
-            jg["case_ids"] = g->ids;
+            jg["case_ids"] = g->ids;   // the first 25 only
+            jg["macro_names"] = g->macros;
             sum["groups"].push_back(jg);
             if (shown++ >= max_groups) continue;
             printf("%5zu cases  %3zu macros  %s\n", g->count, g->macros.size(), trunc(g->cause, 240).c_str());
