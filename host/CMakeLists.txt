@@ -87,8 +87,8 @@ if(NOT MSVC)
 endif()
 # ratos_diff: renders the oracle's golden cases with kjinja and prints the scoreboard (docs/dev/ratos-template-scoreboard.md).
 # PC tool only; nlohmann/json is MIT, vendored in third_party/nlohmann, and is not part of ph_core or the ESP-IDF build.
-# Not in ctest until the scoreboard reaches mismatch 0. The golden files are generated, not committed
-# (python3 tools/ratos_oracle/make_golden.py). json.hpp is a SYSTEM header so it cannot trip our -Werror.
+# In ctest (below) now that the scoreboard is at mismatch 0. The golden files are generated, not committed
+# (python3 tools/ratos_oracle/make_golden.py), so the test is skipped when they are absent. json.hpp is a SYSTEM header so it cannot trip our -Werror.
 add_executable(ratos_diff tools/ratos_diff.cpp)
 target_link_libraries(ratos_diff ph_kjinja)
 target_include_directories(ratos_diff SYSTEM PRIVATE third_party)
@@ -136,3 +136,7 @@ enable_testing()
 add_test(NAME ph_tests COMMAND ph_tests)
 add_test(NAME ph_tests_fixed COMMAND ph_tests_fixed)
 add_test(NAME oled_tests COMMAND oled_tests)
+# kjinja against Klipper's Jinja2 on every golden RatOS macro case: passes only at mismatch 0, SKIPPED (exit 77) when the
+# gitignored golden directory test/ratos/golden is not there
+add_test(NAME ratos_diff COMMAND ratos_diff ${CMAKE_CURRENT_LIST_DIR}/test/ratos/golden --skip-if-missing --groups 10)
+set_tests_properties(ratos_diff PROPERTIES SKIP_RETURN_CODE 77)

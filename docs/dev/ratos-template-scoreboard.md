@@ -11,6 +11,54 @@ rounding; text must be byte-identical and the recorded `action_*` calls must be 
 Nothing here is RatOS text. Every template below is one I wrote to reproduce a cause; the "Python" column is what
 `oracle.py --eval` prints for it, the "kjinja" column what `ratos_diff --eval` prints.
 
+## Current state
+
+Branch `ratos-on-esp`, engine and tool as of the commit "kjinja renders all RatOS V-Minion macros identically to Klipper":
+
+```
+cases 936  match 936  mismatch 0
+```
+
+All 834 golden `ok` / `raise_error` cases render byte-identically with identical recorded `action_*` calls, and all 102
+golden `exception` cases fail in the engine for the reason Python failed: `ratos_diff` now classifies a golden exception
+case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
+`Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
+6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 12916 passed,
+0 failed. `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
+
+What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
+that need other parameter values or printer objects than those contexts have are untested by it (see "What the numbers do
+not say" below). The engine's Python semantics are checked well beyond the golden set by `test/test_kjinja_py.cpp`
+(generated from real Jinja2 2.11.3, about 11,000 cases including operator, printf and filter tables); the known limits
+are listed under "Known gaps" in `host/third_party/kjinja/VENDORED.md` (int64 integers, dict views as lists, case mapping
+beyond Latin-1/Greek/Cyrillic).
+
+## History
+
+Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after it (`match` of 936).
+
+| Date | Commit | Headline | What was closed |
+|---|---|---|---|
+| 2026-11-26 | `a03f558` | 753 / 183 | first measurement (the numbers below) |
+| 2026-11-26 | `4758f7c` | 783 / 153 | one Python `str()`/`repr()` for every value: float repr, `None`, lists, tuples, dicts, `~` (causes 2, 6, 7) |
+| 2026-11-26 | `4ceb2c7` | 789 / 147 | parser: float exponents, `**`, trailing commas, empty tuple, `~` precedence (cause 3) |
+| 2026-11-26 | `b450720` | 897 / 39 | `%` on strings (printf) and Python's number operators (cause 1); exposed the next three groups |
+| 2026-11-26 | `1cb2217` | 912 / 24 | `int`, `float`, `round` filters (cause 4 and the `float` of None that `%` had hidden) |
+| 2026-11-26 | `d344387` | 921 / 15 | Undefined raises on attribute/item, `none[0]` is Undefined, `\|default` (cause 8; 6 SHOULD_FAIL cases that had been hidden) |
+| 2026-11-26 | `5e957ad` | 936 / 0 | methods on dict/list/str, `str.format`, `pprint`, eager output (cause 5; `pprint` was hidden behind it) |
+| 2026-11-26 | `f429a43` | 936 / 0 | oracle: tuples carried faithfully (`{"__tuple__": [...]}`); lossy cases 3 -> 0; whole scoreboard re-run, still 0 |
+| 2026-11-26 | (the closing commit) | 936 / 0 | `WRONG_REASON` check of the 102 exception cases, `ratos_diff` in ctest |
+
+Causes found that the first measurement did not list: the `float` filter of a `None`; a macro that pretty-prints a dict
+(`pprint`); six cases where Klipper raises `UndefinedError` and the engine rendered (an attribute of an Undefined); dict
+keys named like filters (`max`, `first`, ...) were shadowed by the filter; statement results were printed at the end, not
+when they ran; `'a' + 1` and `'a' + none` were accepted.
+
+## What the first measurement said
+
+(Kept as it was written, for the record. Everything in it is closed.)
+
 ## Headline
 
 ```
@@ -181,6 +229,8 @@ that is not known yet) prints nothing. The engine treats an integer index into a
 
 ## Other gaps found by the Review Focus tests (not seen in these 936 cases)
 
+(Closed too: all of them are active tests now, see `test/test_kjinja.cpp`.)
+
 Parked in `test_kjinja.cpp` under `KJ_KNOWN_GAPS` (ids `rf*`, listed in `third_party/kjinja/VENDORED.md`):
 
 * `%` between **numbers** takes the sign of the dividend like C: `{(-7) % 3}` is `2` in Python, `-1` in kjinja;
@@ -249,5 +299,5 @@ host/tools/ratos_oracle/.venv/bin/python host/tools/ratos_oracle/oracle.py --eva
 ./ratos_diff $HOSTSRC/test/ratos/golden --eval "{[0, 0]}" --ctx ready      # inside --run
 ```
 
-`ratos_diff` exits 0 only at `mismatch 0`; it is not in `ctest` yet. The summary JSON has ids, counts, causes and
-macro names only (no macro text).
+`ratos_diff` exits 0 only at `mismatch 0`; it is in `ctest` (test `ratos_diff`, skipped when the golden directory is
+absent). The summary JSON has ids, counts, causes and macro names only (no macro text).

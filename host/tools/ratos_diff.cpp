@@ -5,11 +5,15 @@
 //
 //   ratos_diff <golden-dir> [--macro NAME] [--ctx cold|ready|printing] [--kind ok|raise_error|exception]
 //              [--show N] [--id CASE_ID] [--summary-json FILE] [--groups N] [--no-fork] [--strict-causes] [--raw]
+//              [--skip-if-missing]
 //   ratos_diff <golden-dir> --eval 'TEMPLATE' | --eval-file FILE [--ctx ready] [--macro NAME] [--param NAME=VALUE ...]
 // --eval is the kjinja twin of `oracle.py --eval`: it renders one template text against a context and prints
 // what the engine renders to stdout (ACTION lines and errors go to stderr), to compare the two by hand.
 // --raw prints, for every selected case, the golden and the engine output with control characters escaped
 // (use it with --id); --strict-causes also normalises bare identifiers and operators in error causes.
+// --skip-if-missing exits 77 with a message when the golden files are absent (ctest turns 77 into "skipped").
+// Exit status: 0 only at mismatch 0. A golden exception case where the engine fails for another reason than Python
+// (WRONG_REASON: the engine's error must name the exception class Python raised) is a mismatch.
 //
 // Every case runs in a forked child process (results come back through a pipe), so a hard crash or an
 // endless loop inside the engine becomes a CRASH mismatch for that case instead of killing the run.
@@ -422,7 +426,7 @@ struct Group {
     std::vector<Example> ex;
 };
 
-const char* const CLASSES[] = {"PARSE", "RUNTIME", "SHOULD_FAIL", "WRONG_ABORT", "OUTPUT", "ACTIONS", "CRASH"};
+const char* const CLASSES[] = {"PARSE", "RUNTIME", "SHOULD_FAIL", "WRONG_ABORT", "WRONG_REASON", "OUTPUT", "ACTIONS", "CRASH"};
 
 // "N expected, M engine; first difference at call i (different function | same function, different argument)"
 std::string action_diff(const json& g, const json& e) {
@@ -439,6 +443,7 @@ std::string action_diff(const json& g, const json& e) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    bool skip_if_missing = false;
     std::vector<std::string> eval_texts; bool have_eval = false, eval_many = false; std::map<std::string, std::string> eval_params;
     std::string dir, only_macro, only_ctx, only_kind, only_id, summary_path;
     size_t show = 0, max_groups = 40;
@@ -457,6 +462,7 @@ int main(int argc, char** argv) {
         else if (a == "--groups") max_groups = std::stoul(val());
         else if (a == "--summary-json") summary_path = val();
         else if (a == "--no-fork") fork_mode = false;
+        else if (a == "--skip-if-missing") skip_if_missing = true;
         else if (a == "--raw") raw = true;
         else if (a == "--eval") { eval_texts.push_back(val()); have_eval = true; }
         else if (a == "--eval-file") {   // one template per line, each rendered on its own, printed with its output
@@ -470,9 +476,14 @@ int main(int argc, char** argv) {
         else { fprintf(stderr, "ratos_diff: unknown argument %s\n", a.c_str()); return 2; }
     }
     if (have_eval && dir.empty()) dir = ".";   // --eval needs the golden dir for its contexts: give it as the first argument
+    if (skip_if_missing && !dir.empty() && !std::ifstream(dir + "/cases.jsonl")) {
+        // ctest runs this with SKIP_RETURN_CODE 77: the golden files are generated, not committed (RatOS text carries no licence)
+        printf("SKIPPED: no golden files in %s (generate them with: python3 host/tools/ratos_oracle/make_golden.py)\n", dir.c_str());
+        return 77;
+    }
     if (dir.empty()) {
         fprintf(stderr, "usage: ratos_diff <golden-dir> [--macro NAME] [--ctx cold|ready|printing] [--kind ok|raise_error|exception]\n"
-                        "                  [--show N] [--id CASE_ID] [--summary-json FILE] [--groups N] [--no-fork] [--strict-causes] [--raw]\n");
+                        "                  [--show N] [--id CASE_ID] [--summary-json FILE] [--groups N] [--no-fork] [--strict-causes] [--raw] [--skip-if-missing]\n");
         return 2;
     }
     for (char& c : only_macro) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
@@ -631,13 +642,23 @@ int main(int argc, char** argv) {
                 if (parse_fail && o.actions.empty()) { cls = "PARSE"; cause = normalise(error_cause(o.error)); ex.err = o.error; }
                 else { cls = "ACTIONS"; cause = jcause = action_diff(gact, o.actions) + " (before the failure)";
                        ex.a = "expected " + trunc(gact.dump()); ex.b = "engine   " + trunc(o.actions.dump()); }
-            } else { vac = parse_fail; /* match: failed as Klipper's Jinja2 failed (the error text is Python's, not compared) */ }
+            } else {
+                // the engine failed too; it must fail for the reason Python failed: the engine's errors that stand for a
+                // Python exception carry its name ("UndefinedError: ...", "KeyError: ..."), so a parse error or an unrelated
+                // engine gap (an unknown filter, a type check) is a WRONG_REASON, not a match
+                std::string want = cs["exc_type"].get<std::string>();
+                want = want.substr(want.rfind('.') + 1);
+                if (parse_fail || o.error.find(want) == std::string::npos) {
+                    cls = "WRONG_REASON"; cause = "golden " + want + ", engine: " + normalise(error_cause(o.error)); ex.a = "golden: " + trunc(cs["error"].get<std::string>(), 160); ex.err = o.error;
+                }
+            }
         }
         if (cls.empty()) {
             matches++; pm.second++;
             if (vac) vacuous++;
             if (kind == "exception") {
-                auto& e = exc_match_causes[normalise(error_cause(o.error))];
+                std::string want = cs["exc_type"].get<std::string>();
+                auto& e = exc_match_causes[want.substr(want.rfind('.') + 1) + " <- " + normalise(error_cause(o.error))];
                 e.first++; e.second.insert(macro_name);
             }
             continue;
@@ -669,7 +690,7 @@ int main(int argc, char** argv) {
         for (const auto& kv : exc_match_causes) n += kv.second.first;
         std::vector<std::pair<std::string, std::pair<size_t, std::set<std::string>>>> v(exc_match_causes.begin(), exc_match_causes.end());
         std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second.first != b.second.first ? a.second.first > b.second.first : a.first < b.first; });
-        printf("\nmatched exception cases: %zu. The engine failed in each, but the error text is not compared, so the reason may differ from Python's. Engine failure causes:\n", n);
+        printf("\nmatched exception cases: %zu. The engine failed in each for the exception class Python raised (checked: its error names that class). Golden exception <- engine cause:\n", n);
         for (const auto& kv : v) printf("%5zu cases  %3zu macros  %s\n", kv.second.first, kv.second.second.size(), trunc(kv.first, 200).c_str());
     }
     if (!crash_ids.empty()) {
