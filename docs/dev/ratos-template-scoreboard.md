@@ -1,0 +1,253 @@
+# RatOS template scoreboard: kjinja against Klipper's Jinja2
+
+Date: 2026-11-26. Engine and tool as of commit `7112ff4` on branch `ratos-on-esp`
+(kjinja = llama.cpp `28148b5f0666` retargeted to Klipper's delimiters, no engine changes since the vendoring).
+Reference: Klipper's own `gcode_macro.py` with Jinja2 2.11.3 (the pinned RatOS fork, `host/tools/ratos_oracle/README.md`).
+
+This file is the first measurement the whole stage exists for. It only measures: no engine gap was fixed to
+get these numbers, and the comparison is not softened (no trimming, no whitespace folding, no number
+rounding; text must be byte-identical and the recorded `action_*` calls must be equal).
+
+Nothing here is RatOS text. Every template below is one I wrote to reproduce a cause; the "Python" column is what
+`oracle.py --eval` prints for it, the "kjinja" column what `ratos_diff --eval` prints.
+
+## Headline
+
+```
+cases 936  match 753  mismatch 183
+```
+
+| | |
+|---|---|
+| cases | 936 (3 contexts: cold, ready, printing) |
+| match | 753 (80.4 %) |
+| mismatch | 183 |
+| macros (193 templates) matching in ALL their cases | 150 |
+| macros matching in NONE of their cases | 21 |
+| macros matching in some but not all | 22 |
+| `ph_tests` | 2140 passed, 0 failed |
+
+How to read "match": of the 753, **651** are golden `ok` / `raise_error` cases rendered identically (of 834 such
+cases, so 78.0 % of the real renders), and **102** are golden `exception` cases (Klipper's Jinja2 raised, for
+example `UndefinedError` on a missing parameter) in which the engine also failed. The rule for those does not
+compare the error text, so a match only says "both failed". The engine's reasons for those 102: 84 times "no
+`int` / `float` filter for an Undefined value" (the right outcome, since Python's `int(Undefined)` raises too,
+though reached by a generic route), and 18 times a gap that is also a mismatch elsewhere: 6 a parse error
+(**a vacuous match**: the engine cannot parse that template whatever the input; `ratos_diff` prints this count on
+its own line), 6 an Undefined called like a function, 3 the `%` operator, 3 `__getitem__`. Those 18 will stop
+matching by accident once the gaps are fixed and the engine has to fail for the right reason. The tool lists all
+the reasons (`matched exception cases`). So the true "understands Klipper's templates" figure is somewhat below
+80 %, and 78 % is the number to track for real renders.
+
+## Class table
+
+| Class | Cases | Meaning |
+|---|---|---|
+| PARSE | 18 | the template does not lex or parse |
+| RUNTIME | 135 | golden ok/raise_error, engine failed while rendering |
+| SHOULD_FAIL | 0 | golden is an exception, engine rendered ok |
+| WRONG_ABORT | 0 | `action_raise_error` stop that does not agree with the golden |
+| OUTPUT | 27 | both ok, text differs |
+| ACTIONS | 3 | text equal, recorded `action_*` calls differ |
+| CRASH | 0 | the engine process died (each case runs in its own child process) |
+
+No case crashed or hung. (On a synthetic input outside the 936, a template with two million `1+` terms does
+segfault the engine by stack overflow, so `kj_render`'s "never crashes on bad input" holds only up to
+pathological depth. The nesting guard in the parser catches `((((` but not long left-associative chains. Not
+related to any macro; recorded, not fixed.)
+
+## Causes, ranked by case count
+
+Counts are cases; "macros" is distinct macros affected. Groups of one cause that the tool splits (for example
+by the type on the right of `%`) are added together here.
+
+| # | Cases | Macros | Class | Cause |
+|---|---|---|---|---|
+| 1 | 114 | 29 | RUNTIME | the `%` operator on a string (printf-style formatting) is not implemented |
+| 2 | 21 | 4 | OUTPUT | a list printed directly with `{ }` comes out as its items glued together |
+| 3 | 18 | 3 | PARSE | three parser gaps, 6 cases each: float literal with an exponent, `**`, trailing comma in a tuple |
+| 4 | 9 | 2 | RUNTIME | no `round` filter |
+| 5 | 9 | 2 | RUNTIME | Python dict methods called by name (`__setitem__`, `__getitem__`) do not exist |
+| 6 | 6 | 1 | OUTPUT | a float prints with at most 6 decimals instead of Python's shortest repr |
+| 7 | 3 | 1 | ACTIONS | `None` prints as an empty string instead of `None` |
+| 8 | 3 | 1 | RUNTIME | subscripting `None` (or any non-container) with an integer raises instead of giving Undefined |
+| | 183 | | | |
+
+The tool's own groups (the console view groups by exact error message and, for OUTPUT, by the first differing
+line, so one cause above can be several groups): RUNTIME `%` between String and Integer 63 / String and String 27 /
+String and Tuple 21 / String and Float 3; `round` 9; `__setitem__` 6; `__getitem__` 3; non-string subscript 3.
+PARSE: `Unexpected token: )` 6, `Expected %} (Got e)` 6, `Expected ) (Got **)` 6. OUTPUT: 7 groups of 3 to 6 cases.
+ACTIONS: 1 group, 3 cases (call 49 of 76 differs in its text).
+
+### 1. `%` string formatting: 114 cases, 29 macros
+
+Python's `str % value` formats like C's printf. The engine only knows `%` between numbers; between a string and
+anything it raises `Unknown operator "%"` (the right operand's type shows in the message: Integer, String,
+Tuple, Float).
+
+| template | Python | kjinja |
+|---|---|---|
+| `{'x%s' % 'y'}` | `xy` | error: Unknown operator "%" between String and String |
+| `{'%d' % 3}` | `3` | error: ... between String and Integer |
+| `{'%s-%s' % ('a', 1)}` | `a-1` | error: ... between String and Tuple |
+| `{'%.3f mm' % 0.12345}` | `0.123 mm` | error: ... between String and Float |
+
+The 29 macros include several that RatOS' start sequence uses (`START_PRINT`, `M104`, `M109`,
+`SET_HEATER_TEMPERATURE`), so this one cause has a large effect on how much of a print start can run. In the whole
+macro set the formats are overwhelmingly `%s`, with a few `%.3f` and `%.5f`, and the right operand is a scalar or
+a tuple. Note that `%s` of a float or a list needs Python's `str()` (items 2, 6 and 7) to be right.
+
+### 2. Printing a list directly: 21 cases, 4 macros
+
+`{x}` of a list or dict should print Python's repr. The engine concatenates the items. (Joined with `~` it is
+already right, which shows the repr code exists; only the direct-output path does not use it.)
+
+| template | Python | kjinja |
+|---|---|---|
+| `{[0, 0]}` | `[0, 0]` | `00` |
+| `{('a', 1)}` | `('a', 1)` | `a1` |
+| `{ {'a': 1.0, 'b': 'x'} }` | `{'a': 1.0, 'b': 'x'}` | (empty) |
+| `{% set l = [0.0, 1.0] %}{ 'rgb: ' ~ l }` | `rgb: [0.0, 1.0]` | `rgb: [0.0, 1.0]` (already equal) |
+
+Affected: the bed-margin debug lines of the two homing macros and two other debug macros. Eight RatOS variables
+are tuples in Klipper; the golden has lists (README, "Lossy mappings"), so matching the golden prints `[..]`.
+
+### 3. Parser gaps: 18 cases, 3 macros
+
+| template | Python | kjinja |
+|---|---|---|
+| `{1e-3}` | `0.001` | parse error: Expected } (Got e) |
+| `{2 ** 3}` | `8` | parse error: Expected } (Got **) |
+| `{('a', 'b',)\|length}` | `2` | error: Unexpected token: ) |
+
+Each hits one macro (6 cases): an exponent float literal in a comparison, `**` in an arithmetic expression, a trailing
+comma in a tuple literal. All three are lexer or parser additions. A fourth, not exercised by these macros but in
+the same family: `{1e3}` prints `1000.0` in Python.
+
+### 4. `round` filter: 9 cases, 2 macros
+
+| template | Python | kjinja |
+|---|---|---|
+| `{2.5\|round} {3.5\|round}` | `2.0 4.0` | error: Unknown (built-in) filter 'round' for type Float |
+| `{1.25\|round(1)} {2.675\|round(2)}` | `1.2 2.67` | the same |
+
+Python's `round` goes to the even neighbour and returns a float when the input is a float (`2.0`); with digits it
+rounds the decimal expansion of the stored double (`2.675` is `2.67`).
+
+### 5. Dict methods by name: 9 cases, 2 macros
+
+| template | Python | kjinja |
+|---|---|---|
+| `{% set d = {'k': 1} %}{% set _ = d.__setitem__('k', 2) %}{d}` | `{'k': 2}` | error: Callee is not a function: got Undefined (hint: '__setitem__') |
+| `{% set d = {'k': 1} %}{d.__getitem__('k')}` | `1` | error (hint: '__getitem__') |
+
+The two macros that save and restore toolhead settings use these as a way to mutate a dict from inside an
+expression. Probing around them shows the same family is missing more than the two names the macros need:
+`d.pop('k', None)` and `d.update({...})` are errors too, `{l.append(5)}` returns the list where Python returns
+`None`, and `s.split(',')` prints its pieces glued. `d.get`, `d.items`, `s.lower`, `s.upper`, `s.replace`,
+`namespace(...)` all work.
+
+### 6. Float repr: 6 cases, 1 macro
+
+| template | Python | kjinja |
+|---|---|---|
+| `{ 10 / 3 }` | `3.3333333333333335` | `3.333333` |
+| `{ 0.1 + 0.7 }` | `0.7999999999999999` | `0.8` |
+| `{ 1.0 }`, `{ 14 / 2 }` | `1.0`, `7.0` | `1.0`, `7.0` (equal) |
+
+The engine prints floats through `std::to_string` (six decimals). Whole floats already print with `.0`; the gap is
+the shortest round-trip repr and the exponent forms (`1e-05`, `1e+16`). `std::to_chars` produces the shortest
+round-trip digits in C++17, so this is a formatting function, not a model change.
+
+### 7. `None` prints as nothing: 3 cases, 1 macro
+
+| template | Python | kjinja |
+|---|---|---|
+| `{% set e = none %}{ e }` | `None` | (empty) |
+| `{ [true, none] }` | `[True, None]` | `True` (see item 2) |
+
+The case is `ECHO_RATOS_VARS`, which prints every variable of the `RatOS` macro including one that is `None`
+(`<name>: None`); it fails 3 times (one per context) in the 49th of 76 calls. Same print path as items 2 and 6.
+
+### 8. Subscript of `None`: 3 cases, 1 macro
+
+| template | Python | kjinja |
+|---|---|---|
+| `{% set pos = none %}[{pos[0]}]` | `[]` | error: Cannot access property with non-string: got Integer |
+| `{% set pos = none %}[{pos.x}] [{pos['x']}]` | `[] []` | `[] []` (equal) |
+
+Jinja2's subscript falls back to attribute lookup and then to Undefined, so indexing `None` (here a position
+that is not known yet) prints nothing. The engine treats an integer index into a non-array as an error.
+
+## Other gaps found by the Review Focus tests (not seen in these 936 cases)
+
+Parked in `test_kjinja.cpp` under `KJ_KNOWN_GAPS` (ids `rf*`, listed in `third_party/kjinja/VENDORED.md`):
+
+* `%` between **numbers** takes the sign of the dividend like C: `{(-7) % 3}` is `2` in Python, `-1` in kjinja;
+  `{7 % (-3)}` is `-2`, kjinja `1`; `{(-7.5) % 2}` is `0.5`, kjinja `-1.5`. (`//` is right.)
+* An attribute of an Undefined raises in Jinja2, also in front of `|default`: `{printer.nosuch.x}`,
+  `{printer.nosuch.x|default('G')}`, `{undefinedname.x}` all raise `UndefinedError`; kjinja renders them as empty
+  or as the default. This cannot show up as SHOULD_FAIL in the RatOS cases unless a macro relies on the exception
+  (the 102 exception cases are all required-parameter or missing-object failures that the engine also fails, for
+  its own reasons), but it is a real semantic difference and a way for a wrong template to silently pass.
+* What does pass: a missing printer object or key is Undefined and `|default(x)` applies; braces inside string
+  and dict literals do not end an expression; `action_raise_error` stops the render with no earlier text emitted;
+  `//` with negative operands is Python's; `/` always gives a float.
+
+## What the numbers do not say
+
+* A RUNTIME error stops the render, so everything after it in that template is unmeasured. Fixing `%` will
+  probably move cases from RUNTIME into OUTPUT, ACTIONS or MATCH, and some will surface causes that are hidden
+  today (`%s` of a float or a list needs items 2 and 6). Expect the first fixes to reveal work.
+* 936 cases cover each macro with no parameters, with one placeholder per parameter and a few slicer-style calls,
+  in three contexts of the default V-Minion. "Macro matches in all its cases" does not mean every branch was run:
+  branches that need other parameter values or printer objects that do not exist in these contexts (a chamber, a
+  beacon, a second toolhead, filament sensors) are untested. The golden set is the floor of the work, not the
+  ceiling.
+* Klipper builds `printer` lazily and deep-copies each object on first use; `ratos_diff` hands the engine the whole
+  object, fresh for every case. Laziness, copying and cost on the ESP are Stage 2 questions, not measured here.
+
+## Honest reading
+
+**Small engine fixes (local additions to the parser, the builtin tables and the operators):** the parser gaps
+(`**`, exponent literals, trailing comma in a tuple), the `round` filter, `%` between numbers with Python's sign,
+subscripting a non-container giving Undefined, an attribute of Undefined raising, the missing dict/list/str
+methods (`pop`, `update`, `__setitem__`, `__getitem__`, `append` returning `None`, `split` returning a list) and the
+`%` string operator itself (a small printf: `%s`, `%d`, `%f` and `%.Nf` with a scalar or a tuple on the right).
+That is 153 of the 183 mismatching cases (114 + 18 + 9 + 9 + 3; 39 without the `%` operator), and none of it
+needs a change to how values are stored.
+
+**Needs Python's value semantics in one place (a single `str()` / `repr()` for every value, used by `{ }`, `~`,
+`%s`, `|string`, `|join` and the action arguments):** floats as the shortest round-trip repr with exponent forms,
+`None` as `None`, `True` / `False`, lists, tuples and dicts as `[1, 'a']`, `(1, 'a')`, `{'k': 1}` with quotes and
+escaping as Python does. Items 2, 6 and 7 (30 cases, which with the 153 above make up the 183 mismatches) are exactly this, and the `~` operator shows the container
+code half exists. This is the highest-risk area for an exact-bytes comparison, because every `%s` and every
+`{ }` over a number or container will go through it, so a single wrong digit is a mismatch; the oracle's
+`--eval` gives a cheap way to check it exhaustively.
+
+**Nothing found that cannot be done in this engine's value model.** The model keeps int and float distinct
+(`6.0` stays a float, `7` stays an int), has tuples, `None`, bool, mutable shared arrays and objects with
+insertion order, and Undefined with the "fails on `|int`, prints as empty" behaviour Jinja2 has. What is missing is
+behaviour, not representation. The two caveats are (a) the tuple-versus-list fidelity noted in the oracle README
+(the golden uses lists, so the engine matches the golden and not Klipper for eight variables, which is invisible
+unless a macro prints the whole tuple), and (b) the robustness issue above (deep expression chains overflow the
+stack; irrelevant to the macros, relevant if a user's macro text is ever untrusted).
+
+If the engine is taken to 0 mismatches, the remaining risk is the unmeasured part (the previous section), not the
+engine's architecture. The hardest single piece is probably `%`/`str()` fidelity together, because it is where the
+exact-bytes rule meets float formatting; the biggest single piece by volume is the `%` operator (114 cases, 29
+macros).
+
+## Reproduce
+
+```
+python3 host/tools/ratos_oracle/make_golden.py                      # golden files (gitignored)
+host/tools/jogelab-test.sh --name diff --target ratos_diff --target ph_tests \
+    --run './ph_tests | tail -1; ./ratos_diff $HOSTSRC/test/ratos/golden --show 2 --summary-json /work/summary.json'
+# one template, both engines:
+host/tools/ratos_oracle/.venv/bin/python host/tools/ratos_oracle/oracle.py --eval "{[0, 0]}" --ctx ready
+./ratos_diff $HOSTSRC/test/ratos/golden --eval "{[0, 0]}" --ctx ready      # inside --run
+```
+
+`ratos_diff` exits 0 only at `mismatch 0`; it is not in `ctest` yet. The summary JSON has ids, counts, causes and
+macro names only (no macro text).
