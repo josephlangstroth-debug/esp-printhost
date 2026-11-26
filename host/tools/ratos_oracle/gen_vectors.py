@@ -450,6 +450,105 @@ def gen_registry():
     return {"python": PYVER, "generator": "gen_vectors.py", "is_traditional": trad, "cases": cases}
 
 
+# ---------------------------------------------------------------- py_literal
+# ast.literal_eval followed by the json.dumps check of gcode_macro.py:162-163 and 187-188.
+
+def lit_ref(text):
+    """(ok, repr): ok exactly when Python raises none of SyntaxError, TypeError, ValueError."""
+    import ast
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            v = ast.literal_eval(text)
+            json.dumps(v, separators=(',', ':'))
+        except (SyntaxError, TypeError, ValueError):
+            return False, None
+    return True, repr(v)
+
+
+# (text, the repr CPython shows, written by hand and asserted against the real one; None = not asserted)
+LIT_ACCEPT = [
+    (' 5', '5'), ('-(5)', '-5'), ('(1)', '1'), ('1,2', '(1, 2)'), ('(1,)', '(1,)'),
+    ('{1:2,1.0:3,True:4}', '{1: 4}'), ("{'a':1,'b':2,'a':3}", "{'a': 3, 'b': 2}"), ('1e999', 'inf'),
+    ('"a" "b"', "'ab'"), ('+1', '1'), ('[1,[2,(3,)]]', '[1, [2, (3,)]]'), ('None', 'None'), ('1_0', '10'),
+    ('0o17', '15'), ('0x_f', '15'), ('[1,]', '[1]'), ('{None:1,True:2}', '{None: 1, True: 2}'),
+    ('-0.0', '-0.0'), ('- 1', '-1'), ('{"a":{}}', "{'a': {}}"), ("'''a\nb'''", "'a\\nb'"), ('r"a\\b"', "'a\\\\b'"),
+    # beyond the plan's list: more of the grammar
+    ('True', 'True'), ('False', 'False'), ('()', '()'), ('[]', '[]'), ('{}', '{}'), ('0b101', '5'), ('0XfF', '255'),
+    ('1.5', '1.5'), ('.5', '0.5'), ('5.', '5.0'), ('1e3', '1000.0'), ('1E-3', '0.001'), ('1_0e1_0', '100000000000.0'),
+    ('00', '0'), ('0_0', '0'), ('01.5', '1.5'), ('0e0', '0.0'), ('-1e999', '-inf'), ('-(0.0)', '-0.0'), ('-0', '0'),
+    ('-((5))', '-5'), ('-(\n5)', '-5'), ('9223372036854775807', '9223372036854775807'),
+    ('-9223372036854775808', '-9223372036854775808'), ('-(9223372036854775808)', '-9223372036854775808'),
+    ('{1.5:1,1.5:2}', '{1.5: 2}'), ('{0:1,False:2,0.0:3,-0.0:4}', '{0: 4}'), ('{-1:1,-(1):2}', '{-1: 2}'),
+    ('{True:1,1:2,1.0:3}', '{True: 3}'), ('{"1":1,1:2}', "{'1': 1, 1: 2}"), ('{1:2,}', '{1: 2}'),
+    ('{1e999:1}', '{inf: 1}'), ('1,', '(1,)'), ('1,2,', '(1, 2)'), ('((1,))', '(1,)'),
+    ("'a' 'b' r'c\\d' u'e'", "'abc\\\\de'"), ("'a''b'", "'ab'"), ("''", "''"), ('""', "''"), ("''''a'''", '"\'a"'),
+    ('"""x"""', "'x'"), ("'\\x41\\101\\u00e9\\U0001F600'", "'AAé😀'"), ("'\\777'", "'ǿ'"), ("'\\d'", "'\\\\d'"),
+    ("'a\\\nb'", "'ab'"), ("'\\n\\t\\\\\\'\\\"'", None), ("r'\\''", '"\\\\\'"'), ("'é'", "'é'"),
+    ("'''a\r\nb'''", "'a\\nb'"), ("'\\0'", "'\\x00'"), ('(0.0, 1.0, 1.0)', '(0.0, 1.0, 1.0)'),
+    # newlines, comments, continuation and indentation
+    ('\n5', '5'), ('5\n', '5'), ('5\n\n', '5'), ('5 # c', '5'), ('# c\n5', '5'), ('[1,\n2]', '[1, 2]'),
+    ('(1,\n)', '(1,)'), ('{1\n:2\n,3:4}', '{1: 2, 3: 4}'), ('\\\n5', '5'), ('(5\\\n)', '5'), ('- \\\n1', '-1'),
+    ('1\\\n ', '1'), ('5 \n  \n', '5'), ('5\n  # c\n', '5'), ('(\n#c\n1)', '1'), ('\x0c5', '5'), (' \x0c5', '5'),
+    ('1 \x0c, 2', '(1, 2)'), ('\t5', '5'), ('("a"\n"b")', "'ab'"), ("'a'\\\n'b'", "'ab'"),
+    ('[' * 100 + ']' * 100, None),
+]
+LIT_REJECT = [
+    '--1', '1+2', 'nan', 'b"a"', '{1,2}', '...', '{(1,2):3}', '1j', '-"a"', "'a' + 'b'", '', '(', "'unterminated",
+    '1 2', 'x', 'True and False',
+    # beyond the plan's list
+    ' ', '\n', '#only', '\\\n', '5 \\\n', '1\\\n', '+-1', '- -1', '-+1', '-(+5)', '-(5,)', '-True', '-None', '-[1]',
+    '-\n1', '01', '0x', '0o', '0b', '0b102', '0o18', '0xg', '1_', '1__0', '_1', '1_.5', '1._5', '1e', '1e+',
+    '1.e', '1.5e', '1.5.5', '1if 1', '1 if 1 else 2', '0_1', '00_1', '1.5j', '0x1.5', '2**64',
+    '{1:}', '{:1}', '{1 2}', '{,}', '[,]', '(,)', '[1 2]', '(1 2)', '{1:2 3:4}', '{[1]:2}', '{{}:1}', '{(): 1}',
+    '{1:2,**{}}', '{**a}', '[*a]', '[1][0]', "'a'.x", '(1,2)[0]', 'set()', "float('inf')", 'not 1', 'lambda:1',
+    '(yield)', '[x for x in 1]', '1,,2', ',1', '1)', ']', '[1', '(1,2', '{1:2', '"a', "'''", "''''", "'''a''''",
+    "'a\nb'", "'\\x4'", "'\\x'", "'\\u12'", "'\\U00110000'", "'\\N'", "'\\400\\'", "r'\\'", "ur'a'", "f'a'", "rB'a'",
+    "rb'a'", "br'a'", "u'a' b'b'", "b'a' 'b'", "'a' b'b'", '\x00', '5\x00', '1\x0b', '\x0b1', '\xa05', '５', 'é',
+    '\n 5', '\x0c 5', '5\n  6', '(1)\n  ', '1\n2', '(1\n2)', "'a'\n'b'", '1 # c\n2', 'None None', 'TrueFalse',
+    'true', 'NONE', '1 .real', '1..real', '(1)(2)', '$', '?', '`1`', '1;2', 'a=1', '1 = 1', '1 < 2', '1 and 2',
+    '1 if', '"\\N{DIGIT ONE}" "x" y',
+]
+# Python accepts, the C++ parser rejects (the header's py_literal_deviations)
+LIT_DEVIATION = ['"\\N{DIGIT ONE}"', '9223372036854775808', '-9223372036854775809', "'\\ud800'",
+                 '[' * 150 + ']' * 150]
+
+LIT_PIECES = ['[', ']', '(', ')', '{', '}', ',', ':', "'", '"', '1', '-1', '+2', '1.5', '1e3', 'None', 'True',
+              'False', ' ', "' '", '0x1f', '1_0', "'a'", '"b"', "'''x'''", "r'a\\b'", "b'x'"]
+LIT_FUZZ_COUNT = 20000
+
+
+def gen_py_literal():
+    accept, reject, dev = [], [], []
+    for text, want in LIT_ACCEPT:
+        ok, rep = lit_ref(text)
+        assert ok, "hand accept vector rejected by Python: %r" % (text,)
+        if want is not None:
+            assert rep == want, "hand repr differs for %r: %r != %r" % (text, rep, want)
+        accept.append({"text": text, "repr": rep})
+    for text in LIT_REJECT:
+        ok, _ = lit_ref(text)
+        assert not ok, "hand reject vector accepted by Python: %r" % (text,)
+        reject.append({"text": text})
+    for text in LIT_DEVIATION:
+        ok, rep = lit_ref(text)
+        assert ok, "deviation vector rejected by Python: %r" % (text,)
+        dev.append({"text": text, "python_repr": rep})
+    return {"python": PYVER, "generator": "gen_vectors.py", "accept": accept, "reject": reject, "deviation": dev}
+
+
+def gen_py_literal_fuzz():
+    rng = XorShift32(SEED)
+    lines = []
+    for _ in range(LIT_FUZZ_COUNT):
+        n = 1 + rng.below(12)
+        t = "".join(LIT_PIECES[rng.below(len(LIT_PIECES))] for _ in range(n))
+        ok, rep = lit_ref(t)
+        lines.append({"text": t, "ok": ok, "repr": rep})
+    return lines
+
+
 # name -> (relative path under vectors/, generator); a generator returns an object (one JSON
 # document) or, for the fuzz files, a list of objects written one per line (JSONL)
 SECTIONS = {
@@ -459,6 +558,8 @@ SECTIONS = {
     "parse": ("parse.json", gen_parse),
     "parse_fuzz": ("fuzz/parse_fuzz.jsonl", gen_parse_fuzz),
     "registry": ("registry.json", gen_registry),
+    "py_literal": ("py_literal.json", gen_py_literal),
+    "py_literal_fuzz": ("fuzz/py_literal_fuzz.jsonl", gen_py_literal_fuzz),
 }
 
 

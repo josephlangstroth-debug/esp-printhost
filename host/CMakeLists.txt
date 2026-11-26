@@ -117,6 +117,7 @@ target_link_libraries(ph_tests ph_core ph_kjinja)
 # wired into Machine; not in PH_SRCS, so the firmware build is untouched. Links the template engine.
 add_library(ph_gcode_rt STATIC
     src/gcode_rt/py_num.cpp
+    src/gcode_rt/py_literal.cpp
     src/gcode_rt/shlex.cpp
     src/gcode_rt/command.cpp
     src/gcode_rt/registry.cpp
@@ -146,7 +147,8 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_unwind.cpp
     test/gcode_rt/test_builtins.cpp
     test/gcode_rt/test_status.cpp
-    test/gcode_rt/test_json_bridge.cpp)
+    test/gcode_rt/test_json_bridge.cpp
+    test/gcode_rt/test_py_literal.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")

@@ -72,6 +72,10 @@ const TestEntry kTests[] = {
     {"printer_builder_throw_fails_render", gcrt::test_printer_builder_throw_fails_render},
     {"printer_iteration_unsupported_and_attribute_quirk_documented", gcrt::test_printer_iteration_unsupported_and_attribute_quirk_documented},
     {"json_bridge_roundtrip", gcrt::test_json_bridge_roundtrip},
+    {"py_literal_accept_reject_vectors", gcrt::test_py_literal_accept_reject_vectors},
+    {"py_literal_documented_deviations", gcrt::test_py_literal_documented_deviations},
+    {"py_literal_fuzz_20000", gcrt::test_py_literal_fuzz_20000},
+    {"py_literal_tuple_survives", gcrt::test_py_literal_tuple_survives},
 };
 }  // namespace
 

@@ -54,6 +54,10 @@ void test_printer_cache_and_eventtime();
 void test_printer_builder_throw_fails_render();
 void test_printer_iteration_unsupported_and_attribute_quirk_documented();
 void test_json_bridge_roundtrip();
+void test_py_literal_accept_reject_vectors();
+void test_py_literal_documented_deviations();
+void test_py_literal_fuzz_20000();
+void test_py_literal_tuple_survives();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();
