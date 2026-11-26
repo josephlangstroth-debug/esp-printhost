@@ -222,11 +222,14 @@ def read_config_set(configfile_mod):
 # ----------------------------------------------------------------------------------------------
 
 def find_lossy(value, path, out):
-    """Python values that JSON cannot carry unchanged (tuples, non-str dict keys, sets...)."""
-    if isinstance(value, tuple):
-        out.append((path, 'tuple'))
+    """Python values that JSON cannot carry unchanged (namedtuples, non-str dict keys, sets...). Plain tuples are
+    tagged ({"__tuple__": [...]}) and are not lossy."""
+    if type(value) is tuple:
+        # carried faithfully since the tuple tag (contexts.TUPLE_TAG): not lossy any more, but its items may be
         for i, v in enumerate(value):
             find_lossy(v, '%s[%d]' % (path, i), out)
+    elif isinstance(value, tuple):
+        out.append((path, type(value).__name__))   # a namedtuple: JSON would make it a plain list
     elif isinstance(value, list):
         for i, v in enumerate(value):
             find_lossy(v, '%s[%d]' % (path, i), out)
@@ -304,7 +307,7 @@ class World:
             defining = [f for f, has_gcode in files if has_gcode] or [f for f, _ in files]
             out[key] = {
                 'gcode': self.fileconfig.get(section, 'gcode'),
-                'variables': json.loads(json.dumps(m.variables)),
+                'variables': json.loads(contexts.dumps(m.variables)),
                 'rename_existing': m.rename_existing,
                 'file': defining[-1],
                 'files': [f for f, _ in files],
@@ -333,7 +336,7 @@ class World:
         for name, status in ctx.items():
             if name in self.macros:
                 m = self.macros[name]
-                m.variables = copy.deepcopy(status)
+                m.variables = contexts.untag_tuples(copy.deepcopy(status))   # tagged tuples become real tuples again
                 if faithful:
                     for (sec, var), orig in self.lossy_vars.items():
                         if sec == name and var in m.variables and m.variables[var] == json.loads(json.dumps(orig)):
@@ -341,9 +344,9 @@ class World:
                 m.in_script = False
                 objs[name] = m
             elif name == 'webhooks':
-                objs[name] = MockWebhooks(p, copy.deepcopy(status))
+                objs[name] = MockWebhooks(p, contexts.untag_tuples(copy.deepcopy(status)))
             else:
-                objs[name] = StatusObject(copy.deepcopy(status))
+                objs[name] = StatusObject(contexts.untag_tuples(copy.deepcopy(status)))
         if 'webhooks' not in objs:
             objs['webhooks'] = MockWebhooks(p)
         p.objects = objs
@@ -523,7 +526,7 @@ def generate_cases(world):
 
 
 def dump_cases(cases):
-    return ''.join(json.dumps(c, ensure_ascii=False, separators=(',', ':')) + '\n' for c in cases)
+    return ''.join(json.dumps(contexts.tag_tuples(c), ensure_ascii=False, separators=(',', ':')) + '\n' for c in cases)
 
 
 def exception_cause(c):
@@ -593,10 +596,10 @@ def print_report(world, macros, cases, skipped):
         for path, what in world.lossy:
             print('  %s: %s' % (path, what))
     else:
-        print('lossy variables: none (no tuple or non-JSON value in any variable_* default)')
+        print('lossy variables: none (tuples are carried as {"__tuple__": [...]}, no namedtuple or non-JSON value in any variable_* default)')
     s = summarize(cases)
     print('cases: %(cases)d  ok: %(ok)d  action_raise_error: %(raise_error)d  python exceptions: %(exception)d' % s)
-    print('cases whose output differs from real Klipper because a tuple became a list (lossy=true): %(lossy)d' % s)
+    print('cases whose output differs from real Klipper because JSON changed a value (lossy=true): %(lossy)d' % s)
     print('ready, no parameters: %(ready_noparams)d cases  ok: %(ready_noparams_ok)d  '
           'action_raise_error: %(ready_noparams_raise_error)d  python exceptions: %(ready_noparams_exception)d '
           '(context gaps among them: %(ready_noparams_gaps)d; all cases: %(gaps)d)' % s)

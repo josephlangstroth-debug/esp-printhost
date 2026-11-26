@@ -216,13 +216,17 @@ RatOS's Python `ratos_homing`; M140/M190 are Klipper built-ins), so no case exis
 
 ## Lossy mappings (the C++ side must agree)
 
-* **Python tuple -> JSON list.** `variable_*` options use `ast.literal_eval`, so `0.0,1.0,1.0` is a tuple.
-  Eight RatOS variables are tuples: `led_status_action/success/error/on/off/standby/heating/cooling`. JSON
-  has no tuple, so the golden ctx holds lists and **the golden renders lists**. Everything indexes them
-  (`rgb[0]`), but `ECHO_RATOS_VARS` prints them whole: real Klipper prints `(0.0, 1.0, 1.0)`, the golden has
-  `[0.0, 1.0, 1.0]`. Those cases (3: `ECHO_RATOS_VARS` in each context) carry `"lossy": true`, found by running
-  every case a second time with the tuples restored. The C++ engine should match the golden text
-  (lists), and those 3 ids are the ones to remember if tuple fidelity ever matters.
+* **Python tuple -> tagged JSON object `{"__tuple__": [items...]}`.** `variable_*` options use `ast.literal_eval`,
+  so `0.0,1.0,1.0` is a tuple. JSON has no tuple, so every plain Python `tuple` (not a namedtuple) in the contexts
+  (`ctx_*.json`), in `macros.json` variables and in the recorded actions of `cases.jsonl` is written as an object
+  with the single key `__tuple__` holding the items. The tag is unambiguous: no RatOS data has a dict whose only
+  key is `__tuple__`. `oracle.py` turns the tag back into a real tuple when it loads a context (`contexts.untag_tuples`),
+  and `ratos_diff` builds a real tuple value from it (and writes one back as the tag when it records an action
+  argument), so both sides see the same type. Eight RatOS variables are tuples: `led_status_action/success/error/
+  on/off/standby/heating/cooling`; the golden now renders them as Klipper does (`(0.0, 1.0, 1.0)` in
+  `ECHO_RATOS_VARS`). Before this tag they were lists and 3 cases carried `"lossy": true`; the `lossy` field stays
+  in the format and is 0 for every case (`oracle.py --check` prints the count). Changed 2026-11-26 (a deliberate
+  oracle change: `golden.sha256` was rewritten with `make_golden.py --update`).
 * `gcode.Coord` namedtuples (`toolhead.position`, `axis_minimum/maximum`, `gcode_move.*`, `named_offsets.*`)
   -> JSON objects `{x,y,z,e}`. The macros only use `.x .y .z`; indexing `position[2]` would differ.
 * `ratos.safe_home_position` (a tuple in Klipper) -> 2-element list; the macros unpack it.

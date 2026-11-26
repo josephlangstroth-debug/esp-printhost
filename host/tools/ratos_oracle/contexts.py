@@ -90,8 +90,34 @@ def root_config_text():
     return ''.join('[include %s]\n' % p for p in INCLUDE_ORDER) + GENERATED_OVERLAY
 
 
+TUPLE_TAG = '__tuple__'
+
+
+def tag_tuples(obj):
+    """Python tuples (exactly tuple, not namedtuples) as {"__tuple__": [items]}: JSON has no tuple, and Klipper
+    prints (0.0, 1.0, 1.0) for one, not [0.0, 1.0, 1.0]. The C++ side builds a real tuple from the tagged form."""
+    if type(obj) is tuple:
+        return OD([(TUPLE_TAG, [tag_tuples(v) for v in obj])])
+    if isinstance(obj, list):
+        return [tag_tuples(v) for v in obj]
+    if isinstance(obj, dict):
+        return OD((k, tag_tuples(v)) for k, v in obj.items())
+    return obj
+
+
+def untag_tuples(obj):
+    """The inverse of tag_tuples, for values loaded back from the JSON files."""
+    if isinstance(obj, dict):
+        if len(obj) == 1 and TUPLE_TAG in obj:
+            return tuple(untag_tuples(v) for v in obj[TUPLE_TAG])
+        return {k: untag_tuples(v) for k, v in obj.items()}   # a plain dict, as json.loads gave and as Klipper holds
+    if isinstance(obj, list):
+        return [untag_tuples(v) for v in obj]
+    return obj
+
+
 def dumps(obj, indent=None):
-    return json.dumps(obj, ensure_ascii=False, indent=indent) + '\n'
+    return json.dumps(tag_tuples(obj), ensure_ascii=False, indent=indent) + '\n'
 
 
 # ----------------------------------------------------------------------------------------------

@@ -77,6 +77,12 @@ jinja::value to_val(const json& j) {
             return a;
         }
         case json::value_t::object: {
+            // {"__tuple__": [items]} is a Python tuple (ratos_oracle/README.md, "Lossy mappings")
+            if (j.size() == 1 && j.begin().key() == "__tuple__" && j.begin().value().is_array()) {
+                std::vector<jinja::value> items;
+                for (const auto& e : j.begin().value()) items.push_back(to_val(e));
+                return jinja::mk_val<jinja::value_tuple>(std::move(items));
+            }
             auto o = jinja::mk_val<jinja::value_object>();
             for (auto it = j.begin(); it != j.end(); ++it) o->insert(it.key(), to_val(it.value()));
             return o;
@@ -97,6 +103,11 @@ json from_val(const jinja::value& v) {
         case value_kind::TUPLE: {
             json a = json::array();
             for (const auto& e : v->as_array()) a.push_back(from_val(e));
+            if (v->kind == value_kind::TUPLE) {
+                json t = json::object();
+                t["__tuple__"] = std::move(a);
+                return t;
+            }
             return a;
         }
         case value_kind::OBJECT: {
