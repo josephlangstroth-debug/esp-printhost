@@ -94,6 +94,13 @@ add_executable(ratos_diff tools/ratos_diff.cpp)
 target_link_libraries(ratos_diff ph_kjinja)
 target_include_directories(ratos_diff SYSTEM PRIVATE third_party)
 # Tests that fail only on a known Python-semantics gap are parked behind this (see VENDORED.md)
+# kj_measure: the measurements of docs/dev/macro-runtime-measurements.md (AST size, render time, limits, stack).
+# PC tool, not in ctest. The counting operator new (tools/alloc_count.cpp) is linked into this tool only.
+add_executable(kj_measure tools/kj_measure.cpp tools/alloc_count.cpp)
+target_link_libraries(kj_measure ph_kjinja)
+target_include_directories(kj_measure SYSTEM PRIVATE third_party)
+target_include_directories(kj_measure PRIVATE tools test/gcode_rt)
+
 option(KJ_KNOWN_GAPS "compile the parked kjinja gap tests in test_kjinja.cpp" OFF)
 if(KJ_KNOWN_GAPS)
     set_source_files_properties(test/test_kjinja.cpp PROPERTIES COMPILE_DEFINITIONS KJ_KNOWN_GAPS=1)
@@ -138,7 +145,8 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_runner.cpp
     test/gcode_rt/test_unwind.cpp
     test/gcode_rt/test_builtins.cpp
-    test/gcode_rt/test_status.cpp)
+    test/gcode_rt/test_status.cpp
+    test/gcode_rt/test_json_bridge.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")

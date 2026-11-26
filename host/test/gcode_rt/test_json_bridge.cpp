@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The JSON bridge of the test kit. The expected repr is CPython's repr of the same data.
+#include "tests.h"
+
+#include "json_bridge.h"
+
+namespace gcrt {
+
+void test_json_bridge_roundtrip() {
+    using nlohmann::ordered_json;
+    const ordered_json j = ordered_json::parse(
+        R"({"a": 21.0, "b": 21, "c": [1, 2.5, "s", null, true], "d": {"z": 1, "a": 2}, "e": {"__tuple__": [0.0, 1.0, 1.0]}})");
+    jinja::value v = json_to_value(j);
+    CHECK(kj_repr(v) == "{'a': 21.0, 'b': 21, 'c': [1, 2.5, 's', None, True], 'd': {'z': 1, 'a': 2}, 'e': (0.0, 1.0, 1.0)}");
+    ordered_json back = ::value_to_json(v);
+    CHECK(back == j);
+    CHECK(back.dump() == j.dump());                       // key order and the float 21.0 are kept byte for byte
+    CHECK(back["a"].is_number_float());
+    CHECK(back["b"].is_number_integer());
+    CHECK(back["e"].is_object() && back["e"].contains("__tuple__"));
+    // a tuple built by the engine is written tagged; non-string dict keys become their repr
+    auto d = jinja::mk_val<jinja::value_object>();
+    d->insert(kj_int(1), kj_str("x"));
+    d->insert(kj_str("k"), jinja::mk_val<jinja::value_tuple>(std::vector<jinja::value>{kj_int(1), kj_str("t")}));
+    CHECK(::value_to_json(d).dump() == R"({"1":"x","k":{"__tuple__":[1,"t"]}})");
+}
+
+}  // namespace gcrt

@@ -71,6 +71,7 @@ const TestEntry kTests[] = {
     {"printer_cache_and_eventtime", gcrt::test_printer_cache_and_eventtime},
     {"printer_builder_throw_fails_render", gcrt::test_printer_builder_throw_fails_render},
     {"printer_iteration_unsupported_and_attribute_quirk_documented", gcrt::test_printer_iteration_unsupported_and_attribute_quirk_documented},
+    {"json_bridge_roundtrip", gcrt::test_json_bridge_roundtrip},
 };
 }  // namespace
 

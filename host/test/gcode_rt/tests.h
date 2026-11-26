@@ -53,6 +53,7 @@ void test_printer_missing_is_undefined();
 void test_printer_cache_and_eventtime();
 void test_printer_builder_throw_fails_render();
 void test_printer_iteration_unsupported_and_attribute_quirk_documented();
+void test_json_bridge_roundtrip();
 
 // where the committed vector files live (env GCRT_VECTORS overrides the compiled-in default)
 const char* vector_dir();
