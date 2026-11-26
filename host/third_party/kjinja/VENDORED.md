@@ -25,6 +25,10 @@ commit and re-apply each change (the "what" column says where to look).
 | `parser.cpp` | error texts `Expected {{` / `Expected }}` -> `Expected {` / `Expected }` | match the new delimiters |
 | `value.cpp` | `#include "unicode.h"` -> `"unicode_min.h"`; removed `#include "json.h"`, `from_json()`, `value_from_json()` and `global_from_json()` (the only nlohmann users) | json.h is not vendored; build globals with the `kj_*` helpers or `mk_val<>` (see `kjinja.h`) |
 | `value.h` | removed the declarations of the `global_from_json` / `value_from_json` templates | same |
+| `value.h` | `value_float_t::as_string()` is `float_repr()` (declared in `value.h`, defined in `value.cpp`, was `static` there); new declaration `value_to_py_str()` | one Python `str()` for floats: shortest round-trip repr (`0.30000000000000004`, `1e+16`, `1e-05`, `inf`, `-0.0`); it was `std::to_string` with the trailing zeros cut |
+| `value.cpp` | `value_to_string_repr()` rewritten as Python's `repr()` (quote choice and escapes of `py_quote`, `Undefined` for an undefined, a depth guard for self-containing lists); new `value_to_py_str()` (str of a value: strings as is, Undefined empty, the rest repr) | lists, tuples and dicts print as `[1, 'a']`, `(1,)`, `{'k': None}`; was a debug format, and strings holding a `'` went through `tojson` |
+| `runtime.h` | `gather_string_parts_recursive()`: the array it receives is the list of statement results; each result is printed with `value_to_py_str()` (None as `None`, a user's list as its repr) instead of concatenating the items of every array | `{[0, 0]}` printed `00`, `{none}` printed nothing |
+| `runtime.cpp` | `exec_binary_op()`: `~` is `str(a) + str(b)` for any operands, handled first; the llama.cpp "null/undefined as empty string" workaround for `+` and `~` is removed; `+` of a string and a non-string is an error | Python: `'a' ~ none` is `aNone`, `'a' + none` and `'a' + 1` raise TypeError, `'a' + undefined` raises UndefinedError |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
@@ -84,7 +88,7 @@ is not measured yet; expect the same order, roughly a third of a megabyte of fla
 Measured, not fixed in this task. Each is a test in `host/test/test_kjinja.cpp` inside `#ifdef KJ_KNOWN_GAPS`
 with a `// GAP:` comment. The case ids are group + index (`host/tools/kjinja_gen_tests.py`). Expected values are
 real Jinja2 3.1 output with Klipper's environment; the last column is what the engine did on the cluster with
-`-DKJ_KNOWN_GAPS=ON` (31 table cases plus the native None check: 32 failing checks).
+`-DKJ_KNOWN_GAPS=ON` (31 table cases plus the native None check: 32 failing checks when the table was written; the closed ones are removed below).
 
 | id | template | what the engine does instead |
 |---|---|---|
@@ -95,8 +99,6 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 | `arith077` | `{-7 // 2} {7 // -2} {-7 % 3} {7 % -3} {-7 / 2}` | printed [3 -41 13.5]: Python's % takes the sign of the divisor, C++'s the dividend ({7 % -3} gives 1, not -2); the leading {- strips whitespace, as in Jinja2, so this is not a negative literal |
 | `arith078` | `{1e3}` | parser error: Expected } (Got e3): no exponent notation in float literals |
 | `arith079` | `{(-7) // 2} {7 // (-2)} {(-7) % 3} {7 % (-3)} {(-7) / 2}` | printed [-4 -4 -1 1 -3.5]: // is floor division as in Python, but % is C++ fmod semantics (-7 % 3 gives -1 not 2, 7 % -3 gives 1 not -2) |
-| `gapx081` | `{0.1 + 0.2}` | printed [0.3]: floats print with at most 6 decimals (std::to_string), not Python's shortest repr |
-| `gapx082` | `{1 / 3}` | printed [0.333333]: floats print with at most 6 decimals, not Python's repr |
 | `gapx083` | `{2.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `gapx084` | `{3.5\|round}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
 | `gapx085` | `{1.25\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
@@ -104,22 +106,11 @@ real Jinja2 3.1 output with Klipper's environment; the last column is what the e
 | `gapx087` | `{2 ** 0.5}` | parser error: Expected } (Got **): the ** operator is lexed but not parsed |
 | `gapx088` | `{(-7) % 3}` | printed [-1]: % has C++ sign semantics |
 | `gapx089` | `{7 % (-3)}` | printed [1]: % has C++ sign semantics |
-| `gapx091` | `{None}` | printed []: None renders as an empty string, Python prints None |
-| `gapx092` | `{[1, 'a', None]}` | printed [1a]: a list renders as its items joined without separators, Python prints the repr [1, 'a', None] |
-| `gapx093` | `{ {'k': 'v'} }` | printed []: a dict renders as an empty string, Python prints the repr {'k': 'v'} |
 | `gapx094` | `{s[-1]}` | printed []: a negative index into a string gives undefined (works for lists) |
-| `gapx095` | `{l[1:]}` | printed [23]: a list slice renders its items joined, Python prints the repr [2, 3] |
 | `gapx096` | `{'%s'\|format('a')}` | printed [%s]: the format filter does not format |
 | `gapx097` | `{'%d-%d'\|format(1, 2)}` | printed [%d-%d]: the format filter does not format |
 | `gapx098` | `{x\|round(1)}` | error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist) |
-| `gapx101` | `{x}` | printed [10000000000000000.0]: no exponent form for large floats (Python repr: 1e+16) |
-| `gapx102` | `{x}` | printed [0.00001]: no exponent form for small floats (Python repr: 1e-05) |
-| `arith103` | `{x}` | printed [0.3]: float repr, see gapx081 |
-| `arith105` | `{True} {False} {None}` | printed [True False ]: None renders as an empty string |
-| `arith106` | `{l} {d}` | printed [1a ]: list and dict print without Python repr, see gapx092/gapx093 |
 | `str116` | `{s[1:3]} {s[0]} {s[-1]}` | printed [el h ]: negative string index gives undefined |
-| `str117` | `{l[0]} {l[-1]} {l[1:]}` | printed [1 3 23]: list slice printed without repr |
-| native `f()` | `a{f()}b` with a native function returning none | prints `ab`, Jinja2 prints `aNoneb` (same cause as `gapx091`) |
 
 Review Focus checks added by the differential-tool task (plan stage 0/1, Task 5), expected strings from
 `oracle.py --eval`; the passing ones live in `test_kjinja_review_focus()`, these fail today and are parked the
@@ -127,7 +118,6 @@ same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboa
 
 | id | template | what the engine does instead |
 |---|---|---|
-| `rf1a` | `{1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2}` | floats print through `std::to_string`: `0.3`, `0.333333` instead of Python's shortest repr |
 | `rf1c` | `{2.5\|round} {3.5\|round} {1.25\|round(1)} {2.675\|round(2)}` | error: no `round` filter |
 | `rf2` (4 checks) | `{printer.nosuch.x}`, the same with `\|default('G')`, `{printer.toolhead.nokey.x\|default('H')}`, `{undefinedname.x}` | renders as empty (or the default); Jinja2 raises UndefinedError for an attribute of an Undefined, and `\|default` does not rescue it |
 | `rf5b` | `{(-7) % 3} {7 % (-3)} {(-7) / 2} {7 / 2}` | `%` takes the sign of the dividend (`-1 1`), Python's takes the divisor's (`2 -2`) |

@@ -117,7 +117,7 @@ struct Recorder {
 };
 
 // str(msg), which Klipper's recording of action_raise_error applies (the engine's own text for non-strings)
-std::string py_str(const jinja::value& v) { return v->as_string().str(); }
+std::string py_str(const jinja::value& v) { return jinja::value_to_py_str(v); }
 
 void add_actions(const jinja::value_object& g, Recorder& rec) {
     using namespace jinja;

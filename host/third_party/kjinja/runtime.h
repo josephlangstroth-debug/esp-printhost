@@ -776,21 +776,25 @@ struct rethrown_exception : public std::exception {
 
 //////////////////////
 
+// `val` is a list of statement results (text, expression values, block output); each one is printed with Python's str():
+// a string as it is, Undefined (what a `{% set %}` or a macro definition returns) as nothing, None as None, a float with
+// repr, a list or dict with its repr (a user's list is a value to print, not a list of results)
 static void gather_string_parts_recursive(const value & val, value_string & parts, int depth = 0) {
-    // TODO: probably allow print value_none as "None" string? currently this breaks some templates
-    if (is_val<value_string>(val)) {
-        const auto & str_val = cast_val<value_string>(val)->val_str;
-        parts->val_str.append(str_val);
-    } else if (is_val<value_int>(val) || is_val<value_float>(val) || is_val<value_bool>(val)) {
-        std::string str_val = val->as_string().str();
-        parts->val_str.append(str_val);
-    } else if (is_val<value_array>(val) && depth >= JINJA_RECURSIVE_LIMIT) {
-        throw std::runtime_error("value is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
-    } else if (is_val<value_array>(val)) {
-        const auto & items = cast_val<value_array>(val)->as_array();
-        for (const auto & item : items) {
-            gather_string_parts_recursive(item, parts, depth + 1);
+    if (is_val<value_array>(val)) {
+        if (depth >= JINJA_RECURSIVE_LIMIT) {
+            throw std::runtime_error("value is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
         }
+        for (const auto & item : cast_val<value_array>(val)->as_array()) {
+            if (is_val<value_string>(item)) {
+                parts->val_str.append(cast_val<value_string>(item)->val_str);
+            } else if (!item->is_undefined()) {
+                parts->val_str.append(value_to_py_str(item));
+            }
+        }
+    } else if (is_val<value_string>(val)) {
+        parts->val_str.append(cast_val<value_string>(val)->val_str);
+    } else if (!val->is_undefined()) {
+        parts->val_str.append(value_to_py_str(val));
     }
 }
 

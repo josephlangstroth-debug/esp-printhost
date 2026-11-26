@@ -1,0 +1,130 @@
+#!/usr/bin/env python
+# SPDX-License-Identifier: GPL-3.0-only
+# Regenerates host/test/test_kjinja_py.cpp: kjinja checked against real Jinja2 on CPython, one case per
+# template below. Every expected string (or "must fail") is computed here by running the template through
+# jinja2.Environment('{%', '%}', '{', '}') of the oracle's own virtualenv, i.e. Jinja2 2.11.3, the version
+# Klipper pins. Nothing is typed in by hand and nothing comes from what kjinja prints.
+#
+#   host/tools/ratos_oracle/.venv/bin/python host/tools/kjinja_gen_py_tests.py        # rewrites the test file
+#
+# Add cases at the END of the group you extend (ids are group + index inside the group). A case is
+# (template, globals) with globals a dict of None/bool/int/float/str/list/dict; tuples are built in the
+# template itself. A template that raises in Python becomes a KJ_ERR (kjinja must fail too).
+import os, sys
+import jinja2
+if not jinja2.__version__.startswith('2.11'):
+    sys.exit('needs Jinja2 2.11.x (the oracle venv): got %s' % jinja2.__version__)
+env = jinja2.Environment('{%', '%}', '{', '}')
+
+def cpp(v):
+    if v is None: return 'kj_none()'
+    if isinstance(v, bool): return 'kj_bool(%s)' % ('true' if v else 'false')
+    if isinstance(v, int): return 'kj_int(%dLL)' % v
+    if isinstance(v, float):
+        if v != v: return 'kj_float(NAN)'
+        if v in (float('inf'), float('-inf')): return 'kj_float(%sINFINITY)' % ('-' if v < 0 else '')
+        return 'kj_float(%r)' % v
+    if isinstance(v, str): return 'kj_str(%s)' % esc(v)
+    if isinstance(v, list): return 'kj_arr({%s})' % ', '.join(cpp(i) for i in v)
+    if isinstance(v, dict): return 'kj_obj({%s})' % ', '.join('{%s, %s}' % (esc(k), cpp(x)) for k, x in v.items())
+    raise TypeError(v)
+
+def esc(s):
+    assert ')KJ"' not in s
+    return 'R"KJ(%s)KJ"' % s
+
+GROUPS = []   # (group name, comment, [(template, globals)])
+def group(name, comment, cases): GROUPS.append((name, comment, cases))
+
+group('repr', 'str() and repr() of every kind of value, in { }, ~, |string, |join, format and inside containers', [
+ ("{1.0} {0.1} {0.1+0.2} {1/3} {10/3} {2.5} {100.0} {123456789.123}", {}),
+ ("{x}", dict(x=1e16)), ("{x}", dict(x=1e15)), ("{x}", dict(x=1e-4)), ("{x}", dict(x=1e-5)), ("{x}", dict(x=1.5e300)),
+ ("{x}", dict(x=1.23e-7)), ("{x}", dict(x=5e-324)), ("{x}", dict(x=1.7976931348623157e308)), ("{x}", dict(x=-0.0)),
+ ("{x}", dict(x=-2.5)), ("{x}", dict(x=123456789012345.6)), ("{x}", dict(x=0.5)), ("{x}", dict(x=2.0**70)),
+ ("{x}", dict(x=float('inf'))), ("{x}", dict(x=float('-inf'))), ("{x}", dict(x=float('nan'))),
+ ("{[x, y]}", dict(x=float('inf'), y=-0.0)),
+ ("{x}", dict(x=0)), ("{x}", dict(x=-7)), ("{x}", dict(x=9007199254740993)), ("{x}", dict(x=-9223372036854775807)),
+ ("{[0, 0]} {('a', 1)} {[]} { {} } { {'a': 1.0, 'b': 'x'} }", {}),
+ ("{[true, none, false]} {none} {True} {False} {None}", {}),
+ ("{['a', \"b\", 'it\\'s', \"say \\\"hi\\\"\", 'both \\' and \"']}", {}),
+ ("{['a\\nb', 'tab\\t', 'back\\\\slash', 'é', 'x\\x01y', 'cr\\r', '\\x7f']}", {}),
+ ("{['']} {[\"\"]} {''} {\"'\"} {['\\'']} {['\"']}", {}),
+ ("{[1, [2, (3, 4)], {'k': [5]}]} {[[]]} {[{}]}", {}),
+ ("{ {'a': 1, 'b': [1, 2], 'c': {'d': none}} }", {}),
+ ("{ {1: 'a', 2.5: 'b', true: 'c', 'k': none} }", {}),
+ ("{ {(1, 2): 'a'} }", {}),
+ ("{x} {y}", dict(x=[1, 'a', None, 2.5, True], y={'k': 'v', 'n': [1.0]})),
+ ("{x|string} {y|string} {z|string} {n|string} {b|string} {s|string} {i|string}", dict(x=[1, 'a'], y={'a': 1}, z=1.5, n=None, b=True, s='str', i=3)),
+ ("{x|string|length}", dict(x=1.5)), ("{x|string|length}", dict(x=[1, 2])),
+ ("{'a' ~ 1 ~ 2.0 ~ none ~ [1, 'x'] ~ true ~ {'k': 1}}", {}),
+ ("{'a' ~ missing ~ 'b'}", {}), ("{1 ~ 2}", {}), ("{1.5 ~ 2.5}", {}), ("{none ~ none}", {}), ("{missing ~ missing}", {}),
+ ("{'x' ~ x}", dict(x=0.1)), ("{x ~ 'x'}", dict(x=[0.1, None])),
+ ("{[missing]} {[missing, 1]}", {}),
+ ("{[1,2]|join(',')} {['a','b']|join('-')} {[1.5, 2]|join(',')} {[]|join(',')} {[1]|join}", {}),
+ ("{[1.5, 2.5]|join(' ')}", {}),
+ ("{% set l = [1.0, 2.5] %}{ 'rgb: ' ~ l }", {}),
+ ("{'{}'.format(1.5)} {'{}'.format([1,'a'])} {'{}-{}'.format(none, true)}", {}),
+ ("{[1,2,3][1:]} {'abc'[::-1]} {(1,2,3)[:2]} {[1.5,2][:1]}", {}),
+ ("{'a' + none}", {}), ("{'a' + 1}", {}), ("{1 + 'a'}", {}), ("{'a' + missing}", {}), ("{none + 'a'}", {}),
+ ("{[1,2] + [3]} {[1.5] + [2]}", {}),
+ ("{% for i in [1.0, 2] %}{i} {% endfor %}", {}),
+ ("{% set x = 3.0 %}{% if true %}{x}{% endif %}", {}),
+ ("{% set d = {'a': 0.1} %}{% for k, v in d.items() %}{k}={v};{% endfor %}", {}),
+ ("{(1, 2.0)|string}", {}), ("{[none]|string}", {}), ("{[1.5]|first} {[0.5]|last}", {}),
+ ("{{'a': 1}.keys()|list} {{'a': 1.5}.values()|list} {{'a': 1}.items()|list}", {}),
+])
+
+def render(t, g):
+    try:
+        return True, env.from_string(t).render(**g)
+    except Exception as e:
+        return False, '%s: %s' % (type(e).__name__, e)
+
+HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only
+// GENERATED by host/tools/kjinja_gen_py_tests.py, do not edit. Every expected string is what real Jinja2 2.11.3 on CPython
+// prints for the template with jinja2.Environment('{%', '%}', '{', '}') (Klipper's environment); a KJ_ERR is a template
+// that raises in Python. Regenerate: host/tools/ratos_oracle/.venv/bin/python host/tools/kjinja_gen_py_tests.py
+#include <kjinja/kjinja.h>
+
+#include <cmath>
+#include <string>
+
+#include "check.h"
+
+namespace {
+std::string RP(const std::string& t, const jinja::value& g) {
+    KjResult r = kj_render(t, g);
+    return r.ok ? r.out : "<<ERROR: " + r.error + ">>";
+}
+}  // namespace
+
+#define KJP(id, T, G, E) do { std::string got_ = RP(T, G); std::string exp_ = (E); CHECK(got_ == exp_); \
+    if (got_ != exp_) printf("   %s\n   template [%s]\n   got      [%s]\n   expected [%s]\n", id, std::string(T).c_str(), \
+                             got_.c_str(), exp_.c_str()); } while (0)
+#define KJP_ERR(id, T, G) do { KjResult r_ = kj_render(T, G); CHECK(!r_.ok); \
+    if (r_.ok) printf("   %s\n   template [%s] must fail in Python, kjinja rendered [%s]\n", id, std::string(T).c_str(), r_.out.c_str()); } while (0)
+
+void test_kjinja_py() {
+'''
+
+def main():
+    out = [HEAD]
+    n_ok = n_err = 0
+    for name, comment, cases in GROUPS:
+        out.append('    // ---- %s: %s\n' % (name, comment))
+        for i, (t, g) in enumerate(cases):
+            ok, r = render(t, g)
+            cid = '%s%03d' % (name, i)
+            if ok:
+                out.append('    KJP("%s", %s, %s, %s);\n' % (cid, esc(t), cpp(g) if g else 'kj_obj({})', esc(r)))
+                n_ok += 1
+            else:
+                out.append('    // python: %s\n    KJP_ERR("%s", %s, %s);\n' % (r.replace('\n', ' ')[:150], cid, esc(t), cpp(g) if g else 'kj_obj({})'))
+                n_err += 1
+    out.append('}\n')
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'test', 'test_kjinja_py.cpp')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(''.join(out))
+    print('%d value cases, %d must-fail cases' % (n_ok, n_err))
+
+main()

@@ -5,6 +5,9 @@
 // regenerates the table-driven part. Tests that fail on a Python-semantics gap of the vendored engine
 // are parked in the KJ_KNOWN_GAPS block at the end (off by default, cmake -DKJ_KNOWN_GAPS=ON), each with
 // a // GAP: comment saying what the engine printed; they are listed in third_party/kjinja/VENDORED.md.
+// NOTE: this file is now maintained by hand (tools/kjinja_gen_tests.py is out of date: it does not know the Review Focus
+// block and would drop it). New Python-semantics cases go to tools/kjinja_gen_py_tests.py, which generates
+// test_kjinja_py.cpp with every expected string computed by real Jinja2 2.11.3.
 #include <kjinja/kjinja.h>
 
 #include <cstdio>
@@ -52,7 +55,7 @@ static void test_kjinja_native() {
 
     KjResult r = kj_render("a{action_respond_info('hello ' ~ 1)}b", g);
     CHECK(r.ok);
-    CHECK(r.out == "ab");       // Jinja2 would print "aNoneb" (parked as a gap at the end, see KJ_KNOWN_GAPS)
+    CHECK(r.out == "aNoneb");   // a call that returns None prints None, as in Jinja2
     CHECK(info.size() == 1 && info[0] == "hello 1");
     info.clear();
     r = kj_render("{% set _ = action_respond_info('quiet') %}x", g);
@@ -163,7 +166,10 @@ static void test_kjinja_review_focus() {
     KJ("rf5d", R"KJ({(-7) / 2} {7 / 2})KJ", kj_obj({}), R"KJ(-3.5 3.5)KJ");
 }
 
+void test_kjinja_py();   // test_kjinja_py.cpp, generated from real Jinja2 by tools/kjinja_gen_py_tests.py
+
 void test_kjinja() {
+    test_kjinja_py();
     test_kjinja_native();
     test_kjinja_robust();
     test_kjinja_review_focus();
@@ -569,12 +575,61 @@ line3)KJ");
     KJ_ERR(R"KJ({% if true %}{% else %}{% else %}{% endif %})KJ", kj_obj({}));
     KJ_ERR(R"KJ({% if %}x{% endif %})KJ", kj_obj({}));
 
+    // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
+    // gapx
+    KJ("gapx081", R"KJ({0.1 + 0.2})KJ",
+       kj_obj({}),
+       R"KJ(0.30000000000000004)KJ");
+    // gapx
+    KJ("gapx082", R"KJ({1 / 3})KJ",
+       kj_obj({}),
+       R"KJ(0.3333333333333333)KJ");
+    // gapx
+    KJ("gapx091", R"KJ({None})KJ",
+       kj_obj({}),
+       R"KJ(None)KJ");
+    // gapx
+    KJ("gapx092", R"KJ({[1, 'a', None]})KJ",
+       kj_obj({}),
+       R"KJ([1, 'a', None])KJ");
+    // gapx
+    KJ("gapx093", R"KJ({ {'k': 'v'} })KJ",
+       kj_obj({}),
+       R"KJ({'k': 'v'})KJ");
+    // gapx
+    KJ("gapx095", R"KJ({l[1:]})KJ",
+       kj_obj({{"l", kj_arr({kj_int(1), kj_int(2), kj_int(3)})}}),
+       R"KJ([2, 3])KJ");
+    // gapx
+    KJ("gapx101", R"KJ({x})KJ",
+       kj_obj({{"x", kj_float(1e+16)}}),
+       R"KJ(1e+16)KJ");
+    // gapx
+    KJ("gapx102", R"KJ({x})KJ",
+       kj_obj({{"x", kj_float(1e-05)}}),
+       R"KJ(1e-05)KJ");
+    // arith
+    KJ("arith103", R"KJ({x})KJ",
+       kj_obj({{"x", kj_float(0.30000000000000004)}}),
+       R"KJ(0.30000000000000004)KJ");
+    // arith
+    KJ("arith105", R"KJ({True} {False} {None})KJ",
+       kj_obj({}),
+       R"KJ(True False None)KJ");
+    // arith
+    KJ("arith106", R"KJ({l} {d})KJ",
+       kj_obj({{"l", kj_arr({kj_int(1), kj_str(R"KJ(a)KJ"), kj_none()})}, {"d", kj_obj({{"k", kj_str(R"KJ(v)KJ")}})}}),
+       R"KJ([1, 'a', None] {'k': 'v'})KJ");
+    // str
+    KJ("str117", R"KJ({l[0]} {l[-1]} {l[1:]})KJ",
+       kj_obj({{"l", kj_arr({kj_int(1), kj_int(2), kj_int(3)})}}),
+       R"KJ(1 3 [2, 3])KJ");
+    KJ("rf1a", R"KJ({1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2})KJ", kj_obj({}),
+       R"KJ(1.0 0.30000000000000004 0.3333333333333333 0.5 2.0 6.0)KJ");
+
 #ifdef KJ_KNOWN_GAPS
     // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
     auto rf_g2 = kj_obj({{"printer", rf_printer()}});
-    // GAP: printed [1.0 0.3 0.333333 0.5 2.0 6.0]: floats print with at most 6 decimals, not Python's shortest repr
-    KJ("rf1a", R"KJ({1.0} {0.1+0.2} {1/3} {5 * 0.1} {6 / 3} {3.0 * 2})KJ", kj_obj({}),
-       R"KJ(1.0 0.30000000000000004 0.3333333333333333 0.5 2.0 6.0)KJ");
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
     KJ("rf1c", R"KJ({2.5|round} {3.5|round} {1.25|round(1)} {2.675|round(2)})KJ", kj_obj({}),
        R"KJ(2.0 4.0 1.2 2.67)KJ");
@@ -624,16 +679,6 @@ line3)KJ");
     KJ("arith079", R"KJ({(-7) // 2} {7 // (-2)} {(-7) % 3} {7 % (-3)} {(-7) / 2})KJ",
        kj_obj({}),
        R"KJ(-4 -4 2 -2 -3.5)KJ");
-    // GAP: printed [0.3]: floats print with at most 6 decimals (std::to_string), not Python's shortest repr
-    // gapx
-    KJ("gapx081", R"KJ({0.1 + 0.2})KJ",
-       kj_obj({}),
-       R"KJ(0.30000000000000004)KJ");
-    // GAP: printed [0.333333]: floats print with at most 6 decimals, not Python's repr
-    // gapx
-    KJ("gapx082", R"KJ({1 / 3})KJ",
-       kj_obj({}),
-       R"KJ(0.3333333333333333)KJ");
     // GAP: error: Unknown (built-in) filter 'round' for type Float (the round filter does not exist)
     // gapx
     KJ("gapx083", R"KJ({2.5|round})KJ",
@@ -669,31 +714,11 @@ line3)KJ");
     KJ("gapx089", R"KJ({7 % (-3)})KJ",
        kj_obj({}),
        R"KJ(-2)KJ");
-    // GAP: printed []: None renders as an empty string, Python prints None
-    // gapx
-    KJ("gapx091", R"KJ({None})KJ",
-       kj_obj({}),
-       R"KJ(None)KJ");
-    // GAP: printed [1a]: a list renders as its items joined without separators, Python prints the repr [1, 'a', None]
-    // gapx
-    KJ("gapx092", R"KJ({[1, 'a', None]})KJ",
-       kj_obj({}),
-       R"KJ([1, 'a', None])KJ");
-    // GAP: printed []: a dict renders as an empty string, Python prints the repr {'k': 'v'}
-    // gapx
-    KJ("gapx093", R"KJ({ {'k': 'v'} })KJ",
-       kj_obj({}),
-       R"KJ({'k': 'v'})KJ");
     // GAP: printed []: a negative index into a string gives undefined (works for lists)
     // gapx
     KJ("gapx094", R"KJ({s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(o)KJ");
-    // GAP: printed [23]: a list slice renders its items joined, Python prints the repr [2, 3]
-    // gapx
-    KJ("gapx095", R"KJ({l[1:]})KJ",
-       kj_obj({{"l", kj_arr({kj_int(1), kj_int(2), kj_int(3)})}}),
-       R"KJ([2, 3])KJ");
     // GAP: printed [%s]: the format filter does not format
     // gapx
     KJ("gapx096", R"KJ({'%s'|format('a')})KJ",
@@ -709,42 +734,10 @@ line3)KJ");
     KJ("gapx098", R"KJ({x|round(1)})KJ",
        kj_obj({{"x", kj_float(2.34)}}),
        R"KJ(2.3)KJ");
-    // GAP: printed [10000000000000000.0]: no exponent form for large floats (Python repr: 1e+16)
-    // gapx
-    KJ("gapx101", R"KJ({x})KJ",
-       kj_obj({{"x", kj_float(1e+16)}}),
-       R"KJ(1e+16)KJ");
-    // GAP: printed [0.00001]: no exponent form for small floats (Python repr: 1e-05)
-    // gapx
-    KJ("gapx102", R"KJ({x})KJ",
-       kj_obj({{"x", kj_float(1e-05)}}),
-       R"KJ(1e-05)KJ");
-    // GAP: printed [0.3]: float repr, see gapx081
-    // arith
-    KJ("arith103", R"KJ({x})KJ",
-       kj_obj({{"x", kj_float(0.30000000000000004)}}),
-       R"KJ(0.30000000000000004)KJ");
-    // GAP: printed [True False ]: None renders as an empty string
-    // arith
-    KJ("arith105", R"KJ({True} {False} {None})KJ",
-       kj_obj({}),
-       R"KJ(True False None)KJ");
-    // GAP: printed [1a ]: list and dict print without Python repr, see gapx092/gapx093
-    // arith
-    KJ("arith106", R"KJ({l} {d})KJ",
-       kj_obj({{"l", kj_arr({kj_int(1), kj_str(R"KJ(a)KJ"), kj_none()})}, {"d", kj_obj({{"k", kj_str(R"KJ(v)KJ")}})}}),
-       R"KJ([1, 'a', None] {'k': 'v'})KJ");
     // GAP: printed [el h ]: negative string index gives undefined
     // str
     KJ("str116", R"KJ({s[1:3]} {s[0]} {s[-1]})KJ",
        kj_obj({{"s", kj_str(R"KJ(hello)KJ")}}),
        R"KJ(el h o)KJ");
-    // GAP: printed [1 3 23]: list slice printed without repr
-    // str
-    KJ("str117", R"KJ({l[0]} {l[-1]} {l[1:]})KJ",
-       kj_obj({{"l", kj_arr({kj_int(1), kj_int(2), kj_int(3)})}}),
-       R"KJ(1 3 [2, 3])KJ");
-    // GAP: engine prints "ab": a call returning None renders as an empty string, Python prints None (same as gapx091)
-    { KjResult r = kj_render("a{f()}b", kj_obj({{"f", kj_func("f", [](const jinja::func_args&) { return kj_none(); })}})); CHECK(r.ok && r.out == "aNoneb"); }
 #endif
 }

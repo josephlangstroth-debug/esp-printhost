@@ -127,21 +127,15 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         return mk_val<value_bool>(!(*left_val == *right_val));
     }
 
-    auto workaround_concat_null_with_str = [&](value & res) -> bool {
-        bool is_left_null  = left_val->is_none()  || left_val->is_undefined();
-        bool is_right_null = right_val->is_none() || right_val->is_undefined();
-        bool is_left_str   = is_val<value_string>(left_val);
-        bool is_right_str  = is_val<value_string>(right_val);
-        if ((is_left_null && is_right_str) || (is_right_null && is_left_str)) {
-            JJ_DEBUG("%s", "Workaround: treating null/undefined as empty string for string concatenation");
-            string left_str  = is_left_null  ? string() : left_val->as_string();
-            string right_str = is_right_null ? string() : right_val->as_string();
-            auto output = left_str.append(right_str);
-            res = mk_val<value_string>(std::move(output));
-            return true;
-        }
-        return false;
-    };
+    // `~` is str(left) + str(right) for any operands (an Undefined prints as empty, None as None, a list as its repr)
+    if (op.value == "~") {
+        auto to_jstring = [](const value & v) -> string {
+            return is_val<value_string>(v) ? v->as_string() : string(value_to_py_str(v));
+        };
+        auto res = mk_val<value_string>();
+        res->val_str = to_jstring(left_val).append(to_jstring(right_val));
+        return res;
+    }
 
     auto test_is_in = [&]() -> bool {
         func_args args(ctx);
@@ -156,12 +150,6 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             // Special case: `anything in undefined` is `false` and `anything not in undefined` is `true`
             return mk_val<value_bool>(op.value == "not in");
         }
-        if (op.value == "+" || op.value == "~") {
-            value res = mk_val<value_undefined>();
-            if (workaround_concat_null_with_str(res)) {
-                return res;
-            }
-        }
         throw std::runtime_error("Cannot perform operation " + op.value + " on undefined values");
     } else if (is_val<value_none>(left_val) || is_val<value_none>(right_val)) {
         if (!is_val<value_none>(right_val) && (op.value == "in" || op.value == "not in")) {
@@ -169,12 +157,6 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             // A null left operand is looked up like any other value.
             bool member = test_is_in();
             return mk_val<value_bool>(op.value == "in" ? member : !member);
-        }
-        if (op.value == "+" || op.value == "~") {
-            value res = mk_val<value_undefined>();
-            if (workaround_concat_null_with_str(res)) {
-                return res;
-            }
         }
         throw std::runtime_error("Cannot perform operation on null values");
     }
@@ -263,9 +245,8 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         }
     }
 
-    // String concatenation with ~ and +
-    if ((is_val<value_string>(left_val) || is_val<value_string>(right_val)) &&
-            (op.value == "~" || op.value == "+")) {
+    // String concatenation with + (two strings; Python does not add a string and a number)
+    if (is_val<value_string>(left_val) && is_val<value_string>(right_val) && op.value == "+") {
         JJ_DEBUG("String concatenation with %s operator", op.value.c_str());
         auto output = left_val->as_string().append(right_val->as_string());
         auto res = mk_val<value_string>();

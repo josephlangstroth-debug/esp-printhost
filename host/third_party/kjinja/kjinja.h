@@ -33,7 +33,7 @@
 //     std::vector<std::string> log;
 //     g->insert("action_respond_info", kj_func("action_respond_info", [&](const jinja::func_args& a) {
 //         log.push_back(a.get_pos(0)->as_string().str());       // positional args; a.count() is the number
-//         return jinja::mk_val<jinja::value_none>();             // what the template sees (printed: "" today, Jinja2 says None, see VENDORED.md)
+//         return jinja::mk_val<jinja::value_none>();             // what the template sees (printed as None, as in Jinja2)
 //     }));
 //     // a keyword argument arrives as a value_kwarg among the args: a.get_kwarg("n", default_value)
 //

@@ -172,8 +172,12 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
 
 std::string value_to_json(const value & val, int indent = -1, const std::string_view item_sep = ", ", const std::string_view key_sep = ": ", bool sort_keys = false);
 
-// Note: only used for debugging purposes
+// Python's repr() of a value (strings quoted the way Python quotes them, containers as [..], (..), {..})
 std::string value_to_string_repr(const value & val);
+// Python's str() of a value as `{ }` prints it: strings as they are, Undefined as empty, everything else as repr
+std::string value_to_py_str(const value & val);
+// a float the way CPython prints it (shortest round-trip digits, 1e+16, 1e-05, inf, nan, -0.0)
+std::string float_repr(double val);
 
 struct not_implemented_exception : public std::runtime_error {
     not_implemented_exception(const std::string & msg) : std::runtime_error("NotImplemented: " + msg) {}
@@ -267,10 +271,7 @@ struct value_float_t : public value_t {
     virtual double as_float() const override { return val_flt; }
     virtual int64_t as_int() const override { return val_int; }
     virtual string as_string() const override {
-        std::string out = std::to_string(val_flt);
-        out.erase(out.find_last_not_of('0') + 1, std::string::npos); // remove trailing zeros
-        if (out.back() == '.') out.push_back('0'); // leave one zero if no decimals
-        return out;
+        return float_repr(val_flt);
     }
     virtual bool as_bool() const override {
         return val_flt != 0.0;

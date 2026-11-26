@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Regenerates host/test/test_kjinja.cpp: the table-driven part of the kjinja tests, with every expected
 # string taken from real Jinja2 using Klipper's environment jinja2.Environment('{%', '%}', '{', '}').
-# Needs `pip install jinja2` (3.1.x). Usage: python3 host/tools/kjinja_gen_tests.py [output.cpp]
+# OUT OF DATE since the Review Focus block was added to test_kjinja.cpp by hand: do not run it over that file (see
+# kjinja_gen_py_tests.py for the generator new cases go to). Needs `pip install jinja2` (3.1.x). Usage: python3 host/tools/kjinja_gen_tests.py [output.cpp]
 # GAPS maps a case id to what the vendored engine printed: those cases are parked under KJ_KNOWN_GAPS.
 # Case ids are group + index in CASES, so append new cases at the END of CASES to keep ids stable.
 import sys, json

@@ -261,7 +261,6 @@ static std::string json_ensure_ascii_preserving_format(const std::string & json_
     return output;
 }
 
-static std::string float_repr(double val);
 
 static value tojson(const func_args & args) {
     args.ensure_count(1, 5);
@@ -1637,7 +1636,7 @@ bool value_compare(const value & a, const value & b, value_compare_op op) {
 }
 
 // a float as Python's repr() and str() write it: the shortest digits that read back as the same value
-static std::string float_repr(double val) {
+std::string float_repr(double val) {
     if (!std::isfinite(val)) {
         return std::isnan(val) ? "nan" : val < 0 ? "-inf" : "inf";
     }
@@ -1806,19 +1805,76 @@ std::string value_to_json(const value & val, int indent, const std::string_view 
     return oss.str();
 }
 
-// TODO: avoid circular references
+// Python's repr() of a str: single quotes unless the text has a ' and no ", backslash escapes for the quote used,
+// \\, \n, \r, \t, \xNN for other ASCII control characters and C1 controls, \xa0 and \xad, \uNNNN for the
+// well-known non-printable Unicode ranges (spaces and format characters); everything else is copied as UTF-8.
+// Not a full Unicode category table: an exotic unassigned code point is printed as is.
+static std::string py_quote(const std::string & s) {
+    const bool has_sq = s.find('\'') != std::string::npos;
+    const bool has_dq = s.find('"') != std::string::npos;
+    const char q = (has_sq && !has_dq) ? '"' : '\'';
+    std::string out(1, q);
+    char buf[16];
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            if (c == static_cast<unsigned char>(q) || c == '\\') { out += '\\'; out += static_cast<char>(c); }
+            else if (c == '\n') out += "\\n";
+            else if (c == '\r') out += "\\r";
+            else if (c == '\t') out += "\\t";
+            else if (c < 0x20 || c == 0x7f) { snprintf(buf, sizeof(buf), "\\x%02x", c); out += buf; }
+            else out += static_cast<char>(c);
+            i++;
+            continue;
+        }
+        const auto parsed = common_parse_utf8_codepoint(s, i);
+        if (parsed.status != utf8_parse_result::SUCCESS || parsed.bytes_consumed == 0) {   // not valid UTF-8: keep the byte
+            out += s[i++];
+            continue;
+        }
+        const uint32_t cp = parsed.codepoint;
+        const bool nonprint = (cp >= 0x80 && cp <= 0xa0) || cp == 0xad || (cp >= 0x2000 && cp <= 0x200f) ||
+                              (cp >= 0x2028 && cp <= 0x202f) || (cp >= 0x205f && cp <= 0x206f) || cp == 0x3000 ||
+                              cp == 0xfeff || cp == 0x1680 || cp == 0x180e;
+        if (nonprint) {
+            if (cp <= 0xff) snprintf(buf, sizeof(buf), "\\x%02x", cp);
+            else snprintf(buf, sizeof(buf), "\\u%04x", cp);
+            out += buf;
+        } else {
+            out.append(s, i, parsed.bytes_consumed);
+        }
+        i += parsed.bytes_consumed;
+    }
+    out += q;
+    return out;
+}
+
 std::string value_to_string_repr(const value & val) {
     if (is_val<value_string>(val)) {
-        const std::string val_str = val->as_string().str();
-
-        if (val_str.find('\'') != std::string::npos) {
-            return value_to_json(val);
-        } else {
-            return "'" + val_str + "'";
-        }
-    } else {
-        return val->as_repr();
+        return py_quote(val->as_string().str());
+    } else if (val->is_undefined()) {
+        return "Undefined";
+    } else if (is_val<value_int>(val) || is_val<value_float>(val) || is_val<value_bool>(val) || is_val<value_none>(val) ||
+               is_val<value_array>(val) || is_val<value_object>(val)) {
+        // the containers' as_string() calls this again for every item; a list that contains itself ends at the guard
+        static int depth = 0;
+        struct guard {
+            guard() { if (++depth > JINJA_RECURSIVE_LIMIT) { depth = 0; throw std::runtime_error("value is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep"); } }
+            ~guard() { if (depth > 0) depth--; }
+        } g;
+        return val->as_string().str();
     }
+    return val->as_repr();
+}
+
+std::string value_to_py_str(const value & val) {
+    if (is_val<value_string>(val)) {
+        return val->as_string().str();
+    }
+    if (val->is_undefined()) {
+        return "";
+    }
+    return value_to_string_repr(val);
 }
 
 // stats utility
