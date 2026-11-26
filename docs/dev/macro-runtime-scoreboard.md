@@ -22,28 +22,29 @@ redefinitions of an earlier section of the same name, so 188 distinct macros, pl
 
 ## Current state
 
+After the round-1 fix (cause 1, commit named in the history below):
+
 ```
-case     scenarios  936  match  852  mismatch  84  state-violations 0  leaks 0
+case     scenarios  936  match  936  mismatch   0  state-violations 0  leaks 0
 fault    scenarios  135  match  135  mismatch   0  state-violations 0  leaks 0
-perturb  scenarios 1128  match 1065  mismatch  63  state-violations 0  leaks 0
-total    scenarios 2199  match 2052  mismatch 147  state-violations 0  leaks 0
+perturb  scenarios 1128  match 1128  mismatch   0  state-violations 0  leaks 0
+total    scenarios 2199  match 2199  mismatch   0  state-violations 0  leaks 0
 ```
 
-With `--effects-off` the totals are the same: 2199 scenarios, 2052 match, 147 mismatch, 0 violations, 0 leaks.
-`gcode_rt_diff --synthetic`: 46 scenarios, 46 match, self-test ok. Chaos, `--chaos 60` sample: 12,312 runs,
-`chaos seeds 60: all identical` (97 s on the cluster; 882 sampled runs skipped because that scenario already
-differs without chaos). The sampled run needs far less than 10 minutes, so the sbatch `--time` is unchanged.
-The whole RatOS pass takes about 35 s. The plain suite is green: ph_tests 13352 passed, gcode_rt_tests 8685 passed,
-ratos_diff cases 936 match 936 mismatch 0, ctest 5 of 5.
+`gcode_rt_diff --synthetic`: 48 scenarios, 48 match, self-test ok. Plain suite: ph_tests 13352 passed, gcode_rt_tests
+8685 passed. With `--effects-off` the totals are the same: 2199 scenarios, 2199 match, 0 mismatch, 0 violations, 0 leaks.
+`--chaos 60` (sample): 13,194 runs, `chaos seeds 60: all identical` (105 s on the cluster, none skipped now that no
+scenario differs without chaos). The first scoreboard (84 + 63
+mismatches) is kept under "History".
 
 ## Causes, ranked by scenarios
 
-| # | Scenarios | Macros | Cause | Whose |
-|---|---|---|---|---|
-| 1 | 137 (84 case, 53 perturb) | 20, among them COLD_PULL, LOAD_FILAMENT, UNLOAD_FILAMENT, M600 and the `_DEFAULT_`/`_IDEX_` load and unload helpers | The recorded `printer` tree holds an object named `gcode_macro T0` although the V-Minion config set has no macro `T0`. Python serves it from the tree; the C++ test kit's ctx provider answers nothing for any `gcode_macro *` name, so the template's attribute read on it is an undefined error and the macro ends early with an echo. | Test kit (ctx provider in `Harness`), not the engine |
-| 2 | 8 (all perturb) | ECHO_T_VARS | Same cause as 1, reached through iterating that object's items. | same |
-| 3 | 1 | M109 | One perturbed scenario: the golden's recorded heater target is 0 where the C++ run's is -1, with the same command line otherwise. Not diagnosed; a number-handling difference (int against float or a clamp) is the first guess. | open, for Task 20 |
-| 4 | 1 | _CHAMBER_HEATER_ON | One perturbed scenario: the two sides take a different branch of an `{% if %}` on a numeric status value. Not diagnosed. | open, for Task 20 |
+| # | Scenarios | Macros | Cause | Whose | State |
+|---|---|---|---|---|---|
+| 1 | 137 (84 case, 53 perturb) | 20, among them COLD_PULL, LOAD_FILAMENT, UNLOAD_FILAMENT, M600 and the `_DEFAULT_`/`_IDEX_` load and unload helpers | The recorded `printer` tree holds an object named `gcode_macro T0` although the V-Minion config set has no macro `T0`. Python serves it from the tree; the test kit's status provider answered nothing for any `gcode_macro *` name, so the template's attribute read on it was an undefined error and the macro ended early with an echo. | Test kit (status provider in `Harness`, host/test/gcode_rt/scenario.cpp), not the runtime and not the engine | closed (regression: synthetic world `ctxobj`, scenarios `ctxobj_ghost_read`, `ctxobj_ghost_iter`; failed 2 of 48 before the fix) |
+| 2 | 8 (all perturb) | ECHO_T_VARS | Same cause as 1, reached through iterating that object's items. | same | closed with 1 |
+| 3 | 1 | M109 | One perturbed scenario with heater target 0 against -1. | was open | gone with 1: the scenario ran past the early stop of cause 1 and matches; no separate cause |
+| 4 | 1 | _CHAMBER_HEATER_ON | One perturbed scenario with a different `{% if %}` branch on a numeric status value. | was open | gone with 1, same reason |
 
 Row 1 and 2 arithmetic: 84 case mismatches are all cause 1 (the two single causes are perturb); 137 + 8 = 145, so 61
 perturb scenarios belong to causes 1 and 2 (53 + 8) and 2 to causes 3 and 4. Counts in the table come from the tool's
@@ -57,18 +58,24 @@ Minimal synthetic repro of cause 1: a macro `{% set v = printer["gcode_macro NOS
 in a world whose ctx file has an object `gcode_macro NOSUCH` with a key `x` but no `[gcode_macro NOSUCH]` section.
 Python prints the value; the C++ run reports a render error.
 
-## Maxima over the whole run
+## History (one line of aggregates per step)
+
+- Round 1, cause 1 (and 2, 3, 4 with it): total 2199 scenarios, 2199 match, 0 mismatch (plain); synthetic 48 of 48.
+  `--effects-off`: 2199 of 2199 match. Chaos 60: 13,194 runs, all identical. Maxima now: frame depth 11 (limit 32, M600), macro chain depth 10 (oracle 10, limit 16), steps per render 5126
+  (limit 13820), wrapper depth 11 (limit 64), output 12639 bytes (limit 262144). Chain depth 10 equals the oracle's.
+
+## Maxima over the whole run (after round 1)
 
 | Quantity | Maximum | Limit | First reached in |
 |---|---|---|---|
-| runner frame depth | 8 | 32 (`kMaxFrames`) | CANCEL_PRINT |
-| macro chain depth | 7 | 16 (oracle) | CANCEL_PRINT |
+| runner frame depth | 11 | 32 (`kMaxFrames`) | M600 |
+| macro chain depth | 10 | 16 (oracle) | M600 |
 | engine steps in one render | 5,126 | 13,820 (`kRenderMaxSteps`) | _TIP_FORMING |
 | engine wrapper depth in one render | 11 | 64 (`kRenderMaxDepth`) | HEATSOAK_SETTINGS |
 | rendered output of one render | 12,639 bytes | 262,144 (`kRenderMaxOutput`) | _TIP_FORMING |
 
-The oracle's deepest macro nesting is 10 (its limit 16); the C++ chain reaches 7 only because 145 scenarios stop
-early at cause 1. Task 20 must read these again when the mismatches are closed.
+The oracle's deepest macro nesting is 10 (its limit 16); the C++ chain reached only 7 in the first scoreboard because
+145 scenarios stopped early at cause 1; with cause 1 closed it reaches 10, the oracle's depth (table above).
 
 ## Sensitivity to the effects table (Task 18)
 

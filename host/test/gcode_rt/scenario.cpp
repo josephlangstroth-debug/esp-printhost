@@ -172,9 +172,12 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
         macros_ = std::make_unique<MacroStore>(*rt_, status_, &scenario_template_cache());
         macros_->set_render_stats(opts.render_stats);
         // every ctx object that a macro does not own: printer.<name> is the ctx tree as it is when the render reads it
-        // (the recorders change it). `gcode` and `gcode_macro` are objects of Klipper's that are not modelled.
+        // (the recorders change it). `gcode` and `gcode_macro` are objects of Klipper's that are not modelled. An object named
+        // "gcode_macro X" for which the config set has no macro X is served from the tree, as the oracle does
+        // (runtime_oracle.py: printer.objects[name] = StatusObject for every ctx name not already an object); a real
+        // macro's own object is registered by the macro store and answers first.
         status_.add_prefix("", [this](const std::string& name, double) -> jinja::value {
-            if (name == "gcode" || name == "gcode_macro" || name.rfind("gcode_macro ", 0) == 0) return jinja::value();
+            if (name == "gcode" || name == "gcode_macro") return jinja::value();
             if (!state_.status.is_object() || !state_.status.contains(name)) return jinja::value();
             return json_to_value(state_.status.at(name));
         });

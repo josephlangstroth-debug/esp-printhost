@@ -1,0 +1,13 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"READ_GHOST"}
+{"e":"say","text":"// x=5 label=abc k=[1, 2]"}
+{"e":"macro","phase":"exit","name":"READ_GHOST"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"READ_REAL"}
+{"e":"say","text":"// n=3"}
+{"e":"macro","phase":"exit","name":"READ_REAL"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

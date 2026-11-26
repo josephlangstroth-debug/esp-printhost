@@ -801,5 +801,35 @@
     "text": "UPDATE_DELAYED_GCODE ID=T_ONCE DURATION=-1\nUPDATE_DELAYED_GCODE ID=NOPE DURATION=1\nUPDATE_DELAYED_GCODE ID=T_ONCE"
    }
   ]
+ },
+ {
+  "id": "ctxobj_ghost_read",
+  "world": "ctxobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_GHOST\nREAD_REAL"
+   }
+  ]
+ },
+ {
+  "id": "ctxobj_ghost_iter",
+  "world": "ctxobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "ITER_GHOST"
+   }
+  ]
  }
 ]

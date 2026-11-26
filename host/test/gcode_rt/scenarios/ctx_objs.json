@@ -1,0 +1,53 @@
+{
+ "printer": {
+  "toolhead": {
+   "homed_axes": "",
+   "position": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "e": 0.0
+   },
+   "extruder": "extruder"
+  },
+  "gcode_move": {
+   "absolute_coordinates": true,
+   "absolute_extrude": true,
+   "gcode_position": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "e": 0.0
+   },
+   "speed_factor": 1.0,
+   "extrude_factor": 1.0
+  },
+  "extruder": {
+   "target": 0.0,
+   "temperature": 21.0
+  },
+  "heater_bed": {
+   "target": 0.0,
+   "temperature": 21.0
+  },
+  "fan": {
+   "speed": 0.0
+  },
+  "save_variables": {
+   "variables": {}
+  },
+  "idle_timeout": {
+   "state": "Ready"
+  },
+  "gcode_macro NOSUCH": {
+   "x": 5,
+   "label": "abc",
+   "nested": {
+    "k": [
+     1,
+     2
+    ]
+   }
+  }
+ }
+}
