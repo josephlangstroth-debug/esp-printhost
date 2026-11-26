@@ -110,6 +110,20 @@ bool sf_store_end(void)
     return ok;
 }
 
+bool sf_store_end_stream(void)
+{
+    const esp_partition_t *p = part();
+    if (!p || s_written == 0 || s_written > data_end(p) - HDR_SIZE) {
+        return false;
+    }
+    s_new.data_len = s_written;
+    s_new.orig_len = s_written;
+    s_new.compressed = 0;
+    bool ok = esp_partition_write(p, 0, &s_new, sizeof s_new) == ESP_OK;
+    ESP_LOGW(TAG, "stored streamed %s in flash: %u bytes", s_new.name, (unsigned)s_new.data_len);
+    return ok;
+}
+
 bool sf_store_info(char *name, size_t n, uint32_t *data_len, uint32_t *orig_len, bool *compressed)
 {
     const esp_partition_t *p = part();

@@ -1419,7 +1419,168 @@ std::string Machine::sg_report(size_t i, bool& ok) {
     return d;
 }
 
-// ---- [homing_override] and [gcode_macro]
+bool Machine::is_ratos_command(const std::string& name) {
+    return name == "START_PRINT" || name == "END_PRINT" || name == "PRIME_LINE" || name == "PRIME_BLOB" ||
+           name == "MAYBE_HOME" || name == "LOAD_FILAMENT" || name == "UNLOAD_FILAMENT" ||
+           name == "M600" || name == "CENTER" || name == "PARK";
+}
+
+std::string Machine::ratos_command(const std::string& name, const std::map<std::string, std::string>& p, double now) {
+    auto getf = [&](std::initializer_list<const char*> keys, double dflt) {
+        for (const char* k : keys) {
+            auto it = p.find(k);
+            if (it != p.end() && !it->second.empty()) {
+                char* end = nullptr;
+                double v = strtod(it->second.c_str(), &end);
+                if (end != it->second.c_str() && std::isfinite(v)) return v;
+            }
+        }
+        return dflt;
+    };
+    auto append_home = [&](std::vector<std::string>& lines) {
+        if (!plan_.homing_override.empty()) {
+            std::string sk = "SET_KINEMATIC_POSITION";
+            bool any_sk = false;
+            for (int a = 0; a < 3; a++) {
+                if (!std::isnan(plan_.homing_override_set[a])) {
+                    sk += std::string(" ") + "XYZ"[a] + "=" + fmt("%.3f", plan_.homing_override_set[a]);
+                    any_sk = true;
+                }
+            }
+            if (any_sk) lines.push_back(sk);
+            for (const auto& hl : plan_.homing_override) lines.push_back(hl);
+        } else {
+            lines.push_back("G28");
+        }
+    };
+    auto append_prime_line = [&](std::vector<std::string>& lines) {
+        const StepperObj* sx = plan_.stepper("stepper_x");
+        const StepperObj* sy = plan_.stepper("stepper_y");
+        double x0 = sx ? std::max(2.0, sx->position_min + 5.0) : 5.0;
+        double x1 = sx ? std::min(sx->position_max - 10.0, x0 + 80.0) : 85.0;
+        double y0 = sy ? std::max(2.0, sy->position_min + 5.0) : 5.0;
+        lines.push_back("G90");
+        lines.push_back("M82");
+        lines.push_back("G92 E0");
+        lines.push_back("G1 X" + fmt("%.1f", x0) + " Y" + fmt("%.1f", y0) + " Z0.30 F4800");
+        lines.push_back("G1 X" + fmt("%.1f", x1) + " Y" + fmt("%.1f", y0) + " E12.0 F1200");
+        lines.push_back("G1 X" + fmt("%.1f", x1 + 4.0) + " Y" + fmt("%.1f", y0) + " Z0.60 F6000");
+        lines.push_back("G92 E0");
+    };
+
+    if (name == "M600") {
+        if (job_.state == "printing") {
+            job_.state = "paused";
+            job_.msg = "M600 filament change: swap filament, then RESUME";
+            if (th_) th_->flush_lookahead();
+            return "ok paused for M600 filament change";
+        }
+        return "ok M600 ignored (no active print)";
+    }
+    if (name == "LOAD_FILAMENT" || name == "UNLOAD_FILAMENT") {
+        if (printing()) return "error: pause or cancel the print first";
+        std::map<std::string, std::string> q = p;
+        if (!q.count("TEMP")) q["TEMP"] = "220";
+        if (!q.count("LENGTH")) q["LENGTH"] = (name == "LOAD_FILAMENT") ? "70" : "80";
+        return panel_command(name == "LOAD_FILAMENT" ? "SF_LOAD_FILAMENT" : "SF_UNLOAD_FILAMENT", q, now);
+    }
+    if (!th_ || !th_->ok()) return "error: moves are not set up";
+    if (name == "MAYBE_HOME") {
+        if (th_->homed_all()) return "ok all axes already homed";
+        std::vector<std::string> lines;
+        append_home(lines);
+        std::string r = start_macro("MAYBE_HOME", lines, now);
+        if (mac_.active) mac_.allow_override_g28 = true;
+        return r;
+    }
+    if (name == "CENTER" || name == "PARK") {
+        if (!th_->homed_all()) return "error: home all axes first (G28)";
+        const StepperObj* sx = plan_.stepper("stepper_x");
+        const StepperObj* sy = plan_.stepper("stepper_y");
+        double tx = sx ? (name == "CENTER" ? 0.5 * (sx->position_min + sx->position_max) : sx->position_min + 5.0) : 90.0;
+        double ty = sy ? (name == "CENTER" ? 0.5 * (sy->position_min + sy->position_max) : sy->position_max - 5.0) : 90.0;
+        std::vector<std::string> lines = {"G90", "G1 X" + fmt("%.1f", tx) + " Y" + fmt("%.1f", ty) + " F6000"};
+        return start_macro(name, lines, now);
+    }
+    if (name == "PRIME_LINE" || name == "PRIME_BLOB") {
+        if (!th_->homed_all()) return "error: home all axes first (G28)";
+        std::vector<std::string> lines;
+        append_prime_line(lines);
+        return start_macro(name, lines, now);
+    }
+    if (name == "START_PRINT") {
+        double ext_t = getf({"EXTRUDER_TEMP", "HOTEND_TEMP", "T_EXTRUDER"}, 215.0);
+        double bed_t = getf({"BED_TEMP", "T_BED"}, 60.0);
+        bool have_ext = plan_.heater("extruder") != nullptr;
+        bool have_bed = plan_.heater("heater_bed") != nullptr;
+        std::vector<std::string> lines;
+        if (have_bed && bed_t > 0) lines.push_back("M140 S" + fmt("%.0f", bed_t));
+        if (have_ext && ext_t > 0) lines.push_back("M104 S" + fmt("%.0f", std::min(150.0, ext_t)));
+        lines.push_back("G90");
+        lines.push_back("M82");
+        if (have_bed && bed_t > 0) lines.push_back("M190 S" + fmt("%.0f", bed_t));
+        append_home(lines);
+        if (plan_.mesh.present && plan_.probe.present) {
+            double x0 = getf({"X0"}, NAN), y0 = getf({"Y0"}, NAN), x1 = getf({"X1"}, NAN), y1 = getf({"Y1"}, NAN);
+            if (std::isfinite(x0) && std::isfinite(y0) && std::isfinite(x1) && std::isfinite(y1) && x1 > x0 + 10 && y1 > y0 + 10) {
+                double mx0 = std::max(plan_.mesh.min_x, x0), my0 = std::max(plan_.mesh.min_y, y0);
+                double mx1 = std::min(plan_.mesh.max_x, x1), my1 = std::min(plan_.mesh.max_y, y1);
+                if (mx1 > mx0 + 15 && my1 > my0 + 15) {
+                    int nx = std::max(3, std::min(plan_.mesh.count_x, int((mx1 - mx0) / 35.0) + 2));
+                    int ny = std::max(3, std::min(plan_.mesh.count_y, int((my1 - my0) / 35.0) + 2));
+                    lines.push_back("BED_MESH_CALIBRATE MESH_MIN=" + fmt("%.1f", mx0) + "," + fmt("%.1f", my0) +
+                                    " MESH_MAX=" + fmt("%.1f", mx1) + "," + fmt("%.1f", my1) +
+                                    " PROBE_COUNT=" + std::to_string(nx) + "," + std::to_string(ny));
+                } else {
+                    lines.push_back("BED_MESH_CALIBRATE");
+                }
+            } else {
+                lines.push_back("BED_MESH_CALIBRATE");
+            }
+        }
+        const StepperObj* sx = plan_.stepper("stepper_x");
+        const StepperObj* sy = plan_.stepper("stepper_y");
+        double px = sx ? std::max(2.0, sx->position_min + 5.0) : 5.0;
+        double py = sy ? std::max(2.0, sy->position_min + 5.0) : 5.0;
+        lines.push_back("G1 X" + fmt("%.1f", px) + " Y" + fmt("%.1f", py) + " Z5.0 F6000");
+        if (have_ext && ext_t > 0) {
+            lines.push_back("M109 S" + fmt("%.0f", ext_t));
+            append_prime_line(lines);
+        }
+        std::string r = start_macro("START_PRINT", lines, now);
+        if (mac_.active) mac_.allow_override_g28 = true;
+        return r;
+    }
+    if (name == "END_PRINT") {
+        const StepperObj* sx = plan_.stepper("stepper_x");
+        const StepperObj* sy = plan_.stepper("stepper_y");
+        const StepperObj* sz = plan_.stepper("stepper_z");
+        double cur_z = th_->position(2);
+        double max_z = sz ? sz->position_max : 180.0;
+        double lift_z = std::min(max_z - 1.0, std::max(cur_z + 10.0, 20.0));
+        double px = sx ? sx->position_min + 5.0 : 5.0;
+        double py = sy ? sy->position_max - 5.0 : 175.0;
+        std::vector<std::string> lines;
+        bool can_retract = false;
+        for (size_t i = 0; i < plan_.heaters.size() && i < hr_.size(); i++)
+            if (plan_.heaters[i].name == "extruder")
+                can_retract = hr_[i].have_temp && hr_[i].smoothed >= plan_.printer.min_extrude_temp;
+        if (can_retract) {
+            lines.push_back("M83");
+            lines.push_back("G1 E-2.0 F2400");
+        }
+        lines.push_back("G90");
+        if (th_->homed_all()) {
+            lines.push_back("G1 Z" + fmt("%.2f", lift_z) + " F900");
+            lines.push_back("G1 X" + fmt("%.1f", px) + " Y" + fmt("%.1f", py) + " F6000");
+        }
+        lines.push_back("TURN_OFF_HEATERS");
+        if (plan_.fan("fan")) lines.push_back("M107");
+        lines.push_back("M84");
+        return start_macro("END_PRINT", lines, now);
+    }
+    return "error: unknown RatOS command";
+}
 
 bool Machine::override_applies(const GLine* g) const {
     if (plan_.homing_override.empty() || in_override_) return false;
@@ -1554,6 +1715,14 @@ void Machine::macro_tick(double now) {
         return;
     }
     if (th_ && (th_->homing() || !th_->idle(now))) return;   // the last line's moves / homing first
+    if (pr_.active) return;                                  // wait for BED_MESH_CALIBRATE inside START_PRINT
+    if (!pr_.error.empty() && mac_.error.empty()) {
+        mac_.error = mac_.name + ": bed mesh failed: " + pr_.error;
+        pr_.error.clear();
+        macro_failed();
+        if (io_.log) io_.log(mac_.name + " stopped: " + mac_.error);
+        return;
+    }
     if (th_ && mac_.pos > 0 && !th_->last_error().empty() && mac_.error.empty()) {
         std::string prev = mac_.lines[mac_.pos - 1];
         std::string up = prev.substr(0, 5);
@@ -1577,7 +1746,7 @@ void Machine::macro_tick(double now) {
     }
     const std::string line = mac_.lines[mac_.pos++];
     in_macro_ = true;
-    in_override_ = mac_.name == "homing_override";
+    in_override_ = (mac_.name == "homing_override" || mac_.allow_override_g28);
     std::string r = command(line, now);
     in_macro_ = in_override_ = false;
     if (r.rfind("error", 0) == 0) {
@@ -2146,6 +2315,10 @@ std::string Machine::command(const std::string& raw, double now) {
             if (printing()) return "error: a print is running";
             return start_macro(mo->name, mo->lines, now);
         }
+        if (is_ratos_command(name)) {
+            if (printing() && name != "M600") return "error: a print is running";
+            return ratos_command(name, p, now);
+        }
     }
 #if PH_PRO
     if (!in_macro_ && is_panel_command(name)) return panel_command(name, p, now);
@@ -2432,6 +2605,47 @@ std::string Machine::command(const std::string& raw, double now) {
         return start_pid_tune(size_t(i), t, now);
     }
     if (name == "SAVE_CONFIG") return save_config(now);
+    if (name == "QUERY_PROBE") {
+        if (!plan_.probe.present || plan_.probe.endstop < 0) return "error: no [probe] in printer.cfg";
+        if (!io_.query) return "error: board query not available";
+        const EndstopObj& e = plan_.endstops[size_t(plan_.probe.endstop)];
+        Message m;
+        if (!io_.query("endstop_query_state oid=" + std::to_string(e.oid), "endstop_state", e.oid, m, 200))
+            return "error: probe did not answer";
+        bool trig = (m.get("pin_value") != 0) != e.invert;
+        return std::string("ok probe: ") + (trig ? "TRIGGERED" : "open");
+    }
+    if (name == "SET_PIN") {
+        auto it = p.find("PIN");
+        if (it == p.end()) return "error: SET_PIN needs PIN=<name> VALUE=<0|1>";
+        OutputPinObj* o = plan_.output_pin(it->second);
+        if (!o) return "error: no [output_pin " + it->second + "] in printer.cfg";
+        double v = 0;
+        if (!num(p, "VALUE", v, 0, 1, err)) return "error: " + err;
+        bool on = v >= 0.5;
+        std::string wire = (on != o->invert) ? "1" : "0";
+        if (!send({"update_digital_out oid=" + std::to_string(o->oid) + " value=" + wire}, &err)) return "error: " + err;
+        o->value = on;
+        return "ok " + o->name + " = " + (on ? "1" : "0");
+    }
+    if (name == "SET_Z_OFFSET") {
+        if (!plan_.probe.present) return "error: no [probe] in printer.cfg";
+        double v = plan_.probe.z_offset, sv = 0;
+        if (p.find("VALUE") == p.end()) return "error: SET_Z_OFFSET needs VALUE=<mm> [SAVE=1]";
+        if (!num(p, "VALUE", v, -20.0, 20.0, err) || !num(p, "SAVE", sv, 0, 1, err)) return "error: " + err;
+        plan_.probe.z_offset = v;
+        if (StepperObj* sz = plan_.stepper("stepper_z")) {
+            if (sz->endstop == plan_.probe.endstop) sz->position_endstop = v;
+        }
+        if (sv > 0) {
+            if (!io_.config_text || !io_.save_config) return "error: saving printer.cfg is not available here";
+            if (printing() || mac_.active || (th_ && !th_->idle(now))) return "error: wait until nothing moves";
+            std::string text = config_set_option(io_.config_text(), "probe", "z_offset", fmt("%.3f", v));
+            if (!io_.save_config(text, &err)) return "error: could not save printer.cfg: " + err;
+            return "ok probe z_offset " + fmt("%.3f", v) + " mm saved in printer.cfg (the board restarts with it)";
+        }
+        return "ok probe z_offset " + fmt("%.3f", v) + " mm (in use until restart; add SAVE=1 to save)";
+    }
     if (name == "HEATER_OUTPUT_TEST") {
         auto it = p.find("HEATER");
         std::string hn = it == p.end() ? "extruder" : it->second;
@@ -2681,11 +2895,23 @@ std::string Machine::print_exec(const std::string& raw, double now) {
     if (name == "G10" || name == "G11")
         return name + " firmware retraction needs the CAPTAIN or SKIPPER build: use slicer retraction and slice again";
 #endif
+    if (classic && g.is('M', 600)) {
+        job_.state = "paused";
+        job_.msg = "M600 filament change: swap filament, then RESUME";
+        if (th_) th_->flush_lookahead();
+        return "";
+    }
     if ((name == "G28" && override_applies(classic ? &g : nullptr)) || plan_.macro(name)) {
         std::string mr = name == "G28" ? start_macro("homing_override", plan_.homing_override, now)
                                        : start_macro(plan_.macro(name)->name, plan_.macro(name)->lines, now);
         if (mr.rfind("error", 0) == 0) return mr.substr(7);
         job_.wait = 5;   // until the macro has finished
+        return "";
+    }
+    if (plan_.ratos && is_ratos_command(name)) {
+        std::string mr = ratos_command(name, p, now);
+        if (mr.rfind("error", 0) == 0) return mr.substr(7);
+        if (mac_.active) job_.wait = 5;
         return "";
     }
     double before[4] = {th_->position(0), th_->position(1), th_->position(2), th_->position(3)};

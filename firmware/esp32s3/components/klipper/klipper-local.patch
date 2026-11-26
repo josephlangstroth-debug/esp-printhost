@@ -1,0 +1,117 @@
+diff -ruN a/src/basecmd.c b/src/basecmd.c
+--- a/src/basecmd.c	2026-11-25 21:21:22.694607566 -0700
++++ b/src/basecmd.c	2026-11-25 21:31:01.185688422 -0700
+@@ -276,6 +276,18 @@
+     irq_enable();
+ }
+ 
++void
++klipper_basecmd_soft_reset(void)
++{
++    config_crc = 0;
++    oid_count = 0;
++    oids = NULL;
++    move_free_list = NULL;
++    move_list = NULL;
++    move_count = move_item_size = 0;
++    alloc_init();
++}
++
+ 
+ /****************************************************************
+  * Timing and load stats
+diff -ruN a/src/command.c b/src/command.c
+--- a/src/command.c	2026-11-25 21:21:22.694694448 -0700
++++ b/src/command.c	2026-11-25 21:31:02.698704184 -0700
+@@ -240,12 +240,19 @@
+ };
+ 
+ enum { CF_NEED_SYNC=1<<0, CF_NEED_VALID=1<<1 };
++static uint8_t sync_state;
++
++void
++klipper_command_reset_seq(void)
++{
++    next_sequence = MESSAGE_DEST;
++    sync_state = 0;
++}
+ 
+ // Find the next complete message block
+ int_fast8_t
+ command_find_block(uint8_t *buf, uint_fast8_t buf_len, uint_fast8_t *pop_count)
+ {
+-    static uint8_t sync_state;
+     if (buf_len && sync_state & CF_NEED_SYNC)
+         goto need_sync;
+     if (buf_len < MESSAGE_MIN)
+diff -ruN a/src/generic/alloc.c b/src/generic/alloc.c
+--- a/src/generic/alloc.c	2026-11-25 21:21:22.694694448 -0700
++++ b/src/generic/alloc.c	2026-11-25 21:31:00.367679901 -0700
+@@ -6,7 +6,7 @@
+ 
+ #include "misc.h" // dynmem_start
+ 
+-static char dynmem_pool[20 * 1024];
++static char dynmem_pool[32 * 1024];
+ 
+ // Return the start of memory available for dynamic allocations
+ void *
+diff -ruN a/src/generic/serial_irq.c b/src/generic/serial_irq.c
+--- a/src/generic/serial_irq.c	2026-11-25 21:21:22.696044559 -0700
++++ b/src/generic/serial_irq.c	2026-11-25 21:31:03.552713081 -0700
+@@ -123,3 +123,11 @@
+     writeb(&transmit_max, tmax + msglen);
+     serial_enable_tx_irq();
+ }
++
++void
++klipper_serial_reset_buffers(void)
++{
++    receive_pos = 0;
++    transmit_pos = 0;
++    transmit_max = 0;
++}
+diff -ruN a/src/generic/timer_irq.c b/src/generic/timer_irq.c
+--- a/src/generic/timer_irq.c	2026-11-25 21:21:22.696044559 -0700
++++ b/src/generic/timer_irq.c	2026-11-25 21:54:50.316092048 -0700
+@@ -33,8 +33,8 @@
+ #define TIMER_IDLE_REPEAT_TICKS timer_from_us(500)
+ #define TIMER_REPEAT_TICKS timer_from_us(100)
+ 
+-#define TIMER_MIN_TRY_TICKS timer_from_us(2)
+-#define TIMER_DEFER_REPEAT_TICKS timer_from_us(5)
++#define TIMER_MIN_TRY_TICKS timer_from_us(6)
++#define TIMER_DEFER_REPEAT_TICKS timer_from_us(20)
+ 
+ // Invoke timers - called from board irq code.
+ uint32_t
+@@ -53,7 +53,7 @@
+ 
+         if (unlikely(timer_is_before(tru, now))) {
+             // Check if there are too many repeat timers
+-            if (diff < (int32_t)(-timer_from_us(1000)))
++            if (diff < (int32_t)(-timer_from_us(100000)))
+                 try_shutdown("Rescheduled timer in the past");
+             if (sched_tasks_busy()) {
+                 timer_repeat_until = now + TIMER_REPEAT_TICKS;
+diff -ruN a/src/sched.c b/src/sched.c
+--- a/src/sched.c	2026-11-25 21:21:22.701694520 -0700
++++ b/src/sched.c	2026-11-25 21:54:49.410080787 -0700
+@@ -288,6 +288,17 @@
+     SchedStatus.shutdown_status = 0;
+ }
+ 
++void
++klipper_sched_soft_reset(void)
++{
++    uint32_t now = timer_read_time();
++    periodic_timer.waketime = now + timer_from_us(100000);
++    sentinel_timer.waketime = periodic_timer.waketime + 0x80000000;
++    sched_timer_reset();
++    SchedStatus.shutdown_status = 0;
++    SchedStatus.shutdown_reason = 0;
++}
++
+ // Invoke all shutdown functions (as declared by DECL_SHUTDOWN)
+ static void
+ run_shutdown(int reason)

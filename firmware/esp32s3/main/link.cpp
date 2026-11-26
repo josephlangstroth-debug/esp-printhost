@@ -28,6 +28,7 @@
 #include "ph/kboard.h"
 #include "ph/klink.h"
 #include "ph/machine.h"
+#include "klipper_mcu.h"
 #include "sdkconfig.h"
 #include "sf.h"
 #include "esp_cpu.h"
@@ -170,11 +171,7 @@ struct GcodeReader {
     bool start(std::string &name, std::string *err)
     {
         close();
-        if (!name.empty()) {   // a named file: from the SD card
-            if (!sf_sd_mounted()) {
-                if (err) *err = std::string("no SD card (") + sf_sd_error() + ")";
-                return false;
-            }
+        if (!name.empty() && sf_sd_mounted()) {   // a named file on the SD card
             char path[300];
             struct stat st;
             if (!sf_sd_path(name.c_str(), path, sizeof path) || stat(path, &st) != 0) {
@@ -199,7 +196,11 @@ struct GcodeReader {
         bool z = false;
         if (!sf_store_info(nm, sizeof nm, &src_len, &orig, &z)) {
             if (err) *err = sf_sd_mounted() ? "which file? Pick one on the Printer page, or SDCARD_PRINT_FILE FILENAME=name.gcode (M20 lists them)"
-                                            : "no G-code file uploaded (Printer page: Upload)";
+                                            : "no G-code file uploaded (Printer page: Upload, or send from OrcaSlicer/PrusaSlicer)";
+            return false;
+        }
+        if (!name.empty() && name != nm) {
+            if (err) *err = "file '" + name + "' is not in flash (stored file is '" + std::string(nm) + "')";
             return false;
         }
         name = nm;
@@ -414,13 +415,19 @@ extern "C" bool sf_printer_cfg_set(const char *text_in)
 
 extern "C" size_t sf_printer_cfg_default(char *out, size_t n)
 {
-    snprintf(out, n, "%s", ph::default_printer_cfg());
+    snprintf(out, n, "%s", s_cfg.link_enabled == 2 ? ph::default_printer_cfg_esp32s3() : ph::default_printer_cfg());
     return strlen(out);
 }
 
 extern "C" size_t sf_printer_cfg_default_ender3(char *out, size_t n)
 {
     snprintf(out, n, "%s", ph::default_printer_cfg_ender3());
+    return strlen(out);
+}
+
+extern "C" size_t sf_printer_cfg_default_vminion(char *out, size_t n)
+{
+    snprintf(out, n, "%s", ph::default_printer_cfg_vminion_skr2());
     return strlen(out);
 }
 
@@ -450,7 +457,7 @@ extern "C" char *sf_machine_json_dup(void)
 
 static void cfg_load(void)
 {
-    s_cfg_text = ph::default_printer_cfg();
+    s_cfg_text = s_cfg.link_enabled == 2 ? ph::default_printer_cfg_esp32s3() : ph::default_printer_cfg_vminion_skr2();
     size_t m = sf_cfgstore_max();
     if (m) {   // since 2026-10-27: the end of the gcode partition
         std::string t(m + 1, '\0');
@@ -576,7 +583,7 @@ static void note_rx(const uint8_t *p, size_t n)
         s_prev = p[i];
     }
     // TX wired to RX (self-test, or a crossed pair of wires): our own frame comes straight back.
-    if (s_last_frame_len && s_win_len >= s_last_frame_len) {
+    if (s_cfg.link_enabled != 2 && s_last_frame_len && s_win_len >= s_last_frame_len) {
         for (size_t i = 0; i + s_last_frame_len <= s_win_len; i++) {
             if (memcmp(s_win + i, s_last_frame, s_last_frame_len) == 0) {
                 s_loopback = true;
@@ -902,15 +909,26 @@ static void serve_console(ph::BoardSession &bs, ph::KLink &link)
 static void link_task(void *arg)
 {
     ph::KLinkIO io;
-    io.write = [](const uint8_t *p, size_t n) {
+    const bool onchip = (s_cfg.link_enabled == 2);
+    io.write = [onchip](const uint8_t *p, size_t n) {
         s_tx += n;
         if (n <= sizeof s_last_frame) {
             memcpy(s_last_frame, p, n);
             s_last_frame_len = n;
         }
+        if (onchip) {
+            return klipper_mcu_host_write(p, n) == n;
+        }
         return uart_write_bytes(PORT, p, n) == (int)n;
     };
-    io.read = [](uint8_t *p, size_t n, int ms) -> size_t {
+    io.read = [onchip](uint8_t *p, size_t n, int ms) -> size_t {
+        if (onchip) {
+            size_t got = klipper_mcu_host_read(p, n, ms > 0 ? (uint32_t)ms : 0);
+            if (got > 0) {
+                note_rx(p, got);
+            }
+            return got;
+        }
         int got = uart_read_bytes(PORT, p, 1, pdMS_TO_TICKS(ms) ? pdMS_TO_TICKS(ms) : 1);
         if (got <= 0) {
             return 0;
@@ -952,9 +970,15 @@ static void link_task(void *arg)
         return t;
     };
     sio.log = [](const std::string &s) { ESP_LOGW(TAG, "%s", s.c_str()); };
-    sio.tx_drive = tx_drive;
-    sio.rx_line = rx_line;
-    sio.flush_input = []() { uart_flush_input(PORT); };
+    if (onchip) {
+        sio.tx_drive = [](bool) {};
+        sio.rx_line = []() { return 1; };
+        sio.flush_input = []() { klipper_mcu_host_flush(); };
+    } else {
+        sio.tx_drive = tx_drive;
+        sio.rx_line = rx_line;
+        sio.flush_input = []() { uart_flush_input(PORT); };
+    }
 
     ph::MachineIO mio;
     mio.log = [](const std::string &s) { ESP_LOGW(TAG, "%s", s.c_str()); };
@@ -1183,24 +1207,26 @@ extern "C" void sf_link_start(const sf_settings_t *s)
         ESP_LOGW(TAG, "printer-board link is switched off (settings page)");
         return;
     }
-    uart_config_t uc = {};
-    uc.baud_rate = s->baud;
-    uc.data_bits = UART_DATA_8_BITS;
-    uc.parity = UART_PARITY_DISABLE;
-    uc.stop_bits = UART_STOP_BITS_1;
-    uc.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-    uc.source_clk = UART_SCLK_DEFAULT;
-    if (uart_driver_install(PORT, 2048, 0, 0, NULL, 0) != ESP_OK || uart_param_config(PORT, &uc) != ESP_OK ||
-        uart_set_pin(PORT, s->uart_tx, s->uart_rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) {
-        ESP_LOGE(TAG, "could not set up the UART (TX GPIO %d, RX GPIO %d)", s->uart_tx, s->uart_rx);
-        s_info.state = SF_LINK_ERROR;
-        strcpy(s_info.last_error, "UART setup failed (check the GPIO numbers)");
-        return;
+    if (s->link_enabled == 2) {
+        ESP_LOGW(TAG, "starting standalone on-chip ESP32-S3 Klipper MCU + Host link");
+        klipper_mcu_start();
+    } else {
+        uart_config_t uc = {};
+        uc.baud_rate = s->baud;
+        uc.data_bits = UART_DATA_8_BITS;
+        uc.parity = UART_PARITY_DISABLE;
+        uc.stop_bits = UART_STOP_BITS_1;
+        uc.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+        uc.source_clk = UART_SCLK_DEFAULT;
+        if (uart_driver_install(PORT, 2048, 0, 0, NULL, 0) != ESP_OK || uart_param_config(PORT, &uc) != ESP_OK ||
+            uart_set_pin(PORT, s->uart_tx, s->uart_rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) {
+            ESP_LOGE(TAG, "could not set up the UART (TX GPIO %d, RX GPIO %d)", s->uart_tx, s->uart_rx);
+            s_info.state = SF_LINK_ERROR;
+            strcpy(s_info.last_error, "UART setup failed (check the GPIO numbers)");
+            return;
+        }
+        gpio_pullup_en((gpio_num_t)s->uart_rx);
     }
-    // A defined idle level on our RX: a board that is powered drives it high; one that is switched off
-    // clamps it low through its pin protection (the ~45 kohm pull-up cannot power it); an unconnected
-    // wire or the loopback self-test reads high, so the ESP32 still tries to talk then.
-    gpio_pullup_en((gpio_num_t)s->uart_rx);
     s_info.state = SF_LINK_SEARCHING;
     // The printer link times every step: it must never wait behind the web server. 2026-10-27, Tina 2:
     // "Timer too close" twice while the Printer page loaded a G-code preview (a 512 KB read and scan
@@ -1210,6 +1236,6 @@ extern "C" void sf_link_start(const sf_settings_t *s)
 #if CONFIG_FREERTOS_UNICORE
     xTaskCreate(link_task, "link", LINK_STACK, NULL, 10, NULL);
 #else
-    xTaskCreatePinnedToCore(link_task, "link", LINK_STACK, NULL, 10, NULL, LINK_CORE);
+    xTaskCreatePinnedToCore(link_task, "link", LINK_STACK, NULL, 10, NULL, s->link_enabled == 2 ? 0 : LINK_CORE);
 #endif
 }

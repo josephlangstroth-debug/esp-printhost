@@ -2146,7 +2146,66 @@ static void test_delta() {
 }
 #endif
 
+#if PH_PRO
+static void test_ratos_vminion_skr2() {
+    // Build an STM32F407/F429 dictionary from SKR_PICO_DICT with STM32 PA0..PE15 pin enumerations
+    std::string dict = SKR_PICO_DICT;
+    size_t pe = dict.find("\"pin\":{");
+    CHECK(pe != std::string::npos);
+    size_t pe_end = dict.find('}', pe);
+    CHECK(pe_end != std::string::npos);
+    dict.replace(pe, pe_end - pe + 1,
+                 "\"pin\":{\"PA0\":[0,16],\"PB0\":[16,16],\"PC0\":[32,16],\"PD0\":[48,16],\"PE0\":[64,16]}");
+    size_t mcu_pos = dict.find("\"MCU\":\"rp2040\"");
+    if (mcu_pos != std::string::npos) dict.replace(mcu_pos, 14, "\"MCU\":\"stm32f407xx\"");
+
+    MsgProto mp;
+    std::string err;
+    CHECK(mp.load_dictionary(dict, &err));
+
+    std::string cfg = default_printer_cfg_vminion_skr2();
+    BoardPlan plan = build_board_plan(cfg, mp, 168e6);
+    for (auto& e : plan.errors) printf("  vminion err: %s\n", e.c_str());
+    for (auto& n : plan.notes) printf("  vminion note: %s\n", n.c_str());
+    CHECK(plan.errors.empty());
+    CHECK(plan.notes.empty());
+    CHECK(cfg.size() < 4096);
+
+    // [output_pin motor_power] PC13 must be configured HIGH (value=1) first so TMC2209s get power
+    CHECK(plan.ratos);
+    CHECK(plan.output_pins.size() == 1 && plan.output_pins[0].name == "motor_power" && plan.output_pins[0].value);
+    CHECK(!plan.cmds.empty() && plan.cmds[0].find("config_digital_out oid=0 pin=PC13 value=1 default_value=0") == 0);
+    CHECK(plan.steppers.size() == 4 && plan.heaters.size() == 2 && plan.fans.size() == 3);
+    CHECK(plan.probe.present && std::fabs(plan.probe.x_offset - (-27.8)) < 1e-6 && std::fabs(plan.probe.z_offset - 0.8) < 1e-6);
+    CHECK(plan.homing_override.size() == 6 && plan.homing_override_axes == "z" && plan.homing_override_set[2] == 0.0);
+
+    MotionRig mr;
+    mr.rig.file = {"SET_KINEMATIC_POSITION X=90 Y=90 Z=15", "END_PRINT"};
+    Machine m(plan, mp, mr.io());
+    m.start(mr.rig.now);
+    CHECK(m.command("SET_Z_OFFSET VALUE=1.125", mr.rig.now).find("1.125") != std::string::npos);
+    NEAR(plan.probe.z_offset, 1.125, 1e-6);
+    CHECK(m.command("SET_PIN PIN=motor_power VALUE=1", mr.rig.now) == "ok motor_power = 1");
+    CHECK(m.command("START_PRINT EXTRUDER_TEMP=220 BED_TEMP=65 X0=50 Y0=50 X1=130 Y1=130", mr.rig.now).rfind("ok running START_PRINT", 0) == 0);
+    CHECK(m.macro_running());
+    CHECK(m.command("CANCEL_PRINT", mr.rig.now).find("START_PRINT stopped") != std::string::npos);
+    m.command("SET_KINEMATIC_POSITION X=90 Y=90 Z=15", mr.rig.now);
+    CHECK(m.command("MAYBE_HOME", mr.rig.now) == "ok all axes already homed");
+    // Verify [ratos] executes RatOS macros inside G-code print files (not skipped)
+    CHECK(m.command("SDCARD_PRINT_FILE", mr.rig.now) == "ok printing test.gcode");
+    for (int i = 0; i < 400 && m.printing(); i++) mr.rig.now += 0.05, m.tick(mr.rig.now);
+    std::string pjs = m.status_json(mr.rig.now);
+    CHECK(!m.printing() && pjs.find("\"state\":\"done\"") != std::string::npos);
+    CHECK(pjs.find("skipped") == std::string::npos);
+    NEAR(m.toolhead()->position(0), 5.0, 1e-3);
+    NEAR(m.toolhead()->position(1), 175.0, 1e-3);
+}
+#endif
+
 void test_toolhead() {
+#if PH_PRO
+    test_ratos_vminion_skr2();
+#endif
     test_home_all_timing(32, 0.04, 0.0005);
     test_home_all_timing(256, 0.04, 0.0005);
     test_home_all_timing(256, 0.12, 0.002);

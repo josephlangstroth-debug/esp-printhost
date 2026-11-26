@@ -163,6 +163,14 @@ struct PrinterLimits {           // [printer]
     double min_extrude_temp = 170, max_extrude_only_velocity = 0;   // from [extruder]
 };
 
+struct OutputPinObj {            // [output_pin NAME], e.g. [output_pin motor_power] PC13 on BTT SKR 2
+    std::string name;
+    int oid = -1;
+    std::string pin;
+    bool invert = false;
+    bool value = false, shutdown_value = false;
+};
+
 struct ProbeObj {                // [probe]: here usually sensorless on Z
     bool present = false;
     int endstop = -1;
@@ -185,6 +193,7 @@ struct BoardPlan {
     std::vector<StepperObj> steppers;
     std::vector<TmcObj> tmcs;
     std::vector<EndstopObj> endstops;
+    std::vector<OutputPinObj> output_pins;
     PrinterLimits printer;
     ProbeObj probe;
     ShapingConfig shaping;               // [input_shaper] + [extruder] pressure_advance (CAPTAIN / SKIPPER)
@@ -196,6 +205,7 @@ struct BoardPlan {
     ResonanceParams resonance;           // [resonance_tester]
     bool resonance_point_set = false;
     double resonance_point[3] = {0, 0, 0};
+    bool ratos = false;                  // [ratos]: enables built-in RatOS macros (START_PRINT, END_PRINT, ...) in prints
     std::vector<MacroObj> macros;        // [gcode_macro ...]
     std::vector<std::string> homing_override;   // [homing_override] gcode: G28 runs these instead
     std::string homing_override_axes = "xyz";   // only when homing one of these (Klipper's "axes")
@@ -214,6 +224,7 @@ struct BoardPlan {
     HeaterObj* heater(const std::string& name);
     FanObj* fan(const std::string& name);
     StepperObj* stepper(const std::string& name);
+    OutputPinObj* output_pin(const std::string& name);
 };
 
 // Build the plan. `mp` is the board's data dictionary (pin names and supported commands).

@@ -69,13 +69,20 @@ std::string Machine::moonraker_status_json(double now) const {
     j += ",\"virtual_sdcard\":{\"is_active\":" + std::string(js == "printing" ? "true" : "false") +
          ",\"progress\":" + num(prog) + "}";
     j += ",\"display_status\":{\"progress\":" + num(prog) + "}";
-    // the hotend
+    // the hotend and bed
     for (size_t i = 0; i < plan_.heaters.size() && i < hr_.size(); i++) {
-        if (plan_.heaters[i].name != "extruder") continue;
+        const std::string& hn = plan_.heaters[i].name;
+        if (hn != "extruder" && hn != "heater_bed") continue;
         int s = plan_.heaters[i].sensor;
         double t = s >= 0 && size_t(s) < plan_.sensors.size() ? plan_.sensors[size_t(s)].temp_c : NAN;
-        j += ",\"extruder\":{\"temperature\":" + num(t, "%.2f") + ",\"target\":" + num(hr_[i].target, "%.1f") +
+        j += ",\"" + hn + "\":{\"temperature\":" + num(t, "%.2f") + ",\"target\":" + num(hr_[i].target, "%.1f") +
              ",\"power\":" + num(hr_[i].last_pwm, "%.3f") + "}";
+    }
+    for (size_t i = 0; i < plan_.fans.size() && i < fr_.size(); i++) {
+        if (plan_.fans[i].name == "fan") {
+            j += ",\"fan\":{\"speed\":" + num(fr_[i].value, "%.3f") + "}";
+            break;
+        }
     }
     // exclude_object, without the object list (moonraker_objects_json)
     j += ",\"exclude_object\":{\"excluded_objects\":[";

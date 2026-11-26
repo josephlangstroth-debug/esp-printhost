@@ -67,6 +67,7 @@ bool thermistor_preset(const std::string& name, Thermistor& t) {
     bool ok;
     if (name == "EPCOS 100K B57560G104F") ok = n.setup_points(25, 100000, 150, 1641.9, 250, 226.15);
     else if (name == "ATC Semitec 104GT-2") ok = n.setup_points(20, 126800, 150, 1360, 300, 80.65);
+    else if (name == "ATC Semitec 104NT-4-R025H42G") ok = n.setup_points(25, 100000, 160, 1074, 300, 82.78);
     else if (name == "Generic 3950") ok = n.setup_points(25, 100000, 150, 1770, 250, 230);
     else if (name == "NTC 100K MGB18-104F39050L32") ok = n.setup_beta(25, 100000, 4100);
     else return false;

@@ -1,8 +1,20 @@
 // Copyright (C) 2026 Matthew Armstrong (https://github.com/The-Dorkknight)
 // SPDX-License-Identifier: GPL-3.0-only. No warranty. Work in progress (0.1.0-wip).
+#include <string.h>
 #include "nvs.h"
 #include "sdkconfig.h"
 #include "sf.h"
+
+// Default home Wi-Fi: kept out of version control in wifi_secrets.h (see wifi_secrets.example.h).
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#endif
+#ifndef SF_DEFAULT_STA_SSID
+#define SF_DEFAULT_STA_SSID ""
+#endif
+#ifndef SF_DEFAULT_STA_PASS
+#define SF_DEFAULT_STA_PASS ""
+#endif
 
 #define NS "skipper"
 
@@ -11,24 +23,18 @@ void sf_settings_defaults(sf_settings_t *s)
     s->uart_tx = CONFIG_SKIPPER_UART_TX_GPIO;
     s->uart_rx = CONFIG_SKIPPER_UART_RX_GPIO;
     s->baud = 250000;
-    s->led_type = CONFIG_SKIPPER_LED_TYPE;
+    s->led_type = SF_LED_NONE;
     s->led_gpio = CONFIG_SKIPPER_LED_GPIO;
     s->led_rgb = 0;
-    s->link_enabled = 1;
-    // a row of four pins on the ESP32-S3-Zero: a 6-pin SD module (CS SCK MOSI MISO VCC GND) sits on it
-#if CONFIG_SKIPPER_SD_DEFAULT
-    s->sd_enabled = 1;
-#else
-    s->sd_enabled = 0;   // e.g. the QEMU test build (no SPI card emulated)
-#endif
+    s->link_enabled = 1;   // 1 = external UART printer board; 2 = on-chip ESP32-S3 Klipper MCU; 0 = off
+    s->sd_enabled = 0;
     s->sd_cs = 10;     // 10-13 are SPI2's own pins (IO_MUX), next to TX/RX on the ESP32-S3-Zero's edge
     s->sd_sck = 12;
     s->sd_mosi = 11;
     s->sd_miso = 13;
-    s->sta_ssid[0] = 0;
-    s->sta_pass[0] = 0;
-    // little I2C OLED: on, looked for at start-up; nothing connected is fine (the settings page says so)
-    s->oled_type = SF_OLED_AUTO;
+    strlcpy(s->sta_ssid, SF_DEFAULT_STA_SSID, sizeof s->sta_ssid);
+    strlcpy(s->sta_pass, SF_DEFAULT_STA_PASS, sizeof s->sta_pass);
+    s->oled_type = SF_OLED_OFF;
     s->oled_sda = 8;   // as in KlipperTFT on the ESP32-S3; next to the SD card's 10-13 on the S3-Zero
     s->oled_scl = 9;
     s->oled_flip = 0;
@@ -64,13 +70,9 @@ void sf_settings_load(sf_settings_t *s)
     s->oled_scl = get_i32(h, "oled_scl", s->oled_scl);
     s->oled_flip = get_i32(h, "oled_flip", s->oled_flip);
     size_t n = sizeof s->sta_ssid;
-    if (nvs_get_str(h, "sta_ssid", s->sta_ssid, &n) != ESP_OK) {
-        s->sta_ssid[0] = 0;
-    }
+    nvs_get_str(h, "sta_ssid", s->sta_ssid, &n);
     n = sizeof s->sta_pass;
-    if (nvs_get_str(h, "sta_pass", s->sta_pass, &n) != ESP_OK) {
-        s->sta_pass[0] = 0;
-    }
+    nvs_get_str(h, "sta_pass", s->sta_pass, &n);
 
     nvs_close(h);
 }

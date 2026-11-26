@@ -46,7 +46,24 @@ static esp_err_t version_get(httpd_req_t *req)
     httpd_resp_set_type(req, "application/json");
     // PrusaSlicer checks that "text" starts with "OctoPrint"
     return httpd_resp_sendstr(req, "{\"api\":\"0.1\",\"server\":\"1.9.0\",\"text\":\"OctoPrint 1.9.0 "
-                                   "(Skipper Flipper " SF_VERSION ", OctoPrint-compatible upload only)\"}");
+                                   "(RatOS ESP32-S3 V-Minion " SF_VERSION ")\"}");
+}
+
+static esp_err_t moon_server_info_get(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"result\":{\"klippy_connected\":true,\"klippy_state\":\"ready\","
+                                   "\"components\":[\"file_manager\",\"klippy_apis\",\"machine\",\"octoprint_compat\"],"
+                                   "\"moonraker_version\":\"v0.8.0-ratos-esp\",\"api_version\":[1,4,0],"
+                                   "\"api_version_string\":\"1.4.0\"}}");
+}
+
+static esp_err_t moon_printer_info_get(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"result\":{\"state\":\"ready\","
+                                   "\"state_message\":\"RatOS ESP32-S3 V-Minion Ready\","
+                                   "\"hostname\":\"ratos-vminion\",\"software_version\":\"v0.13.0-ratos-esp\"}}");
 }
 
 static esp_err_t send_json_err(httpd_req_t *req, const char *status, const char *msg)
@@ -76,13 +93,15 @@ static void clean_name(const std::string &in, char *out, size_t n)
     }
 }
 
-static esp_err_t files_local_post(httpd_req_t *req)
+static esp_err_t handle_upload(httpd_req_t *req, bool moonraker_reply)
 {
     if (sf_printing()) {
         return send_json_err(req, "409 Conflict", "a print is running: wait for it to finish or cancel it");
     }
-    if (!sf_sd_mounted()) {
-        return send_json_err(req, "409 Conflict", "no SD card in the ESP32 (slicer uploads go to the card)");
+    const bool use_sd = sf_sd_mounted();
+    size_t flash_cap = sf_store_capacity();
+    if (!use_sd && flash_cap == 0) {
+        return send_json_err(req, "409 Conflict", "no SD card and no flash G-code partition");
     }
     char ct[200];
     std::string boundary;
@@ -90,10 +109,14 @@ static esp_err_t files_local_post(httpd_req_t *req)
         !ph::Multipart::boundary_from_content_type(ct, boundary)) {
         return send_json_err(req, "400 Bad Request", "expected multipart/form-data");
     }
-    uint64_t total = 0, freeb = 0;
-    sf_sd_space(&total, &freeb);
-    if ((uint64_t)req->content_len + 65536 > freeb) {
-        return send_json_err(req, "507 Insufficient Storage", "not enough room on the SD card");
+    if (use_sd) {
+        uint64_t total = 0, freeb = 0;
+        sf_sd_space(&total, &freeb);
+        if ((uint64_t)req->content_len + 65536 > freeb) {
+            return send_json_err(req, "507 Insufficient Storage", "not enough room on the SD card");
+        }
+    } else if (req->content_len > flash_cap + 4096) {
+        return send_json_err(req, "507 Insufficient Storage", "G-code file exceeds 1.75 MB internal flash space (insert a microSD card for larger files)");
     }
 
     struct Ctx {
@@ -102,7 +125,7 @@ static esp_err_t files_local_post(httpd_req_t *req)
         char path[300] = "";
         char part[310] = "";
         std::string field, field_name;
-        bool in_file = false, have_file = false, print = false, failed = false;
+        bool in_file = false, have_file = false, print = false, flash_open = false;
     } c;
     ph::Multipart mp(boundary);
     mp.on_part = [&](const ph::Multipart::Part &p) {
@@ -116,16 +139,20 @@ static esp_err_t files_local_post(httpd_req_t *req)
             return false;   // one file per upload
         }
         clean_name(p.filename, c.name, sizeof c.name);
-        if (!sf_sd_path(c.name, c.path, sizeof c.path)) {
-            return false;
+        if (use_sd) {
+            if (!sf_sd_path(c.name, c.path, sizeof c.path)) {
+                return false;
+            }
+            snprintf(c.part, sizeof c.part, "%s.part", c.path);
+            c.f = fopen(c.part, "wb");
+            return c.f != nullptr;
         }
-        snprintf(c.part, sizeof c.part, "%s.part", c.path);
-        c.f = fopen(c.part, "wb");
-        return c.f != nullptr;
+        c.flash_open = sf_store_begin(c.name, (uint32_t)flash_cap, (uint32_t)flash_cap, false);
+        return c.flash_open;
     };
     mp.on_data = [&](const char *d, size_t n) {
         if (c.in_file) {
-            return fwrite(d, 1, n, c.f) == n;
+            return use_sd ? (fwrite(d, 1, n, c.f) == n) : sf_store_write(d, n);
         }
         if (c.field.size() + n <= 64) {
             c.field.append(d, n);
@@ -134,8 +161,9 @@ static esp_err_t files_local_post(httpd_req_t *req)
     };
     mp.on_part_end = [&]() {
         if (c.in_file) {
-            bool ok = fclose(c.f) == 0;
+            bool ok = use_sd ? (fclose(c.f) == 0) : sf_store_end_stream();
             c.f = nullptr;
+            c.flash_open = false;
             c.have_file = ok;
             return ok;
         }
@@ -145,7 +173,7 @@ static esp_err_t files_local_post(httpd_req_t *req)
         return true;
     };
 
-    char *buf = (char *)malloc(4096);   // from the heap: DECKHAND needs its internal RAM free
+    char *buf = (char *)malloc(4096);
     if (!buf) {
         if (c.f) {
             fclose(c.f);
@@ -172,37 +200,47 @@ static esp_err_t files_local_post(httpd_req_t *req)
         fclose(c.f);
     }
     if (!ok || !mp.done() || !c.have_file) {
-        if (c.part[0]) {
+        if (use_sd && c.part[0]) {
             unlink(c.part);
         }
         return send_json_err(req, "400 Bad Request",
-                             !ok && mp.error() == "stopped" ? "could not write the file to the SD card (name or space)"
+                             !ok && mp.error() == "stopped" ? "could not store the G-code file (check file size)"
                                                              : "upload incomplete or not a G-code file upload");
     }
-    unlink(c.path);   // FAT cannot rename over an existing file
-    if (rename(c.part, c.path) != 0) {
-        unlink(c.part);
-        return send_json_err(req, "500 Internal Server Error", "could not rename the finished file");
+    if (use_sd) {
+        unlink(c.path);
+        if (rename(c.part, c.path) != 0) {
+            unlink(c.part);
+            return send_json_err(req, "500 Internal Server Error", "could not rename the finished file");
+        }
     }
-    ESP_LOGW(TAG, "received %s from the slicer (%u KB)%s", c.name, (unsigned)(req->content_len / 1024),
-             c.print ? ", printing it" : "");
+    ESP_LOGW(TAG, "received %s from the slicer (%u KB, %s)%s", c.name, (unsigned)(req->content_len / 1024),
+             use_sd ? "SD" : "flash", c.print ? ", printing it" : "");
     std::string started;
+    bool print_ok = false;
     if (c.print) {
         static char reply[300];
         std::string cmd = std::string("SDCARD_PRINT_FILE FILENAME=") + c.name;
         sf_console(cmd.c_str(), reply, sizeof reply, 3000);
+        print_ok = strncmp(reply, "ok", 2) == 0;
         started = reply;
-        for (char &ch : started) {   // keep the reply valid JSON
+        for (char &ch : started) {
             if (ch == '"' || ch == '\\' || (unsigned char)ch < 0x20) {
                 ch = ' ';
             }
         }
     }
-    static char out[600];
-    snprintf(out, sizeof out,
-             "{\"done\":true,\"files\":{\"local\":{\"name\":\"%s\",\"origin\":\"local\",\"refs\":{\"resource\":"
-             "\"/api/files/local/%s\"}}},\"print\":\"%s\"}",
-             c.name, c.name, started.substr(0, 200).c_str());
+    static char out[700];
+    if (moonraker_reply) {
+        snprintf(out, sizeof out,
+                 "{\"result\":{\"item\":{\"path\":\"%s\",\"root\":\"gcodes\"},\"print_started\":%s,\"print_queued\":false}}",
+                 c.name, print_ok ? "true" : "false");
+    } else {
+        snprintf(out, sizeof out,
+                 "{\"done\":true,\"files\":{\"local\":{\"name\":\"%s\",\"origin\":\"local\",\"refs\":{\"resource\":"
+                 "\"/api/files/local/%s\"}}},\"print\":\"%s\"}",
+                 c.name, c.name, started.substr(0, 200).c_str());
+    }
     char loc[200];
     snprintf(loc, sizeof loc, "/api/files/local/%s", c.name);
     httpd_resp_set_status(req, "201 Created");
@@ -211,13 +249,27 @@ static esp_err_t files_local_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, out);
 }
 
+static esp_err_t files_local_post(httpd_req_t *req)
+{
+    return handle_upload(req, false);
+}
+
+static esp_err_t moon_files_upload_post(httpd_req_t *req)
+{
+    return handle_upload(req, true);
+}
+
 extern "C" void sf_slicer_api_register(void *httpd)
 {
     httpd_handle_t s = (httpd_handle_t)httpd;
-    static const httpd_uri_t v = {.uri = "/api/version", .method = HTTP_GET, .handler = version_get,
-                                  .user_ctx = nullptr};
-    static const httpd_uri_t f = {.uri = "/api/files/local", .method = HTTP_POST, .handler = files_local_post,
-                                  .user_ctx = nullptr};
+    static const httpd_uri_t v = {.uri = "/api/version", .method = HTTP_GET, .handler = version_get, .user_ctx = nullptr};
+    static const httpd_uri_t f = {.uri = "/api/files/local", .method = HTTP_POST, .handler = files_local_post, .user_ctx = nullptr};
+    static const httpd_uri_t msi = {.uri = "/server/info", .method = HTTP_GET, .handler = moon_server_info_get, .user_ctx = nullptr};
+    static const httpd_uri_t mpi = {.uri = "/printer/info", .method = HTTP_GET, .handler = moon_printer_info_get, .user_ctx = nullptr};
+    static const httpd_uri_t mfu = {.uri = "/server/files/upload", .method = HTTP_POST, .handler = moon_files_upload_post, .user_ctx = nullptr};
     httpd_register_uri_handler(s, &v);
     httpd_register_uri_handler(s, &f);
+    httpd_register_uri_handler(s, &msi);
+    httpd_register_uri_handler(s, &mpi);
+    httpd_register_uri_handler(s, &mfu);
 }

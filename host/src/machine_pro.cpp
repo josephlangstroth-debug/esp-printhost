@@ -56,7 +56,7 @@ std::string Machine::start_probe_run(int kind, const std::map<std::string, std::
     if (!th_ || !th_->ok()) return "error: moves are not set up";
     if (!plan_.probe.present) return "error: no [probe] in printer.cfg (a sensorless Z probe works)";
     if (!th_->homed_all()) return "error: home all axes first (G28)";
-    if (pr_.active || rt_.stage || mac_.active || hs_.active) return "error: something else is running";
+    if (pr_.active || rt_.stage || (mac_.active && !in_macro_) || hs_.active) return "error: something else is running";
     if (!th_->idle(now) && !printing()) return "error: moves are still running";
     ProbeRun r;
     r.kind = kind;
@@ -334,7 +334,12 @@ bool Machine::pro_command(const std::string& name, const std::map<std::string, s
         return true;
     }
     if (name == "BED_MESH_CALIBRATE") {
-        reply = printing() ? "error: in a print, BED_MESH_CALIBRATE goes in the file" : start_probe_run(1, p, now);
+        if (printing() && !in_macro_) {
+            reply = "error: in a print, BED_MESH_CALIBRATE goes in the file";
+        } else {
+            pr_.error.clear();
+            reply = start_probe_run(1, p, now);
+        }
         return true;
     }
     if (name == "SCREWS_TILT_CALCULATE") {

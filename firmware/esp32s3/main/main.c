@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "driver/gpio.h"
+#include "hal/usb_serial_jtag_ll.h"
 #include "esp_chip_info.h"
 #include "esp_event.h"
 #include "esp_flash.h"
@@ -29,6 +30,7 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "sf.h"
+#include "tft_screen.h"
 
 
 // WPA2 needs 8..63 characters; sizeof counts the terminating NUL.
@@ -97,8 +99,11 @@ static void heartbeat_task(void *arg)
     uint32_t ticks = 0;
     for (;;) {
         if (++ticks % 5 == 0) {
+            float tc = 0.0f, pk = 0.0f;
+            bool ht = sf_esp_temp_get(&tc, &pk);
             // the lowest it has ever been shows a slow leak (it keeps creeping down) at a glance
-            ESP_LOGW(TAG, "alive: uptime %us, free heap %u bytes (lowest %u, biggest block %u)", (unsigned)uptime_s(),
+            ESP_LOGW(TAG, "alive: uptime %us, ESP temp %.1fC, free heap %u bytes (lowest %u, biggest block %u)",
+                     (unsigned)uptime_s(), ht ? (double)tc : -1.0,
                      (unsigned)esp_get_free_heap_size(), (unsigned)esp_get_minimum_free_heap_size(),
                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         }
@@ -339,8 +344,17 @@ static esp_err_t root_get(httpd_req_t *req)
     } else {
         snprintf(home, sizeof home, "%.32s: %s", s_settings.sta_ssid, s_sta_state);
     }
+    static char esp_temp_str[64];
+    {
+        float tc = 0.0f, pk = 0.0f;
+        if (sf_esp_temp_get(&tc, &pk)) {
+            snprintf(esp_temp_str, sizeof esp_temp_str, "%.1f &deg;C (peak %.1f &deg;C)", (double)tc, (double)pk);
+        } else {
+            snprintf(esp_temp_str, sizeof esp_temp_str, "n/a");
+        }
+    }
     // from the heap per request (not static): DECKHAND needs its internal RAM for the printer link
-    const size_t bufn = 11000;
+    const size_t bufn = 11200;
     char *buf = malloc(bufn);
     if (!buf) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
@@ -367,6 +381,7 @@ static esp_err_t root_get(httpd_req_t *req)
              "background:#141414;color:#e9e6dc;padding:8px 16px;font-weight:700;text-decoration:none\">PRINTER &rarr;</a></p><div id=\"tp\"></div><table>"
              "<tr><td>Firmware</td><td>" SF_VERSION "</td></tr>"
              "<tr><td>Chip</td><td>%s</td></tr>"
+             "<tr><td>ESP32-S3 temp</td><td>%s</td></tr>"
              "<tr><td>Flash</td><td>%u KiB</td></tr>"
              "<tr><td>Uptime</td><td>%u s</td></tr>"
              "<tr><td>Free heap</td><td>%u bytes (lowest since start %u)</td></tr>"
@@ -392,7 +407,7 @@ static esp_err_t root_get(httpd_req_t *req)
              "&middot; <a href=\"/about\">About this build</a> &middot; <a href=\"/update\">Firmware update</a> "
              "&middot; <a href=\"/status.json\">status.json</a></p>"
              "</main></body></html>",
-             sf_tier_title(), chip_model(), (unsigned)(flash / 1024), (unsigned)uptime_s(),
+             sf_tier_title(), chip_model(), esp_temp_str, (unsigned)(flash / 1024), (unsigned)uptime_s(),
              (unsigned)esp_get_free_heap_size(), (unsigned)esp_get_minimum_free_heap_size(), s_ssid, home, oled,
              esp_get_idf_version(), reset_reason_str(), crash_link, board, diag);
     httpd_resp_set_type(req, "text/html");
@@ -599,9 +614,9 @@ static esp_err_t heater_log_get(httpd_req_t *req)
 static const char PRINTER_HTML[] =
     "<!doctype html><html><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Skipper Flipper printer</title><style>"
+    "<title>RatOS ESP32-S3 | RatRig V-Minion</title><style>"
     "body{background:#e9e6dc;color:#141414;font:16px/1.5 Georgia,serif;margin:0}"
-    ".b{background:#141414;color:#e9e6dc;text-align:center;padding:10px;font-weight:700;letter-spacing:.06em}"
+    ".b{background:#0f172a;color:#34d399;text-align:center;padding:10px;font:700 14px system-ui,sans-serif;letter-spacing:.08em;border-bottom:3px solid #10b981}"
     "main{max-width:760px;margin:0 auto;padding:16px}h1{font:700 2rem Impact,Arial Black,sans-serif;"
     "border-bottom:4px solid #141414;margin-bottom:8px}h2{margin:18px 0 6px}"
     "button,input,select{font:inherit;border:2px solid #141414;background:#f7f5ee;padding:4px 10px;margin:2px}"
@@ -642,9 +657,19 @@ static const char PRINTER_HTML[] =
     "<symbol id=\"ip\" viewBox=\"0 0 24 24\"><path d=\"M6 3v18l15-9z\"/></symbol>"
     "<symbol id=\"iz\" viewBox=\"0 0 24 24\"><path d=\"M5 3h5v18H5zM14 3h5v18h-5z\"/></symbol>"
     "<symbol id=\"ix\" viewBox=\"0 0 24 24\"><path d=\"M5 5l14 14M19 5 5 19\" stroke=\"currentColor\" stroke-width=\"4\"/></symbol>"
-    "</svg><div class=\"b\">" SF_BANNER "</div><main><h1>Printer</h1>"
+    "</svg><div class=\"b\">" SF_BANNER "</div><main><h1>RatOS &middot; V-Minion</h1>"
     "<button class=\"stop\" id=\"stop\">STOP EVERYTHING</button><div id=\"sd\" class=\"sd\" hidden></div>"
     "<div id=\"nb\" class=\"sd\" hidden></div>"
+    "<div style=\"background:#0f172a;color:#e2e8f0;border:3px solid #10b981;padding:10px 12px;margin:10px 0\">"
+    "<div style=\"color:#34d399;font:700 14px system-ui,sans-serif;letter-spacing:.06em;margin-bottom:6px\">RATOS V-MINION MACROS</div>"
+    "<button class=\"bb\" style=\"background:#10b981;color:#0f172a;border-color:#34d399\" data-g=\"MAYBE_HOME\">Maybe Home</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"LOAD_FILAMENT\">Load Filament</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"UNLOAD_FILAMENT\">Unload Filament</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"BED_MESH_CALIBRATE\">Calibrate Mesh</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"CENTER\">Center</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#e2e8f0;border-color:#34d399\" data-g=\"PARK\">Park</button>"
+    "<button class=\"bb\" style=\"background:#1e293b;color:#34d399;border-color:#34d399\" data-g=\"QUERY_PROBE\">Check SuperPINDA</button>"
+    "</div>"
     "<div class=\"go\"><h2>Print</h2><div id=\"gst\"><select id=\"pfs\"><option value=\"\">(no G-code files yet)</option></select>"
     "<button class=\"gob\" id=\"gob\" disabled><svg class=\"i\"><use href=\"#ip\"/></svg>START PRINT</button>"
     "<div class=\"dt\">or a new file: <input type=\"file\" id=\"fi\" accept=\".gcode,.gco,.g,.txt\"> "
@@ -681,9 +706,10 @@ static const char PRINTER_HTML[] =
     "<div id=\"sdb\" class=\"dt\">SD card: checking...</div>"
     "<table id=\"sdt\" class=\"ft\"></table>"
     "<div><button data-sdm=\"1\">Remount SD card</button></div>"
-    "<p class=\"dt\"><b>Send straight from the slicer</b> (PrusaSlicer, OrcaSlicer): add a physical printer of "
-    "type <b>OctoPrint</b>, host <b>http://192.168.4.1</b> (or this ESP32's home WiFi address, see Settings), any "
-    "API key. Files go to the SD card; \"Upload and print\" starts them.</p>"
+    "<p class=\"dt\"><b>Send straight from OrcaSlicer / PrusaSlicer (RatRig V-Minion RatOS profile)</b>: add a physical "
+    "printer of type <b>Klipper (Moonraker)</b> or <b>OctoPrint</b>, host <b>http://192.0.2.157</b> (or 192.168.4.1), "
+    "any API key. RatOS <code>START_PRINT</code> (with adaptive bed meshing), <code>END_PRINT</code>, and <code>M600</code> "
+    "run natively, and uploads stream directly to internal flash (up to 1.75 MB) or microSD.</p>"
     "<h2>Recent prints</h2><table id=\"hi\" class=\"ft hi\"><tr><td>-</td></tr></table>"
     "<p class=\"dt\"><a href=\"/sdfile?f=skipper/events.log&amp;tail=65536\">Event log</a> (SD card: board connects, "
     "shutdowns, prints, restarts) &middot; <a href=\"/sdfile?f=skipper/history.csv\">history.csv</a></p>"
@@ -1139,8 +1165,12 @@ static esp_err_t status_get(httpd_req_t *req)
         httpd_resp_sendstr_chunk(req, tj);
         char od[64];
         sf_oled_desc(od, sizeof od);
-        snprintf(tj, sizeof tj, ",\"home_wifi\":{\"ssid\":\"%.32s\",\"state\":\"%s\",\"ip\":\"%s\"},\"clock_set\":%s,"
+        float etc = 0.0f, epk = 0.0f;
+        bool het = sf_esp_temp_get(&etc, &epk);
+        snprintf(tj, sizeof tj, ",\"esp_temp_c\":%.1f,\"esp_temp_peak_c\":%.1f,"
+                 "\"home_wifi\":{\"ssid\":\"%.32s\",\"state\":\"%s\",\"ip\":\"%s\"},\"clock_set\":%s,"
                  "\"oled\":\"%s\"",
+                 het ? (double)etc : -1.0, het ? (double)epk : -1.0,
                  s_settings.sta_ssid[0] ? "set" : "", s_settings.sta_ssid[0] ? s_sta_state : "off", s_sta_ip,
                  sf_clock_set() ? "true" : "false", od);
         httpd_resp_sendstr_chunk(req, tj);
@@ -1279,15 +1309,18 @@ static esp_err_t config_get(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
     }
     char qs[32];
-    bool want_default = httpd_req_get_url_query_str(req, qs, sizeof qs) == ESP_OK &&
-                        (strstr(qs, "default=1") || strstr(qs, "default=ender3"));
-    bool want_ender3 = want_default && strstr(qs, "default=1") == NULL;
-    if (want_default && strstr(qs, "default=ender3")) {
-        want_default = true;
+    bool want_vminion = false, want_ender3 = false, want_skr = false;
+    if (httpd_req_get_url_query_str(req, qs, sizeof qs) == ESP_OK) {
+        want_vminion = strstr(qs, "default=vminion") != NULL;
+        want_ender3 = strstr(qs, "default=ender3") != NULL;
+        want_skr = strstr(qs, "default=1") != NULL;
     }
-    if (want_ender3) {
+    bool want_default = want_vminion || want_ender3 || want_skr;
+    if (want_vminion) {
+        sf_printer_cfg_default_vminion(text, CFG_TEXT_MAX);
+    } else if (want_ender3) {
         sf_printer_cfg_default_ender3(text, CFG_TEXT_MAX);
-    } else if (want_default) {
+    } else if (want_skr) {
         sf_printer_cfg_default(text, CFG_TEXT_MAX);
     } else {
         sf_printer_cfg_copy(text, CFG_TEXT_MAX);
@@ -1317,12 +1350,15 @@ static esp_err_t config_get(httpd_req_t *req)
         "<code>[homing_override]</code> and <code>[gcode_macro NAME]</code> (plain G-code lines; Klipper's {templates} not yet). "
         "Other sections are listed below as not used yet. Saving reconfigures the board (it restarts its Klipper "
         "firmware once). Maximum " SF_STR(CONFIG_SKIPPER_CFG_KB) " KB (comments count too). <a href=\"/printer.cfg\">Download</a> &middot; "
-        "Load a default into the editor (not saved until you press Save): <a href=\"/config?default=1\">SKR Pico</a> &middot; "
-        "<a href=\"/config?default=ender3\">Creality Ender 3 with an SKR Pico (end switches)</a>. Other printers: see docs/configs/ in the project (a tuned WEEDO Tina 2 with sensorless homing is there).</p>"
+        "Load a preset into the editor (not saved until you press Save): "
+        "<a href=\"/config?default=vminion\"><b>RatOS V-Minion 1.0 (BTT SKR 2 + LGX Lite + SuperPINDA)</b></a> &middot; "
+        "<a href=\"/config?default=1\">SKR Pico</a> &middot; "
+        "<a href=\"/config?default=ender3\">Creality Ender 3 (SKR Pico)</a>.</p>"
         "<h2>Last check</h2><pre>");
     if (want_default) {
-        chunk(req, want_ender3 ? "The Ender 3 printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n"
-                              : "The DEFAULT printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n");
+        chunk(req, want_vminion ? "The RatOS V-Minion 1.0 (BTT SKR 2) printer.cfg is in the editor below. Press Save and apply to store it.\n\n"
+                 : want_ender3  ? "The Ender 3 printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n"
+                                : "The SKR Pico printer.cfg is in the editor below. It is not saved yet: press Save and apply.\n\n");
     }
     chunk(req, rep);
     httpd_resp_sendstr_chunk(req, "</pre><form method=\"post\" action=\"/config\"><textarea name=\"cfg\" "
@@ -1436,7 +1472,9 @@ static esp_err_t settings_get(httpd_req_t *req)
              "small{color:#555}</style></head><body>" SF_NAV "<div class=\"b\">" SF_BANNER "</div><main>"
              "<h1>Settings</h1><form method=\"post\" action=\"/settings\">"
              "<label>Printer board link</label><select name=\"link_on\">"
-             "<option value=\"1\"%s>on</option><option value=\"0\"%s>off (leave the pins alone)</option></select>"
+             "<option value=\"2\"%s>on-chip ESP32-S3 Klipper MCU (standalone)</option>"
+             "<option value=\"1\"%s>external UART printer board</option>"
+             "<option value=\"0\"%s>off (leave the pins alone)</option></select>"
              "<label>UART TX GPIO (to the board's RX)</label><input name=\"uart_tx\" value=\"%d\" size=\"4\">"
              "<label>UART RX GPIO (from the board's TX)</label><input name=\"uart_rx\" value=\"%d\" size=\"4\">"
              "<label>Baud</label><input name=\"baud\" value=\"%d\" size=\"8\">"
@@ -1486,7 +1524,7 @@ static esp_err_t settings_get(httpd_req_t *req)
              "<button type=\"submit\">Save and restart</button></form>"
              "<p><a href=\"/about\">About this build</a> &middot; <a href=\"/update\">Firmware update</a> &middot; "
              "<a href=\"/status\">Back to status</a></p></main></body></html>",
-             s->link_enabled ? " selected" : "", s->link_enabled ? "" : " selected", s->uart_tx, s->uart_rx,
+             s->link_enabled == 2 ? " selected" : "", s->link_enabled == 1 ? " selected" : "", s->link_enabled == 0 ? " selected" : "", s->uart_tx, s->uart_rx,
              s->baud, s->led_type == SF_LED_NONE ? " selected" : "", s->led_type == SF_LED_PLAIN ? " selected" : "",
              s->led_type == SF_LED_WS2812 ? " selected" : "", s->led_rgb ? "" : " selected",
              s->led_rgb ? " selected" : "", s->led_gpio, s->sd_enabled ? " selected" : "", s->sd_enabled ? "" : " selected",
@@ -1522,7 +1560,8 @@ static esp_err_t settings_post(httpd_req_t *req)
     }
     body[got] = 0;
     sf_settings_t n = s_settings;
-    n.link_enabled = form_int(body, "link_on", n.link_enabled) ? 1 : 0;
+    int lo = form_int(body, "link_on", n.link_enabled);
+    n.link_enabled = (lo == 2) ? 2 : (lo ? 1 : 0);
     n.uart_tx = form_int(body, "uart_tx", n.uart_tx);
     n.uart_rx = form_int(body, "uart_rx", n.uart_rx);
     n.baud = form_int(body, "baud", n.baud);
@@ -1662,6 +1701,38 @@ static void http_start(void)
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, not_found);
 }
 
+static void usb_gcode_task(void *arg)
+{
+    (void)arg;
+    static char line[300];
+    static char reply[2048];
+    size_t pos = 0;
+    uint8_t rx[64];
+    for (;;) {
+        if (usb_serial_jtag_ll_rxfifo_data_available()) {
+            int n = (int)usb_serial_jtag_ll_read_rxfifo(rx, sizeof(rx));
+            for (int i = 0; i < n; i++) {
+                char c = (char)rx[i];
+                if (c == '\r' || c == '\n') {
+                    line[pos] = 0;
+                    pos = 0;
+                    char *s = line;
+                    while (*s == ' ' || *s == '\t') s++;
+                    if (*s) {
+                        sf_console(s, reply, sizeof(reply), 15000);
+                        printf("\n>>> %s\n%s\n<<<\n", s, reply);
+                        fflush(stdout);
+                    }
+                } else if (pos + 1 < sizeof(line)) {
+                    line[pos++] = c;
+                }
+            }
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
+}
+
 void app_main(void)
 {
     sf_crash_boot();   // before anything logs: keeps the previous run's last words
@@ -1686,7 +1757,9 @@ void app_main(void)
     sf_link_start(&s_settings);
     sf_led_start(&s_settings);
     sf_oled_start(&s_settings);
+    sf_tft_start(&s_settings);
     xTaskCreate(heartbeat_task, "heartbeat", 3072, NULL, 3, NULL);
+    xTaskCreate(usb_gcode_task, "usb_gcode", 4096, NULL, 4, NULL);
 #if CONFIG_SKIPPER_BENCH_AT_BOOT
     // QEMU test builds only: QEMU has no WiFi (and no PSRAM), and the start-up benchmark needs the memory
     ESP_LOGW(TAG, "QEMU test build: no WiFi; app_main stack never used: %u bytes; heap %s",

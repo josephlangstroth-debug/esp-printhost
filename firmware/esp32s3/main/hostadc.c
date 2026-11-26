@@ -12,6 +12,7 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_log.h"
+#include "klipper_mcu.h"
 #include "sdkconfig.h"
 #include "sf.h"
 
@@ -56,8 +57,8 @@ bool sf_host_adc(int gpio, float *ratio)
         return false;
     }
     if (!s_unit) {
-        adc_oneshot_unit_init_cfg_t u = {.unit_id = ADC_UNIT_1};
-        if (adc_oneshot_new_unit(&u, &s_unit) != ESP_OK) return false;
+        s_unit = (adc_oneshot_unit_handle_t)klipper_shared_adc1_handle();
+        if (!s_unit) return false;
         adc_cali_curve_fitting_config_t cc = {.unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
         if (adc_cali_create_scheme_curve_fitting(&cc, &s_cali) != ESP_OK) s_cali = NULL;
     }

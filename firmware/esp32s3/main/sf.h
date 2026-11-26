@@ -10,22 +10,25 @@
 extern "C" {
 #endif
 
-#define SF_VERSION "0.1.0-wip"
-#define SF_BANNER "WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN"
+#define SF_VERSION "0.1.0-ratos"
+#define SF_BANNER "RATOS ESP32-S3 EDITION  |  RATRIG V-MINION (BTT SKR 2)"
 
 // The left bar on every page: fixed (it does not scroll with the page), the current page lit,
 // STOP at the bottom. No '%' anywhere in it: it goes into printf formats too.
 #define SF_NAV                                                                                                  \
-    "<style>.sn{position:fixed;left:0;top:0;bottom:0;width:108px;background:#141414;display:flex;"              \
-    "flex-direction:column;z-index:20;overflow-y:auto;box-shadow:2px 0 0 #ffd400}"                                \
-    ".sn a{color:#e9e6dc;text-decoration:none;font:700 13px/1.15 Impact,Arial Black,sans-serif;letter-spacing:.04em;" \
-    "padding:11px 6px;border-bottom:1px solid #2c2c2c;text-align:center}.sn a i{display:block;font:normal 21px/1 "    \
-    "Georgia,serif;margin-bottom:3px}.sn a:hover{background:#2c2c2c}.sn a.on{background:#ffd400;color:#141414}"     \
-    ".sn button{margin:auto 6px 8px;background:#c4161c;color:#fff;border:3px solid #fff;font:700 15px Impact,Arial " \
+    "<style>.sn{position:fixed;left:0;top:0;bottom:0;width:108px;background:#0f172a;display:flex;"              \
+    "flex-direction:column;z-index:20;overflow-y:auto;box-shadow:3px 0 0 #10b981}"                                \
+    ".sn .brand{color:#34d399;font:900 13px/1.15 system-ui,Arial,sans-serif;padding:10px 6px;text-align:center;"  \
+    "border-bottom:2px solid #1e293b;letter-spacing:.06em}.sn .brand small{display:block;color:#94a3b8;font-size:9px;margin-top:2px}" \
+    ".sn a{color:#e2e8f0;text-decoration:none;font:700 13px/1.15 Impact,Arial Black,sans-serif;letter-spacing:.04em;" \
+    "padding:10px 6px;border-bottom:1px solid #1e293b;text-align:center}.sn a i{display:block;font:normal 20px/1 "    \
+    "Georgia,serif;margin-bottom:3px}.sn a:hover{background:#1e293b}.sn a.on{background:#10b981;color:#0f172a}"     \
+    ".sn button{margin:auto 6px 8px;background:#dc2626;color:#fff;border:2px solid #fca5a5;font:700 15px Impact,Arial " \
     "Black,sans-serif;padding:12px 2px;letter-spacing:.05em;cursor:pointer}body{padding-left:108px}"              \
     "@media(max-width:600px){.sn{width:62px}.sn a{font-size:10px;padding:9px 1px}.sn a i{font-size:18px}"           \
     ".sn button{font-size:12px;padding:10px 1px}body{padding-left:62px}}</style>"                                  \
-    "<nav class=\"sn\"><a href=\"/\"><i>&#9654;</i>Printer</a><a href=\"/status\"><i>&#9432;</i>Status</a>"          \
+    "<nav class=\"sn\"><div class=\"brand\">RATOS<small>V-MINION</small></div>"                                     \
+    "<a href=\"/\"><i>&#9654;</i>Printer</a><a href=\"/status\"><i>&#9432;</i>Status</a>"                           \
     "<a href=\"/test\"><i>&#9881;</i>Test bench</a><a href=\"/tune\"><i>&#8776;</i>Tune</a>"                    \
     "<a href=\"/config\"><i>&#9776;</i>printer.cfg</a>"                                                             \
     "<a href=\"/console\"><i>&#8801;</i>Log</a><a href=\"/settings\"><i>&#9998;</i>Settings</a>"                    \
@@ -120,6 +123,7 @@ char *sf_moon_status_dup(long have_rev);   // {"eventtime","rev","status"}; -1 =
 // The default printer.cfg (BTT SKR Pico), for the "load default" button. Returns the length.
 size_t sf_printer_cfg_default(char *out, size_t n);
 size_t sf_printer_cfg_default_ender3(char *out, size_t n);
+size_t sf_printer_cfg_default_vminion(char *out, size_t n);
 // Heaters, fans, motors and tests as a JSON object ("" when the board is not configured).
 // The printer status JSON (ph::Machine::status_json), as a malloc'd copy the caller frees; NULL if none.
 char *sf_machine_json_dup(void);
@@ -131,6 +135,7 @@ size_t sf_store_capacity(void);
 bool sf_store_begin(const char *name, uint32_t data_len, uint32_t orig_len, bool compressed);
 bool sf_store_write(const void *data, size_t len);
 bool sf_store_end(void);
+bool sf_store_end_stream(void);
 bool sf_store_info(char *name, size_t n, uint32_t *data_len, uint32_t *orig_len, bool *compressed);
 bool sf_store_read(uint32_t offset, void *buf, size_t len);
 // printer.cfg at the end of the same partition (2026-10-27): up to CONFIG_SKIPPER_CFG_KB KB

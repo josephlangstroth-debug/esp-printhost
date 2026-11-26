@@ -147,9 +147,13 @@ static void handle_request(int fd, const std::string &req)
     std::string out;
     if (method == "server.connection.identify") {
         out = reply_ok(id, "{\"connection_id\":1}");
+    } else if (method == "server.info") {
+        out = reply_ok(id, "{\"klippy_connected\":true,\"klippy_state\":\"ready\",\"moonraker_version\":\"v0.8.0-ratos-esp\"}");
+    } else if (method == "printer.info") {
+        out = reply_ok(id, "{\"state\":\"ready\",\"state_message\":\"RatOS ESP32-S3 V-Minion\",\"hostname\":\"ratos-vminion\",\"software_version\":\"v0.13.0-ratos-esp\"}");
     } else if (method == "printer.objects.list") {
         out = reply_ok(id, "{\"objects\":[\"print_stats\",\"toolhead\",\"motion_report\",\"pause_resume\","
-                           "\"idle_timeout\",\"virtual_sdcard\",\"display_status\",\"extruder\",\"exclude_object\"]}");
+                           "\"idle_timeout\",\"virtual_sdcard\",\"display_status\",\"extruder\",\"heater_bed\",\"fan\",\"exclude_object\"]}");
     } else if (method == "printer.objects.subscribe") {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (Client *c = find_client(fd)) {

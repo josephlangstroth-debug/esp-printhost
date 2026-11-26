@@ -12,3 +12,7 @@ esp-printhost-logs/
 .idea/
 .vscode/
 *.swp
+
+# local secrets and fetched third-party trees
+wifi_secrets.h
+firmware/esp32s3/components/klipper/klipper/

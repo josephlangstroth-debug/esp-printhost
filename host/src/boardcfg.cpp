@@ -87,6 +87,12 @@ StepperObj* BoardPlan::stepper(const std::string& name) {
     return nullptr;
 }
 
+OutputPinObj* BoardPlan::output_pin(const std::string& name) {
+    for (auto& o : output_pins)
+        if (o.name == name || lower(o.name) == lower(name)) return &o;
+    return nullptr;
+}
+
 namespace {
 
 // Everything the section builders share.
@@ -262,6 +268,30 @@ void add_pwm(Ctx& c, PwmPin& o, const PinSpec& ps, double cycle_time, double max
                           " default_value=" + off + " max_duration=" + std::to_string(mdur));
     c.plan.cmds.push_back("set_digital_out_pwm_cycle oid=" + std::to_string(o.oid) +
                           " cycle_ticks=" + std::to_string(o.cycle_ticks));
+}
+
+void build_output_pins(Ctx& c) {
+    for (auto* s : c.cfg.sections_prefixed("output_pin ")) {
+        OutputPinObj o;
+        o.name = s->name().substr(11);
+        PinSpec ps;
+        bool ok = parse_pin(c, s, "pin", ps, true, false, true);
+        double val = s->getf("value", 0.0, 0.0, 1.0);
+        double sd = s->getf("shutdown_value", 0.0, 0.0, 1.0);
+        for (auto* k : {"pwm", "cycle_time", "scale", "hardware_pwm", "maximum_mcu_duration"})
+            if (s->has(k)) s->get(k, "");
+        if (!ok) continue;
+        o.pin = ps.pin;
+        o.invert = ps.invert;
+        o.value = val >= 0.5;
+        o.shutdown_value = sd >= 0.5;
+        o.oid = c.plan.oid_count++;
+        std::string init_v = (o.value != o.invert) ? "1" : "0";
+        std::string def_v = (o.shutdown_value != o.invert) ? "1" : "0";
+        c.plan.cmds.push_back("config_digital_out oid=" + std::to_string(o.oid) + " pin=" + o.pin +
+                              " value=" + init_v + " default_value=" + def_v + " max_duration=0");
+        c.plan.output_pins.push_back(o);
+    }
 }
 
 const int ADC_SAMPLE_COUNT_ = 8;
@@ -822,10 +852,12 @@ void build_fans(Ctx& c) {
     std::vector<const ConfigSection*> secs;
     if (const ConfigSection* f = c.cfg.section("fan")) secs.push_back(f);
     for (auto* s : c.cfg.sections_prefixed("heater_fan ")) secs.push_back(s);
+    for (auto* s : c.cfg.sections_prefixed("controller_fan ")) secs.push_back(s);
     for (auto* s : secs) {
         FanObj f;
+        bool ctrl_fan = s->name().rfind("controller_fan ", 0) == 0;
         f.heater_fan = s->name() != "fan";
-        f.name = f.heater_fan ? s->name().substr(11) : "fan";
+        f.name = ctrl_fan ? s->name().substr(15) : f.heater_fan ? s->name().substr(11) : "fan";
         PinSpec ps;
         bool ok = parse_pin(c, s, "pin", ps, true, false, true);
         f.max_power = s->getf("max_power", 1.0, 0.0001, 1.0);
@@ -835,9 +867,12 @@ void build_fans(Ctx& c) {
         if (s->getb("hardware_pwm", false)) c.plan.notes.push_back("[" + s->name() + "] hardware_pwm is not used yet (soft PWM instead)");
         if (s->has("enable_pin")) s->report("enable_pin on a fan is not supported yet" + line_ref(s, "enable_pin"));
         if (f.heater_fan) {
-            f.heater = s->get("heater", "extruder");
-            f.heater_temp = s->getf("heater_temp", 50.0, -273.0, 1000.0);
+            std::string dflt_h = (ctrl_fan && c.plan.heater("heater_bed")) ? "heater_bed" : "extruder";
+            f.heater = s->get("heater", dflt_h);
+            f.heater_temp = s->getf("heater_temp", ctrl_fan ? 45.0 : 50.0, -273.0, 1000.0);
             f.fan_speed = s->getf("fan_speed", 1.0, 0.0, 1.0);
+            for (auto* k : {"idle_timeout", "idle_speed", "stepper"})
+                if (s->has(k)) s->get(k, "");
             if (!c.plan.heater(f.heater))
                 s->report("heater '" + f.heater + "' is not a heater in printer.cfg" + line_ref(s, "heater"));
         }
@@ -864,17 +899,18 @@ bool known_unused(const std::string& sec, const std::string& key) {
     if (sec.rfind("stepper_", 0) == 0) return stepper.count(key) > 0;
     if (sec == "extruder") return stepper.count(key) > 0 || extruder.count(key) > 0;
     if (sec.rfind("tmc2209 ", 0) == 0) return tmc.count(key) > 0 || key.rfind("driver_", 0) == 0;
-    if (sec == "fan" || sec.rfind("heater_fan ", 0) == 0) return fan.count(key) > 0;
+    if (sec == "fan" || sec.rfind("heater_fan ", 0) == 0 || sec.rfind("controller_fan ", 0) == 0) return fan.count(key) > 0;
     return false;
 }
 
 bool handled_section(const std::string& n) {
-    for (auto* p : {"neopixel ", "temperature_sensor ", "thermistor ", "stepper_", "tmc2209 ", "heater_fan ", "verify_heater ",
-                    "gcode_macro "})
+    for (auto* p : {"neopixel ", "temperature_sensor ", "thermistor ", "output_pin ", "stepper_", "tmc2209 ",
+                    "heater_fan ", "controller_fan ", "verify_heater ", "gcode_macro "})
         if (n.rfind(p, 0) == 0) return true;
     return n == "extruder" || n == "heater_bed" || n == "fan" || n == "printer" || n == "probe" || n == "homing_override" ||
-           n == "input_shaper" || n == "bed_mesh" || n == "bed_mesh default" || n == "screws_tilt_adjust" ||
-           n == "firmware_retraction" || n == "gcode_arcs" || n == "resonance_tester" || n == "exclude_object";
+           n == "safe_z_home" || n == "input_shaper" || n == "bed_mesh" || n == "bed_mesh default" ||
+           n == "screws_tilt_adjust" || n == "firmware_retraction" || n == "gcode_arcs" ||
+           n == "resonance_tester" || n == "exclude_object" || n == "ratos";
 }
 
 // G-code lines of a macro: comments and blank lines dropped. Klipper's Jinja templates ({...}) are
@@ -928,6 +964,27 @@ void build_macros(Ctx& c) {
             std::string k = std::string("set_position_") + "xyz"[a];
             if (s->has(k)) c.plan.homing_override_set[a] = s->getf(k, 0.0, -1e6, 1e6);
         }
+    } else if (const ConfigSection* s = c.cfg.section("safe_z_home")) {
+        std::string xy = s->get("home_xy_position", "");
+        for (auto& ch : xy)
+            if (ch == ',') ch = ' ';
+        std::istringstream in(xy);
+        double hx = 0, hy = 0;
+        if (!(in >> hx >> hy)) {
+            s->report("home_xy_position: x, y required" + line_ref(s, "home_xy_position"));
+        } else {
+            double sp = s->getf("speed", 50.0, 1.0, 2000.0);
+            double zh = s->getf("z_hop", 5.0, 0.0, 100.0);
+            double zsp = s->getf("z_hop_speed", 15.0, 0.5, 200.0);
+            if (s->has("move_to_previous")) s->get("move_to_previous", "");
+            char l1[64], l2[96], l3[64];
+            snprintf(l1, sizeof l1, "G1 Z%.2f F%.0f", zh > 0 ? zh : 5.0, zsp * 60.0);
+            snprintf(l2, sizeof l2, "G1 X%.2f Y%.2f F%.0f", hx, hy, sp * 60.0);
+            snprintf(l3, sizeof l3, "G1 Z%.2f F%.0f", zh >= 5.0 ? zh : 10.0, zsp * 60.0);
+            c.plan.homing_override_axes = "z";
+            c.plan.homing_override_set[2] = 0.0;
+            c.plan.homing_override = {"G90", l1, "G28 X Y", l2, "G28 Z", l3};
+        }
     }
 }
 
@@ -938,6 +995,7 @@ BoardPlan build_board_plan(const std::string& cfg_text, const MsgProto& mp, doub
     plan.clock_freq = clock_freq;
     Config cfg;
     cfg.parse(cfg_text);
+    plan.ratos = cfg.section("ratos") != nullptr;
     Ctx c{plan, cfg, mp, clock_freq, {}, {}};
     for (auto* s : cfg.sections_prefixed("neopixel ")) {
         NeopixelObj n;
@@ -966,6 +1024,7 @@ BoardPlan build_board_plan(const std::string& cfg_text, const MsgProto& mp, doub
         plan.cmds.push_back(neopixel_config_cmd(n.oid, n.pin, int(n.data.size()), clock_freq));
         plan.neopixels.push_back(n);
     }
+    build_output_pins(c);
     build_temperature_sensors(c);
     build_heaters(c);
     build_steppers(c);
