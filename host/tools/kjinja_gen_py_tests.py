@@ -10,7 +10,7 @@
 # Add cases at the END of the group you extend (ids are group + index inside the group). A case is
 # (template, globals) with globals a dict of None/bool/int/float/str/list/dict; tuples are built in the
 # template itself. A template that raises in Python becomes a KJ_ERR (kjinja must fail too).
-import os, sys
+import copy, os, sys
 import jinja2
 if not jinja2.__version__.startswith('2.11'):
     sys.exit('needs Jinja2 2.11.x (the oracle venv): got %s' % jinja2.__version__)
@@ -225,6 +225,129 @@ group('undefined', "Jinja2's default Undefined, None and numbers as subscript ta
  ("{loop.index}", {}), ("{loop.index|default('none')}", {}), ("{caller}", {}),
 ])
 
+
+group('methods', 'methods of dict, list, tuple, str, float: what they RETURN (append gives None) and what they do to the shared value', [
+ ("{% set d = {'k': 1} %}{% set _ = d.__setitem__('k', 2) %}{d} {d.__getitem__('k')} {d.__contains__('k')} {d.__contains__('z')} {d.__len__()}", {}),
+ ("{% set d = {'k': 1} %}{d.__setitem__('n', [1])} {d} {d.__getitem__('z')}", {}),
+ ("{% set d = {'a': 1, 'b': 2} %}{d.get('a')} {d.get('z')} {d.get('z', 5)} {d.get('z', none)} {d.get(1)} {d.get(1.5, 'x')} {d.get('a', 9)}", {}),
+ ("{% set d = {1: 'i', 2.5: 'f', true: 'b'} %}{d.get(1)} {d.get(1.0)} {d.get(2.5)} {d.get(true)} {d}", {}),
+ ("{% set d = {'a': 1, 'b': 2} %}{d.keys()|list} {d.values()|list} {d.items()|list} {d.keys()|length} {d.items()|first}", {}),
+ ("{% set d = {'a': 1, 'b': 2} %}{% for k, v in d.items() %}{k}={v};{% endfor %}{% for k in d.keys() %}{k}{% endfor %}{% for v in d.values() %}{v}{% endfor %}", {}),
+ ("{% set d = {'a': 1, 'b': 2, 'c': 3} %}{d.pop('b')} {d} {d.pop('z', 'dflt')} {d.pop('z', none)} {d.pop('a')} {d}", {}),
+ ("{% set d = {'a': 1} %}{d.pop('z')}", {}), ("{% set d = {} %}{d.popitem()}", {}),
+ ("{% set d = {'a': 1, 'b': 2} %}{d.popitem()} {d} {d.popitem()} {d}", {}),
+ ("{% set d = {'a': 1} %}{d.update({'b': 2, 'a': 3})} {d} {d.update([('c', 4), ['d', 5]])} {d} {d.update(e=6)} {d} {d.update({'f': 7}, g=8)} {d}", {}),
+ ("{% set d = {'a': 1} %}{d.update(5)}", {}), ("{% set d = {'a': 1} %}{d.update([1])}", {}), ("{% set d = {'a': 1} %}{d.update(d)} {d}", {}),
+ ("{% set d = {'a': 1} %}{d.setdefault('a', 9)} {d.setdefault('b', 9)} {d.setdefault('c')} {d}", {}),
+ ("{% set d = {'a': 1} %}{d.clear()} {d} {d|length}", {}), ("{% set d = {'a': [1]} %}{% set e = d.copy() %}{% set _ = e.__setitem__('b', 2) %}{d} {e}", {}),
+ ("{% set d = {'a': 1, 'b': 2, 'c': 3} %}{% set _ = d.pop('a') %}{% set _ = d.__setitem__('a', 9) %}{d} {d.keys()|list} {d['c']} {d.get('a')}", {}),
+ ("{% set d = {'a': 1} %}{% set _ = d.__delitem__('a') %}{d} {d.__delitem__('a')}", {}),
+ ("{% set d = {'a': 1} %}{d.get([1])}", {}), ("{% set d = {'a': 1} %}{d.__setitem__([1], 2)}", {}), ("{% set d = {'a': 1} %}{d.get()}", {}), ("{% set d = {'a': 1} %}{d.get('a', 1, 2)}", {}),
+ ("{% set d = {'items': 5, 'get': 6, 'x': 7} %}{d['items']} {d['get']} {d.x} {d['x']} {d.items|length}", {}),
+ ("{% set d = {'min': 1, 'max': 2, 'first': 3, 'length': 4, 'list': 5, 'default': 6, 'string': 7, 'sum': 8} %}{d.min} {d.max} {d.first} {d.length} {d.list} {d.default} {d.string} {d.sum}", {}),
+ ("{% set l = [3, 1, 2] %}{l.append(4)} {l} {l.extend([5, 6])} {l} {l.insert(0, 9)} {l} {l.insert(-1, 8)} {l} {l.insert(100, 7)} {l} {l.insert(-100, 0)} {l}", {}),
+ ("{% set l = [3, 1, 2, 1] %}{l.pop()} {l} {l.pop(0)} {l} {l.pop(-1)} {l} {l.remove(1)} {l}", {}),
+ ("{% set l = [] %}{l.pop()}", {}), ("{% set l = [1] %}{l.pop(5)}", {}), ("{% set l = [1] %}{l.remove(2)}", {}), ("{% set l = [1] %}{l.append()}", {}), ("{% set l = [1] %}{l.append(1, 2)}", {}),
+ ("{% set l = [3, 1, 2, 1] %}{l.index(1)} {l.index(2)} {l.count(1)} {l.count(9)} {l.index(1, 2)} {l.index(1, -1)} {l.index(3, 0, 1)}", {}),
+ ("{% set l = [1, 2] %}{l.index(9)}", {}), ("{% set l = [1, 2] %}{l.index(2, 0, 1)}", {}),
+ ("{% set l = [3, 1, 2] %}{l.sort()} {l} {l.sort(reverse=true)} {l} {l.reverse()} {l}", {}),
+ ("{% set l = ['b', 'a', 'C', 'ab'] %}{l.sort()} {l}", {}), ("{% set l = [2.5, 1, true, 0] %}{l.sort()} {l}", {}), ("{% set l = [[2, 1], [1, 5], [1, 2], [1]] %}{l.sort()} {l}", {}),
+ ("{% set l = [(2, 1), (1, 5), (1, 2)] %}{l.sort(reverse=true)} {l}", {}), ("{% set l = [1, 'a'] %}{l.sort()}", {}), ("{% set l = [none, none] %}{l.sort()}", {}), ("{% set l = [1, 2] %}{l.sort(1)}", {}),
+ ("{% set l = [3, 1, 2] %}{% set m = l.copy() %}{% set _ = m.append(0) %}{l} {m} {l.clear()} {l}", {}),
+ ("{% set l = [1, 2, 3] %}{l.__getitem__(0)} {l.__getitem__(-1)} {l.__setitem__(1, 'x')} {l} {l.__contains__('x')} {l.__len__()} {l.__delitem__(0)} {l}", {}),
+ ("{% set l = [1] %}{l.__getitem__(5)}", {}), ("{% set l = [1] %}{l.__setitem__(5, 1)}", {}),
+ ("{% set l = [1, 2] %}{l.extend(l)} {l} {l.extend('ab')} {l} {l.extend({'k': 1})} {l}", {}), ("{% set l = [1] %}{l.extend(5)}", {}),
+ ("{% set t = (1, 2, 1) %}{t.count(1)} {t.index(2)} {t.__getitem__(-1)} {t.__contains__(2)} {t.__len__()}", {}),
+ ("{% set t = (1, 2) %}{t.append(3)}", {}), ("{% set t = (1, 2) %}{t.sort()}", {}), ("{% set t = (1, 2) %}{t.pop()}", {}), ("{% set t = (1, 2) %}{t.__setitem__(0, 1)}", {}),
+ ("{% set l = [1] %}{l.first} {l.last} {l.length} {l.x}", {}), ("{% set l = [1, 2] %}{l.copy|length}", {}),
+ ("{% set l = [] %}{% for i in range(3) %}{% set _ = l.append(i * 2) %}{% endfor %}{l} {l|sum}", {}),
+ ("{% set ns = namespace(l=[]) %}{% set _ = ns.l.append(1) %}{% set _ = ns.l.append(2) %}{ns.l}", {}),
+ ("{x.append(5)} {x}", dict(x=[1, 2])), ("{d.__setitem__('k', 2)} {d}", dict(d={'k': 1})), ("{d.pop('k')} {d}", dict(d={'k': 1, 'j': 2})),
+ ("{(1.0).is_integer()} {(1.5).is_integer()} {x.is_integer()} {y.is_integer()} {(5).bit_length()} {(-256).bit_length()} {(0).bit_length()}", dict(x=float('inf'), y=-3.0)),
+ ("{x.real} {x.imag} {y.real} {y.imag} {y.numerator} {y.denominator} {true.real}", dict(x=1.5, y=7)),
+ ("{x.nosuch} {y.nosuch} {none.x} {true.x}|{x.append}", dict(x=1.5, y=7)),
+])
+
+group('strmethods', 'str methods: the results Python gives (split without a separator, find, ljust, ...)', [
+ ("{'a,b,,c'.split(',')} {'a b  c'.split()} {'  a b  '.split()} {'a b c'.split(' ', 1)} {'a,b,c'.split(',', 0)} {''.split()} {''.split(',')} {'abc'.split('x')} {'a,b'.split(sep=',')} {'a,b,c'.split(',', maxsplit=1)}", {}),
+ ("{' a  b c '.split(None, 1)} {'a b c'.split(None, 0)} {'a  b'.split(' ')} {'a--b'.split('--')} {'--a--'.split('--')} {'a\\tb\\nc'.split()} {'a\\u00a0b'.split()}", {}),
+ ("{'a b c'.rsplit()} {'a b c'.rsplit(' ', 1)} {'a,b,c'.rsplit(',', 1)} {'a  b c '.rsplit(None, 1)} {'a--b--c'.rsplit('--', 1)} {''.rsplit(',')} {'abc'.rsplit('x', 5)}", {}),
+ ("{''.split('')}", {}), ("{'a'.rsplit('')}", {}), ("{'a'.split(1)}", {}), ("{'a b'.split(none)} {'a b'.split(none, 1)}", {}),
+ ("{'a\\nb\\r\\nc\\rd'.splitlines()} {'a\\nb\\n'.splitlines()} {'a\\nb\\n'.splitlines(true)} {''.splitlines()} {'a'.splitlines(keepends=true)}", {}),
+ ("{'-'.join(['a', 'b', 'c'])} {''.join(['a', 'b'])} {','.join([])} {','.join(('x',))} {','.join('abc')} {','.join({'k': 1, 'j': 2})}", {}),
+ ("{','.join([1, 2])}", {}), ("{','.join(5)}", {}), ("{','.join(['a', none])}", {}),
+ ("{'  x  '.strip()} {'  x  '.lstrip()} {'  x  '.rstrip()} {'xxaxx'.strip('x')} {'xxaxx'.lstrip('x')} {'xxaxx'.rstrip('x')} {'abcba'.strip('ab')} {'x'.strip('')} {' x '.strip(none)} {'\\t\\nx\\r'.strip()}", {}),
+ ("{'Hello'.upper()} {'Hello'.lower()} {'hello world'.title()} {'hELLO'.capitalize()} {'Hello'.swapcase()} {\"they're\".title()} {'3rd place'.title()} {'ab-cd ef_gh'.title()} {''.title()} {''.capitalize()}", {}),
+ ("{'é'.upper()} {'É'.lower()} {'ß'.upper()} {'ÿ'.upper()} {'Привет'.upper()} {'ПРИВЕТ'.lower()} {'αβγ'.upper()} {'ΑΒΓΣ'.lower()} {'日本'.upper()} {'éa'.title()} {'éa'.capitalize()}", {}),
+ ("{'aXbX'.replace('X', '-')} {'aaa'.replace('a', 'b', 2)} {'aaa'.replace('a', 'b', 0)} {'aaa'.replace('a', 'b', -1)} {'abc'.replace('', '-')} {'abc'.replace('', '-', 2)} {'abc'.replace('b', '')} {'abc'.replace('x', 'y')} {''.replace('', 'x')} {'aaa'.replace('aa', 'b')}", {}),
+ ("{'abc'.replace('a')} {'abc'.replace(1, 2)}", {}),
+ ("{'abc'.startswith('a')} {'abc'.startswith('bc')} {'abc'.startswith('')} {'abc'.startswith(('x', 'a'))} {'abc'.startswith('b', 1)} {'abc'.startswith('b', 2)} {'abc'.endswith('c')} {'abc'.endswith('b', 0, 2)} {'abc'.endswith(('x', 'bc'))} {'abc'.endswith('')} {'abc'.startswith('abcd')} {''.startswith('')}", {}),
+ ("{'abc'.startswith(1)}", {}), ("{'abc'.startswith(['a'])}", {}),
+ ("{'hello'.find('l')} {'hello'.rfind('l')} {'hello'.find('z')} {'hello'.find('')} {'hello'.rfind('')} {'hello'.find('l', 3)} {'hello'.find('l', -2)} {'hello'.find('h', 1)} {'hello'.find('lo', 0, 4)} {'hello'.find('e', 0, 2)} {'héllo'.find('l')} {'日本語'.find('語')} {'日本語'.rfind('本')}", {}),
+ ("{'hello'.index('l')} {'hello'.rindex('l')} {'hello'.index('lo')} {'hello'.count('l')} {'hello'.count('ll')} {'hello'.count('')} {'hello'.count('z')} {'aaaa'.count('aa')} {'hello'.count('l', 3)} {'hello'.count('l', 0, 3)} {'日本語日'.count('日')}", {}),
+ ("{'hello'.index('z')}", {}), ("{'hello'.rindex('z')}", {}), ("{'hello'.find(1)}", {}),
+ ("{'5'.zfill(3)} {'-5'.zfill(4)} {'+5'.zfill(4)} {'abc'.zfill(2)} {''.zfill(2)} {'5'.zfill(0)} {'-'.zfill(3)} {'3.14'.zfill(6)}", {}),
+ ("{'ab'.center(6)} {'ab'.center(7)} {'abc'.center(6)} {'ab'.center(6, '*')} {'ab'.center(1)} {'ab'.ljust(5)}| {'ab'.rjust(5)}| {'ab'.ljust(5, '.')} {'ab'.rjust(5, '0')} {'é'.center(5, '-')} {'ab'.center(7, 'x')}", {}),
+ ("{'ab'.center(5, 'xy')}", {}), ("{'ab'.ljust('x')}", {}),
+ ("{'a=b=c'.partition('=')} {'a=b=c'.rpartition('=')} {'abc'.partition('x')} {'abc'.rpartition('x')} {'a--b'.partition('--')} {''.partition('x')}", {}), ("{'a'.partition('')}", {}),
+ ("{'123'.isdigit()} {'12a'.isdigit()} {''.isdigit()} {'abc'.isalpha()} {'ab1'.isalpha()} {'ab1'.isalnum()} {'ab_'.isalnum()} {' \\t'.isspace()} {''.isspace()} {'a b'.isspace()} {'ABC'.isupper()} {'AbC'.isupper()} {'123'.isupper()} {'abc'.islower()} {'aBc'.islower()} {'a1'.islower()} {''.islower()}", {}),
+ ("{'abc'.isascii()} {'é'.isascii()} {''.isascii()} {'abc'.isidentifier()} {'1a'.isidentifier()} {'a_1'.isidentifier()} {''.isidentifier()} {'12'.isdecimal()} {'12'.isnumeric()} {'é'.isalpha()} {'日本'.isalpha()} {'Ωmega'.isupper()} {'ÉCOLE'.isupper()}", {}),
+ ("{'abc'.nosuch} {'abc'.length} {'abc'.__len__()} {'abc'.__contains__('b')} {'abc'.__getitem__(1)} {'abc'.__getitem__(-1)}", {}), ("{'abc'.__getitem__(5)}", {}),
+ ("{'abc'.upper(1)}", {}), ("{'abc'.strip(1)}", {}), ("{'abc'.zfill()}", {}),
+ ("{% set s = 'a,b' %}{s.split(',')|length} {s.split(',')[0]} {s.split(',')|first} {s.split(',')|join('+')} {s.upper()|lower} {s.replace(',', ';')|upper}", {}),
+ ("{% for p in 'k1=v1 k2=v2'.split() %}{p.split('=')[0]}:{p.split('=')[1]};{% endfor %}", {}),
+ ("{x.split(',')} {x.strip()|length}", dict(x=' a,b ')),
+ ("{'%s'.upper()} {'a'.upper() ~ 'b'.lower()} {'x'.join('abc')|upper}", {}),
+])
+
+group('format', "str.format and the format-string mini language ({}, {0}, {name}, !r, spec fill align sign # 0 width , _ .precision type)", [
+ ("{'{}'.format(1)} {'{} {}'.format('a', 2.5)} {'{1} {0}'.format('a', 'b')} {'{0}{0}'.format('x')} {'{name}'.format(name='n')} {'{a}-{b}'.format(a=1, b=2)} {'{0}-{n}'.format('p', n='q')}", {}),
+ ("{'{{}} {{{}}}'.format(5)} {'{{'.format()} {'}}'.format()} {'a{{b}}c'.format()} {''.format()} {'abc'.format(1, 2)} {'{}'.format(none)} {'{}'.format(true)} {'{}'.format([1, 'a'])} {'{}'.format({'k': 1.5})} {'{}'.format((1,))}", {}),
+ ("{'{!r}'.format('a')} {'{!s}'.format('a')} {'{!a}'.format('é')} {'{!r:>6}'.format('a')} {'{!s:<4}|'.format(1)} {'{!r}'.format(1.5)} {'{!r}'.format(none)}", {}),
+ ("{'{:5}|{:<5}|{:>5}|{:^5}|{:*^7}|{:->6}'.format('ab', 'ab', 'ab', 'ab', 'ab', 'ab')}", {}),
+ ("{'{:5}|{:<5}|{:>5}|{:^5}|{:*^7}|{:0=6}'.format(12, 12, 12, 12, 12, 12)}", {}),
+ ("{'{:.3}|{:.0}|{:.10}|{:5.2}|{:>8.3}'.format('abcdef', 'abc', 'abc', 'abcdef', 'abcdef')}", {}),
+ ("{'{:d}|{:5d}|{:<5d}|{:^5d}|{:05d}|{:+d}|{: d}|{:+05d}|{:x}|{:X}|{:o}|{:b}|{:#x}|{:#X}|{:#o}|{:#b}|{:c}'.format(42, 42, 42, 42, 42, 42, 42, 42, 255, 255, 8, 5, 255, 255, 8, 5, 65)}", {}),
+ ("{'{:d}|{:5d}|{:05d}|{:+d}|{:x}|{:#x}|{:b}|{:08b}|{:#010x}'.format(-42, -42, -42, -42, -255, -255, -5, -5, -255)}", {}),
+ ("{'{:,}|{:,d}|{:_}|{:_d}|{:_x}|{:_b}|{:,}'.format(1234567, 1234567, 1234567, 1234567, 255, 5, -1234)}", {}),
+ ("{'{:f}|{:.2f}|{:8.3f}|{:<8.3f}|{:^8.3f}|{:08.3f}|{:+.2f}|{: .2f}|{:.0f}|{:#.0f}|{:e}|{:.2e}|{:E}|{:g}|{:.3g}|{:G}|{:%}|{:.1%}|{:.0%}'.format(3.14159, 3.14159, 3.14159, 3.14159, 3.14159, 3.14159, 3.14159, 3.14159, 2.5, 3.0, 12345.678, 12345.678, 12345.678, 0.0001234, 1234.5, 1e-10, 0.256, 0.256, 0.256)}", {}),
+ ("{'{:f}|{:.2f}|{:8.3f}|{:08.3f}|{:+.2f}|{:e}|{:g}|{:%}'.format(-3.14159, -3.14159, -3.14159, -3.14159, -3.14159, -3.14159, -3.14159, -0.5)}", {}),
+ ("{'{}|{:}|{:5}|{:<5}|{:.3}|{:.1}|{:.10}|{:+}|{: }|{:010}'.format(1.5, 1.5, 1.5, 1.5, 3.14159, 3.14159, 3.14159, 1.5, 1.5, 1.5)}", {}),
+ ("{'{}|{}|{}|{}|{}|{}|{}'.format(1e16, 1e-5, 0.1, 100.0, 1.0, -0.0, 123456789.123)}", {}),
+ ("{'{:.3}|{:.3}|{:.3}|{:.3}|{:.3}|{:.5}'.format(1.0, 100.0, 1e16, 1234567.0, 0.0001234, 10.0)}", {}),
+ ("{'{:f}|{:e}|{:g}|{:5}|{:010}|{:+f}|{:<8}|'.format(x, x, x, x, x, x, x)}", dict(x=float('inf'))),
+ ("{'{:f}|{:e}|{:g}|{:5}|{:010}|{:+f}|{:%}'.format(x, x, x, x, x, x, x)}", dict(x=float('nan'))),
+ ("{'{:d}|{:5}|{:05}|{:f}|{:.1f}|{:e}|{:x}|{}|{:s}'.format(true, true, true, true, true, true, true, true, 'x')}", {}),
+ ("{'{:f}|{:.2f}|{:e}|{:g}|{:%}|{:8.2f}'.format(3, 3, 3, 3, 3, 3)}", {}),
+ ("{'{:z}|{:z.1f}'.format(-0.0, -0.0)} {'{:5}|{:<5}|{:5}'.format(none, none, true)}", {}),
+ ("{'{:5}'.format(none)}", {}), ("{'{:>5}'.format([1])}", {}), ("{'{:d}'.format('a')}", {}), ("{'{:d}'.format(1.5)}", {}), ("{'{:f}'.format('a')}", {}), ("{'{:s}'.format(1)}", {}),
+ ("{'{:x}'.format(1.5)}", {}), ("{'{:.2d}'.format(5)}", {}), ("{'{:+}'.format('a')}", {}), ("{'{:#}'.format('a')}", {}), ("{'{:=5}'.format('a')}", {}), ("{'{:,}'.format('a')}", {}), ("{'{:,x}'.format(255)}", {}),
+ ("{'{:q}'.format(1)}", {}), ("{'{:5.2.1}'.format(1)}", {}), ("{'{:.}'.format(1.5)}", {}), ("{'{:c}'.format(-1)}", {}), ("{'{:c}'.format(65.5)}", {}),
+ ("{'{}'.format()}", {}), ("{'{0} {}'.format(1, 2)}", {}), ("{'{} {0}'.format(1, 2)}", {}), ("{'{x}'.format(y=1)}", {}), ("{'{1}'.format(1)}", {}), ("{'{'.format(1)}", {}), ("{'}'.format(1)}", {}), ("{'{!x}'.format(1)}", {}), ("{'{!r'.format(1)}", {}), ("{'{:'.format(1)}", {}),
+ ("{'{0[0]}|{0[1]}|{1[k]}|{1[j]}'.format([1, 'a'], {'k': 1.5, 'j': 'z'})} {'{[0]}'.format('abc')} {'{0[1][0]}'.format([1, [7, 8]])} {'{d[k]}'.format(d={'k': 'v'})} {'{0[5]}'.format([1])}", {}),
+ ("{'{0[x]}'.format([1])}", {}), ("{'{0[x]}'.format({'a': 1})}", {}), ("{'{0[1]}'.format({1: 'one'})}", {}), ("{'{0.real}|{0.imag}'.format(5)}", {}), ("{'{0.nosuch}'.format(5)}", {}),
+ ("{'{:{}}|{:{}.{}f}|{:{w}}|{:{w}.{p}f}'.format('ab', 5, 3.14159, 8, 2, 'x', w=4, p=1)}", {}), ("{'{:{}{}}'.format('a', '>', 3)}", {}),
+ ("{'{:>{}}'.format('ab', 5)} {'{:{}}'.format(1, '05')}", {}),
+ ("{'%s=%d'|format('a', 5)} {'{}'.format('%s')} {'{}'.format('%')} {'100%'.format()}", {}),
+ ("{'{} items, {:.2f} mm, {:>4}|'.format(3, 0.5, 'ab')} {'X{:.3f} Y{:.3f}'.format(1.0, 2.5)} {'T{}'.format(215)} {'{}C'.format(21.5)}", {}),
+ ("{x.format(1)} {y.format(a=2)}", dict(x='n={}', y='{a}!')), ("{'{}'.format(x)} {'{}{}'.format(x, y)}", dict(x=0.30000000000000004, y=None)),
+])
+
+group('pprint', 'the pprint filter: pformat with width 80, wrapped dicts, lists and tuples, sorted keys', [
+ ("{x|pprint}", dict(x={'b': 2, 'a': 1})), ("{x|pprint}", dict(x={})), ("{x|pprint}", dict(x=[])), ("{x|pprint}", dict(x=[1, 2.5, 'a', None, True])),
+ ("{x|pprint}", dict(x='abc')), ("{x|pprint}", dict(x=5)), ("{x|pprint}", dict(x=None)), ("{x|pprint}", dict(x=1.5)),
+ ("{(1,)|pprint} {(1, 2)|pprint} {()|pprint} {[(1,), {}]|pprint}", {}),
+ ("{x|pprint}", dict(x={'name': 'a long value string number one', 'other': 'another quite long value string', 'third': 'the third string value', 'n': 1})),
+ ("{x|pprint}", dict(x={'k%d' % i: i * 1.5 for i in range(30)})),
+ ("{x|pprint}", dict(x=list(range(60)))), ("{x|pprint}", dict(x=[[i, i * 2] for i in range(25)])),
+ ("{x|pprint}", dict(x={'a': list(range(40)), 'b': {'c': list(range(30)), 'd': 'x' * 50}, 'e': None})),
+ ("{x|pprint}", dict(x='word ' * 40)), ("{x|pprint}", dict(x={'k': 'word ' * 30, 'j': 1})), ("{x|pprint}", dict(x=['word ' * 20, 'tail ' * 20])),
+ ("{x|pprint}", dict(x='a\nb\n' * 20)), ("{x|pprint}", dict(x='x' * 100)), ("{x|pprint}", dict(x={'z': 1, 'y': {'b': 1, 'a': 2}, 'x': [3, 2, 1]})),
+ ("{ {1: 'a', 2.5: 'b', 'c': 'd'}|pprint }", {}), ("{x|pprint|replace('\\n', '')|replace('  ', ' ')}", dict(x={'k%d' % i: i for i in range(40)})),
+ ("{x|pprint}", dict(x={'travel_speed': 150.0, 'accel': 10000.0, 'extruder_temp': None, 'retract': 0.8, 'speed_factor': 1.0, 'extrude_factor': 1.0, 'absolute_extrude': False, 'absolute_coord': True, 'fan_speed': 0.0})),
+ ("{missing|pprint} {[missing]|pprint}", {}), ("{x|pprint}", dict(x='it\'s "q"')), ("{x|pprint}", dict(x=['é', '日本', 'tab\t'])),
+])
+
 # ---- bulk tables: many templates each, run in a loop by the generated test ----
 def _printf_templates():
     rnd = random.Random(20261126)
@@ -347,7 +470,7 @@ def main():
         if only and name not in only.split(','): continue
         out.append('    // ---- %s: %s\n' % (name, comment))
         for i, (t, g) in enumerate(cases):
-            ok, r = render(t, g)
+            ok, r = render(t, copy.deepcopy(g))   # a template may change its globals: the C++ side gets the original
             cid = '%s%03d' % (name, i)
             if ok:
                 out.append('    KJP("%s", %s, %s, %s);\n' % (cid, esc(t), cpp(g) if g else 'kj_obj({})', esc(r)))

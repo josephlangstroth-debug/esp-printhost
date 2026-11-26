@@ -1,6 +1,7 @@
 #include "lexer.h"
 #include "runtime.h"
 #include "pyfmt.h"
+#include "pymethods.h"
 #include "value.h"
 #include "utils.h"
 
@@ -24,7 +25,7 @@ static value_string exec_statements(const statements & stmts, context & ctx) {
     auto result = mk_val<value_array>();
     for (const auto & stmt : stmts) {
         JJ_DEBUG("Executing statement of type %s", stmt->type().c_str());
-        result->push_back(stmt->execute(ctx));
+        result->push_back(output_value(stmt->execute(ctx)));
     }
     // convert to string parts
     value_string str = mk_val<value_string>();
@@ -476,12 +477,12 @@ value if_statement::execute_impl(context & ctx) const {
     if (test_val->as_bool()) {
         for (auto & stmt : body) {
             JJ_DEBUG("IF --> Executing THEN body, current block: %s", stmt->type().c_str());
-            out->push_back(stmt->execute(ctx));
+            out->push_back(output_value(stmt->execute(ctx)));
         }
     } else {
         for (auto & stmt : alternate) {
             JJ_DEBUG("IF --> Executing ELSE body, current block: %s", stmt->type().c_str());
-            out->push_back(stmt->execute(ctx));
+            out->push_back(output_value(stmt->execute(ctx)));
         }
     }
     // convert to string parts
@@ -626,7 +627,7 @@ value for_statement::execute_impl(context & ctx) const {
         try {
             for (auto & stmt : body) {
                 value val = stmt->execute(loop_scope);
-                result->push_back(val);
+                result->push_back(output_value(val));
             }
         } catch (const continue_statement::signal &) {
             continue;
@@ -640,7 +641,7 @@ value for_statement::execute_impl(context & ctx) const {
     if (noIteration) {
         for (auto & stmt : default_block) {
             value val = stmt->execute(ctx);
-            result->push_back(val);
+            result->push_back(output_value(val));
         }
     }
 
@@ -883,7 +884,7 @@ value member_expression::execute_impl(context & ctx) const {
         // while obj['prop'] returns the property value.
         // example: {"obj": {"items": 123}} -> obj.items is the built-in function, obj['items'] is 123
 
-        value val = find_builtin_func(ctx, prop, object);
+        value val = py_get_attr(object, prop);   // Python's methods and attributes only: the filter names are not attributes
         if (val) {
             return val;
         }
@@ -907,7 +908,7 @@ value member_expression::execute_impl(context & ctx) const {
     } else if (is_val<value_object>(object)) {
         val = object->find(property);
         if (!val || is_val<value_undefined>(val)) {
-            val = try_builtin_func(ctx, property->as_string().str(), object, true);
+            val = py_get_attr(object, property->as_string().str());   // d['items'] with no such key is the method
         }
         JJ_DEBUG("Accessed property '%s' value, got type: %s", property->as_string().str().c_str(), val->type().c_str());
 
@@ -945,13 +946,12 @@ value member_expression::execute_impl(context & ctx) const {
         } else if (is_val<value_string>(property)) {
             auto key = property->as_string().str();
             JJ_DEBUG("Accessing %s built-in '%s'", is_val<value_array>(object) ? "array" : "string", key.c_str());
-            val = try_builtin_func(ctx, key, object, true);
+            val = py_get_attr(object, key);
 
         }
     } else if (is_val<value_string>(property)) {
         // None, a number, a bool, a function: an attribute that does not exist is Undefined
-        auto key = property->as_string().str();
-        val = try_builtin_func(ctx, key, object, true);
+        val = py_get_attr(object, property->as_string().str());
     }   // any other subscript of a non-container (none[0], 5[1]) is Undefined: Jinja2 swallows the TypeError
 
     if (!val) {

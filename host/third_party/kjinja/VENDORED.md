@@ -42,6 +42,12 @@ commit and re-apply each change (the "what" column says where to look).
 | `runtime.cpp` | `exec_binary_op()`: `missing in [..]` / `in {..}` with an Undefined on the left is a membership test by equality | Jinja2 gives False, the engine raised |
 | `value.cpp` | `default_value()` is Jinja2's `do_default(value, default_value='', boolean=False)`: only an Undefined is replaced (None stays None), one argument is enough, keyword names `default_value` and `boolean` | the llama.cpp version also replaced None and required the default |
 | `value.cpp`, `value.h`, `runtime.cpp` | new `utf8_chars()`; the str `length` and `slice` builtins and the slice bound in `member_expression` count code points | `'日本語'|length` was 9, `'héllo'[::-1]` cut inside a character |
+| `pymethods.h`, `pymethods.cpp` | NEW first-party files: Python's methods and attributes of dict, list, tuple, str, int and float (`py_get_attr`), `str.format` and the format-spec mini language, `py_compare`, `pprint.pformat` | the engine's builtin tables mix Jinja filters and methods (`append` returned the list, `split` joined its pieces, `get` needed a string key, no `pop`, `update`, `__setitem__`, `format` with specs) |
+| `runtime.cpp` | `member_expression::execute_impl()`: a property is looked up with `py_get_attr()` (Python's own method and attribute names) instead of the per-type filter tables, so the filter names `min`, `max`, `first`, `length`, `list`, `default`, ... no longer shadow dict keys of the same name | `printer.x.max` returned the `max` filter instead of the value |
+| `value.h` | `value_object_t::erase()` and `clear()` | `dict.pop`, `del d[k]`, `dict.clear` |
+| `value.cpp` | `apply_filter_by_name()`: the `pprint` filter is `py_pformat()` | Jinja2's `do_pprint` |
+| `lexer.cpp` | string literal escapes follow Python's unicode-escape as Jinja2 uses it: `\uhhhh`, `\Uhhhhhhhh`, octal, `\a`, backslash-newline vanishes, an unknown escape keeps its backslash (was a lexer error) | `'a\u00a0b'`, `'\q'` |
+| `runtime.h`, `runtime.cpp` | `output_value()`: a statement result that is a value (`{ x }`) becomes its string at the moment it runs | the engine collected the VALUES and printed them at the end, so `{l.append(1)} {l}` printed the final list everywhere |
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
@@ -59,7 +65,7 @@ names and types (about 60 lines, no tables). What `json.h` was used for: only `f
 - The include directory is `host/third_party` (use `#include <kjinja/kjinja.h>`). Never add
   `host/third_party/kjinja` itself as an include directory: the vendored `string.h` would shadow the C
   library's `<string.h>` for `<cstring>`.
-- `cmake -DKJ_KNOWN_GAPS=ON` compiles the parked gap tests of `test_kjinja.cpp` (off by default).
+- `cmake -DKJ_KNOWN_GAPS=ON` compiles the parked gap tests of `test_kjinja.cpp` (off by default; none are parked now).
 
 ## What the engine needs, for an ESP32-S3
 
@@ -98,22 +104,20 @@ is not measured yet; expect the same order, roughly a third of a megabyte of fla
 
 ## Known gaps in Python semantics
 
-Measured, not fixed in this task. Each is a test in `host/test/test_kjinja.cpp` inside `#ifdef KJ_KNOWN_GAPS`
-with a `// GAP:` comment. The case ids are group + index (`host/tools/kjinja_gen_tests.py`). Expected values are
-real Jinja2 3.1 output with Klipper's environment; the last column is what the engine did on the cluster with
-`-DKJ_KNOWN_GAPS=ON` (31 table cases plus the native None check: 32 failing checks when the table was written; the closed ones are removed below).
+The parked-gap tests of the first measurement are all closed (the `KJ_KNOWN_GAPS` block of `test_kjinja.cpp` is
+empty); every Python-semantics check now lives in `test/test_kjinja.cpp` (hand-written) and
+`test/test_kjinja_py.cpp` (generated from Jinja2 2.11.3 by `tools/kjinja_gen_py_tests.py`). What still differs, on
+purpose or for want of a use:
 
-| id | template | what the engine does instead |
-|---|---|---|
-
-Review Focus checks added by the differential-tool task (plan stage 0/1, Task 5), expected strings from
-`oracle.py --eval`; the passing ones live in `test_kjinja_review_focus()`, these fail today and are parked the
-same way (ids `rf...`; the full measurement is `docs/dev/ratos-template-scoreboard.md`):
-
-| id | template | what the engine does instead |
-|---|---|---|
-
-Notes for Task 6: `{-7 // 2}` in the plan's step-1 list is not a negative literal in Klipper's environment (see the
-`{-` change above), so the plan's expected `"3 -4 2 3.5"` for `"{7 // 2} {-7 // 2} {-7 % 3} {7 / 2}"` is not what
-real Jinja2 prints; it prints `"331 3.5"` (the `{-` also strips the space before it), which the engine now matches
-(`plan008` passes). `{1.0}` already prints `1.0`. `//` is Python floor division in the engine; `%` is not (C++ sign).
+* **Integers are int64.** Python's are unlimited: `{9223372036854775807 + 1}`, `{10 ** 19}`, `{'1e30'|int}` raise
+  OverflowError here instead of printing the big number (tests: `test_kjinja.cpp`, "deliberate limits"). A complex
+  result of `**` (`(-8) ** (1/3)`) raises too.
+* **Dict views are lists.** `d.keys()`, `d.values()`, `d.items()` return lists, so printing one shows `[..]` where
+  Python prints `dict_keys([..])`; iteration, `|list`, `|length`, `in` are the same.
+* **Case mapping and character classes** (`upper`, `lower`, `title`, `isalpha`, ...) are exact for ASCII, Latin-1,
+  Greek and Cyrillic; other scripts are left unchanged / treated as letters by a coarse range test.
+* `format` with a zero-padded grouping (`'{:08,}'`) raises NotImplemented instead of Python's comma placement;
+  `str.format_map`, `float.hex`, `as_integer_ratio`, `dict.fromkeys` and slice objects are not there.
+* The parser is looser than Jinja2's (a missing comma in `[1 2]` parses); only valid templates are in scope.
+* Filters that Jinja2 has and no macro used yet may be missing: the tables are the llama.cpp ones plus `int`,
+  `float`, `round`, `format`, `pprint`, `default`.

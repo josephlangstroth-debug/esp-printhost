@@ -588,6 +588,26 @@ struct value_object_t : public value_t {
         value key_val = mk_val<value_string>(key);
         return at(key_val);
     }
+    // remove a key (dict.pop, del d[k]); false when it is not there. The positions after it move up by one
+    bool erase(const value & key) {
+        const auto it = key_index.find(key);
+        if (it == key_index.end()) {
+            return false;
+        }
+        const size_t idx = it->second;
+        val_obj.erase(val_obj.begin() + static_cast<std::ptrdiff_t>(idx));
+        key_index.erase(it);
+        for (auto & kv : key_index) {
+            if (kv.second > idx) {
+                kv.second--;
+            }
+        }
+        return true;
+    }
+    void clear() {
+        val_obj.clear();
+        key_index.clear();
+    }
     virtual const func_builtins & get_builtins() const override;
     virtual bool is_hashable() const override {
         if (std::all_of(val_obj.begin(), val_obj.end(), [&](auto & pair) -> bool {

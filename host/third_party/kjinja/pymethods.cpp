@@ -1,0 +1,1229 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// See pymethods.h. Behaviour is CPython 3.12's; host/tools/kjinja_gen_py_tests.py compares with the real thing.
+// Known approximations: upper/lower/title/isalpha work for ASCII, Latin-1, Greek and Cyrillic letters only, the
+// whitespace set is CPython's, dict views (keys, values, items) are lists, sort(key=...) takes a function value.
+#include "pymethods.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <stdexcept>
+
+#include "pyfmt.h"
+#include "unicode_min.h"
+
+namespace jinja {
+
+std::string py_type_name(const value & v) {
+    switch (v->kind) {
+        case value_kind::INTEGER: return "int";
+        case value_kind::REAL: return "float";
+        case value_kind::STRING: return "str";
+        case value_kind::BOOLEAN: return "bool";
+        case value_kind::ARRAY: return "list";
+        case value_kind::TUPLE: return "tuple";
+        case value_kind::OBJECT: return "dict";
+        case value_kind::NONE: return "NoneType";
+        case value_kind::UNDEFINED: return "Undefined";
+        case value_kind::FUNCTION: return "function";
+        default: return "object";
+    }
+}
+
+namespace {
+
+[[noreturn]] void fail(const std::string & what) { throw std::runtime_error(what); }
+
+bool is_intlike(const value & v) { return is_val<value_int>(v) || is_val<value_bool>(v); }
+
+// ---- arguments ----------------------------------------------------------------------------------
+
+struct Args {
+    value self;
+    std::vector<value> pos;
+    std::vector<std::pair<std::string, value>> kw;
+    context * ctx = nullptr;
+    explicit Args(const func_args & a) : ctx(&a.ctx) {
+        bool first = true;
+        for (const auto & x : a.get_args()) {
+            if (first) { self = x; first = false; continue; }
+            if (auto * k = cast_val<value_kwarg>(x)) kw.emplace_back(k->key, k->val); else pos.push_back(x);
+        }
+    }
+    // the argument number i, or the keyword `name`, or nullptr
+    value get(size_t i, const char * name = nullptr) const {
+        if (i < pos.size()) return pos[i];
+        if (name) for (const auto & k : kw) if (k.first == name) return k.second;
+        return nullptr;
+    }
+    void check(const char * fname, size_t lo, size_t hi, std::initializer_list<const char *> names = {}) const {
+        if (pos.size() < lo) fail(std::string("TypeError: ") + fname + "() missing required argument");
+        if (pos.size() > hi) fail(std::string("TypeError: ") + fname + "() takes at most " + std::to_string(hi) + " arguments (" + std::to_string(pos.size()) + " given)");
+        for (const auto & k : kw) {
+            if (std::find_if(names.begin(), names.end(), [&](const char * n) { return k.first == n; }) == names.end()) {
+                fail(std::string("TypeError: ") + fname + "() got an unexpected keyword argument '" + k.first + "'");
+            }
+        }
+    }
+};
+
+value none() { return mk_val<value_none>(); }
+value mk_str(const std::string & s) { return mk_val<value_string>(s); }
+value mk_int(int64_t v) { return mk_val<value_int>(v); }
+value mk_bool(bool v) { return mk_val<value_bool>(v); }
+
+int64_t need_int(const value & v) {
+    if (!is_intlike(v)) fail("TypeError: '" + py_type_name(v) + "' object cannot be interpreted as an integer");
+    return v->as_int();
+}
+
+std::string need_str(const value & v) {
+    if (!is_val<value_string>(v)) fail("TypeError: must be str, not " + py_type_name(v));
+    return v->as_string().str();
+}
+
+// ---- code points ----------------------------------------------------------------------------------
+
+std::u32string to32(const std::string & s) {
+    std::u32string out;
+    for (size_t i = 0; i < s.size();) {
+        const auto p = common_parse_utf8_codepoint(s, i);
+        if (p.status != utf8_parse_result::SUCCESS || p.bytes_consumed == 0) { out += static_cast<char32_t>(0xFFFD); i++; continue; }
+        out += static_cast<char32_t>(p.codepoint);
+        i += p.bytes_consumed;
+    }
+    return out;
+}
+
+std::string to8(const std::u32string & s) {
+    std::string out;
+    for (char32_t c : s) out += common_unicode_cpt_to_utf8(static_cast<uint32_t>(c));
+    return out;
+}
+
+bool is_space(char32_t c) {
+    return (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+           c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
+}
+
+char32_t to_upper(char32_t c) {
+    if (c >= 'a' && c <= 'z') return c - 32;
+    if (c < 0x80) return c;
+    if ((c >= 0xe0 && c <= 0xfe && c != 0xf7)) return c - 32;
+    if (c == 0xff) return 0x178;
+    if (c >= 0x3b1 && c <= 0x3c9 && c != 0x3c2) return c - 32;
+    if (c == 0x3c2) return 0x3a3;
+    if (c >= 0x430 && c <= 0x44f) return c - 32;
+    if (c >= 0x450 && c <= 0x45f) return c - 80;
+    return c;
+}
+
+char32_t to_lower(char32_t c) {
+    if (c >= 'A' && c <= 'Z') return c + 32;
+    if (c < 0x80) return c;
+    if ((c >= 0xc0 && c <= 0xde && c != 0xd7)) return c + 32;
+    if (c == 0x178) return 0xff;
+    if (c >= 0x391 && c <= 0x3a9 && c != 0x3a2) return c + 32;
+    if (c >= 0x410 && c <= 0x42f) return c + 32;
+    if (c >= 0x400 && c <= 0x40f) return c + 80;
+    return c;
+}
+
+bool is_cased(char32_t c) { return to_upper(c) != c || to_lower(c) != c || c == 0xdf; }
+bool is_lower_c(char32_t c) { return to_upper(c) != c || c == 0xdf; }
+bool is_upper_c(char32_t c) { return to_lower(c) != c; }
+bool is_digit_c(char32_t c) { return c >= '0' && c <= '9'; }
+bool is_alpha_c(char32_t c) {
+    return is_cased(c) || (c >= 0xaa && c != 0xd7 && c != 0xf7 && !is_space(c) && !(c >= 0xb2 && c <= 0xb9 && c != 0xb5 && c != 0xba) && !(c >= 0xbc && c <= 0xbe) &&
+           !(c >= 0x2000 && c <= 0x2bff) && !(c >= 0x3000 && c <= 0x303f) && c < 0x1f000 && c != 0xab && c != 0xbb && c != 0xa1 && c != 0xbf && !(c >= 0xa2 && c <= 0xa9) &&
+           !(c >= 0xac && c <= 0xb1) && c != 0xb4 && c != 0xb6 && c != 0xb7 && c != 0xb8);
+}
+
+std::u32string upper32(const std::u32string & s) {
+    std::u32string out;
+    for (char32_t c : s) { if (c == 0xdf) { out += U"SS"; } else { out += to_upper(c); } }
+    return out;
+}
+std::u32string lower32(const std::u32string & s) {
+    std::u32string out;
+    for (size_t i = 0; i < s.size(); i++) {
+        // a capital sigma at the end of a word (after a letter, not before one) is the final sigma
+        if (s[i] == 0x3a3 && i > 0 && is_cased(s[i - 1]) && !(i + 1 < s.size() && is_cased(s[i + 1]))) out += static_cast<char32_t>(0x3c2);
+        else out += to_lower(s[i]);
+    }
+    return out;
+}
+
+// Python's slice bounds for s[start:end] of a sequence of length len
+void clamp_bounds(int64_t len, int64_t & start, int64_t & end) {
+    if (start < 0) { start += len; if (start < 0) start = 0; }
+    if (end < 0) { end += len; if (end < 0) end = 0; }
+    if (end > len) end = len;
+    if (start > len) start = len + 1;   // beyond the end: nothing matches
+}
+
+value list_of(std::vector<value> && v) { return mk_val<value_array>(std::move(v)); }
+value tuple_of(std::vector<value> && v) { return mk_val<value_tuple>(std::move(v)); }
+
+// the elements of an iterable argument: list, tuple, dict (its keys), str (its characters)
+std::vector<value> iter_values(const value & v) {
+    if (is_val<value_array>(v)) return v->as_array();
+    if (is_val<value_object>(v)) {
+        std::vector<value> out;
+        for (const auto & kv : v->as_ordered_object()) out.push_back(kv.first);
+        return out;
+    }
+    if (is_val<value_string>(v)) {
+        std::vector<value> out;
+        for (const auto & ch : utf8_chars(v->as_string().str())) out.push_back(mk_str(ch));
+        return out;
+    }
+    if (v->is_undefined()) return {};
+    fail("TypeError: '" + py_type_name(v) + "' object is not iterable");
+}
+
+} // namespace
+
+int py_compare(const value & a, const value & b) {
+    auto numeric = [](const value & v) { return is_intlike(v) || is_val<value_float>(v); };
+    if (numeric(a) && numeric(b)) {
+        if (is_intlike(a) && is_intlike(b)) {
+            const int64_t x = a->as_int(), y = b->as_int();
+            return x < y ? -1 : x > y ? 1 : 0;
+        }
+        const double x = a->as_float(), y = b->as_float();
+        return x < y ? -1 : x > y ? 1 : 0;
+    }
+    if (is_val<value_string>(a) && is_val<value_string>(b)) {
+        const int c = a->as_string().str().compare(b->as_string().str());   // UTF-8 byte order is code point order
+        return c < 0 ? -1 : c > 0 ? 1 : 0;
+    }
+    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+        const auto & x = a->as_array();
+        const auto & y = b->as_array();
+        for (size_t i = 0; i < x.size() && i < y.size(); i++) {
+            if (!(*x[i] == *y[i])) return py_compare(x[i], y[i]);
+        }
+        return x.size() < y.size() ? -1 : x.size() > y.size() ? 1 : 0;
+    }
+    fail("TypeError: '<' not supported between instances of '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
+}
+
+namespace {
+
+// ---- dict ---------------------------------------------------------------------------------------
+
+value_object_t & dict_of(const value & v) { return *static_cast<value_object_t *>(v.get()); }
+value_array_t & list_ref(const value & v) { return *static_cast<value_array_t *>(v.get()); }
+
+void dict_update_from(value_object_t & d, const value & other) {
+    if (is_val<value_object>(other)) {
+        const auto items = other->as_ordered_object();   // a copy: d.update(d) is fine
+        for (const auto & kv : items) d.insert(kv.first, kv.second);
+        return;
+    }
+    size_t n = 0;
+    for (const auto & it : iter_values(other)) {
+        if (!is_val<value_array>(it) || it->as_array().size() != 2) {
+            fail("ValueError: dictionary update sequence element #" + std::to_string(n) + " is not a 2-sequence");
+        }
+        d.insert(it->as_array()[0], it->as_array()[1]);
+        n++;
+    }
+}
+
+value dict_method(const value & self, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), self); };
+    value_object_t & d = dict_of(self);
+    (void) d;
+    if (name == "get") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("get", 1, 2);
+        value dflt = a.pos.size() > 1 ? a.pos[1] : none();
+        return a.self->has_key(a.pos[0]) ? a.self->at(a.pos[0]) : dflt;
+    });
+    if (name == "__getitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__getitem__", 1, 1);
+        if (!a.self->has_key(a.pos[0])) fail("KeyError: " + value_to_string_repr(a.pos[0]));
+        return a.self->at(a.pos[0]);
+    });
+    if (name == "__setitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__setitem__", 2, 2);
+        a.self->insert(a.pos[0], a.pos[1]);
+        return none();
+    });
+    if (name == "__delitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__delitem__", 1, 1);
+        if (!a.self->has_key(a.pos[0])) fail("KeyError: " + value_to_string_repr(a.pos[0]));
+        dict_of(a.self).erase(a.pos[0]);
+        return none();
+    });
+    if (name == "__contains__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__contains__", 1, 1);
+        return mk_bool(a.self->has_key(a.pos[0]));
+    });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(Args(fa).self->as_ordered_object().size())); });
+    if (name == "keys" || name == "values" || name == "items") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 0, 0);
+        std::vector<value> out;
+        for (const auto & kv : a.self->as_ordered_object()) {
+            out.push_back(name == "keys" ? kv.first : name == "values" ? kv.second : tuple_of({kv.first, kv.second}));
+        }
+        return list_of(std::move(out));
+    });
+    if (name == "pop") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("pop", 1, 2);
+        if (!a.self->has_key(a.pos[0])) {
+            if (a.pos.size() > 1) return a.pos[1];
+            fail("KeyError: " + value_to_string_repr(a.pos[0]));
+        }
+        value v = a.self->at(a.pos[0]);
+        dict_of(a.self).erase(a.pos[0]);
+        return v;
+    });
+    if (name == "popitem") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("popitem", 0, 0);
+        const auto & items = a.self->as_ordered_object();
+        if (items.empty()) fail("KeyError: 'popitem(): dictionary is empty'");
+        const auto last = items.back();
+        dict_of(a.self).erase(last.first);
+        return tuple_of({last.first, last.second});
+    });
+    if (name == "update") return bind([](const func_args & fa) -> value {
+        Args a(fa);
+        if (a.pos.size() > 1) fail("TypeError: update expected at most 1 argument, got " + std::to_string(a.pos.size()));
+        value_object_t & dd = dict_of(a.self);
+        if (!a.pos.empty()) dict_update_from(dd, a.pos[0]);
+        for (const auto & k : a.kw) dd.insert(mk_str(k.first), k.second);
+        return none();
+    });
+    if (name == "setdefault") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("setdefault", 1, 2);
+        if (a.self->has_key(a.pos[0])) return a.self->at(a.pos[0]);
+        value dflt = a.pos.size() > 1 ? a.pos[1] : none();
+        a.self->insert(a.pos[0], dflt);
+        return dflt;
+    });
+    if (name == "clear") return bind([](const func_args & fa) -> value { Args a(fa); a.check("clear", 0, 0); dict_of(a.self).clear(); return none(); });
+    if (name == "copy") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("copy", 0, 0);
+        auto out = mk_val<value_object>();
+        for (const auto & kv : a.self->as_ordered_object()) out->insert(kv.first, kv.second);
+        return out;
+    });
+    return nullptr;
+}
+
+// ---- list and tuple -----------------------------------------------------------------------------
+
+int64_t norm_index(int64_t i, size_t n, const char * what) {
+    if (i < 0) i += static_cast<int64_t>(n);
+    if (i < 0 || i >= static_cast<int64_t>(n)) fail(std::string("IndexError: ") + what + " index out of range");
+    return i;
+}
+
+value seq_common(const value & self, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), self); };
+    if (name == "__getitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__getitem__", 1, 1);
+        const auto & arr = a.self->as_array();
+        return arr[static_cast<size_t>(norm_index(need_int(a.pos[0]), arr.size(), "list"))];
+    });
+    if (name == "__contains__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__contains__", 1, 1);
+        for (const auto & x : a.self->as_array()) if (*x == *a.pos[0]) return mk_bool(true);
+        return mk_bool(false);
+    });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(Args(fa).self->as_array().size())); });
+    if (name == "count") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("count", 1, 1);
+        int64_t n = 0;
+        for (const auto & x : a.self->as_array()) if (*x == *a.pos[0]) n++;
+        return mk_int(n);
+    });
+    if (name == "index") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("index", 1, 3);
+        const auto & arr = a.self->as_array();
+        int64_t start = a.pos.size() > 1 ? need_int(a.pos[1]) : 0, end = a.pos.size() > 2 ? need_int(a.pos[2]) : static_cast<int64_t>(arr.size());
+        clamp_bounds(static_cast<int64_t>(arr.size()), start, end);
+        for (int64_t i = start; i < end && i < static_cast<int64_t>(arr.size()); i++) if (*arr[static_cast<size_t>(i)] == *a.pos[0]) return mk_int(i);
+        fail("ValueError: " + value_to_string_repr(a.pos[0]) + " is not in list");
+    });
+    return nullptr;
+}
+
+value list_method(const value & self, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), self); };
+    if (name == "append") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("append", 1, 1);
+        list_ref(a.self).push_back(a.pos[0]);
+        return none();
+    });
+    if (name == "extend") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("extend", 1, 1);
+        const auto items = iter_values(a.pos[0]);   // a copy: l.extend(l) is fine
+        for (const auto & x : items) list_ref(a.self).push_back(x);
+        return none();
+    });
+    if (name == "insert") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("insert", 2, 2);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        int64_t i = need_int(a.pos[0]);
+        const int64_t n = static_cast<int64_t>(arr.size());
+        if (i < 0) { i += n; if (i < 0) i = 0; }
+        if (i > n) i = n;
+        arr.insert(arr.begin() + i, a.pos[1]);
+        return none();
+    });
+    if (name == "pop") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("pop", 0, 1);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        if (arr.empty()) fail("IndexError: pop from empty list");
+        int64_t i = a.pos.empty() ? -1 : need_int(a.pos[0]);
+        if (i < 0) i += static_cast<int64_t>(arr.size());
+        if (i < 0 || i >= static_cast<int64_t>(arr.size())) fail("IndexError: pop index out of range");
+        value v = arr[static_cast<size_t>(i)];
+        arr.erase(arr.begin() + i);
+        return v;
+    });
+    if (name == "remove") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("remove", 1, 1);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        for (size_t i = 0; i < arr.size(); i++) {
+            if (*arr[i] == *a.pos[0]) { arr.erase(arr.begin() + static_cast<std::ptrdiff_t>(i)); return none(); }
+        }
+        fail("ValueError: list.remove(x): x not in list");
+    });
+    if (name == "reverse") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("reverse", 0, 0);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        std::reverse(arr.begin(), arr.end());
+        return none();
+    });
+    if (name == "clear") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("clear", 0, 0);
+        const_cast<std::vector<value> &>(a.self->as_array()).clear();
+        return none();
+    });
+    if (name == "copy") return bind([](const func_args & fa) -> value { Args a(fa); a.check("copy", 0, 0); return list_of(std::vector<value>(a.self->as_array())); });
+    if (name == "sort") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("sort", 0, 0, {"key", "reverse"});
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        value key = nullptr, rev = nullptr;
+        for (const auto & k : a.kw) { if (k.first == "key") key = k.second; else rev = k.second; }
+        const bool reverse = rev && rev->as_bool();
+        std::vector<std::pair<value, value>> keyed;   // (sort key, item)
+        for (const auto & x : arr) {
+            value kv = x;
+            if (key && !key->is_none()) {
+                if (!is_val<value_func>(key)) fail("TypeError: '" + py_type_name(key) + "' object is not callable");
+                func_args call(*a.ctx);
+                call.push_back(x);
+                kv = key->invoke(call);
+            }
+            keyed.emplace_back(kv, x);
+        }
+        std::stable_sort(keyed.begin(), keyed.end(), [&](const auto & p, const auto & q) {
+            return reverse ? py_compare(q.first, p.first) < 0 : py_compare(p.first, q.first) < 0;
+        });
+        for (size_t i = 0; i < arr.size(); i++) arr[i] = keyed[i].second;
+        return none();
+    });
+    if (name == "__setitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__setitem__", 2, 2);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        arr[static_cast<size_t>(norm_index(need_int(a.pos[0]), arr.size(), "list assignment"))] = a.pos[1];
+        return none();
+    });
+    if (name == "__delitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__delitem__", 1, 1);
+        auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        arr.erase(arr.begin() + norm_index(need_int(a.pos[0]), arr.size(), "list assignment"));
+        return none();
+    });
+    return seq_common(self, name);
+}
+
+// ---- str ----------------------------------------------------------------------------------------
+
+std::vector<value> to_str_values(const std::vector<std::u32string> & parts) {
+    std::vector<value> out;
+    for (const auto & p : parts) out.push_back(mk_str(to8(p)));
+    return out;
+}
+
+// the character set of strip(chars) / None for whitespace
+bool in_set(char32_t c, const std::u32string * chars) { return chars ? chars->find(c) != std::u32string::npos : is_space(c); }
+
+std::u32string strip32(const std::u32string & s, bool left, bool right, const std::u32string * chars) {
+    size_t a = 0, b = s.size();
+    if (left) while (a < b && in_set(s[a], chars)) a++;
+    if (right) while (b > a && in_set(s[b - 1], chars)) b--;
+    return s.substr(a, b - a);
+}
+
+std::vector<std::u32string> split32(const std::u32string & s, const std::u32string * sep, int64_t maxsplit, bool from_right) {
+    std::vector<std::u32string> out;
+    if (sep && sep->empty()) fail("ValueError: empty separator");
+    if (!from_right) {
+        if (!sep) {
+            size_t i = 0;
+            while (true) {
+                while (i < s.size() && is_space(s[i])) i++;
+                if (i >= s.size()) break;
+                if (maxsplit == 0) { out.push_back(s.substr(i)); return out; }
+                size_t j = i;
+                while (j < s.size() && !is_space(s[j])) j++;
+                out.push_back(s.substr(i, j - i));
+                i = j;
+                if (maxsplit > 0) maxsplit--;
+            }
+            return out;
+        }
+        size_t i = 0;
+        while (maxsplit != 0) {
+            const size_t p = s.find(*sep, i);
+            if (p == std::u32string::npos) break;
+            out.push_back(s.substr(i, p - i));
+            i = p + sep->size();
+            if (maxsplit > 0) maxsplit--;
+        }
+        out.push_back(s.substr(i));
+        return out;
+    }
+    if (!sep) {
+        size_t j = s.size();
+        while (true) {
+            while (j > 0 && is_space(s[j - 1])) j--;
+            if (j == 0) break;
+            if (maxsplit == 0) { out.push_back(s.substr(0, j)); break; }
+            size_t i = j;
+            while (i > 0 && !is_space(s[i - 1])) i--;
+            out.push_back(s.substr(i, j - i));
+            j = i;
+            if (maxsplit > 0) maxsplit--;
+        }
+        std::reverse(out.begin(), out.end());
+        return out;
+    }
+    size_t end = s.size();
+    while (maxsplit != 0) {
+        const size_t p = end >= sep->size() ? s.rfind(*sep, end - sep->size()) : std::u32string::npos;
+        if (p == std::u32string::npos) break;
+        out.push_back(s.substr(p + sep->size(), end - p - sep->size()));
+        end = p;
+        if (maxsplit > 0) maxsplit--;
+    }
+    out.push_back(s.substr(0, end));
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+// find sub in s[start:end] (code points); rfind from the right; npos when absent
+int64_t find32(const std::u32string & s, const std::u32string & sub, int64_t start, int64_t end, bool right) {
+    const int64_t n = static_cast<int64_t>(s.size());
+    clamp_bounds(n, start, end);
+    if (start > n || end - start < static_cast<int64_t>(sub.size())) return -1;
+    const std::u32string window = s.substr(static_cast<size_t>(start), static_cast<size_t>(end - start));
+    const size_t p = right ? window.rfind(sub) : window.find(sub);
+    return p == std::u32string::npos ? -1 : start + static_cast<int64_t>(p);
+}
+
+value str_method(const value & self, const std::string & name);
+
+std::u32string self32(const value & v) { return to32(v->as_string().str()); }
+
+value str_method(const value & self, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), self); };
+    if (name == "upper" || name == "lower" || name == "swapcase" || name == "capitalize" || name == "title") {
+        return bind([name](const func_args & fa) -> value {
+            Args a(fa); a.check(name.c_str(), 0, 0);
+            const std::u32string s = self32(a.self);
+            std::u32string out;
+            if (name == "upper") out = upper32(s);
+            else if (name == "lower") out = lower32(s);
+            else if (name == "swapcase") { for (char32_t c : s) out += is_lower_c(c) ? to_upper(c) : to_lower(c); }
+            else if (name == "capitalize") {
+                for (size_t i = 0; i < s.size(); i++) out += i == 0 ? to_upper(s[i]) : to_lower(s[i]);
+            } else {
+                bool prev = false;
+                for (char32_t c : s) {
+                    if (is_cased(c)) { out += prev ? to_lower(c) : to_upper(c); prev = true; } else { out += c; prev = false; }
+                }
+            }
+            return mk_str(to8(out));
+        });
+    }
+    if (name == "strip" || name == "lstrip" || name == "rstrip") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 0, 1);
+        std::u32string chars;
+        const bool have = !a.pos.empty() && !a.pos[0]->is_none();
+        if (have) chars = to32(need_str(a.pos[0]));
+        return mk_str(to8(strip32(self32(a.self), name != "rstrip", name != "lstrip", have ? &chars : nullptr)));
+    });
+    if (name == "split" || name == "rsplit") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 0, 2, {"sep", "maxsplit"});
+        value sep = a.get(0, "sep"), mx = a.get(1, "maxsplit");
+        std::u32string sep32;
+        const bool have = sep && !sep->is_none();
+        if (have) sep32 = to32(need_str(sep));
+        return list_of(to_str_values(split32(self32(a.self), have ? &sep32 : nullptr, mx ? need_int(mx) : -1, name == "rsplit")));
+    });
+    if (name == "splitlines") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("splitlines", 0, 1, {"keepends"});
+        value ke = a.get(0, "keepends");
+        const bool keep = ke && ke->as_bool();
+        const std::u32string s = self32(a.self);
+        std::vector<std::u32string> out;
+        size_t i = 0;
+        while (i < s.size()) {
+            size_t j = i;
+            while (j < s.size() && !(s[j] == '\n' || s[j] == '\r' || s[j] == 0xb || s[j] == 0xc || (s[j] >= 0x1c && s[j] <= 0x1e) || s[j] == 0x85 || s[j] == 0x2028 || s[j] == 0x2029)) j++;
+            size_t e = j;
+            if (j < s.size()) { j += (s[j] == '\r' && j + 1 < s.size() && s[j + 1] == '\n') ? 2 : 1; }
+            out.push_back(s.substr(i, (keep ? j : e) - i));
+            i = j;
+        }
+        return list_of(to_str_values(out));
+    });
+    if (name == "join") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("join", 1, 1);
+        const std::string sep = a.self->as_string().str();
+        std::string out;
+        size_t n = 0;
+        for (const auto & x : iter_values(a.pos[0])) {
+            if (!is_val<value_string>(x)) fail("TypeError: sequence item " + std::to_string(n) + ": expected str instance, " + py_type_name(x) + " found");
+            if (n++) out += sep;
+            out += x->as_string().str();
+        }
+        return mk_str(out);
+    });
+    if (name == "replace") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("replace", 2, 3);
+        const std::u32string s = self32(a.self), from = to32(need_str(a.pos[0])), to = to32(need_str(a.pos[1]));
+        int64_t count = a.pos.size() > 2 ? need_int(a.pos[2]) : -1;
+        std::u32string out;
+        size_t i = 0;
+        if (from.empty()) {
+            // 'abc'.replace('', '-') is '-a-b-c-'
+            for (size_t k = 0; k <= s.size(); k++) {
+                if (count != 0) { out += to; if (count > 0) count--; }
+                if (k < s.size()) out += s[k];
+            }
+            return mk_str(to8(out));
+        }
+        while (count != 0) {
+            const size_t p = s.find(from, i);
+            if (p == std::u32string::npos) break;
+            out += s.substr(i, p - i);
+            out += to;
+            i = p + from.size();
+            if (count > 0) count--;
+        }
+        out += s.substr(i);
+        return mk_str(to8(out));
+    });
+    if (name == "startswith" || name == "endswith") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 1, 3);
+        const std::u32string s = self32(a.self);
+        int64_t start = a.pos.size() > 1 && !a.pos[1]->is_none() ? need_int(a.pos[1]) : 0;
+        int64_t end = a.pos.size() > 2 && !a.pos[2]->is_none() ? need_int(a.pos[2]) : static_cast<int64_t>(s.size());
+        clamp_bounds(static_cast<int64_t>(s.size()), start, end);
+        std::vector<value> opts;
+        if (is_val<value_array>(a.pos[0]) && a.pos[0]->kind == value_kind::TUPLE) opts = a.pos[0]->as_array(); else opts.push_back(a.pos[0]);
+        for (const auto & o : opts) {
+            if (!is_val<value_string>(o)) fail("TypeError: " + name + " first arg must be str or a tuple of str, not " + py_type_name(o));
+            const std::u32string p = to32(o->as_string().str());
+            if (start > static_cast<int64_t>(s.size()) || end - start < static_cast<int64_t>(p.size())) continue;
+            const std::u32string w = s.substr(static_cast<size_t>(start), static_cast<size_t>(end - start));
+            if (name == "startswith" ? w.compare(0, p.size(), p) == 0 : w.compare(w.size() - p.size(), p.size(), p) == 0) return mk_bool(true);
+        }
+        return mk_bool(false);
+    });
+    if (name == "find" || name == "rfind" || name == "index" || name == "rindex" || name == "count") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 1, 3);
+        const std::u32string s = self32(a.self), sub = to32(need_str(a.pos[0]));
+        int64_t start = a.pos.size() > 1 && !a.pos[1]->is_none() ? need_int(a.pos[1]) : 0;
+        int64_t end = a.pos.size() > 2 && !a.pos[2]->is_none() ? need_int(a.pos[2]) : static_cast<int64_t>(s.size());
+        if (name == "count") {
+            clamp_bounds(static_cast<int64_t>(s.size()), start, end);
+            if (start > static_cast<int64_t>(s.size())) return mk_int(0);
+            const std::u32string w = s.substr(static_cast<size_t>(start), static_cast<size_t>(end > start ? end - start : 0));
+            if (sub.empty()) return mk_int(static_cast<int64_t>(w.size()) + 1);
+            int64_t n = 0;
+            for (size_t p = w.find(sub); p != std::u32string::npos; p = w.find(sub, p + sub.size())) n++;
+            return mk_int(n);
+        }
+        const int64_t r = find32(s, sub, start, end, name[0] == 'r');
+        if (r < 0 && (name == "index" || name == "rindex")) fail("ValueError: substring not found");
+        return mk_int(r);
+    });
+    if (name == "zfill") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("zfill", 1, 1);
+        const std::u32string s = self32(a.self);
+        const int64_t w = need_int(a.pos[0]);
+        if (static_cast<int64_t>(s.size()) >= w) return mk_str(to8(s));
+        const size_t pad = static_cast<size_t>(w) - s.size();
+        const size_t sign = !s.empty() && (s[0] == '+' || s[0] == '-') ? 1 : 0;
+        return mk_str(to8(s.substr(0, sign) + std::u32string(pad, U'0') + s.substr(sign)));
+    });
+    if (name == "center" || name == "ljust" || name == "rjust") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 1, 2);
+        const std::u32string s = self32(a.self);
+        std::u32string fill = U" ";
+        if (a.pos.size() > 1) { fill = to32(need_str(a.pos[1])); if (fill.size() != 1) fail("TypeError: The fill character must be exactly one character long"); }
+        const int64_t w = need_int(a.pos[0]);
+        if (static_cast<int64_t>(s.size()) >= w) return mk_str(to8(s));
+        const int64_t marg = w - static_cast<int64_t>(s.size());
+        int64_t left = name == "rjust" ? marg : name == "ljust" ? 0 : marg / 2 + (marg & w & 1);
+        return mk_str(to8(std::u32string(static_cast<size_t>(left), fill[0]) + s + std::u32string(static_cast<size_t>(marg - left), fill[0])));
+    });
+    if (name == "partition" || name == "rpartition") return bind([name](const func_args & fa) -> value {
+        Args a(fa); a.check(name.c_str(), 1, 1);
+        const std::u32string s = self32(a.self), sep = to32(need_str(a.pos[0]));
+        if (sep.empty()) fail("ValueError: empty separator");
+        const size_t p = name == "partition" ? s.find(sep) : s.rfind(sep);
+        if (p == std::u32string::npos) {
+            return name == "partition" ? tuple_of({mk_str(to8(s)), mk_str(""), mk_str("")}) : tuple_of({mk_str(""), mk_str(""), mk_str(to8(s))});
+        }
+        return tuple_of({mk_str(to8(s.substr(0, p))), mk_str(to8(sep)), mk_str(to8(s.substr(p + sep.size())))});
+    });
+    if (name == "isdigit" || name == "isdecimal" || name == "isnumeric" || name == "isalpha" || name == "isalnum" || name == "isspace" ||
+        name == "isupper" || name == "islower" || name == "isascii" || name == "isidentifier") {
+        return bind([name](const func_args & fa) -> value {
+            Args a(fa); a.check(name.c_str(), 0, 0);
+            const std::u32string s = self32(a.self);
+            if (name == "isascii") return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c < 0x80; }));
+            if (name == "isupper" || name == "islower") {
+                bool any = false;
+                for (char32_t c : s) {
+                    if (!is_cased(c)) continue;
+                    if (name == "isupper" ? is_lower_c(c) : is_upper_c(c)) return mk_bool(false);
+                    any = true;
+                }
+                return mk_bool(any);
+            }
+            if (name == "isidentifier") {
+                if (s.empty() || is_digit_c(s[0])) return mk_bool(false);
+                return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c == '_' || is_digit_c(c) || is_alpha_c(c); }));
+            }
+            if (s.empty()) return mk_bool(false);
+            return mk_bool(std::all_of(s.begin(), s.end(), [&](char32_t c) {
+                if (name == "isspace") return is_space(c);
+                if (name == "isalpha") return is_alpha_c(c);
+                if (name == "isalnum") return is_alpha_c(c) || is_digit_c(c);
+                return is_digit_c(c);
+            }));
+        });
+    }
+    if (name == "format") return bind([](const func_args & fa) -> value {
+        Args a(fa);
+        return mk_str(py_str_format(a.self->as_string().str(), a.pos, a.kw));
+    });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(self32(Args(fa).self).size())); });
+    if (name == "__contains__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__contains__", 1, 1);
+        return mk_bool(a.self->as_string().str().find(need_str(a.pos[0])) != std::string::npos);
+    });
+    if (name == "__getitem__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__getitem__", 1, 1);
+        const auto chars = utf8_chars(a.self->as_string().str());
+        return mk_str(chars[static_cast<size_t>(norm_index(need_int(a.pos[0]), chars.size(), "string"))]);
+    });
+    return nullptr;
+}
+
+} // namespace
+
+// ---- the format-string mini language -----------------------------------------------------------------
+
+namespace {
+
+struct FormatSpec {
+    char32_t fill = U' ';
+    char32_t align = 0;   // < > ^ = or 0
+    char sign = '-';
+    bool alt = false, zero = false, neg_zero_fix = false;
+    long width = -1;
+    char group = 0;       // ',' or '_'
+    long prec = -1;
+    char type = 0;
+};
+
+FormatSpec parse_spec(const std::u32string & spec) {
+    FormatSpec f;
+    size_t i = 0;
+    auto is_align = [](char32_t c) { return c == '<' || c == '>' || c == '^' || c == '='; };
+    if (spec.size() >= 2 && is_align(spec[1])) { f.fill = spec[0]; f.align = spec[1]; i = 2; }
+    else if (!spec.empty() && is_align(spec[0])) { f.align = spec[0]; i = 1; }
+    if (i < spec.size() && (spec[i] == '+' || spec[i] == '-' || spec[i] == ' ')) f.sign = static_cast<char>(spec[i++]);
+    if (i < spec.size() && spec[i] == 'z') { f.neg_zero_fix = true; i++; }
+    if (i < spec.size() && spec[i] == '#') { f.alt = true; i++; }
+    if (i < spec.size() && spec[i] == '0') { f.zero = true; i++; }
+    if (i < spec.size() && spec[i] >= '1' && spec[i] <= '9') {
+        f.width = 0;
+        while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') { f.width = f.width * 10 + (spec[i] - '0'); if (f.width > 100000000) fail("ValueError: Too many decimal digits in format string"); i++; }
+    } else if (f.zero) {
+        f.width = 0;   // "0" alone: zero padding without a width does nothing
+    }
+    if (i < spec.size() && (spec[i] == ',' || spec[i] == '_')) f.group = static_cast<char>(spec[i++]);
+    if (i < spec.size() && spec[i] == '.') {
+        i++;
+        if (!(i < spec.size() && spec[i] >= '0' && spec[i] <= '9')) fail("ValueError: Format specifier missing precision");
+        f.prec = 0;
+        while (i < spec.size() && spec[i] >= '0' && spec[i] <= '9') { f.prec = f.prec * 10 + (spec[i] - '0'); if (f.prec > 100000000) fail("ValueError: Too many decimal digits in format string"); i++; }
+    }
+    if (i < spec.size() && (spec[i] == ',' || spec[i] == '_') && !f.group) f.group = static_cast<char>(spec[i++]);
+    if (i < spec.size()) { f.type = static_cast<char>(spec[i++]); }
+    if (i < spec.size()) fail("ValueError: Invalid format specifier '" + to8(spec) + "' for object");
+    return f;
+}
+
+std::u32string pad32(const FormatSpec & f, const std::u32string & lead, const std::u32string & body, char32_t default_align, bool numeric) {
+    const long len = static_cast<long>(lead.size() + body.size());
+    if (f.width < 0 || f.width <= len) return lead + body;
+    char32_t align = f.align ? f.align : default_align;
+    char32_t fill = f.fill;
+    if (f.zero && !f.align && numeric) { fill = U'0'; align = U'='; }
+    if (f.zero && !f.align && !numeric) { fill = U'0'; align = U'<'; }
+    const size_t padn = static_cast<size_t>(f.width - len);
+    if (align == U'<') return lead + body + std::u32string(padn, fill);
+    if (align == U'>') return std::u32string(padn, fill) + lead + body;
+    if (align == U'^') { const size_t l = padn / 2; return std::u32string(l, fill) + lead + body + std::u32string(padn - l, fill); }
+    return lead + std::u32string(padn, fill) + body;   // '='
+}
+
+// 1234567 -> 1,234,567 on the leading run of digits of `body`
+std::string group_digits(const std::string & body, char sep, int every) {
+    size_t n = 0;
+    while (n < body.size() && body[n] >= '0' && body[n] <= '9') n++;
+    std::string out;
+    for (size_t i = 0; i < n; i++) {
+        if (i > 0 && (n - i) % static_cast<size_t>(every) == 0) out += sep;
+        out += body[i];
+    }
+    return out + body.substr(n);
+}
+
+std::string format_integer(const FormatSpec & f, const value & v) {
+    const int64_t x = v->as_int();
+    char t = f.type ? f.type : 'd';
+    if (t == 'n') t = 'd';
+    if (f.prec >= 0) fail("ValueError: Precision not allowed in integer format specifier");
+    if (t == 'c') {
+        if (f.sign != '-' || f.alt || f.group) fail("ValueError: Sign not allowed with integer format specifier 'c'");
+        if (x < 0 || x > 0x10ffff) fail("OverflowError: %c arg not in range(0x110000)");
+        return to8(pad32(f, U"", std::u32string(1, static_cast<char32_t>(x)), U'<', false));
+    }
+    const bool neg = x < 0;
+    const uint64_t m = neg ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x);
+    std::string digits;
+    char buf[80];
+    if (t == 'd') digits = std::to_string(m);
+    else if (t == 'x' || t == 'X' || t == 'o') { snprintf(buf, sizeof(buf), t == 'o' ? "%llo" : t == 'X' ? "%llX" : "%llx", static_cast<unsigned long long>(m)); digits = buf; }
+    else if (t == 'b') { if (m == 0) digits = "0"; for (uint64_t k = m; k; k >>= 1) digits.insert(digits.begin(), static_cast<char>('0' + (k & 1))); }
+    else fail(std::string("ValueError: Unknown format code '") + t + "' for object of type 'int'");
+    if (f.group) {
+        if (f.group == ',' && t != 'd') fail("ValueError: Cannot specify ',' with '" + std::string(1, t) + "'.");
+        if (f.zero && f.width > 0) fail("NotImplemented: kjinja does not zero-pad with a grouping separator");
+        digits = group_digits(digits, f.group, t == 'd' ? 3 : 4);
+    }
+    std::string lead = neg ? "-" : f.sign == '+' ? "+" : f.sign == ' ' ? " " : "";
+    if (f.alt) lead += t == 'x' ? "0x" : t == 'X' ? "0X" : t == 'o' ? "0o" : t == 'b' ? "0b" : "";
+    return to8(pad32(f, to32(lead), to32(digits), U'>', true));
+}
+
+std::string format_float(const FormatSpec & f, double v) {
+    char t = f.type;
+    if (t == 'n') t = 'g';
+    if (t && std::strchr("eEfFgG%", t) == nullptr) fail(std::string("ValueError: Unknown format code '") + t + "' for object of type 'float'");
+    const bool upper = t == 'E' || t == 'F' || t == 'G';
+    bool neg = !std::isnan(v) && std::signbit(v);
+    std::string body;
+    if (!std::isfinite(v)) {
+        body = std::isnan(v) ? "nan" : "inf";
+        if (upper) for (char & c : body) c = static_cast<char>(c - 32);
+        if (t == '%') body += "%";
+    } else {
+        double a = std::fabs(v);
+        if (t == '%') a *= 100.0;
+        std::string fmt = "%";
+        if (f.alt) fmt += '#';
+        fmt += ".*";
+        int prec;
+        char c;
+        if (!t) {                                    // omitted type: repr, or 'g' with at least one digit after the point
+            if (f.prec < 0) { body = float_repr(a); prec = -1; c = 0; }
+            else {
+                // 'g' with at least one digit after the point: the exponent form starts one digit earlier than C's %g
+                const int p = f.prec == 0 ? 1 : static_cast<int>(f.prec);
+                char eb[64];
+                snprintf(eb, sizeof(eb), "%.*e", p - 1, a);
+                const int e10 = std::atoi(std::strchr(eb, 'e') + 1);
+                std::string mant(eb, std::strchr(eb, 'e'));
+                if (mant.find('.') != std::string::npos) {
+                    while (mant.back() == '0') mant.pop_back();
+                    if (mant.back() == '.') mant.pop_back();
+                }
+                if (a == 0.0) { body = "0.0"; }
+                else if (e10 < -4 || e10 > p - 2) {
+                    char xb[16];
+                    snprintf(xb, sizeof(xb), "e%c%02d", e10 < 0 ? '-' : '+', std::abs(e10));
+                    body = mant + xb;
+                } else {
+                    char fb[1200];
+                    snprintf(fb, sizeof(fb), "%.*f", std::max(p - 1 - e10, 0), a);
+                    body = fb;
+                    if (body.find('.') != std::string::npos) {
+                        while (body.back() == '0') body.pop_back();
+                        if (body.back() == '.') body.pop_back();
+                    }
+                    if (body.find('.') == std::string::npos) body += ".0";
+                }
+                prec = -1; c = 0;
+            }
+        } else {
+            prec = f.prec < 0 ? 6 : static_cast<int>(f.prec > 100000 ? 100000 : f.prec);
+            c = t == '%' ? 'f' : t;
+        }
+        if (c) {
+            fmt += c;
+            const int n = snprintf(nullptr, 0, fmt.c_str(), prec, a);
+            std::vector<char> buf(static_cast<size_t>(n) + 1);
+            snprintf(buf.data(), buf.size(), fmt.c_str(), prec, a);
+            body = buf.data();
+            if (!t && body.find_first_of(".eE") == std::string::npos) body += ".0";
+        }
+        if (t == '%') body += "%";
+    }
+    if (f.neg_zero_fix && neg && body.find_first_not_of("0.%") == std::string::npos) neg = false;
+    if (f.group) {
+        if (f.zero && f.width > 0) fail("NotImplemented: kjinja does not zero-pad with a grouping separator");
+        body = group_digits(body, f.group, 3);
+    }
+    const std::string lead = neg ? "-" : f.sign == '+' ? "+" : f.sign == ' ' ? " " : "";
+    return to8(pad32(f, to32(lead), to32(body), U'>', true));
+}
+
+std::string format_string(const FormatSpec & f, const std::string & s) {
+    if (f.type && f.type != 's') fail(std::string("ValueError: Unknown format code '") + f.type + "' for object of type 'str'");
+    if (f.sign != '-') fail("ValueError: Sign not allowed in string format specifier");
+    if (f.alt) fail("ValueError: Alternate form (#) not allowed in string format specifier");
+    if (f.group) fail(std::string("ValueError: Cannot specify '") + f.group + "' with 's'.");
+    if (f.align == U'=') fail("ValueError: '=' alignment not allowed in string format specifier");
+    std::u32string t = to32(s);
+    if (f.prec >= 0 && static_cast<size_t>(f.prec) < t.size()) t.resize(static_cast<size_t>(f.prec));
+    return to8(pad32(f, U"", t, U'<', false));
+}
+
+} // namespace
+
+std::string py_format_value(const value & v, const std::string & spec) {
+    if (spec.empty()) return value_to_py_str(v);
+    const FormatSpec f = parse_spec(to32(spec));
+    if (is_val<value_bool>(v) || is_val<value_int>(v)) {
+        const std::string tp(1, f.type);
+        if (f.type && std::strchr("eEfFgG%", f.type) != nullptr) return format_float(f, v->as_float());
+        return format_integer(f, v);
+    }
+    if (is_val<value_float>(v)) return format_float(f, v->as_float());
+    if (is_val<value_string>(v)) return format_string(f, v->as_string().str());
+    fail("TypeError: unsupported format string passed to " + py_type_name(v) + ".__format__");
+}
+
+namespace {
+
+value lookup_field(const std::string & field, const std::vector<value> & args, const std::vector<std::pair<std::string, value>> & kwargs,
+                   size_t & auto_idx, int & mode) {
+    size_t i = 0;
+    while (i < field.size() && field[i] != '.' && field[i] != '[') i++;
+    const std::string first = field.substr(0, i);
+    value cur;
+    if (first.empty()) {
+        if (mode == 2) fail("ValueError: cannot switch from manual field specification to automatic field numbering");
+        mode = 1;
+        if (auto_idx >= args.size()) fail("IndexError: Replacement index " + std::to_string(auto_idx) + " out of range for positional args tuple");
+        cur = args[auto_idx++];
+    } else if (std::all_of(first.begin(), first.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+        if (mode == 1) fail("ValueError: cannot switch from automatic field numbering to manual field specification");
+        mode = 2;
+        const size_t n = static_cast<size_t>(std::stoul(first));
+        if (n >= args.size()) fail("IndexError: Replacement index " + std::to_string(n) + " out of range for positional args tuple");
+        cur = args[n];
+    } else {
+        for (const auto & k : kwargs) if (k.first == first) cur = k.second;
+        if (!cur) fail("KeyError: '" + first + "'");
+    }
+    while (i < field.size()) {
+        if (field[i] == '.') {
+            size_t j = i + 1;
+            while (j < field.size() && field[j] != '.' && field[j] != '[') j++;
+            const std::string attr = field.substr(i + 1, j - i - 1);
+            value v = py_get_attr(cur, attr);
+            if (!v) fail("AttributeError: '" + py_type_name(cur) + "' object has no attribute '" + attr + "'");
+            cur = v;
+            i = j;
+        } else if (field[i] == '[') {
+            const size_t j = field.find(']', i);
+            if (j == std::string::npos) fail("ValueError: Missing ']' in format string");
+            const std::string key = field.substr(i + 1, j - i - 1);
+            const bool numeric = !key.empty() && std::all_of(key.begin(), key.end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (is_val<value_object>(cur)) {
+                value k = numeric ? mk_int(std::stoll(key)) : mk_str(key);
+                if (!cur->has_key(k)) fail("KeyError: " + value_to_string_repr(k));
+                cur = cur->at(k);
+            } else if (is_val<value_array>(cur) || is_val<value_string>(cur)) {
+                if (!numeric) fail("TypeError: " + std::string(is_val<value_string>(cur) ? "string" : "list") + " indices must be integers or slices, not str");
+                const int64_t idx = std::stoll(key);
+                if (is_val<value_string>(cur)) {
+                    const auto chars = utf8_chars(cur->as_string().str());
+                    if (idx >= static_cast<int64_t>(chars.size())) fail("IndexError: string index out of range");
+                    cur = mk_str(chars[static_cast<size_t>(idx)]);
+                } else {
+                    if (idx >= static_cast<int64_t>(cur->as_array().size())) fail("IndexError: list index out of range");
+                    cur = cur->as_array()[static_cast<size_t>(idx)];
+                }
+            } else {
+                fail("TypeError: '" + py_type_name(cur) + "' object is not subscriptable");
+            }
+            i = j + 1;
+        } else {
+            fail("ValueError: Only '.' or '[' may follow ']' in format field specifier");
+        }
+    }
+    return cur;
+}
+
+std::string format_impl(const std::string & fmt, const std::vector<value> & args, const std::vector<std::pair<std::string, value>> & kwargs,
+                        size_t & auto_idx, int & mode, int depth) {
+    if (depth > 2) fail("ValueError: Max string recursion exceeded");
+    std::string out;
+    for (size_t i = 0; i < fmt.size();) {
+        const char c = fmt[i];
+        if (c == '{') {
+            if (i + 1 < fmt.size() && fmt[i + 1] == '{') { out += '{'; i += 2; continue; }
+            // the matching close brace; nested {} may occur in the spec
+            size_t depth_b = 1, j = i + 1;
+            while (j < fmt.size() && depth_b > 0) { if (fmt[j] == '{') depth_b++; else if (fmt[j] == '}') depth_b--; j++; }
+            if (depth_b > 0) fail("ValueError: expected '}' before end of string");
+            const std::string inner = fmt.substr(i + 1, j - i - 2);
+            // field_name [! conversion] [: spec]; the field name ends at the first ! or : (brackets may hold them)
+            size_t k = 0;
+            bool in_br = false;
+            while (k < inner.size() && (in_br || (inner[k] != '!' && inner[k] != ':'))) { if (inner[k] == '[') in_br = true; else if (inner[k] == ']') in_br = false; k++; }
+            const std::string field = inner.substr(0, k);
+            char conv = 0;
+            if (k < inner.size() && inner[k] == '!') {
+                if (k + 1 >= inner.size()) fail("ValueError: end of string while looking for conversion specifier");
+                conv = inner[k + 1];
+                k += 2;
+                if (k < inner.size() && inner[k] != ':') fail("ValueError: expected ':' after conversion specifier");
+            }
+            value v = lookup_field(field, args, kwargs, auto_idx, mode);   // the field first: {:{}} numbers the value, then the width
+            std::string spec;
+            if (k < inner.size() && inner[k] == ':') spec = format_impl(inner.substr(k + 1), args, kwargs, auto_idx, mode, depth + 1);
+            if (conv == 'r') v = mk_str(value_to_string_repr(v));
+            else if (conv == 's') v = mk_str(value_to_py_str(v));
+            else if (conv == 'a') {
+                std::string r = value_to_string_repr(v), asc;
+                char buf[16];
+                for (char32_t ch : to32(r)) { if (ch < 0x80) asc += static_cast<char>(ch); else { snprintf(buf, sizeof(buf), ch <= 0xff ? "\\x%02x" : ch <= 0xffff ? "\\u%04x" : "\\U%08x", static_cast<unsigned>(ch)); asc += buf; } }
+                v = mk_str(asc);
+            } else if (conv) fail(std::string("ValueError: Unknown conversion specifier ") + conv);
+            out += py_format_value(v, spec);
+            i = j;
+        } else if (c == '}') {
+            if (i + 1 < fmt.size() && fmt[i + 1] == '}') { out += '}'; i += 2; continue; }
+            fail("ValueError: Single '}' encountered in format string");
+        } else {
+            out += c;
+            i++;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::string py_str_format(const std::string & fmt, const std::vector<value> & args, const std::vector<std::pair<std::string, value>> & kwargs) {
+    size_t auto_idx = 0;
+    int mode = 0;   // 1 automatic numbering, 2 manual
+    return format_impl(fmt, args, kwargs, auto_idx, mode, 0);
+}
+
+
+// ---- pprint.pformat -----------------------------------------------------------------------------------
+
+namespace {
+
+size_t cplen(const std::string & s) {
+    size_t n = 0;
+    for (unsigned char c : s) if ((c & 0xC0) != 0x80) n++;
+    return n;
+}
+
+// repr() with every dict's keys sorted, as pprint's _safe_repr writes it
+std::string repr_sorted(const value & v) {
+    if (is_val<value_array>(v)) {
+        std::string out = v->kind == value_kind::TUPLE ? "(" : "[";
+        const auto & arr = v->as_array();
+        for (size_t i = 0; i < arr.size(); i++) out += (i ? ", " : "") + repr_sorted(arr[i]);
+        if (v->kind == value_kind::TUPLE) return out + (arr.size() == 1 ? ",)" : ")");
+        return out + "]";
+    }
+    if (is_val<value_object>(v)) {
+        auto items = v->as_ordered_object();
+        std::stable_sort(items.begin(), items.end(), [](const auto & a, const auto & b) {
+            try { return py_compare(a.first, b.first) < 0; } catch (const std::runtime_error &) { return py_type_name(a.first) < py_type_name(b.first); }
+        });
+        std::string out = "{";
+        for (size_t i = 0; i < items.size(); i++) out += (i ? ", " : "") + repr_sorted(items[i].first) + ": " + repr_sorted(items[i].second);
+        return out + "}";
+    }
+    return value_to_string_repr(v);
+}
+
+void pformat_impl(const value & v, std::string & out, long indent, long allowance, int level);
+
+void format_items(const std::vector<value> & items, std::string & out, long indent, long allowance, int level) {
+    indent += 1;
+    const std::string delimnl = ",\n" + std::string(static_cast<size_t>(indent), ' ');
+    std::string delim;
+    for (size_t i = 0; i < items.size(); i++) {
+        const bool last = i + 1 == items.size();
+        out += delim;
+        delim = delimnl;
+        pformat_impl(items[i], out, indent, last ? allowance : 1, level);
+    }
+}
+
+void pprint_str(const std::string & text, std::string & out, long indent, long allowance, int level) {
+    if (text.empty()) { out += value_to_string_repr(mk_str(text)); return; }
+    const std::u32string s = to32(text);
+    std::vector<std::u32string> lines;
+    for (size_t i = 0; i < s.size();) {   // splitlines(True)
+        size_t j = i;
+        while (j < s.size() && !(s[j] == '\n' || s[j] == '\r' || s[j] == 0xb || s[j] == 0xc || (s[j] >= 0x1c && s[j] <= 0x1e) || s[j] == 0x85 || s[j] == 0x2028 || s[j] == 0x2029)) j++;
+        if (j < s.size()) j += (s[j] == '\r' && j + 1 < s.size() && s[j + 1] == '\n') ? 2 : 1;
+        lines.push_back(s.substr(i, j - i));
+        i = j;
+    }
+    std::vector<std::string> chunks;
+    if (level == 1) { indent += 1; allowance += 1; }
+    long max_width1 = 80 - indent, max_width = max_width1;
+    std::string rep;
+    for (size_t i = 0; i < lines.size(); i++) {
+        rep = value_to_string_repr(mk_str(to8(lines[i])));
+        if (i + 1 == lines.size()) max_width1 -= allowance;
+        if (static_cast<long>(cplen(rep)) <= max_width1) { chunks.push_back(rep); continue; }
+        std::vector<std::u32string> parts;   // re.findall(r'\S*\s*', line) without the empty last match
+        for (size_t k = 0; k < lines[i].size();) {
+            size_t m = k;
+            while (m < lines[i].size() && !is_space(lines[i][m])) m++;
+            while (m < lines[i].size() && is_space(lines[i][m])) m++;
+            parts.push_back(lines[i].substr(k, m - k));
+            k = m;
+        }
+        long max_width2 = max_width;
+        std::u32string current;
+        for (size_t j = 0; j < parts.size(); j++) {
+            const std::u32string candidate = current + parts[j];
+            if (j + 1 == parts.size() && i + 1 == lines.size()) max_width2 -= allowance;
+            if (static_cast<long>(cplen(value_to_string_repr(mk_str(to8(candidate))))) > max_width2) {
+                if (!current.empty()) chunks.push_back(value_to_string_repr(mk_str(to8(current))));
+                current = parts[j];
+            } else {
+                current = candidate;
+            }
+        }
+        if (!current.empty()) chunks.push_back(value_to_string_repr(mk_str(to8(current))));
+    }
+    if (chunks.size() == 1) { out += rep; return; }
+    if (level == 1) out += "(";
+    for (size_t i = 0; i < chunks.size(); i++) {
+        if (i > 0) out += "\n" + std::string(static_cast<size_t>(indent), ' ');
+        out += chunks[i];
+    }
+    if (level == 1) out += ")";
+}
+
+void pformat_impl(const value & v, std::string & out, long indent, long allowance, int level) {
+    const std::string rep = repr_sorted(v);
+    const long max_width = 80 - indent - allowance;
+    if (static_cast<long>(cplen(rep)) <= max_width) { out += rep; return; }
+    if (is_val<value_object>(v) && !v->as_ordered_object().empty()) {
+        auto items = v->as_ordered_object();
+        std::stable_sort(items.begin(), items.end(), [](const auto & a, const auto & b) {
+            try { return py_compare(a.first, b.first) < 0; } catch (const std::runtime_error &) { return py_type_name(a.first) < py_type_name(b.first); }
+        });
+        out += "{";
+        const long ind = indent + 1;
+        const std::string delimnl = ",\n" + std::string(static_cast<size_t>(ind), ' ');
+        for (size_t i = 0; i < items.size(); i++) {
+            const bool last = i + 1 == items.size();
+            const std::string krep = repr_sorted(items[i].first);
+            out += krep + ": ";
+            pformat_impl(items[i].second, out, ind + static_cast<long>(cplen(krep)) + 2, last ? allowance + 1 : 1, level + 1);
+            if (!last) out += delimnl;
+        }
+        out += "}";
+    } else if (is_val<value_array>(v) && !v->as_array().empty()) {
+        const bool tup = v->kind == value_kind::TUPLE;
+        out += tup ? "(" : "[";
+        const long end_len = tup ? (v->as_array().size() == 1 ? 2 : 1) : 1;
+        format_items(v->as_array(), out, indent, allowance + end_len, level + 1);
+        out += tup ? (v->as_array().size() == 1 ? ",)" : ")") : "]";
+    } else if (is_val<value_string>(v)) {
+        pprint_str(v->as_string().str(), out, indent, allowance, level + 1);
+    } else {
+        out += rep;
+    }
+}
+
+} // namespace
+
+std::string py_pformat(const value & v) {
+    std::string out;
+    pformat_impl(v, out, 0, 0, 0);
+    return out;
+}
+
+// ---- numbers ------------------------------------------------------------------------------------
+
+namespace {
+
+value number_attr(const value & self, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), self); };
+    const bool is_float = is_val<value_float>(self);
+    if (name == "real") return is_float ? mk_val<value_float>(self->as_float()) : mk_int(self->as_int());
+    if (name == "imag") return is_float ? mk_val<value_float>(0.0) : mk_int(0);
+    if (!is_float && name == "numerator") return mk_int(self->as_int());
+    if (!is_float && name == "denominator") return mk_int(1);
+    if (is_float && name == "is_integer") return bind([](const func_args & fa) -> value {
+        const double f = Args(fa).self->as_float();
+        return mk_bool(std::isfinite(f) && f == std::floor(f));
+    });
+    if (!is_float && name == "bit_length") return bind([](const func_args & fa) -> value {
+        const int64_t x = Args(fa).self->as_int();
+        uint64_t m = x < 0 ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x);
+        int64_t n = 0;
+        while (m) { n++; m >>= 1; }
+        return mk_int(n);
+    });
+    if (!is_float && name == "__index__") return bind([](const func_args & fa) -> value { return mk_int(Args(fa).self->as_int()); });
+    return nullptr;
+}
+
+} // namespace
+
+value py_get_attr(const value & object, const std::string & name) {
+    if (is_val<value_object>(object)) return dict_method(object, name);
+    if (object->kind == value_kind::TUPLE) return seq_common(object, name);
+    if (is_val<value_array>(object)) return list_method(object, name);
+    if (is_val<value_string>(object)) return str_method(object, name);
+    if (is_intlike(object) || is_val<value_float>(object)) return number_attr(object, name);
+    return nullptr;
+}
+
+} // namespace jinja

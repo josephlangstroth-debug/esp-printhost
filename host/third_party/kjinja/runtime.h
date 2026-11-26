@@ -776,6 +776,15 @@ struct rethrown_exception : public std::exception {
 
 //////////////////////
 
+// a statement result as the output node it is: `{ x }` is str(x) at the moment it runs (a later change to x must not
+// alter it), an Undefined (set, macro definitions) and a string stay as they are
+static value output_value(value v) {
+    if (is_val<value_string>(v) || v->is_undefined()) {
+        return v;
+    }
+    return mk_val<value_string>(value_to_py_str(v));
+}
+
 // `val` is a list of statement results (text, expression values, block output); each one is printed with Python's str():
 // a string as it is, Undefined (what a `{% set %}` or a macro definition returns) as nothing, None as None, a float with
 // repr, a list or dict with its repr (a user's list is a value to print, not a list of results)
@@ -814,7 +823,7 @@ struct runtime {
         value_array results = mk_val<value_array>();
         for (const auto & stmt : prog.body) {
             value res = stmt->execute(ctx);
-            results->push_back(std::move(res));
+            results->push_back(output_value(std::move(res)));
         }
         return results;
     }

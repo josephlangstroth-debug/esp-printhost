@@ -2,6 +2,7 @@
 #include "unicode_min.h"
 #include "value.h"
 #include "pyfmt.h"
+#include "pymethods.h"
 
 #include <sstream>
 #include <stdexcept>
@@ -693,6 +694,8 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_float(input, args);
     } else if (filter_id == "round") {
         return py_filter_round(input, args);
+    } else if (filter_id == "pprint") {
+        return mk_val<value_string>(py_pformat(input));   // pprint.pformat, a long dict is wrapped over lines at 80 columns
     }
 
     // TODO: Refactor filters so this coercion can be done automatically

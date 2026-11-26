@@ -729,8 +729,5 @@ line3)KJ");
     KJ_ERR(R"KJ({printer.toolhead.nokey.x|default('H')})KJ", rf_g2);
     KJ_ERR(R"KJ({undefinedname.x})KJ", rf_g2);
 
-#ifdef KJ_KNOWN_GAPS
-    // ---- Review Focus items the engine fails today (stage 0/1 plan, Task 5) ----
-    // ---- parked: Python-semantics gaps of the vendored engine (VENDORED.md); not compiled by default ----
-#endif
+// (no parked gap tests are left: see "Known gaps" in third_party/kjinja/VENDORED.md for what differs on purpose)
 }
