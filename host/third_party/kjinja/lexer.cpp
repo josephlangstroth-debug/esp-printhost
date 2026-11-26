@@ -79,6 +79,10 @@ lexer_result lexer::tokenize(const std::string & source) {
                 char escaped_char = src[pos++];
                 // Jinja2 decodes a literal with Python's unicode-escape: \xhh \uhhhh \Uhhhhhhhh, octal \o \oo \ooo,
                 // backslash-newline vanishes, an unknown escape keeps its backslash
+                if (escaped_char == 'N') {
+                    // \N{CHARACTER NAME} needs the Unicode name table (Jinja2 decodes it, a malformed one is a syntax error there)
+                    throw lexer_exception("\\N{name} escapes are not supported (no Unicode name table)", source, pos);
+                }
                 const size_t hex_len = escaped_char == 'x' ? 2 : escaped_char == 'u' ? 4 : escaped_char == 'U' ? 8 : 0;
                 if (hex_len) {
                     if (pos + hex_len > src.size()) {
@@ -90,6 +94,9 @@ lexer_result lexer::tokenize(const std::string & source) {
                     auto [ptr, ec] = std::from_chars(first, last, value, 16);
                     if (ec != std::errc{} || ptr != last) {
                         throw lexer_exception("invalid hexadecimal escape", source, pos);
+                    }
+                    if (value > 0x10ffff) {
+                        throw lexer_exception("illegal Unicode character in a \\U escape", source, pos);
                     }
                     str += common_unicode_cpt_to_utf8(value);
                     pos += hex_len;
@@ -295,6 +302,11 @@ lexer_result lexer::tokenize(const std::string & source) {
         ) {
             JJ_DEBUG("lexer main loop at pos %zu: '%s...'", pos, src.substr(pos, 10).c_str());
             pos++; // consume '-' in {%- or {{-
+            if (pos >= src.size()) break;
+        }
+
+        if (src[pos] == '+' && last_token_type == token::open_expression) {
+            pos++; // "{+" is the no-strip form of the expression opener in Jinja2 (the same as "{%+"): the "+" is not an operator
             if (pos >= src.size()) break;
         }
 

@@ -472,8 +472,23 @@ private:
     }
 
     statement_ptr parse_test_expression() {
-        auto operand = parse_filter_expression();
-        while (is_identifier("is")) {
+        return parse_filter_expression();
+    }
+
+    // Jinja2's parse_filter_expr: filters and tests are ONE loop on an operand, so `a is divisibleby n | int` is
+    // `(a is divisibleby n) | int` and `x | length is odd` is `(x | length) is odd`
+    statement_ptr parse_filter_expression() {
+        // Filters/tests bind outside unary so -n|abs is (-n)|abs, not -(n|abs).
+        auto operand = parse_unary_expression();
+        while (is(token::pipe) || is_identifier("is")) {
+            if (is(token::pipe)) {
+                size_t start_pos = current;
+                ++current; // consume pipe
+                auto filter = parse_primary_expression();
+                if (is(token::open_paren)) filter = parse_call_expression(std::move(filter));
+                operand = mk_stmt<filter_expression>(start_pos, std::move(operand), std::move(filter));
+                continue;
+            }
             size_t start_pos = current;
             ++current; // consume 'is'
             bool negate = false;
@@ -489,19 +504,6 @@ private:
                 test_id = mk_stmt<call_expression>(call_pos, std::move(test_id), std::move(args));
             }
             operand = mk_stmt<test_expression>(start_pos, std::move(operand), negate, std::move(test_id));
-        }
-        return operand;
-    }
-
-    statement_ptr parse_filter_expression() {
-        // Filters/tests bind outside unary so -n|abs is (-n)|abs, not -(n|abs).
-        auto operand = parse_unary_expression();
-        while (is(token::pipe)) {
-            size_t start_pos = current;
-            ++current; // consume pipe
-            auto filter = parse_primary_expression();
-            if (is(token::open_paren)) filter = parse_call_expression(std::move(filter));
-            operand = mk_stmt<filter_expression>(start_pos, std::move(operand), std::move(filter));
         }
         return operand;
     }
