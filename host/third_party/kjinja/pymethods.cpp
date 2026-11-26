@@ -384,6 +384,103 @@ struct FArgs {
 
 bool py_apply_filter(const std::string & name, const value & input, const func_args & args, value & out) {
     FArgs fa(args);
+    if (name == "wordcount") {   // len(re.findall(r"\w+", str(value)))
+        fa.check("wordcount", 0, {});
+        int64_t n = 0;
+        bool in_word = false;
+        for (char32_t c : to32(value_to_py_str(input))) {
+            const bool w = is_alpha_c(c) || is_digit_c(c) || c == '_' || (c >= 0x660 && c <= 0x669);
+            if (w && !in_word) n++;
+            in_word = w;
+        }
+        out = mk_int(n);
+        return true;
+    }
+    if (name == "striptags") {   // Markup(str(value)).striptags(): drop <!-- --> and <tags>, squeeze whitespace, unescape entities
+        fa.check("striptags", 0, {});
+        const std::string s = value_to_py_str(input);
+        std::string plain;
+        for (size_t i = 0; i < s.size();) {
+            if (s.compare(i, 4, "<!--") == 0) {
+                const size_t e = s.find("-->", i + 4);
+                if (e != std::string::npos) { i = e + 3; continue; }
+            }
+            if (s[i] == '<') {
+                const size_t e = s.find('>', i + 1);
+                if (e != std::string::npos) { i = e + 1; continue; }
+            }
+            plain += s[i++];
+        }
+        std::string joined;
+        {
+            std::u32string cur;
+            std::vector<std::u32string> words;
+            for (char32_t c : to32(plain)) {
+                if (is_space(c)) { if (!cur.empty()) { words.push_back(cur); cur.clear(); } } else cur += c;
+            }
+            if (!cur.empty()) words.push_back(cur);
+            for (size_t i = 0; i < words.size(); i++) joined += (i ? " " : "") + to8(words[i]);
+        }
+        // html.unescape for the entities a template can meet: the five named ones and numeric references
+        std::string res;
+        for (size_t i = 0; i < joined.size();) {
+            if (joined[i] == '&') {
+                const size_t e = joined.find(';', i);
+                if (e != std::string::npos && e - i <= 10) {
+                    const std::string ent = joined.substr(i + 1, e - i - 1);
+                    std::string rep;
+                    if (ent == "amp") rep = "&"; else if (ent == "lt") rep = "<"; else if (ent == "gt") rep = ">";
+                    else if (ent == "quot") rep = "\""; else if (ent == "apos") rep = "'";
+                    else if (ent.size() > 1 && ent[0] == '#') {
+                        const bool hexa = ent[1] == 'x' || ent[1] == 'X';
+                        const std::string digits = ent.substr(hexa ? 2 : 1);
+                        if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [&](unsigned char d) { return hexa ? std::isxdigit(d) != 0 : std::isdigit(d) != 0; }))
+                            rep = common_unicode_cpt_to_utf8(static_cast<uint32_t>(std::stoul(digits, nullptr, hexa ? 16 : 10)));
+                    }
+                    if (!rep.empty()) { res += rep; i = e + 1; continue; }
+                }
+            }
+            res += joined[i++];
+        }
+        out = mk_str(res);
+        return true;
+    }
+    if (name == "filesizeformat") {
+        fa.check("filesizeformat", 1, {"binary"});
+        value vb = fa.get(0, "binary");
+        const bool binary = vb && vb->as_bool();
+        double bytes;
+        if (is_val<value_float>(input) || is_intlike(input)) bytes = input->as_float();
+        else if (is_val<value_string>(input)) {
+            const std::string t = input->as_string().str();
+            char * end = nullptr;
+            size_t b = t.find_first_not_of(" \t\n\r"), e = t.find_last_not_of(" \t\n\r");
+            if (b == std::string::npos) fail("ValueError: could not convert string to float: " + ("'" + t + "'"));
+            const std::string core = t.substr(b, e - b + 1);
+            bytes = std::strtod(core.c_str(), &end);
+            if (end == core.c_str() || *end != 0) fail("ValueError: could not convert string to float: " + ("'" + t + "'"));
+        } else fail("TypeError: float() argument must be a string or a real number, not '" + py_type_name(input) + "'");
+        const double base = binary ? 1024.0 : 1000.0;
+        static const char * dec[] = {"kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"};
+        static const char * bin[] = {"KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"};
+        auto fmt = [&](const std::string & f, std::vector<value> v) { return py_percent_format(f, tuple_of(std::move(v))); };
+        if (bytes == 1) { out = mk_str("1 Byte"); return true; }
+        if (bytes < base) { out = mk_str(fmt("%d Bytes", {mk_val<value_float>(bytes)})); return true; }
+        double unit = 1;
+        for (int i = 0; i < 8; i++) {
+            unit = std::pow(base, i + 2);
+            if (bytes < unit || i == 7) { out = mk_str(fmt("%.1f %s", {mk_val<value_float>(base * bytes / unit), mk_str(binary ? bin[i] : dec[i])})); return true; }
+        }
+    }
+    if (name == "safe") {   // Markup(value): the text of str(value) (a Markup type is not kept)
+        out = is_val<value_string>(input) ? input : mk_str(value_to_py_str(input));
+        return true;
+    }
+    if (name == "upper" || name == "lower" || name == "capitalize") {
+        fa.check(name.c_str(), 0, {});
+        out = call_method(mk_str(value_to_py_str(input)), name, {}, args.ctx);
+        return true;
+    }
     if (name == "center") {
         fa.check("center", 1, {"width"});
         value w = fa.get(0, "width");

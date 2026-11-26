@@ -1424,6 +1424,96 @@ b)KJ");
     KJP("raw015", R"KJ({%raw%}{%endraw%})KJ", kj_obj({}), R"KJ()KJ");
     KJP("raw016", R"KJ({% if true %}{% raw %}{x}{% endraw %}{% endif %})KJ", kj_obj({}), R"KJ({x})KJ");
     KJP("raw017", R"KJ({% raw %}  {% endraw %}|)KJ", kj_obj({}), R"KJ(  |)KJ");
+    // ---- filters3: wordcount, striptags, filesizeformat, safe, forceescape, tojson as Jinja2 writes it (sorted keys, ASCII, html-safe), upper/lower/capitalize beyond ASCII, loop.cycle
+    KJP("filters3000", R"KJ({'élan'|capitalize})KJ", kj_obj({}), R"KJ(Élan)KJ");
+    KJP("filters3001", R"KJ({'ÄB'|lower})KJ", kj_obj({}), R"KJ(äb)KJ");
+    KJP("filters3002", R"KJ({'äb'|upper})KJ", kj_obj({}), R"KJ(ÄB)KJ");
+    KJP("filters3003", R"KJ({5|capitalize})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("filters3004", R"KJ({none|upper})KJ", kj_obj({}), R"KJ(NONE)KJ");
+    KJP("filters3005", R"KJ({missing|lower})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("filters3006", R"KJ({''|capitalize})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("filters3007", R"KJ({'ßa'|upper})KJ", kj_obj({}), R"KJ(SSA)KJ");
+    KJP("filters3008", R"KJ({'hELLO wORLD'|capitalize})KJ", kj_obj({}), R"KJ(Hello world)KJ");
+    KJP("filters3009", R"KJ({'<b>a</b> <i>x</i>'|striptags})KJ", kj_obj({}), R"KJ(a x)KJ");
+    KJP("filters3010", R"KJ({'a  b\n c'|wordcount})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("filters3011", R"KJ({''|wordcount})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("filters3012", R"KJ({'a-b c'|wordcount})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("filters3013", R"KJ({'_x1 y_z'|wordcount})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("filters3014", R"KJ({'é è'|wordcount})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("filters3015", R"KJ({5|wordcount})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("filters3016", R"KJ({none|wordcount})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("filters3017", R"KJ({'<p>a &amp; b</p><!-- c --> d'|striptags})KJ", kj_obj({}), R"KJ(a & b d)KJ");
+    KJP("filters3018", R"KJ({'a &lt; b &#39;x&#x27;'|striptags})KJ", kj_obj({}), R"KJ(a < b 'x')KJ");
+    KJP("filters3019", R"KJ({'<a'|striptags})KJ", kj_obj({}), R"KJ(<a)KJ");
+    KJP("filters3020", R"KJ({' '|striptags})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("filters3021", R"KJ({5|striptags})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("filters3022", R"KJ({1|filesizeformat})KJ", kj_obj({}), R"KJ(1 Byte)KJ");
+    KJP("filters3023", R"KJ({1000|filesizeformat})KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("filters3024", R"KJ({1024|filesizeformat(true)})KJ", kj_obj({}), R"KJ(1.0 KiB)KJ");
+    KJP("filters3025", R"KJ({1500000|filesizeformat})KJ", kj_obj({}), R"KJ(1.5 MB)KJ");
+    KJP("filters3026", R"KJ({0|filesizeformat})KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("filters3027", R"KJ({123456789|filesizeformat(true)})KJ", kj_obj({}), R"KJ(117.7 MiB)KJ");
+    // python: ValueError: could not convert string to float: 'a'
+    KJP_ERR("filters3028", R"KJ({'a'|filesizeformat})KJ", kj_obj({}));
+    KJP("filters3029", R"KJ({999|filesizeformat})KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("filters3030", R"KJ({1001|filesizeformat})KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("filters3031", R"KJ({'2000'|filesizeformat})KJ", kj_obj({}), R"KJ(2.0 kB)KJ");
+    KJP("filters3032", R"KJ({1.5|filesizeformat})KJ", kj_obj({}), R"KJ(1 Bytes)KJ");
+    KJP("filters3033", R"KJ({1e30|filesizeformat})KJ", kj_obj({}), R"KJ(1000000.0 YB)KJ");
+    KJP("filters3034", R"KJ({1e27|filesizeformat})KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("filters3035", R"KJ({(-5)|filesizeformat})KJ", kj_obj({}), R"KJ(-5 Bytes)KJ");
+    KJP("filters3036", R"KJ({true|filesizeformat})KJ", kj_obj({}), R"KJ(1 Byte)KJ");
+    KJP("filters3037", R"KJ({1023|filesizeformat(true)})KJ", kj_obj({}), R"KJ(1023 Bytes)KJ");
+    KJP("filters3038", R"KJ({10240|filesizeformat(binary=true)})KJ", kj_obj({}), R"KJ(10.0 KiB)KJ");
+    KJP("filters3039", R"KJ({1536|filesizeformat(true)})KJ", kj_obj({}), R"KJ(1.5 KiB)KJ");
+    KJP("filters3040", R"KJ({'<'|forceescape})KJ", kj_obj({}), R"KJ(&lt;)KJ");
+    KJP("filters3041", R"KJ({[1]|safe})KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("filters3042", R"KJ({5|safe})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("filters3043", R"KJ({none|safe})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("filters3044", R"KJ({'a'|safe})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("filters3045", R"KJ({'é'|tojson})KJ", kj_obj({}), R"KJ("\u00e9")KJ");
+    KJP("filters3046", R"KJ({'<'|tojson})KJ", kj_obj({}), R"KJ("\u003c")KJ");
+    KJP("filters3047", R"KJ({'a&b\'c>'|tojson})KJ", kj_obj({}), R"KJ("a\u0026b\u0027c\u003e")KJ");
+    KJP("filters3048", R"KJ({none|tojson})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("filters3049", R"KJ({1.0|tojson})KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("filters3050", R"KJ({'a"b'|tojson})KJ", kj_obj({}), R"KJ("a\"b")KJ");
+    KJP("filters3051", R"KJ({ {'b':1,'a':2}|tojson })KJ", kj_obj({}), R"KJ({"a": 2, "b": 1})KJ");
+    KJP("filters3052", R"KJ({ {'b':[1,{'z':1,'y':2}],'a':2}|tojson })KJ", kj_obj({}), R"KJ({"a": 2, "b": [1, {"y": 2, "z": 1}]})KJ");
+    KJP("filters3053", R"KJ({[1,2]|tojson(2)})KJ", kj_obj({}), R"KJ([
+  1,
+  2
+])KJ");
+    KJP("filters3054", R"KJ({ {'a':1}|tojson(indent=2) })KJ", kj_obj({}), R"KJ({
+  "a": 1
+})KJ");
+    KJP("filters3055", R"KJ({[]|tojson(2)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("filters3056", R"KJ({ {}|tojson(2)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("filters3057", R"KJ({[1,[2]]|tojson(4)})KJ", kj_obj({}), R"KJ([
+    1,
+    [
+        2
+    ]
+])KJ");
+    KJP("filters3058", R"KJ({[1,[2]]|tojson(none)})KJ", kj_obj({}), R"KJ([1, [2]])KJ");
+    KJP("filters3059", R"KJ({true|tojson})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("filters3060", R"KJ({'\n\t\\'|tojson})KJ", kj_obj({}), R"KJ("\n\t\\")KJ");
+    KJP("filters3061", R"KJ({1e100|tojson})KJ", kj_obj({}), R"KJ(1e+100)KJ");
+    KJP("filters3062", R"KJ({(1,2)|tojson})KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("filters3063", R"KJ({'😀'|tojson})KJ", kj_obj({}), R"KJ("\ud83d\ude00")KJ");
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("filters3064", R"KJ({x|tojson})KJ", kj_obj({}));
+    KJP("filters3065", R"KJ({1.5e-7|tojson})KJ", kj_obj({}), R"KJ(1.5e-07)KJ");
+    // python: TypeError: no items for cycling given
+    KJP_ERR("filters3066", R"KJ({% for i in [1,2,3,4] %}{loop.cycle('a','b','c')}{% endfor %} {% for i in [1,2] %}{loop.cycle(1)}{% endfor %} {% for i in [1,2] %}{loop.cycle()}{% endfor %} {% for i in [3,4] %}{loop.previtem}{loop.nextitem}{% endfor %})KJ", kj_obj({}));
+    KJP("filters3067", R"KJ({% for i in [1,2,3] %}{loop.previtem is defined}{loop.nextitem is defined}{% endfor %})KJ", kj_obj({}), R"KJ(FalseTrueTrueTrueTrueFalse)KJ");
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("filters3068", R"KJ({missing|tojson})KJ", kj_obj({}));
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("filters3069", R"KJ({[1, missing]|tojson})KJ", kj_obj({}));
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("filters3070", R"KJ({ {'a': missing}|tojson })KJ", kj_obj({}));
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("filters3071", R"KJ({[1, {'a': [missing]}]|tojson})KJ", kj_obj({}));
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)

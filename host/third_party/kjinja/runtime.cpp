@@ -647,6 +647,11 @@ value for_statement::execute_impl(context & ctx) const {
         loop_obj->insert("length", mk_val<value_int>(filtered_items.size()));
         loop_obj->insert("previtem", i > 0 ? filtered_items[i - 1] : mk_val<value_undefined>("previtem"));
         loop_obj->insert("nextitem", i < filtered_items.size() - 1 ? filtered_items[i + 1] : mk_val<value_undefined>("nextitem"));
+        loop_obj->insert("cycle", mk_val<value_func>("cycle", [i](const func_args & a) -> value {
+            // loop.cycle(a, b, ...): the argument number (index0 % count)
+            if (a.count() == 0) throw std::runtime_error("TypeError: no items for cycling given");
+            return a.get_pos(i % a.count());
+        }));
         loop_scope.set_val("loop", loop_obj);
         scope_update_fns[i](loop_scope);
         try {

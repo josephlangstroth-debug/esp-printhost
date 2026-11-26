@@ -4,6 +4,7 @@
 #include "pyfmt.h"
 #include "pymethods.h"
 
+#include <functional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -672,7 +673,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         filter_id = "length";
     } else if (filter_id == "d") {
         filter_id = "default";
-    } else if (filter_id == "e") {
+    } else if (filter_id == "e" || filter_id == "forceescape") {
         filter_id = "escape";
     } else if (filter_id == "trim") {
         filter_id = "strip";
@@ -685,7 +686,40 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return py_filter_float(input, args);
     } else if (filter_id == "round") {
         return py_filter_round(input, args);
-    } else if (filter_id == "center" || filter_id == "truncate" || filter_id == "escape" || filter_id == "urlencode" || filter_id == "batch" ||
+    } else if (filter_id == "tojson") {
+        // Jinja2's do_tojson: json.dumps(value, sort_keys=True, indent=indent) (ensure_ascii on), then < > & ' written as \u003c ...
+        value indent = mk_val<value_undefined>();
+        for (const auto & a : args.get_args()) {
+            if (auto * k = cast_val<value_kwarg>(a)) { if (k->key == "indent") indent = k->val; else throw raised_exception("Function 'tojson' got an unexpected keyword argument '" + k->key + "'"); }
+            else indent = a;
+        }
+        if (indent->is_none()) indent = mk_val<value_undefined>();
+        {
+            // json.dumps raises TypeError for an Undefined (or a function) anywhere inside the value
+            std::function<void(const value &, int)> check = [&](const value & x, int depth) {
+                if (x->is_undefined() || is_val<value_func>(x)) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
+                if (depth > 200) return;
+                if (is_val<value_array>(x)) for (const auto & e : x->as_array()) check(e, depth + 1);
+                else if (is_val<value_object>(x)) for (const auto & kv : x->as_ordered_object()) check(kv.second, depth + 1);
+            };
+            check(input, 0);
+        }
+        func_args targs(ctx);
+        targs.push_back(input);
+        targs.push_back(mk_val<value_bool>(true));
+        targs.push_back(indent);
+        targs.push_back(mk_val<value_undefined>());
+        targs.push_back(mk_val<value_bool>(true));
+        std::string json = tojson(targs)->as_string().str(), res;
+        for (char c : json) {
+            switch (c) {
+                case '<': res += "\\u003c"; break; case '>': res += "\\u003e"; break;
+                case '&': res += "\\u0026"; break; case '\'': res += "\\u0027"; break; default: res += c;
+            }
+        }
+        return mk_val<value_string>(res);
+    } else if (filter_id == "center" || filter_id == "truncate" || filter_id == "wordcount" || filter_id == "striptags" || filter_id == "filesizeformat" ||
+               filter_id == "safe" || filter_id == "upper" || filter_id == "lower" || filter_id == "capitalize" || filter_id == "escape" || filter_id == "urlencode" || filter_id == "batch" ||
                filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort") {
         value out;
         if (py_apply_filter(filter_id, input, args, out)) return out;
