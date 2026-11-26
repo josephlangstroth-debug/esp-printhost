@@ -21,3 +21,6 @@ firmware/esp32s3/components/klipper/klipper/
 host/test/ratos/ref/
 host/test/ratos/golden/
 host/tools/ratos_oracle/.venv/
+
+# firmware images fetched back from the cluster build
+firmware/esp32s3/build-cluster/
