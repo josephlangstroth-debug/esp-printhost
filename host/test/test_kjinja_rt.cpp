@@ -2,7 +2,9 @@
 // Tests for kjinja_rt: compile once / render many and the step and depth limits (engine addition 1).
 #include <kjinja/kjinja_rt.h>
 
+#include <limits>
 #include <stdexcept>
+#include <vector>
 #include <string>
 
 #include "check.h"
@@ -104,6 +106,65 @@ void limits_off_by_default_and_native_abort_still_flagged() {
     CHECK(e.error.find("boom") != std::string::npos);
 }
 
+jinja::value kj_tuple(const std::vector<jinja::value>& items) { return jinja::mk_val<jinja::value_tuple>(items); }
+
+void repr_matches_python() {
+    CHECK(kj_repr(kj_tuple({kj_int(1), kj_int(2)})) == "(1, 2)");
+    CHECK(kj_repr(kj_tuple({kj_int(1)})) == "(1,)");
+    CHECK(kj_repr(kj_arr({kj_int(1), kj_arr({kj_int(2), kj_tuple({kj_int(3)})})})) == "[1, [2, (3,)]]");
+    CHECK(kj_repr(kj_obj({{"k", kj_arr({kj_int(1), kj_obj({{"z", kj_none()}})})}})) == "{'k': [1, {'z': None}]}");
+    CHECK(kj_repr(kj_float(1.0)) == "1.0");
+    CHECK(kj_repr(kj_str("a b")) == "'a b'");
+    CHECK(kj_repr(kj_str("it's")) == "\"it's\"");
+    CHECK(kj_repr(kj_str("say \"x\"")) == "'say \"x\"'");
+    CHECK(kj_repr(kj_bool(true)) == "True");
+    CHECK(kj_repr(kj_none()) == "None");
+    {
+        auto o = jinja::mk_val<jinja::value_object>();
+        o->insert(kj_int(1), kj_str("a"));
+        o->insert(kj_none(), kj_int(2));
+        CHECK(kj_repr(o) == "{1: 'a', None: 2}");
+    }
+    CHECK(kj_repr(kj_float(1e16)) == "1e+16");
+    CHECK(kj_repr(kj_float(1e-5)) == "1e-05");
+    CHECK(kj_repr(kj_float(0.1 + 0.2)) == "0.30000000000000004");
+    CHECK(kj_repr(kj_float(-0.0)) == "-0.0");
+    CHECK(kj_repr(kj_float(std::numeric_limits<double>::infinity())) == "inf");
+    CHECK(kj_repr(kj_str("tab\there")) == "'tab\\there'");
+    CHECK(kj_repr(kj_obj()) == "{}");
+    CHECK(kj_repr(kj_tuple({})) == "()");
+    CHECK(kj_repr(kj_arr({})) == "[]");
+    CHECK(kj_repr(kj_str("a\\b")) == "'a\\\\b'");
+}
+
+void deepcopy_independent() {
+    auto inner = kj_arr({kj_int(2)});
+    auto src = kj_obj({{"l", kj_arr({kj_int(1), inner})}, {"t", kj_tuple({kj_int(3)})}});
+    jinja::value cp = kj_deepcopy(src);
+    inner->push_back(kj_int(9));
+    CHECK(kj_repr(cp) == "{'l': [1, [2]], 't': (3,)}");
+    CHECK(kj_repr(src) == "{'l': [1, [2, 9]], 't': (3,)}");
+}
+
+void deepcopy_keeps_key_order_and_kinds() {
+    auto o = jinja::mk_val<jinja::value_object>();
+    o->insert(kj_str("z"), kj_int(1));
+    o->insert(kj_int(1), kj_int(2));
+    o->insert(kj_none(), kj_int(3));
+    jinja::value cp = kj_deepcopy(o);
+    CHECK(cp.get() != static_cast<jinja::value_t*>(o.get()));
+    CHECK(kj_repr(cp) == "{'z': 1, 1: 2, None: 3}");
+    CHECK(kj_repr(cp) == kj_repr(o));
+    jinja::value five = kj_int(5);
+    CHECK(kj_deepcopy(five).get() == five.get());
+    jinja::value null;
+    CHECK(!kj_deepcopy(null));
+    auto t = kj_tuple({kj_arr({kj_int(1)})});
+    jinja::value tc = kj_deepcopy(t);
+    CHECK(tc->kind == jinja::value_kind::TUPLE);
+    CHECK(tc->as_array()[0].get() != t->as_array()[0].get());
+}
+
 }  // namespace
 
 void test_kjinja_rt() {
@@ -113,4 +174,7 @@ void test_kjinja_rt() {
     limits_depth();
     limits_abort();
     limits_off_by_default_and_native_abort_still_flagged();
+    repr_matches_python();
+    deepcopy_independent();
+    deepcopy_keeps_key_order_and_kinds();
 }

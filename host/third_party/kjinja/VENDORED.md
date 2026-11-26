@@ -64,7 +64,7 @@ commit and re-apply each change (the "what" column says where to look).
 | `string.cpp` | `#include "jinja/string.h"` / `"jinja/value.h"` -> `"string.h"` / `"value.h"` | flat directory |
 | `runtime.h` | new `struct exec_limits` (step and depth counters, `should_abort`, `tripped`) before `struct context`; `context::limits` pointer (null = no counting), copied by the child-scope copy constructor (and so by `snapshot()`); added `<cstdint>` and `<functional>` includes | macro runtime limits (plan Task 11); see `kjinja_rt.h` |
 | `runtime.cpp` | `statement::execute` (the single non-virtual wrapper): one step and one depth level per call when `ctx.limits` is set, a small RAII guard unwinds the depth, trips with `template step limit exceeded`, `template depth limit exceeded` or `template render aborted` (`should_abort` polled every 256 steps) | same; direct `execute_impl` calls and native builtin loops are not counted |
-| `kjinja_rt.h`, `kjinja_rt.cpp` | NEW files (not vendored): `KjTemplate::compile` (parse once) and `kj_render(const KjTemplate&, globals, KjLimits*)` | compile once, render many |
+| `kjinja_rt.h`, `kjinja_rt.cpp` | NEW files (not vendored): `KjTemplate::compile` (parse once) and `kj_render(const KjTemplate&, globals, KjLimits*)` | compile once, render many; `kj_deepcopy` (Python copy.deepcopy of template values) and `kj_repr` (Python repr, wrapper over `value_to_string_repr`), plan Task 12 |
 
 What `unicode.h` was used for: `common_unicode_cpt_to_utf8` (the `\xNN` escape in string literals,
 lexer.cpp) and `common_parse_utf8_codepoint` with `utf8_parse_result` (decoding non-ASCII text for the

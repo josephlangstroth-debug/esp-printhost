@@ -3,6 +3,9 @@
 
 #include <exception>
 #include <stdexcept>
+#include <typeinfo>
+#include <utility>
+#include <vector>
 
 #include "lexer.h"
 #include "parser.h"
@@ -47,3 +50,29 @@ KjResult kj_render(const KjTemplate& t, const jinja::value& globals, KjLimits* l
     }
     return r;
 }
+
+jinja::value kj_deepcopy(const jinja::value& v) {
+    if (!v) return v;
+    switch (v->kind) {
+        case jinja::value_kind::ARRAY:
+        case jinja::value_kind::TUPLE: {
+            std::vector<jinja::value> items;
+            items.reserve(v->as_array().size());
+            for (const auto& e : v->as_array()) items.push_back(kj_deepcopy(e));
+            if (v->kind == jinja::value_kind::TUPLE) return jinja::mk_val<jinja::value_tuple>(std::move(items));
+            return jinja::mk_val<jinja::value_array>(std::move(items));
+        }
+        case jinja::value_kind::OBJECT: {
+            const jinja::value_t& ref = *v;
+            if (typeid(ref) != typeid(jinja::value_object_t)) return v;
+            auto o = jinja::mk_val<jinja::value_object>();
+            o->has_builtins = static_cast<const jinja::value_object_t&>(ref).has_builtins;
+            for (const auto& kv : v->as_ordered_object()) o->insert(kj_deepcopy(kv.first), kj_deepcopy(kv.second));
+            return o;
+        }
+        default:
+            return v;
+    }
+}
+
+std::string kj_repr(const jinja::value& v) { return jinja::value_to_string_repr(v); }
