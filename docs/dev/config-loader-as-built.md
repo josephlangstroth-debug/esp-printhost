@@ -50,3 +50,141 @@ No code. Files: `docs/dev/config-loader-reference-notes.md` (sections N1 to N9),
   (`save_variables.py:15-16`) can raise `OSError` from `open(filename, 'w')` when the directory is unwritable; that is not a `command_error`,
   so Klipper does not turn it into `config.error`. Task 9 or 10 must decide how the C++ side reports it. Do not run a cluster job while
   `make_golden.py` is writing `host/test/ratos/golden` (rsync fails with code 23).
+
+## Task 2: Oracle foundation and the hand-written reader vectors (recorded in Task 3 from the Task 2 report)
+
+All files under `host/tools/cfg_oracle/`, run as `python3 -I -X utf8 <script>`.
+
+- `common.py`: `PYVER = '3.12.3'`; `HOST`, `REF_DIR`, `REFS_SHA`; `load_klipper(name)` (`configfile`, `pins`, `board_pins`, `save_variables`; checks the file against
+  `refs.sha256`, raises `SystemExit('<file> sha256 differs from refs.sha256')`); `FakePrinter(config_file)` (nested `command_error`, `get_start_args()`,
+  `lookup_object(name, default=None)` which always returns the gcode stub with `register_command` and `request_restart`); `scratch_dir()` (fresh directory under
+  `/dev/shm`, `$TMPDIR` with a warning if it is missing); `canon(obj)`; `file_bytes(value)`; `VRoot(files)` (`.root`, `.real(vpath)`, `.to_v(text)`);
+  `real_save(main_path, sets, removes) -> str` (the real `ConfigAutoSave.set`, `remove_section`, `cmd_SAVE_CONFIG`; gcode errors propagate as `FakePrinter.command_error`).
+- `oracle_reader.py`: `run_case(case)`, `run_edit_case(chain_dir, target, new_bytes, main='printer.cfg')` (the `main` keyword is an addition to the plan's
+  signature; copytree follows symlinks; texts map the scratch copy to `/v`), `load_real(main_real, to_v)`, `--selftest`.
+- `gen_reader_vectors.py`: `--update`, `--check`, `--catalogue`, `--interp-diff`. 293 cases in `host/test/cfg/vectors/reader/{parser,include,autosave}.jsonl`;
+  manifest `host/test/cfg/vectors.sha256` (first line `# python 3.12.3`). 74 of the 293 have `ok=false`.
+- Result fields in fixed order: `ok`, `error{class,text}`, `files`, `sections`, `defaults`, `autosave{found,sections,defaults}`, `warnings`, `raw_config`.
+
+Notes later tasks and the C++ comparison must follow (they are baked into the expected values):
+
+1. `'/v/'` in the TEXT of a vector file means an absolute path: the oracle rewrites it to the scratch path when it writes the file (text files only, not `{"hex"}`)
+   and maps the scratch path back to `/v` in every reported text.
+2. A case file key ending in `/` makes an empty directory (an addition to the plan's case format).
+3. `autosave.found` means "the block text returned by `_find_autosave_data` is non-empty". It is true for a header followed by an empty block (the real code
+   returns `'\n\n'`), false after a corruption warning and when `ok=false`. A file with no header and no corruption gives `found=false` too. The C++ reader or the
+   comparison must reproduce this meaning, or derive "header present" separately.
+4. `sections` and `defaults` come from the parser's private `_sections` and `_defaults` (no inherited defaults in a section's options); `raw_config` uses `options()`
+   order, so inherited defaults come last. The returned `sections` is the merged regular parser after `load_main_config`, which already has the autosave block appended;
+   `autosave` holds the autosave-only parser.
+5. Klipper opens files in text mode, so lone `\r` and `\r\n` become `\n` before parsing; the C++ reader's CR and CRLF handling must match. Invalid UTF-8 (a `{"hex"}`
+   file) gives `Unable to open config file <path>` (Klipper catches the decode error as a failed open).
+6. Only `ConfigFileReader.read_config_file` (file order) and `ConfigAutoSave._find_autosave_data` (`found`) are wrapped, recording only; `append_fileconfig` is not.
+7. Open concerns of Task 2: `run_edit_case` and `real_save` had no committed test then; Task 3 now exercises `real_save` (the `+block` chains); `run_edit_case` is
+   exercised by the fuzz tasks (Task 18). 74 of the 293 vectors are rejections; the comparison must follow the result fields exactly, including the silently
+   dropped autosave duplicate.
+
+## Task 3: Real-chain corpus, Configurator variants, and the L2 spike
+
+Files: `host/tools/cfg_oracle/fetch_tree.py`, `make_corpus.py`, `ratos_tree.sha256` (920 lines: the comment line plus 919 files), `corpus.json`, `corpus.sha256`,
+`l2/run_l2.sh`, `l2/l2_node.sh`, `l2/l2_dump.py`; `README.md` gained three table rows. Nothing generated is committed: `host/test/cfg/ref/tree/`,
+`host/test/cfg/ref/chains/`, `host/test/cfg/ref/oracle-root/`, `host/test/cfg/golden/chains/` and `host/test/cfg/golden/l2/` are gitignored (the existing `.gitignore`
+lines cover them).
+
+### Interfaces as built
+
+- `fetch_tree.py [--update] [--tarball F]`: `gh api repos/Rat-OS/RatOS-configurator/tarball/<pin>`, extracts `configuration/` into `host/test/cfg/ref/tree/`, verifies
+  every file against `ratos_tree.sha256` (also extra and missing files). Prints `tarball sha256 <hex>` and `tree: 356 cfg files, manifest ok`. Python names:
+  `TREE`, `MANIFEST`, `sha256_file(path)`, `walk(root)` (sorted relative paths), `verify(root) -> [problems]`, `COMMIT`.
+- `make_corpus.py --update | --check | --generate`; Python names later tasks may import: `CHAINS`, `ORACLE_ROOT`, `GOLDEN`, `run_chain(chain_dir, main) -> result`,
+  `counts(result)`, `chain_dir(name)`, `main_of(name)` (`printer.cfg`, or `RatOS.cfg` for `oracle-root`), `entry_list()`, `STORED`, `DERIVED`, `GENERATED`.
+  `--check` verifies the tree manifest, `corpus.sha256`, that each chain's `RatOS/` equals the tree byte for byte, re-runs the real reader on every chain and compares
+  the counts in `corpus.json` and the golden file; it ends `corpus ok: 19 entries (8 generated, 6 derived, 0 failed)`. `--update` is deterministic (run twice,
+  `corpus.sha256` byte-equal).
+- Chains: `host/test/cfg/ref/chains/<name>/` is a real directory with `printer.cfg`, `RatOS.cfg`, `ratos-variables.cfg` (and `sensorless-homing-x.cfg` / `-y.cfg` for the
+  sensorless variants) and `RatOS/`. Goldens: `host/test/cfg/golden/chains/<name>.json` = canonical JSON (`common.canon`) of the `load_real` result, one line, main
+  `/v/printer.cfg` (`/v/RatOS.cfg` for `oracle-root`). Paths in texts are `/v/...`.
+- `corpus.json`: `{"tree_commit", "python", "entries": [...]}`; entry = `name`, `kind` (`stored`, `oracle-root`, `derived`, `generated`, `failed`), `choices` (words), `files_read`,
+  `sections`, `options`, `macros`, `delayed`, `kinds`, plus `ok` and `error_class` (added; a Klipper error would be a result). `failed` entries carry `error` instead of counts.
+  `corpus.sha256`: `<sha256>  chains/<name>/<file>` (or `oracle-root/<file>`) for every file except the `RatOS/` copies (those are covered by `ratos_tree.sha256`).
+
+### Counts measured (all ok=true, no Klipper error)
+
+| entry | kind | files | sections | options | macros | delayed | kinds |
+|---|---|---|---|---|---|---|---|
+| owner | stored | 23 | 236 | 586 | 189 | 5 | 37 |
+| baseline | stored | 23 | 236 | 587 | 189 | 5 | 37 |
+| variant-extruder-e0, variant-hotend-rapido-uhf | stored | 23 | 236 | 587 | 189 | 5 | 37 |
+| oracle-root | oracle-root | 26 | 232 | 484 | 188 | 5 | 35 |
+| owner+include, owner+crlf | derived | 23 | 236 | 586 | 189 | 5 | 37 |
+| owner+block | derived | 23 | 236 | 587 | 189 | 5 | 37 |
+| baseline+include, baseline+crlf | derived | 23 | 236 | 587 | 189 | 5 | 37 |
+| baseline+block | derived | 23 | 236 | 588 | 189 | 5 | 37 |
+| gen-sensorless-x, gen-sensorless-y | generated | 24 | 236 | 589 | 189 | 5 | 37 |
+| gen-accel-sbc | generated | 24 | 238 | 590 | 189 | 5 | 37 |
+| gen-accel-controlboard | generated | 23 | 237 | 589 | 189 | 5 | 37 |
+| gen-toolboard, gen-3z-toolboard-ebb42 | generated | 23 | 241 | 599 | 189 | 5 | 38 |
+| gen-filament-sensor | generated | 23 | 238 | 594 | 189 | 5 | 37 |
+| gen-4pin-fans | generated | 23 | 236 | 589 | 189 | 5 | 37 |
+
+The plan's expected numbers hold: baseline files 23, sections 236, options 587, macros 189, delayed 5, kinds 37; owner options 586 (sections and files equal). So no
+amendment of design section 1 was needed. "macros" counts sections named `gcode_macro *`, "delayed" `delayed_gcode *`, "kinds" the distinct first words of section
+names. The `+block` chains: the block is the real one written by `common.real_save` (probe `z_offset`, input_shaper `shaper_freq_x`, extruder `control` = pid and `pid_kp`);
+the golden has `autosave.found` true, three autosave sections and no warning. `+include` reads no extra file (the glob matches nothing; files stays 23).
+
+### Step 1, the Configurator probe: passed
+
+Sensorless X endstop generated `printer.cfg`, `RatOS.cfg`, `ratos-variables.cfg` and `sensorless-homing-x.cfg`. Deviation: the plan's pass criterion
+`grep -c '^\[' printer.cfg` above 100 cannot hold, because the Configurator's `printer.cfg` and `RatOS.cfg` hold only 8 and 37 header lines (the rest is included from the
+tree); the sensible reading, sections of the LOADED chain above 100, holds (236). The result is recorded in `corpus.json` as `gen-sensorless-x`.
+
+### Step 4, generated variants: 8 of 8 generated, 0 failed
+
+All eight attempts (sensorless X, sensorless Y, accelerometers on the host computer, accelerometers on the control board, toolboard EBB36, a filament sensor on the
+control board, a toolboard EBB42 for the control board's 3-Z file, 4-pin fans) succeeded and load through the real reader. Overrides are in the stage-2 workspace
+`choices/gen-*.overrides.json` (outside every repository). The `gen-3z-toolboard-ebb42` entry gives the same counts as `gen-toolboard`; the two are different
+toolboards, not different 3-Z files (the board's `extruderlessConfig` is chosen by the Configurator whenever every toolhead has a toolboard); I did not diff their text.
+To save queue time all eight ran in one `srun` allocation (the per-call `generate.sh` waited about 12 minutes in the Slurm queue behind other jobs for each of its two
+steps); `make_corpus.py --generate` keeps the per-call path for re-generation.
+
+### Deviations from the plan
+
+1. Each chain's `RatOS/` holds the 356 `*.cfg` files of the tree, not the whole 919-file tree (286 MB of images, scripts and JSON that the reader never opens; 20 copies in
+   `/dev/shm` for the mutation cases would not pay). `fetch_tree.py` and `ratos_tree.sha256` cover all 919 files; `--check` compares each chain's `RatOS/` to the tree.
+2. `ratos_tree.sha256` lists the 919 files of the whole `configuration/` directory (the plan says "356 `.cfg` files and the rest as fetched"). `fetch_tree.py` refuses
+   links and `..` in the tarball. The whole tree is byte-equal to `stage2-groundwork/configurator/src/configuration` (`diff -rq` prints nothing), so the plan's 21-file check
+   holds a fortiori.
+3. `corpus.json` entries carry `ok` and `error_class` (not in the plan) and `failed` entries; `--generate` is a mode of `make_corpus.py`.
+4. The probe criterion, see above.
+5. The L2 spike ran on `jogelab-vm` (venv from wheels), not in a bwrap sandbox on `jogewindows`, see below.
+
+### L2 spike: success (about 40 minutes of the 3-hour time box)
+
+Real `klippy.py` of Rat-OS/klipper at the pin reaches `ready` over the `baseline` and the `owner` chains and writes `printer.configfile.settings` (233 sections, 904 option
+entries for `baseline`; a `l2_dump` section is among them) as JSON to `host/test/cfg/golden/l2/<chain>.json` (gitignored). Run: `host/tools/cfg_oracle/l2/run_l2.sh [chain]`
+(about 45 s once the node answers). Facts the next person needs:
+
+- Where: `/shared/home/hpc/ratos-esp/cfgl2/` (own directory), `srun -p fast -w jogelab-vm` (override with `L2_NODE`). `jogewindows` is busy with 16-CPU build jobs of others and
+  its queue wait was the dominant cost of Task 3 (12 minutes per Configurator call); `jogelab-vm` (Python 3.14.4, gcc, no `bwrap` needed) was idle.
+- Environment: a venv in `/tmp/cfgl2-venv-<uid>` on the node, `pip install cffi pyserial greenlet jinja2 markupsafe numpy` (wheels, current versions, not
+  `klippy-requirements.txt`'s pins). Klipper therefore ran on CPython 3.14.4 with Jinja2 3.x, NOT 3.12.3 with Jinja2 2.11.3: the L2 output is a cross-check of the loader's
+  typed reads, not an authority for the macro text (Task 15 and the macro oracle keep their own pinned versions). `chelper` compiles with the node's gcc.
+- Klipper files: `klippy/` of the pin, fetched with `gh api` and cached in `$TMPDIR/cfgl2-klippy-<pin>`. RatOS's own extensions (`ratos`, `ratos_homing`, `gcode_shell_command`,
+  `z_offset_probe`, `fastconfig`, `named_offsets`, ...: the tree's `klippy/*.py`) are copied into `klippy/extras` as `scripts/ratos-common.sh` symlinks them on a real install; without
+  them `check_unused` fails with `Section 'ratos_homing' is not a valid config section`. `ratos.py` imports numpy. `pygam` (tree `klippy/requirements.txt`) was not needed.
+- Config: the chain is copied to `<run>/home/printer_data/config`, `/home/pi/printer_data` in `printer.cfg` and `RatOS.cfg` is rewritten to the run directory (the generated
+  `[save_variables] filename` is an absolute path of a real install and Klipper creates the file at load), and a last section `[l2_dump]` (extras module `l2/l2_dump.py`) is
+  appended to the COPY. It writes `configfile.get_status(0.)` (`settings`, `config`, `save_config_pending`) when `klippy:ready` fires.
+- MCUs: `-i empty.gcode -o <run>/out.bin -d <skr2 dict> -d rpi=<skr2 dict>`. The pin's `klippy.py` takes `-d name=file` for a second MCU (`arg_dictionary`, klippy.py:249);
+  the chain has an `[mcu rpi]` and no Linux-MCU dictionary exists here, so the SKR 2 dictionary stands in for it (batch mode only reads the command table). `-o /dev/null` fails
+  (`/dev/null-rpi` is opened for the second MCU), hence the real output file name.
+- Consequences for the gate: `settings` lists only the options Klipper actually read (233 of 236 sections), which is what the design 15.1 getter-trace comparison needs.
+  Nothing in the gate depends on L2, as planned (decision 7). Not done: L2 over the other 17 chains; a diff of `settings` against the loader (phase 1 has no loader yet).
+
+### Notes for later tasks
+
+- Tasks 5 and later read the corpus through `host/test/cfg/ref/chains/<name>/` (copy to the cluster with the rest of `host/test/cfg/ref/`, which `jogelab-test.sh` copies) and the
+  goldens in `host/test/cfg/golden/chains/<name>.json`. The goldens' `files` are `/v/printer.cfg`, `/v/RatOS.cfg`, `/v/RatOS/...`.
+- `--update` rebuilds all chains and goldens (about 3 seconds). It never regenerates the Configurator output; for that use `--generate` (needs `ssh jogelab`, 12+ minutes if the
+  node is busy) after deleting a chain directory.
+- The default cluster run was not repeated for this task: no C or C++ file, CMake file or test changed (only Python, shell, JSON, hash manifests and Markdown).

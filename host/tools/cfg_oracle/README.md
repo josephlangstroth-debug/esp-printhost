@@ -15,6 +15,9 @@ reads the files they write.
 | `common.py` | `load_klipper`, `FakePrinter`, `VRoot`, `scratch_dir`, `canon`, `real_save`, `PYVER` |
 | `oracle_reader.py` | `run_case`, `run_edit_case`, `--selftest` |
 | `gen_reader_vectors.py` | the hand-written reader vectors: `--update`, `--check`, `--catalogue`, `--interp-diff` |
+| `fetch_tree.py` | fetch the pinned RatOS `configuration/` tree into `host/test/cfg/ref/tree/` and verify it against `ratos_tree.sha256` (`--update` writes the manifest) |
+| `make_corpus.py` | the real-chain corpus (`--update`, `--check`, `--generate`): chains under `host/test/cfg/ref/chains/`, the real Klipper result of each under `host/test/cfg/golden/chains/`, `corpus.json`, `corpus.sha256` |
+| `l2/run_l2.sh` | L2 spike: real `klippy.py` in batch mode over a chain, `printer.configfile.settings` as JSON (`l2/l2_node.sh`, `l2/l2_dump.py`) |
 
 Scratch trees live under `/dev/shm` (RAM; the laptop's flash is an eMMC). Vectors: `host/test/cfg/vectors/reader/{parser,include,autosave}.jsonl`,
 manifest `host/test/cfg/vectors.sha256` (first line `# python 3.12.3`, then SHA-256 and path of each file). All names in them are invented
