@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Build and test host/ on the jogelab cluster. Never compile host/ on the laptop: it has 2 cores.
 #
-#   host/tools/jogelab-test.sh                      build the test programs, run ctest
+#   host/tools/jogelab-test.sh                      build the test programs (incl. gcode_rt_diff), run ctest
 #   host/tools/jogelab-test.sh --target ph_tests    build only that target (repeatable)
 #   host/tools/jogelab-test.sh --run './ph_tests'   after the build, run this in the build dir
 #                                                   ($HOSTSRC = the host/ sources); its output is printed
