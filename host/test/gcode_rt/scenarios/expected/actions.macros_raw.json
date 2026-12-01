@@ -153,6 +153,55 @@
    "variables": [],
    "rename_existing": null,
    "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NONE",
+   "gcode": "\n{action_call_remote_method(none)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_INT",
+   "gcode": "\n{action_call_remote_method(5, a=1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_FLOAT",
+   "gcode": "\n{action_call_remote_method(1.5)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TRUE",
+   "gcode": "\n{action_call_remote_method(true)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_LIST",
+   "gcode": "\n{action_call_remote_method([1, \"a\"])}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DICT",
+   "gcode": "\n{action_call_remote_method({\"a\": 1})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_KEYS",
+   "gcode": "\n{action_call_remote_method(\"m\", d={none: \"n\", 2.5: \"f\", true: \"t\", false: \"u\", 3: \"i\", \"s\": \"s\"})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
   }
  ],
  "delayed": [

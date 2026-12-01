@@ -129,7 +129,7 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
     g.insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
         static const ArgSpec spec{"_action_call_remote_method", {"method"}, 1, true};
         Bound b = bind_args(a, spec);
-        rt->host().remote_method(jinja::value_to_py_str(b.v[0]), b.extra);
+        rt->host().remote_method(b.v[0], b.extra);
         return kj_str("");
     }));
 }

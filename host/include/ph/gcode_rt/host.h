@@ -36,7 +36,8 @@ public:
     virtual std::string state_message(bool shutdown, const std::string& reason) = 0;
     virtual std::string software_version() { return ""; }
     virtual void request_restart(const std::string& /*kind*/) {}
-    virtual void remote_method(const std::string& /*method*/,
+    // `method` is the object the template passed, as webhooks.call_remote_method gets it (usually a string)
+    virtual void remote_method(const jinja::value& /*method*/,
                                const std::vector<std::pair<std::string, jinja::value>>& /*kwargs*/) {}
 };
 

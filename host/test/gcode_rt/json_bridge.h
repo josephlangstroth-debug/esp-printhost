@@ -40,10 +40,33 @@ inline jinja::value json_to_value(const nlohmann::ordered_json& j) {
     }
 }
 
+// The key json.dumps writes for a dict key (Python's encoder: a str as it is, None "null", True "true", False
+// "false", an int in decimal, a float by repr, with Infinity, -Infinity and NaN for the three non-finite ones). A key of
+// another kind (a tuple, say) is a TypeError in Python; the runtime refuses such a call before it reaches a host, and
+// here it falls back to its repr.
+inline std::string json_dict_key(const jinja::value& k) {
+    using jinja::value_kind;
+    if (!k) return "null";
+    switch (k->kind) {
+        case value_kind::STRING: return k->as_string().str();
+        case value_kind::NONE: return "null";
+        case value_kind::BOOLEAN: return k->as_bool() ? "true" : "false";
+        case value_kind::INTEGER: return std::to_string(static_cast<long long>(k->as_int()));
+        case value_kind::REAL: {
+            const double d = k->as_float();
+            if (d != d) return "NaN";
+            if (d > 1.7976931348623157e308) return "Infinity";
+            if (d < -1.7976931348623157e308) return "-Infinity";
+            return kj_repr(k);
+        }
+        default: return kj_repr(k);
+    }
+}
+
 // CALL IT AS ::value_to_json(v): the engine has a jinja::value_to_json too (value.h), and an unqualified call with a
 // jinja::value argument is ambiguous through argument-dependent lookup.
 // A tuple becomes the tagged object, exactly as contexts.py writes it. A dict key that is not a string becomes
-// its Python repr (JSON object keys are strings). None and Undefined become null; a function becomes its text.
+// the text json.dumps writes for it (json_dict_key). None and Undefined become null; a function becomes its text.
 inline nlohmann::ordered_json value_to_json(const jinja::value& v) {
     using J = nlohmann::ordered_json;
     using jinja::value_kind;
@@ -67,8 +90,7 @@ inline nlohmann::ordered_json value_to_json(const jinja::value& v) {
         case value_kind::OBJECT: {
             J o = J::object();
             for (const auto& kv : v->as_ordered_object()) {
-                std::string key = kv.first->kind == value_kind::STRING ? kv.first->as_string().str() : kj_repr(kv.first);
-                o[key] = ::value_to_json(kv.second);
+                o[json_dict_key(kv.first)] = ::value_to_json(kv.second);
             }
             return o;
         }
