@@ -745,6 +745,7 @@ struct value_undefined_t : public value_t {
     value_undefined_t(const std::string & h = "") : value_t(kind_id), hint(h) {}
     virtual std::string type() const override { return hint.empty() ? "Undefined" : "Undefined (hint: '" + hint + "')"; }
     virtual bool is_undefined() const override { return true; }
+    virtual bool is_hashable() const override { return true; }   // Undefined.__hash__ is id(type(self)): a dict key, equal to every other Undefined
     virtual bool as_bool() const override { return false; }
     virtual std::string as_repr() const override { return type(); }
     virtual const func_builtins & get_builtins() const override;

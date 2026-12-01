@@ -616,6 +616,10 @@ const func_builtins & global_builtins() {
                 return mk_val<value_bool>(false);
             }
             if (is_val<value_array>(haystack)) {
+                if (array_seq(haystack) == value_array_t::SEQ_DICT_VIEW && cast_val<value_array>(haystack)->aux[0] == 0 &&
+                    (is_val<value_array>(needle) && !is_val<value_tuple>(needle))) {   // a keys() view tests with hash(): a list or dict is unhashable
+                    throw raised_exception("TypeError: unhashable type: '" + needle->type() + "'");
+                }
                 for (const auto & item : haystack->as_array()) {
                     if (py_equal_elem(needle, item)) {
                         return mk_val<value_bool>(true);

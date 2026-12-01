@@ -6332,33 +6332,44 @@ static void test_group_undefarg2() {
     KJP("undefarg2020", R"KJ({% set d = {} %}{ d.update({'a':nosuch}) }{d|length})KJ", kj_obj({}), R"KJ(None1)KJ");
     KJP("undefarg2021", R"KJ({% set l = [] %}{ l.extend(nosuch) }{l})KJ", kj_obj({}), R"KJ(None[])KJ");
     KJP("undefarg2022", R"KJ({% set l = [1] %}{ l.append(nosuch) }{l|length})KJ", kj_obj({}), R"KJ(None2)KJ");
-    KJP("undefarg2023", R"KJ({ [1,2,3]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([])KJ");
-    KJP("undefarg2024", R"KJ({ [[1],[0],[]]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([[1]])KJ");
-    KJP("undefarg2025", R"KJ({ [[1],[0],[]]|rejectattr(0)|list })KJ", kj_obj({}), R"KJ([[0], []])KJ");
-    KJP("undefarg2026", R"KJ({ [1,0,2]|selectattr(none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
-    KJP("undefarg2027", R"KJ({ [1,0,2]|rejectattr(none)|list })KJ", kj_obj({}), R"KJ([0])KJ");
-    KJP("undefarg2028", R"KJ({ [1,0,2]|selectattr(nosuch)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("undefarg2023", R"KJ({ {nosuch: 1} }{ {nosuch: 1}|length }{ {nosuch: 1}[nosuch] }{ {nosuch: 1}[other] })KJ", kj_obj({}), R"KJ({Undefined: 1}111)KJ");
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("undefarg2024", R"KJ({ {}.get(nosuch) }{ {'a':1}.get(params.X) }{ {'a':1}.get(nosuch, 5) })KJ", kj_obj({}));
+    KJP("undefarg2025", R"KJ({% set d = {} %}{ d.setdefault(nosuch) }{ d.setdefault(nosuch, 3) }{d|length}{ d.pop(nosuch, 1) }{d|length})KJ", kj_obj({}), R"KJ(NoneNone1None0)KJ");
+    KJP("undefarg2026", R"KJ({% set d = {'a':1} %}{ nosuch in d }{ d[nosuch] is defined }{ d.pop(nosuch, 'x') })KJ", kj_obj({}), R"KJ(FalseFalsex)KJ");
+    KJP("undefarg2027", R"KJ({% set d = {} %}{% set _ = d.update({nosuch: 1}) %}{ d }{ nosuch in d }{ d.keys()|list }{ d.keys()|first is undefined })KJ", kj_obj({}), R"KJ({Undefined: 1}True[Undefined]True)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("undefarg2028", R"KJ({ [] in {}.keys() })KJ", kj_obj({}));
+    KJP("undefarg2029", R"KJ({ [] in {}.values() }{ [1] in {'a':[1]}.values() })KJ", kj_obj({}), R"KJ(FalseTrue)KJ");
+    KJP("undefarg2030", R"KJ({ {'a':1}.get([]|first) }{ [nosuch, nosuch]|unique|list|length }{ {nosuch: 1, other: 2}|length })KJ", kj_obj({}), R"KJ(None11)KJ");
+    KJP("undefarg2031", R"KJ({ (nosuch,) == (other,) }{ nosuch == other }{ [nosuch] == [other] }{ {nosuch: 1} == {other: 1} })KJ", kj_obj({}), R"KJ(TrueTrueTrueTrue)KJ");
+    KJP("undefarg2032", R"KJ({ [1,2,3]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("undefarg2033", R"KJ({ [[1],[0],[]]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([[1]])KJ");
+    KJP("undefarg2034", R"KJ({ [[1],[0],[]]|rejectattr(0)|list })KJ", kj_obj({}), R"KJ([[0], []])KJ");
+    KJP("undefarg2035", R"KJ({ [1,0,2]|selectattr(none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2036", R"KJ({ [1,0,2]|rejectattr(none)|list })KJ", kj_obj({}), R"KJ([0])KJ");
+    KJP("undefarg2037", R"KJ({ [1,0,2]|selectattr(nosuch)|list })KJ", kj_obj({}), R"KJ([])KJ");
     // python: UndefinedError: list object has no element 0
-    KJP_ERR("undefarg2029", R"KJ({ [[1],[0],[]]|selectattr(0, 'odd')|list })KJ", kj_obj({}));
+    KJP_ERR("undefarg2038", R"KJ({ [[1],[0],[]]|selectattr(0, 'odd')|list })KJ", kj_obj({}));
     // python: UndefinedError: list object has no element -1
-    KJP_ERR("undefarg2030", R"KJ({ [[1],[0],[]]|selectattr(-1, 'even')|list })KJ", kj_obj({}));
-    KJP("undefarg2031", R"KJ({ [1,0,2]|selectattr(none, 'odd')|list })KJ", kj_obj({}), R"KJ([1])KJ");
-    KJP("undefarg2032", R"KJ({ [[1],[2]]|selectattr(true)|list })KJ", kj_obj({}), R"KJ([])KJ");
-    KJP("undefarg2033", R"KJ({ [1,2]|map(attribute=none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
-    KJP("undefarg2034", R"KJ({ [[1],[2]]|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
-    KJP("undefarg2035", R"KJ({ [[1],[2]]|map(attribute='0')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
-    KJP("undefarg2036", R"KJ({ [[1],[2]]|map(attribute=1.5)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
-    KJP("undefarg2037", R"KJ({% for g, l in [1,2,3]|groupby('real') %}{g}:{l}{% endfor %})KJ", kj_obj({}), R"KJ(1:[1]2:[2]3:[3])KJ");
-    KJP("undefarg2038", R"KJ({ [1,2,3]|map(attribute='real')|list }{ [1.5]|map(attribute='imag')|list })KJ", kj_obj({}), R"KJ([1, 2, 3][0.0])KJ");
-    KJP("undefarg2039", R"KJ({ [1,2,2]|groupby('real')|map(attribute='grouper')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
-    KJP("undefarg2040", R"KJ({ [{'keys': 5}]|map(attribute='keys')|list })KJ", kj_obj({}), R"KJ([5])KJ");
+    KJP_ERR("undefarg2039", R"KJ({ [[1],[0],[]]|selectattr(-1, 'even')|list })KJ", kj_obj({}));
+    KJP("undefarg2040", R"KJ({ [1,0,2]|selectattr(none, 'odd')|list })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("undefarg2041", R"KJ({ [[1],[2]]|selectattr(true)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("undefarg2042", R"KJ({ [1,2]|map(attribute=none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2043", R"KJ({ [[1],[2]]|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2044", R"KJ({ [[1],[2]]|map(attribute='0')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2045", R"KJ({ [[1],[2]]|map(attribute=1.5)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("undefarg2046", R"KJ({% for g, l in [1,2,3]|groupby('real') %}{g}:{l}{% endfor %})KJ", kj_obj({}), R"KJ(1:[1]2:[2]3:[3])KJ");
+    KJP("undefarg2047", R"KJ({ [1,2,3]|map(attribute='real')|list }{ [1.5]|map(attribute='imag')|list })KJ", kj_obj({}), R"KJ([1, 2, 3][0.0])KJ");
+    KJP("undefarg2048", R"KJ({ [1,2,2]|groupby('real')|map(attribute='grouper')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2049", R"KJ({ [{'keys': 5}]|map(attribute='keys')|list })KJ", kj_obj({}), R"KJ([5])KJ");
     // python: UndefinedError: int object has no element Undefined
-    KJP_ERR("undefarg2041", R"KJ({ [1,2]|groupby(nosuch)|list })KJ", kj_obj({}));
+    KJP_ERR("undefarg2050", R"KJ({ [1,2]|groupby(nosuch)|list })KJ", kj_obj({}));
     // python: UndefinedError: 'int object' has no attribute 'nosuch'
-    KJP_ERR("undefarg2042", R"KJ({ [1,2]|groupby('nosuch')|list })KJ", kj_obj({}));
-    KJP("undefarg2043", R"KJ({ [1,2]|sum(attribute='real') }{ [1,2]|max(attribute='real') }{ [1,2]|min(attribute='real') }{ [1,1,2]|unique(attribute='real')|list })KJ", kj_obj({}), R"KJ(321[1, 2])KJ");
-    KJP("undefarg2044", R"KJ({ [1,2]|sort(attribute='real', reverse=true) })KJ", kj_obj({}), R"KJ([2, 1])KJ");
-    KJP("undefarg2045", R"KJ({ [1,2]|join('-', 'real') })KJ", kj_obj({}), R"KJ(1-2)KJ");
+    KJP_ERR("undefarg2051", R"KJ({ [1,2]|groupby('nosuch')|list })KJ", kj_obj({}));
+    KJP("undefarg2052", R"KJ({ [1,2]|sum(attribute='real') }{ [1,2]|max(attribute='real') }{ [1,2]|min(attribute='real') }{ [1,1,2]|unique(attribute='real')|list })KJ", kj_obj({}), R"KJ(321[1, 2])KJ");
+    KJP("undefarg2053", R"KJ({ [1,2]|sort(attribute='real', reverse=true) })KJ", kj_obj({}), R"KJ([2, 1])KJ");
+    KJP("undefarg2054", R"KJ({ [1,2]|join('-', 'real') })KJ", kj_obj({}), R"KJ(1-2)KJ");
 }
 
 // ---- dunders: dunder methods of lists, tuples, dicts and strs, and __class__

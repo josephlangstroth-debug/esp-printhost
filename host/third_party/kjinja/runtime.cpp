@@ -190,6 +190,8 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             bool member = false;
             if (is_val<value_array>(right_val)) {
                 for (const auto & item : right_val->as_array()) member = member || item->is_undefined();
+            } else {
+                member = right_val->has_key(left_val);   // Undefined is a valid dict key (every Undefined hashes and compares alike)
             }
             return mk_val<value_bool>(op.value == "in" ? member : !member);
         }
@@ -1199,7 +1201,7 @@ value member_expression::execute_member(context & ctx) const {
     JJ_DEBUG("Member expression on object type %s, property type %s", object->type().c_str(), property->type().c_str());
     value val;
 
-    if (property->is_undefined()) {
+    if (property->is_undefined() && !(is_val<value_object>(object) && !cast_val<value_object>(object)->is_status)) {   // a dict may hold an Undefined key
         JJ_DEBUG("%s", "Member expression property is undefined, returning undefined");
         return mk_val<value_undefined>("object_property");
     }
@@ -1218,7 +1220,7 @@ value member_expression::execute_member(context & ctx) const {
     } else if (is_val<value_object>(object)) {
         val = object->find(property);
         if (!val || is_val<value_undefined>(val)) {
-            val = py_get_attr(object, property->as_string().str());   // d['items'] with no such key is the method
+            val = py_get_attr(object, value_to_py_str(property));   // d['items'] with no such key is the method
         }
         JJ_DEBUG("Accessed property '%s' value, got type: %s", property->as_string().str().c_str(), val->type().c_str());
 
