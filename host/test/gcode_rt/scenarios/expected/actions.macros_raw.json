@@ -202,6 +202,20 @@
    "variables": [],
    "rename_existing": null,
    "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_PAUSE",
+   "gcode": "\nPAUSE_BASE\nAE_PAUSE_READ",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_PAUSE_READ",
+   "gcode": "\nP_B PAUSED={printer.pause_resume.is_paused}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
   }
  ],
  "delayed": [

@@ -549,6 +549,14 @@ class RtPrinter:
     def lookup_object(self, name, default=oracle._SENTINEL):
         if name in self.objects:
             return self.objects[name]
+        # The status tree is the model's whole world: an effect that sets a path under an object the context does not
+        # hold (PAUSE_BASE setting pause_resume/is_paused) creates that object, and templates then see it, as they see
+        # a value set under an object that exists. The C++ test kit's tree behaves the same; Klipper has no such
+        # thing (its objects are fixed at config load), which is why the real contexts hold every object they use.
+        st = self.world.state.status.get(name) if hasattr(self.world, 'state') else None
+        if isinstance(st, dict) and name != 'webhooks':
+            self.objects[name] = oracle.StatusObject(st)
+            return self.objects[name]
         if default is not oracle._SENTINEL:
             return default
         raise self.config_error("Unknown config object '%s'" % (name,))

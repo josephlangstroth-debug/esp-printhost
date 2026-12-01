@@ -469,6 +469,10 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
   "effects_extra": {command: [ops]}, "skip_global": bool}}`. `skip_global` registers only the world's own
   recorders and `effects_extra`, not the commands of `effects.json`.
 - `ctx_small.json`: `{"printer": {...}}`, the status tree served to templates. The recorders mutate it.
+  The tree is the model's whole world: an effect (`set`) or a `ctx_patch` that names a path under an object the
+  file does not hold creates that object, and templates see it as `printer["<object>"]` from then on, on both sides
+  (the oracle's `lookup_object` falls back to the live tree). Klipper has no such thing, its objects are fixed at
+  config load, which is why the real RatOS contexts hold every object a macro reads.
 - `scenarios.json`: array of `{"id", "world", "ready", "start", "ctx_patch", "overrides", "injections", "jobs"}`.
   Jobs: `{"kind":"console","text"}` (`_process_commands` of the lines inside the mutex, need_ack true),
   `{"kind":"script","text"}` (one `gcode.run_script`), `{"kind":"advance","to"}` (fires every timer with
