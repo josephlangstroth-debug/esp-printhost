@@ -218,3 +218,196 @@ No new code. Its checks are the merge, the manifest verification, the grep count
 - [ ] **Step 4:** Implement `glob.cpp` (the function bodies are Python's, translated; no `std::regex`).
 - [ ] **Step 5:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --run './cfg_tests glob && ./cfg_tests fnmatch'`; expected `0 failed` twice. Default run green.
 - [ ] **Step 6: Commit** "ph_cfg: glob and fnmatch ports with differential vectors".
+
+### Task 7: The store, the arena and the parser core (S1, reader part one: R9-R16, R27, R28)
+
+**Files:**
+- Create: `host/include/ph/cfg/store.h`, `host/include/ph/cfg/reader.h`, `host/src/cfg/store.cpp`, `host/src/cfg/reader.cpp`, `host/test/cfg/result_json.h`, `host/test/cfg/result_json.cpp`, `host/test/cfg/test_parser.cpp`
+- Modify: `host/cmake/cfg.cmake` (sources of `ph_cfg`; new `ph_cfg_testkit` = `test/cfg/result_json.cpp`, linking `ph_cfg`, PUBLIC include dir `test/cfg`, `third_party` SYSTEM; `cfg_tests` links it)
+- Test: `host/test/cfg/test_parser.cpp`, replaying `host/test/cfg/vectors/reader/parser.jsonl` (Task 2)
+
+**Interfaces:**
+- Consumes: Task 4 (`py_strip`, `py_lstrip`, `py_rstrip`, `py_indent`, `ascii_lower`, `is_ascii`, `utf8_valid`, `py_repr_str`, `Limits`), Task 2 vectors (case and result format).
+- Produces (`store.h`, namespace `ph::cfg`; design 5.2 as amended, no `std::span`):
+  ```cpp
+  struct Span { uint32_t off = 0, len = 0; };
+  struct Origin { uint16_t file = 0; uint32_t line = 0; };       // index into ConfigStore::files(); true 1-based line
+  class Arena {                                                   // chunked; offsets are global
+   public:
+    using AllocFn = void* (*)(size_t);                            // default: ::operator new (so the G8 counter sees it)
+    explicit Arena(AllocFn alloc = nullptr, size_t chunk = 64 * 1024);
+    Span put(std::string_view s);                                 // never straddles chunks; a value larger than the chunk gets its own
+    std::string_view view(Span s) const;
+    size_t bytes() const;                                         // live + orphaned
+  };
+  struct OptionRec  { Span name; Span value; Origin origin; };    // name lower-cased
+  struct SectionRec { Span name; std::vector<OptionRec> opts; Origin origin; };   // name as written
+  class ConfigStore {                                             // = RawConfigParser state
+   public:
+    explicit ConfigStore(const Limits& = Limits{}, Arena::AllocFn = nullptr);
+    uint16_t add_file(std::string_view path);                     // appends to files(), returns its index
+    const std::vector<std::string>& files() const;
+    const std::vector<SectionRec>& sections() const;              // first-appearance order, [DEFAULT] not included
+    const SectionRec& defaults() const;
+    const SectionRec* find(std::string_view section) const;       // case-sensitive; nullptr for "DEFAULT"
+    bool has_section(std::string_view s) const;                   // false for "DEFAULT"
+    bool has_option(std::string_view section, std::string_view option) const;   // RawConfigParser.has_option: an EMPTY section name or "DEFAULT" tests [DEFAULT] only; else own options then [DEFAULT]; option lower-cased (ASCII)
+    std::optional<std::string_view> get_raw(std::string_view section, std::string_view option) const;   // own, then [DEFAULT]
+    void options(std::string_view section, std::vector<std::string_view>& out) const;   // own in order, then [DEFAULT] keys not already present
+    std::string_view name_of(const SectionRec&) const;
+    std::string_view name_of(const OptionRec&) const;
+    std::string_view value_of(const OptionRec&) const;
+    SectionRec& open_section(std::string_view name, Origin where);              // existing, new, or defaults() for exactly "DEFAULT"
+    void set_value(SectionRec& s, std::string_view lower_name, std::string_view value, Origin where);   // replaces in its FIRST position, else appends
+    std::string_view overflow() const;                            // "" or "ph-limit-sections" / "ph-limit-options" / "ph-limit-text"; once set, open_section and set_value store nothing more
+    void freeze();                                                // rebuilds the arena from live records only (orphans dropped), rewrites the Spans
+    size_t arena_bytes() const;
+  };
+  ```
+  `ConfigStore` is copyable (the autosave state of Task 16 copies one).
+- Produces (`reader.h`):
+  ```cpp
+  struct ParserProfile { bool inline_prefixes = true; };                 // Task 17 adds `strict`
+  struct HostIssue { std::string code; Origin where; std::string text; };  // "ph-nonascii-name", "ph-limit-line", "ph-limit-sections", ...
+  struct ReadStatus {
+    enum Code { Ok, ParsingError, MissingSectionHeader } code = Ok;
+    std::string text;               // Python's str(e); empty when Ok
+    bool inexact = false;           // the text contains a repr of non-ASCII
+    std::vector<HostIssue> host;    // refusals of the host; parsing went on after each
+  };
+  class ParserCore {                                                     // configparser.RawConfigParser._read, CPython 3.12.3, notes N1
+   public:
+    ParserCore(ConfigStore&, const Limits&, ParserProfile = {});
+    // read_file(StringIO(text), source) for ONE buffer; state (current section, open option, indent) starts empty and ends with the call;
+    // `first_line` is the true line number of the buffer's first line (diagnostics only).
+    ReadStatus read(std::string_view text, std::string_view source, uint16_t file, uint32_t first_line);
+  };
+  // ConfigFileReader.append_fileconfig (configfile.py:162-175): empty data returns Ok; every line is cut at its first '#'; then ParserCore::read.
+  ReadStatus append_fileconfig(ConfigStore&, const Limits&, std::string_view data, std::string_view source, uint16_t file, uint32_t first_line);
+  ```
+  Behaviour that the code must carry (each has a named test): the lines of a buffer are separated by `\n` only (no other character is a line break); only the OPEN option accumulates, flushed at the next option, header or the end of the buffer, even when the read stops with an error (`finally: _join_multiline_values()`); the join is `'\n'.join(parts)` then `rstrip()`; a name with a byte >= 0x80 (section or option) is a `HostIssue` `ph-nonascii-name` and is stored as written (option lower-cased by ASCII rules); a line longer than `Limits::max_line_bytes` is a `HostIssue` `ph-limit-line`.
+- Produces (test kit, `result_json.h`): `nlohmann::json cfgt::store_sections_json(const ConfigStore&)` (`[{"name", "options": [[k, v], ...]}]`) and `cfgt::store_defaults_json(const ConfigStore&)` (`[[k, v]]`), in the result format of Task 2; `nlohmann::json cfgt::run_parser_case(const nlohmann::json& c)` (one `append_fileconfig` of the case's `main` file text with source = `main`; returns `{"ok", "error": null|{"text"}, "sections", "defaults"}`; texts given as `{"hex": ...}` are decoded; invalid UTF-8 is not valid input here, those cases belong to Task 8).
+
+- [ ] **Step 1:** Re-read `_read` in `/usr/lib/python3.12/configparser.py` (notes N1; the loop is 120 lines) and extend `host/tools/cfg_oracle/gen_reader_vectors.py` only if a rule below has no case in `parser.jsonl`: check `python3 -I -X utf8 host/tools/cfg_oracle/gen_reader_vectors.py --catalogue` still lists the three parser texts at least 3 times, and that `parser.jsonl` has cases with ids containing `tabhash`, `semicolon`, `firstdelim`, `greedy`, `repeat`, `missinghdr`, `emptyname`, `default`, `nonascii`, `crlf`. Missing groups are added to the generator (committed with this task). Check: `--check` prints `ok: <n> cases`.
+- [ ] **Step 2:** Write the failing tests in `test_parser.cpp`. Exact values (all measured on CPython 3.12.3 with `strict=False, inline_comment_prefixes=(';','#')` and Klipper's `#` cut, source `x.cfg`):
+  - `parser_vectors`: every case of `parser.jsonl`, compared on `ok`, `error.text`, `sections`, `defaults` (the other result fields are compared from Task 8 on).
+  - `parser_tab_hash_adds_blank_line_semicolon_does_not`: `"[a]\ng:\n\t# note\n\tx\n"` gives `g` = `"\n\nx"`; `"[a]\ng:\n\t; note\n\tx\n"` gives `"\nx"`; `"[a]\ng:\n  one\n\n  two\n"` gives `"\none\n\ntwo"`.
+  - `parser_first_delimiter_wins`: `a = b: c` is `b: c`; `a: b = c` is `b = c`; the option name is right-stripped and lower-cased (`Key Name : v` is `key name`).
+  - `parser_header_is_greedy_and_trailing_text_ignored`: `"[a] junk\nk=1\n[b] c]\nx=2\n"` gives sections `a` {k=1} and `b] c` {x=2}; `[ ]` is a section named `" "` (one space, not stripped).
+  - `parser_inline_comment_rules`: `"[a]\nk = 1;2\ny: 1 ;2\nz = a #b\n"` after the `#` cut gives `k=1;2`, `y=1`, `z=a`.
+  - `parser_repeated_option_keeps_first_position`: `"[a]\nk: 1\nk: 2\nj: 3\nk: 4\n"` gives options `k=4`, `j=3` in that order.
+  - `parser_continuation_needs_deeper_indent_than_the_opening_line`: `"[a]\nk: v\n  [b]\n  x: 1\n"` gives one section `a`, `k = "v\n[b]\nx: 1"`.
+  - `parser_default_section_is_not_a_section`: `"[DEFAULT]\nd: 1\n[a]\nk: 2\n"` gives defaults `[["d","1"]]`, sections `[{"name":"a","options":[["k","2"]]}]`, and `store.has_option("a","d")`, `store.has_option("","d")`, `store.has_option("DEFAULT","d")` true, `store.has_option("missing","d")` false; `options("a")` is `k, d`.
+  - `parser_error_missing_header_text_and_midbuffer_state`: `"k: v\n"` gives `MissingSectionHeader` with text `File contains no section headers.\nfile: 'x.cfg', line: 1\n'k: v\n'`; `"[a]\nx: 1\n"` + text before a header cannot happen mid-buffer, so the mid-buffer case is the include case of Task 8 (`include_option_after_include_is_no_section_header`).
+  - `parser_error_parsing_errors_collects_every_bad_line`: `"[a]\njunk\nk: v\nmore\n"` gives `ParsingError` with text `Source contains parsing errors: 'x.cfg'\n\t[line  2]: 'junk\n'\n\t[line  4]: 'more\n'` (the repr keeps `\n` except on the buffer's last line, which here has none because the buffer ends after `more\n`: the last element is the empty string after the final newline, so `more\n` keeps its newline); `"[a]\n= x\nk: 1\n"` gives `Source contains parsing errors: 'x.cfg'\n\t[line  2]: '= x\n'`.
+  - `parser_nonascii_name_is_host_issue_and_parsing_continues`: `"[\xC3\xA9]\nk: 1\n"` loads section `é` and returns one `HostIssue` `ph-nonascii-name` with `where.line == 1`; an option `\xC3\x89x: 1` is stored as `\xC3\x89x` (ASCII-lower leaves the high bytes) with a second issue.
+  - `limit_sections_over_max_is_overflow`, `limit_options_over_max_is_overflow`, `limit_line_over_max_is_host_issue`, `limit_arena_over_max_is_overflow`: each with a `Limits` whose one field is tiny (`max_sections = 2` and three sections; `max_options = 2`; `max_line_bytes = 8` and a 9-byte line; `max_arena_bytes = 64` and 80 bytes of value text): `overflow()` equals `ph-limit-sections`, `ph-limit-options`, `ph-limit-text`; the line limit is a `HostIssue` `ph-limit-line`; parsing continues to the end of the buffer without storing more (a later parse error is still reported).
+  - `store_freeze_drops_orphans_and_keeps_order`: set `k` three times, `freeze()`, `arena_bytes()` equals the byte count of live names and values, `sections()` and `options` unchanged.
+  Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/store.h: No such file or directory`.
+- [ ] **Step 3:** Implement `store.cpp` (Arena as a vector of `{base, size, data}` chunks with `view` by `upper_bound` on `base`; one `std::unordered_map<std::string, uint32_t>` for section lookup rebuilt after `freeze`; options scanned linearly) and `reader.cpp` (`ParserCore::read` is a port of the loop quoted in step 1, one pass over `text`, no `std::string` per line except the open value; no recursion; no exceptions). The inline-comment search is the nested `while` of `_read` ported literally (a prefix preceded by non-whitespace is skipped and the next occurrence is tried).
+- [ ] **Step 4:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --run './cfg_tests parser && ./cfg_tests limit && ./cfg_tests store'`; expected `0 failed` and `ok` lines for the 15 tests above. Default run green.
+- [ ] **Step 5: Commit** "ph_cfg: config store, arena and the configparser core with differential vectors".
+
+### Task 8: Includes, the file reader, diagnostics and `load_main_config` without the autosave (S1 completed: R1-R8, R29, R30; gate G1 for the reader)
+
+**Files:**
+- Create: `host/include/ph/cfg/diag.h`, `host/include/ph/cfg/loader.h`, `host/src/cfg/loader.cpp`, `host/test/cfg/test_include.cpp`, `host/tools/cfg_diff.cpp`, `host/test/cfg/compare.h`, `host/test/cfg/compare.cpp`
+- Modify: `host/include/ph/cfg/result_json.h` (`host/test/cfg/result_json.{h,cpp}`: add `run_reader_case`, `result_json`), `host/cmake/cfg.cmake` (sources; `ph_cfg_testkit` gets `compare.cpp`; new `cfg_diff` executable from `tools/cfg_diff.cpp` + `tools/alloc_count.cpp` linking `ph_cfg_pc` and `ph_cfg_testkit`, not in ctest), `host/tools/jogelab-build.sbatch` (nothing: `cfg_diff` is built by `--target cfg_diff`)
+- Test: `host/test/cfg/test_include.cpp`; vectors `host/test/cfg/vectors/reader/include.jsonl` and `parser.jsonl` (Task 2)
+
+**Interfaces:**
+- Consumes: Tasks 4-7 (`FileSource`, `glob_match`, `glob_has_magic`, `py_dirname`, `py_join`, `py_abspath`, `utf8_valid`, `py_repr_str`, `append_fileconfig`, `ConfigStore`, `Limits`).
+- Produces (`diag.h`; design 5.2 plus `inexact`, P7):
+  ```cpp
+  enum class Sev { Error, Block, Warn, Note };
+  struct Diag { Sev sev = Sev::Error; std::string code; std::string klipper_text; std::string text;
+                Origin where; std::string section, option; bool klipper_first = false; bool inexact = false; };
+  struct LoadReport {
+    std::vector<Diag> diags;
+    void add(Diag d);                 // the first Error with a non-empty klipper_text, in add order, gets klipper_first
+    bool loaded() const;              // no Error
+    bool startable() const;           // no Error and no Block (Task 12 refines it with waivers)
+    const Diag* klipper_first() const;
+  };
+  ```
+  Codes of this task (Error unless noted; `klipper_text` is Python's text, `text` equals it, host-only codes have an empty `klipper_text` and a `[host] ` prefix in `text`): `file.open`, `include.missing`, `include.recursive`, `parse.errors`, `parse.no-section-header`, `ph-limit-file`, `ph-limit-files`, `ph-limit-depth`, `ph-limit-glob`, `ph-limit-line`, `ph-limit-sections`, `ph-limit-options`, `ph-limit-text`, `ph-nonascii-name`.
+- Produces (`loader.h`):
+  ```cpp
+  struct LoadOptions { Limits limits; };
+  struct Loaded {
+    std::shared_ptr<const ConfigStore> config;      // regular text, includes flattened (Task 9 appends the autosave to it)
+    std::shared_ptr<const ConfigStore> autosave;    // null until Task 9
+    std::string top_text;                           // top file as read_config_file returns it
+    std::vector<std::string> warnings;              // the autosave corruption strings (Task 9)
+    LoadReport report;
+  };
+  enum ReadCode { kReadOk = 0, kReadOpenFailed = 1, kReadTooBig = 2 };
+  // configfile.py:148-157: strict UTF-8 (CPython `open(f, 'r')` under -X utf8), universal newlines (\r\n and lone \r become \n), then replace('\r\n','\n')
+  int read_config_file(FileSource&, std::string_view vpath, const Limits&, std::string& data);
+  // configfile.py:187-232 for one top file; false when any Error was added to `report`. Explicit stack, no recursion.
+  bool build_fileconfig_with_includes(FileSource&, std::string_view data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&);
+  Loaded load_main_config(FileSource&, std::string_view main_path, const LoadOptions& = {});
+  ```
+  `load_main_config` here treats the whole top text as regular text (Task 9 splits the autosave block off first). After a reader error the walk goes on with the next include (collect-all, R29): the missing, unreadable and recursive include are Errors and the include is skipped; a `ParsingError` of one buffer does not stop the others; every Error appended in read order, the first K-class one flagged. `Origin.line` is the true line (the include line itself is in no buffer; the buffer after it starts on the next line).
+  Include resolution (`_resolve_include`): `spec = header[8:].strip()` only for a header (`SECTCRE.match` on the cut, UNSTRIPPED line) that starts with `include ` (one space); `include_glob = py_join(py_dirname(filename), spec)`; matches = `glob_match`; none and `!glob_has_magic(include_glob)` is `Include file '<include_glob>' does not exist` (the unnormalised joined text); each match read and parsed in order; `visited` holds `py_abspath(filename)` of the files on the stack (`Recursive include of config file '<filename>'`, raw filename, removed on leaving).
+- Produces (test kit): `nlohmann::json cfgt::run_reader_case(const nlohmann::json& c)` (the Task 2 case: files into a `MemBackend`, `load_main_config(main)`, result in the Task 2 format: `ok`, `error {class, text}` = the first Error (`class` is derived from the code: `parse.errors` is `ParsingError`, `parse.no-section-header` is `MissingSectionHeaderError`, the others `Error`), `files` = `store.files()` in read order, `sections`, `defaults`, `autosave` `{"found": false, "sections": [], "defaults": []}`, `warnings` `[]`, `raw_config`; on `ok=false` the lists are `[]`), and `cfgt::compare_result(expected, actual, fields) -> Mismatch` in `compare.h` (E0 equality of the named fields; `error.class` is not compared, X class; when the actual first Error is host-only the verdict is `HostRefused` and the case is counted, not failed). `cfg_diff` commands: `cfg_diff reader <jsonl>...` replays case files, `cfg_diff chains <golden-dir> <chains-dir>` replays real chains (Task 3 outputs); both print one line `class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>` and exit 1 on any mismatch.
+
+- [ ] **Step 1:** Write the failing tests in `test_include.cpp` (expected values measured with Klipper's own `ConfigFileReader` on 3.12.3 over the virtual root `/v`):
+  - `include_vectors`: `include.jsonl` and `parser.jsonl` through `run_reader_case`, fields `ok`, `error.text`, `files`, `sections`, `defaults`, `raw_config`.
+  - `include_option_after_include_is_no_section_header`: main `"[a]\nk: 1\n[include sub.cfg]\nx: 2\n[b]\n"`, `sub.cfg` `"[c]\n"`: error text `File contains no section headers.\nfile: '/v/main.cfg', line: 1\n'x: 2\n'`; with collect-all the `[c]` of `sub.cfg` is still read (`files` is `/v/main.cfg`, `/v/sub.cfg`).
+  - `include_diamond_reads_twice_later_wins`: main includes `b.cfg` then `c.cfg`, both include `d.cfg` (`[d] k: 0`): `files` is `/v/main.cfg /v/b.cfg /v/d.cfg /v/c.cfg /v/d.cfg`; sections in order `d, b, c`.
+  - `include_glob_order_dash_before_dot`: `g/a.cfg` (`[a] v: 2`... ) and `g/a-b.cfg` with `[include g/*.cfg]` then `[z]`: read order `g/a-b.cfg`, `g/a.cfg`; the later file wins (`v` is the value of `a.cfg`).
+  - `include_recursive_text_names_raw_filename`: main includes `a.cfg`, `a.cfg` includes `main.cfg`: `Recursive include of config file '/v/main.cfg'`.
+  - `include_missing_nonmagic_is_error_but_empty_magic_is_fine`: `[include nodir/x.cfg]` gives `Include file '/v/nodir/x.cfg' does not exist`; `[include nodir/*.cfg]` loads with no error.
+  - `include_directory_is_unable_to_open`: `[include sub]` with a directory `/v/sub` gives `Unable to open config file /v/sub`.
+  - `include_indented_header_is_continuation_text`: `"[a]\nk: 1\n  [include x.cfg]\n"` gives `k = "1\n[include x.cfg]"`, `files` is only the main file; `[include  x.cfg ]` (two spaces, trailing space) includes `x.cfg`.
+  - `include_header_with_dotdot_goes_through_physical_resolution`: `[include sub/../x.cfg]` loads; `[include nodir/../x.cfg]` gives `Include file '/v/nodir/../x.cfg' does not exist` (P6).
+  - `read_universal_newlines_cr_cr_lf_is_two_newlines`: file bytes `"[a]\r\rk: 1\r\n"` reads as `"[a]\n\nk: 1\n"` (`read_config_file`); `"a\rb"` is `"a\nb"`.
+  - `read_invalid_utf8_is_unable_to_open`: bytes `"[a]\nk: \xFF"` give `Unable to open config file /v/main.cfg`, `ok == false`; a file with a NUL byte and one with U+0085 inside a value load (only `\n` splits lines); BOM: `"\xEF\xBB\xBF[a]\n"` gives `parse.no-section-header` with `inexact == true`.
+  - `collect_all_continues_after_missing_include`: main `"[include nope.cfg]\n[include ok.cfg]\n"` gives two diags only if `ok.cfg` is also bad; with a good `ok.cfg` one Error (`include.missing`, `klipper_first == true`) and the sections of `ok.cfg` present.
+  - `limit_file_over_max_is_ph_limit_file`, `limit_files_read_over_max`, `limit_include_depth_17_chain_is_ph_limit_depth` (a chain `f1` includes `f2` ... `f17`, `Limits::max_include_depth = 16`, default limits: Error `ph-limit-depth`, `klipper_text` empty, `text` starts `[host] `), `limit_glob_matches_over_max`: each with the one limit lowered (file 40 bytes max; 3 files max; depth 2; glob 2) except the depth case which uses the default 16.
+  - `diag_klipper_first_is_first_klipper_class_error`: a `[host]` error added before a Klipper one does not take the flag.
+  Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/diag.h: No such file or directory`.
+- [ ] **Step 2:** Implement `diag.h`, `loader.h`, `loader.cpp` (the walker keeps a `std::vector<Frame>`; a `Frame` owns its file text, the cut lines of the current buffer joined in a `std::string`, the buffer's first true line, the sorted matches of the include being processed and the index of the next one), `result_json.cpp` additions, `compare.{h,cpp}` and `cfg_diff.cpp` (arguments, the class counts, exit status).
+- [ ] **Step 3:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --target cfg_diff --run './cfg_tests include && ./cfg_tests read && ./cfg_tests limit && ./cfg_tests collect && ./cfg_tests diag && ./cfg_diff reader $HOSTSRC/test/cfg/vectors/reader/parser.jsonl $HOSTSRC/test/cfg/vectors/reader/include.jsonl'`; expected `0 failed` for each test group and `class counts: exact=<n> host-refused=0 inexact=<k> mismatch=0` with `n + k` equal to the case count of the two files. Default run green.
+- [ ] **Step 4:** Real chains (G1, first part): `cfg_diff chains` needs the Task 3 outputs on the cluster. Run `host/tools/jogelab-test.sh --name cfg --target cfg_diff --run './cfg_diff chains $HOSTSRC/test/cfg/golden/chains $HOSTSRC/test/cfg/ref/chains'` (`jogelab-test.sh` copies both gitignored directories). Expected: one line per chain `<name>: ok files=<n> sections=<n> options=<n>` for every entry of `corpus.json` whose Klipper result is `ok`, and for a chain whose Klipper result is an error the same error text; final `class counts: ... mismatch=0`. `baseline` and `owner` print `files=23 sections=236 options=587`.
+- [ ] **Step 5: Commit** "ph_cfg: include walker, config file reader, diagnostics, load_main_config without autosave, cfg_diff"
+
+### Task 9: Autosave: find, strip duplicates, merge (S2, R17-R19)
+
+**Files:**
+- Create: `host/include/ph/cfg/autosave.h`, `host/src/cfg/autosave_read.cpp`, `host/test/cfg/test_autosave.cpp`
+- Modify: `host/src/cfg/loader.cpp` (`load_main_config` splits the block first), `host/cmake/cfg.cmake`, `host/test/cfg/result_json.cpp` (the `autosave` and `warnings` fields)
+- Test: `host/test/cfg/test_autosave.cpp`, vectors `host/test/cfg/vectors/reader/autosave.jsonl` (Task 2)
+
+**Interfaces:**
+- Consumes: Task 8 (`load_main_config`, `build_fileconfig_with_includes`, `append_fileconfig`, `Loaded`, `LoadReport`), Task 7 (`ConfigStore::has_option`), Task 4 (`py_rstrip`, `py_strip`, `py_isspace` through `utf8_decode` + `is_py_space`).
+- Produces (`autosave.h`):
+  ```cpp
+  constexpr std::string_view kAutosaveHeader = "\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n";   // configfile.py:239-243
+  struct AutosaveSplit {
+    std::string regular;      // regular_data
+    std::string autosave;     // "" means falsy: corrupt. No header and no corruption gives "\n\n".
+    int warning = 0;          // 0 none; 1 "Can't read autosave from config file - autosave state corrupted"; 2 "... - modifications after header"
+  };
+  AutosaveSplit find_autosave_data(std::string_view data);                    // configfile.py:254-276
+  std::string strip_duplicates(std::string_view data, const ConfigStore& fileconfig);   // configfile.py:277-300, its own tokenizer
+  extern const char* const kAutosaveWarningText[3];                           // [1], [2] as above
+  ```
+  `load_main_config` (configfile.py:301-313): read top text; `find_autosave_data`; regular text through `build_fileconfig_with_includes` into `config`; `strip_duplicates(autosave, config)`; `autosave` store = `append_fileconfig` of the stripped text with source = the TOP file name (an error inside the block names the top file, line numbers relative to the `"\n...\n"` text); then the same text appended to `config` with source `*AUTOSAVE*`. `Loaded::autosave` is always set (empty store when there is no block); `Loaded::warnings` holds the warning text when `warning != 0`; both K-class warnings are `Sev::Warn` diags with code `autosave.corrupt` / `autosave.modified`.
+
+- [ ] **Step 1:** Write the failing tests (values measured with `ConfigAutoSave` of `configfile.py` on 3.12.3; `H` is `kAutosaveHeader`, `blk` is `H + "#*# [a]\n#*# k = 9\n"`):
+  - `autosave_vectors`: `autosave.jsonl` through `run_reader_case`, fields `ok`, `error.text`, `sections`, `defaults`, `autosave`, `warnings`.
+  - `autosave_find_return_values`: `find_autosave_data("[a]\n")` is regular `"[a]\n"`, autosave `"\n\n"`, warning 0; `"[a]\n" + H` is the same pair; `"[a]\n" + H + "#*# [a]\n#*# k = 9\n#*#\n"` is autosave `"\n[a]\nk = 9\n\n"` (the first line after the header is `#*# [a]`; the trailing `#*#` line gives an empty line: the text is `"\n[a]\nk = 9\n" + "" + "\n"`, see the vector); a block followed by `junk` is warning 2 with autosave `""` and regular = the whole text; `"#*#x"` as a tail line is warning 2.
+  - `autosave_header_on_first_line_is_regular_text`: the text `blk` without its leading newline loads with zero sections and warning 1 (the `"\n#*# "` rule fires inside the "regular" part).
+  - `autosave_no_header_but_marker_line_is_corrupt`: `"[a]\nk: 1\n#*# x\n"` gives section `a` {k=1}, warning 1, autosave store empty.
+  - `autosave_block_loses_to_regular_value_silently`: `"[a]\nk: 1\nj: 2\n" + blk` gives config `a` {k=1, j=2} (`k = 9` is commented out), autosave store has section `a` with NO options, no warning.
+  - `autosave_parse_error_names_top_file`: `"[a]\nk: 1\n" + blk + "#*# [t\n"` gives `Source contains parsing errors: '/v/main.cfg'\n\t[line  4]: '[t\n'` (the block text is `"\n[a]\nk = 9\n[t\n"`... see the vector for the exact tail; the file named is the top file, not `*AUTOSAVE*`).
+  - `autosave_junk_after_block_is_a_regular_parse_error`: `"[a]\nk: 1\n" + blk + "junk\n"` gives `Source contains parsing errors: '/v/main.cfg'\n\t[line  9]: 'junk\n'`.
+  - `strip_duplicates_tokenizer_cases`: with a store of `"[a]\nmy-opt: 1\nk: 2\n"`, `strip_duplicates("[a]\nmy-opt = 3\n  cont\nk = 4;x\n[a] junk\nk = 5\n[b]\nk: 1\n", store)` is `"[a]\nmy-opt = 3\n  cont\n#k = 4;x\n[a] junk\nk = 5\n[b]\nk: 1\n"` (the field of `my-opt` is `my`, absent: kept; `k = 4;x` duplicates `k`: commented, with the `;` inside the line; `[a] junk` makes the section `a] jun` (`pruned_line[1:-1].strip()`), so `k = 5` is not a duplicate); a duplicate field's indented continuation lines are commented too; a blank or comment-only line changes no state.
+  - `strip_duplicates_empty_section_name_tests_defaults`: store `"[DEFAULT]\nd: 1\n[ ]\nq: 1\n"`, text `"[ ]\nd = 5\nnew = 6\n"` becomes `"[ ]\n#d = 5\nnew = 6\n"` (`[ ]` strips to `''`, `has_option('', 'd')` tests only `[DEFAULT]`); the loaded config has section `" "` with options `d=1` (from DEFAULT), `q=1`, `new=6`, and the autosave store has section `" "` with `new=6` only.
+  - `autosave_default_section_in_block_leaves_autosave_sections_empty`: block `"#*# [DEFAULT]\n#*# x = 1\n"` adds `x` to the defaults of `config` and `Loaded::autosave->sections()` is empty (so `check_unused`, Task 10, does not exempt `x`).
+  Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/autosave.h: No such file or directory`.
+- [ ] **Step 2:** Implement `autosave_read.cpp`: `find_autosave_data` and `strip_duplicates` ported line by line (the comment regex `[#;].*$` is `find_first_of("#;")`; the field regex `[^A-Za-z0-9_].*$` cuts at the first byte outside that set; `pruned_line[0].isspace()` and `[1:-1]` work on code points through `utf8_decode`), and the `load_main_config` change.
+- [ ] **Step 3:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --target cfg_diff --run './cfg_tests autosave && ./cfg_tests strip && ./cfg_tests include && ./cfg_diff reader $HOSTSRC/test/cfg/vectors/reader/autosave.jsonl && ./cfg_diff chains $HOSTSRC/test/cfg/golden/chains $HOSTSRC/test/cfg/ref/chains'`; expected `0 failed`, `mismatch=0` for both `cfg_diff` calls (the chains now compare the `autosave` and `warnings` fields too: the stored `owner` chain has an autosave block). Default run green.
+- [ ] **Step 4: Commit** "ph_cfg: autosave find, strip duplicates, merge, with differential vectors"
