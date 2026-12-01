@@ -116,6 +116,8 @@ in `host/CMakeLists.txt`, which other engineers are editing):
   `cfg_pins`, `cfg_save`, `cfg_vars`, `plan_dump` (characterisation of today's board plan).
 - `ph_cfg_tests`.
 
+> **Amended 2026-11-26 (config-loader-phase1 plan):** Target names as built: `ph_cfg`, `ph_cfg_gcrt`, test program `cfg_tests`, tools `cfg_diff` and `plan_dump` (the pattern of `gcode_rt_tests`); glob and fnmatch live in `glob.{h,cpp}`, not in `pyrules`; `savevars` lives in `ph_cfg_gcrt` because `py_literal_eval` and `kj_repr` use the engine's value type and `ph_cfg` stays free of kjinja.
+
 ### 5.1 File system seam
 
 ```cpp
@@ -176,6 +178,8 @@ struct LoadReport { std::vector<Diag> diags;
                     bool startable() const;                 // no Error and no Block (after owner overrides)
                     const Diag* klipper_first() const; };
 ```
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** `std::span` is C++20 and the project builds as C++17 (host/CMakeLists.txt:62). `ConfigStore::sections()` returns `const std::vector<SectionRec>&`.
 Host-only diagnostics carry a `[host]` prefix in `text` and an empty `klipper_text`. The true file:line is separate from
 Klipper's buffer-relative number, which stays inside `klipper_text`.
 
@@ -193,6 +197,8 @@ struct Loaded {
 };
 Loaded load_main_config(Vfs&, std::string_view main_path, const LoadOptions&);   // = ConfigAutoSave.load_main_config
 ```
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** `Loaded::regular` and `LoadOptions::root` are dropped. Klipper never holds a pre-autosave copy: `load_main_config` appends the autosave text to `regular_fileconfig` in place (configfile.py:310-313) and `cmd_SAVE_CONFIG` re-reads and re-parses the top file (configfile.py:352-386). A second store would only cost memory; `top_text` and `autosave` are kept.
 
 ### 5.4 ConfigWrapper
 
@@ -223,6 +229,8 @@ class ConfigWrapper {                                        // = ConfigWrapper
   Origin where(sv opt) const;                                                             // for host-side messages
 };
 ```
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** The typed getters cannot return `double`/`int64_t` and still reproduce Klipper: `_get_wrapper` returns the default object itself and records it unchanged (configfile.py:34-40), so `getfloat('x', 0)` returns the int `0`, records the int, and `settings` prints `0` where `0.0` would be wrong. The implementation is one generic call returning `PyVal`; typed getters are thin wrappers over it. Two more signatures cannot compile or cannot express Klipper: `using PyVal = std::variant<..., std::vector<PyVal>>` names itself (an alias cannot), so `PyVal` is a struct wrapping the variant; and the `Default` variant has no tuple, while board_pins.py:10 passes `('mcu',)`, so `Default` is `std::optional<PyVal>` (nullopt = Klipper's sentinel, a monostate `PyVal` = None).
 
 ### 5.5 Pins
 
@@ -273,6 +281,8 @@ Rules R1-R30 are all phase 1. "cp" means CPython 3.12.3 `configparser`, "cf" mea
 
 **File level**
 - R1. Read the whole file in text mode with universal newlines (`\r\n` and lone `\r` become `\n`), then `.replace('\r\n','\n')`. Any failure,
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** `open(filename, 'r')` uses the locale's preferred encoding (configfile.py:150). The oracle must run with `python3 -I -X utf8` (`-I` ignores `PYTHONUTF8`); the C++ reader validates strict UTF-8 as CPython's utf-8 codec does (no surrogates, no overlong forms, nothing above U+10FFFF).
   including invalid UTF-8 and a directory, gives `Unable to open config file <filename>`. A BOM is kept as U+FEFF and breaks the first header (tested: MissingSectionHeaderError). cf:148-157.
 - R2. The autosave block is searched in the **top file only**, before include processing; `#*#` in included files is a plain comment. cf:301-313.
 - R3. Split the file at `\n`; **cut every line at the first `#` anywhere**, no whitespace needed; applies inside `gcode` bodies. cf:213-215 and again at :169-172.
@@ -297,7 +307,11 @@ Rules R1-R30 are all phase 1. "cp" means CPython 3.12.3 `configparser`, "cf" mea
 **Autosave**
 - R17. `_find_autosave_data`: `data.find(AUTOSAVE_HEADER)`; regular part before it; tail stripped. Corrupt (a **warning only**, whole text becomes regular, no autosave): `"\n#*# "` inside the regular part (also true with no header at all), a second header in the tail, or a tail line that does not start with `#*#` or is longer than 3 characters without `#*# `. Output lines drop their first 4 characters; result `"\n".join(["", *lines, ""])`. No header and no corruption gives `"\n\n"`. cf:254-276.
 - R18. Load: parse the regular part with includes; `_strip_duplicates(autosave, regular)` comments out (prefix `#`) every autosave option line that already exists in the regular config, and its indented continuation lines, so **the regular text wins at load, silently**; parse the remaining autosave text alone (`Loaded::autosave`); append it to the merged config under the name `*AUTOSAVE*`. cf:277-313.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** The autosave tail is parsed with `build_fileconfig(autosave_data, filename)` (configfile.py:310), so an error in the block names the TOP file, with the line number relative to the `"\n...\n"` text (run today: `[t` in the block gives `line: 2`); the later merge uses the source name `*AUTOSAVE*`.
 - R19. `_strip_duplicates` has its own tokenizer, ported as is: cut at `[#;].*$` (`;` anywhere), right-strip, skip blank lines without changing state, indented lines belong to a duplicate field, a line starting `[` gives `section = pruned[1:-1].strip()` (no lower-casing), the field is the text up to the first character outside `[A-Za-z0-9_]` (so `my-opt` becomes `my`), `has_option` lower-cases it, section None checks `[DEFAULT]`. cf:277-300.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** `has_option` is also true for an EMPTY section name, not only for `None` and `DEFAULT`: CPython's `RawConfigParser.has_option` tests `if not section or section == default_section` (configparser.py, 3.12.3). A tail line `[ ]` gives `section = ''` after `strip()`, so its options are compared against `[DEFAULT]`. Run today: a duplicate of a `[DEFAULT]` option under `[ ]` in the block is commented out, a new option is kept. Also `[DEFAULT]` in the block is legal and adds options to the defaults of the merged parser while `Loaded::autosave.sections()` stays empty, so `check_unused` does not exempt them (configfile.py:422-427 iterates `sections()` only).
 
 **Access (ConfigWrapper), end-of-load check**
 - R20. `_get_wrapper`: missing option with no default, and missing section, are the same text `Option '%s' in section '%s' must be specified`; a parser failure that is not a configparser error is `Unable to parse option '%s' in section '%s'`; the value is **recorded before the bound checks** under `(section.lower(), option.lower())`; a default is recorded only if `note_valid and default is not None`; bounds in the order min, max, above, below with `must have minimum of %s`, `maximum of %s`, `must be above %s`, `must be below %s` where `%s` is Python's `str()` of the caller's number (`0` vs `0.0`). cf:29-63.
@@ -307,6 +321,8 @@ Rules R1-R30 are all phase 1. "cp" means CPython 3.12.3 `configparser`, "cf" mea
 - R24. `get_prefix_sections` uses `startswith` in section order; `get_prefix_options` uses `options(section)` order including `[DEFAULT]` keys; `deprecate` and `PrinterConfig.deprecate` produce records `{type: deprecated_option|deprecated_value, message, section, option[, value]}`, a changed message replaces. cf:124-145, :504-519.
 - R25. `check_unused`: valid sections are the registered object names plus every section named by an access; for each section in order `Section '%s' is not a valid config section` (name lower-cased in the text), then for each option `Option '%s' is not valid in section '%s'`; options present in the autosave block are exempt; `settings` is built from the **original** tracker (no autosave markers) in insertion order; the tracker is then cleared. cf:416-459.
 - R26. Phase order of Klipper at start: read main config, build the `config` status (raw strings, before modules load), register `pins` and `mcu` (every `mcu <name>` section registers a chip named `name[4:]`), then every section in first-appearance order through its module (module = `section.split()[0]`; none found means silently skipped), then `toolhead`, then `check_unused`. klippy.py:90-127; cf:482-495, :521-526; mcu.py:556, :1013-1020.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** A section whose name is only whitespace (`[ ]`, legal: SECTCRE needs one character) makes `section.split()[0]` raise IndexError in `load_object` (klippy.py:93-94, not caught as a config error): the printer reports `Internal error during connect: list index out of range` (klippy.py:154-157). The loader reports it as a K-class Error `section.no-module-name` with that `klipper_text` (str of the IndexError).
 
 **Not Klipper, explicit**
 - R27. Unicode: ASCII `lower()`; non-ASCII in a section or option name is Error `ph-nonascii-name` (D7); values pass through as bytes; `strip` uses the 29-code-point set; `repr` in error text is exact for ASCII and escapes bytes >= 0x80 as `\xNN` only after the optional generated table lands (until then such cases are excluded from the exact class and flagged).
@@ -368,6 +384,8 @@ Cheapest faithful fallback if the schema effort is cut: schema only for the kind
 - `gcode` = `config.get('gcode')` (required, raw, with a leading `\n` when the first value is empty); then `rename_existing` = `get(..., None)`; `description` = `get(..., "G-Code macro")` (recorded in settings); then `variable_*` from `get_prefix_options('variable_')` in order, **raw option string**, name without prefix (gcode_macro.py:137-168). Each read goes through the tracker so these options are valid and appear in `settings`.
 - The `G-Code macro rename of different types` check (gcode_macro.py:145-148) and the `is not a valid literal` check (:160-168) belong to `MacroStore::load_macro`; the loader supplies the strings and the traditional-command table is the macro runtime's.
 - `DelayedSpec`: `gcode`, `initial_duration = getfloat(..., 0., minval=0.)` (delayed_gcode.py:16-17).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** `delayed_gcode` has no illegal-whitespace check: `DelayedGcode.__init__` takes `config.get_name().split()[1]` (delayed_gcode.py:13), so `[delayed_gcode a b]` loads with name `a`. A bare `[delayed_gcode]` has no `load_config` and is skipped by `load_object` (klippy.py:108-110). A bare `[gcode_macro]` is the template factory (`PrinterGCodeMacro`, `load_config`) and has no options. `GCodeMacro` calls `load_template(config,'gcode')` first (gcode_macro.py:135-141), which also compiles the template, before `rename_existing` and `description`.
 - Test: equal field by field to `golden/macros_raw.json` (188 macros, 5 delayed) for the oracle root, and to a new export of the real baseline chain (189 macros, the extra one generated).
 - Memory: `MacroSpec` holds `std::string`s, so one transient 185 KB copy exists beside the loader arena and the template engine's own source (the 3.32 MB AST figure is separate: macro-runtime-measurements.md:25). A `string_view` overload of `load_macro` is a later option, not required.
 
@@ -442,6 +460,8 @@ The whole `configuration/**/*.cfg` set is 356 files, 722,881 bytes (measured), s
 ### 12.2 Pack format RPK1
 Header (64 B): magic, version, `seq`, file count, index offset and length, 40-hex tree commit, 40-hex Configurator commit, SHA-256 of index plus data, header CRC32; header written **last**. Index sorted by path bytes: `{path_off, path_len, data_off, data_len, crc32}`. Data uncompressed, 4-byte aligned, LF-only and UTF-8-validated at build, so the runtime path needs no recoding. Directories are implied by path prefixes; `list_dir` is a binary-search range scan. Boot picks the valid slot with the higher `seq`; update is A/B (erase inactive, write, verify SHA-256 and commit id, write header with `seq+1`); a torn write leaves the other slot active. Per-file CRC32 is checked on read (`esp_rom_crc32_le` is already used by storage.c); SHA-256 only at update. Read through `esp_partition_read` into one reusable PSRAM scratch buffer sized to the largest file; `esp_partition_mmap` is an optimisation not relied on (its interaction with octal PSRAM windows is unverified, U9).
 
+> **Amended 2026-11-26 (config-loader-phase1 plan):** The header cannot be 64 bytes: two 40-hex commit ids alone are 80 bytes. Decision: 128-byte little-endian header with the two commit ids as 20-byte binary, SHA-256 as 32 bytes (see the phase-1 plan, Task 14, for the field list).
+
 ### 12.3 Writable files: LittleFS in `cfgfs`
 Vendor `joltwallet/littlefs` (version ~1.14.8 is what IDF v5.4.1's example pins; licence and size to confirm before vendoring, U8) under `firmware/esp32s3/components/`, like `dns_server` and `ktft_oled`. Reasons: copy-on-write, atomic rename over an existing file (littlefs documents this; not tested here), directories (users can write `[include sub/x.cfg]`), wear levelling. Estimated cost 8 to 12 KB of internal RAM for caches (unverified). Wear: 10 saves a day is a few hundred block erases a day spread over 512 blocks.
 
@@ -490,6 +510,8 @@ The RatOS configuration and macro text carries no licence. Committed: this and o
 - `oracle_pins.py`: real `PrinterPins`/`PinResolver` and `board_pins.PrinterBoardAliases`.
 - `oracle_save.py`: real `cmd_SAVE_CONFIG` in a temp directory with `time.strftime` injected and `os.rename` observed; compares the resulting files byte for byte and the pending status. `oracle_vars.py`: real `SaveVariables`.
 - `cfg_dump` (C++, cluster) reads the same case JSON and writes the same JSON; a Python comparator applies the classes below. Run with `host/tools/jogelab-test.sh --name cfg --target <t> --run '<cmd>'`.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** Two facts change this. (1) The cluster has no CPython 3.12.3 (head node 3.13.5, compute node host 3.14.4; compute jobs run in an Alpine rootfs without Python), so the parity oracle runs on the laptop only and expected values travel to the cluster as files. (2) The comparison therefore runs in C++ (a single `cfg_diff` tool, nlohmann/json test-side, the pattern of `ratos_diff` and `gcode_rt_diff`), not in a Python comparator; fuzz cases carry the SHA-256 of Klipper's canonical result instead of the result (a mutated real-chain case is 200 KB of JSON). Python 3.13.5 gave identical output to 3.12.3 on 31 hand cases of section 6 (not exhaustive).
 - **L2 whole startup** (feasibility spike inside phase 1): real `klippy.py -i <gcode> -o <out> -d <dict>` (klippy.py:261-298; mcu.py:656-669 `_connect_file`) with the existing SKR 2 dictionary and a small extras module kept in the oracle directory that prints `printer.configfile.settings`, `config` and `warnings` at ready. It would give the true `settings` for every section and the true unknown-section and unknown-option errors. Needs a Python environment with cffi and gcc for `chelper` prepared on the head node (compute nodes have no network; same pattern as the Configurator node environment). Not tried. If it cannot run, the fallback is the schema AST extraction plus instrumented-wrapper traces, and the loss is written in the as-built note. L2 becomes the phase-2 gate for `settings`.
 
 ### 15.2 Corpora and exactness classes
@@ -509,7 +531,11 @@ Corpora: (1) the 30-file reference set with the oracle's synthetic root and the 
 - G5. The pack path gives results identical to the directory path for every case (the same `PackBackend` code the chip will run).
 - G6. The `LoadReport` for each corpus classifies every section kind (no unlisted kind); a test fails if a generated set contains a kind absent from the table.
 - G7. ASan and UBSan clean on the cluster; a 10-minute libFuzzer run of `ParserCore` and the include stack finds no crash.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** The cluster toolchain is the Alpine rootfs with g++ and no clang, so libFuzzer is not available. G7 becomes: ASan and UBSan build of `cfg_tests` and `cfg_diff` under g++ if the rootfs ships libasan and libubsan (probed in the plan's last task), plus a 10-minute run of the in-tree random mutation driver (`cfg_diff fuzzcrash`) under them; the probe result is recorded either way.
 - G8. Limits tests produce the specified Errors; peak heap for the baseline with the allocation counter at most 450 KB and per-file transient at most 130 KB; bytes per second recorded.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan):** The counting `operator new` (tools/alloc_count.cpp) may be linked only into tools, never a test program, so the allocation figure comes from `cfg_diff measure`, and the arena's PC chunk allocator must be `operator new` or the counter does not see it.
 - G9. Line coverage of `src/cfg` at least 95%; a README lists deviations E1 and the not-compared list; the as-built note `docs/dev/config-loader-as-built.md` exists.
 - G10. `git diff` shows no change under `host/src/machine*.cpp`, `host/src/boardcfg.cpp`, `host/src/board_session.cpp`, `firmware/`, other than additive files; `config_ini.cpp` changes only in S2.1 (one test first); CMake only adds targets. A check script refuses licence-sensitive paths (section 14).
 
