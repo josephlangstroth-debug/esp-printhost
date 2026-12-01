@@ -1618,6 +1618,140 @@ group('loopobj', "the loop variable prints as a LoopContext", [
  ("{% for a in [1,2] %}{loop == loop}{% endfor %}", {}), ("{% for a in [1] %}{loop.depth}{loop.depth0}{% endfor %}", {}),
 ])
 
+
+# ---- probe round 4 ---------------------------------------------------------------------------------------------------------------
+def _fam(templates, g=None): return [(t, dict(g or {})) for t in templates]
+
+group('p4undef', "an Undefined object raises for any key, an Undefined key included; a defined object with an Undefined key is Undefined", _fam([
+ "{nosuch[nosuch]}", "{nosuch[nosuch2]}", "{nno[e]}", "{nosuch[nosuch]|default('d')}", "{nosuch[nosuch]|default('d', true)}",
+ "{% if nosuch[nosuch] %}Y{% else %}N{% endif %}", "{% set o = nosuch %}{o[nosuch]|length}", "{% set o = nosuch %}{o[nosuch] ~ 'x'}",
+ "{% set o = nosuch %}{o[nosuch] is defined}", "{% for i in nosuch[nosuch] %}x{% endfor %}", "{% set v = nosuch[nosuch] %}done",
+ "{printer.toolhead.nosuch[nosuch]}", "{printer.toolhead.nosuch[params.NOPE]}", "{params.NOPE[params.NOPE2]}", "{params.A[params.B]}",
+ "{[][0][params.NOPE]}", "{(none).x[nosuch]}", "{nosuch.x[nosuch]}", "{nosuch[nosuch][nosuch]}", "{nosuch[nosuch].x}", "{nosuch.x.y}",
+ "{nosuch[none]}", "{nosuch[0]}", "{nosuch['a']}", "{nosuch[1.5]}", "{nosuch[true]}", "{nosuch[[1]]}", "{nosuch[::2]}", "{nosuch[0:1]}",
+ "{'abc'[nosuch]}", "{[1,2][nosuch]}", "{ {}[nosuch] }", "{none[nosuch]}", "{5[nosuch]}", "{ {'a':1}[nosuch] }", "{(1,2)[nosuch]}",
+ "{'abc'[nosuch] is undefined}", "{[1][nosuch] is undefined}", "{({})[nosuch]|default('d')}", "{'abc'[nosuch]|default('d')}",
+ "{[1,2][nosuch]|length}", "{'abc'[nosuch] ~ 'x'}", "{ {'a':1}[nosuch]|string }",
+ "{d.a[nosuch]}", "{d.zz[nosuch]}", "{d['zz'][nosuch]}", "{d.a[d.zz]}", "{l[nosuch]}", "{l[3][nosuch]}", "{s[nosuch]}",
+], dict(d={'a': {'b': 1}}, l=[1, 2], s='abc')))
+
+group('p4replace', "|replace and str.replace: the count must be an int (Undefined, str, float, list are TypeErrors; none means all)", _fam(
+ ["{'ab'|replace('a','b',%s)}" % c for c in ("nosuch", "count=nosuch", "'x'", "1.5", "[1]", "none", "true", "false", "-1", "0", "1", "2", "count=1", "count=none", "count=true", "3")] +
+ ["{'aaa'|replace('a','b',count=%s)}" % c for c in ("nosuch", "'x'", "1.5", "none", "2", "0", "-1")] +
+ ["{'aaa'.replace('a','b',%s)}" % c for c in ("nosuch", "'x'", "1.5", "none", "2", "0", "-1", "true")] +
+ ["{'ab'|replace(nosuch,'b')}", "{'ab'|replace('a',nosuch)}", "{'ab'|replace('a')}", "{'ab'|replace}", "{nosuch|replace('a','b',nosuch)}", "{nosuch|replace('a','b')}"]))
+
+group('p4map', "|map takes a filter name or attribute=, nothing else: a stray keyword is a FilterArgumentError", _fam([
+ "{[1]|map(x='y')|list}", "{[3,1]|map(bute=1)|list}", "{[3,1]|map(attribut='x')|list}", "{[1]|map()|list}", "{[1]|map(default=1)|list}",
+ "{[{'a':1}]|map(attribute='a', x=1)|list}", "{[{'a':1}]|map(x=1, attribute='a')|list}", "{[{'a':1},{}]|map(attribute='a', default=0)|list}",
+ "{[{'a':1},{}]|map(default=0, attribute='a')|list}", "{[{'a':1}]|map(attribute='a')|list}", "{[{'a':1}]|map('upper', attribute='a')|list}",
+ "{['a']|map('upper')|list}", "{['a']|map('upper', x=1)|list}", "{['a']|map('replace', 'a', 'b')|list}", "{[1]|map('nosuch')|list}", "{[1]|map(1)|list}",
+ "{[1]|map(attribute='a', default=1, x=2)|list}", "{[]|map(x=1)|list}", "{[]|map()|list}", "{nosuch|map(x=1)|list}", "{none|map(x=1)|list}",
+]))
+
+group('p4rangeview', "a range, a dict view and a generator have no list methods: append, pop, copy, sort and the rest are missing attributes", _fam(
+ ["{range(3).%s}" % m for m in ("append(1)", "insert(0, 1)", "remove(1)", "sort()", "reverse()", "clear()", "pop()", "copy()", "extend([1])", "__setitem__(0, 1)", "__delitem__(0)",
+                                  "count(1)", "index(1)", "index(5)", "count(7)", "start", "stop", "step", "__len__()", "__getitem__(1)", "__contains__(1)", "__contains__(5)", "__add__([1])", "__mul__(2)", "__iadd__([1])", "__imul__(2)", "__eq__(range(3))", "nosuch")] +
+ ["{ {'a':1,'b':2}.%s().%s }" % (v, m) for v in ("keys", "values", "items") for m in ("pop()", "copy()", "count(1)", "index(1)", "append(1)", "sort()", "clear()", "__len__()", "__contains__('a')", "__getitem__(0)", "__add__([1])", "isdisjoint(['x'])", "isdisjoint(['a'])", "isdisjoint([])", "nosuch")] +
+ ["{[1,2]|map('string').append(1)}", "{[1,2]|map('string').pop()}", "{[1,2]|select|first}", "{[1,2]|map('string').__next__()}", "{[1,2]|reverse.__len__()}",
+  "{% set g = [1,2]|select %}{g.append(1)}", "{% set g = [1,2]|select %}{g.__len__()}", "{% set g = [1,2]|select %}{g.copy()}",
+  "{[1,2].append(3)}", "{[1,2].copy()}", "{[1,2].pop()}", "{(1,2).count(1)}", "{(1,2).append(1)}", "{(1,2).copy()}",
+  "{% set l = [3,1] %}{l.sort()}{l}", "{% set l = [3,1] %}{% set r = range(3) %}{l + r}", "{range(2) + range(2)}", "{range(2) * 2}", "{[0] + range(2)}"]))
+
+group('p4order', "ordering of ranges, generators and dict views: a range and a generator do not order, keys/items views compare as sets", _fam(
+ ["{range(3) %s range(4)}" % o for o in ("<", "<=", ">", ">=", "==", "!=")] +
+ ["{range(3) %s range(3)}" % o for o in ("<", "<=", ">", ">=", "==", "!=")] +
+ ["{range(3) %s [0, 1, 2]}" % o for o in ("<", "<=", "==", "!=")] + ["{[0,1] < range(3)}", "{range(0) < range(0)}", "{range(0) <= range(0)}",
+ "{[1]|select < [2]|select}", "{([1]|select) < ([2]|select)}", "{([1]|select) == ([1]|select)}", "{([1]|select) < [1]}"] +
+ ["{ {'a':1}.keys() %s {'a':1,'b':2}.keys() }" % o for o in ("<", "<=", ">", ">=", "==", "!=")] +
+ ["{ {'a':1,'b':2}.keys() %s {'a':1}.keys() }" % o for o in ("<", "<=", ">", ">=")] +
+ ["{ {'a':1}.keys() %s {'b':1}.keys() }" % o for o in ("<", "<=", ">", ">=", "==")] +
+ ["{ {'a':1}.keys() %s {'a':2}.keys() }" % o for o in ("<", "<=", ">", ">=", "==")] +
+ ["{ {'a':1}.items() %s {'a':1,'b':2}.items() }" % o for o in ("<", "<=", ">", ">=")] + ["{ {'a':1}.items() %s {'a':2,'b':2}.items() }" % o for o in ("<", "<=", ">", ">=")] +
+ ["{ {'a':1}.values() %s {'a':1,'b':2}.values() }" % o for o in ("<", "<=", ">", ">=", "==")] +
+ ["{ {'a':1}.keys() < ['a','b'] }", "{ ['a'] < {'a':1,'b':2}.keys() }", "{ {'a':1}.keys() < {'a':1,'b':2}.values() }", "{ {'a':1}.keys() < {'a':1,'b':2}.items() }",
+  "{ {}.keys() < {}.keys() }", "{ {}.keys() <= {}.keys() }", "{ {}.keys() < {'a':1}.keys() }", "{ {'a':1}.keys() > {}.keys() }", "{ [1,2] < [1,3] }", "{ (1,2) < (1,3) }", "{ [1] <= [1] }", "{ [] < [1] }",
+  "{[range(2), range(1)]|sort}", "{[range(2), range(1)]|min}", "{[[2],[1]]|sort}", "{[{'a':1}.keys(), {'b':1}.keys()]|sort|length}"]))
+
+group('p4zeroargs', "a method that takes no arguments raises TypeError for a surplus one", _fam([
+ "{5.bit_length(1)}", "{5.bit_length()}", "{(-5).bit_length()}", "{2.5.is_integer('x')}", "{2.5.is_integer()}", "{'abc'.__len__(1)}", "{'abc'.__len__()}", "{[1,2].__len__(1)}", "{[1,2].__len__()}",
+ "{printer.toolhead.__len__(1)}", "{params.__len__(1, 2)}", "{params.__len__()}", "{ {'a':1}.__len__(1) }", "{ {'a':1}.__len__() }", "{(1,2).__len__(1)}", "{(1,2).__len__()}",
+ "{ {'a':1}.keys().__len__(1) }", "{range(3).__len__(1)}", "{range(3).__len__()}", "{ {'a':1}.clear(1) }", "{ {'a':1}.copy(1) }", "{[1].clear(1)}", "{[1].copy(1)}", "{[1].reverse(1)}",
+ "{'a'.upper(1)}", "{'a'.lower(1)}", "{'a'.isdigit(1)}", "{'a'.title(1)}", "{'a'.capitalize(1)}", "{'a'.swapcase(1)}", "{'a'.isalpha(1)}", "{'ab'.splitlines(1, 2)}", "{(5).__index__(1)}", "{(5).__index__()}",
+ "{ {'a':1}.popitem(1) }", "{[1].sort(1)}", "{5.bit_count()}", "{(-7).bit_count()}", "{0.bit_count()}", "{5.bit_count(1)}", "{true.bit_length()}", "{true.bit_count()}",
+]))
+
+group('p4tojson', "|tojson(indent): None is compact, an int or bool is a number of spaces, a str is the indent itself, anything else is a TypeError (a str value never reaches it)", _fam(
+ ["{%s|tojson(%s)}" % (v, a) for v in ("[3,1,2]", "{'b':[1,{'c':2}],'a':[]}", "[]", "{}", "[[],{}]", "5", "none", "true", "1.5") for a in ("indent=true", "indent=false", "indent=0", "indent=1", "indent=2", "indent=4", "indent=-1", "indent=none", "indent='\\t'", "indent='ab'", "indent=''", "2", "none", "true")] +
+ ["{'a<b>&c\\''|tojson(indent=2)}", "{'x'|tojson(1.5)}", "{'x'|tojson(nosuch)}", "{'x'|tojson([1])}", "{5|tojson(nosuch)}", "{5|tojson(1.5)}", "{5|tojson([1])}", "{[1]|tojson(1.5)}", "{[1]|tojson(nosuch)}", "{[1]|tojson({})}", "{[]|tojson(1.5)}",
+  "{5|tojson(1, 2)}", "{5|tojson(indent=1, x=2)}", "{5|tojson(x=2)}", "{ {'a':1,'b':{'c':[1,2]}}|tojson(indent=1) }", "{[{'a':1}]|tojson(indent=3)}", "{[1.5, none, true, 'é']|tojson(indent=1)}", "{[1]|tojson(indent=1)|length}",
+  "{[1]|tojson(indent=100)|length}"]))
+
+group('p4constfold', "a subscript of constants is folded only where the whole output expression is constant; elsewhere the subscript runs and raises", _fam([
+ "{(1)[1:]}", "{(10**3)[1:]}", "{(2.5)[1:]}", "{(none)[1:]}", "{(true)[1:]}", "{({})[1:]}", "{({'a':1})[1:]}", "{(1)[::2]}", "{'abc'['a':]}", "{[1,2,3][1.0:]}", "{[1,2,3,4][0:4/2]}",
+ "{(1)[1:]|string}", "{(1)[1:]|length}", "{(1)[1:]|default('d')}", "{(1)[1:] ~ 'x'}", "{(1)[1:] ~ x}", "{x ~ (1)[1:]}", "{[(1)[1:]]}", "{(1)[1:] if true else 2}", "{(1)[1:] if x else 2}", "{2 if x else (1)[1:]}", "{2 if false else (1)[1:]}",
+ "{% set v = (10**3)[1:] %}{v}|{v is defined}", "{% set v = (1)[1:] %}x", "{% set v = (2.5)[1:] %}{v}", "{% if (2.5)[1:] %}Y{% else %}N{% endif %}", 
+ "{% for q in [({})[1:]] %}{q}{% endfor %}", "{% for q in (1)[1:] %}{q}{% endfor %}x", "{% macro m(a) %}{a}{% endmacro %}{m((1)[1:])}", "{% macro m() %}{(1)[1:]}{% endmacro %}{m()}", "{% macro m() %}{(1)[1:] ~ x}{% endmacro %}{m()}",
+ "{% for i in [1] %}{(1)[1:]}{% endfor %}", "{% for i in [1] %}{(1)[1:] ~ i}{% endfor %}", "{% for i in [] %}x{% else %}{(1)[1:]}{% endfor %}", "{% if true %}{(1)[1:]}{% endif %}", "{% if true %}{(1)[1:] ~ x}{% endif %}",
+ "{% filter upper %}{(1)[1:]}{% endfilter %}", "{% set v %}{(1)[1:]}{% endset %}{v}|", "{% set v %}{(1)[1:] ~ x}{% endset %}{v}|",
+ "{[1,2,3][1.0:]}", "{[1,2,3][1.0:] ~ x}", "{% set v = [1,2,3][1.0:] %}x", "{'abc'[1:2] ~ (1)[1:]}", "{(1)[1:]}{(1)[1:] ~ x}", "{ ((1)[1:]) }", "{ (1)[1:] == '' }", "{ not (1)[1:] }", "{ (1)[1:] or 'd' }",
+ "{ 1 + (2)[1:] }", "{ (1)[1:] + 1 }", "{(o)[1:]}", "{% set o = 1 %}{o[1:]}", "{% set o = 1 %}{% if o[1:] %}x{% endif %}", "{% set o = {} %}{o[1:]}", "{(1)[1]}", "{(1)[x]}", "{[1][5]}", "{[1][(1)[1:]]}",
+], dict(x='X')))
+
+group('p4trim', "|trim(chars=...): the argument may be given by name; none means whitespace", _fam(
+ ["{%s|trim(%s)}" % (v, a) for v in ("'xabcx'", "'  abc  '", "'xxaxx'", "'abc'", "''", "5", "none") for a in ("chars='x'", "chars=none", "'x'", "none", "chars='ab'", "chars=''", "chars=' '", "chars=5", "chars=[1]", "chars=nosuch", "5", "'x', 'y'", "x='y'")] +
+ ["{'xabcx'|trim(chars='x')|upper}", "{'xabcx'|trim(chars='x')|length}", "{[' a ', 'xbx']|map('trim', chars='x')|list}", "{[' a ', 'xbx']|map('trim', 'x')|list}", "{'  abc'|trim()}"]))
+
+group('p4falsyiter', "a falsy non-iterable is an empty sequence for map, select, reject, selectattr and rejectattr; a truthy one is not iterable", _fam(
+ ["{%s|%s%s}" % (v, f, tail) for v in ("0", "false", "0.0", "none", "''", "()", "[]", "{}", "1", "true", "2.5", "nosuch", "x", "'ab'") for f, tail in (
+     ("map('string')|list", ""), ("select|list", ""), ("reject|list", ""), ("selectattr('x')|list", ""), ("rejectattr('x')|list", ""), ("map('string')|join(',')", ""), ("map(attribute='a')|list", ""), ("select('odd')|list", ""))] +
+ ["{% if 0|select %}Y{% else %}N{% endif %}", "{% if 0|map('string') %}Y{% else %}N{% endif %}", "{0|select|first}", "{0|select|length}", "{(0|select) is iterable}", "{0|map('string') == []}", "{0|map('string')|sum}", "{0|map('string')|max}",
+  "{% for i in 0|select %}x{% else %}E{% endfor %}", "{% set g = false|reject %}{g|list}{g|list}", "{false|select|string|truncate(12, true, '')}", "{0|batch(2)|list}", "{0|slice(2)|list}", "{0|unique|list}"], dict(x=0)))
+
+group('p4unpack', "an Undefined unpacks to no arguments", _fam([
+ "{% macro m(a) %}{a}{% endmacro %}{m(*nosuch)}", "{% macro m(a) %}[{a}]{% endmacro %}{m(1, *nosuch)}", "{% macro m(a) %}{a}{% endmacro %}{m(**nosuch)}", "{% macro m(*a) %}{a}{% endmacro %}{m(*nosuch)}",
+ "{% macro m(a=5) %}{a}{% endmacro %}{m(*nosuch)}", "{[1,2]|max(*nosuch)}", "{'abc'|truncate(*nosuch)}", "{[1,2]|join(*nosuch)}", "{range(*nosuch)}", "{dict(**nosuch)}", "{[*nosuch]}",
+ "{% macro m(a) %}{a}{% endmacro %}{m(*none)}", "{% macro m(a) %}{a}{% endmacro %}{m(*5)}", "{% macro m(a) %}{a}{% endmacro %}{m(*[1])}", "{% macro m(a, b) %}{a}{b}{% endmacro %}{m(*'xy')}",
+ "{% macro m(a) %}{a}{% endmacro %}{m(*printer.nosuch)}", "{% macro m(a) %}{a}{% endmacro %}{m(*params.NOPE)}", "{max(*nosuch)}", "{'a'.upper(*nosuch)}", "{'a'.upper(*[1])}", "{'a,b'.split(*nosuch)}",
+]))
+
+group('p4truncate', "|truncate evaluates its arguments only as Jinja2 does: len(end), two asserts, len(s) <= length + leeway, then the cut", _fam(
+ ["{'abc'|truncate(%s)}" % a for a in ("2, false, nosuch", "end=[]", "printer.extruder.target", "2, false, []", "2", "3", "4", "1", "1.5", "5.5", "2.5, false, '..'", "none", "true", "'x'", "[1]", "nosuch", "length=nosuch", "255", "-1", "0", "false",
+   "3, false, '...', 0", "2, false, '.', 0", "2, false, '.', 1.5", "2, false, '.', nosuch", "2, false, '.', none", "2, false, '.', -1", "2, false, '.', 'x'", "1, killwords=true, end='', leeway=1", "2, true, nosuch, 0", "2, true, [], 0", "2, true, none, 0",
+   "2, true, 5, 0", "2, true, {}, 0", "2, true, ['a'], 0", "end=none", "end=5", "end=nosuch", "end='>>'", "killwords=true", "leeway=0", "2, leeway=0", "2, true, '', 0", "1, true, '', 0")] +
+ ["{'a long text with words'|truncate(%s)}" % a for a in ("10", "10, true", "10, false", "10, true, '', 0", "10, false, '', 0", "10, leeway=0", "10, end='~', leeway=0", "10.0, leeway=0", "10, false, '..', 0", "10, true, nosuch, 0", "10.5, true, '', 0", "255", "3, true, '', 0", "3, true, '...', 0", "2, true, '...', 0")] +
+ ["{[1,2,3]|truncate(2)}", "{[1,2,3]|truncate(1, leeway=0)}", "{nosuch|truncate(2)}", "{5|truncate(2)}", "{ {'a':1}|truncate(1, leeway=0) }", "{ {'a':1}|truncate(5) }", "{(1,2)|truncate(1, leeway=0)}", "{(1,2)|truncate(1, leeway=0, end=nosuch)}"], dict(printer=dict(extruder=dict(target=0.0)))))
+
+group('p4dunder', "dunder and numeric methods of int, float, bool, None and Undefined that reflection-style calls reach", _fam(
+ ["{%s.%s}" % (v, m) for v in ("(0)", "(5)", "(-5)", "(2.5)", "(-2.5)", "(3.5)", "(0.0)", "true", "false") for m in ("__abs__()", "__neg__()", "__pos__()", "__int__()", "__float__()", "__bool__()", "__str__()", "__repr__()", "__floor__()", "__ceil__()", "__trunc__()", "__round__()", "conjugate()", "__hash__()",
+    "__round__(1)", "__add__(1)", "__radd__(2)", "__mul__(3)", "__rmul__(3)", "__eq__(0)", "__ne__(0)", "__lt__(1)", "__le__(1)", "__gt__(1)", "__ge__(1)", "__abs__(1)", "__int__(1)", "real", "imag")] +
+ ["{%s.%s}" % (v, m) for v in ("(2.5)", "(-2.5)", "(3.5)", "(0.0)", "(1e-5)", "(123456.789)") for m in ("__round__(none)", "__add__(1.5)", "__radd__(1.5)", "__mul__(1.5)", "__eq__(2.5)", "__ne__(2.5)", "__lt__(3.5)", "__le__(2.5)", "__gt__(1.5)", "__ge__(2.5)", "__round__(2)", "__hash__()")] +
+ ["{%s.__round__(none)}" % v for v in ("(0)", "(5)", "true")] +
+ ["{(5).__invert__()}", "{(0).__invert__()}", "{(-1).__invert__()}", "{true.__invert__()}", "{(2.5).__invert__()}", "{(5).numerator}", "{(5).denominator}", "{(2.5).numerator}", "{(-1).__hash__()}", "{(2305843009213693951).__hash__()}", "{(2305843009213693952).__hash__()}", "{(-2305843009213693952).__hash__()}",
+  "{(5.0).__hash__()}", "{(7).__index__()}", 
+  "{none.__str__()}", "{none.__repr__()}", "{none.__bool__()}", "{none.__str__(1)}", "{none.__len__()}", "{nosuch.__len__()}", "{nosuch.__str__()}", "{nosuch.__bool__()}", "{nosuch.__len__(1)}", "{nosuch.__foo__()}", "{nosuch.upper()}", "{nosuch.x}",
+  "{nosuch.__add__(1)}", "{(5).__class__}", "{(5).__foo__}", "{(1.5).__round__(1)}", "{(2.675).__round__(2)}", "{(25).__round__(-1)}", "{(0.5).__round__()}", "{(1.5).__round__()}", "{(2.5).__round__()}", "{(-0.5).__round__()}",
+  "{(float('nan')).__int__()}", "{(1.5).__mul__(2)}", "{(1.5).__lt__(2)}", "{(nan).__int__()}"]))
+
+group('p4joiner', "joiner(sep): '' on the first call, sep on every later one", _fam([
+ "{% set j = joiner(',') %}{j()}{j()}{j()}", "{% set j = joiner() %}{j()}|{j()}|{j()}", "{% set j = joiner(sep='-') %}{j()}{j()}", "{% set j = joiner('; ') %}{% for i in [1,2,3] %}{j()}{i}{% endfor %}",
+ "{% set j = joiner(5) %}{j()}{j()}", "{% set j = joiner(none) %}{j()}{j()}", "{% set j = joiner(',') %}{% set k = joiner(',') %}{j()}{j()}{k()}{k()}", "{% set j = joiner(',') %}{j(1)}", "{joiner(x=1)}", "{joiner(',', ';')}",
+ "{% macro m() %}{% set j = joiner('/') %}{j()}{j()}{% endmacro %}{m()}{m()}", "{% set j = joiner(',') %}{% for i in [1,2] %}{j()}a{% endfor %}{% for i in [1,2] %}{j()}b{% endfor %}", "{% set j = joiner(',') %}{j() ~ 'x'}{j() ~ 'y'}",
+ "{% set j = joiner(',') %}{j is callable}", "{% set j = joiner(',') %}{j() is string}{j() is string}", "{% set j = joiner(',') %}{j()|length}{j()|length}", "{% set j = joiner(',') %}{{ 'a': j() }}",
+]))
+
+group('p4parse', "a filter or test is a name with an optional argument list and nothing after it; a TemplateSyntaxError, never a crash", _fam([
+ "{3|default(3)[0]}", "{3|default(3).x}", "{3|int(2)[1:]}", "{nosuch|default(3)[0]}", "{'abc'|replace(\"a\",\"b\").x}", "{1|5}", "{1|(5)}", "{1|[1]}", "{3|default(3)(1)}", "{1|}", "{3|string.x}", "{3|string[0]}",
+ "{1|'a'}", "{1|1.5}", "{1|{}}", "{1|-1}", "{1|true}", "{1|none}", "{1|nosuch}", "{1|default(1)|}", "{1|default(1)|5}", "{1|default(1)|int(2).x}", "{1|default(1)|int(2)[0]}", "{1|default(1)|int(2)(3)}", "{1|int.real}",
+ "{1|int()}", "{1|int(2)}", "{1|int(2)|string}", "{1|int(2)|string|length}", "{1|int(2) + 1}", "{(1|int(2))[0]}", "{[1|int(2)][0]}", "{ {'a': 1|int(2)} }", "{ 1|int(2), 3 }", "{(1|int(2),)}",
+ "{3 is odd(1).x}", "{3 is divisibleby(3).x}", "{3 is divisibleby(3)[0]}", "{3 is 5}", "{3 is 'a'}", "{3 is [1]}", "{3 is (5)}", "{3 is odd.x}", "{3 is odd[0]}", "{3 is not 5}", "{3 is not odd(1)}", "{3 is divisibleby 3}", "{3 is divisibleby(3)}",
+ "{3 is divisibleby(3) and true}", "{3 is divisibleby(3)|string}", "{3 is none}", "{3 is not none}", "{3 is odd or 5}", "{3 is sameas none}", "{3 is in [3]}", "{3 is in([3])}", "{3 is eq 3}", "{3 is eq(3)}", "{3 is eq(3).x}",
+ "{% filter upper(1) %}a{% endfilter %}", "{% filter upper.x %}a{% endfilter %}", "{% filter upper[0] %}a{% endfilter %}", "{% filter 5 %}a{% endfilter %}", "{% filter indent(2)[0] %}a{% endfilter %}", "{% filter indent(2).x %}a{% endfilter %}",
+ "{% filter indent(2)|upper %}a{% endfilter %}", "{% filter indent(2)|upper(1)(2) %}a{% endfilter %}", "{% filter indent(2)|upper|%}a{% endfilter %}", "{% filter %}a{% endfilter %}", "{% filter | upper %}a{% endfilter %}",
+ "{% if 3|default(3)[0] %}x{% endif %}", "{% for i in 3|default(3).x %}x{% endfor %}", "{% set a = 3|default(3)[0] %}", "{% set a = 1|5 %}", "{% macro m(a=1|5) %}{% endmacro %}", "{% macro m(a=1|int(2).x) %}{% endmacro %}",
+ "{ x|int(2).y }", "{ x|upper|int(2)[0] }", "{[x|int(1)[0]]}", "{ {x|int(1).y: 1} }", "{f(x|int(1).y)}", "{x|int(1)(2)}", "{x[0]|int(1).y}", "{% set a = [[1,2],[3]] %}{a.0.1}", "{% set a = [[1,2],[3]] %}{a.1.0}{a.0.0}", "{% set a = {'0': {'1': 5}} %}{a.0.1}", "{% set a = [[1,2]] %}{a.0.1.5}", "{% set a = [[1,2]] %}{a.0 .1}", "{% set a = [1,2] %}{a.(1)}", "{% set a = [1,2] %}{a.'x'}", "{% set a = [1,2] %}{a.[0]}", "{x.}", "{x.-1}", "{1.5.real}", "{1.5.is_integer()}", "{(1.5).real}", "{x.1e1}", "{[1,2].0}", "{(1,2).1}", "{'ab'.1}", "{ {'a':1}.a }", "{ {'a':1}.0 }", "{[1 2]}", "{[1, 2 3]}", "{[1,2]}", "{[1,2,]}", "{[1,]}", "{[,1]}", "{ {'a':1 'b':2} }", "{ {'a':1, 'b':2} }", "{ {'a':1,} }", "{ {'a' 1} }", "{max(1 2)}", "{max(1, 2)}", "{max(1, 2,)}", "{max(1,, 2)}", "{(1 2)}", "{(1, 2)}", "{[x|int(1)[0]]}", "{[x|int(1) [0]]}", "{[x|int(1), [0]]}", "{[x|int(1)][0]}", "{f(x|int(1)[0])}", "{max([1]|first(1) 2)}", "{% macro m(a b) %}{% endmacro %}", "{% macro m(a, b) %}{a}{b}{% endmacro %}{m(1 2)}", "{% macro m(a, b) %}{a}{b}{% endmacro %}{m(1, 2)}", "{% for i in [1 2] %}{% endfor %}", "{% set l = [1 2] %}", "{% set d = {'a':1 'b':2} %}", "{x|int(1) .y}", "{x|int(1)\n.y}", "{x |int (1)}", "{x | int ( 1 )}",
+], dict(x='5')))
+
 HEAD = r'''// SPDX-License-Identifier: GPL-3.0-only
 // GENERATED by host/tools/kjinja_gen_py_tests.py, do not edit. Every expected string is what real Jinja2 2.11.3 on CPython
 // prints for the template with jinja2.Environment('{%', '%}', '{', '}') (Klipper's environment); a KJ_ERR is a template

@@ -6665,6 +6665,2066 @@ static void test_group_loopobj() {
     KJP("loopobj010", R"KJ({% for a in [1] %}{loop.depth}{loop.depth0}{% endfor %})KJ", kj_obj({}), R"KJ(10)KJ");
 }
 
+// ---- p4undef: an Undefined object raises for any key, an Undefined key included; a defined object with an Undefined key is Undefined
+static void test_group_p4undef() {
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef000", R"KJ({nosuch[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef001", R"KJ({nosuch[nosuch2]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nno' is undefined
+    KJP_ERR("p4undef002", R"KJ({nno[e]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef003", R"KJ({nosuch[nosuch]|default('d')})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef004", R"KJ({nosuch[nosuch]|default('d', true)})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef005", R"KJ({% if nosuch[nosuch] %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef006", R"KJ({% set o = nosuch %}{o[nosuch]|length})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef007", R"KJ({% set o = nosuch %}{o[nosuch] ~ 'x'})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef008", R"KJ({% set o = nosuch %}{o[nosuch] is defined})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef009", R"KJ({% for i in nosuch[nosuch] %}x{% endfor %})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef010", R"KJ({% set v = nosuch[nosuch] %}done)KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'printer' is undefined
+    KJP_ERR("p4undef011", R"KJ({printer.toolhead.nosuch[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'printer' is undefined
+    KJP_ERR("p4undef012", R"KJ({printer.toolhead.nosuch[params.NOPE]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("p4undef013", R"KJ({params.NOPE[params.NOPE2]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("p4undef014", R"KJ({params.A[params.B]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("p4undef015", R"KJ({[][0][params.NOPE]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'None' has no attribute 'x'
+    KJP_ERR("p4undef016", R"KJ({(none).x[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef017", R"KJ({nosuch.x[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef018", R"KJ({nosuch[nosuch][nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef019", R"KJ({nosuch[nosuch].x})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef020", R"KJ({nosuch.x.y})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef021", R"KJ({nosuch[none]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef022", R"KJ({nosuch[0]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef023", R"KJ({nosuch['a']})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef024", R"KJ({nosuch[1.5]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef025", R"KJ({nosuch[true]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef026", R"KJ({nosuch[[1]]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef027", R"KJ({nosuch[::2]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4undef028", R"KJ({nosuch[0:1]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    KJP("p4undef029", R"KJ({'abc'[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef030", R"KJ({[1,2][nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef031", R"KJ({ {}[nosuch] })KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef032", R"KJ({none[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef033", R"KJ({5[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef034", R"KJ({ {'a':1}[nosuch] })KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef035", R"KJ({(1,2)[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef036", R"KJ({'abc'[nosuch] is undefined})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(True)KJ");
+    KJP("p4undef037", R"KJ({[1][nosuch] is undefined})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(True)KJ");
+    KJP("p4undef038", R"KJ({({})[nosuch]|default('d')})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(d)KJ");
+    KJP("p4undef039", R"KJ({'abc'[nosuch]|default('d')})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(d)KJ");
+    KJP("p4undef040", R"KJ({[1,2][nosuch]|length})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(0)KJ");
+    KJP("p4undef041", R"KJ({'abc'[nosuch] ~ 'x'})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ(x)KJ");
+    KJP("p4undef042", R"KJ({ {'a':1}[nosuch]|string })KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef043", R"KJ({d.a[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    // python: UndefinedError: 'dict object' has no attribute 'zz'
+    KJP_ERR("p4undef044", R"KJ({d.zz[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    // python: UndefinedError: 'dict object' has no attribute 'zz'
+    KJP_ERR("p4undef045", R"KJ({d['zz'][nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    KJP("p4undef046", R"KJ({d.a[d.zz]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    KJP("p4undef047", R"KJ({l[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+    // python: UndefinedError: list object has no element 3
+    KJP_ERR("p4undef048", R"KJ({l[3][nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}));
+    KJP("p4undef049", R"KJ({s[nosuch]})KJ", kj_obj({{R"KJ(d)KJ", kj_obj({{R"KJ(a)KJ", kj_obj({{R"KJ(b)KJ", kj_int(1LL)}})}})}, {R"KJ(l)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abc)KJ")}}), R"KJ()KJ");
+}
+
+// ---- p4replace: |replace and str.replace: the count must be an int (Undefined, str, float, list are TypeErrors; none means all)
+static void test_group_p4replace() {
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p4replace000", R"KJ({'ab'|replace('a','b',nosuch)})KJ", kj_obj({}));
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p4replace001", R"KJ({'ab'|replace('a','b',count=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("p4replace002", R"KJ({'ab'|replace('a','b','x')})KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p4replace003", R"KJ({'ab'|replace('a','b',1.5)})KJ", kj_obj({}));
+    // python: TypeError: 'list' object cannot be interpreted as an integer
+    KJP_ERR("p4replace004", R"KJ({'ab'|replace('a','b',[1])})KJ", kj_obj({}));
+    KJP("p4replace005", R"KJ({'ab'|replace('a','b',none)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace006", R"KJ({'ab'|replace('a','b',true)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace007", R"KJ({'ab'|replace('a','b',false)})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p4replace008", R"KJ({'ab'|replace('a','b',-1)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace009", R"KJ({'ab'|replace('a','b',0)})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p4replace010", R"KJ({'ab'|replace('a','b',1)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace011", R"KJ({'ab'|replace('a','b',2)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace012", R"KJ({'ab'|replace('a','b',count=1)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace013", R"KJ({'ab'|replace('a','b',count=none)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace014", R"KJ({'ab'|replace('a','b',count=true)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    KJP("p4replace015", R"KJ({'ab'|replace('a','b',3)})KJ", kj_obj({}), R"KJ(bb)KJ");
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p4replace016", R"KJ({'aaa'|replace('a','b',count=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("p4replace017", R"KJ({'aaa'|replace('a','b',count='x')})KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p4replace018", R"KJ({'aaa'|replace('a','b',count=1.5)})KJ", kj_obj({}));
+    KJP("p4replace019", R"KJ({'aaa'|replace('a','b',count=none)})KJ", kj_obj({}), R"KJ(bbb)KJ");
+    KJP("p4replace020", R"KJ({'aaa'|replace('a','b',count=2)})KJ", kj_obj({}), R"KJ(bba)KJ");
+    KJP("p4replace021", R"KJ({'aaa'|replace('a','b',count=0)})KJ", kj_obj({}), R"KJ(aaa)KJ");
+    KJP("p4replace022", R"KJ({'aaa'|replace('a','b',count=-1)})KJ", kj_obj({}), R"KJ(bbb)KJ");
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p4replace023", R"KJ({'aaa'.replace('a','b',nosuch)})KJ", kj_obj({}));
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("p4replace024", R"KJ({'aaa'.replace('a','b','x')})KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p4replace025", R"KJ({'aaa'.replace('a','b',1.5)})KJ", kj_obj({}));
+    // python: TypeError: 'NoneType' object cannot be interpreted as an integer
+    KJP_ERR("p4replace026", R"KJ({'aaa'.replace('a','b',none)})KJ", kj_obj({}));
+    KJP("p4replace027", R"KJ({'aaa'.replace('a','b',2)})KJ", kj_obj({}), R"KJ(bba)KJ");
+    KJP("p4replace028", R"KJ({'aaa'.replace('a','b',0)})KJ", kj_obj({}), R"KJ(aaa)KJ");
+    KJP("p4replace029", R"KJ({'aaa'.replace('a','b',-1)})KJ", kj_obj({}), R"KJ(bbb)KJ");
+    KJP("p4replace030", R"KJ({'aaa'.replace('a','b',true)})KJ", kj_obj({}), R"KJ(baa)KJ");
+    KJP("p4replace031", R"KJ({'ab'|replace(nosuch,'b')})KJ", kj_obj({}), R"KJ(babbb)KJ");
+    KJP("p4replace032", R"KJ({'ab'|replace('a',nosuch)})KJ", kj_obj({}), R"KJ(b)KJ");
+    // python: TypeError: do_replace() missing 1 required positional argument: 'new'
+    KJP_ERR("p4replace033", R"KJ({'ab'|replace('a')})KJ", kj_obj({}));
+    // python: TypeError: do_replace() missing 2 required positional arguments: 'old' and 'new'
+    KJP_ERR("p4replace034", R"KJ({'ab'|replace})KJ", kj_obj({}));
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p4replace035", R"KJ({nosuch|replace('a','b',nosuch)})KJ", kj_obj({}));
+    KJP("p4replace036", R"KJ({nosuch|replace('a','b')})KJ", kj_obj({}), R"KJ()KJ");
+}
+
+// ---- p4map: |map takes a filter name or attribute=, nothing else: a stray keyword is a FilterArgumentError
+static void test_group_p4map() {
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map000", R"KJ({[1]|map(x='y')|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map001", R"KJ({[3,1]|map(bute=1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map002", R"KJ({[3,1]|map(attribut='x')|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map003", R"KJ({[1]|map()|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map004", R"KJ({[1]|map(default=1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: Unexpected keyword argument 'x'
+    KJP_ERR("p4map005", R"KJ({[{'a':1}]|map(attribute='a', x=1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: Unexpected keyword argument 'x'
+    KJP_ERR("p4map006", R"KJ({[{'a':1}]|map(x=1, attribute='a')|list})KJ", kj_obj({}));
+    KJP("p4map007", R"KJ({[{'a':1},{}]|map(attribute='a', default=0)|list})KJ", kj_obj({}), R"KJ([1, Undefined])KJ");
+    KJP("p4map008", R"KJ({[{'a':1},{}]|map(default=0, attribute='a')|list})KJ", kj_obj({}), R"KJ([1, Undefined])KJ");
+    KJP("p4map009", R"KJ({[{'a':1}]|map(attribute='a')|list})KJ", kj_obj({}), R"KJ([1])KJ");
+    // python: TypeError: do_upper() got an unexpected keyword argument 'attribute'
+    KJP_ERR("p4map010", R"KJ({[{'a':1}]|map('upper', attribute='a')|list})KJ", kj_obj({}));
+    KJP("p4map011", R"KJ({['a']|map('upper')|list})KJ", kj_obj({}), R"KJ(['A'])KJ");
+    // python: TypeError: do_upper() got an unexpected keyword argument 'x'
+    KJP_ERR("p4map012", R"KJ({['a']|map('upper', x=1)|list})KJ", kj_obj({}));
+    KJP("p4map013", R"KJ({['a']|map('replace', 'a', 'b')|list})KJ", kj_obj({}), R"KJ(['b'])KJ");
+    // python: TemplateRuntimeError: no filter named 'nosuch'
+    KJP_ERR("p4map014", R"KJ({[1]|map('nosuch')|list})KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 1
+    KJP_ERR("p4map015", R"KJ({[1]|map(1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: Unexpected keyword argument 'x'
+    KJP_ERR("p4map016", R"KJ({[1]|map(attribute='a', default=1, x=2)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map017", R"KJ({[]|map(x=1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map018", R"KJ({[]|map()|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map019", R"KJ({nosuch|map(x=1)|list})KJ", kj_obj({}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p4map020", R"KJ({none|map(x=1)|list})KJ", kj_obj({}));
+}
+
+// ---- p4rangeview: a range, a dict view and a generator have no list methods: append, pop, copy, sort and the rest are missing attributes
+static void test_group_p4rangeview() {
+    // python: UndefinedError: 'range object' has no attribute 'append'
+    KJP_ERR("p4rangeview000", R"KJ({range(3).append(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'insert'
+    KJP_ERR("p4rangeview001", R"KJ({range(3).insert(0, 1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'remove'
+    KJP_ERR("p4rangeview002", R"KJ({range(3).remove(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'sort'
+    KJP_ERR("p4rangeview003", R"KJ({range(3).sort()})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'reverse'
+    KJP_ERR("p4rangeview004", R"KJ({range(3).reverse()})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'clear'
+    KJP_ERR("p4rangeview005", R"KJ({range(3).clear()})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'pop'
+    KJP_ERR("p4rangeview006", R"KJ({range(3).pop()})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'copy'
+    KJP_ERR("p4rangeview007", R"KJ({range(3).copy()})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute 'extend'
+    KJP_ERR("p4rangeview008", R"KJ({range(3).extend([1])})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute '__setitem__'
+    KJP_ERR("p4rangeview009", R"KJ({range(3).__setitem__(0, 1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute '__delitem__'
+    KJP_ERR("p4rangeview010", R"KJ({range(3).__delitem__(0)})KJ", kj_obj({}));
+    KJP("p4rangeview011", R"KJ({range(3).count(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4rangeview012", R"KJ({range(3).index(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: ValueError: 5 is not in range
+    KJP_ERR("p4rangeview013", R"KJ({range(3).index(5)})KJ", kj_obj({}));
+    KJP("p4rangeview014", R"KJ({range(3).count(7)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4rangeview015", R"KJ({range(3).start})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4rangeview016", R"KJ({range(3).stop})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4rangeview017", R"KJ({range(3).step})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4rangeview018", R"KJ({range(3).__len__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4rangeview019", R"KJ({range(3).__getitem__(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4rangeview020", R"KJ({range(3).__contains__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview021", R"KJ({range(3).__contains__(5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: UndefinedError: 'range object' has no attribute '__add__'
+    KJP_ERR("p4rangeview022", R"KJ({range(3).__add__([1])})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute '__mul__'
+    KJP_ERR("p4rangeview023", R"KJ({range(3).__mul__(2)})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute '__iadd__'
+    KJP_ERR("p4rangeview024", R"KJ({range(3).__iadd__([1])})KJ", kj_obj({}));
+    // python: UndefinedError: 'range object' has no attribute '__imul__'
+    KJP_ERR("p4rangeview025", R"KJ({range(3).__imul__(2)})KJ", kj_obj({}));
+    KJP("p4rangeview026", R"KJ({range(3).__eq__(range(3))})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview027", R"KJ({range(3).nosuch})KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'dict_keys object' has no attribute 'pop'
+    KJP_ERR("p4rangeview028", R"KJ({ {'a':1,'b':2}.keys().pop() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'copy'
+    KJP_ERR("p4rangeview029", R"KJ({ {'a':1,'b':2}.keys().copy() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'count'
+    KJP_ERR("p4rangeview030", R"KJ({ {'a':1,'b':2}.keys().count(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'index'
+    KJP_ERR("p4rangeview031", R"KJ({ {'a':1,'b':2}.keys().index(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'append'
+    KJP_ERR("p4rangeview032", R"KJ({ {'a':1,'b':2}.keys().append(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'sort'
+    KJP_ERR("p4rangeview033", R"KJ({ {'a':1,'b':2}.keys().sort() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute 'clear'
+    KJP_ERR("p4rangeview034", R"KJ({ {'a':1,'b':2}.keys().clear() })KJ", kj_obj({}));
+    KJP("p4rangeview035", R"KJ({ {'a':1,'b':2}.keys().__len__() })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4rangeview036", R"KJ({ {'a':1,'b':2}.keys().__contains__('a') })KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: UndefinedError: 'dict_keys object' has no attribute '__getitem__'
+    KJP_ERR("p4rangeview037", R"KJ({ {'a':1,'b':2}.keys().__getitem__(0) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_keys object' has no attribute '__add__'
+    KJP_ERR("p4rangeview038", R"KJ({ {'a':1,'b':2}.keys().__add__([1]) })KJ", kj_obj({}));
+    KJP("p4rangeview039", R"KJ({ {'a':1,'b':2}.keys().isdisjoint(['x']) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview040", R"KJ({ {'a':1,'b':2}.keys().isdisjoint(['a']) })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4rangeview041", R"KJ({ {'a':1,'b':2}.keys().isdisjoint([]) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview042", R"KJ({ {'a':1,'b':2}.keys().nosuch })KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'dict_values object' has no attribute 'pop'
+    KJP_ERR("p4rangeview043", R"KJ({ {'a':1,'b':2}.values().pop() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'copy'
+    KJP_ERR("p4rangeview044", R"KJ({ {'a':1,'b':2}.values().copy() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'count'
+    KJP_ERR("p4rangeview045", R"KJ({ {'a':1,'b':2}.values().count(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'index'
+    KJP_ERR("p4rangeview046", R"KJ({ {'a':1,'b':2}.values().index(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'append'
+    KJP_ERR("p4rangeview047", R"KJ({ {'a':1,'b':2}.values().append(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'sort'
+    KJP_ERR("p4rangeview048", R"KJ({ {'a':1,'b':2}.values().sort() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'clear'
+    KJP_ERR("p4rangeview049", R"KJ({ {'a':1,'b':2}.values().clear() })KJ", kj_obj({}));
+    KJP("p4rangeview050", R"KJ({ {'a':1,'b':2}.values().__len__() })KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: UndefinedError: 'dict_values object' has no attribute '__contains__'
+    KJP_ERR("p4rangeview051", R"KJ({ {'a':1,'b':2}.values().__contains__('a') })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute '__getitem__'
+    KJP_ERR("p4rangeview052", R"KJ({ {'a':1,'b':2}.values().__getitem__(0) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute '__add__'
+    KJP_ERR("p4rangeview053", R"KJ({ {'a':1,'b':2}.values().__add__([1]) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'isdisjoint'
+    KJP_ERR("p4rangeview054", R"KJ({ {'a':1,'b':2}.values().isdisjoint(['x']) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'isdisjoint'
+    KJP_ERR("p4rangeview055", R"KJ({ {'a':1,'b':2}.values().isdisjoint(['a']) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_values object' has no attribute 'isdisjoint'
+    KJP_ERR("p4rangeview056", R"KJ({ {'a':1,'b':2}.values().isdisjoint([]) })KJ", kj_obj({}));
+    KJP("p4rangeview057", R"KJ({ {'a':1,'b':2}.values().nosuch })KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'dict_items object' has no attribute 'pop'
+    KJP_ERR("p4rangeview058", R"KJ({ {'a':1,'b':2}.items().pop() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'copy'
+    KJP_ERR("p4rangeview059", R"KJ({ {'a':1,'b':2}.items().copy() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'count'
+    KJP_ERR("p4rangeview060", R"KJ({ {'a':1,'b':2}.items().count(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'index'
+    KJP_ERR("p4rangeview061", R"KJ({ {'a':1,'b':2}.items().index(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'append'
+    KJP_ERR("p4rangeview062", R"KJ({ {'a':1,'b':2}.items().append(1) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'sort'
+    KJP_ERR("p4rangeview063", R"KJ({ {'a':1,'b':2}.items().sort() })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute 'clear'
+    KJP_ERR("p4rangeview064", R"KJ({ {'a':1,'b':2}.items().clear() })KJ", kj_obj({}));
+    KJP("p4rangeview065", R"KJ({ {'a':1,'b':2}.items().__len__() })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4rangeview066", R"KJ({ {'a':1,'b':2}.items().__contains__('a') })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: UndefinedError: 'dict_items object' has no attribute '__getitem__'
+    KJP_ERR("p4rangeview067", R"KJ({ {'a':1,'b':2}.items().__getitem__(0) })KJ", kj_obj({}));
+    // python: UndefinedError: 'dict_items object' has no attribute '__add__'
+    KJP_ERR("p4rangeview068", R"KJ({ {'a':1,'b':2}.items().__add__([1]) })KJ", kj_obj({}));
+    KJP("p4rangeview069", R"KJ({ {'a':1,'b':2}.items().isdisjoint(['x']) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview070", R"KJ({ {'a':1,'b':2}.items().isdisjoint(['a']) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview071", R"KJ({ {'a':1,'b':2}.items().isdisjoint([]) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4rangeview072", R"KJ({ {'a':1,'b':2}.items().nosuch })KJ", kj_obj({}), R"KJ()KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4rangeview073", R"KJ({[1,2]|map('string').append(1)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4rangeview074", R"KJ({[1,2]|map('string').pop()})KJ", kj_obj({}));
+    KJP("p4rangeview075", R"KJ({[1,2]|select|first})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4rangeview076", R"KJ({[1,2]|map('string').__next__()})KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'reverse.__len__'
+    KJP_ERR("p4rangeview077", R"KJ({[1,2]|reverse.__len__()})KJ", kj_obj({}));
+    // python: UndefinedError: 'generator object' has no attribute 'append'
+    KJP_ERR("p4rangeview078", R"KJ({% set g = [1,2]|select %}{g.append(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'generator object' has no attribute '__len__'
+    KJP_ERR("p4rangeview079", R"KJ({% set g = [1,2]|select %}{g.__len__()})KJ", kj_obj({}));
+    // python: UndefinedError: 'generator object' has no attribute 'copy'
+    KJP_ERR("p4rangeview080", R"KJ({% set g = [1,2]|select %}{g.copy()})KJ", kj_obj({}));
+    KJP("p4rangeview081", R"KJ({[1,2].append(3)})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4rangeview082", R"KJ({[1,2].copy()})KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p4rangeview083", R"KJ({[1,2].pop()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4rangeview084", R"KJ({(1,2).count(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: UndefinedError: 'tuple object' has no attribute 'append'
+    KJP_ERR("p4rangeview085", R"KJ({(1,2).append(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'tuple object' has no attribute 'copy'
+    KJP_ERR("p4rangeview086", R"KJ({(1,2).copy()})KJ", kj_obj({}));
+    KJP("p4rangeview087", R"KJ({% set l = [3,1] %}{l.sort()}{l})KJ", kj_obj({}), R"KJ(None[1, 3])KJ");
+    // python: TypeError: can only concatenate list (not "range") to list
+    KJP_ERR("p4rangeview088", R"KJ({% set l = [3,1] %}{% set r = range(3) %}{l + r})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for +: 'range' and 'range'
+    KJP_ERR("p4rangeview089", R"KJ({range(2) + range(2)})KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for *: 'range' and 'int'
+    KJP_ERR("p4rangeview090", R"KJ({range(2) * 2})KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "range") to list
+    KJP_ERR("p4rangeview091", R"KJ({[0] + range(2)})KJ", kj_obj({}));
+}
+
+// ---- p4order: ordering of ranges, generators and dict views: a range and a generator do not order, keys/items views compare as sets
+static void test_group_p4order() {
+    // python: TypeError: '<' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order000", R"KJ({range(3) < range(4)})KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order001", R"KJ({range(3) <= range(4)})KJ", kj_obj({}));
+    // python: TypeError: '>' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order002", R"KJ({range(3) > range(4)})KJ", kj_obj({}));
+    // python: TypeError: '>=' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order003", R"KJ({range(3) >= range(4)})KJ", kj_obj({}));
+    KJP("p4order004", R"KJ({range(3) == range(4)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order005", R"KJ({range(3) != range(4)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: '<' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order006", R"KJ({range(3) < range(3)})KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order007", R"KJ({range(3) <= range(3)})KJ", kj_obj({}));
+    // python: TypeError: '>' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order008", R"KJ({range(3) > range(3)})KJ", kj_obj({}));
+    // python: TypeError: '>=' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order009", R"KJ({range(3) >= range(3)})KJ", kj_obj({}));
+    KJP("p4order010", R"KJ({range(3) == range(3)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order011", R"KJ({range(3) != range(3)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: '<' not supported between instances of 'range' and 'list'
+    KJP_ERR("p4order012", R"KJ({range(3) < [0, 1, 2]})KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'range' and 'list'
+    KJP_ERR("p4order013", R"KJ({range(3) <= [0, 1, 2]})KJ", kj_obj({}));
+    KJP("p4order014", R"KJ({range(3) == [0, 1, 2]})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order015", R"KJ({range(3) != [0, 1, 2]})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: '<' not supported between instances of 'list' and 'range'
+    KJP_ERR("p4order016", R"KJ({[0,1] < range(3)})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order017", R"KJ({range(0) < range(0)})KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order018", R"KJ({range(0) <= range(0)})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'generator' and 'generator'
+    KJP_ERR("p4order019", R"KJ({[1]|select < [2]|select})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'generator' and 'generator'
+    KJP_ERR("p4order020", R"KJ({([1]|select) < ([2]|select)})KJ", kj_obj({}));
+    KJP("p4order021", R"KJ({([1]|select) == ([1]|select)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: '<' not supported between instances of 'generator' and 'list'
+    KJP_ERR("p4order022", R"KJ({([1]|select) < [1]})KJ", kj_obj({}));
+    KJP("p4order023", R"KJ({ {'a':1}.keys() < {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order024", R"KJ({ {'a':1}.keys() <= {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order025", R"KJ({ {'a':1}.keys() > {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order026", R"KJ({ {'a':1}.keys() >= {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order027", R"KJ({ {'a':1}.keys() == {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order028", R"KJ({ {'a':1}.keys() != {'a':1,'b':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order029", R"KJ({ {'a':1,'b':2}.keys() < {'a':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order030", R"KJ({ {'a':1,'b':2}.keys() <= {'a':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order031", R"KJ({ {'a':1,'b':2}.keys() > {'a':1}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order032", R"KJ({ {'a':1,'b':2}.keys() >= {'a':1}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order033", R"KJ({ {'a':1}.keys() < {'b':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order034", R"KJ({ {'a':1}.keys() <= {'b':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order035", R"KJ({ {'a':1}.keys() > {'b':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order036", R"KJ({ {'a':1}.keys() >= {'b':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order037", R"KJ({ {'a':1}.keys() == {'b':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order038", R"KJ({ {'a':1}.keys() < {'a':2}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order039", R"KJ({ {'a':1}.keys() <= {'a':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order040", R"KJ({ {'a':1}.keys() > {'a':2}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order041", R"KJ({ {'a':1}.keys() >= {'a':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order042", R"KJ({ {'a':1}.keys() == {'a':2}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order043", R"KJ({ {'a':1}.items() < {'a':1,'b':2}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order044", R"KJ({ {'a':1}.items() <= {'a':1,'b':2}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order045", R"KJ({ {'a':1}.items() > {'a':1,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order046", R"KJ({ {'a':1}.items() >= {'a':1,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order047", R"KJ({ {'a':1}.items() < {'a':2,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order048", R"KJ({ {'a':1}.items() <= {'a':2,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order049", R"KJ({ {'a':1}.items() > {'a':2,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order050", R"KJ({ {'a':1}.items() >= {'a':2,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: '<' not supported between instances of 'dict_values' and 'dict_values'
+    KJP_ERR("p4order051", R"KJ({ {'a':1}.values() < {'a':1,'b':2}.values() })KJ", kj_obj({}));
+    // python: TypeError: '<=' not supported between instances of 'dict_values' and 'dict_values'
+    KJP_ERR("p4order052", R"KJ({ {'a':1}.values() <= {'a':1,'b':2}.values() })KJ", kj_obj({}));
+    // python: TypeError: '>' not supported between instances of 'dict_values' and 'dict_values'
+    KJP_ERR("p4order053", R"KJ({ {'a':1}.values() > {'a':1,'b':2}.values() })KJ", kj_obj({}));
+    // python: TypeError: '>=' not supported between instances of 'dict_values' and 'dict_values'
+    KJP_ERR("p4order054", R"KJ({ {'a':1}.values() >= {'a':1,'b':2}.values() })KJ", kj_obj({}));
+    KJP("p4order055", R"KJ({ {'a':1}.values() == {'a':1,'b':2}.values() })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: '<' not supported between instances of 'dict_keys' and 'list'
+    KJP_ERR("p4order056", R"KJ({ {'a':1}.keys() < ['a','b'] })KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'list' and 'dict_keys'
+    KJP_ERR("p4order057", R"KJ({ ['a'] < {'a':1,'b':2}.keys() })KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'dict_keys' and 'dict_values'
+    KJP_ERR("p4order058", R"KJ({ {'a':1}.keys() < {'a':1,'b':2}.values() })KJ", kj_obj({}));
+    KJP("p4order059", R"KJ({ {'a':1}.keys() < {'a':1,'b':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order060", R"KJ({ {}.keys() < {}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4order061", R"KJ({ {}.keys() <= {}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order062", R"KJ({ {}.keys() < {'a':1}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order063", R"KJ({ {'a':1}.keys() > {}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order064", R"KJ({ [1,2] < [1,3] })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order065", R"KJ({ (1,2) < (1,3) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order066", R"KJ({ [1] <= [1] })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4order067", R"KJ({ [] < [1] })KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: '<' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order068", R"KJ({[range(2), range(1)]|sort})KJ", kj_obj({}));
+    // python: TypeError: '<' not supported between instances of 'range' and 'range'
+    KJP_ERR("p4order069", R"KJ({[range(2), range(1)]|min})KJ", kj_obj({}));
+    KJP("p4order070", R"KJ({[[2],[1]]|sort})KJ", kj_obj({}), R"KJ([[1], [2]])KJ");
+    KJP("p4order071", R"KJ({[{'a':1}.keys(), {'b':1}.keys()]|sort|length})KJ", kj_obj({}), R"KJ(2)KJ");
+}
+
+// ---- p4zeroargs: a method that takes no arguments raises TypeError for a surplus one
+static void test_group_p4zeroargs() {
+    // python: TypeError: int.bit_length() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs000", R"KJ({5.bit_length(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs001", R"KJ({5.bit_length()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4zeroargs002", R"KJ({(-5).bit_length()})KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: TypeError: float.is_integer() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs003", R"KJ({2.5.is_integer('x')})KJ", kj_obj({}));
+    KJP("p4zeroargs004", R"KJ({2.5.is_integer()})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs005", R"KJ({'abc'.__len__(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs006", R"KJ({'abc'.__len__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs007", R"KJ({[1,2].__len__(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs008", R"KJ({[1,2].__len__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: UndefinedError: 'printer' is undefined
+    KJP_ERR("p4zeroargs009", R"KJ({printer.toolhead.__len__(1)})KJ", kj_obj({}));
+    // python: TypeError: Undefined.__len__() takes 1 positional argument but 3 were given
+    KJP_ERR("p4zeroargs010", R"KJ({params.__len__(1, 2)})KJ", kj_obj({}));
+    KJP("p4zeroargs011", R"KJ({params.__len__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs012", R"KJ({ {'a':1}.__len__(1) })KJ", kj_obj({}));
+    KJP("p4zeroargs013", R"KJ({ {'a':1}.__len__() })KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs014", R"KJ({(1,2).__len__(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs015", R"KJ({(1,2).__len__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs016", R"KJ({ {'a':1}.keys().__len__(1) })KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs017", R"KJ({range(3).__len__(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs018", R"KJ({range(3).__len__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: TypeError: dict.clear() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs019", R"KJ({ {'a':1}.clear(1) })KJ", kj_obj({}));
+    // python: TypeError: dict.copy() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs020", R"KJ({ {'a':1}.copy(1) })KJ", kj_obj({}));
+    // python: TypeError: list.clear() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs021", R"KJ({[1].clear(1)})KJ", kj_obj({}));
+    // python: TypeError: list.copy() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs022", R"KJ({[1].copy(1)})KJ", kj_obj({}));
+    // python: TypeError: list.reverse() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs023", R"KJ({[1].reverse(1)})KJ", kj_obj({}));
+    // python: TypeError: str.upper() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs024", R"KJ({'a'.upper(1)})KJ", kj_obj({}));
+    // python: TypeError: str.lower() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs025", R"KJ({'a'.lower(1)})KJ", kj_obj({}));
+    // python: TypeError: str.isdigit() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs026", R"KJ({'a'.isdigit(1)})KJ", kj_obj({}));
+    // python: TypeError: str.title() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs027", R"KJ({'a'.title(1)})KJ", kj_obj({}));
+    // python: TypeError: str.capitalize() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs028", R"KJ({'a'.capitalize(1)})KJ", kj_obj({}));
+    // python: TypeError: str.swapcase() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs029", R"KJ({'a'.swapcase(1)})KJ", kj_obj({}));
+    // python: TypeError: str.isalpha() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs030", R"KJ({'a'.isalpha(1)})KJ", kj_obj({}));
+    // python: TypeError: splitlines() takes at most 1 argument (2 given)
+    KJP_ERR("p4zeroargs031", R"KJ({'ab'.splitlines(1, 2)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4zeroargs032", R"KJ({(5).__index__(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs033", R"KJ({(5).__index__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TypeError: dict.popitem() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs034", R"KJ({ {'a':1}.popitem(1) })KJ", kj_obj({}));
+    // python: TypeError: sort() takes no positional arguments
+    KJP_ERR("p4zeroargs035", R"KJ({[1].sort(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs036", R"KJ({5.bit_count()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4zeroargs037", R"KJ({(-7).bit_count()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4zeroargs038", R"KJ({0.bit_count()})KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: TypeError: int.bit_count() takes no arguments (1 given)
+    KJP_ERR("p4zeroargs039", R"KJ({5.bit_count(1)})KJ", kj_obj({}));
+    KJP("p4zeroargs040", R"KJ({true.bit_length()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4zeroargs041", R"KJ({true.bit_count()})KJ", kj_obj({}), R"KJ(1)KJ");
+}
+
+// ---- p4tojson: |tojson(indent): None is compact, an int or bool is a number of spaces, a str is the indent itself, anything else is a TypeError (a str value never reaches it)
+static void test_group_p4tojson() {
+    KJP("p4tojson000", R"KJ({[3,1,2]|tojson(indent=true)})KJ", kj_obj({}), R"KJ([
+ 3,
+ 1,
+ 2
+])KJ");
+    KJP("p4tojson001", R"KJ({[3,1,2]|tojson(indent=false)})KJ", kj_obj({}), R"KJ([
+3,
+1,
+2
+])KJ");
+    KJP("p4tojson002", R"KJ({[3,1,2]|tojson(indent=0)})KJ", kj_obj({}), R"KJ([
+3,
+1,
+2
+])KJ");
+    KJP("p4tojson003", R"KJ({[3,1,2]|tojson(indent=1)})KJ", kj_obj({}), R"KJ([
+ 3,
+ 1,
+ 2
+])KJ");
+    KJP("p4tojson004", R"KJ({[3,1,2]|tojson(indent=2)})KJ", kj_obj({}), R"KJ([
+  3,
+  1,
+  2
+])KJ");
+    KJP("p4tojson005", R"KJ({[3,1,2]|tojson(indent=4)})KJ", kj_obj({}), R"KJ([
+    3,
+    1,
+    2
+])KJ");
+    KJP("p4tojson006", R"KJ({[3,1,2]|tojson(indent=-1)})KJ", kj_obj({}), R"KJ([
+3,
+1,
+2
+])KJ");
+    KJP("p4tojson007", R"KJ({[3,1,2]|tojson(indent=none)})KJ", kj_obj({}), R"KJ([3, 1, 2])KJ");
+    KJP("p4tojson008", R"KJ({[3,1,2]|tojson(indent='\t')})KJ", kj_obj({}), R"KJ([
+	3,
+	1,
+	2
+])KJ");
+    KJP("p4tojson009", R"KJ({[3,1,2]|tojson(indent='ab')})KJ", kj_obj({}), R"KJ([
+ab3,
+ab1,
+ab2
+])KJ");
+    KJP("p4tojson010", R"KJ({[3,1,2]|tojson(indent='')})KJ", kj_obj({}), R"KJ([
+3,
+1,
+2
+])KJ");
+    KJP("p4tojson011", R"KJ({[3,1,2]|tojson(2)})KJ", kj_obj({}), R"KJ([
+  3,
+  1,
+  2
+])KJ");
+    KJP("p4tojson012", R"KJ({[3,1,2]|tojson(none)})KJ", kj_obj({}), R"KJ([3, 1, 2])KJ");
+    KJP("p4tojson013", R"KJ({[3,1,2]|tojson(true)})KJ", kj_obj({}), R"KJ([
+ 3,
+ 1,
+ 2
+])KJ");
+    KJP("p4tojson014", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=true)})KJ", kj_obj({}), R"KJ({
+ "a": [],
+ "b": [
+  1,
+  {
+   "c": 2
+  }
+ ]
+})KJ");
+    KJP("p4tojson015", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=false)})KJ", kj_obj({}), R"KJ({
+"a": [],
+"b": [
+1,
+{
+"c": 2
+}
+]
+})KJ");
+    KJP("p4tojson016", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=0)})KJ", kj_obj({}), R"KJ({
+"a": [],
+"b": [
+1,
+{
+"c": 2
+}
+]
+})KJ");
+    KJP("p4tojson017", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=1)})KJ", kj_obj({}), R"KJ({
+ "a": [],
+ "b": [
+  1,
+  {
+   "c": 2
+  }
+ ]
+})KJ");
+    KJP("p4tojson018", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=2)})KJ", kj_obj({}), R"KJ({
+  "a": [],
+  "b": [
+    1,
+    {
+      "c": 2
+    }
+  ]
+})KJ");
+    KJP("p4tojson019", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=4)})KJ", kj_obj({}), R"KJ({
+    "a": [],
+    "b": [
+        1,
+        {
+            "c": 2
+        }
+    ]
+})KJ");
+    KJP("p4tojson020", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=-1)})KJ", kj_obj({}), R"KJ({
+"a": [],
+"b": [
+1,
+{
+"c": 2
+}
+]
+})KJ");
+    KJP("p4tojson021", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent=none)})KJ", kj_obj({}), R"KJ({"a": [], "b": [1, {"c": 2}]})KJ");
+    KJP("p4tojson022", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent='\t')})KJ", kj_obj({}), R"KJ({
+	"a": [],
+	"b": [
+		1,
+		{
+			"c": 2
+		}
+	]
+})KJ");
+    KJP("p4tojson023", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent='ab')})KJ", kj_obj({}), R"KJ({
+ab"a": [],
+ab"b": [
+abab1,
+abab{
+ababab"c": 2
+abab}
+ab]
+})KJ");
+    KJP("p4tojson024", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(indent='')})KJ", kj_obj({}), R"KJ({
+"a": [],
+"b": [
+1,
+{
+"c": 2
+}
+]
+})KJ");
+    KJP("p4tojson025", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(2)})KJ", kj_obj({}), R"KJ({
+  "a": [],
+  "b": [
+    1,
+    {
+      "c": 2
+    }
+  ]
+})KJ");
+    KJP("p4tojson026", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(none)})KJ", kj_obj({}), R"KJ({"a": [], "b": [1, {"c": 2}]})KJ");
+    KJP("p4tojson027", R"KJ({{'b':[1,{'c':2}],'a':[]}|tojson(true)})KJ", kj_obj({}), R"KJ({
+ "a": [],
+ "b": [
+  1,
+  {
+   "c": 2
+  }
+ ]
+})KJ");
+    KJP("p4tojson028", R"KJ({[]|tojson(indent=true)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson029", R"KJ({[]|tojson(indent=false)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson030", R"KJ({[]|tojson(indent=0)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson031", R"KJ({[]|tojson(indent=1)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson032", R"KJ({[]|tojson(indent=2)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson033", R"KJ({[]|tojson(indent=4)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson034", R"KJ({[]|tojson(indent=-1)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson035", R"KJ({[]|tojson(indent=none)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson036", R"KJ({[]|tojson(indent='\t')})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson037", R"KJ({[]|tojson(indent='ab')})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson038", R"KJ({[]|tojson(indent='')})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson039", R"KJ({[]|tojson(2)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson040", R"KJ({[]|tojson(none)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson041", R"KJ({[]|tojson(true)})KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p4tojson042", R"KJ({{}|tojson(indent=true)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson043", R"KJ({{}|tojson(indent=false)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson044", R"KJ({{}|tojson(indent=0)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson045", R"KJ({{}|tojson(indent=1)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson046", R"KJ({{}|tojson(indent=2)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson047", R"KJ({{}|tojson(indent=4)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson048", R"KJ({{}|tojson(indent=-1)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson049", R"KJ({{}|tojson(indent=none)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson050", R"KJ({{}|tojson(indent='\t')})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson051", R"KJ({{}|tojson(indent='ab')})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson052", R"KJ({{}|tojson(indent='')})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson053", R"KJ({{}|tojson(2)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson054", R"KJ({{}|tojson(none)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson055", R"KJ({{}|tojson(true)})KJ", kj_obj({}), R"KJ({})KJ");
+    KJP("p4tojson056", R"KJ({[[],{}]|tojson(indent=true)})KJ", kj_obj({}), R"KJ([
+ [],
+ {}
+])KJ");
+    KJP("p4tojson057", R"KJ({[[],{}]|tojson(indent=false)})KJ", kj_obj({}), R"KJ([
+[],
+{}
+])KJ");
+    KJP("p4tojson058", R"KJ({[[],{}]|tojson(indent=0)})KJ", kj_obj({}), R"KJ([
+[],
+{}
+])KJ");
+    KJP("p4tojson059", R"KJ({[[],{}]|tojson(indent=1)})KJ", kj_obj({}), R"KJ([
+ [],
+ {}
+])KJ");
+    KJP("p4tojson060", R"KJ({[[],{}]|tojson(indent=2)})KJ", kj_obj({}), R"KJ([
+  [],
+  {}
+])KJ");
+    KJP("p4tojson061", R"KJ({[[],{}]|tojson(indent=4)})KJ", kj_obj({}), R"KJ([
+    [],
+    {}
+])KJ");
+    KJP("p4tojson062", R"KJ({[[],{}]|tojson(indent=-1)})KJ", kj_obj({}), R"KJ([
+[],
+{}
+])KJ");
+    KJP("p4tojson063", R"KJ({[[],{}]|tojson(indent=none)})KJ", kj_obj({}), R"KJ([[], {}])KJ");
+    KJP("p4tojson064", R"KJ({[[],{}]|tojson(indent='\t')})KJ", kj_obj({}), R"KJ([
+	[],
+	{}
+])KJ");
+    KJP("p4tojson065", R"KJ({[[],{}]|tojson(indent='ab')})KJ", kj_obj({}), R"KJ([
+ab[],
+ab{}
+])KJ");
+    KJP("p4tojson066", R"KJ({[[],{}]|tojson(indent='')})KJ", kj_obj({}), R"KJ([
+[],
+{}
+])KJ");
+    KJP("p4tojson067", R"KJ({[[],{}]|tojson(2)})KJ", kj_obj({}), R"KJ([
+  [],
+  {}
+])KJ");
+    KJP("p4tojson068", R"KJ({[[],{}]|tojson(none)})KJ", kj_obj({}), R"KJ([[], {}])KJ");
+    KJP("p4tojson069", R"KJ({[[],{}]|tojson(true)})KJ", kj_obj({}), R"KJ([
+ [],
+ {}
+])KJ");
+    KJP("p4tojson070", R"KJ({5|tojson(indent=true)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson071", R"KJ({5|tojson(indent=false)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson072", R"KJ({5|tojson(indent=0)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson073", R"KJ({5|tojson(indent=1)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson074", R"KJ({5|tojson(indent=2)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson075", R"KJ({5|tojson(indent=4)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson076", R"KJ({5|tojson(indent=-1)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson077", R"KJ({5|tojson(indent=none)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson078", R"KJ({5|tojson(indent='\t')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson079", R"KJ({5|tojson(indent='ab')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson080", R"KJ({5|tojson(indent='')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson081", R"KJ({5|tojson(2)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson082", R"KJ({5|tojson(none)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson083", R"KJ({5|tojson(true)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4tojson084", R"KJ({none|tojson(indent=true)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson085", R"KJ({none|tojson(indent=false)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson086", R"KJ({none|tojson(indent=0)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson087", R"KJ({none|tojson(indent=1)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson088", R"KJ({none|tojson(indent=2)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson089", R"KJ({none|tojson(indent=4)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson090", R"KJ({none|tojson(indent=-1)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson091", R"KJ({none|tojson(indent=none)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson092", R"KJ({none|tojson(indent='\t')})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson093", R"KJ({none|tojson(indent='ab')})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson094", R"KJ({none|tojson(indent='')})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson095", R"KJ({none|tojson(2)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson096", R"KJ({none|tojson(none)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson097", R"KJ({none|tojson(true)})KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p4tojson098", R"KJ({true|tojson(indent=true)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson099", R"KJ({true|tojson(indent=false)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson100", R"KJ({true|tojson(indent=0)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson101", R"KJ({true|tojson(indent=1)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson102", R"KJ({true|tojson(indent=2)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson103", R"KJ({true|tojson(indent=4)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson104", R"KJ({true|tojson(indent=-1)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson105", R"KJ({true|tojson(indent=none)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson106", R"KJ({true|tojson(indent='\t')})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson107", R"KJ({true|tojson(indent='ab')})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson108", R"KJ({true|tojson(indent='')})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson109", R"KJ({true|tojson(2)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson110", R"KJ({true|tojson(none)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson111", R"KJ({true|tojson(true)})KJ", kj_obj({}), R"KJ(true)KJ");
+    KJP("p4tojson112", R"KJ({1.5|tojson(indent=true)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson113", R"KJ({1.5|tojson(indent=false)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson114", R"KJ({1.5|tojson(indent=0)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson115", R"KJ({1.5|tojson(indent=1)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson116", R"KJ({1.5|tojson(indent=2)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson117", R"KJ({1.5|tojson(indent=4)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson118", R"KJ({1.5|tojson(indent=-1)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson119", R"KJ({1.5|tojson(indent=none)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson120", R"KJ({1.5|tojson(indent='\t')})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson121", R"KJ({1.5|tojson(indent='ab')})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson122", R"KJ({1.5|tojson(indent='')})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson123", R"KJ({1.5|tojson(2)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson124", R"KJ({1.5|tojson(none)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson125", R"KJ({1.5|tojson(true)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4tojson126", R"KJ({'a<b>&c\''|tojson(indent=2)})KJ", kj_obj({}), R"KJ("a\u003cb\u003e\u0026c\u0027")KJ");
+    KJP("p4tojson127", R"KJ({'x'|tojson(1.5)})KJ", kj_obj({}), R"KJ("x")KJ");
+    KJP("p4tojson128", R"KJ({'x'|tojson(nosuch)})KJ", kj_obj({}), R"KJ("x")KJ");
+    KJP("p4tojson129", R"KJ({'x'|tojson([1])})KJ", kj_obj({}), R"KJ("x")KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4tojson130", R"KJ({5|tojson(nosuch)})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("p4tojson131", R"KJ({5|tojson(1.5)})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'list'
+    KJP_ERR("p4tojson132", R"KJ({5|tojson([1])})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("p4tojson133", R"KJ({[1]|tojson(1.5)})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4tojson134", R"KJ({[1]|tojson(nosuch)})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'dict'
+    KJP_ERR("p4tojson135", R"KJ({[1]|tojson({})})KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("p4tojson136", R"KJ({[]|tojson(1.5)})KJ", kj_obj({}));
+    // python: TypeError: do_tojson() takes from 2 to 3 positional arguments but 4 were given
+    KJP_ERR("p4tojson137", R"KJ({5|tojson(1, 2)})KJ", kj_obj({}));
+    // python: TypeError: do_tojson() got an unexpected keyword argument 'x'
+    KJP_ERR("p4tojson138", R"KJ({5|tojson(indent=1, x=2)})KJ", kj_obj({}));
+    // python: TypeError: do_tojson() got an unexpected keyword argument 'x'
+    KJP_ERR("p4tojson139", R"KJ({5|tojson(x=2)})KJ", kj_obj({}));
+    KJP("p4tojson140", R"KJ({ {'a':1,'b':{'c':[1,2]}}|tojson(indent=1) })KJ", kj_obj({}), R"KJ({
+ "a": 1,
+ "b": {
+  "c": [
+   1,
+   2
+  ]
+ }
+})KJ");
+    KJP("p4tojson141", R"KJ({[{'a':1}]|tojson(indent=3)})KJ", kj_obj({}), R"KJ([
+   {
+      "a": 1
+   }
+])KJ");
+    KJP("p4tojson142", R"KJ({[1.5, none, true, 'é']|tojson(indent=1)})KJ", kj_obj({}), R"KJ([
+ 1.5,
+ null,
+ true,
+ "\u00e9"
+])KJ");
+    KJP("p4tojson143", R"KJ({[1]|tojson(indent=1)|length})KJ", kj_obj({}), R"KJ(6)KJ");
+    KJP("p4tojson144", R"KJ({[1]|tojson(indent=100)|length})KJ", kj_obj({}), R"KJ(105)KJ");
+}
+
+// ---- p4constfold: a subscript of constants is folded only where the whole output expression is constant; elsewhere the subscript runs and raises
+static void test_group_p4constfold() {
+    KJP("p4constfold000", R"KJ({(1)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold001", R"KJ({(10**3)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold002", R"KJ({(2.5)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold003", R"KJ({(none)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold004", R"KJ({(true)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold005", R"KJ({({})[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold006", R"KJ({({'a':1})[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold007", R"KJ({(1)[::2]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold008", R"KJ({'abc'['a':]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold009", R"KJ({[1,2,3][1.0:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold010", R"KJ({[1,2,3,4][0:4/2]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold011", R"KJ({(1)[1:]|string})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold012", R"KJ({(1)[1:]|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(0)KJ");
+    KJP("p4constfold013", R"KJ({(1)[1:]|default('d')})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(d)KJ");
+    KJP("p4constfold014", R"KJ({(1)[1:] ~ 'x'})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(x)KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold015", R"KJ({(1)[1:] ~ x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold016", R"KJ({x ~ (1)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold017", R"KJ({[(1)[1:]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ([Undefined])KJ");
+    KJP("p4constfold018", R"KJ({(1)[1:] if true else 2})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold019", R"KJ({(1)[1:] if x else 2})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold020", R"KJ({2 if x else (1)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(2)KJ");
+    KJP("p4constfold021", R"KJ({2 if false else (1)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold022", R"KJ({% set v = (10**3)[1:] %}{v}|{v is defined})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold023", R"KJ({% set v = (1)[1:] %}x)KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'float' object is not subscriptable
+    KJP_ERR("p4constfold024", R"KJ({% set v = (2.5)[1:] %}{v})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'float' object is not subscriptable
+    KJP_ERR("p4constfold025", R"KJ({% if (2.5)[1:] %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: KeyError: slice(1, None, None)
+    KJP_ERR("p4constfold026", R"KJ({% for q in [({})[1:]] %}{q}{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold027", R"KJ({% for q in (1)[1:] %}{q}{% endfor %}x)KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold028", R"KJ({% macro m(a) %}{a}{% endmacro %}{m((1)[1:])})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold029", R"KJ({% macro m() %}{(1)[1:]}{% endmacro %}{m()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold030", R"KJ({% macro m() %}{(1)[1:] ~ x}{% endmacro %}{m()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold031", R"KJ({% for i in [1] %}{(1)[1:]}{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold032", R"KJ({% for i in [1] %}{(1)[1:] ~ i}{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold033", R"KJ({% for i in [] %}x{% else %}{(1)[1:]}{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold034", R"KJ({% if true %}{(1)[1:]}{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold035", R"KJ({% if true %}{(1)[1:] ~ x}{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold036", R"KJ({% filter upper %}{(1)[1:]}{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold037", R"KJ({% set v %}{(1)[1:]}{% endset %}{v}|)KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(|)KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold038", R"KJ({% set v %}{(1)[1:] ~ x}{% endset %}{v}|)KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold039", R"KJ({[1,2,3][1.0:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    // python: TypeError: slice indices must be integers or None or have an __index__ method
+    KJP_ERR("p4constfold040", R"KJ({[1,2,3][1.0:] ~ x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: slice indices must be integers or None or have an __index__ method
+    KJP_ERR("p4constfold041", R"KJ({% set v = [1,2,3][1.0:] %}x)KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold042", R"KJ({'abc'[1:2] ~ (1)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(b)KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold043", R"KJ({(1)[1:]}{(1)[1:] ~ x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold044", R"KJ({ ((1)[1:]) })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold045", R"KJ({ (1)[1:] == '' })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(False)KJ");
+    KJP("p4constfold046", R"KJ({ not (1)[1:] })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(True)KJ");
+    KJP("p4constfold047", R"KJ({ (1)[1:] or 'd' })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ(d)KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold048", R"KJ({ 1 + (2)[1:] })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold049", R"KJ({ (1)[1:] + 1 })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: UndefinedError: 'o' is undefined
+    KJP_ERR("p4constfold050", R"KJ({(o)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold051", R"KJ({% set o = 1 %}{o[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p4constfold052", R"KJ({% set o = 1 %}{% if o[1:] %}x{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    // python: KeyError: slice(1, None, None)
+    KJP_ERR("p4constfold053", R"KJ({% set o = {} %}{o[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}));
+    KJP("p4constfold054", R"KJ({(1)[1]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold055", R"KJ({(1)[x]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold056", R"KJ({[1][5]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+    KJP("p4constfold057", R"KJ({[1][(1)[1:]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(X)KJ")}}), R"KJ()KJ");
+}
+
+// ---- p4trim: |trim(chars=...): the argument may be given by name; none means whitespace
+static void test_group_p4trim() {
+    KJP("p4trim000", R"KJ({'xabcx'|trim(chars='x')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim001", R"KJ({'xabcx'|trim(chars=none)})KJ", kj_obj({}), R"KJ(xabcx)KJ");
+    KJP("p4trim002", R"KJ({'xabcx'|trim('x')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim003", R"KJ({'xabcx'|trim(none)})KJ", kj_obj({}), R"KJ(xabcx)KJ");
+    KJP("p4trim004", R"KJ({'xabcx'|trim(chars='ab')})KJ", kj_obj({}), R"KJ(xabcx)KJ");
+    KJP("p4trim005", R"KJ({'xabcx'|trim(chars='')})KJ", kj_obj({}), R"KJ(xabcx)KJ");
+    KJP("p4trim006", R"KJ({'xabcx'|trim(chars=' ')})KJ", kj_obj({}), R"KJ(xabcx)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim007", R"KJ({'xabcx'|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim008", R"KJ({'xabcx'|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim009", R"KJ({'xabcx'|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim010", R"KJ({'xabcx'|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim011", R"KJ({'xabcx'|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim012", R"KJ({'xabcx'|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim013", R"KJ({'  abc  '|trim(chars='x')})KJ", kj_obj({}), R"KJ(  abc  )KJ");
+    KJP("p4trim014", R"KJ({'  abc  '|trim(chars=none)})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim015", R"KJ({'  abc  '|trim('x')})KJ", kj_obj({}), R"KJ(  abc  )KJ");
+    KJP("p4trim016", R"KJ({'  abc  '|trim(none)})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim017", R"KJ({'  abc  '|trim(chars='ab')})KJ", kj_obj({}), R"KJ(  abc  )KJ");
+    KJP("p4trim018", R"KJ({'  abc  '|trim(chars='')})KJ", kj_obj({}), R"KJ(  abc  )KJ");
+    KJP("p4trim019", R"KJ({'  abc  '|trim(chars=' ')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim020", R"KJ({'  abc  '|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim021", R"KJ({'  abc  '|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim022", R"KJ({'  abc  '|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim023", R"KJ({'  abc  '|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim024", R"KJ({'  abc  '|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim025", R"KJ({'  abc  '|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim026", R"KJ({'xxaxx'|trim(chars='x')})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p4trim027", R"KJ({'xxaxx'|trim(chars=none)})KJ", kj_obj({}), R"KJ(xxaxx)KJ");
+    KJP("p4trim028", R"KJ({'xxaxx'|trim('x')})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p4trim029", R"KJ({'xxaxx'|trim(none)})KJ", kj_obj({}), R"KJ(xxaxx)KJ");
+    KJP("p4trim030", R"KJ({'xxaxx'|trim(chars='ab')})KJ", kj_obj({}), R"KJ(xxaxx)KJ");
+    KJP("p4trim031", R"KJ({'xxaxx'|trim(chars='')})KJ", kj_obj({}), R"KJ(xxaxx)KJ");
+    KJP("p4trim032", R"KJ({'xxaxx'|trim(chars=' ')})KJ", kj_obj({}), R"KJ(xxaxx)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim033", R"KJ({'xxaxx'|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim034", R"KJ({'xxaxx'|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim035", R"KJ({'xxaxx'|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim036", R"KJ({'xxaxx'|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim037", R"KJ({'xxaxx'|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim038", R"KJ({'xxaxx'|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim039", R"KJ({'abc'|trim(chars='x')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim040", R"KJ({'abc'|trim(chars=none)})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim041", R"KJ({'abc'|trim('x')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim042", R"KJ({'abc'|trim(none)})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim043", R"KJ({'abc'|trim(chars='ab')})KJ", kj_obj({}), R"KJ(c)KJ");
+    KJP("p4trim044", R"KJ({'abc'|trim(chars='')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4trim045", R"KJ({'abc'|trim(chars=' ')})KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim046", R"KJ({'abc'|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim047", R"KJ({'abc'|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim048", R"KJ({'abc'|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim049", R"KJ({'abc'|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim050", R"KJ({'abc'|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim051", R"KJ({'abc'|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim052", R"KJ({''|trim(chars='x')})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim053", R"KJ({''|trim(chars=none)})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim054", R"KJ({''|trim('x')})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim055", R"KJ({''|trim(none)})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim056", R"KJ({''|trim(chars='ab')})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim057", R"KJ({''|trim(chars='')})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4trim058", R"KJ({''|trim(chars=' ')})KJ", kj_obj({}), R"KJ()KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim059", R"KJ({''|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim060", R"KJ({''|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim061", R"KJ({''|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim062", R"KJ({''|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim063", R"KJ({''|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim064", R"KJ({''|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim065", R"KJ({5|trim(chars='x')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim066", R"KJ({5|trim(chars=none)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim067", R"KJ({5|trim('x')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim068", R"KJ({5|trim(none)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim069", R"KJ({5|trim(chars='ab')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim070", R"KJ({5|trim(chars='')})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4trim071", R"KJ({5|trim(chars=' ')})KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim072", R"KJ({5|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim073", R"KJ({5|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim074", R"KJ({5|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim075", R"KJ({5|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim076", R"KJ({5|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim077", R"KJ({5|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim078", R"KJ({none|trim(chars='x')})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim079", R"KJ({none|trim(chars=none)})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim080", R"KJ({none|trim('x')})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim081", R"KJ({none|trim(none)})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim082", R"KJ({none|trim(chars='ab')})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim083", R"KJ({none|trim(chars='')})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4trim084", R"KJ({none|trim(chars=' ')})KJ", kj_obj({}), R"KJ(None)KJ");
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim085", R"KJ({none|trim(chars=5)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim086", R"KJ({none|trim(chars=[1])})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim087", R"KJ({none|trim(chars=nosuch)})KJ", kj_obj({}));
+    // python: TypeError: strip arg must be None or str
+    KJP_ERR("p4trim088", R"KJ({none|trim(5)})KJ", kj_obj({}));
+    // python: TypeError: do_trim() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4trim089", R"KJ({none|trim('x', 'y')})KJ", kj_obj({}));
+    // python: TypeError: do_trim() got an unexpected keyword argument 'x'
+    KJP_ERR("p4trim090", R"KJ({none|trim(x='y')})KJ", kj_obj({}));
+    KJP("p4trim091", R"KJ({'xabcx'|trim(chars='x')|upper})KJ", kj_obj({}), R"KJ(ABC)KJ");
+    KJP("p4trim092", R"KJ({'xabcx'|trim(chars='x')|length})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4trim093", R"KJ({[' a ', 'xbx']|map('trim', chars='x')|list})KJ", kj_obj({}), R"KJ([' a ', 'b'])KJ");
+    KJP("p4trim094", R"KJ({[' a ', 'xbx']|map('trim', 'x')|list})KJ", kj_obj({}), R"KJ([' a ', 'b'])KJ");
+    KJP("p4trim095", R"KJ({'  abc'|trim()})KJ", kj_obj({}), R"KJ(abc)KJ");
+}
+
+// ---- p4falsyiter: a falsy non-iterable is an empty sequence for map, select, reject, selectattr and rejectattr; a truthy one is not iterable
+static void test_group_p4falsyiter() {
+    KJP("p4falsyiter000", R"KJ({0|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter001", R"KJ({0|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter002", R"KJ({0|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter003", R"KJ({0|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter004", R"KJ({0|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter005", R"KJ({0|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter006", R"KJ({0|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter007", R"KJ({0|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter008", R"KJ({false|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter009", R"KJ({false|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter010", R"KJ({false|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter011", R"KJ({false|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter012", R"KJ({false|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter013", R"KJ({false|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter014", R"KJ({false|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter015", R"KJ({false|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter016", R"KJ({0.0|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter017", R"KJ({0.0|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter018", R"KJ({0.0|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter019", R"KJ({0.0|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter020", R"KJ({0.0|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter021", R"KJ({0.0|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter022", R"KJ({0.0|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter023", R"KJ({0.0|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter024", R"KJ({none|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter025", R"KJ({none|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter026", R"KJ({none|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter027", R"KJ({none|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter028", R"KJ({none|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter029", R"KJ({none|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter030", R"KJ({none|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter031", R"KJ({none|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter032", R"KJ({''|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter033", R"KJ({''|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter034", R"KJ({''|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter035", R"KJ({''|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter036", R"KJ({''|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter037", R"KJ({''|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter038", R"KJ({''|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter039", R"KJ({''|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter040", R"KJ({()|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter041", R"KJ({()|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter042", R"KJ({()|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter043", R"KJ({()|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter044", R"KJ({()|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter045", R"KJ({()|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter046", R"KJ({()|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter047", R"KJ({()|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter048", R"KJ({[]|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter049", R"KJ({[]|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter050", R"KJ({[]|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter051", R"KJ({[]|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter052", R"KJ({[]|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter053", R"KJ({[]|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter054", R"KJ({[]|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter055", R"KJ({[]|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter056", R"KJ({{}|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter057", R"KJ({{}|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter058", R"KJ({{}|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter059", R"KJ({{}|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter060", R"KJ({{}|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter061", R"KJ({{}|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter062", R"KJ({{}|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter063", R"KJ({{}|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter064", R"KJ({1|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter065", R"KJ({1|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter066", R"KJ({1|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter067", R"KJ({1|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter068", R"KJ({1|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter069", R"KJ({1|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter070", R"KJ({1|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter071", R"KJ({1|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter072", R"KJ({true|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter073", R"KJ({true|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter074", R"KJ({true|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter075", R"KJ({true|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter076", R"KJ({true|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter077", R"KJ({true|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter078", R"KJ({true|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'bool' object is not iterable
+    KJP_ERR("p4falsyiter079", R"KJ({true|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter080", R"KJ({2.5|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter081", R"KJ({2.5|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter082", R"KJ({2.5|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter083", R"KJ({2.5|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter084", R"KJ({2.5|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter085", R"KJ({2.5|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter086", R"KJ({2.5|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'float' object is not iterable
+    KJP_ERR("p4falsyiter087", R"KJ({2.5|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p4falsyiter088", R"KJ({nosuch|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter089", R"KJ({nosuch|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter090", R"KJ({nosuch|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter091", R"KJ({nosuch|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter092", R"KJ({nosuch|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter093", R"KJ({nosuch|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter094", R"KJ({nosuch|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter095", R"KJ({nosuch|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter096", R"KJ({x|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter097", R"KJ({x|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter098", R"KJ({x|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter099", R"KJ({x|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter100", R"KJ({x|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter101", R"KJ({x|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter102", R"KJ({x|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter103", R"KJ({x|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter104", R"KJ({'ab'|map('string')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(['a', 'b'])KJ");
+    KJP("p4falsyiter105", R"KJ({'ab'|select|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(['a', 'b'])KJ");
+    KJP("p4falsyiter106", R"KJ({'ab'|reject|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter107", R"KJ({'ab'|selectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p4falsyiter108", R"KJ({'ab'|rejectattr('x')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(['a', 'b'])KJ");
+    KJP("p4falsyiter109", R"KJ({'ab'|map('string')|join(',')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(a,b)KJ");
+    KJP("p4falsyiter110", R"KJ({'ab'|map(attribute='a')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([Undefined, Undefined])KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p4falsyiter111", R"KJ({'ab'|select('odd')|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p4falsyiter112", R"KJ({% if 0|select %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(Y)KJ");
+    KJP("p4falsyiter113", R"KJ({% if 0|map('string') %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(Y)KJ");
+    KJP("p4falsyiter114", R"KJ({0|select|first})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    // python: TypeError: object of type 'generator' has no len()
+    KJP_ERR("p4falsyiter115", R"KJ({0|select|length})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p4falsyiter116", R"KJ({(0|select) is iterable})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p4falsyiter117", R"KJ({0|map('string') == []})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(False)KJ");
+    KJP("p4falsyiter118", R"KJ({0|map('string')|sum})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(0)KJ");
+    KJP("p4falsyiter119", R"KJ({0|map('string')|max})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ()KJ");
+    KJP("p4falsyiter120", R"KJ({% for i in 0|select %}x{% else %}E{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(E)KJ");
+    KJP("p4falsyiter121", R"KJ({% set g = false|reject %}{g|list}{g|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([][])KJ");
+    KJP("p4falsyiter122", R"KJ({false|select|string|truncate(12, true, '')})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(<generator o)KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter123", R"KJ({0|batch(2)|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter124", R"KJ({0|slice(2)|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p4falsyiter125", R"KJ({0|unique|list})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+}
+
+// ---- p4unpack: an Undefined unpacks to no arguments
+static void test_group_p4unpack() {
+    KJP("p4unpack000", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*nosuch)})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4unpack001", R"KJ({% macro m(a) %}[{a}]{% endmacro %}{m(1, *nosuch)})KJ", kj_obj({}), R"KJ([1])KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4unpack002", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(**nosuch)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'name', got '*'
+    KJP_ERR("p4unpack003", R"KJ({% macro m(*a) %}{a}{% endmacro %}{m(*nosuch)})KJ", kj_obj({}));
+    KJP("p4unpack004", R"KJ({% macro m(a=5) %}{a}{% endmacro %}{m(*nosuch)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4unpack005", R"KJ({[1,2]|max(*nosuch)})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4unpack006", R"KJ({'abc'|truncate(*nosuch)})KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p4unpack007", R"KJ({[1,2]|join(*nosuch)})KJ", kj_obj({}), R"KJ(12)KJ");
+    // python: TypeError: range expected at least 1 argument, got 0
+    KJP_ERR("p4unpack008", R"KJ({range(*nosuch)})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4unpack009", R"KJ({dict(**nosuch)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected '*'
+    KJP_ERR("p4unpack010", R"KJ({[*nosuch]})KJ", kj_obj({}));
+    // python: TypeError: Value after * must be an iterable, not NoneType
+    KJP_ERR("p4unpack011", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*none)})KJ", kj_obj({}));
+    // python: TypeError: Value after * must be an iterable, not int
+    KJP_ERR("p4unpack012", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*5)})KJ", kj_obj({}));
+    KJP("p4unpack013", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*[1])})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4unpack014", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(*'xy')})KJ", kj_obj({}), R"KJ(xy)KJ");
+    // python: UndefinedError: 'printer' is undefined
+    KJP_ERR("p4unpack015", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*printer.nosuch)})KJ", kj_obj({}));
+    // python: UndefinedError: 'params' is undefined
+    KJP_ERR("p4unpack016", R"KJ({% macro m(a) %}{a}{% endmacro %}{m(*params.NOPE)})KJ", kj_obj({}));
+    // python: UndefinedError: 'max' is undefined
+    KJP_ERR("p4unpack017", R"KJ({max(*nosuch)})KJ", kj_obj({}));
+    KJP("p4unpack018", R"KJ({'a'.upper(*nosuch)})KJ", kj_obj({}), R"KJ(A)KJ");
+    // python: TypeError: str.upper() takes no arguments (1 given)
+    KJP_ERR("p4unpack019", R"KJ({'a'.upper(*[1])})KJ", kj_obj({}));
+    KJP("p4unpack020", R"KJ({'a,b'.split(*nosuch)})KJ", kj_obj({}), R"KJ(['a,b'])KJ");
+}
+
+// ---- p4truncate: |truncate evaluates its arguments only as Jinja2 does: len(end), two asserts, len(s) <= length + leeway, then the cut
+static void test_group_p4truncate() {
+    KJP("p4truncate000", R"KJ({'abc'|truncate(2, false, nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate001", R"KJ({'abc'|truncate(end=[])})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected length >= 3, got 0.0
+    KJP_ERR("p4truncate002", R"KJ({'abc'|truncate(printer.extruder.target)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate003", R"KJ({'abc'|truncate(2, false, [])})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate004", R"KJ({'abc'|truncate(2)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate005", R"KJ({'abc'|truncate(3)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate006", R"KJ({'abc'|truncate(4)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected length >= 3, got 1
+    KJP_ERR("p4truncate007", R"KJ({'abc'|truncate(1)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 1.5
+    KJP_ERR("p4truncate008", R"KJ({'abc'|truncate(1.5)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate009", R"KJ({'abc'|truncate(5.5)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate010", R"KJ({'abc'|truncate(2.5, false, '..')})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: TypeError: '>=' not supported between instances of 'NoneType' and 'int'
+    KJP_ERR("p4truncate011", R"KJ({'abc'|truncate(none)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got True
+    KJP_ERR("p4truncate012", R"KJ({'abc'|truncate(true)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: '>=' not supported between instances of 'str' and 'int'
+    KJP_ERR("p4truncate013", R"KJ({'abc'|truncate('x')})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: '>=' not supported between instances of 'list' and 'int'
+    KJP_ERR("p4truncate014", R"KJ({'abc'|truncate([1])})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4truncate015", R"KJ({'abc'|truncate(nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4truncate016", R"KJ({'abc'|truncate(length=nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate017", R"KJ({'abc'|truncate(255)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected length >= 3, got -1
+    KJP_ERR("p4truncate018", R"KJ({'abc'|truncate(-1)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 0
+    KJP_ERR("p4truncate019", R"KJ({'abc'|truncate(0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got False
+    KJP_ERR("p4truncate020", R"KJ({'abc'|truncate(false)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate021", R"KJ({'abc'|truncate(3, false, '...', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate022", R"KJ({'abc'|truncate(2, false, '.', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a.)KJ");
+    KJP("p4truncate023", R"KJ({'abc'|truncate(2, false, '.', 1.5)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4truncate024", R"KJ({'abc'|truncate(2, false, '.', nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate025", R"KJ({'abc'|truncate(2, false, '.', none)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected leeway >= 0, got -1
+    KJP_ERR("p4truncate026", R"KJ({'abc'|truncate(2, false, '.', -1)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: '>=' not supported between instances of 'str' and 'int'
+    KJP_ERR("p4truncate027", R"KJ({'abc'|truncate(2, false, '.', 'x')})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate028", R"KJ({'abc'|truncate(1, killwords=true, end='', leeway=1)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4truncate029", R"KJ({'abc'|truncate(2, true, nosuch, 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: can only concatenate str (not "list") to str
+    KJP_ERR("p4truncate030", R"KJ({'abc'|truncate(2, true, [], 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: object of type 'NoneType' has no len()
+    KJP_ERR("p4truncate031", R"KJ({'abc'|truncate(2, true, none, 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: object of type 'int' has no len()
+    KJP_ERR("p4truncate032", R"KJ({'abc'|truncate(2, true, 5, 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: can only concatenate str (not "dict") to str
+    KJP_ERR("p4truncate033", R"KJ({'abc'|truncate(2, true, {}, 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: can only concatenate str (not "list") to str
+    KJP_ERR("p4truncate034", R"KJ({'abc'|truncate(2, true, ['a'], 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: object of type 'NoneType' has no len()
+    KJP_ERR("p4truncate035", R"KJ({'abc'|truncate(end=none)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: object of type 'int' has no len()
+    KJP_ERR("p4truncate036", R"KJ({'abc'|truncate(end=5)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate037", R"KJ({'abc'|truncate(end=nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate038", R"KJ({'abc'|truncate(end='>>')})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate039", R"KJ({'abc'|truncate(killwords=true)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    KJP("p4truncate040", R"KJ({'abc'|truncate(leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(abc)KJ");
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate041", R"KJ({'abc'|truncate(2, leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate042", R"KJ({'abc'|truncate(2, true, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(ab)KJ");
+    KJP("p4truncate043", R"KJ({'abc'|truncate(1, true, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a)KJ");
+    KJP("p4truncate044", R"KJ({'a long text with words'|truncate(10)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long...)KJ");
+    KJP("p4truncate045", R"KJ({'a long text with words'|truncate(10, true)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long ...)KJ");
+    KJP("p4truncate046", R"KJ({'a long text with words'|truncate(10, false)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long...)KJ");
+    KJP("p4truncate047", R"KJ({'a long text with words'|truncate(10, true, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long tex)KJ");
+    KJP("p4truncate048", R"KJ({'a long text with words'|truncate(10, false, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long)KJ");
+    KJP("p4truncate049", R"KJ({'a long text with words'|truncate(10, leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long...)KJ");
+    KJP("p4truncate050", R"KJ({'a long text with words'|truncate(10, end='~', leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long~)KJ");
+    // python: TypeError: slice indices must be integers or None or have an __index__ method
+    KJP_ERR("p4truncate051", R"KJ({'a long text with words'|truncate(10.0, leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate052", R"KJ({'a long text with words'|truncate(10, false, '..', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long..)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4truncate053", R"KJ({'a long text with words'|truncate(10, true, nosuch, 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: TypeError: slice indices must be integers or None or have an __index__ method
+    KJP_ERR("p4truncate054", R"KJ({'a long text with words'|truncate(10.5, true, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate055", R"KJ({'a long text with words'|truncate(255)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a long text with words)KJ");
+    KJP("p4truncate056", R"KJ({'a long text with words'|truncate(3, true, '', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(a l)KJ");
+    KJP("p4truncate057", R"KJ({'a long text with words'|truncate(3, true, '...', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ(...)KJ");
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate058", R"KJ({'a long text with words'|truncate(2, true, '...', 0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate059", R"KJ({[1,2,3]|truncate(2)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 1
+    KJP_ERR("p4truncate060", R"KJ({[1,2,3]|truncate(1, leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate061", R"KJ({nosuch|truncate(2)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("p4truncate062", R"KJ({5|truncate(2)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AssertionError: expected length >= 3, got 1
+    KJP_ERR("p4truncate063", R"KJ({ {'a':1}|truncate(1, leeway=0) })KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    KJP("p4truncate064", R"KJ({ {'a':1}|truncate(5) })KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}), R"KJ({'a': 1})KJ");
+    // python: AssertionError: expected length >= 3, got 1
+    KJP_ERR("p4truncate065", R"KJ({(1,2)|truncate(1, leeway=0)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+    // python: AttributeError: 'tuple' object has no attribute 'rsplit'
+    KJP_ERR("p4truncate066", R"KJ({(1,2)|truncate(1, leeway=0, end=nosuch)})KJ", kj_obj({{R"KJ(printer)KJ", kj_obj({{R"KJ(extruder)KJ", kj_obj({{R"KJ(target)KJ", kj_float(0.0)}})}})}}));
+}
+
+// ---- p4dunder: dunder and numeric methods of int, float, bool, None and Undefined that reflection-style calls reach
+static void test_group_p4dunder() {
+    KJP("p4dunder000", R"KJ({(0).__abs__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder001", R"KJ({(0).__neg__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder002", R"KJ({(0).__pos__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder003", R"KJ({(0).__int__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder004", R"KJ({(0).__float__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder005", R"KJ({(0).__bool__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder006", R"KJ({(0).__str__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder007", R"KJ({(0).__repr__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder008", R"KJ({(0).__floor__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder009", R"KJ({(0).__ceil__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder010", R"KJ({(0).__trunc__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder011", R"KJ({(0).__round__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder012", R"KJ({(0).conjugate()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder013", R"KJ({(0).__hash__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder014", R"KJ({(0).__round__(1)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder015", R"KJ({(0).__add__(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder016", R"KJ({(0).__radd__(2)})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder017", R"KJ({(0).__mul__(3)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder018", R"KJ({(0).__rmul__(3)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder019", R"KJ({(0).__eq__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder020", R"KJ({(0).__ne__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder021", R"KJ({(0).__lt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder022", R"KJ({(0).__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder023", R"KJ({(0).__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder024", R"KJ({(0).__ge__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder025", R"KJ({(0).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder026", R"KJ({(0).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder027", R"KJ({(0).real})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder028", R"KJ({(0).imag})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder029", R"KJ({(5).__abs__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder030", R"KJ({(5).__neg__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder031", R"KJ({(5).__pos__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder032", R"KJ({(5).__int__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder033", R"KJ({(5).__float__()})KJ", kj_obj({}), R"KJ(5.0)KJ");
+    KJP("p4dunder034", R"KJ({(5).__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder035", R"KJ({(5).__str__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder036", R"KJ({(5).__repr__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder037", R"KJ({(5).__floor__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder038", R"KJ({(5).__ceil__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder039", R"KJ({(5).__trunc__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder040", R"KJ({(5).__round__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder041", R"KJ({(5).conjugate()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder042", R"KJ({(5).__hash__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder043", R"KJ({(5).__round__(1)})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder044", R"KJ({(5).__add__(1)})KJ", kj_obj({}), R"KJ(6)KJ");
+    KJP("p4dunder045", R"KJ({(5).__radd__(2)})KJ", kj_obj({}), R"KJ(7)KJ");
+    KJP("p4dunder046", R"KJ({(5).__mul__(3)})KJ", kj_obj({}), R"KJ(15)KJ");
+    KJP("p4dunder047", R"KJ({(5).__rmul__(3)})KJ", kj_obj({}), R"KJ(15)KJ");
+    KJP("p4dunder048", R"KJ({(5).__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder049", R"KJ({(5).__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder050", R"KJ({(5).__lt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder051", R"KJ({(5).__le__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder052", R"KJ({(5).__gt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder053", R"KJ({(5).__ge__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder054", R"KJ({(5).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder055", R"KJ({(5).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder056", R"KJ({(5).real})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder057", R"KJ({(5).imag})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder058", R"KJ({(-5).__abs__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder059", R"KJ({(-5).__neg__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder060", R"KJ({(-5).__pos__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder061", R"KJ({(-5).__int__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder062", R"KJ({(-5).__float__()})KJ", kj_obj({}), R"KJ(-5.0)KJ");
+    KJP("p4dunder063", R"KJ({(-5).__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder064", R"KJ({(-5).__str__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder065", R"KJ({(-5).__repr__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder066", R"KJ({(-5).__floor__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder067", R"KJ({(-5).__ceil__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder068", R"KJ({(-5).__trunc__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder069", R"KJ({(-5).__round__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder070", R"KJ({(-5).conjugate()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder071", R"KJ({(-5).__hash__()})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder072", R"KJ({(-5).__round__(1)})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder073", R"KJ({(-5).__add__(1)})KJ", kj_obj({}), R"KJ(-4)KJ");
+    KJP("p4dunder074", R"KJ({(-5).__radd__(2)})KJ", kj_obj({}), R"KJ(-3)KJ");
+    KJP("p4dunder075", R"KJ({(-5).__mul__(3)})KJ", kj_obj({}), R"KJ(-15)KJ");
+    KJP("p4dunder076", R"KJ({(-5).__rmul__(3)})KJ", kj_obj({}), R"KJ(-15)KJ");
+    KJP("p4dunder077", R"KJ({(-5).__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder078", R"KJ({(-5).__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder079", R"KJ({(-5).__lt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder080", R"KJ({(-5).__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder081", R"KJ({(-5).__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder082", R"KJ({(-5).__ge__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder083", R"KJ({(-5).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder084", R"KJ({(-5).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder085", R"KJ({(-5).real})KJ", kj_obj({}), R"KJ(-5)KJ");
+    KJP("p4dunder086", R"KJ({(-5).imag})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder087", R"KJ({(2.5).__abs__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder088", R"KJ({(2.5).__neg__()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder089", R"KJ({(2.5).__pos__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder090", R"KJ({(2.5).__int__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder091", R"KJ({(2.5).__float__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder092", R"KJ({(2.5).__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder093", R"KJ({(2.5).__str__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder094", R"KJ({(2.5).__repr__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder095", R"KJ({(2.5).__floor__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder096", R"KJ({(2.5).__ceil__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder097", R"KJ({(2.5).__trunc__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder098", R"KJ({(2.5).__round__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder099", R"KJ({(2.5).conjugate()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder100", R"KJ({(2.5).__hash__()})KJ", kj_obj({}), R"KJ(1152921504606846978)KJ");
+    KJP("p4dunder101", R"KJ({(2.5).__round__(1)})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder102", R"KJ({(2.5).__add__(1)})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder103", R"KJ({(2.5).__radd__(2)})KJ", kj_obj({}), R"KJ(4.5)KJ");
+    KJP("p4dunder104", R"KJ({(2.5).__mul__(3)})KJ", kj_obj({}), R"KJ(7.5)KJ");
+    KJP("p4dunder105", R"KJ({(2.5).__rmul__(3)})KJ", kj_obj({}), R"KJ(7.5)KJ");
+    KJP("p4dunder106", R"KJ({(2.5).__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder107", R"KJ({(2.5).__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder108", R"KJ({(2.5).__lt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder109", R"KJ({(2.5).__le__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder110", R"KJ({(2.5).__gt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder111", R"KJ({(2.5).__ge__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder112", R"KJ({(2.5).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder113", R"KJ({(2.5).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder114", R"KJ({(2.5).real})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder115", R"KJ({(2.5).imag})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder116", R"KJ({(-2.5).__abs__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder117", R"KJ({(-2.5).__neg__()})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder118", R"KJ({(-2.5).__pos__()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder119", R"KJ({(-2.5).__int__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder120", R"KJ({(-2.5).__float__()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder121", R"KJ({(-2.5).__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder122", R"KJ({(-2.5).__str__()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder123", R"KJ({(-2.5).__repr__()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder124", R"KJ({(-2.5).__floor__()})KJ", kj_obj({}), R"KJ(-3)KJ");
+    KJP("p4dunder125", R"KJ({(-2.5).__ceil__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder126", R"KJ({(-2.5).__trunc__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder127", R"KJ({(-2.5).__round__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder128", R"KJ({(-2.5).conjugate()})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder129", R"KJ({(-2.5).__hash__()})KJ", kj_obj({}), R"KJ(-1152921504606846978)KJ");
+    KJP("p4dunder130", R"KJ({(-2.5).__round__(1)})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder131", R"KJ({(-2.5).__add__(1)})KJ", kj_obj({}), R"KJ(-1.5)KJ");
+    KJP("p4dunder132", R"KJ({(-2.5).__radd__(2)})KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p4dunder133", R"KJ({(-2.5).__mul__(3)})KJ", kj_obj({}), R"KJ(-7.5)KJ");
+    KJP("p4dunder134", R"KJ({(-2.5).__rmul__(3)})KJ", kj_obj({}), R"KJ(-7.5)KJ");
+    KJP("p4dunder135", R"KJ({(-2.5).__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder136", R"KJ({(-2.5).__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder137", R"KJ({(-2.5).__lt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder138", R"KJ({(-2.5).__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder139", R"KJ({(-2.5).__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder140", R"KJ({(-2.5).__ge__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder141", R"KJ({(-2.5).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder142", R"KJ({(-2.5).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder143", R"KJ({(-2.5).real})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder144", R"KJ({(-2.5).imag})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder145", R"KJ({(3.5).__abs__()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder146", R"KJ({(3.5).__neg__()})KJ", kj_obj({}), R"KJ(-3.5)KJ");
+    KJP("p4dunder147", R"KJ({(3.5).__pos__()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder148", R"KJ({(3.5).__int__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder149", R"KJ({(3.5).__float__()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder150", R"KJ({(3.5).__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder151", R"KJ({(3.5).__str__()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder152", R"KJ({(3.5).__repr__()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder153", R"KJ({(3.5).__floor__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder154", R"KJ({(3.5).__ceil__()})KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p4dunder155", R"KJ({(3.5).__trunc__()})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder156", R"KJ({(3.5).__round__()})KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p4dunder157", R"KJ({(3.5).conjugate()})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder158", R"KJ({(3.5).__hash__()})KJ", kj_obj({}), R"KJ(1152921504606846979)KJ");
+    KJP("p4dunder159", R"KJ({(3.5).__round__(1)})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder160", R"KJ({(3.5).__add__(1)})KJ", kj_obj({}), R"KJ(4.5)KJ");
+    KJP("p4dunder161", R"KJ({(3.5).__radd__(2)})KJ", kj_obj({}), R"KJ(5.5)KJ");
+    KJP("p4dunder162", R"KJ({(3.5).__mul__(3)})KJ", kj_obj({}), R"KJ(10.5)KJ");
+    KJP("p4dunder163", R"KJ({(3.5).__rmul__(3)})KJ", kj_obj({}), R"KJ(10.5)KJ");
+    KJP("p4dunder164", R"KJ({(3.5).__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder165", R"KJ({(3.5).__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder166", R"KJ({(3.5).__lt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder167", R"KJ({(3.5).__le__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder168", R"KJ({(3.5).__gt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder169", R"KJ({(3.5).__ge__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder170", R"KJ({(3.5).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder171", R"KJ({(3.5).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder172", R"KJ({(3.5).real})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder173", R"KJ({(3.5).imag})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder174", R"KJ({(0.0).__abs__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder175", R"KJ({(0.0).__neg__()})KJ", kj_obj({}), R"KJ(-0.0)KJ");
+    KJP("p4dunder176", R"KJ({(0.0).__pos__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder177", R"KJ({(0.0).__int__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder178", R"KJ({(0.0).__float__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder179", R"KJ({(0.0).__bool__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder180", R"KJ({(0.0).__str__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder181", R"KJ({(0.0).__repr__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder182", R"KJ({(0.0).__floor__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder183", R"KJ({(0.0).__ceil__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder184", R"KJ({(0.0).__trunc__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder185", R"KJ({(0.0).__round__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder186", R"KJ({(0.0).conjugate()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder187", R"KJ({(0.0).__hash__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder188", R"KJ({(0.0).__round__(1)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder189", R"KJ({(0.0).__add__(1)})KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p4dunder190", R"KJ({(0.0).__radd__(2)})KJ", kj_obj({}), R"KJ(2.0)KJ");
+    KJP("p4dunder191", R"KJ({(0.0).__mul__(3)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder192", R"KJ({(0.0).__rmul__(3)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder193", R"KJ({(0.0).__eq__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder194", R"KJ({(0.0).__ne__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder195", R"KJ({(0.0).__lt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder196", R"KJ({(0.0).__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder197", R"KJ({(0.0).__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder198", R"KJ({(0.0).__ge__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder199", R"KJ({(0.0).__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder200", R"KJ({(0.0).__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder201", R"KJ({(0.0).real})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder202", R"KJ({(0.0).imag})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder203", R"KJ({true.__abs__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder204", R"KJ({true.__neg__()})KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p4dunder205", R"KJ({true.__pos__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder206", R"KJ({true.__int__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder207", R"KJ({true.__float__()})KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p4dunder208", R"KJ({true.__bool__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder209", R"KJ({true.__str__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder210", R"KJ({true.__repr__()})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder211", R"KJ({true.__floor__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder212", R"KJ({true.__ceil__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder213", R"KJ({true.__trunc__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder214", R"KJ({true.__round__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder215", R"KJ({true.conjugate()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder216", R"KJ({true.__hash__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder217", R"KJ({true.__round__(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder218", R"KJ({true.__add__(1)})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder219", R"KJ({true.__radd__(2)})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder220", R"KJ({true.__mul__(3)})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder221", R"KJ({true.__rmul__(3)})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p4dunder222", R"KJ({true.__eq__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder223", R"KJ({true.__ne__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder224", R"KJ({true.__lt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder225", R"KJ({true.__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder226", R"KJ({true.__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder227", R"KJ({true.__ge__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder228", R"KJ({true.__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder229", R"KJ({true.__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder230", R"KJ({true.real})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder231", R"KJ({true.imag})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder232", R"KJ({false.__abs__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder233", R"KJ({false.__neg__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder234", R"KJ({false.__pos__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder235", R"KJ({false.__int__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder236", R"KJ({false.__float__()})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder237", R"KJ({false.__bool__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder238", R"KJ({false.__str__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder239", R"KJ({false.__repr__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder240", R"KJ({false.__floor__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder241", R"KJ({false.__ceil__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder242", R"KJ({false.__trunc__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder243", R"KJ({false.__round__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder244", R"KJ({false.conjugate()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder245", R"KJ({false.__hash__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder246", R"KJ({false.__round__(1)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder247", R"KJ({false.__add__(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder248", R"KJ({false.__radd__(2)})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder249", R"KJ({false.__mul__(3)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder250", R"KJ({false.__rmul__(3)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder251", R"KJ({false.__eq__(0)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder252", R"KJ({false.__ne__(0)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder253", R"KJ({false.__lt__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder254", R"KJ({false.__le__(1)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder255", R"KJ({false.__gt__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder256", R"KJ({false.__ge__(1)})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder257", R"KJ({false.__abs__(1)})KJ", kj_obj({}));
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder258", R"KJ({false.__int__(1)})KJ", kj_obj({}));
+    KJP("p4dunder259", R"KJ({false.real})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder260", R"KJ({false.imag})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder261", R"KJ({(2.5).__round__(none)})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder262", R"KJ({(2.5).__add__(1.5)})KJ", kj_obj({}), R"KJ(4.0)KJ");
+    KJP("p4dunder263", R"KJ({(2.5).__radd__(1.5)})KJ", kj_obj({}), R"KJ(4.0)KJ");
+    KJP("p4dunder264", R"KJ({(2.5).__mul__(1.5)})KJ", kj_obj({}), R"KJ(3.75)KJ");
+    KJP("p4dunder265", R"KJ({(2.5).__eq__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder266", R"KJ({(2.5).__ne__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder267", R"KJ({(2.5).__lt__(3.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder268", R"KJ({(2.5).__le__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder269", R"KJ({(2.5).__gt__(1.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder270", R"KJ({(2.5).__ge__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder271", R"KJ({(2.5).__round__(2)})KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p4dunder272", R"KJ({(2.5).__hash__()})KJ", kj_obj({}), R"KJ(1152921504606846978)KJ");
+    KJP("p4dunder273", R"KJ({(-2.5).__round__(none)})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder274", R"KJ({(-2.5).__add__(1.5)})KJ", kj_obj({}), R"KJ(-1.0)KJ");
+    KJP("p4dunder275", R"KJ({(-2.5).__radd__(1.5)})KJ", kj_obj({}), R"KJ(-1.0)KJ");
+    KJP("p4dunder276", R"KJ({(-2.5).__mul__(1.5)})KJ", kj_obj({}), R"KJ(-3.75)KJ");
+    KJP("p4dunder277", R"KJ({(-2.5).__eq__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder278", R"KJ({(-2.5).__ne__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder279", R"KJ({(-2.5).__lt__(3.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder280", R"KJ({(-2.5).__le__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder281", R"KJ({(-2.5).__gt__(1.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder282", R"KJ({(-2.5).__ge__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder283", R"KJ({(-2.5).__round__(2)})KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p4dunder284", R"KJ({(-2.5).__hash__()})KJ", kj_obj({}), R"KJ(-1152921504606846978)KJ");
+    KJP("p4dunder285", R"KJ({(3.5).__round__(none)})KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p4dunder286", R"KJ({(3.5).__add__(1.5)})KJ", kj_obj({}), R"KJ(5.0)KJ");
+    KJP("p4dunder287", R"KJ({(3.5).__radd__(1.5)})KJ", kj_obj({}), R"KJ(5.0)KJ");
+    KJP("p4dunder288", R"KJ({(3.5).__mul__(1.5)})KJ", kj_obj({}), R"KJ(5.25)KJ");
+    KJP("p4dunder289", R"KJ({(3.5).__eq__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder290", R"KJ({(3.5).__ne__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder291", R"KJ({(3.5).__lt__(3.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder292", R"KJ({(3.5).__le__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder293", R"KJ({(3.5).__gt__(1.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder294", R"KJ({(3.5).__ge__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder295", R"KJ({(3.5).__round__(2)})KJ", kj_obj({}), R"KJ(3.5)KJ");
+    KJP("p4dunder296", R"KJ({(3.5).__hash__()})KJ", kj_obj({}), R"KJ(1152921504606846979)KJ");
+    KJP("p4dunder297", R"KJ({(0.0).__round__(none)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder298", R"KJ({(0.0).__add__(1.5)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4dunder299", R"KJ({(0.0).__radd__(1.5)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4dunder300", R"KJ({(0.0).__mul__(1.5)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder301", R"KJ({(0.0).__eq__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder302", R"KJ({(0.0).__ne__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder303", R"KJ({(0.0).__lt__(3.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder304", R"KJ({(0.0).__le__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder305", R"KJ({(0.0).__gt__(1.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder306", R"KJ({(0.0).__ge__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder307", R"KJ({(0.0).__round__(2)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder308", R"KJ({(0.0).__hash__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder309", R"KJ({(1e-5).__round__(none)})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder310", R"KJ({(1e-5).__add__(1.5)})KJ", kj_obj({}), R"KJ(1.50001)KJ");
+    KJP("p4dunder311", R"KJ({(1e-5).__radd__(1.5)})KJ", kj_obj({}), R"KJ(1.50001)KJ");
+    KJP("p4dunder312", R"KJ({(1e-5).__mul__(1.5)})KJ", kj_obj({}), R"KJ(1.5000000000000002e-05)KJ");
+    KJP("p4dunder313", R"KJ({(1e-5).__eq__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder314", R"KJ({(1e-5).__ne__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder315", R"KJ({(1e-5).__lt__(3.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder316", R"KJ({(1e-5).__le__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder317", R"KJ({(1e-5).__gt__(1.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder318", R"KJ({(1e-5).__ge__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder319", R"KJ({(1e-5).__round__(2)})KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p4dunder320", R"KJ({(1e-5).__hash__()})KJ", kj_obj({}), R"KJ(2170758078822671208)KJ");
+    KJP("p4dunder321", R"KJ({(123456.789).__round__(none)})KJ", kj_obj({}), R"KJ(123457)KJ");
+    KJP("p4dunder322", R"KJ({(123456.789).__add__(1.5)})KJ", kj_obj({}), R"KJ(123458.289)KJ");
+    KJP("p4dunder323", R"KJ({(123456.789).__radd__(1.5)})KJ", kj_obj({}), R"KJ(123458.289)KJ");
+    KJP("p4dunder324", R"KJ({(123456.789).__mul__(1.5)})KJ", kj_obj({}), R"KJ(185185.1835)KJ");
+    KJP("p4dunder325", R"KJ({(123456.789).__eq__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder326", R"KJ({(123456.789).__ne__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder327", R"KJ({(123456.789).__lt__(3.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder328", R"KJ({(123456.789).__le__(2.5)})KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p4dunder329", R"KJ({(123456.789).__gt__(1.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder330", R"KJ({(123456.789).__ge__(2.5)})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4dunder331", R"KJ({(123456.789).__round__(2)})KJ", kj_obj({}), R"KJ(123456.79)KJ");
+    KJP("p4dunder332", R"KJ({(123456.789).__hash__()})KJ", kj_obj({}), R"KJ(1819310134279660096)KJ");
+    // python: TypeError: 'NoneType' object cannot be interpreted as an integer
+    KJP_ERR("p4dunder333", R"KJ({(0).__round__(none)})KJ", kj_obj({}));
+    // python: TypeError: 'NoneType' object cannot be interpreted as an integer
+    KJP_ERR("p4dunder334", R"KJ({(5).__round__(none)})KJ", kj_obj({}));
+    // python: TypeError: 'NoneType' object cannot be interpreted as an integer
+    KJP_ERR("p4dunder335", R"KJ({true.__round__(none)})KJ", kj_obj({}));
+    KJP("p4dunder336", R"KJ({(5).__invert__()})KJ", kj_obj({}), R"KJ(-6)KJ");
+    KJP("p4dunder337", R"KJ({(0).__invert__()})KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p4dunder338", R"KJ({(-1).__invert__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder339", R"KJ({true.__invert__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    // python: UndefinedError: 'float object' has no attribute '__invert__'
+    KJP_ERR("p4dunder340", R"KJ({(2.5).__invert__()})KJ", kj_obj({}));
+    KJP("p4dunder341", R"KJ({(5).numerator})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder342", R"KJ({(5).denominator})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder343", R"KJ({(2.5).numerator})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4dunder344", R"KJ({(-1).__hash__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder345", R"KJ({(2305843009213693951).__hash__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder346", R"KJ({(2305843009213693952).__hash__()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p4dunder347", R"KJ({(-2305843009213693952).__hash__()})KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p4dunder348", R"KJ({(5.0).__hash__()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4dunder349", R"KJ({(7).__index__()})KJ", kj_obj({}), R"KJ(7)KJ");
+    KJP("p4dunder350", R"KJ({none.__str__()})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4dunder351", R"KJ({none.__repr__()})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4dunder352", R"KJ({none.__bool__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: expected 0 arguments, got 1
+    KJP_ERR("p4dunder353", R"KJ({none.__str__(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'None' has no attribute '__len__'
+    KJP_ERR("p4dunder354", R"KJ({none.__len__()})KJ", kj_obj({}));
+    KJP("p4dunder355", R"KJ({nosuch.__len__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder356", R"KJ({nosuch.__str__()})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4dunder357", R"KJ({nosuch.__bool__()})KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: Undefined.__len__() takes 1 positional argument but 2 were given
+    KJP_ERR("p4dunder358", R"KJ({nosuch.__len__(1)})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4dunder359", R"KJ({nosuch.__foo__()})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4dunder360", R"KJ({nosuch.upper()})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4dunder361", R"KJ({nosuch.x})KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p4dunder362", R"KJ({nosuch.__add__(1)})KJ", kj_obj({}));
+    KJP("p4dunder363", R"KJ({(5).__class__})KJ", kj_obj({}), R"KJ(<class 'int'>)KJ");
+    KJP("p4dunder364", R"KJ({(5).__foo__})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p4dunder365", R"KJ({(1.5).__round__(1)})KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p4dunder366", R"KJ({(2.675).__round__(2)})KJ", kj_obj({}), R"KJ(2.67)KJ");
+    KJP("p4dunder367", R"KJ({(25).__round__(-1)})KJ", kj_obj({}), R"KJ(20)KJ");
+    KJP("p4dunder368", R"KJ({(0.5).__round__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p4dunder369", R"KJ({(1.5).__round__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder370", R"KJ({(2.5).__round__()})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p4dunder371", R"KJ({(-0.5).__round__()})KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: UndefinedError: 'float' is undefined
+    KJP_ERR("p4dunder372", R"KJ({(float('nan')).__int__()})KJ", kj_obj({}));
+    KJP("p4dunder373", R"KJ({(1.5).__mul__(2)})KJ", kj_obj({}), R"KJ(3.0)KJ");
+    KJP("p4dunder374", R"KJ({(1.5).__lt__(2)})KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: UndefinedError: 'nan' is undefined
+    KJP_ERR("p4dunder375", R"KJ({(nan).__int__()})KJ", kj_obj({}));
+}
+
+// ---- p4joiner: joiner(sep): '' on the first call, sep on every later one
+static void test_group_p4joiner() {
+    KJP("p4joiner000", R"KJ({% set j = joiner(',') %}{j()}{j()}{j()})KJ", kj_obj({}), R"KJ(,,)KJ");
+    KJP("p4joiner001", R"KJ({% set j = joiner() %}{j()}|{j()}|{j()})KJ", kj_obj({}), R"KJ(|, |, )KJ");
+    KJP("p4joiner002", R"KJ({% set j = joiner(sep='-') %}{j()}{j()})KJ", kj_obj({}), R"KJ(-)KJ");
+    KJP("p4joiner003", R"KJ({% set j = joiner('; ') %}{% for i in [1,2,3] %}{j()}{i}{% endfor %})KJ", kj_obj({}), R"KJ(1; 2; 3)KJ");
+    KJP("p4joiner004", R"KJ({% set j = joiner(5) %}{j()}{j()})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p4joiner005", R"KJ({% set j = joiner(none) %}{j()}{j()})KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p4joiner006", R"KJ({% set j = joiner(',') %}{% set k = joiner(',') %}{j()}{j()}{k()}{k()})KJ", kj_obj({}), R"KJ(,,)KJ");
+    // python: TypeError: Joiner.__call__() takes 1 positional argument but 2 were given
+    KJP_ERR("p4joiner007", R"KJ({% set j = joiner(',') %}{j(1)})KJ", kj_obj({}));
+    // python: TypeError: Joiner.__init__() got an unexpected keyword argument 'x'
+    KJP_ERR("p4joiner008", R"KJ({joiner(x=1)})KJ", kj_obj({}));
+    // python: TypeError: Joiner.__init__() takes from 1 to 2 positional arguments but 3 were given
+    KJP_ERR("p4joiner009", R"KJ({joiner(',', ';')})KJ", kj_obj({}));
+    KJP("p4joiner010", R"KJ({% macro m() %}{% set j = joiner('/') %}{j()}{j()}{% endmacro %}{m()}{m()})KJ", kj_obj({}), R"KJ(//)KJ");
+    KJP("p4joiner011", R"KJ({% set j = joiner(',') %}{% for i in [1,2] %}{j()}a{% endfor %}{% for i in [1,2] %}{j()}b{% endfor %})KJ", kj_obj({}), R"KJ(a,a,b,b)KJ");
+    KJP("p4joiner012", R"KJ({% set j = joiner(',') %}{j() ~ 'x'}{j() ~ 'y'})KJ", kj_obj({}), R"KJ(x,y)KJ");
+    KJP("p4joiner013", R"KJ({% set j = joiner(',') %}{j is callable})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p4joiner014", R"KJ({% set j = joiner(',') %}{j() is string}{j() is string})KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("p4joiner015", R"KJ({% set j = joiner(',') %}{j()|length}{j()|length})KJ", kj_obj({}), R"KJ(01)KJ");
+    KJP("p4joiner016", R"KJ({% set j = joiner(',') %}{{ 'a': j() }})KJ", kj_obj({}), R"KJ({'a': ''})KJ");
+}
+
+// ---- p4parse: a filter or test is a name with an optional argument list and nothing after it; a TemplateSyntaxError, never a crash
+static void test_group_p4parse() {
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse000", R"KJ({3|default(3)[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse001", R"KJ({3|default(3).x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse002", R"KJ({3|int(2)[1:]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse003", R"KJ({nosuch|default(3)[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse004", R"KJ({'abc'|replace("a","b").x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse005", R"KJ({1|5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '('
+    KJP_ERR("p4parse006", R"KJ({1|(5)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '['
+    KJP_ERR("p4parse007", R"KJ({1|[1]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: 'int' object is not callable
+    KJP_ERR("p4parse008", R"KJ({3|default(3)(1)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'end of print statement'
+    KJP_ERR("p4parse009", R"KJ({1|})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'string.x'
+    KJP_ERR("p4parse010", R"KJ({3|string.x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse011", R"KJ({3|string[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'string'
+    KJP_ERR("p4parse012", R"KJ({1|'a'})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'float'
+    KJP_ERR("p4parse013", R"KJ({1|1.5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '{'
+    KJP_ERR("p4parse014", R"KJ({1|{}})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '-'
+    KJP_ERR("p4parse015", R"KJ({1|-1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'true'
+    KJP_ERR("p4parse016", R"KJ({1|true})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'none'
+    KJP_ERR("p4parse017", R"KJ({1|none})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("p4parse018", R"KJ({1|nosuch})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'end of print statement'
+    KJP_ERR("p4parse019", R"KJ({1|default(1)|})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse020", R"KJ({1|default(1)|5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse021", R"KJ({1|default(1)|int(2).x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse022", R"KJ({1|default(1)|int(2)[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: 'int' object is not callable
+    KJP_ERR("p4parse023", R"KJ({1|default(1)|int(2)(3)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'int.real'
+    KJP_ERR("p4parse024", R"KJ({1|int.real})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse025", R"KJ({1|int()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse026", R"KJ({1|int(2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse027", R"KJ({1|int(2)|string})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse028", R"KJ({1|int(2)|string|length})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse029", R"KJ({1|int(2) + 1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(2)KJ");
+    KJP("p4parse030", R"KJ({(1|int(2))[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ()KJ");
+    KJP("p4parse031", R"KJ({[1|int(2)][0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse032", R"KJ({ {'a': 1|int(2)} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ({'a': 1})KJ");
+    KJP("p4parse033", R"KJ({ 1|int(2), 3 })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ((1, 3))KJ");
+    KJP("p4parse034", R"KJ({(1|int(2),)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ((1,))KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse035", R"KJ({3 is odd(1).x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse036", R"KJ({3 is divisibleby(3).x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse037", R"KJ({3 is divisibleby(3)[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse038", R"KJ({3 is 5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'string'
+    KJP_ERR("p4parse039", R"KJ({3 is 'a'})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '['
+    KJP_ERR("p4parse040", R"KJ({3 is [1]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '('
+    KJP_ERR("p4parse041", R"KJ({3 is (5)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no test named 'odd.x'
+    KJP_ERR("p4parse042", R"KJ({3 is odd.x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: test_odd() takes 1 positional argument but 2 were given
+    KJP_ERR("p4parse043", R"KJ({3 is odd[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse044", R"KJ({3 is not 5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: test_odd() takes 1 positional argument but 2 were given
+    KJP_ERR("p4parse045", R"KJ({3 is not odd(1)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse046", R"KJ({3 is divisibleby 3})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse047", R"KJ({3 is divisibleby(3)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse048", R"KJ({3 is divisibleby(3) and true})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse049", R"KJ({3 is divisibleby(3)|string})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse050", R"KJ({3 is none})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(False)KJ");
+    KJP("p4parse051", R"KJ({3 is not none})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse052", R"KJ({3 is odd or 5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse053", R"KJ({3 is sameas none})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(False)KJ");
+    KJP("p4parse054", R"KJ({3 is in [3]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse055", R"KJ({3 is in([3])})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse056", R"KJ({3 is eq 3})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    KJP("p4parse057", R"KJ({3 is eq(3)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(True)KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse058", R"KJ({3 is eq(3).x})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: do_upper() takes 1 positional argument but 2 were given
+    KJP_ERR("p4parse059", R"KJ({% filter upper(1) %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateAssertionError: no filter named 'upper.x'
+    KJP_ERR("p4parse060", R"KJ({% filter upper.x %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '['
+    KJP_ERR("p4parse061", R"KJ({% filter upper[0] %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse062", R"KJ({% filter 5 %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '['
+    KJP_ERR("p4parse063", R"KJ({% filter indent(2)[0] %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '.'
+    KJP_ERR("p4parse064", R"KJ({% filter indent(2).x %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse065", R"KJ({% filter indent(2)|upper %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(A)KJ");
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '('
+    KJP_ERR("p4parse066", R"KJ({% filter indent(2)|upper(1)(2) %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'end of statement block'
+    KJP_ERR("p4parse067", R"KJ({% filter indent(2)|upper|%}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'end of statement block'
+    KJP_ERR("p4parse068", R"KJ({% filter %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got '|'
+    KJP_ERR("p4parse069", R"KJ({% filter | upper %}a{% endfilter %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '['
+    KJP_ERR("p4parse070", R"KJ({% if 3|default(3)[0] %}x{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '.'
+    KJP_ERR("p4parse071", R"KJ({% for i in 3|default(3).x %}x{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '['
+    KJP_ERR("p4parse072", R"KJ({% set a = 3|default(3)[0] %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse073", R"KJ({% set a = 1|5 %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("p4parse074", R"KJ({% macro m(a=1|5) %}{% endmacro %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got '.'
+    KJP_ERR("p4parse075", R"KJ({% macro m(a=1|int(2).x) %}{% endmacro %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse076", R"KJ({ x|int(2).y })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '['
+    KJP_ERR("p4parse077", R"KJ({ x|upper|int(2)[0] })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got '['
+    KJP_ERR("p4parse078", R"KJ({[x|int(1)[0]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ':', got '.'
+    KJP_ERR("p4parse079", R"KJ({ {x|int(1).y: 1} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got '.'
+    KJP_ERR("p4parse080", R"KJ({f(x|int(1).y)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TypeError: 'int' object is not callable
+    KJP_ERR("p4parse081", R"KJ({x|int(1)(2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse082", R"KJ({x[0]|int(1).y})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse083", R"KJ({% set a = [[1,2],[3]] %}{a.0.1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(2)KJ");
+    KJP("p4parse084", R"KJ({% set a = [[1,2],[3]] %}{a.1.0}{a.0.0})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(31)KJ");
+    // python: UndefinedError: dict object has no element 0
+    KJP_ERR("p4parse085", R"KJ({% set a = {'0': {'1': 5}} %}{a.0.1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse086", R"KJ({% set a = [[1,2]] %}{a.0.1.5})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ()KJ");
+    KJP("p4parse087", R"KJ({% set a = [[1,2]] %}{a.0 .1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(2)KJ");
+    // python: TemplateSyntaxError: expected name or number
+    KJP_ERR("p4parse088", R"KJ({% set a = [1,2] %}{a.(1)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected name or number
+    KJP_ERR("p4parse089", R"KJ({% set a = [1,2] %}{a.'x'})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected name or number
+    KJP_ERR("p4parse090", R"KJ({% set a = [1,2] %}{a.[0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected name or number
+    KJP_ERR("p4parse091", R"KJ({x.})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected name or number
+    KJP_ERR("p4parse092", R"KJ({x.-1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse093", R"KJ({1.5.real})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1.5)KJ");
+    KJP("p4parse094", R"KJ({1.5.is_integer()})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(False)KJ");
+    KJP("p4parse095", R"KJ({(1.5).real})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1.5)KJ");
+    // python: TemplateSyntaxError: expected token 'end of print statement', got 'e1'
+    KJP_ERR("p4parse096", R"KJ({x.1e1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse097", R"KJ({[1,2].0})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse098", R"KJ({(1,2).1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(2)KJ");
+    KJP("p4parse099", R"KJ({'ab'.1})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(b)KJ");
+    KJP("p4parse100", R"KJ({ {'a':1}.a })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(1)KJ");
+    KJP("p4parse101", R"KJ({ {'a':1}.0 })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ()KJ");
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse102", R"KJ({[1 2]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse103", R"KJ({[1, 2 3]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse104", R"KJ({[1,2]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ([1, 2])KJ");
+    KJP("p4parse105", R"KJ({[1,2,]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ([1, 2])KJ");
+    KJP("p4parse106", R"KJ({[1,]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ([1])KJ");
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("p4parse107", R"KJ({[,1]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'string'
+    KJP_ERR("p4parse108", R"KJ({ {'a':1 'b':2} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse109", R"KJ({ {'a':1, 'b':2} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ({'a': 1, 'b': 2})KJ");
+    KJP("p4parse110", R"KJ({ {'a':1,} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ({'a': 1})KJ");
+    // python: TemplateSyntaxError: expected token ':', got 'integer'
+    KJP_ERR("p4parse111", R"KJ({ {'a' 1} })KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse112", R"KJ({max(1 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: UndefinedError: 'max' is undefined
+    KJP_ERR("p4parse113", R"KJ({max(1, 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: UndefinedError: 'max' is undefined
+    KJP_ERR("p4parse114", R"KJ({max(1, 2,)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("p4parse115", R"KJ({max(1,, 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ')', got 'integer'
+    KJP_ERR("p4parse116", R"KJ({(1 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse117", R"KJ({(1, 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ((1, 2))KJ");
+    // python: TemplateSyntaxError: expected token ',', got '['
+    KJP_ERR("p4parse118", R"KJ({[x|int(1)[0]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got '['
+    KJP_ERR("p4parse119", R"KJ({[x|int(1) [0]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse120", R"KJ({[x|int(1), [0]]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ([5, [0]])KJ");
+    KJP("p4parse121", R"KJ({[x|int(1)][0]})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(5)KJ");
+    // python: TemplateSyntaxError: expected token ',', got '['
+    KJP_ERR("p4parse122", R"KJ({f(x|int(1)[0])})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse123", R"KJ({max([1]|first(1) 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'b'
+    KJP_ERR("p4parse124", R"KJ({% macro m(a b) %}{% endmacro %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse125", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(1 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse126", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(1, 2)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(12)KJ");
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse127", R"KJ({% for i in [1 2] %}{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p4parse128", R"KJ({% set l = [1 2] %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'string'
+    KJP_ERR("p4parse129", R"KJ({% set d = {'a':1 'b':2} %})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse130", R"KJ({x|int(1) .y})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got '.'
+    KJP_ERR("p4parse131", R"KJ({x|int(1)
+.y})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}));
+    KJP("p4parse132", R"KJ({x |int (1)})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(5)KJ");
+    KJP("p4parse133", R"KJ({x | int ( 1 )})KJ", kj_obj({{R"KJ(x)KJ", kj_str(R"KJ(5)KJ")}}), R"KJ(5)KJ");
+}
+
 void test_kjinja_py() {
     test_kjinja_py_bulk();
     test_group_repr();
@@ -6738,6 +8798,21 @@ void test_kjinja_py() {
     test_group_filterblock2();
     test_group_randomf();
     test_group_loopobj();
+    test_group_p4undef();
+    test_group_p4replace();
+    test_group_p4map();
+    test_group_p4rangeview();
+    test_group_p4order();
+    test_group_p4zeroargs();
+    test_group_p4tojson();
+    test_group_p4constfold();
+    test_group_p4trim();
+    test_group_p4falsyiter();
+    test_group_p4unpack();
+    test_group_p4truncate();
+    test_group_p4dunder();
+    test_group_p4joiner();
+    test_group_p4parse();
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)
