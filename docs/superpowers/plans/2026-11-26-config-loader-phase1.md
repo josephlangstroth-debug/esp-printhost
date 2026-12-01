@@ -298,8 +298,8 @@ No new code. Its checks are the merge, the manifest verification, the grep count
   - `parser_repeated_option_keeps_first_position`: `"[a]\nk: 1\nk: 2\nj: 3\nk: 4\n"` gives options `k=4`, `j=3` in that order.
   - `parser_continuation_needs_deeper_indent_than_the_opening_line`: `"[a]\nk: v\n  [b]\n  x: 1\n"` gives one section `a`, `k = "v\n[b]\nx: 1"`.
   - `parser_default_section_is_not_a_section`: `"[DEFAULT]\nd: 1\n[a]\nk: 2\n"` gives defaults `[["d","1"]]`, sections `[{"name":"a","options":[["k","2"]]}]`, and `store.has_option("a","d")`, `store.has_option("","d")`, `store.has_option("DEFAULT","d")` true, `store.has_option("missing","d")` false; `options("a")` is `k, d`.
-  - `parser_error_missing_header_text_and_midbuffer_state`: `"k: v\n"` gives `MissingSectionHeader` with text `File contains no section headers.\nfile: 'x.cfg', line: 1\n'k: v\n'`; `"[a]\nx: 1\n"` + text before a header cannot happen mid-buffer, so the mid-buffer case is the include case of Task 8 (`include_option_after_include_is_no_section_header`).
-  - `parser_error_parsing_errors_collects_every_bad_line`: `"[a]\njunk\nk: v\nmore\n"` gives `ParsingError` with text `Source contains parsing errors: 'x.cfg'\n\t[line  2]: 'junk\n'\n\t[line  4]: 'more\n'` (the repr keeps `\n` except on the buffer's last line, which here has none because the buffer ends after `more\n`: the last element is the empty string after the final newline, so `more\n` keeps its newline); `"[a]\n= x\nk: 1\n"` gives `Source contains parsing errors: 'x.cfg'\n\t[line  2]: '= x\n'`.
+  - `parser_error_missing_header_text_and_midbuffer_state`: `"k: v\n"` gives `MissingSectionHeader` with text `File contains no section headers.\nfile: 'x.cfg', line: 1\n'k: v\n'`; the mid-buffer case (state reset after an include) is the include case of Task 8, `include_option_after_include_is_no_section_header`.
+  - `parser_error_parsing_errors_collects_every_bad_line`: `"[a]\njunk\nk: v\nmore\n"` gives `ParsingError` with text `Source contains parsing errors: 'x.cfg'\n\t[line  2]: 'junk\n'\n\t[line  4]: 'more\n'` (the repr keeps the trailing `\n` of every line; only a final line without a newline would lack it: the buffer's last line is `more\n`, the empty string after it is not a line); `"[a]\n= x\nk: 1\n"` gives `Source contains parsing errors: 'x.cfg'\n\t[line  2]: '= x\n'`.
   - `parser_nonascii_name_is_host_issue_and_parsing_continues`: `"[\xC3\xA9]\nk: 1\n"` loads section `é` and returns one `HostIssue` `ph-nonascii-name` with `where.line == 1`; an option `\xC3\x89x: 1` is stored as `\xC3\x89x` (ASCII-lower leaves the high bytes) with a second issue.
   - `limit_sections_over_max_is_overflow`, `limit_options_over_max_is_overflow`, `limit_line_over_max_is_host_issue`, `limit_arena_over_max_is_overflow`: each with a `Limits` whose one field is tiny (`max_sections = 2` and three sections; `max_options = 2`; `max_line_bytes = 8` and a 9-byte line; `max_arena_bytes = 64` and 80 bytes of value text): `overflow()` equals `ph-limit-sections`, `ph-limit-options`, `ph-limit-text`; the line limit is a `HostIssue` `ph-limit-line`; parsing continues to the end of the buffer without storing more (a later parse error is still reported).
   - `store_freeze_drops_orphans_and_keeps_order`: set `k` three times, `freeze()`, `arena_bytes()` equals the byte count of live names and values, `sections()` and `options` unchanged.
@@ -312,7 +312,7 @@ No new code. Its checks are the merge, the manifest verification, the grep count
 
 **Files:**
 - Create: `host/include/ph/cfg/diag.h`, `host/include/ph/cfg/loader.h`, `host/src/cfg/loader.cpp`, `host/test/cfg/test_include.cpp`, `host/tools/cfg_diff.cpp`, `host/test/cfg/compare.h`, `host/test/cfg/compare.cpp`
-- Modify: `host/include/ph/cfg/result_json.h` (`host/test/cfg/result_json.{h,cpp}`: add `run_reader_case`, `result_json`), `host/cmake/cfg.cmake` (sources; `ph_cfg_testkit` gets `compare.cpp`; new `cfg_diff` executable from `tools/cfg_diff.cpp` + `tools/alloc_count.cpp` linking `ph_cfg_pc` and `ph_cfg_testkit`, not in ctest), `host/tools/jogelab-build.sbatch` (nothing: `cfg_diff` is built by `--target cfg_diff`)
+- Modify: `host/test/cfg/result_json.h` and `host/test/cfg/result_json.cpp` (add `run_reader_case`, `result_json`), `host/cmake/cfg.cmake` (sources; `ph_cfg_testkit` gets `compare.cpp`; new `cfg_diff` executable from `tools/cfg_diff.cpp` + `tools/alloc_count.cpp` linking `ph_cfg_pc` and `ph_cfg_testkit`, not in ctest), `host/tools/jogelab-build.sbatch` (nothing: `cfg_diff` is built by `--target cfg_diff`)
 - Test: `host/test/cfg/test_include.cpp`; vectors `host/test/cfg/vectors/reader/include.jsonl` and `parser.jsonl` (Task 2)
 
 **Interfaces:**
@@ -356,7 +356,7 @@ No new code. Its checks are the merge, the manifest verification, the grep count
   - `include_vectors`: `include.jsonl` and `parser.jsonl` through `run_reader_case`, fields `ok`, `error.text`, `files`, `sections`, `defaults`, `raw_config`.
   - `include_option_after_include_is_no_section_header`: main `"[a]\nk: 1\n[include sub.cfg]\nx: 2\n[b]\n"`, `sub.cfg` `"[c]\n"`: error text `File contains no section headers.\nfile: '/v/main.cfg', line: 1\n'x: 2\n'`; with collect-all the `[c]` of `sub.cfg` is still read (`files` is `/v/main.cfg`, `/v/sub.cfg`).
   - `include_diamond_reads_twice_later_wins`: main includes `b.cfg` then `c.cfg`, both include `d.cfg` (`[d] k: 0`): `files` is `/v/main.cfg /v/b.cfg /v/d.cfg /v/c.cfg /v/d.cfg`; sections in order `d, b, c`.
-  - `include_glob_order_dash_before_dot`: `g/a.cfg` (`[a] v: 2`... ) and `g/a-b.cfg` with `[include g/*.cfg]` then `[z]`: read order `g/a-b.cfg`, `g/a.cfg`; the later file wins (`v` is the value of `a.cfg`).
+  - `include_glob_order_dash_before_dot`: `g/a.cfg` (`[a]`, `v: 1`) and `g/a-b.cfg` (`[a]`, `v: 2`) with `[include g/*.cfg]` then `[z]`: read order `g/a-b.cfg`, `g/a.cfg`; the later file wins (`v` is the value of `a.cfg`).
   - `include_recursive_text_names_raw_filename`: main includes `a.cfg`, `a.cfg` includes `main.cfg`: `Recursive include of config file '/v/main.cfg'`.
   - `include_missing_nonmagic_is_error_but_empty_magic_is_fine`: `[include nodir/x.cfg]` gives `Include file '/v/nodir/x.cfg' does not exist`; `[include nodir/*.cfg]` loads with no error.
   - `include_directory_is_unable_to_open`: `[include sub]` with a directory `/v/sub` gives `Unable to open config file /v/sub`.
@@ -364,7 +364,7 @@ No new code. Its checks are the merge, the manifest verification, the grep count
   - `include_header_with_dotdot_goes_through_physical_resolution`: `[include sub/../x.cfg]` loads; `[include nodir/../x.cfg]` gives `Include file '/v/nodir/../x.cfg' does not exist` (P6).
   - `read_universal_newlines_cr_cr_lf_is_two_newlines`: file bytes `"[a]\r\rk: 1\r\n"` reads as `"[a]\n\nk: 1\n"` (`read_config_file`); `"a\rb"` is `"a\nb"`.
   - `read_invalid_utf8_is_unable_to_open`: bytes `"[a]\nk: \xFF"` give `Unable to open config file /v/main.cfg`, `ok == false`; a file with a NUL byte and one with U+0085 inside a value load (only `\n` splits lines); BOM: `"\xEF\xBB\xBF[a]\n"` gives `parse.no-section-header` with `inexact == true`.
-  - `collect_all_continues_after_missing_include`: main `"[include nope.cfg]\n[include ok.cfg]\n"` gives two diags only if `ok.cfg` is also bad; with a good `ok.cfg` one Error (`include.missing`, `klipper_first == true`) and the sections of `ok.cfg` present.
+  - `collect_all_continues_after_missing_include`: main `"[include nope.cfg]\n[include ok.cfg]\n"` with a good `ok.cfg` gives exactly one Error (`include.missing`, `klipper_first == true`) and the sections of `ok.cfg` are present; with a `ok.cfg` that is itself a missing-header error, two Errors in read order, only the first flagged.
   - `limit_file_over_max_is_ph_limit_file`, `limit_files_read_over_max`, `limit_include_depth_17_chain_is_ph_limit_depth` (a chain `f1` includes `f2` ... `f17`, `Limits::max_include_depth = 16`, default limits: Error `ph-limit-depth`, `klipper_text` empty, `text` starts `[host] `), `limit_glob_matches_over_max`: each with the one limit lowered (file 40 bytes max; 3 files max; depth 2; glob 2) except the depth case which uses the default 16.
   - `diag_klipper_first_is_first_klipper_class_error`: a `[host]` error added before a Klipper one does not take the flag.
   Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/diag.h: No such file or directory`.
@@ -398,11 +398,11 @@ No new code. Its checks are the merge, the manifest verification, the grep count
 
 - [ ] **Step 1:** Write the failing tests (values measured with `ConfigAutoSave` of `configfile.py` on 3.12.3; `H` is `kAutosaveHeader`, `blk` is `H + "#*# [a]\n#*# k = 9\n"`):
   - `autosave_vectors`: `autosave.jsonl` through `run_reader_case`, fields `ok`, `error.text`, `sections`, `defaults`, `autosave`, `warnings`.
-  - `autosave_find_return_values`: `find_autosave_data("[a]\n")` is regular `"[a]\n"`, autosave `"\n\n"`, warning 0; `"[a]\n" + H` is the same pair; `"[a]\n" + H + "#*# [a]\n#*# k = 9\n#*#\n"` is autosave `"\n[a]\nk = 9\n\n"` (the first line after the header is `#*# [a]`; the trailing `#*#` line gives an empty line: the text is `"\n[a]\nk = 9\n" + "" + "\n"`, see the vector); a block followed by `junk` is warning 2 with autosave `""` and regular = the whole text; `"#*#x"` as a tail line is warning 2.
+  - `autosave_find_return_values`: `find_autosave_data("[a]\n")` is regular `"[a]\n"`, autosave `"\n\n"`, warning 0; `"[a]\n" + H` is the same pair; `"[a]\n" + H + "#*# [a]\n#*# k = 9\n#*#\n"` is autosave `"\n[a]\nk = 9\n\n"` (the tail is stripped, its three lines lose their first four characters, the bare `#*#` line becomes an empty line, and the result is joined with a leading and a trailing empty element); a block followed by `junk` is warning 2 with autosave `""` and regular = the whole text; `"#*#x"` as a tail line is warning 2.
   - `autosave_header_on_first_line_is_regular_text`: the text `blk` without its leading newline loads with zero sections and warning 1 (the `"\n#*# "` rule fires inside the "regular" part).
   - `autosave_no_header_but_marker_line_is_corrupt`: `"[a]\nk: 1\n#*# x\n"` gives section `a` {k=1}, warning 1, autosave store empty.
   - `autosave_block_loses_to_regular_value_silently`: `"[a]\nk: 1\nj: 2\n" + blk` gives config `a` {k=1, j=2} (`k = 9` is commented out), autosave store has section `a` with NO options, no warning.
-  - `autosave_parse_error_names_top_file`: `"[a]\nk: 1\n" + blk + "#*# [t\n"` gives `Source contains parsing errors: '/v/main.cfg'\n\t[line  4]: '[t\n'` (the block text is `"\n[a]\nk = 9\n[t\n"`... see the vector for the exact tail; the file named is the top file, not `*AUTOSAVE*`).
+  - `autosave_parse_error_names_top_file`: `"[a]\nk: 1\n" + blk + "#*# [t\n"` gives `Source contains parsing errors: '/v/main.cfg'\n\t[line  4]: '[t\n'` (the block text is `"\n[a]\n#k = 9\n[t\n"` after `strip_duplicates`, so `[t` is line 4; the file named is the top file, not `*AUTOSAVE*`).
   - `autosave_junk_after_block_is_a_regular_parse_error`: `"[a]\nk: 1\n" + blk + "junk\n"` gives `Source contains parsing errors: '/v/main.cfg'\n\t[line  9]: 'junk\n'`.
   - `strip_duplicates_tokenizer_cases`: with a store of `"[a]\nmy-opt: 1\nk: 2\n"`, `strip_duplicates("[a]\nmy-opt = 3\n  cont\nk = 4;x\n[a] junk\nk = 5\n[b]\nk: 1\n", store)` is `"[a]\nmy-opt = 3\n  cont\n#k = 4;x\n[a] junk\nk = 5\n[b]\nk: 1\n"` (the field of `my-opt` is `my`, absent: kept; `k = 4;x` duplicates `k`: commented, with the `;` inside the line; `[a] junk` makes the section `a] jun` (`pruned_line[1:-1].strip()`), so `k = 5` is not a duplicate); a duplicate field's indented continuation lines are commented too; a blank or comment-only line changes no state.
   - `strip_duplicates_empty_section_name_tests_defaults`: store `"[DEFAULT]\nd: 1\n[ ]\nq: 1\n"`, text `"[ ]\nd = 5\nnew = 6\n"` becomes `"[ ]\n#d = 5\nnew = 6\n"` (`[ ]` strips to `''`, `has_option('', 'd')` tests only `[DEFAULT]`); the loaded config has section `" "` with options `d=1` (from DEFAULT), `q=1`, `new=6`, and the autosave store has section `" "` with `new=6` only.
@@ -411,3 +411,175 @@ No new code. Its checks are the merge, the manifest verification, the grep count
 - [ ] **Step 2:** Implement `autosave_read.cpp`: `find_autosave_data` and `strip_duplicates` ported line by line (the comment regex `[#;].*$` is `find_first_of("#;")`; the field regex `[^A-Za-z0-9_].*$` cuts at the first byte outside that set; `pruned_line[0].isspace()` and `[1:-1]` work on code points through `utf8_decode`), and the `load_main_config` change.
 - [ ] **Step 3:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --target cfg_diff --run './cfg_tests autosave && ./cfg_tests strip && ./cfg_tests include && ./cfg_diff reader $HOSTSRC/test/cfg/vectors/reader/autosave.jsonl && ./cfg_diff chains $HOSTSRC/test/cfg/golden/chains $HOSTSRC/test/cfg/ref/chains'`; expected `0 failed`, `mismatch=0` for both `cfg_diff` calls (the chains now compare the `autosave` and `warnings` fields too: the stored `owner` chain has an autosave block). Default run green.
 - [ ] **Step 4: Commit** "ph_cfg: autosave find, strip duplicates, merge, with differential vectors"
+
+### Task 10: `PyVal`, `ConfigWrapper`, the access tracker, deprecations and `check_unused` (S3, R20-R25)
+
+**Files:**
+- Create: `host/include/ph/cfg/pyval.h`, `host/include/ph/cfg/wrapper.h`, `host/include/ph/cfg/validate.h`, `host/src/cfg/pyval.cpp`, `host/src/cfg/wrapper.cpp`, `host/src/cfg/validate.cpp`, `host/test/cfg/test_wrapper.cpp`, `host/tools/cfg_oracle/oracle_wrapper.py`, `host/test/cfg/vectors/unit/wrapper.jsonl`
+- Modify: `host/cmake/cfg.cmake`, `host/test/cfg/result_json.{h,cpp}` (`pyval_to_json`, `pyval_from_json`, `pynum_from_json`), `host/tools/cfg_oracle/gen_unit_vectors.py` (section `wrapper`)
+- Test: `host/test/cfg/test_wrapper.cpp`
+
+**Interfaces:**
+- Consumes: Task 7 (`ConfigStore`: `has_option`, `get_raw`, `options`, `sections`, `find`), Task 8 (`LoadReport`, `Diag`), Task 4 (`py_strip`, `ascii_lower`, `py_repr_str`), `ph::gc::py_int`, `py_float`, `py_float_repr`, `py_int_repr` (`host/include/ph/gcode_rt/py_num.h`; `ph_cfg` links nothing new: the four functions are in `src/gcode_rt/py_num.cpp`, which `cfg.cmake` adds to the sources of `ph_cfg` directly, the way a header-only dependency would be shared, so `ph_cfg` stays free of kjinja; `py_num.h` includes only `<cstdint>`/`<string>`).
+- Produces (`pyval.h`; design 5.4 as amended there):
+  ```cpp
+  struct PyVal {
+    enum class Kind { None, Bool, Int, Float, Str, Tuple };
+    Kind kind = Kind::None; bool b = false; int64_t i = 0; double f = 0; std::string s; std::vector<PyVal> t;
+    static PyVal none(); static PyVal boolean(bool); static PyVal integer(int64_t); static PyVal real(double);
+    static PyVal str(std::string); static PyVal tuple(std::vector<PyVal>);
+    std::string repr() const;      // Python repr: None, True, 12, 0.0, 'text', (1, 'a'), (1,)
+    std::string to_str() const;    // Python str(): a str is itself, everything else as repr
+    bool same_as(const PyVal&) const;   // type-exact: integer(0) is not same_as real(0.0); nan same_as nan. NOT Python's ==.
+  };
+  using Dflt = std::optional<PyVal>;          // nullopt = Klipper's `sentinel` (required); PyVal::none() = None
+  struct PyNum { bool is_float = false; int64_t i = 0; double f = 0; static PyNum integer(int64_t); static PyNum real(double); std::string to_str() const; };
+  int py_num_cmp(const PyVal& v /*Int or Float*/, const PyNum& n);   // -1, 0, 1 exact for int vs float (no double rounding of an int64); 2 when unordered (nan): every Python comparison with nan is false
+  ```
+- Produces (`wrapper.h`; design 5.4 with the changes above):
+  ```cpp
+  struct ConfigError : std::runtime_error { using std::runtime_error::runtime_error; };   // what() == str(e); configparser.Error
+  class AccessTracker {                                    // insertion-ordered dict; re-assigning a key keeps its first position
+   public:
+    void note(std::string_view section, std::string_view option, PyVal v);   // keys lower-cased (ASCII)
+    const std::vector<std::pair<std::pair<std::string, std::string>, PyVal>>& items() const;
+    bool contains(std::string_view section_lower, std::string_view option_lower) const;
+    void clear();
+  };
+  class DeprecationLog {                                   // PrinterConfig.runtime_warning / deprecate (configfile.py:499-519)
+   public:
+    struct Warning { std::string type; std::string message; std::string section, option; std::optional<std::string> value; };
+    void runtime_warning(std::string msg);
+    void deprecate(std::string section, std::string option, std::optional<std::string> value, std::string msg);   // same key and same msg: no change; same key, new msg: replaced IN PLACE
+    const std::vector<Warning>& status_warnings() const; // runtime warnings, then the deprecation records in dict order
+  };
+  enum class ElemKind { Str, Int, Float };
+  class ConfigWrapper {
+   public:
+    ConfigWrapper(const ConfigStore&, AccessTracker&, std::string section, DeprecationLog* dep = nullptr);
+    const std::string& get_name() const;
+    PyVal get(std::string_view option, const Dflt& d = std::nullopt, bool note_valid = true);
+    PyVal getint(std::string_view option, const Dflt& d = std::nullopt, std::optional<PyNum> minval = {}, std::optional<PyNum> maxval = {}, bool note_valid = true);
+    PyVal getfloat(std::string_view option, const Dflt& d = std::nullopt, std::optional<PyNum> minval = {}, std::optional<PyNum> maxval = {},
+                   std::optional<PyNum> above = {}, std::optional<PyNum> below = {}, bool note_valid = true);
+    PyVal getboolean(std::string_view option, const Dflt& d = std::nullopt, bool note_valid = true);
+    // choices: (key, mapped value) in order; keys are Str or Int (`type(list(choices.keys())[0]) == int` picks getint, else get); a None key is allowed (restart_method)
+    PyVal getchoice(std::string_view option, const std::vector<std::pair<PyVal, PyVal>>& choices, const Dflt& d = std::nullopt, bool note_valid = true);
+    PyVal getlists(std::string_view option, const Dflt& d, const std::vector<std::string>& seps, std::optional<int> count, ElemKind elem, bool note_valid = true);   // a tuple, nested once per extra separator
+    PyVal getlist(std::string_view option, const Dflt& d = std::nullopt, std::string sep = ",", std::optional<int> count = {}, bool note_valid = true);   // getintlist, getfloatlist alike
+    ConfigWrapper getsection(std::string_view section) const;
+    bool has_section(std::string_view section) const;
+    std::vector<ConfigWrapper> get_prefix_sections(std::string_view prefix) const;      // sections() order, startswith
+    std::vector<std::string> get_prefix_options(std::string_view prefix) const;         // options(section) order, [DEFAULT] keys included
+    void deprecate(std::string_view option, std::optional<std::string> value = {});
+    Origin where(std::string_view option) const;                                         // host-side messages only
+  };
+  ```
+  Getter semantics are `_get_wrapper` (configfile.py:29-60) exactly: a missing option (and a missing section) with no default is `Option '%s' in section '%s' must be specified`; with a default, the DEFAULT OBJECT is returned unchanged and recorded unchanged when `note_valid and default is not None`; a parser failure that is not a `ConfigError` is `Unable to parse option '%s' in section '%s'`; the value is recorded BEFORE the bound checks; bounds in the order min, max, above, below with `must have minimum of %s`, `must have maximum of %s`, `must be above %s`, `must be below %s`, `%s` being `PyNum::to_str()` of the caller's number; `getboolean` is configparser's table (`1 yes true on` / `0 no false off`, case-insensitive; else "Unable to parse"); `getint` and `getfloat` use `ph::gc::py_int` / `py_float` (the documented deviations are inherited and listed in the README of Task 18); `getlists` follows configfile.py:87-106 (the separators are applied from the LAST one inward, so `('=', ',')` splits on `,` first; parts are stripped; nested levels drop empty parts; each element is parsed before the count is checked; `count` only at the innermost level; errors `Option '%s' in section '%s' must have %d elements`); `getchoice` errors `Choice '%s' for option '%s' in section '%s' is not a valid choice` (also for a default that is not a key; the tracker holds the inner value, not the mapped result).
+- Produces (`validate.h`):
+  ```cpp
+  struct SettingEntry { std::string section, option; PyVal value; };     // phase 2 replaces the strings by indexes
+  // ConfigValidate.check_unused (configfile.py:430-458). `objects`: names of the registered printer objects exactly as registered (NOT lower-cased: Klipper tests `section.lower() in valid_sections`, so an object registered with capitals never matches). Errors are all collected, the first flagged K-class; settings are built (from the tracker's own items, not the merged copy) only when there is no Error.
+  void check_unused(const ConfigStore& config, const AccessTracker& tracker, const ConfigStore& autosave,
+                    const std::set<std::string>& objects, LoadReport& report, std::vector<SettingEntry>& settings);
+  ```
+  The autosave exemption iterates `autosave.sections()` and `options(section)` of the AUTOSAVE store only (configfile.py:425-427); `[DEFAULT]` keys of the block are therefore not exempt.
+- Produces (test kit): `pyval_to_json` / `pyval_from_json`: `{"none": true}`, `{"bool": true}`, `{"int": "-12"}`, `{"float": "0.0"}` (the repr text, so `0` and `0.0` differ and `nan`, `inf` survive), `{"str": "..."}`, `{"tuple": [...]}`; `PyNum` is `{"int": "0"}` or `{"float": "0.0"}`. nlohmann's `==` treats 0 and 0.0 as equal, so no getter result is ever compared as a bare JSON number.
+- Oracle case format (`wrapper.jsonl`): `{"id", "cfg": <text of one file>, "autosave": <block text or "">, "objects": [names], "calls": [{"section", "op": "get|getint|getfloat|getboolean|getchoice|getlists|has_section|prefix_options|deprecate", "option", "default": <PyVal json> | {"required": true}, "minval", "maxval", "above", "below": <PyNum json> | null, "choices": [[key, value], ...], "seps": [...], "count": int | null, "elem": "str|int|float", "note": bool, "value": <for deprecate>}], "expect": {"results": [{"ok": true, "value": <PyVal json>} | {"ok": false, "error": text}], "tracker": [[section, option, <PyVal json>], ...], "warnings": [...], "check": {"ok": bool, "error": text | null, "settings": [[section, option, <PyVal json>], ...]}}}`. `oracle_wrapper.py` builds the file config with Klipper's `ConfigFileReader.build_fileconfig`, the autosave store as `ConfigAutoSave.load_main_config` does, runs the calls through the real `ConfigWrapper` and `ConfigValidate.check_unused` with `common.FakePrinter` (`lookup_objects()` returns the case's `objects`; `lookup_object('configfile')` returns a real `PrinterConfig` for `deprecate`).
+
+- [ ] **Step 1:** Write `oracle_wrapper.py` and the generator section `wrapper` with at least 220 hand-written cases (invented section and option names): every getter with and without default; `note` false; defaults of each type (`int 0` for `getfloat`, `None`, a string, a tuple for `getlist`); ints with underscores (`1_0`), signs, `0x10`, `1e3`, `5.0` for `getint`, empty, spaces; floats `nan`, `inf`, `-inf`, `1e400`, `.5`, `5.`; booleans in every spelling and `maybe`; each bound alone, each equal to the value (`minval` equal passes, `above` equal fails), int bound vs float bound (`minval=0` vs `minval=0.0`); `nan` with all four bounds; choices with str keys, int keys, a None key with default None, a default not in the choices; `getlists` with one and two separators, empty value, whitespace value, empty parts, count right and wrong, int and float elements with one bad element before a count error; a missing section; `[DEFAULT]` options visible in `get`; `prefix_options` order with `[DEFAULT]` keys; `check_unused` cases (unknown section, unknown option, an option only in the autosave block, a `[DEFAULT]` option of the block, an object registered with a capital letter, two errors present: first one only in Klipper, section name lower-cased in the text); deprecation sequences (same message twice, a changed message). Check: `python3 -I -X utf8 host/tools/cfg_oracle/gen_unit_vectors.py --update wrapper` prints `wrapper: <n> cases` with `n >= 220`; `--check wrapper` prints `ok`; by hand: the case `getfloat default int 0` has result `{"int": "0"}` and tracker entry `{"int": "0"}`.
+- [ ] **Step 2:** Write the failing tests in `test_wrapper.cpp`: `getter_vectors` (all of `wrapper.jsonl`: results, tracker, warnings, check), `getter_default_object_kept_int_zero` (`getfloat("x", PyVal::integer(0))` on a section without `x` returns `kind == Int`, `repr() == "0"`, and the tracker holds `Int 0`), `getter_default_none_is_returned_but_not_recorded`, `getter_records_before_bounds` (`x: 5`, `maxval = 1`: throws `Option 'x' in section 'a' must have maximum of 1` and the tracker already holds `Int`/`Float 5`), `getter_nan_passes_bounds` (`x: nan`, `getfloat` with minval 0, maxval 1, above 0, below 1 returns nan, no throw), `getter_bound_text_int_vs_float` (`minval = PyNum::integer(0)` prints `must have minimum of 0`, `PyNum::real(0.0)` prints `0.0`, `PyNum::real(0.5)` `0.5`), `getter_list_count_error_records_nothing` (`getlist("l", {}, ",", 2)` on `l: a, b, c` throws `Option 'l' in section 'a' must have 2 elements`, tracker empty), `getlists_two_separators_split_comma_first` (`"a=1, b=2"` with seps `{"=", ","}` count 2 gives `(('a','1'),('b','2'))`, `repr()` `(('a', '1'), ('b', '2'))`), `getchoice_int_keys_use_getint`, `getchoice_none_key_default_none`, `has_option_missing_section_is_must_be_specified`, `prefix_options_include_defaults`, `tracker_reassign_keeps_first_position`, `check_unused_errors_and_exemptions`, `check_unused_object_names_are_not_lowercased`, `check_unused_builds_settings_only_without_error`, `deprecate_changed_message_replaces_in_place`, `py_num_cmp_exact_int_vs_float` (`INT64_MAX` vs `9.223372036854775807e18`: the double is 2^63, so the int is less; `-1` vs `-0.0` is -1; nan gives 2). Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/pyval.h: No such file or directory`.
+- [ ] **Step 3:** Implement `pyval.cpp`, `wrapper.cpp`, `validate.cpp` and the testkit JSON helpers. `ConfigWrapper::getlists` must parse each element before it checks `count`.
+- [ ] **Step 4:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --run './cfg_tests getter && ./cfg_tests getlists && ./cfg_tests getchoice && ./cfg_tests check_unused && ./cfg_tests tracker && ./cfg_tests deprecate && ./cfg_tests prefix && ./cfg_tests has_option && ./cfg_tests py_num_cmp'`; expected `0 failed` in each. Default run green.
+- [ ] **Step 5: Commit** "ph_cfg: PyVal, ConfigWrapper with Klipper getter semantics, access tracker, check_unused"
+
+### Task 11: Pins, `board_pins`, the `[mcu]` reads and the module runner (S4, R26, design section 7)
+
+**Files:**
+- Create: `host/include/ph/cfg/pins.h`, `host/include/ph/cfg/modules.h`, `host/src/cfg/pins.cpp`, `host/src/cfg/modules.cpp`, `host/test/cfg/test_pins.cpp`, `host/tools/cfg_oracle/oracle_pins.py`, `host/test/cfg/vectors/unit/pins.jsonl`, `host/test/cfg/vectors/unit/board_pins.jsonl`
+- Modify: `host/cmake/cfg.cmake`, `host/tools/cfg_oracle/gen_unit_vectors.py` (sections `pins`, `board_pins`), `host/tools/cfg_diff.cpp` (command `pins-chains`)
+- Test: `host/test/cfg/test_pins.cpp`
+
+**Interfaces:**
+- Consumes: Task 10 (`ConfigWrapper`, `PyVal`, `ConfigError`, `ElemKind`), Task 8 (`LoadReport`, `Diag`), Task 7 (`ConfigStore`).
+- Produces (`pins.h`; design 5.5 with P8; the code is `pins.py` 138 lines at the pin and `extras/board_pins.py` 27 lines, notes N4):
+  ```cpp
+  struct PinError : std::runtime_error { using std::runtime_error::runtime_error; };     // pins.py:8, NOT a ConfigError
+  struct PinParams { std::string chip_name, pin; int invert = 0, pullup = 0; std::optional<std::string> share_type; };
+  class PinResolver {                                  // pins.py:18-53
+   public:
+    explicit PinResolver(bool validate_aliases = true);
+    void reserve_pin(std::string_view pin, std::string_view reserve_name);   // "Pin %s reserved for %s - can't reserve for %s"
+    void alias_pin(std::string_view alias, std::string_view pin);            // "Alias %s mapped to %s - can't alias to %s"; "Invalid pin alias '%s'\n"; chains and back-propagation
+    std::string claim(std::string_view name);        // pin_fixup: the pin id; "pin %s is an alias for %s", "pin %s is reserved for %s"
+    std::string update_command(std::string_view cmd);   // re_pin.sub: every `[ _]pin=<non-space run>` replaced by the claimed id
+    const std::map<std::string, std::string>& aliases() const;               // observable content only (Python dict order is not observable here)
+    const std::map<std::string, std::string>& reserved() const;
+  };
+  enum class ChipKind { UartMcu, Absent, Virtual };
+  class PinSpace {                                     // pins.py:60-135
+   public:
+    void register_chip(std::string_view name, ChipKind kind);                // strips; "Duplicate chip name '%s'"
+    bool has_chip(std::string_view name) const;
+    PinParams parse_pin(std::string_view desc, bool can_invert = false, bool can_pullup = false) const;
+    PinParams lookup_pin(std::string_view desc, bool can_invert = false, bool can_pullup = false, std::optional<std::string> share_type = std::nullopt);
+    PinParams setup_pin(std::string_view pin_type, std::string_view desc);   // pins.py:114-118 without the chip: can_invert for endstop|digital_out|pwm, can_pullup for endstop
+    void reset_pin_sharing(const PinParams&);
+    void allow_multi_use_pin(std::string_view desc);
+    PinResolver& get_pin_resolver(std::string_view chip);                    // "Unknown chip name '%s'"
+  };
+  ```
+  Order and texts exactly as `pins.py`: `parse_pin` strips, takes `^`/`~` only when `can_pullup`, then `!` only when `can_invert` (each followed by a strip), splits `chip:pin` at the first `:` (default chip `mcu`), `Unknown pin chip name '%s'`, then `Invalid pin description '%s'\nFormat is: %s[chip_name:] pin_name` where the format text is `[^~] ` (can_pullup) and `[!] ` (can_invert) pieces, so `!^x` with both flags is an invalid description; `lookup_pin` key is `chip:pin` as written (aliases are not resolved), reuse needs an equal `share_type` (`pin %s used multiple times in config`; `Shared pin %s must have same polarity`), `allow_multi_use_pin` bypasses; a shared lookup returns the FIRST pin's params.
+- Produces (`modules.h`):
+  ```cpp
+  void load_board_pins(ConfigWrapper& config, PinSpace& pins);      // board_pins.py:7-21, same getter order: getlist('mcu', default tuple ('mcu',)), get_pin_resolver for each, options = ["aliases"] + get_prefix_options("aliases_"), getlists(opt, required, seps ('=', ','), count 2); a value that starts with '<' and ends with '>' reserves the NAME, else aliases; applied to every listed chip's resolver
+  // mcu.py:550-600 getter order: canbus_uuid (default None); with it canbus_interface (default 'can0'); else serial (required) and, unless the serial starts with /dev/rpmsg_ or /tmp/klipper_host_, baud (getint default 250000, minval 2400); then, when baud is read, restart_method (getchoice over [None,'arduino','cheetah','command','rpi_usb'], default None); then register_chip(name[4:] if the section starts with 'mcu ', else the section name); then max_stepper_error (getfloat default 0.000025, minval 0.)
+  void load_mcu(ConfigWrapper& config, PinSpace& pins);
+  // klippy.py:90-127 and mcu.py:1013-1020: [mcu] first, then every section starting with 'mcu ' in order, then every other section in first-appearance order through its module (here: board_pins only); `objects` receives the registered names ('mcu', 'mcu X', 'board_pins X')
+  struct ModuleRunner {
+    LoadReport& report;
+    // runs f; a ConfigError or PinError becomes an Error Diag (code "module.error", klipper_text = what(), section set) and false is returned
+    template <class F> bool run(const std::string& section, F&& f);
+  };
+  void load_pin_objects(const ConfigStore&, AccessTracker&, PinSpace&, LoadReport&, std::set<std::string>& objects);
+  ```
+  A chip is registered `Absent` when its `serial` starts with `/dev/rpmsg_` or `/tmp/klipper_host_`, or when `canbus_uuid` is present (design 11.1); `UartMcu` otherwise. Registration order and the `Duplicate chip name '%s'` error (`[mcu mcu]` after `[mcu]`) are Klipper's.
+
+- [ ] **Step 1:** Write `oracle_pins.py`: real `pins.py` and `board_pins.py` (loaded unchanged by `common.load_klipper`) with `common.FakePrinter` extended by `lookup_object('pins')` returning a real `PrinterPins`. Case formats. `pins.jsonl`: `{"id", "chips": [...], "ops": [{"op": "alias|reserve|parse|lookup|setup|allow_multi|claim|update_command", "chip", "alias", "pin", "desc", "invert": bool, "pullup": bool, "share": str | null, "type", "name", "cmd"}], "expect": [{"ok": true, "value": <json>} | {"ok": false, "error": text}], "state": {"<chip>": {"aliases": {...}, "reserved": {...}}}}`; `board_pins.jsonl`: `{"id", "chips": [...], "cfg": <text>, "expect": {"ok", "error", "state": {...}}}` where the oracle builds `ConfigWrapper` over `build_fileconfig(cfg)` and runs `PrinterBoardAliases` once per `board_pins*` section in section order. Also `oracle_pins.py --chain <dir>`: loads a stored or generated chain through the oracle reader, registers `mcu` and every `mcu X` chip (as chips only, no MCU construction), loads every `board_pins` section, prints `{"state": ..., "error": ...}`; `make_corpus.py` (Task 3) gains the call that writes `host/test/cfg/golden/chains/<name>.pins.json` (gitignored). Generator section `pins`: at least 150 cases (alias chains `a=b, b=PA1`, back-propagation `c=a` then `a=PA1`, reserved names `<name>` twice, conflicting aliases, invalid targets with `^ ~ ! :` and spaces, empty `x=`, `null`, `update_command` on `step_pin=a dir_pin=!b` shapes including `validate_aliases` alias conflicts, parse with every modifier combination and order, `chip:pin` with spaces, unknown chip, `lookup` sharing with equal and different `share_type`, polarity mismatch, `allow_multi_use_pin`). Section `board_pins`: at least 60 cases (several `aliases_*` options, option order, `mcu: mcu, rpi`, trailing commas, blank lines inside the block, tab-indented `#` lines (blank parts), `;` lines, a part without `=` or with two, duplicate alias same and different pin, unknown chip, a missing required `aliases`, only `aliases_x`). Check: `--update pins`, `--update board_pins`, then `--check` prints `ok: pins <n> cases` (`n >= 150`) and `ok: board_pins <n> cases` (`n >= 60`).
+- [ ] **Step 2:** Write the failing tests in `test_pins.cpp`: `pins_vectors`, `board_pins_vectors`, `pins_alias_null_is_ordinary` (`aliases: x=null` aliases `x` to `null`, no error until something claims `x`: then the pin id is `null`), `pins_alias_chain_back_propagation` (`alias_pin("a","b")`, `alias_pin("b","PA1")`: `aliases()` is `{a: PA1, b: PA1}`; the other order gives the same), `pins_invalid_description_modifier_order` (with `can_invert` and `can_pullup`, `parse_pin("!^PA1")` throws `Invalid pin description '!^PA1'\nFormat is: [^~] [!] [chip_name:] pin_name`; `parse_pin("^!PA1")` returns pullup 1, invert 1; with `can_pullup` false `^PA1` throws the same text with the format `[!] `... as the flags decide), `pins_share_key_as_written` (`lookup_pin("PA1")` then `lookup_pin("mcu:PA1")` is the same key and throws `pin PA1 used multiple times in config`; an alias name and the pin it names are different keys), `board_pins_blank_and_comment_lines_in_aliases` (an `aliases:` value of `a=PA1,\n\t# note\n\n\tb=PA2` after the reader's rules gives two aliases and no error; `;`-only lines vanish), `board_pins_reserve_with_angle_brackets`, `mcu_getter_order_and_registration` (a section `mcu rpi` with `serial: /tmp/klipper_host_mcu` reads no `baud` and no `restart_method`: the tracker keys are `(mcu rpi, canbus_uuid)`? no: `canbus_uuid` default None is not recorded; recorded keys, in order, are `serial`, `max_stepper_error`; `[mcu]` with `serial: /dev/x` records `serial`, `baud`, `max_stepper_error` in this order and `restart_method` is not recorded because its default is None), `mcu_duplicate_chip_name` (`[mcu]` and `[mcu mcu]` give `Duplicate chip name 'mcu'`), `mcu_absent_chip_kinds`, `module_runner_collects_pin_and_config_errors`. Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/pins.h: No such file or directory`.
+- [ ] **Step 3:** Implement `pins.cpp` (string work only; the `re_pin` pattern `[ _]pin=[^ ]*` is scanned by hand) and `modules.cpp`.
+- [ ] **Step 4:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --target cfg_diff --run './cfg_tests pins && ./cfg_tests board_pins && ./cfg_tests mcu && ./cfg_tests module_runner && ./cfg_diff pins-chains $HOSTSRC/test/cfg/golden/chains $HOSTSRC/test/cfg/ref/chains'`; expected `0 failed` and, per chain, `<name>: pins ok chips=<n> aliases=<n> reserved=<n>` equal to the oracle (`cfg_diff pins-chains` loads each chain with `load_main_config`, `load_pin_objects`, and compares `state` and `error` with `<name>.pins.json`). Default run green.
+- [ ] **Step 5: Commit** "ph_cfg: pin resolver, board_pins, mcu reads, module runner with differential vectors"
+
+### Task 12: `LoadReport` classification and the default-deny section policy (S5, design 11.2; gate G6)
+
+**Files:**
+- Create: `host/include/ph/cfg/policy.h`, `host/src/cfg/policy.cpp`, `host/src/cfg/policy_table.cpp`, `host/test/cfg/test_policy.cpp`
+- Modify: `host/include/ph/cfg/diag.h` (`Diag::waived`, `Overrides`), `host/src/cfg/loader.cpp` (`LoadReport::startable`), `host/cmake/cfg.cmake`, `host/tools/cfg_diff.cpp` (command `kinds`)
+- Test: `host/test/cfg/test_policy.cpp`
+
+**Interfaces:**
+- Consumes: Task 8 (`Diag`, `LoadReport`, `Sev`), Task 7 (`ConfigStore::sections`, `options`).
+- Produces (`policy.h`; design 11.2, no `std::span`):
+  ```cpp
+  enum class Impl { Implemented, SchemaOnly, Absent, Unimplementable, UnknownToKlipper };
+  enum class Risk { None, Ui, Print, Motion, Heater, Pin, Monitor };
+  enum class Disp { Note, Warn, BlockPrint, BlockAll };
+  struct OptInfo { std::string_view option; Disp disp; std::string_view reason; };
+  struct KindInfo { std::string_view kind; bool prefix; Impl impl; Risk risk; Disp disp; bool reviewed;
+                    const OptInfo* options; size_t n_options; std::string_view reason; };
+  const KindInfo* find_kind(std::string_view section_name);   // module = section.split()[0]; binary search over a table sorted by kind
+  size_t kind_count();  const KindInfo& kind_at(size_t i);
+  struct Overrides { std::map<std::string, std::string> waived; };   // kind -> reason; lives in the bindings file in phase 4, here only the type
+  // one Diag per KIND present (section = the first section of that kind; text "[host] <kind> (<n> sections): <reason>"), in first-appearance order of the kinds;
+  // Note -> Sev::Note, Warn -> Sev::Warn, BlockPrint/BlockAll -> Sev::Block with code "section.block"; a kind with no row -> Block "section.unlisted" ("no entry in the unimplemented-sections table");
+  // option rows: one Diag per present option ("option.block"/"option.warn", option set); a waived kind keeps its Diag with `waived = true` and gets a Note "override.used" listing kind and reason;
+  // one Note "policy.unreviewed" with the number of rows used by this configuration whose `reviewed` is false.
+  void classify(const ConfigStore& config, const Overrides&, LoadReport&);
+  ```
+  `LoadReport::startable()` is true when there is no Error and every Block has `waived == true`; the skew rule: `skew_correction` rows are Warn while no section named `skew_correction <name>` exists and `BlockPrint` when one does (the kind row has `disp = Warn` and a flag handled in `classify`).
+  Table (`policy_table.cpp`), 37 baseline rows, every one `reviewed = false` and owner decision O3 in the reason text: Implemented in the host's legacy planner, `Disp::Note`: `printer`, `stepper_x`, `stepper_y`, `stepper_z`, `extruder`, `heater_bed`, `tmc2209`, `probe`, `output_pin`, `fan`, `heater_fan`, `controller_fan`, `bed_mesh`, `screws_tilt_adjust`, `firmware_retraction`, `input_shaper`, `exclude_object`, `gcode_macro`, `delayed_gcode`, `mcu`, `board_pins` (21); `BlockAll` (moves or heats): `idle_timeout`, `ratos_homing`, `force_move`; `BlockPrint`: `ratos`, `named_offsets`, `fastconfig`, `save_variables`, `pause_resume`, `virtual_sdcard`; `Warn`: `display_status`, `respond`, `adxl345`, `resonance_generator`, `gcode_shell_command`, `temperature_sensor`; conditional: `skew_correction`. Option rows: `shutdown_speed` is `BlockAll` in `fan`, `heater_fan`, `controller_fan` (silently accepted today by `boardcfg.cpp:886-904`, `shutdown_speed` at :897). Other option-level classification is phase 2 (schema). Rows added for kinds that the generated corpus (Task 3) contains and the 37 do not (decision 4 of this plan): `reviewed = false`, `BlockPrint`, listed.
+- [ ] **Step 1:** Write the failing tests: `policy_table_is_sorted_unique_and_has_37_baseline_rows` (sorted by `kind`, no duplicates; the 37 kinds above present; counts: 21 Note, 3 BlockAll, 6 BlockPrint, 6 Warn, 1 skew), `policy_unlisted_kind_is_block_print` (`[zzz_unknown_kind]` gives one `section.unlisted` Block, `startable() == false`), `policy_one_diag_per_kind_with_section_count` (13 `gcode_macro` sections give one Diag whose text contains `(13 sections)`), `policy_idle_timeout_is_block_all`, `policy_skew_correction_depends_on_profile_section` (`[skew_correction]`-less config: Warn; a section `skew_correction p1` present: Block), `policy_option_row_blocks_shutdown_speed` (`[fan]` with `shutdown_speed: 0` gives `option.block` naming `shutdown_speed`; the same option in `[heater_bed]` gives none), `policy_override_waives_block_but_is_reported` (`Overrides{{"ratos","test"}}`: the `ratos` Block has `waived`, `startable()` is true when it is the only Block, and an `override.used` Note exists), `policy_report_counts_unreviewed_rows`. Add to `cfg_tests`. Check: build fails with `fatal error: ph/cfg/policy.h: No such file or directory`.
+- [ ] **Step 2:** Implement `policy.cpp`, `policy_table.cpp`, the `diag.h`/`loader.cpp` changes, and `cfg_diff kinds <golden/chains dir>`: for every `<name>.json` it takes the first word of each section name, prints `<name>: kinds=<n> unlisted=[...]`, and exits 1 when any kind has no row.
+- [ ] **Step 3:** Run `host/tools/jogelab-test.sh --name cfg --target cfg_tests --target cfg_diff --run './cfg_tests policy && ./cfg_diff kinds $HOSTSRC/test/cfg/golden/chains'`; expected `0 failed` and `baseline: kinds=37 unlisted=[]`, `owner: kinds=37 unlisted=[]`, every other chain `unlisted=[]` (a generated chain with a new kind first fails here: the fix is a row with `reviewed = false`, then this step passes). Default run green.
+- [ ] **Step 4: Commit** "ph_cfg: section policy table, classification and the unlisted-kind gate"
