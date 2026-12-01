@@ -93,7 +93,8 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
 
 // TemplateWrapper.render's error text for a failed render (gcode_macro.py:62-69)
 std::string eval_error(const std::string& section, const RenderFlags& flags, const std::string& engine_error) {
-    const std::string text = flags.raised ? "gcode.CommandError: " + flags.message + "\n"
+    // traceback.format_exception_only prints only the class name when str(exception) is empty
+    const std::string text = flags.raised ? "gcode.CommandError" + (flags.message.empty() ? std::string() : ": " + flags.message) + "\n"
                                           : "kjinja.RenderError: " + one_line(engine_error);
     return "Error evaluating '" + section + ":gcode': " + text;
 }

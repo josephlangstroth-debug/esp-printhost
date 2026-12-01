@@ -76,5 +76,12 @@
   "recorders": ["P_V"],
   "effects_extra": {},
   "skip_global": true
+ },
+ "actions": {
+  "cfg": "worlds/actions.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_A", "P_B"],
+  "effects_extra": {},
+  "skip_global": false
  }
 }

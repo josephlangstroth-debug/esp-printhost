@@ -1001,5 +1001,69 @@
     "text": "SELF_T\nSELF_T"
    }
   ]
+ },
+ {
+  "id": "act_ae_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_EMPTY"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_space",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_SPACE"
+   }
+  ]
+ },
+ {
+  "id": "act_script_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "script",
+    "text": "AE_EMPTY"
+   }
+  ]
+ },
+ {
+  "id": "act_timer_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1005.0
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   }
+  ]
  }
 ]

@@ -1,0 +1,25 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro AE_EMPTY",
+   "gcode": "\n{action_raise_error(\"\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_SPACE",
+   "gcode": "\n{action_raise_error(\" \")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": [
+  {
+   "section": "delayed_gcode AE_TIMER",
+   "gcode": "\n{action_raise_error(\"\")}\nP_B WHO=timer_after",
+   "initial_duration": 1.0
+  }
+ ]
+}
