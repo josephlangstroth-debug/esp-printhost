@@ -51,6 +51,7 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-11-26 | (the closing commit) | 936 / 0 | `WRONG_REASON` check of the 102 exception cases, `ratos_diff` in ctest |
 | 2026-11-26 | review round, see below | 936 / 0 | `sort`/`unique`/`min`/`max`, Python operators and tests, macro arguments, more filters, `tojson`, `{% raw %}`; 12916 -> 13318 tests; golden unchanged |
 | 2026-11-26 | probe round 2, see below | 936 / 0 | a second independent probe: 25 silently wrong findings, 19 fail-closed, 11 wrong-error-class; `(-b) ** n`, slices, ints above 2**53, trim/int whitespace, `indent`, `format` specs, `sum`, `{+`; 13318 -> 23866 tests; golden unchanged |
+| 2026-12-01 | probe round 3, see below | 936 / 0 | a third independent probe (containers and control flow): about 30 silently wrong findings, 19 fail-closed, 8 wrong-kind; generators/iterators/ranges/dict views as classes, macro scope, loop mutation, unpacking, `recursive`, `varargs`, filter and test signatures, parse-time checks, whitespace/line endings, namespace, `printer` as GetStatusWrapper, Undefined as a value; 23866 -> 25684 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -142,6 +143,44 @@ Result: `cases 936  match 936  mismatch 0`, the four failure classes 0, 193 of 1
 `bigint`, `sumfilter`, `slicing`, `numfilters2`, `trimspace`, `formatzero`, `floatformat`, `formatgroup`, `formatinvalid`, `strfmtmore`,
 `isdivisible`, `plusopen`, `lexescape`, `jsonctl`, `escapedtest`, `latin1`, `truncatemisc`, `nanorder`, and the bulks `bigdiv`, `powfold`, `slices`,
 `fmtspec` (the generator now writes one function per group: one function of 24,000 checks needs more than 12 GB to compile).
+
+## Probe round 3 (a third independent probe, containers and control flow)
+
+Testers aimed at lists, dicts, tuples, namespaces, generators, scopes and loops. They reported batches of 100 to 3500 templates each
+(3500 random scope programs, 505 targeted scope templates, about 160 dict-subscript variants, about 100 invalid templates; the total is not
+given) and handed over about 30 silently wrong findings, 19 where kjinja raises and Jinja2 renders, and 8 where the error class differs.
+All were reproduced against the oracle before anything was changed; none was rejected, though a few examples in the reports were
+address-dependent (`repr` of a bound method) or missing a method Python lacks (`list.__radd__`) and were corrected in the tests.
+
+The ones that matter for a printer, because a plausible macro idiom renders differently on Klipper:
+
+* `{% if l|select(..) %}`, `|map`, `|reject`, `|batch`, `|slice`, `|unique`, `|reverse`: Jinja2 returns a generator, which is true even when empty
+  and gives its items once. A stored result used twice is empty the second time, a macro handed one sees it exhausted. kjinja returned lists.
+  Now a one-pass generator class (no `len`, `last` or subscript either), dict views are live views of their dict (`d.keys()[0]` is Undefined), and
+  `range` is its own class (`range(3) == [0,1,2]` is False, `.start .stop .step`, a long range is not built).
+* Macros were dynamically scoped: a helper macro read the caller's parameter instead of the global (`speed`, `i`, `count`). Now lexical, as Jinja2.
+  A `set` in the `else` of a for loop, in a filter block or in a block `set` does not leak (171 of 3500 random scope programs traced to these two).
+* `'x'|int(missing)` printed `0` where Jinja2 prints nothing: an Undefined given as an argument is a value (`float`, `round`, `sum`, `map(attribute=..)`,
+  `d.get(missing)`, a dict key).
+* The `-` whitespace markers strip Python's whole `\s` set (NBSP in a copied indent), template text takes Jinja2's `splitlines` line endings.
+
+The rest, also fixed: lists followed during a loop that changes them, dict size change during iteration, dict iterated with two loop variables,
+nested, string and dict unpacking targets, `{% for .. recursive %}` with `loop(..)`/`loop.depth`, `varargs`/`kwargs` and star calls,
+`{% if caller %}`, macro attributes, `{% filter a|b %}`, `groupby` named tuples and attribute lookup on ints, `printer` as Klipper's GetStatusWrapper
+(`printer.get`, `.keys`, `|length`, mutation fail as on Klipper), `namespace()` as its own class, filter and test signatures (a surplus argument is a
+TypeError), unknown filters and tests, assignment to `true`/`loop`, macro signature checks, `{% if a if b else c %}`, `break`/`continue` as unknown tags,
+dunder methods and `__class__`/`__name__` of containers, `|random`, `|items`, constant folding of `[[0]] * 3`, repr of format and private-use
+characters, `tojson` keys, recursive containers, large ranges, a keyword argument whose name is not an identifier (an abort of the process before,
+a syntax error now: the one finding that crashed rather than rendered).
+
+Left and documented under "Known gaps" in `VENDORED.md` (each with what Jinja2 prints and what kjinja does): loops with an `if` over a changing
+`values()` view, the `keys changed` check, `loop.nextitem` read ahead of the body; subscript, slice and `in` of a range above 20 million items;
+`is sameas` of equal ints, floats and `()`; `__doc__`; addresses in generator and method reprs; `wordwrap`, `urlize`, `xmlattr`, `lipsum`, `cycler`,
+`autoescape`, `self`; calling a filter result; macro recursion above 128 levels; `.fromkeys`; an Undefined slice bound.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 25684 passed, 0 failed (23866 before; 1818 new checks,
+generated from Jinja2 by `tools/kjinja_gen_py_tests.py`); `ctest` 4 of 4. A re-probe of the reports' own templates (about 330 of them, oracle against
+kjinja on the cluster) leaves only the documented gaps.
 
 ## What the first measurement said
 
