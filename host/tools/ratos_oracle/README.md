@@ -512,7 +512,7 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
 | `shutdown` | `msg` as given to `invoke_shutdown`; order inside one shutdown: `shutdown`, `event klippy:shutdown`, then the dispatcher's `say // Klipper state: Shutdown` |
 | `vars` | `macro` (section as written), `changed` `{var: repr}`; after every render attempt of that macro (failed or not) and after `SET_GCODE_VARIABLE`, only if something changed since the last snapshot |
 | `timer` | `op` register/update/fired, `timer` (section), `at` (null = NEVER), `error` |
-| `remote` | `method`, `kwargs` |
+| `remote` | `method` (the object the template passed: None, a number, a list are written as JSON, not turned into text), `kwargs` (keys as `json.dumps` writes them: None is `null`). The model has one client that registered every method and encodes the call as `ClientConnection.send` does (`webhooks.py:270-278`): a value `json.dumps` refuses (an Undefined, a bound method, a container that holds itself, a key that is not a str, int, float, bool or None) sends nothing and is a `shutdown` with `json encoding error: <TypeError text>`; the macro's later lines then meet a shut-down printer |
 | `restart` | `kind` (`restart`/`firmware_restart`); the real `request_restart` is replaced, it needs a toolhead |
 | `caught` | `error`: a `catch` script op stopped a CommandError |
 | `final` | `vars` (`{section: {var: repr}}` that differ from the initial state, sorted), `status` (`{a/b/c: value}` leaves that differ from the initial ctx, sorted), `idle` `{mutex_held, in_script}` |

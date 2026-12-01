@@ -96,6 +96,55 @@ Bound bind_args(const jinja::func_args& a, const ArgSpec& spec) {
     return b;
 }
 
+// What json.dumps refuses in the parameters of a remote call (webhooks.py, ClientConnection.send: the encoder's
+// TypeError or ValueError becomes "json encoding error: <text>" and a shutdown). Returns "" when the value encodes.
+// The encoder's own order and texts: a dict key must be str, int, float, bool or None (checked before its value), a
+// container that holds itself is "Circular reference detected", any other object is "Object of type <class> is not JSON
+// serializable". The engine has one function kind: its Python class is taken as a bound builtin, and a `range` or a
+// view (dict.keys()) is an array here, which Python refuses and this does not (engine causes in the scoreboard).
+std::string json_refusal(const jinja::value& v, std::vector<const void*>& open) {
+    using jinja::value_kind;
+    if (!v) return "";
+    switch (v->kind) {
+    case value_kind::INTEGER: case value_kind::REAL: case value_kind::STRING: case value_kind::BOOLEAN:
+    case value_kind::NONE:
+        return "";
+    case value_kind::UNDEFINED: return "Object of type Undefined is not JSON serializable";
+    case value_kind::ARRAY: case value_kind::TUPLE: case value_kind::OBJECT: {
+        const void* id = v.get();
+        for (const void* o : open)
+            if (o == id) return "Circular reference detected";
+        open.push_back(id);
+        std::string r;
+        if (v->kind == value_kind::OBJECT) {
+            for (const auto& kv : v->as_ordered_object()) {
+                const jinja::value& k = kv.first;
+                const bool ok = k && (k->kind == value_kind::STRING || k->kind == value_kind::INTEGER ||
+                                      k->kind == value_kind::REAL || k->kind == value_kind::BOOLEAN ||
+                                      k->kind == value_kind::NONE);
+                if (!ok) {
+                    r = "keys must be str, int, float, bool or None, not ";
+                    r += !k || k->kind == value_kind::UNDEFINED ? "Undefined"
+                         : k->kind == value_kind::TUPLE         ? "tuple"
+                                                                : "builtin_function_or_method";
+                    break;
+                }
+                r = json_refusal(kv.second, open);
+                if (!r.empty()) break;
+            }
+        } else {
+            for (const jinja::value& e : v->as_array()) {
+                r = json_refusal(e, open);
+                if (!r.empty()) break;
+            }
+        }
+        open.pop_back();
+        return r;
+    }
+    default: return "Object of type builtin_function_or_method is not JSON serializable";
+    }
+}
+
 // create_template_context (gcode_macro.py:94-125): printer and the action_* natives. `flags` records the template's
 // own action_raise_error.
 void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, StatusRegistry& status,
@@ -129,6 +178,15 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
     g.insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
         static const ArgSpec spec{"_action_call_remote_method", {"method"}, 1, true};
         Bound b = bind_args(a, spec);
+        // Klipper encodes the call for every client that registered the method; the host stands for that client
+        std::vector<const void*> open;
+        for (const auto& kv : b.extra) {
+            const std::string why = json_refusal(kv.second, open);
+            if (!why.empty()) {
+                rt->shutdown("json encoding error: " + why);
+                return kj_str("");
+            }
+        }
         rt->host().remote_method(b.v[0], b.extra);
         return kj_str("");
     }));

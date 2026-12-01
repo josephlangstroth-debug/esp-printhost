@@ -1453,6 +1453,96 @@
   ]
  },
  {
+  "id": "act_ae_rm_undef",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_UNDEF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_methodval",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_METHODVAL"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_nested_undef",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_NESTED_UNDEF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_tuplekey",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_TUPLEKEY"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_self",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_SELF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_tuple_ok",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_TUPLE_OK"
+   }
+  ]
+ },
+ {
   "id": "act_timer_empty",
   "world": "actions",
   "ready": true,

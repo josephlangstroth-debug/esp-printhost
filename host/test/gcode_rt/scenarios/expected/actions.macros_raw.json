@@ -204,6 +204,48 @@
    "description": "G-Code macro"
   },
   {
+   "section": "gcode_macro AE_RM_UNDEF",
+   "gcode": "\n{action_call_remote_method(\"m\", a=printer.nosuch)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_METHODVAL",
+   "gcode": "\n{action_call_remote_method(\"m\", x=printer.toolhead.position.items)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NESTED_UNDEF",
+   "gcode": "\n{action_call_remote_method(\"m\", ok=1, bad=[1, {\"k\": [2, printer.nosuch]}], later=printer.nosuch2)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TUPLEKEY",
+   "gcode": "\n{action_call_remote_method(\"m\", d={(1, 2): 3})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_SELF",
+   "gcode": "\n{% set l = [1] %}\n{% set _ = l.append(l) %}\n{action_call_remote_method(\"m\", c=l)}\n{% set _ = l.clear() %}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TUPLE_OK",
+   "gcode": "\n{action_call_remote_method(\"m\", t=(1, [2, 3]), f=1.0e10, n=none)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
    "section": "gcode_macro AE_PAUSE",
    "gcode": "\nPAUSE_BASE\nAE_PAUSE_READ",
    "variables": [],

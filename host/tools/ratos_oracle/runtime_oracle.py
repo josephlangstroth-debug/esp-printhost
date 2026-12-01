@@ -455,6 +455,15 @@ class RtStatusWebhooks:
         if status is not None:
             self.get_status = lambda eventtime=None: status
     def call_remote_method(self, method, **kwargs):
+        # The model has one client that registered every method. Klipper encodes the call for it before anything is
+        # sent (webhooks.py call_remote_method -> ClientConnection.send, lines 399-410 and 270-278): a value that
+        # json.dumps refuses (an Undefined, a bound method, a container that holds itself, a key that is not a str,
+        # int, float, bool or None) is a shutdown, "json encoding error: ...", and nothing is sent; the macro runs on.
+        try:
+            json.dumps({'params': kwargs}, separators=(',', ':'))
+        except (TypeError, ValueError) as e:
+            self.world.printer.invoke_shutdown("json encoding error: %s" % (e,))
+            return
         self.world.rec.emit('remote', method=method, kwargs=kwargs)
 
 

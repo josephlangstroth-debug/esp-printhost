@@ -1,0 +1,16 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode AE_TIMER","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"AE_RM_TUPLEKEY"}
+{"e":"shutdown","msg":"json encoding error: keys must be str, int, float, bool or None, not tuple"}
+{"e":"event","name":"klippy:shutdown"}
+{"e":"say","text":"// Klipper state: Shutdown"}
+{"e":"say","text":"!! json encoding error: keys must be str, int, float, bool or None, not tuple"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"macro","phase":"exit","name":"AE_RM_TUPLEKEY"}
+{"e":"say","text":"!! json encoding error: keys must be str, int, float, bool or None, not tuple"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}
