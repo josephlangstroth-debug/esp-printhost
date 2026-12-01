@@ -352,6 +352,14 @@ directory with the same loader and comparison as `--synthetic`; for every mismat
 and kind of the first differing event and both events, to the terminal only. Exit status 0 means all scenarios match
 and there are no state violations and no leaks. `--chaos S` works as in `--synthetic`.
 
+`--id ID` selects a scenario of the directory (the self-test then also uses only selected scenarios, so a scenario that
+crashes the process is run only when selected). A scenario that throws is that scenario's `MISMATCH` with the exception
+text; the three events after the first difference are printed too (a failed render's error text is among them).
+`--progress` prints `running ID` to stderr before each scenario, so a crash that no handler catches names its scenario.
+The self-test uses the first selected scenario that runs, matches its golden and has two events, so the first
+scenario of a probe directory may differ or throw. An `overrides` entry that names a section that is not a macro of the
+world (the key is `gcode_macro NAME`) or a value that is not a Python literal stops the oracle with `FAILED: scenario X: ...`.
+
 Config-error cases of a probe directory are cases of `config_errors.json` in it (`[{"id": ..., "cfg": "<cfg text>"}]`,
 one cfg per case; a world named `bare` must exist). The oracle writes `DIR/expected/config_errors.json` (stage and
 message) for them and `gcode_rt_diff --synthetic --dir DIR` compares it too (the same check as the
