@@ -45,6 +45,11 @@ def fail(msg):
     raise SystemExit(1)
 
 
+class ScenarioInputError(Exception):
+    """A scenario that cannot be run because of what it says (an override of a macro that does not exist, a value that
+    is not a Python literal): the author's mistake, reported as FAILED: scenario X, never a traceback."""
+
+
 # ----------------------------------------------------------------------------------------------
 # Assertions run by --check on the generated streams
 # ----------------------------------------------------------------------------------------------
@@ -686,10 +691,17 @@ class World:
                 self._wrap_delayed(d)
         self.reactor.namer = lambda cb: self.timer_names.get(cb)
         for section, vars_ in sc.get('overrides', {}).items():
+            if section not in self.macros:
+                raise ScenarioInputError("overrides names '%s', which is not a gcode_macro section of world %s"
+                                         % (section, sc['world']))
             m = self.macros[section]
             v = dict(m.variables)
             for var, text in vars_.items():
-                v[var] = ast.literal_eval(text)
+                try:
+                    v[var] = ast.literal_eval(text)
+                except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError) as e:
+                    raise ScenarioInputError("overrides of '%s' variable '%s': %r is not a Python literal (%s: %s)"
+                                             % (section, var, text, type(e).__name__, e))
             m.variables = v
         self.var_last = {s: {k: repr(v) for k, v in m.variables.items()} for s, m in self.macros.items()}
         self.var_initial = copy.deepcopy(self.var_last)
@@ -1471,6 +1483,8 @@ def generate(world_filter=None):
             # a world is a config that loads: the config-error cases are config_errors.json, one cfg per case
             fail('scenario %s: world %s does not load: %s (a config that is meant to fail goes into '
                  'config_errors.json, not into a world)' % (sc['id'], sc['world'], e))
+        except ScenarioInputError as e:
+            fail('scenario %s: %s' % (sc['id'], e))
         out[sc['id']] = (stream, stream_text(stream))
     if world_filter and not out:
         fail('no scenarios for world %s' % world_filter)
