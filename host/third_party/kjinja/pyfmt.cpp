@@ -3,6 +3,7 @@
 // the tests compare with the real thing (host/tools/kjinja_gen_py_tests.py).
 #include "pyfmt.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "unicode_min.h"
+#include "unicode_numeric.h"
 
 namespace jinja {
 
@@ -422,6 +424,25 @@ bool py_num_space(uint32_t c) {
            c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
 }
 
+// int() and float() read every Unicode decimal digit (category Nd: Arabic-Indic, Devanagari, fullwidth, ...) as the ASCII digit of the same
+// value (CPython's _PyUnicode_TransformDecimalAndSpaceToASCII); every other non-ASCII character stays and makes the text invalid
+std::string decimal_digits_to_ascii(const std::string & s) {
+    bool ascii = true;
+    for (unsigned char c : s) if (c >= 0x80) { ascii = false; break; }
+    if (ascii) return s;
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        const auto r = common_parse_utf8_codepoint(s, i);
+        if (r.status != utf8_parse_result::SUCCESS) { out += s[i++]; continue; }
+        if (r.codepoint >= 0x80 && in_cp_ranges(kDecimal, r.codepoint)) {
+            const cp_range * it = std::upper_bound(std::begin(kDecimal), std::end(kDecimal), r.codepoint, [](uint32_t v, const cp_range & x) { return v < x.first; });
+            out += static_cast<char>('0' + (r.codepoint - (it - 1)->first) % 10);   // every range starts at a zero and holds whole sets of ten
+        } else out.append(s, i, r.bytes_consumed);
+        i += r.bytes_consumed;
+    }
+    return out;
+}
+
 std::string py_strip(const std::string & s) {
     size_t a = 0, b = s.size();
     for (;;) {   // leading
@@ -458,7 +479,7 @@ bool digit_run(const std::string & s, size_t & i, int base, std::string & out) {
 
 // Python's int(text, base): nullopt for a ValueError; throws for an integer beyond int64
 bool py_int_from_string(const std::string & text, int base, int64_t & result) {
-    std::string s = py_strip(text);
+    std::string s = py_strip(decimal_digits_to_ascii(text));
     if (s.empty() || (base != 0 && (base < 2 || base > 36))) return false;
     size_t i = 0;
     bool neg = false;
@@ -493,7 +514,7 @@ bool py_int_from_string(const std::string & text, int base, int64_t & result) {
 
 // Python's float(text): false for a ValueError
 bool py_float_from_string(const std::string & text, double & result) {
-    std::string s = py_strip(text);
+    std::string s = py_strip(decimal_digits_to_ascii(text));
     size_t i = 0;
     bool neg = false;
     if (i < s.size() && (s[i] == '+' || s[i] == '-')) { neg = s[i] == '-'; i++; }
@@ -537,6 +558,7 @@ bool py_int_from_float(double f, int64_t & result) {
 } // namespace
 
 bool py_parse_float(const std::string & text, double & result) { return py_float_from_string(text, result); }
+bool py_parse_int(const std::string & text, int base, int64_t & result) { return py_int_from_string(text, base, result); }
 
 value py_arg_or_null(const func_args & args, const char * key, size_t pos) {
     if (value k = args.get_kwarg(key, nullptr)) return k;

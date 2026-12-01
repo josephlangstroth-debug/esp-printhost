@@ -168,7 +168,7 @@ const func_builtins & global_builtins();
 value find_builtin_func(context & ctx, const std::string & name, value & input);
 // returns value_undefined(name) if not found and undef_on_missing is set, throws otherwise
 value try_builtin_func(context & ctx, const std::string & name, value & input, bool undef_on_missing = false);
-void check_test_signature(const std::string & test_name, size_t given);
+func_args bind_test_args(const std::string & test_name, const func_args & args);
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args);
 
 std::string value_to_json_unit(const value & val, const std::string * unit, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys);

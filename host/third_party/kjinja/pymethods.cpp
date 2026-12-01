@@ -14,6 +14,7 @@
 
 #include "pyfmt.h"
 #include "unicode_min.h"
+#include "unicode_numeric.h"
 
 namespace jinja {
 
@@ -166,8 +167,9 @@ bool is_cased(char32_t c) { return to_upper(c) != c || to_lower(c) != c || lower
 bool is_lower_c(char32_t c) { return to_upper(c) != c || lower_only(c); }
 bool is_upper_c(char32_t c) { return to_lower(c) != c; }
 bool is_digit_c(char32_t c) { return c >= '0' && c <= '9'; }
-bool is_digit_py(char32_t c) { return is_digit_c(c) || c == 0xb2 || c == 0xb3 || c == 0xb9; }                     // str.isdigit: also the superscripts
-bool is_numeric_py(char32_t c) { return is_digit_py(c) || (c >= 0xbc && c <= 0xbe); }                              // str.isnumeric: also the vulgar fractions
+bool is_decimal_py(char32_t c) { return c < 0x80 ? is_digit_c(c) : in_cp_ranges(kDecimal, c); }                  // str.isdecimal: the Unicode decimal digits (category Nd)
+bool is_digit_py(char32_t c) { return c < 0x80 ? is_digit_c(c) : in_cp_ranges(kDigit, c); }                      // str.isdigit: also the superscripts, circled digits
+bool is_numeric_py(char32_t c) { return c < 0x80 ? is_digit_c(c) : in_cp_ranges(kNumeric, c); }                  // str.isnumeric: also fractions, roman and CJK numerals
 // code points the coarse letter test below would take for letters but that are marks, modifier symbols or format characters
 bool not_a_letter(char32_t c) {
     return (c >= 0x2c2 && c <= 0x2c5) || (c >= 0x2d2 && c <= 0x2df) || (c >= 0x2e5 && c <= 0x2eb) || c == 0x2ed || (c >= 0x2ef && c <= 0x36f) ||
@@ -175,7 +177,7 @@ bool not_a_letter(char32_t c) {
            c == 0xfeff || (c >= 0xfff9 && c <= 0xfffc) || c == 0xfffe || c == 0xffff;
 }
 bool is_alpha_c(char32_t c) {
-    if (not_a_letter(c)) return false;
+    if (not_a_letter(c) || (c >= 0x80 && in_cp_ranges(kDigit, c))) return false;
     return is_cased(c) || (c >= 0xaa && c != 0xd7 && c != 0xf7 && !is_space(c) && !(c >= 0xb2 && c <= 0xb9 && c != 0xb5 && c != 0xba) && !(c >= 0xbc && c <= 0xbe) &&
            !(c >= 0x2000 && c <= 0x2bff) && !(c >= 0x3000 && c <= 0x303f) && c < 0x1f000 && c != 0xab && c != 0xbb && c != 0xa1 && c != 0xbf && !(c >= 0xa2 && c <= 0xa9) &&
            !(c >= 0xac && c <= 0xb1) && c != 0xb4 && c != 0xb6 && c != 0xb7 && c != 0xb8);
@@ -215,6 +217,7 @@ std::vector<value> iter_values(const value & v) {
     if (is_val<value_array>(v)) return array_seq(v) == value_array_t::SEQ_GENERATOR ? py_take_all(v)->as_array() : v->as_array();
     if (is_val<value_object>(v)) {
         if (cast_val<value_object>(v)->is_namespace) fail("TypeError: 'Namespace' object is not iterable");
+        if (cast_val<value_object>(v)->is_loop) fail("NotImplementedError: iterating the loop object (Jinja2 hands out the remaining (item, loop) pairs and consumes them from the loop) is not supported");
         std::vector<value> out;
         for (const auto & kv : v->as_ordered_object()) out.push_back(kv.first);
         return out;
@@ -300,6 +303,18 @@ bool py_equal(const value & a, const value & b) {
     if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
         if (array_seq(a) != array_seq(b)) return false;   // a range, a dict view and a generator are never equal to a list
         if (array_seq(a) == value_array_t::SEQ_GENERATOR) return a.get() == b.get();
+        if (array_seq(a) == value_array_t::SEQ_DICT_VIEW) {
+            // a values() view has no __eq__ (two views are equal only when they are the same object); keys() and items() views are
+            // set-like and equal when they hold the same elements in any order, a keys view is never equal to a values or an items one
+            const auto ka = cast_val<value_array>(a)->aux[0], kb = cast_val<value_array>(b)->aux[0];
+            if (ka == 1 || kb == 1) return a.get() == b.get();
+            if (ka != kb) return false;
+            const auto & p = a->as_array();
+            const auto & q = b->as_array();
+            if (p.size() != q.size()) return false;
+            for (const auto & e : p) { bool f = false; for (const auto & g : q) if (py_equal_elem(e, g)) { f = true; break; } if (!f) return false; }
+            return true;
+        }
         const auto & x = a->as_array();
         const auto & y = b->as_array();
         if (x.size() != y.size()) return false;
@@ -326,6 +341,10 @@ namespace {
 // hash() raises TypeError for a list or a dict, also inside a tuple
 void need_hashable(const value & v) {
     if (is_val<value_tuple>(v)) { for (const auto & x : v->as_array()) need_hashable(x); return; }
+    if (is_val<value_array>(v) && !is_val<value_tuple>(v)) {   // a range, a generator and a values() view are hashable (by items, identity, identity)
+        const auto sq = array_seq(v);
+        if (sq == value_array_t::SEQ_RANGE || sq == value_array_t::SEQ_GENERATOR || (sq == value_array_t::SEQ_DICT_VIEW && cast_val<value_array>(v)->aux[0] == 1)) return;
+    }
     if (is_val<value_array>(v) || is_val<value_object>(v)) fail("TypeError: unhashable type: '" + py_type_name(v) + "'");
 }
 
@@ -521,23 +540,28 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
             if (!cur.empty()) words.push_back(cur);
             for (size_t i = 0; i < words.size(); i++) joined += (i ? " " : "") + to8(words[i]);
         }
-        // html.unescape for the entities a template can meet: the five named ones and numeric references
+        // Markup.unescape: &name; for every HTML 4 entity name markupsafe knows, &#N; and &#xN; for any code point (a name that is neither is left as it is)
+        struct ent { const char * name; uint32_t cp; };
+        static const ent entities[] = {
+#include "html_entities.inc"
+        };
         std::string res;
         for (size_t i = 0; i < joined.size();) {
             if (joined[i] == '&') {
-                const size_t e = joined.find(';', i);
-                if (e != std::string::npos && e - i <= 10) {
-                    const std::string ent = joined.substr(i + 1, e - i - 1);
-                    std::string rep;
-                    if (ent == "amp") rep = "&"; else if (ent == "lt") rep = "<"; else if (ent == "gt") rep = ">";
-                    else if (ent == "quot") rep = "\""; else if (ent == "apos") rep = "'";
-                    else if (ent.size() > 1 && ent[0] == '#') {
-                        const bool hexa = ent[1] == 'x' || ent[1] == 'X';
-                        const std::string digits = ent.substr(hexa ? 2 : 1);
-                        if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [&](unsigned char d) { return hexa ? std::isxdigit(d) != 0 : std::isdigit(d) != 0; }))
-                            rep = common_unicode_cpt_to_utf8(static_cast<uint32_t>(std::stoul(digits, nullptr, hexa ? 16 : 10)));
+                size_t e = i + 1;
+                while (e < joined.size() && joined[e] != '&' && joined[e] != ' ' && joined[e] != ';') e++;   // _entity_re: &([^& ;]+);
+                if (e > i + 1 && e < joined.size() && joined[e] == ';') {
+                    const std::string nm = joined.substr(i + 1, e - i - 1);
+                    const ent * hit = std::lower_bound(std::begin(entities), std::end(entities), nm, [](const ent & x, const std::string & k) { return std::strcmp(x.name, k.c_str()) < 0; });
+                    int64_t cp = -1;
+                    if (hit != std::end(entities) && nm == hit->name) cp = hit->cp;
+                    else if (nm.size() > 1 && nm[0] == '#') {
+                        const bool hexa = nm[1] == 'x' || nm[1] == 'X';
+                        int64_t v;
+                        try { if (py_parse_int(nm.substr(hexa ? 2 : 1), hexa ? 16 : 10, v) && v >= 0 && v <= 0x10ffff && !(v >= 0xd800 && v <= 0xdfff)) cp = v; }
+                        catch (const std::runtime_error &) {}   // beyond int64: chr() raises OverflowError, not caught in Python either; kjinja leaves the text
                     }
-                    if (!rep.empty()) { res += rep; i = e + 1; continue; }
+                    if (cp >= 0) { res += common_unicode_cpt_to_utf8(static_cast<uint32_t>(cp)); i = e + 1; continue; }
                 }
             }
             res += joined[i++];
@@ -756,7 +780,8 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         if (!vn) fail("TypeError: attr() missing required argument 'name'");
         // Jinja2's do_attr: getattr(obj, str(name)) only, a dict key is not an attribute; a missing one is Undefined
         const std::string n = value_to_py_str(vn);
-        if (input->is_undefined()) fail("UndefinedError: an undefined value has no attribute '" + n + "'");
+        // getattr(Undefined, name): the real attributes (__class__, __len__ ...) work, any other dunder is an AttributeError (so Undefined), anything else UndefinedError
+        if (input->is_undefined() && n.compare(0, 2, "__") != 0) fail("UndefinedError: an undefined value has no attribute '" + n + "'");
         value m = py_get_attr(input, n);
         if (!m && is_val<value_object>(input) && cast_val<value_object>(input)->is_namespace) {   // a namespace's attributes are its entries
             value d = mk_val<value_undefined>(n);
@@ -769,7 +794,18 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
     if (name == "random") {   // random.choice(seq): an empty sequence is an Undefined, a dict raises KeyError, a generator has no len()
         fa.check("random", 0, {});
         if (input->is_undefined()) { out = input; return true; }   // len(Undefined) is 0: choice raises IndexError and do_random returns an Undefined
-        if (is_val<value_object>(input)) fail("KeyError: 0");
+        if (is_val<value_object>(input)) {   // random.choice(d) is d[randrange(len(d))]: an integer key, a KeyError without it; an empty dict is an IndexError first
+            const auto n = input->as_ordered_object().size();
+            if (n == 0) { out = mk_val<value_undefined>("No random item, sequence was empty."); return true; }
+            static uint64_t dstate = 0xD1B54A32D192ED03ull ^ static_cast<uint64_t>(std::time(nullptr));
+            dstate ^= dstate << 13; dstate ^= dstate >> 7; dstate ^= dstate << 17;
+            const int64_t k = static_cast<int64_t>(dstate % n);
+            value missing;
+            value hit = input->at(mk_int(k), missing);
+            if (!hit) fail("KeyError: " + std::to_string(k));
+            out = hit;
+            return true;
+        }
         if (is_val<value_array>(input) && array_seq(input) != value_array_t::SEQ_LIST && array_seq(input) != value_array_t::SEQ_RANGE) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
         if (!is_val<value_array>(input) && !is_val<value_string>(input)) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
         const std::vector<value> items = iter_values(input);
@@ -1478,8 +1514,8 @@ value str_method(const value & self, const std::string & name) {
                 return mk_bool(any);
             }
             if (name == "isidentifier") {
-                if (s.empty() || is_digit_c(s[0])) return mk_bool(false);
-                return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c == '_' || is_digit_c(c) || is_alpha_c(c); }));
+                if (s.empty() || is_decimal_py(s[0])) return mk_bool(false);
+                return mk_bool(std::all_of(s.begin(), s.end(), [](char32_t c) { return c == '_' || is_decimal_py(c) || is_alpha_c(c); }));
             }
             if (s.empty()) return mk_bool(false);
             return mk_bool(std::all_of(s.begin(), s.end(), [&](char32_t c) {
@@ -1488,7 +1524,7 @@ value str_method(const value & self, const std::string & name) {
                 if (name == "isalnum") return is_alpha_c(c) || is_numeric_py(c);
                 if (name == "isdigit") return is_digit_py(c);
                 if (name == "isnumeric") return is_numeric_py(c);
-                return is_digit_c(c);
+                return is_decimal_py(c);
             }));
         });
     }
@@ -2084,6 +2120,8 @@ namespace {
 std::string class_name(const value & v) {
     if (const auto * a = cast_val<value_array>(v); a && a->seq == value_array_t::SEQ_DICT_VIEW) return a->aux[0] == 0 ? "dict_keys" : a->aux[0] == 1 ? "dict_values" : "dict_items";
     if (is_val<value_object>(v) && cast_val<value_object>(v)->is_status) return "GetStatusWrapper";
+    if (is_val<value_object>(v) && cast_val<value_object>(v)->is_loop) return "jinja2.runtime.LoopContext";
+    if (v->is_undefined()) return "jinja2.runtime.Undefined";
     if (is_val<value_func>(v)) return cast_val<value_func>(v)->class_like() ? "type" : cast_val<value_func>(v)->is_macro ? "Macro" : "function";
     return py_type_name(v);
 }
@@ -2281,6 +2319,12 @@ value py_get_attr_impl(const value & object, const std::string & name) {
     }
     if (is_val<value_object>(object)) {
         const auto * o = cast_val<value_object>(object);
+        if (o->is_loop) {   // the LoopContext: its properties are attributes (loop|attr('index')), it has a length and a call, no dict methods
+            value missing;
+            if (value hit = object->at(mk_str(name), missing)) return hit;
+            if (name == "__len__") return mk_val<value_func>(name, [](const func_args & fa) -> value { Args a(fa); a.check("__len__", 0, 0); value m; return a.self->at(mk_str("length"), m); }, object);
+            return nullptr;
+        }
         return o->is_namespace || o->is_status ? nullptr : dict_method(object, name);   // a namespace and Klipper's printer have no methods
     }
     if (object->kind == value_kind::TUPLE) {
@@ -2311,7 +2355,10 @@ value py_get_attr_impl(const value & object, const std::string & name) {
     }
     if (is_val<value_string>(object)) return str_method(object, name);
     if (const auto * fn = cast_val<value_func>(object)) {
-        if (fn->class_like() && name == "__name__") return mk_str(fn->name == "namespace" ? "Namespace" : fn->name);
+        if (name == "__name__" && !fn->is_macro) {   // a class or a function (loop.cycle.__name__, 'a'.upper.__name__)
+            if (fn->class_like()) return mk_str(fn->name == "namespace" ? "Namespace" : fn->name.substr(fn->name.rfind('.') == std::string::npos ? 0 : fn->name.rfind('.') + 1));
+            return mk_str(fn->name);
+        }
         if (fn->is_macro) {   // the attributes of Jinja2's Macro
             if (name == "name") return fn->name == "caller" ? mk_val<value_none>() : mk_str(fn->name);   // a call block's caller has no name
             if (name == "arguments") { std::vector<value> a; for (const auto & n : fn->macro_args) a.push_back(mk_str(n)); return tuple_of(std::move(a)); }

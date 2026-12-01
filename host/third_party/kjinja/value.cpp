@@ -197,6 +197,10 @@ static value test_type_fn(const func_args & args) {
 // Jinja2's even (`value % 2 == 0`), odd (`value % 2 == 1`) and divisibleby (`value % num == 0`) tests (a float works, a str is a TypeError, a zero is ZeroDivisionError)
 static bool mod_equals(const value & a, const value & b, double want) {
     auto num = [](const value & v) { return is_val<value_int>(v) || is_val<value_bool>(v) || is_val<value_float>(v); };
+    if (is_val<value_string>(a)) {   // `value % num`: str % x is string formatting (a TypeError for a format that does not take x), and its text is never 0 or 1
+        (void) py_percent_format(a->as_string().str(), b);
+        return false;
+    }
     if (!num(a) || !num(b)) throw std::runtime_error("TypeError: unsupported operand type(s) for %: '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
     return py_num_mod(a, b)->as_float() == want;
 }
@@ -329,48 +333,86 @@ static value tojson(const func_args & args) {
     return mk_val<value_string>(json_str);
 }
 
-// the number of arguments a test takes besides the value (Jinja2's own signatures): a surplus or a missing one is a TypeError in Python
-void check_test_signature(const std::string & test_name, size_t given) {
-    struct sig { const char * name; size_t nargs; };
+// Jinja2's own test signatures (the table is generated from them): the arguments of a test call, `args` = the value followed by the
+// arguments as written (keywords included), are bound the way Python binds a call: a keyword by its parameter name, a surplus,
+// missing, unknown or doubly given argument is a TypeError (the operator tests, eq lt ..., are operator functions that take no keyword).
+// The result has positional arguments only.
+func_args bind_test_args(const std::string & test_name, const func_args & args) {
+    struct sig { const char * name; size_t nargs; const char * kws; };
     static const sig sigs[] = {
 #include "test_sigs.inc"
     };
+    func_args out(args.ctx);
+    out.func_name = args.func_name;
+    const auto & all = args.get_args();
     for (const sig & sg : sigs) {
-        if (test_name == sg.name) {
-            if (given != sg.nargs) throw std::runtime_error("TypeError: test '" + test_name + "' takes " + std::to_string(sg.nargs) + " argument(s) besides the value, " + std::to_string(given) + " given");
-            return;
+        if (test_name != sg.name) continue;
+        std::vector<value> pos;
+        std::vector<std::pair<std::string, value>> kw;
+        for (size_t i = 1; i < all.size(); i++) {
+            if (const auto * k = cast_val<value_kwarg>(all[i])) kw.emplace_back(k->key, k->val);
+            else pos.push_back(all[i]);
         }
+        if (pos.size() > sg.nargs) throw std::runtime_error("TypeError: test '" + test_name + "' takes " + std::to_string(sg.nargs) + " argument(s) besides the value, " + std::to_string(pos.size()) + " given");
+        if (!kw.empty() && sg.nargs > 0 && std::string(sg.kws).empty()) throw std::runtime_error("TypeError: test '" + test_name + "' takes no keyword arguments");
+        std::vector<std::string> names;
+        { std::istringstream ns(sg.kws); std::string w; while (ns >> w) names.push_back(w); }
+        std::vector<value> bound = pos;
+        bound.resize(sg.nargs);
+        for (const auto & kv : kw) {
+            const size_t idx = static_cast<size_t>(std::find(names.begin(), names.end(), kv.first) - names.begin());
+            if (idx >= names.size()) throw std::runtime_error("TypeError: test '" + test_name + "' got an unexpected keyword argument '" + kv.first + "'");
+            if (bound[idx]) throw std::runtime_error("TypeError: test '" + test_name + "' got multiple values for argument '" + kv.first + "'");
+            bound[idx] = kv.second;
+        }
+        for (size_t i = 0; i < bound.size(); i++) {
+            if (!bound[i]) throw std::runtime_error("TypeError: test '" + test_name + "' takes " + std::to_string(sg.nargs) + " argument(s) besides the value, " + std::to_string(pos.size() + kw.size()) + " given");
+        }
+        out.push_back(all[0]);
+        for (const auto & v : bound) out.push_back(v);
+        return out;
     }
+    for (const auto & a : all) out.push_back(a);
+    return out;
 }
 
 template<bool is_reject, bool lookup_attr>
 static value select_or_reject(const func_args & args) {
     // example: array | select("odd") -> test_is_odd(item)
     // example: array | selectattr("status", "equalto", "active") -> test_is_equalto(item.status, "active")
+    // Jinja2's prepare_select_or_reject: the positional arguments are (seq, [attr], [test name, test arguments...]) and the keywords
+    // go to the test; without a test name the keywords are not used at all and the item's truth is tested. The name is looked up when an
+    // item is tested (an empty sequence never looks at it), so a bad name, a bad argument list or a wrong test signature is no error then.
     constexpr size_t test_pos = lookup_attr ? 2 : 1;
-    args.ensure_count(test_pos);
-    args.ensure_val<value_array>(args.get_pos(0));
+    std::vector<value> pos;
+    std::vector<value> kws;
+    for (const auto & a : args.get_args()) {
+        if (is_val<value_kwarg>(a)) kws.push_back(a); else pos.push_back(a);
+    }
+    if (pos.empty()) throw std::runtime_error("TypeError: " + args.func_name + " needs a sequence");
+    if (lookup_attr && pos.size() < 2) throw std::runtime_error("FilterArgumentError: Missing parameter for attribute name");
+    args.ensure_val<value_array>(pos[0]);
     value attr;
     if constexpr (lookup_attr) {
-        attr = args.get_pos(1);   // a name, an int index or none (the item itself): make_attrgetter takes any of them
+        attr = pos[1];   // a name, an int index or none (the item itself): make_attrgetter takes any of them
     }
 
+    const auto arr = pos[0]->as_array();
+    auto out = mk_val<value_array>();
+    if (arr.empty()) return out;
     auto & builtins = global_builtins();
     auto test_it = builtins.end();
-    if (args.count() > test_pos) {
-        args.ensure_val<value_string>(args.get_pos(test_pos));
-        std::string test_name = args.get_pos(test_pos)->as_string().str();
-        test_it = builtins.find("test_is_" + test_name);
-        if (test_it == builtins.end()) {
-            throw raised_exception(args.func_name + ": unknown test '" + test_name + "'");
+    std::string test_name;
+    if (pos.size() > test_pos) {
+        const value & nm = pos[test_pos];
+        if (is_val<value_string>(nm)) {
+            test_name = nm->as_string().str();
+            test_it = builtins.find("test_is_" + test_name);
         }
-        check_test_signature(test_name, args.count() - test_pos - 1);
+        if (test_it == builtins.end()) throw std::runtime_error("TemplateRuntimeError: no test named " + (is_val<value_string>(nm) ? "'" + test_name + "'" : value_to_string_repr(nm)));
     }
 
-    auto arr = args.get_pos(0)->as_array();
-    auto out = mk_val<value_array>();
     value val_default = mk_val<value_undefined>();
-
     for (const auto & item : arr) {
         value val = item;
         if constexpr (lookup_attr) {
@@ -382,10 +424,9 @@ static value select_or_reject(const func_args & args) {
         } else {
             func_args test_args(args.ctx);
             test_args.push_back(val);
-            for (size_t i = test_pos + 1; i < args.count(); i++) {
-                test_args.push_back(args.get_pos(i));
-            }
-            is_selected = test_it->second(test_args)->as_bool();
+            for (size_t i = test_pos + 1; i < pos.size(); i++) test_args.push_back(pos[i]);
+            for (const auto & k : kws) test_args.push_back(k);
+            is_selected = test_it->second(bind_test_args(test_name, test_args))->as_bool();
         }
         if constexpr (is_reject) is_selected = !is_selected;
         if (is_selected) out->push_back(item);
@@ -415,18 +456,18 @@ static value toobject(const func_args & args) {
     auto out = mk_val<value_object>();
     value iter = args.get_pos(0, mk_val<value_undefined>());
     bool iter_first = false;
-    if (is_val<value_array>(iter)) {
+    if (is_val<value_array>(iter) || is_val<value_string>(iter)) {
+        // dict(iterable): every item is an iterable of exactly two items (a 2-tuple or list, a 2-character str, a dict of two keys, a range(2)...)
         iter_first = true;
-        for (const auto & it : iter->as_array()) {
-            if (is_val<value_array>(it) && it->as_array().size() == 2) {
-                auto tuple = it->as_array();
-                auto key = tuple[0];
-                auto val = tuple[1];
-                JJ_DEBUG("namespace/dict: adding key '%s'", key->as_string().str().c_str());
-                out->insert(key, val);
-            } else {
-                throw raised_exception("namespace/dict() iterable argument must consist of tuples, not " + it->type());
-            }
+        const std::vector<value> items = is_val<value_string>(iter) ? py_iterate(iter) : array_seq(iter) == value_array_t::SEQ_GENERATOR ? py_take_all(iter)->as_array() : iter->as_array();
+        for (size_t n = 0; n < items.size(); n++) {
+            const value & it = items[n];
+            std::vector<value> pair;
+            if (is_val<value_array>(it)) pair = array_seq(it) == value_array_t::SEQ_GENERATOR ? py_take_all(it)->as_array() : it->as_array();
+            else if (is_val<value_string>(it) || is_val<value_object>(it)) pair = py_iterate(it);
+            else throw raised_exception("TypeError: cannot convert dictionary update sequence element #" + std::to_string(n) + " to a sequence");
+            if (pair.size() != 2) throw raised_exception("ValueError: dictionary update sequence element #" + std::to_string(n) + " has length " + std::to_string(pair.size()) + "; 2 is required");
+            out->insert(pair[0], pair[1]);
         }
     } else if (is_val<value_object>(iter)) {
         iter_first = true;
@@ -545,7 +586,10 @@ const func_builtins & global_builtins() {
 
         // tests
         {"test_is_boolean", test_type_fn<value_bool>},
-        {"test_is_callable", test_type_fn<value_func, value_undefined>},   // an Undefined is callable until it is called
+        {"test_is_callable", [](const func_args & args) -> value {   // an Undefined is callable until it is called, and so is the loop object (LoopContext.__call__)
+            const value & v = args.get_pos(0);
+            return mk_val<value_bool>(is_val<value_func>(v) || is_val<value_undefined>(v) || (is_val<value_object>(v) && cast_val<value_object>(v)->is_loop));
+        }},
         {"test_is_odd", [](const func_args & args) -> value {
             return mk_val<value_bool>(mod_equals(args.get_pos(0), mk_val<value_int>(2), 1.0));
         }},
@@ -578,7 +622,7 @@ const func_builtins & global_builtins() {
         {"test_is_sequence", [](const func_args & args) -> value {
             // len(value) and value.__getitem__: a generator and a dict view fail one of them
             const value & v = args.get_pos(0);
-            if (is_val<value_object>(v) && (cast_val<value_object>(v)->is_namespace || cast_val<value_object>(v)->is_status)) return mk_val<value_bool>(false);
+            if (is_val<value_object>(v) && (cast_val<value_object>(v)->is_namespace || cast_val<value_object>(v)->is_status || cast_val<value_object>(v)->is_loop)) return mk_val<value_bool>(false);
             const auto sq = array_seq(v);
             if (sq == value_array_t::SEQ_GENERATOR || sq == value_array_t::SEQ_DICT_VIEW) return mk_val<value_bool>(false);
             return mk_val<value_bool>(is_val<value_object>(v) || is_val<value_array>(v) || is_val<value_string>(v) || is_val<value_undefined>(v));
@@ -776,14 +820,20 @@ static void check_filter_signature(const std::string & filter_id, const func_arg
     };
     for (const sig & sg : sigs) {
         if (filter_id != sg.name) continue;
-        if (sg.variadic) return;
+        if (sg.variadic) {
+            // do_format(value, *args, **kwargs): the first parameter can be given a second time by name
+            if (filter_id == "format") for (const auto & a : args.get_args()) if (const auto * k = cast_val<value_kwarg>(a)) if (k->key == "value") throw std::runtime_error("TypeError: do_format() got multiple values for argument 'value'");
+            return;
+        }
         int pos = 0;
-        const std::string kws = std::string(" ") + sg.kws + " ";
+        for (const auto & a : args.get_args()) if (!is_val<value_kwarg>(a)) pos++;
+        std::vector<std::string> names;
+        { std::istringstream ns(sg.kws); std::string w; while (ns >> w) names.push_back(w); }
         for (const auto & a : args.get_args()) {
             if (const auto * k = cast_val<value_kwarg>(a)) {
-                if (kws.find(" " + k->key + " ") == std::string::npos) throw std::runtime_error("TypeError: filter '" + filter_id + "' got an unexpected keyword argument '" + k->key + "'");
-            } else {
-                pos++;
+                const auto at = std::find(names.begin(), names.end(), k->key);
+                if (at == names.end()) throw std::runtime_error("TypeError: filter '" + filter_id + "' got an unexpected keyword argument '" + k->key + "'");
+                if (at - names.begin() < pos) throw std::runtime_error("TypeError: filter '" + filter_id + "' got multiple values for argument '" + k->key + "'");
             }
         }
         if (pos > sg.maxpos) throw std::runtime_error("TypeError: filter '" + filter_id + "' takes at most " + std::to_string(sg.maxpos) + " argument(s) besides the value, " + std::to_string(pos) + " were given");
@@ -802,7 +852,7 @@ bool kj_filter_known(const std::string & name) {
 }
 
 bool kj_test_known(const std::string & name) {
-    struct sig { const char * name; size_t nargs; };
+    struct sig { const char * name; size_t nargs; const char * kws; };
     static const sig sigs[] = {
 #include "test_sigs.inc"
     };
@@ -827,12 +877,23 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         if (npos == 0 && !has_attribute) throw std::runtime_error("FilterArgumentError: map requires a filter argument");
         if (npos == 0 && !extra.empty()) throw std::runtime_error("FilterArgumentError: Unexpected keyword argument '" + extra + "'");
     }
+    if (filter_id == "selectattr" || filter_id == "rejectattr") {
+        // prepare_select_or_reject runs whatever the input is (an Undefined, a None, a number): the attribute name is a positional argument
+        size_t npos = 0;
+        for (const auto & x : args.get_args()) if (!is_val<value_kwarg>(x)) npos++;
+        if (npos == 0) throw std::runtime_error("FilterArgumentError: Missing parameter for attribute name");
+    }
     if (filter_id == "items") throw std::runtime_error("TemplateAssertionError: no filter named 'items'");   // Jinja 3.x only
     if (is_val<value_object>(input) && cast_val<value_object>(input)->is_status) {   // Klipper's GetStatusWrapper: iterable and subscriptable, nothing else
         if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'GetStatusWrapper' has no len()");
         if (filter_id == "last" || filter_id == "reverse") throw std::runtime_error("TypeError: 'GetStatusWrapper' object is not reversible");
         if (filter_id == "tojson") throw std::runtime_error("TypeError: Object of type GetStatusWrapper is not JSON serializable");
         if (filter_id == "dictsort") throw std::runtime_error("AttributeError: 'GetStatusWrapper' object has no attribute 'items'");
+    }
+    if (is_val<value_object>(input) && cast_val<value_object>(input)->is_loop) {   // the LoopContext has a length and cannot be reversed; iterating it is refused in py_iterate
+        value none;
+        if (filter_id == "length" || filter_id == "count") return input->at(std::string("length"), none);
+        if (filter_id == "last" || filter_id == "reverse" || filter_id == "dictsort") throw std::runtime_error(filter_id == "dictsort" ? "AttributeError: 'LoopContext' object has no attribute 'items'" : "TypeError: 'LoopContext' object is not reversible");
     }
     if (is_val<value_object>(input) && cast_val<value_object>(input)->is_namespace && filter_id == "dictsort") throw std::runtime_error("AttributeError: items");
     if (filter_id == "string") return mk_val<value_string>(value_to_py_str(input));   // soft_unicode(value): str() of anything, Undefined is ''
@@ -858,12 +919,49 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         return g;
     }
     if (filter_id == "reverse") {
-        if (is_val<value_object>(input)) gen_code = 8;
+        if (input->is_undefined()) gen_code = 6;   // reversed(Undefined) works (it has __len__ and __getitem__): a `reversed` object of no items
+        else if (is_val<value_object>(input)) gen_code = 8;
         else if (seq == value_array_t::SEQ_DICT_VIEW) gen_code = 8 + static_cast<const value_array_t *>(input.get())->aux[0];
         else if (seq == value_array_t::SEQ_RANGE) gen_code = 7;
         else gen_code = is_val<value_tuple>(input) ? 6 : 5;
     }
-    if (seq == value_array_t::SEQ_GENERATOR) {
+    if (seq != value_array_t::SEQ_LIST && is_val<value_array>(input) &&
+        (filter_id == "upper" || filter_id == "lower" || filter_id == "capitalize" || filter_id == "title" || filter_id == "e" || filter_id == "escape" ||
+         filter_id == "forceescape" || filter_id == "center" || filter_id == "wordcount" || filter_id == "replace" || filter_id == "trim" ||
+         filter_id == "striptags" || filter_id == "truncate" || filter_id == "pprint")) {
+        // these filters work on str(value) (or print repr(value), pprint) and so see `range(0, 3)`, `dict_keys(['b'])`, `<generator object ..>`, not a list
+        const std::string text = value_to_py_str(input);
+        if (filter_id == "pprint") return mk_val<value_string>(text);
+        if (filter_id == "truncate") {
+            // do_truncate returns the object itself when len(s) <= length (a generator has no len; a longer range or view cannot be sliced and joined)
+            if (seq == value_array_t::SEQ_GENERATOR) throw std::runtime_error("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+            // do_truncate(env, s, length=255, killwords=False, end='...', leeway=None): asserts length >= len(end) and leeway >= 0 first,
+            // then `len(s) <= length + leeway` (the policy's leeway is 5)
+            value tp[4];
+            { size_t k = 0; for (const auto & a : args.get_args()) if (!is_val<value_kwarg>(a) && k < 4) tp[k++] = a; }
+            for (const auto & a : args.get_args()) if (const auto * kw = cast_val<value_kwarg>(a)) {
+                const size_t i = kw->key == "length" ? 0 : kw->key == "killwords" ? 1 : kw->key == "end" ? 2 : 3;
+                tp[i] = kw->val;
+            }
+            auto num = [](const value & v, double dflt) -> double {
+                if (!v) return dflt;
+                if (is_val<value_int>(v) || is_val<value_bool>(v)) return static_cast<double>(v->as_int());
+                if (is_val<value_float>(v)) return v->as_float();
+                if (v->is_none()) return dflt;
+                throw std::runtime_error("TypeError: '>=' not supported between instances of '" + py_type_name(v) + "' and 'int'");
+            };
+            const double length = num(tp[0], 255);
+            const double leeway = tp[3] && tp[3]->is_none() ? 5 : num(tp[3], 5);
+            const double end_len = tp[2] ? (is_val<value_string>(tp[2]) ? static_cast<double>(utf8_chars(tp[2]->as_string().str()).size()) : throw std::runtime_error("TypeError: object has no len()")) : 3;
+            if (!(length >= end_len)) throw std::runtime_error("AssertionError: expected length >= " + std::to_string(static_cast<int64_t>(end_len)) + ", got " + value_to_string_repr(tp[0] ? tp[0] : mk_val<value_int>(255)));
+            if (!(leeway >= 0)) throw std::runtime_error("AssertionError: expected leeway >= 0");
+            const int64_t n = seq == value_array_t::SEQ_RANGE ? static_cast<const value_array_t *>(input.get())->range_len() : static_cast<int64_t>(input->as_array().size());
+            if (!(static_cast<double>(n) <= length + leeway))
+                throw std::runtime_error("TypeError: " + std::string(seq == value_array_t::SEQ_RANGE ? "can only concatenate" : "'" + py_type_name(input) + "' object is not subscriptable"));
+            return mk_val<value_string>(text);
+        }
+        input = mk_val<value_string>(text);
+    } else if (seq == value_array_t::SEQ_GENERATOR) {
         if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'generator' has no len()");
         if (filter_id == "last") throw std::runtime_error("TypeError: 'generator' object is not reversible");
         if (filter_id == "first") {   // next(iter(g)): takes one item
@@ -878,7 +976,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         for (const char * n : iterating) {
             if (filter_id == n) { input = py_take_all(input); break; }
         }
-    } else if (seq != value_array_t::SEQ_LIST && filter_id != "default" && filter_id != "d") {
+    } else if (seq != value_array_t::SEQ_LIST && filter_id != "default" && filter_id != "d" && filter_id != "attr" && filter_id != "tojson") {   // |attr looks at the object itself (range.stop, __class__)
         if (seq == value_array_t::SEQ_DICT_VIEW && filter_id == "random") throw std::runtime_error("TypeError: 'dict_keys' object is not subscriptable");
         input = mk_val<value_array>(input->as_array());   // a view or a range filters like a list (|default hands the same object back)
     }
@@ -886,7 +984,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
     if (is_val<value_array>(out) && array_seq(out) == value_array_t::SEQ_LIST) {
         const bool gen = filter_id == "select" || filter_id == "reject" || filter_id == "selectattr" || filter_id == "rejectattr" ||
                          filter_id == "map" || filter_id == "batch" || filter_id == "slice" || filter_id == "unique" ||
-                         (filter_id == "reverse" && from_seq);
+                         (filter_id == "reverse" && (from_seq || input->is_undefined()));
         if (gen) {
             if (is_val<value_tuple>(out)) out = mk_val<value_array>(out->as_array());   // reversed(tuple) is an iterator too, not a tuple
             static_cast<value_array_t *>(out.get())->seq = value_array_t::SEQ_GENERATOR;
@@ -942,7 +1040,10 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         {
             // json.dumps raises TypeError for an Undefined (or a function) anywhere inside the value
             std::function<void(const value &, int)> check = [&](const value & x, int depth) {
-                if (x->is_undefined() || is_val<value_func>(x) || (is_val<value_object>(x) && (cast_val<value_object>(x)->is_namespace || cast_val<value_object>(x)->is_status))) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
+                if (x->is_undefined() || is_val<value_func>(x) || (is_val<value_object>(x) && (cast_val<value_object>(x)->is_namespace || cast_val<value_object>(x)->is_status || cast_val<value_object>(x)->is_loop)) ||
+                    (is_val<value_array>(x) && array_seq(x) != value_array_t::SEQ_LIST)) {   // a range, a dict view, a generator or an iterator is no list to json.dumps
+                    throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
+                }
                 if (depth > 200) return;
                 if (is_val<value_array>(x)) for (const auto & e : x->as_array()) check(e, depth + 1);
                 else if (is_val<value_object>(x)) for (const auto & kv : x->as_ordered_object()) check(kv.second, depth + 1);
@@ -976,19 +1077,22 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         if (py_apply_filter(filter_id, input, args, out)) return out;
         throw std::runtime_error("internal: py_apply_filter does not know " + filter_id);
     } else if (filter_id == "replace") {
-        // Jinja2's do_replace: str(value).replace(str(old), str(new), count) with count=None meaning all
-        std::vector<value> pos;
-        value count = nullptr;
+        // Jinja2's do_replace(eval_ctx, s, old, new, count=None): str(value).replace(str(old), str(new), count), count=None meaning all;
+        // the parameters can be given by name (check_filter_signature has refused a name given twice)
+        value p[3];
+        size_t npos = 0;
+        for (const auto & a : args.get_args()) if (!is_val<value_kwarg>(a) && npos < 3) p[npos++] = a;
         for (const auto & a : args.get_args()) {
-            if (auto * k = cast_val<value_kwarg>(a)) { if (k->key == "count") count = k->val; else throw raised_exception("Function 'replace' got an unexpected keyword argument '" + k->key + "'"); }
-            else pos.push_back(a);
+            if (auto * k = cast_val<value_kwarg>(a)) {
+                const size_t i = k->key == "old" ? 0 : k->key == "new" ? 1 : 2;
+                p[i] = k->val;
+            }
         }
-        if (pos.size() > 2 && !count) count = pos[2];
-        if (pos.size() < 2) throw std::runtime_error("TypeError: replace() missing required argument");
+        if (!p[0] || !p[1]) throw std::runtime_error("TypeError: do_replace() missing required argument: '" + std::string(p[0] ? "new" : "old") + "'");
         func_args margs(ctx);
-        margs.push_back(mk_val<value_string>(value_to_py_str(pos[0])));
-        margs.push_back(mk_val<value_string>(value_to_py_str(pos[1])));
-        if (count && !count->is_none()) margs.push_back(count);   // an Undefined count is the TypeError of str.replace
+        margs.push_back(mk_val<value_string>(value_to_py_str(p[0])));
+        margs.push_back(mk_val<value_string>(value_to_py_str(p[1])));
+        if (p[2] && !p[2]->is_none()) margs.push_back(p[2]);   // an Undefined count is the TypeError of str.replace
         return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "replace")->invoke(margs);
     } else if (filter_id == "abs") {
         return py_filter_abs(input);
@@ -1603,8 +1707,9 @@ const func_builtins & value_array_t::get_builtins() const {
             }
             if (!is_val<value_kwarg>(args.get_args().at(1))) {
                 value filter = args.get_pos(1);
+                if (val->as_array().empty()) return is_val<value_tuple>(val) ? value(mk_val<value_tuple>(std::vector<value>())) : value(mk_val<value_array>());   // the name is looked up with the first item
                 if (!is_val<value_string>(filter)) {
-                    throw raised_exception("map: filter name must be a string");
+                    throw raised_exception("TemplateRuntimeError: no filter named " + value_to_string_repr(filter));
                 }
                 auto out = mk_val<value_array>();
                 func_args filter_args(args.ctx);

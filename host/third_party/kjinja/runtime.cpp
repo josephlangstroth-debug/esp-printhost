@@ -622,8 +622,7 @@ value test_expression::execute_impl(context & ctx) const {
         input->stats.ops.insert(test_name);
     }
 
-    check_test_signature(test_id, args.count() - 1);
-    auto res = it->second(args);
+    auto res = it->second(bind_test_args(test_id, args));
 
     if (negate) {
         return mk_val<value_bool>(!res->as_bool());
@@ -748,6 +747,9 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
     }
     if (is_val<value_object>(iterable_val) && cast_val<value_object>(iterable_val)->is_namespace) {
         throw std::runtime_error("TypeError: 'Namespace' object is not iterable");
+    }
+    if (is_val<value_object>(iterable_val) && cast_val<value_object>(iterable_val)->is_loop) {
+        throw std::runtime_error("NotImplementedError: iterating the loop object (Jinja2 hands out the remaining (item, loop) pairs and consumes them from the loop) is not supported");
     }
     if (!is_val<value_array>(iterable_val) && !is_val<value_object>(iterable_val)) {
         throw std::runtime_error("TypeError: '" + py_type_name(iterable_val) + "' object is not iterable: expected iterable or object type in for loop: got " + iterable_val->type());
