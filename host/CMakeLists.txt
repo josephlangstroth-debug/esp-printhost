@@ -200,3 +200,4 @@ add_test(NAME gcode_rt_diff_synthetic COMMAND gcode_rt_diff --synthetic)
 # gitignored golden directory test/ratos/golden is not there
 add_test(NAME ratos_diff COMMAND ratos_diff ${CMAKE_CURRENT_LIST_DIR}/test/ratos/golden --skip-if-missing --groups 10)
 set_tests_properties(ratos_diff PROPERTIES SKIP_RETURN_CODE 77)
+include(cmake/cfg.cmake)

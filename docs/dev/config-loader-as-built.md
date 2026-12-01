@@ -188,3 +188,31 @@ entries for `baseline`; a `l2_dump` section is among them) as JSON to `host/test
 - `--update` rebuilds all chains and goldens (about 3 seconds). It never regenerates the Configurator output; for that use `--generate` (needs `ssh jogelab`, 12+ minutes if the
   node is busy) after deleting a chain directory.
 - The default cluster run was not repeated for this task: no C or C++ file, CMake file or test changed (only Python, shell, JSON, hash manifests and Markdown).
+
+## Task 4: Build wiring, pyrules, limits, cfg_tests harness
+
+Files: `host/cmake/cfg.cmake` (included by the last line of `host/CMakeLists.txt`), `host/include/ph/cfg/{pyrules,limits}.h`,
+`host/src/cfg/pyrules.cpp`, `host/test/cfg/{main.cpp,tests.h,testkit.h,test_pyrules.cpp}`, `host/tools/cfg_oracle/gen_unit_vectors.py`,
+`host/test/cfg/vectors/unit/pyrules.jsonl` (219 cases), `host/test/cfg/vectors/unit.sha256`. `host/tools/jogelab-build.sbatch` default
+`TARGETS` gained `cfg_tests`.
+
+Interfaces as built (namespace `ph::cfg`, as the plan): `utf8_valid`, `utf8_decode(s, i, cp)`, `is_py_space`, `py_strip/py_lstrip/py_rstrip`,
+`py_indent` (code points), `is_ascii`, `ascii_lower`, `PyRepr{text, inexact}` and `py_repr_str`; `Limits` with the eight design-13 numbers.
+Test kit (`namespace cfgt`): `vector_dir()` (`$CFGT_VECTORS` else compiled-in `CFGT_VECTOR_DIR`), `read_jsonl`, `hex_decode`.
+Later tasks: add a source to the `ph_cfg` list and a test file to the `cfg_tests` list in `host/cmake/cfg.cmake`, a declaration to
+`tests.h` and a row to `kTests` in `main.cpp`.
+
+`gen_unit_vectors.py --update <section>` / `--check [section]`; manifest first line `# python 3.12.3`; `--update` rewrites only its
+section's row. Section `pyrules` ops and `expect` shapes: `strip` -> `{"both","left","right"}`, `indent` -> int, `utf8` (`in` is a hex
+string) -> bool, `repr` -> `{"text","exact"}` (exact=false for any non-ASCII text, only `inexact` is compared), `lower` -> string.
+
+Notes for later tasks:
+- The ctest total is now 7 (ph_tests, ph_tests_fixed, oled_tests, gcode_rt_tests, gcode_rt_diff_synthetic, ratos_diff, cfg_tests); the
+  plan text says 6 there, which counted the five old tests plus cfg_tests and missed `gcode_rt_diff_synthetic`.
+- `py_rstrip` treats a trailing incomplete or invalid sequence as non-whitespace (stops there); `py_lstrip` likewise.
+- `py_indent` on a line whose first non-whitespace item is an invalid byte counts the whitespace before it (the invalid byte is "\S").
+- Cluster results at this commit: cfg_tests 556 passed, 0 failed; ph_tests 13352, gcode_rt_tests 8685, ratos_diff 936/936 mismatch 0,
+  gcode_rt_diff --synthetic 48/48; `100% tests passed, 0 tests failed out of 7`.
+- The red step (header hidden) failed as the plan says: `fatal error: ph/cfg/pyrules.h: No such file or directory`.
+
+Deviations: none from the plan's design; the ctest count in step 4 (7, not 6) is explained above.
