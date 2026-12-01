@@ -115,6 +115,13 @@ value object_literal::execute_impl(context & ctx) const {
     return obj;
 }
 
+static value exec_binary_op(context & ctx, const token & op, value left_val, value right_val);
+
+value py_binary_op(context & ctx, const std::string & op, const value & a, const value & b) {   // for the dunder methods (l.__add__(x))
+    const token t{token::additive_binary_operator, op, 0};
+    return exec_binary_op(ctx, t, a, b);
+}
+
 static value exec_binary_op(context & ctx, const token & op, value left_val, value right_val) {
     // Equality operators
     JJ_DEBUG("Executing binary expression %s '%s' %s", left_val->type().c_str(), op.value.c_str(), right_val->type().c_str());
@@ -140,6 +147,12 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         args.push_back(right_val);
         return global_builtins().at("test_is_in")(args)->as_bool();
     };
+
+    // `name in printer`: GetStatusWrapper.__contains__ (str(name).strip() is a status object)
+    if ((op.value == "in" || op.value == "not in") && is_val<value_object>(right_val) && cast_val<value_object>(right_val)->is_status) {
+        const bool member = py_status_get(right_val, left_val) != nullptr;
+        return mk_val<value_bool>(op.value == "in" ? member : !member);
+    }
 
     // str % value: printf-style formatting, whatever the right operand is (None and Undefined included)
     if (op.value == "%" && is_val<value_string>(left_val)) {
@@ -520,12 +533,21 @@ value filter_expression::execute_impl(context & ctx) const {
 value filter_statement::execute_impl(context & ctx) const {
     // eval body as string, then apply filter
     context inner(ctx);   // a filter block is a scope of its own
-    auto body_val = exec_statements(body, inner);
-    value_string parts = mk_val<value_string>();
-    gather_string_parts_recursive(body_val, parts);
-
-    JJ_DEBUG("FilterStatement: applying filter to body string of length %zu", parts->val_str.length());
-    return apply_filter(ctx, filter, parts);
+    value result;
+    if (body.size() == 1 && is_stmt<filter_statement>(body[0]) && cast_stmt<filter_statement>(body[0])->chained) {
+        result = apply_filter(ctx, filter, body[0]->execute(inner));   // {% filter a|b %}: b gets what a returned, not its text
+    } else {
+        auto body_val = exec_statements(body, inner);
+        value_string parts = mk_val<value_string>();
+        gather_string_parts_recursive(body_val, parts);
+        JJ_DEBUG("FilterStatement: applying filter to body string of length %zu", parts->val_str.length());
+        result = apply_filter(ctx, filter, parts);
+    }
+    // the block's value is yielded as it is and Klipper joins the pieces with ''.join(): a result that is not a str is a TypeError
+    if (!chained && !is_val<value_string>(result)) {
+        throw std::runtime_error("TypeError: sequence item 0: expected str instance, " + py_type_name(result) + " found");
+    }
+    return result;
 }
 
 value test_expression::execute_impl(context & ctx) const {
@@ -647,6 +669,18 @@ static void assign_target(const statement_ptr & target, const value & v, context
     for (size_t i = 0; i < els.size(); ++i) assign_target(tuple->val[i], els[i], ctx, where);
 }
 
+// the value a tuple target puts together again from an item: (a, (b, c)) of [1, [2, 3]] is the tuple (1, (2, 3))
+static value rebuild_target(const statement_ptr & target, const value & v) {
+    auto * tuple = cast_stmt<tuple_literal>(target);
+    if (!tuple) return v;
+    std::vector<value> els;
+    if (is_val<value_array>(v)) els = array_seq(v) == value_array_t::SEQ_GENERATOR ? py_take_all(v)->as_array() : v->as_array();
+    else els = py_iterate(v);
+    std::vector<value> out;
+    for (size_t i = 0; i < els.size() && i < tuple->val.size(); i++) out.push_back(rebuild_target(tuple->val[i], els[i]));
+    return mk_val<value_tuple>(std::move(out));
+}
+
 value for_statement::execute_impl(context & ctx) const {
     return run(ctx, nullptr, 0);
 }
@@ -721,7 +755,17 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
     // A filtered loop (`if`), a tuple, a range or a generator is a snapshot.
     const bool live = is_val<value_array>(iterable_val) && !is_val<value_tuple>(iterable_val) && array_seq(iterable_val) == value_array_t::SEQ_LIST &&
                       !(select_expr && test_expr);
-    const size_t dict_size_at_start = is_val<value_object>(iterable_val) ? iterable_val->as_ordered_object().size() : 0;
+    // a dict, or a keys(), values() or items() view of one: Python raises when the dict's size changes during the loop, and a
+    // values() or items() view shows the value a key has NOW
+    value live_dict = is_val<value_object>(iterable_val) ? iterable_val : value();
+    int64_t view_kind = 0;
+    std::vector<value> view_keys;
+    if (const auto * va = cast_val<value_array>(iterable_val); va && va->seq == value_array_t::SEQ_DICT_VIEW && va->src) {
+        live_dict = va->src;
+        view_kind = va->aux[0];
+        if (view_kind != 0) for (const auto & kv : live_dict->as_ordered_object()) view_keys.push_back(kv.first);
+    }
+    const size_t dict_size_at_start = live_dict ? live_dict->as_ordered_object().size() : 0;
 
     std::vector<value> filtered_items;
     if (!live) {
@@ -739,6 +783,8 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
                     continue;
                 }
             }
+            // with an `if`, Jinja2 loops over (a, b) tuples rebuilt from the targets, so loop.previtem and nextitem are tuples
+            if (select_expr && test_expr && is_stmt<tuple_literal>(loopvar)) current = rebuild_target(loopvar, current);
             filtered_items.push_back(current);
         }
     }
@@ -750,13 +796,23 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
     bool noIteration = true, broke = false;
     const int64_t length0 = static_cast<int64_t>(seq.size());   // loop.length is read once (Jinja2 caches len() at its first use)
     for (size_t i = 0; i < seq.size(); i++) {
-        if (is_val<value_object>(iterable_val) && iterable_val->as_ordered_object().size() != dict_size_at_start) {
+        if (live_dict && live_dict->as_ordered_object().size() != dict_size_at_start) {
             throw std::runtime_error("RuntimeError: dictionary changed size during iteration");
         }
-        const value current_item = seq[i];
+        // a values() or items() view: the key's value as it is now (also for loop.nextitem, which Jinja2 reads one step ahead)
+        auto item_now = [&](size_t j) -> value {
+            if (view_kind != 0 && j < view_keys.size() && !(select_expr && test_expr)) {
+                value missing;
+                value now = live_dict->at(view_keys[j], missing);
+                if (now) return view_kind == 1 ? now : value(mk_val<value_tuple>(std::pair<value, value>(view_keys[j], now)));
+            }
+            return seq[j];
+        };
+        value current_item = item_now(i);
         context loop_scope(scope);
         value_object loop_obj = mk_val<value_object>();
         loop_obj->has_builtins = false; // loop object has no builtins
+        loop_obj->is_loop = true;
         loop_obj->insert("index", mk_val<value_int>(i + 1));
         loop_obj->insert("index0", mk_val<value_int>(i));
         loop_obj->insert("revindex", mk_val<value_int>(length0 - static_cast<int64_t>(i)));
@@ -775,7 +831,7 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
             });
         }
         loop_obj->insert("previtem", i > 0 ? seq[i - 1] : mk_val<value_undefined>("previtem"));
-        loop_obj->insert("nextitem", i < seq.size() - 1 ? seq[i + 1] : mk_val<value_undefined>("nextitem"));
+        loop_obj->insert("nextitem", i < seq.size() - 1 ? item_now(i + 1) : mk_val<value_undefined>("nextitem"));
         loop_obj->insert("cycle", mk_val<value_func>("cycle", [i](const func_args & a) -> value {
             // loop.cycle(a, b, ...): the argument number (index0 % count)
             if (a.count() == 0) throw std::runtime_error("TypeError: no items for cycling given");
@@ -797,7 +853,7 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
         noIteration = false;
     }
 
-    if (!broke && is_val<value_object>(iterable_val) && iterable_val->as_ordered_object().size() != dict_size_at_start) {
+    if (!broke && live_dict && live_dict->as_ordered_object().size() != dict_size_at_start) {
         throw std::runtime_error("RuntimeError: dictionary changed size during iteration");   // raised by the iterator's last next() too
     }
     JJ_DEBUG("For loop complete, total iterations: %zu", seq.size());
@@ -1157,6 +1213,8 @@ value member_expression::execute_member(context & ctx) const {
         // Jinja2's default Undefined raises for any attribute or item of an undefined value, also in front of |default
         throw std::runtime_error("UndefinedError: " + object->type() + " has no attribute or item '" + property->as_string().str() + "'");
 
+    } else if (is_val<value_object>(object) && cast_val<value_object>(object)->is_status) {
+        val = py_status_get(object, property);   // GetStatusWrapper.__getitem__: str(key).strip(); a missing one is a KeyError, so Undefined here
     } else if (is_val<value_object>(object)) {
         val = object->find(property);
         if (!val || is_val<value_undefined>(val)) {

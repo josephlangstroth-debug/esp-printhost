@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <map>
 #include <stdexcept>
 
@@ -282,6 +283,7 @@ bool py_equal(const value & a, const value & b) {
     if (a->is_none() && b->is_none()) return true;
     if (a->is_undefined() && b->is_undefined()) return true;
     if (is_val<value_func>(a) && is_val<value_func>(b) && a.get() == b.get()) return true;   // a macro equals itself
+    if (is_val<value_func>(a) && is_val<value_func>(b) && cast_val<value_func>(a)->class_like() && cast_val<value_func>(b)->class_like()) return cast_val<value_func>(a)->name == cast_val<value_func>(b)->name;
     if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
         if (array_seq(a) != array_seq(b)) return false;   // a range, a dict view and a generator are never equal to a list
         if (array_seq(a) == value_array_t::SEQ_GENERATOR) return a.get() == b.get();
@@ -292,7 +294,7 @@ bool py_equal(const value & a, const value & b) {
         return true;
     }
     if (is_val<value_object>(a) && is_val<value_object>(b)) {
-        if (cast_val<value_object>(a)->is_namespace || cast_val<value_object>(b)->is_namespace) return a.get() == b.get();   // identity
+        if (cast_val<value_object>(a)->is_namespace || cast_val<value_object>(b)->is_namespace || cast_val<value_object>(a)->is_status || cast_val<value_object>(b)->is_status) return a.get() == b.get();   // identity
         const auto & x = a->as_ordered_object();
         const auto & y = b->as_ordered_object();
         if (x.size() != y.size()) return false;
@@ -318,7 +320,7 @@ void need_hashable(const value & v) {
 // is one part
 std::vector<value> attr_parts(const value & attribute) {
     std::vector<value> parts;
-    if (!attribute || attribute->is_undefined() || attribute->is_none()) return parts;
+    if (!attribute || attribute->is_none()) return parts;   // an Undefined attribute is one part (nothing has it: every item gives Undefined)
     if (!is_val<value_string>(attribute)) { parts.push_back(attribute); return parts; }
     const std::string s = attribute->as_string().str();
     size_t b = 0;
@@ -331,6 +333,12 @@ std::vector<value> attr_parts(const value & attribute) {
         b = e + 1;
     }
     return parts;
+}
+
+// the attribute= argument of a filter, or no path when it was not passed (an Undefined that WAS passed is a path of one part)
+std::vector<value> attr_arg(const func_args & args, size_t pos) {
+    value v = py_arg_or_null(args, "attribute", pos);
+    return v ? attr_parts(v) : std::vector<value>();
 }
 
 // ignore_case(environment.getitem(...)) along a path: Undefined where an item or key is missing
@@ -347,6 +355,9 @@ value attr_key(const value & item, const std::vector<value> & parts, bool case_s
             for (const auto & kv : cur->as_ordered_object()) if (py_equal(kv.first, part)) { next = kv.second; break; }
         } else if (cur->is_undefined()) {
             fail("UndefinedError: an attribute of an undefined value");
+        }
+        if (next->is_undefined() && is_val<value_string>(part) && !cur->is_undefined()) {   // environment.getitem falls back to getattr
+            if (value m = py_get_attr(cur, part->as_string().str())) next = m;
         }
         cur = next;
         if (default_value && default_value->as_bool() && cur->is_undefined()) cur = default_value;
@@ -367,7 +378,7 @@ value py_filter_join(const value & input, const func_args & args) {
     args.ensure_kwargs({"d", "attribute"});
     args.ensure_count(0, 2);
     const value d = args.get_kwarg_or_pos("d", 0);
-    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    const std::vector<value> path = attr_arg(args, 1);
     const std::string delim = d->is_undefined() ? "" : value_to_py_str(d);
     std::string out;
     bool first = true;
@@ -700,7 +711,9 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
             std::vector<value> members;
             size_t j = i;
             while (j < keyed.size() && py_equal(keyed[j].first, keyed[i].first)) members.push_back(keyed[j++].second);
-            groups.push_back(tuple_of({keyed[i].first, list_of(std::move(members))}));
+            value g = tuple_of({keyed[i].first, list_of(std::move(members))});
+            static_cast<value_tuple_t *>(g.get())->field_names = {"grouper", "list"};   // Jinja2's _GroupTuple
+            groups.push_back(g);
             i = j;
         }
         out = list_of(std::move(groups));
@@ -714,7 +727,25 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         const std::string n = value_to_py_str(vn);
         if (input->is_undefined()) fail("UndefinedError: an undefined value has no attribute '" + n + "'");
         value m = py_get_attr(input, n);
+        if (!m && is_val<value_object>(input) && cast_val<value_object>(input)->is_namespace) {   // a namespace's attributes are its entries
+            value d = mk_val<value_undefined>(n);
+            m = input->at(n, d);
+            if (m->is_undefined()) m = nullptr;
+        }
         out = m ? m : mk_val<value_undefined>(n);
+        return true;
+    }
+    if (name == "random") {   // random.choice(seq): an empty sequence is an Undefined, a dict raises KeyError, a generator has no len()
+        fa.check("random", 0, {});
+        if (input->is_undefined()) { out = input; return true; }   // len(Undefined) is 0: choice raises IndexError and do_random returns an Undefined
+        if (is_val<value_object>(input)) fail("KeyError: 0");
+        if (is_val<value_array>(input) && array_seq(input) != value_array_t::SEQ_LIST && array_seq(input) != value_array_t::SEQ_RANGE) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+        if (!is_val<value_array>(input) && !is_val<value_string>(input)) fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
+        const std::vector<value> items = iter_values(input);
+        if (items.empty()) { out = mk_val<value_undefined>("No random item, sequence was empty."); return true; }
+        static uint64_t state = 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(std::time(nullptr));
+        state ^= state << 13; state ^= state >> 7; state ^= state << 17;   // xorshift64: a printer needs no better dice
+        out = items[static_cast<size_t>(state % items.size())];
         return true;
     }
     if (name == "dictsort") {
@@ -741,6 +772,21 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
 
 std::vector<value> py_iterate(const value & v) { return iter_values(v); }
 
+std::string py_strip_ws(const std::string & s) {
+    const std::u32string u = to32(s);
+    size_t b = 0, e = u.size();
+    while (b < e && is_space(u[b])) b++;
+    while (e > b && is_space(u[e - 1])) e--;
+    return to8(u.substr(b, e - b));
+}
+
+value py_status_get(const value & status, const value & key) {
+    value missing;
+    const std::string k = py_strip_ws(value_to_py_str(key));
+    value & v = status->at(k, missing);
+    return v;
+}
+
 // {x|sort(reverse=False, case_sensitive=False, attribute=None)}: sorted(value, key=..., reverse=...) is a stable sort
 // to a list, and a reverse sort keeps equal items in their original order
 value py_filter_sort(const value & input, const func_args & args) {
@@ -748,7 +794,7 @@ value py_filter_sort(const value & input, const func_args & args) {
     args.ensure_count(0, 3);
     const bool reverse = flag(args.get_kwarg_or_pos("reverse", 0));
     const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 1));
-    const value attribute = args.get_kwarg_or_pos("attribute", 2);
+    const value attribute = py_arg_or_null(args, "attribute", 2);
     // Jinja2 2.11 sorts by make_multi_attrgetter: the key of an item is a LIST with one entry per comma-separated attribute
     // (always a list, so two None keys or two Undefined keys compare equal and nothing raises)
     std::vector<std::vector<value>> paths;
@@ -783,7 +829,7 @@ value py_filter_minmax(const value & input, const func_args & args, bool want_ma
     args.ensure_kwargs({"case_sensitive", "attribute"});
     args.ensure_count(0, 2);
     const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 0));
-    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    const std::vector<value> path = attr_arg(args, 1);
     const std::vector<value> items = iter_values(input);
     if (items.empty()) return mk_val<value_undefined>();
     value best = items[0];
@@ -826,7 +872,7 @@ value sum_add(const value & a, const value & b) {
 value py_filter_sum(const value & input, const func_args & args) {
     args.ensure_kwargs({"attribute", "start"});
     args.ensure_count(0, 2);
-    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 0));
+    const std::vector<value> path = attr_arg(args, 0);
     value acc = py_arg_or_null(args, "start", 1);
     if (!acc) acc = mk_val<value_int>(0);
     else if (acc->is_undefined()) fail("UndefinedError: an undefined value used as the start of sum()");
@@ -844,7 +890,7 @@ value py_filter_unique(const value & input, const func_args & args) {
     args.ensure_kwargs({"case_sensitive", "attribute"});
     args.ensure_count(0, 2);
     const bool cs = flag(args.get_kwarg_or_pos("case_sensitive", 0));
-    const std::vector<value> path = attr_parts(args.get_kwarg_or_pos("attribute", 1));
+    const std::vector<value> path = attr_arg(args, 1);
     std::vector<value> seen, out;
     for (const auto & x : iter_values(input)) {
         value k = attr_key(x, path, cs);
@@ -864,6 +910,7 @@ value_object_t & dict_of(const value & v) { return *static_cast<value_object_t *
 value_array_t & list_ref(const value & v) { return *static_cast<value_array_t *>(v.get()); }
 
 void dict_update_from(value_object_t & d, const value & other) {
+    if (other->is_undefined()) fail("UndefinedError: " + other->type() + " has no attribute 'keys'");   // hasattr(x, 'keys') raises for an Undefined
     if (is_val<value_object>(other)) {
         const auto items = other->as_ordered_object();   // a copy: d.update(d) is fine
         for (const auto & kv : items) d.insert(kv.first, kv.second);
@@ -917,6 +964,7 @@ value dict_method(const value & self, const std::string & name) {
         }
         value r = list_of(std::move(out));
         static_cast<value_array_t *>(r.get())->seq = value_array_t::SEQ_DICT_VIEW;
+        static_cast<value_array_t *>(r.get())->src = a.self;   // live: the view follows later changes of the dict
         static_cast<value_array_t *>(r.get())->aux[0] = name == "keys" ? 0 : name == "values" ? 1 : 2;   // dict_keys / dict_values / dict_items: len, no subscript
         return r;
     });
@@ -1989,12 +2037,110 @@ value number_attr(const value & self, const std::string & name) {
 
 } // namespace
 
+namespace {
+
+// the name Python gives the class of a value
+std::string class_name(const value & v) {
+    if (const auto * a = cast_val<value_array>(v); a && a->seq == value_array_t::SEQ_DICT_VIEW) return a->aux[0] == 0 ? "dict_keys" : a->aux[0] == 1 ? "dict_values" : "dict_items";
+    if (is_val<value_object>(v) && cast_val<value_object>(v)->is_status) return "GetStatusWrapper";
+    if (is_val<value_func>(v)) return cast_val<value_func>(v)->class_like() ? "type" : cast_val<value_func>(v)->is_macro ? "Macro" : "function";
+    return py_type_name(v);
+}
+
+// the dunder methods of lists, tuples, dicts and strs that are not in their method tables: the operators and repr/str, and
+// __class__ (with __name__ on it). `l.__iadd__(x)` and `__imul__` change a list in place and return it
+value dunder_attr(const value & object, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), object); };
+    if (name == "__class__") {
+        auto c = mk_val<value_func>(class_name(object), [](const func_args &) -> value { fail("TypeError: cannot create instances of this class here"); });
+        c->is_class = true;
+        return c;
+    }
+    const bool container = is_val<value_array>(object) || is_val<value_object>(object) || is_val<value_string>(object);
+    if (!container) return nullptr;
+    // list, tuple and str have __rmul__ but no __radd__; a tuple (and a str) cannot change in place
+    if (name == "__radd__") return nullptr;
+    if ((name == "__iadd__" || name == "__imul__") && !(is_val<value_array>(object) && !is_val<value_tuple>(object))) return nullptr;
+    struct opmap { const char * dunder; const char * op; bool reflected; };
+    static const opmap ops[] = {{"__add__", "+", false}, {"__radd__", "+", true}, {"__mul__", "*", false}, {"__rmul__", "*", true},
+                                {"__eq__", "==", false}, {"__ne__", "!=", false}, {"__lt__", "<", false}, {"__le__", "<=", false},
+                                {"__gt__", ">", false}, {"__ge__", ">=", false}};
+    for (const opmap & m : ops) {
+        if (name != m.dunder) continue;
+        const std::string op = m.op;
+        const bool refl = m.reflected;
+        return bind([op, refl, name](const func_args & fa) -> value {
+            Args a(fa); a.check(name.c_str(), 1, 1);
+            return refl ? py_binary_op(*a.ctx, op, a.pos[0], a.self) : py_binary_op(*a.ctx, op, a.self, a.pos[0]);
+        });
+    }
+    if (name == "__iadd__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__iadd__", 1, 1);
+        if (is_val<value_array>(a.self) && !is_val<value_tuple>(a.self) && array_seq(a.self) == value_array_t::SEQ_LIST) {   // list += any iterable
+            const auto items = iter_values(a.pos[0]);
+            for (const auto & x : items) list_ref(a.self).push_back(x);
+            return a.self;
+        }
+        return py_binary_op(*a.ctx, "+", a.self, a.pos[0]);
+    });
+    if (name == "__imul__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__imul__", 1, 1);
+        if (is_val<value_array>(a.self) && !is_val<value_tuple>(a.self) && array_seq(a.self) == value_array_t::SEQ_LIST) {
+            value r = py_binary_op(*a.ctx, "*", a.self, a.pos[0]);
+            auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+            arr = r->as_array();
+            return a.self;
+        }
+        return py_binary_op(*a.ctx, "*", a.self, a.pos[0]);
+    });
+    if (name == "__reversed__" && !is_val<value_string>(object) && !is_val<value_tuple>(object) && array_seq(object) != value_array_t::SEQ_GENERATOR) {
+        return bind([](const func_args & fa) -> value {   // an iterator over the items, last first
+            Args a(fa); a.check("__reversed__", 0, 0);
+            std::vector<value> items = is_val<value_object>(a.self) ? std::vector<value>() : a.self->as_array();
+            if (is_val<value_object>(a.self)) for (const auto & kv : a.self->as_ordered_object()) items.push_back(kv.first);
+            std::reverse(items.begin(), items.end());
+            auto g = mk_val<value_array>(std::move(items));
+            g->seq = value_array_t::SEQ_GENERATOR;
+            g->aux[0] = is_val<value_object>(a.self) ? 8 : 5;
+            return g;
+        });
+    }
+    if (name == "__repr__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__repr__", 0, 0); return mk_str(value_to_string_repr(a.self)); });
+    if (name == "__str__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__str__", 0, 0); return mk_str(value_to_py_str(a.self)); });
+    return nullptr;
+}
+
+value py_get_attr_impl(const value & object, const std::string & name);
+
+} // namespace
+
 value py_get_attr(const value & object, const std::string & name) {
-    if (is_val<value_object>(object)) return cast_val<value_object>(object)->is_namespace ? nullptr : dict_method(object, name);   // a namespace has no methods
-    if (object->kind == value_kind::TUPLE) return seq_common(object, name);
+    value r = py_get_attr_impl(object, name);
+    if (!r && name.size() > 4 && name[0] == '_' && name[1] == '_') r = dunder_attr(object, name);
+    return r;
+}
+
+namespace {
+
+value py_get_attr_impl(const value & object, const std::string & name) {
+    if (const auto * ra = cast_val<value_array>(object); ra && ra->seq == value_array_t::SEQ_RANGE) {   // range.start, .stop, .step
+        if (name == "start") return mk_int(ra->aux[0]);
+        if (name == "stop") return mk_int(ra->aux[1]);
+        if (name == "step") return mk_int(ra->aux[2]);
+    }
+    if (is_val<value_object>(object)) {
+        const auto * o = cast_val<value_object>(object);
+        return o->is_namespace || o->is_status ? nullptr : dict_method(object, name);   // a namespace and Klipper's printer have no methods
+    }
+    if (object->kind == value_kind::TUPLE) {
+        const auto & fn = static_cast<const value_tuple_t *>(object.get())->field_names;
+        for (size_t i = 0; i < fn.size(); i++) if (fn[i] == name) return object->as_array()[i];
+        return seq_common(object, name);
+    }
     if (is_val<value_array>(object)) return list_method(object, name);
     if (is_val<value_string>(object)) return str_method(object, name);
     if (const auto * fn = cast_val<value_func>(object)) {
+        if (fn->class_like() && name == "__name__") return mk_str(fn->name == "namespace" ? "Namespace" : fn->name);
         if (fn->is_macro) {   // the attributes of Jinja2's Macro
             if (name == "name") return fn->name == "caller" ? mk_val<value_none>() : mk_str(fn->name);   // a call block's caller has no name
             if (name == "arguments") { std::vector<value> a; for (const auto & n : fn->macro_args) a.push_back(mk_str(n)); return tuple_of(std::move(a)); }
@@ -2007,5 +2153,7 @@ value py_get_attr(const value & object, const std::string & name) {
     if (is_intlike(object) || is_val<value_float>(object)) return number_attr(object, name);
     return nullptr;
 }
+
+} // namespace
 
 } // namespace jinja

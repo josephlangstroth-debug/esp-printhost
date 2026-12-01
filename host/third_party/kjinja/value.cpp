@@ -352,8 +352,7 @@ static value select_or_reject(const func_args & args) {
     args.ensure_val<value_array>(args.get_pos(0));
     value attr;
     if constexpr (lookup_attr) {
-        attr = args.get_pos(1);
-        args.ensure_val<value_string>(attr);
+        attr = args.get_pos(1);   // a name, an int index or none (the item itself): make_attrgetter takes any of them
     }
 
     auto & builtins = global_builtins();
@@ -507,6 +506,12 @@ const func_builtins & global_builtins() {
             if (step == 0) {
                 throw raised_exception("range() step argument must not be zero");
             }
+            out->seq = value_array_t::SEQ_RANGE;
+            out->aux[0] = start; out->aux[1] = stop; out->aux[2] = step;
+            if (out->range_len() > 100000) {   // range(2**40)|length must not build a trillion items: they are made when something needs them
+                out->lazy = true;
+                return out;
+            }
             if (step > 0) {
                 for (int64_t i = start; i < stop; i += step) {
                     out->push_back(mk_val<value_int>(i));
@@ -516,8 +521,6 @@ const func_builtins & global_builtins() {
                     out->push_back(mk_val<value_int>(i));
                 }
             }
-            static_cast<value_array_t *>(out.get())->seq = value_array_t::SEQ_RANGE;
-            out->aux[0] = start; out->aux[1] = stop; out->aux[2] = step;
             return out;
         }},
         {"tojson", tojson},
@@ -557,14 +560,14 @@ const func_builtins & global_builtins() {
         {"test_is_sequence", [](const func_args & args) -> value {
             // len(value) and value.__getitem__: a generator and a dict view fail one of them
             const value & v = args.get_pos(0);
-            if (is_val<value_object>(v) && cast_val<value_object>(v)->is_namespace) return mk_val<value_bool>(false);
+            if (is_val<value_object>(v) && (cast_val<value_object>(v)->is_namespace || cast_val<value_object>(v)->is_status)) return mk_val<value_bool>(false);
             const auto sq = array_seq(v);
             if (sq == value_array_t::SEQ_GENERATOR || sq == value_array_t::SEQ_DICT_VIEW) return mk_val<value_bool>(false);
             return mk_val<value_bool>(is_val<value_object>(v) || is_val<value_array>(v) || is_val<value_string>(v) || is_val<value_undefined>(v));
         }},
         {"test_is_mapping", [](const func_args & args) -> value {
             const value & v = args.get_pos(0);
-            return mk_val<value_bool>(is_val<value_object>(v) && !cast_val<value_object>(v)->is_namespace);
+            return mk_val<value_bool>(is_val<value_object>(v) && !cast_val<value_object>(v)->is_namespace && !cast_val<value_object>(v)->is_status && !cast_val<value_object>(v)->is_loop);
         }},
         {"test_is_lower", [](const func_args & args) -> value {
             args.ensure_count(1, 1);   // Jinja2: str(value).islower()
@@ -708,6 +711,33 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
 
 static value apply_filter_impl(context & ctx, std::string filter_id, value input, const func_args & args);
 
+int64_t value_array_t::range_len() const {
+    const __int128 a = aux[0], b = aux[1], s = aux[2];
+    if (s > 0) return b > a ? static_cast<int64_t>((b - a - 1) / s + 1) : 0;
+    return a > b ? static_cast<int64_t>((a - b - 1) / -s + 1) : 0;
+}
+
+void value_array_t::sync_impl() const {
+    auto * self = const_cast<value_array_t *>(this);
+    if (seq == SEQ_DICT_VIEW && src) {   // keys(), values(), items() follow the dict as it is now
+        std::vector<value> out;
+        for (const auto & kv : src->as_ordered_object()) {
+            out.push_back(aux[0] == 0 ? kv.first : aux[0] == 1 ? kv.second : value(mk_val<value_tuple>(kv)));
+        }
+        self->val_arr = std::move(out);
+        return;
+    }
+    if (lazy) {
+        const int64_t n = range_len();
+        if (n > 20000000) throw std::runtime_error("MemoryError: a range of " + std::to_string(n) + " items is too long to build");
+        std::vector<value> out;
+        out.reserve(static_cast<size_t>(n));
+        for (int64_t i = 0; i < n; i++) out.push_back(mk_val<value_int>(aux[0] + i * aux[2]));
+        self->val_arr = std::move(out);
+        self->lazy = false;
+    }
+}
+
 value py_take_all(const value & v) {
     auto out = mk_val<value_array>(v->as_array());
     if (array_seq(v) == value_array_t::SEQ_GENERATOR) static_cast<value_array_t *>(v.get())->val_arr.clear();
@@ -739,13 +769,54 @@ static void check_filter_signature(const std::string & filter_id, const func_arg
     }
 }
 
+// Jinja2 2.11's own filter and test names (the parser rejects any other, as Jinja2 does when it compiles a template)
+bool kj_filter_known(const std::string & name) {
+    struct sig { const char * name; int maxpos; const char * kws; bool variadic; };
+    static const sig sigs[] = {
+#include "filter_sigs.inc"
+    };
+    for (const sig & sg : sigs) if (name == sg.name) return true;
+    return false;
+}
+
+bool kj_test_known(const std::string & name) {
+    struct sig { const char * name; size_t nargs; };
+    static const sig sigs[] = {
+#include "test_sigs.inc"
+    };
+    for (const sig & sg : sigs) if (name == sg.name) return true;
+    return false;
+}
+
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
     check_filter_signature(filter_id, args);
     if (filter_id == "items") throw std::runtime_error("TemplateAssertionError: no filter named 'items'");   // Jinja 3.x only
+    if (is_val<value_object>(input) && cast_val<value_object>(input)->is_status) {   // Klipper's GetStatusWrapper: iterable and subscriptable, nothing else
+        if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'GetStatusWrapper' has no len()");
+        if (filter_id == "last" || filter_id == "reverse") throw std::runtime_error("TypeError: 'GetStatusWrapper' object is not reversible");
+        if (filter_id == "tojson") throw std::runtime_error("TypeError: Object of type GetStatusWrapper is not JSON serializable");
+        if (filter_id == "dictsort") throw std::runtime_error("AttributeError: 'GetStatusWrapper' object has no attribute 'items'");
+    }
+    if (is_val<value_object>(input) && cast_val<value_object>(input)->is_namespace && filter_id == "dictsort") throw std::runtime_error("AttributeError: items");
     if (filter_id == "string") return mk_val<value_string>(value_to_py_str(input));   // soft_unicode(value): str() of anything, Undefined is ''
     const auto seq = array_seq(input);
     // the input was a list, tuple, range, dict view or dict: reversed() of it is an iterator (of a generator it is a list)
     const bool from_seq = seq != value_array_t::SEQ_GENERATOR && (is_val<value_array>(input) || is_val<value_object>(input));
+    if (seq == value_array_t::SEQ_RANGE) {   // length, first and last of a range are arithmetic (range(2**40) has no items to build)
+        const auto * r = static_cast<const value_array_t *>(input.get());
+        const int64_t n = r->range_len();
+        if (filter_id == "length" || filter_id == "count") return mk_val<value_int>(n);
+        if (filter_id == "first") return n > 0 ? value(mk_val<value_int>(r->aux[0])) : value(mk_val<value_undefined>("No first item, sequence was empty."));
+        if (filter_id == "last") return n > 0 ? value(mk_val<value_int>(r->aux[0] + (n - 1) * r->aux[2])) : value(mk_val<value_undefined>("No last item, sequence was empty."));
+    }
+    // which Python generator or iterator a result stands for (only its printed text depends on it)
+    int64_t gen_code = filter_id == "map" ? 1 : filter_id == "batch" ? 2 : filter_id == "slice" ? 3 : filter_id == "unique" ? 4 : 0;
+    if (filter_id == "reverse") {
+        if (is_val<value_object>(input)) gen_code = 8;
+        else if (seq == value_array_t::SEQ_DICT_VIEW) gen_code = 8 + static_cast<const value_array_t *>(input.get())->aux[0];
+        else if (seq == value_array_t::SEQ_RANGE) gen_code = 7;
+        else gen_code = is_val<value_tuple>(input) ? 6 : 5;
+    }
     if (seq == value_array_t::SEQ_GENERATOR) {
         if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'generator' has no len()");
         if (filter_id == "last") throw std::runtime_error("TypeError: 'generator' object is not reversible");
@@ -761,8 +832,9 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         for (const char * n : iterating) {
             if (filter_id == n) { input = py_take_all(input); break; }
         }
-    } else if (seq != value_array_t::SEQ_LIST) {
-        input = mk_val<value_array>(input->as_array());   // a view or a range filters like a list
+    } else if (seq != value_array_t::SEQ_LIST && filter_id != "default" && filter_id != "d") {
+        if (seq == value_array_t::SEQ_DICT_VIEW && filter_id == "random") throw std::runtime_error("TypeError: 'dict_keys' object is not subscriptable");
+        input = mk_val<value_array>(input->as_array());   // a view or a range filters like a list (|default hands the same object back)
     }
     value out = apply_filter_impl(ctx, filter_id, input, args);
     if (is_val<value_array>(out) && array_seq(out) == value_array_t::SEQ_LIST) {
@@ -772,6 +844,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         if (gen) {
             if (is_val<value_tuple>(out)) out = mk_val<value_array>(out->as_array());   // reversed(tuple) is an iterator too, not a tuple
             static_cast<value_array_t *>(out.get())->seq = value_array_t::SEQ_GENERATOR;
+            static_cast<value_array_t *>(out.get())->aux[0] = gen_code;
         }
     }
     return out;
@@ -823,7 +896,7 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         {
             // json.dumps raises TypeError for an Undefined (or a function) anywhere inside the value
             std::function<void(const value &, int)> check = [&](const value & x, int depth) {
-                if (x->is_undefined() || is_val<value_func>(x) || (is_val<value_object>(x) && cast_val<value_object>(x)->is_namespace)) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
+                if (x->is_undefined() || is_val<value_func>(x) || (is_val<value_object>(x) && (cast_val<value_object>(x)->is_namespace || cast_val<value_object>(x)->is_status))) throw std::runtime_error("TypeError: Object of type " + py_type_name(x) + " is not JSON serializable");
                 if (depth > 200) return;
                 if (is_val<value_array>(x)) for (const auto & e : x->as_array()) check(e, depth + 1);
                 else if (is_val<value_object>(x)) for (const auto & kv : x->as_ordered_object()) check(kv.second, depth + 1);
@@ -846,7 +919,7 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         return mk_val<value_string>(res);
     } else if (filter_id == "center" || filter_id == "truncate" || filter_id == "wordcount" || filter_id == "striptags" || filter_id == "filesizeformat" ||
                filter_id == "safe" || filter_id == "upper" || filter_id == "lower" || filter_id == "capitalize" || filter_id == "escape" || filter_id == "urlencode" || filter_id == "batch" ||
-               filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort" || filter_id == "indent") {
+               filter_id == "slice" || filter_id == "groupby" || filter_id == "attr" || filter_id == "dictsort" || filter_id == "indent" || filter_id == "random") {
         value out;
         if (py_apply_filter(filter_id, input, args, out)) return out;
         throw std::runtime_error("internal: py_apply_filter does not know " + filter_id);
@@ -2021,7 +2094,10 @@ std::string value_to_string_repr(const value & val) {
         static std::vector<const value_t *> printing;
         if (is_val<value_array>(val) || is_val<value_object>(val)) {
             for (const value_t * p : printing) {
-                if (p == val.get()) return is_val<value_object>(val) ? "{...}" : (val->kind == value_kind::TUPLE ? "(...)" : "[...]");
+                if (p == val.get()) {
+                    if (is_val<value_object>(val)) return cast_val<value_object>(val)->is_namespace ? "<Namespace {...}>" : "{...}";
+                    return val->kind == value_kind::TUPLE ? "(...)" : "[...]";
+                }
             }
         }
         struct pushed {

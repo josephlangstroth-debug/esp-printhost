@@ -577,6 +577,7 @@ struct filter_expression : public expression {
 struct filter_statement : public statement {
     statement_ptr filter;
     statements body;
+    bool chained = false;   // an inner filter of {% filter a|b %}: its result goes to the next filter as it is
 
     filter_statement(statement_ptr && filter, statements && body)
         : filter(std::move(filter)), body(std::move(body)) {

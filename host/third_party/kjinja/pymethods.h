@@ -59,6 +59,14 @@ value py_filter_sum(const value & input, const func_args & args);   // Jinja2's 
 // pprint.pformat(value) with its defaults (indent 1, width 80, sorted dict keys), what Jinja2's |pprint filter prints
 std::string py_pformat(const value & v);
 
+// Klipper's GetStatusWrapper (the `printer` variable, an object with is_status set): __getitem__ looks up str(key).strip();
+// nullptr when there is no such status object
+value py_status_get(const value & status, const value & key);
+std::string py_strip_ws(const std::string & s);   // str.strip()
+
+// Python's a <op> b for a binary operator (+ * == != < <= > >=), the operator code behind l.__add__(x) and friends
+value py_binary_op(context & ctx, const std::string & op, const value & a, const value & b);
+
 // Python's type name of a value, for error texts
 std::string py_type_name(const value & v);
 

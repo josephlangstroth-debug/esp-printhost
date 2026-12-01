@@ -200,7 +200,11 @@ Outcome render_case(const json& macro, const json& vars, const json& printer_ctx
         for (auto it = vars.begin(); it != vars.end(); ++it)
             g->insert(it.key(), to_val(it.value()));
     }
-    g->insert("printer", to_val(printer_ctx["printer"]));
+    {   // Klipper's printer is a GetStatusWrapper: item access, `in` and iteration only
+        jinja::value pv = to_val(printer_ctx["printer"]);
+        if (jinja::is_val<jinja::value_object>(pv)) jinja::cast_val<jinja::value_object>(pv)->is_status = true;
+        g->insert("printer", pv);
+    }
     add_actions(g, rec);
     if (!delayed) {
         g->insert("params", to_val(cs["params"]));
