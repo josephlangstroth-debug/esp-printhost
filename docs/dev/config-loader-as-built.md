@@ -22,6 +22,12 @@ Task 18 compares against these numbers, not against any written before the merge
 has 188 macros and 5 delayed gcodes (`188 5`). The counts equal those measured before the merge at `d3a6c37` (13352 / 8685 / 936; 48 and
 2199): `86022f8` changed limits and one test line but no pass count. The ctest total rose from 5 to 6 because of the new test.
 
+
+Re-checked 2026-12-01 at 2f30304 (after merging a25cb8f, which adds gcode_rt_diff to the default cluster targets) from a
+CLEAN build directory: "100% tests passed, 0 tests failed out of 6". Before that merge the default run from a clean build
+directory failed gcode_rt_diff_synthetic as "Not Run" (the Task 1 reviewer's finding); the 6-of-6 row above held only in a
+build directory where gcode_rt_diff had been built earlier.
+
 ## Task 1: Reference reading, bring-up, notes, and amending the design
 
 No code. Files: `docs/dev/config-loader-reference-notes.md` (sections N1 to N9), this file, design amendments, `host/tools/ratos_oracle/fetch_refs.py`,
