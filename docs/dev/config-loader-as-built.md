@@ -266,8 +266,8 @@ the fixed piece (no backtracking into it), the last piece is anchored at the end
 `..` inside a pattern reaches the Vfs unnormalised and resolves physically (P6; vectors `*/../*.cfg`, `sub/nodir/../*.cfg`). A relative pattern with magic and no directory lists the directory `""`, which a Vfs answers with
 false, so it yields nothing (Python would list the working directory); the include walker always joins against `/` first.
 
-Vectors: `fnmatch` 2768 cases: 17 names x 66 hand patterns as `one` cases, every pattern of length 1..4 over `[ ] ! - a b` against 12 names as `many` cases, and star-chain cases. `glob` 117 cases over four
-trees (general, hidden names, ordering, empty), expected from `glob.glob` on a real scratch tree (sorted), 4 files-with-dir-named-`x.cfg` style cases included. The exhaustive set raised no exception in Python (no IndexError,
+Vectors: `fnmatch` 2768 cases: 17 names x 71 hand patterns as `one` cases (1207), every pattern of length 1..4 over `[ ] ! - a b` against 12 names as `many` cases, and star-chain cases. `glob` 117 cases over four
+trees (general, hidden names, ordering, empty), expected from `glob.glob` on a real scratch tree (sorted). The exhaustive set raised no exception in Python (no IndexError,
 no re.error), so no error-shaped expectation exists. Case format of `glob`: `{"id","files":{"/v/..":""},"dirs":[...],"pattern","expect":[..]}`; the C++ test mounts a MemBackend at `/v`.
 
 Cluster results at this commit: cfg_tests 22734 passed, 0 failed; ph_tests 13352, gcode_rt_tests 8685 (unchanged); `100% tests passed, 0 tests failed out of 7`.
