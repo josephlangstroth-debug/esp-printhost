@@ -142,19 +142,27 @@ void test_macro_scenarios_match_oracle() {
 void test_config_errors_match_oracle() {
     std::ifstream f(scen_path("expected/config_errors.json"));
     json cases = json::parse(f);
-    CHECK(cases.size() == 8);
+    // one record for every case of the input file, in its order (the oracle's --check holds the two files together)
+    std::ifstream in(scen_path("config_errors.json"));
+    json inputs = json::parse(in);
+    CHECK(cases.size() == inputs.size());
+    CHECK(!cases.empty());
+    for (size_t i = 0; i < cases.size() && i < inputs.size(); i++) CHECK(cases[i].at("id") == inputs[i].at("id"));
+    // the shared check sees a difference in the stage and in the message: it is what gcode_rt_diff reports
+    if (!cases.empty()) {
+        json bad_stage = cases[0];
+        bad_stage["stage"] = bad_stage.at("stage") == "load" ? "connect" : "load";
+        CHECK(!check_config_case(bad_stage).empty());
+        json bad_text = cases[0];
+        bad_text["error"] = "not the error of this case";
+        CHECK(!check_config_case(bad_text).empty());
+    }
     for (const json& c : cases) {
-        const std::string id = c.at("id").get<std::string>();
-        ConfigCaseResult r = run_config_case(c.at("raw"));
-        const std::string want = c.at("error").get<std::string>();
-        if (r.stage != c.at("stage").get<std::string>()) printf("%s: stage '%s'\n", id.c_str(), r.stage.c_str());
-        CHECK(r.stage == c.at("stage").get<std::string>());
-        // a text stored cut after ": " carries Python's own reason (Decision 6d): only the part up to it is compared
-        const bool cut = want.size() >= 2 && want.compare(want.size() - 2, 2, ": ") == 0;
-        const bool same = cut ? starts_with(r.error, want) : r.error == want;
-        if (!same) printf("%s: error '%s', want '%s'%s\n", id.c_str(), r.error.c_str(), want.c_str(), cut ? " (prefix)" : "");
-        CHECK(same);
-        if (cut) CHECK(r.error.size() > want.size());  // the C++ side gives some reason
+        CHECK(c.contains("raw"));
+        CHECK(c.at("stage") == "load" || c.at("stage") == "connect");
+        const std::string bad = check_config_case(c);
+        if (!bad.empty()) printf("%s\n", bad.c_str());
+        CHECK(bad.empty());
     }
 }
 

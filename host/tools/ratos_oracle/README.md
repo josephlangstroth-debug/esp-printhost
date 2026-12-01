@@ -352,6 +352,12 @@ directory with the same loader and comparison as `--synthetic`; for every mismat
 and kind of the first differing event and both events, to the terminal only. Exit status 0 means all scenarios match
 and there are no state violations and no leaks. `--chaos S` works as in `--synthetic`.
 
+Config-error cases of a probe directory are cases of `config_errors.json` in it (`[{"id": ..., "cfg": "<cfg text>"}]`,
+one cfg per case; a world named `bare` must exist). The oracle writes `DIR/expected/config_errors.json` (stage and
+message) for them and `gcode_rt_diff --synthetic --dir DIR` compares it too (the same check as the
+`config_errors_match_oracle` test, one record per case), printing `config-error cases N  match M  mismatch K` and a
+`CONFIG-ERROR MISMATCH ...` line for each difference; any difference makes the exit status 1.
+
 Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
 `host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
 one that you commit elsewhere.

@@ -463,4 +463,20 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
     return r;
 }
 
+std::string check_config_case(const json& c) {
+    const std::string id = c.at("id").get<std::string>();
+    ConfigCaseResult r = run_config_case(c.at("raw"));
+    const std::string want_stage = c.at("stage").get<std::string>();
+    const std::string want = c.at("error").get<std::string>();
+    if (r.stage != want_stage) return id + ": stage '" + r.stage + "', want '" + want_stage + "'";
+    const bool cut = want.size() >= 2 && want.compare(want.size() - 2, 2, ": ") == 0;
+    if (cut) {
+        if (r.error.compare(0, want.size(), want) != 0 || r.error.size() <= want.size())
+            return id + ": error '" + r.error + "', want '" + want + "' and a reason after it";
+    } else if (r.error != want) {
+        return id + ": error '" + r.error + "', want '" + want + "'";
+    }
+    return "";
+}
+
 }  // namespace ph::gc::testkit

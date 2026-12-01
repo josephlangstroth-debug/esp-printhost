@@ -9,7 +9,8 @@
 //   gcode_rt_diff --synthetic --dir DIR [...]                   probe mode: the same loader and comparison on a
 //                 scratch directory laid out like test/gcode_rt/scenarios, goldens written by
 //                 `runtime_oracle.py --probe DIR` (host/tools/ratos_oracle/README.md, "Probe mode"). Per mismatching
-//                 scenario it prints the index and kind of the first differing event and both events.
+//                 scenario it prints the index and kind of the first differing event and both events. A directory with
+//                 expected/config_errors.json also has its config-error cases compared (stage and message).
 //
 // <golden-dir> is host/test/ratos/golden (scenarios.json, macros_raw.json, ctx_*.json, streams*.jsonl; generated,
 // RatOS-derived, never committed). --effects-off runs the runtime with every effect op disabled and compares with
@@ -403,6 +404,26 @@ int main(int argc, char** argv) {
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
+    // ---- the config-error cases of the directory (synthetic worlds and probe directories): stage and message
+    size_t config_cases = 0, config_mismatch = 0;
+    if (synthetic) {
+        std::ifstream cf(scenarios_dir() + "/expected/config_errors.json");
+        if (cf) {
+            try {
+                for (const json& c : json::parse(cf)) {
+                    config_cases++;
+                    const std::string bad = check_config_case(c);
+                    if (bad.empty()) continue;
+                    config_mismatch++;
+                    printf("CONFIG-ERROR MISMATCH %s\n", bad.c_str());
+                }
+            } catch (const std::exception& e) {
+                config_mismatch++;
+                printf("CONFIG-ERROR MISMATCH expected/config_errors.json: %s\n", e.what());
+            }
+        }
+    }
+
     // ---- chaos
     std::string chaos_line;
     bool chaos_ok = true;
@@ -450,6 +471,8 @@ int main(int argc, char** argv) {
     }
     printf("scenarios %zu  match %zu  mismatch %zu  state-violations %zu  leaks %zu\n", total.scenarios, total.match,
            total.mismatch, total.violations, total.leaks);
+    if (config_cases || config_mismatch)
+        printf("config-error cases %zu  match %zu  mismatch %zu\n", config_cases, config_cases - config_mismatch, config_mismatch);
     printf("(%s%s, %.1f s)\n", synthetic ? "synthetic scenarios" : "RatOS goldens", effects_off ? ", effects off" : "", secs);
 
     std::vector<std::pair<std::string, Cause*>> ranked;
@@ -526,6 +549,6 @@ int main(int argc, char** argv) {
         f << j.dump(1) << "\n";
     }
 
-    const bool ok = total.mismatch == 0 && total.violations == 0 && total.leaks == 0 && chaos_ok;
+    const bool ok = config_mismatch == 0 && total.mismatch == 0 && total.violations == 0 && total.leaks == 0 && chaos_ok;
     return ok ? 0 : 1;
 }
