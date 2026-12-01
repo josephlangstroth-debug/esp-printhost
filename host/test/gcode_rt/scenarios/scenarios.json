@@ -1470,5 +1470,43 @@
     "text": "P_A"
    }
   ]
+ },
+ {
+  "id": "delayed_nul_duration",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPDATE_DELAYED_GCODE ID=T_ONCE DURATION=\"2\u0000\""
+   },
+   {
+    "kind": "advance",
+    "to": 1010.0
+   }
+  ]
+ },
+ {
+  "id": "delayed_nul_id",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPDATE_DELAYED_GCODE ID=\"T_ONCE\u0000\" DURATION=2"
+   },
+   {
+    "kind": "advance",
+    "to": 1010.0
+   }
+  ]
  }
 ]
