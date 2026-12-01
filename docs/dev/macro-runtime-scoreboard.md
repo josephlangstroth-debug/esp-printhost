@@ -31,8 +31,8 @@ perturb  scenarios 1128  match 1128  mismatch   0  state-violations 0  leaks 0
 total    scenarios 2199  match 2199  mismatch   0  state-violations 0  leaks 0
 ```
 
-`gcode_rt_diff --synthetic`: 48 scenarios, 48 match, self-test ok. Plain suite: ph_tests 13352 passed, gcode_rt_tests
-8685 passed. With `--effects-off` the totals are the same: 2199 scenarios, 2199 match, 0 mismatch, 0 violations, 0 leaks.
+`gcode_rt_diff --synthetic`: 55 scenarios, 55 match, self-test ok, 8 of 8 config-error cases match. Plain suite: ph_tests
+13352 passed, gcode_rt_tests 8701 passed. With `--effects-off` the totals are the same: 2199 scenarios, 2199 match, 0 mismatch, 0 violations, 0 leaks.
 `--chaos 60` (sample): 13,194 runs, `chaos seeds 60: all identical` (105 s on the cluster, none skipped now that no
 scenario differs without chaos). The first scoreboard (84 + 63
 mismatches) is kept under "History".
@@ -60,10 +60,35 @@ Python prints the value; the C++ run reports a render error.
 
 ## Engine causes
 
-None. No scenario ends in a `kj_render` failure that Python does not also have; nothing is handed to the engine engineer.
+None of the RatOS scenarios: no scenario of the RatOS goldens ends in a `kj_render` failure that Python does not also
+have. The macro-world probes of 2026-12-01 (testers' own worlds, compared with real Klipper through
+`runtime_oracle.py --probe`) found the three engine causes below. Nothing was fixed here: the engine is being changed
+in another worktree, and `host/third_party/kjinja` was not touched. Each template below is a bare Jinja2 template of
+mine; "Jinja2" is the real result under jinja2 2.11.3 (the oracle's venv), "engine" is what the C++ runtime did with the
+same text in a macro (`gcode_rt_diff --synthetic --dir`, probe `pf1`). The runtime's error unwinding was identical to
+Klipper's in all of them; only the render differs. The testers' scenario ids (their probe directories, gitignored) are
+given for finding the cases again.
+
+| # | Template | Jinja2 | Engine | Testers' ids |
+|---|---|---|---|---|
+| E1 | `{{ 'abc'\|int(base=2,bogus=1) }}` | `TypeError: do_int() got an unexpected keyword argument 'bogus'` | renders `0` | render_RE_FILTER2, expr_37 |
+| E2 | `{{ 1\|string\|int(0,16,5) }}` | `TypeError: do_int() takes from 1 to 3 positional arguments but 4 were given` | renders `1` | expry_06 |
+| E3 | `{{ [1]\|first(1) }}` | `TypeError: do_first() takes 2 positional arguments but 3 were given` | renders `1` | expry_07 |
+| E4 | `{{ 10**10**10 }}` | `**` is left-associative in Jinja2, so this is (10**10)**10: renders 1 followed by 100 zeros (Python big integer) | the render fails (no big integers); this is the declared deviation "ints beyond int64" of Decision 8 | expr_40 |
+| E5 | `{{ lipsum(0) }}` and `{{ lipsum(0)\|length }}` | renders `` (empty) and `0` | the render fails | expr_47, expry_03 |
+
+E1 to E3: the engine's filters accept surplus arguments (keyword or positional) where a Python filter function raises
+`TypeError`, so a macro that has such a call fails at render in Klipper and runs in the C++ runtime. E5: `lipsum` is a
+Jinja2 default global that no RatOS macro uses; `lipsum(1, False, 1, 1)` raises `ValueError` on both sides and matched. None
+of the five reaches the RatOS macro set as far as a text search shows (counts over the 188 macros: `lipsum` 0, a `first(`
+or `int(` filter call with arguments 0; `**` appears in 1 macro, PRIME_BLOB, whose scenarios match).
 
 ## History (one line of aggregates per step)
 
+- Probe findings (2026-12-01): worlds helpdesc, gcodeobj and nanwake added (synthetic 48 to 55 scenarios), two runtime fixes
+  (an empty description is a help text; a NaN timer wake time is never due), three test-kit or reference fixes (printer.gcode,
+  config-error cases in gcode_rt_diff, NaN in a golden stream). RatOS totals unchanged: 2199 of 2199, ratos_diff cases 936
+  match 936; the engine causes E1 to E5 above are recorded only.
 - Task 20 close (2026-12-01): every run prints `state-violations 0  leaks 0`. `--chaos 60` sample: 13,194 runs, all identical, 0
   skipped (104 s); `--chaos 60 --chaos-all`: 131,940 runs, all identical, 0 skipped (1,050 s on the cluster, 21 min job
   including the other runs); `--effects-off`: 2199 of 2199; `--effects-off --chaos 60`: all identical. Step limit raised to 102,520
