@@ -35,6 +35,22 @@ const TestEntry kTests[] = {
     {"glob_sorted_by_codepoint_dash_before_dot", cfgt::test_glob_sorted_by_codepoint_dash_before_dot},
     {"glob_trailing_slash_matches_directories_only", cfgt::test_glob_trailing_slash_matches_directories_only},
     {"glob_nonmagic_basename_after_magic_dir_uses_lexists", cfgt::test_glob_nonmagic_basename_after_magic_dir_uses_lexists},
+    {"parser_vectors", cfgt::test_parser_vectors},
+    {"parser_tab_hash_adds_blank_line_semicolon_does_not", cfgt::test_parser_tab_hash_adds_blank_line_semicolon_does_not},
+    {"parser_first_delimiter_wins", cfgt::test_parser_first_delimiter_wins},
+    {"parser_header_is_greedy_and_trailing_text_ignored", cfgt::test_parser_header_is_greedy_and_trailing_text_ignored},
+    {"parser_inline_comment_rules", cfgt::test_parser_inline_comment_rules},
+    {"parser_repeated_option_keeps_first_position", cfgt::test_parser_repeated_option_keeps_first_position},
+    {"parser_continuation_needs_deeper_indent_than_the_opening_line", cfgt::test_parser_continuation_needs_deeper_indent_than_the_opening_line},
+    {"parser_default_section_is_not_a_section", cfgt::test_parser_default_section_is_not_a_section},
+    {"parser_error_missing_header_text_and_midbuffer_state", cfgt::test_parser_error_missing_header_text_and_midbuffer_state},
+    {"parser_error_parsing_errors_collects_every_bad_line", cfgt::test_parser_error_parsing_errors_collects_every_bad_line},
+    {"parser_nonascii_name_is_host_issue_and_parsing_continues", cfgt::test_parser_nonascii_name_is_host_issue_and_parsing_continues},
+    {"limit_sections_over_max_is_overflow", cfgt::test_limit_sections_over_max_is_overflow},
+    {"limit_options_over_max_is_overflow", cfgt::test_limit_options_over_max_is_overflow},
+    {"limit_line_over_max_is_host_issue", cfgt::test_limit_line_over_max_is_host_issue},
+    {"limit_arena_over_max_is_overflow", cfgt::test_limit_arena_over_max_is_overflow},
+    {"store_freeze_drops_orphans_and_keeps_order", cfgt::test_store_freeze_drops_orphans_and_keeps_order},
 };
 }  // namespace
 

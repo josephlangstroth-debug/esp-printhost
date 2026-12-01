@@ -274,3 +274,33 @@ Cluster results at this commit: cfg_tests 22734 passed, 0 failed; ph_tests 13352
 The red step (glob.h hidden) failed with `fatal error: ph/cfg/glob.h: No such file or directory`; as in Task 5, glob.cpp was written before the red run and glob.h was hidden for it, then restored.
 
 Deviations: none from the plan's design. One build fix: `-Wmissing-field-initializers` rejected aggregate `Tok{kind}`, so `Tok` has a constructor. The default ctest count is 7.
+
+## Task 7: the store, the arena and the parser core
+
+Files: `host/include/ph/cfg/{store,reader}.h`, `host/src/cfg/{store,reader}.cpp` (join `ph_cfg`), `host/test/cfg/{result_json.h,result_json.cpp}` (new library `ph_cfg_testkit`,
+PUBLIC include dir `test/cfg`, SYSTEM `third_party`; `cfg_tests` links it), `host/test/cfg/test_parser.cpp` (joins `cfg_tests`; 16 tests).
+
+Interfaces as built (namespace `ph::cfg`) are the plan's Interfaces block: `Span`, `Origin`, `Arena`, `OptionRec`, `SectionRec`, `ConfigStore`, `ParserProfile`, `HostIssue`, `ReadStatus`,
+`ParserCore::read(text, source, file, first_line)`, `append_fileconfig(store, limits, data, source, file, first_line)`; test kit `cfgt::store_sections_json`, `cfgt::store_defaults_json`, `cfgt::run_parser_case`.
+Differences and details:
+- `Arena` is copyable (deep copy through its AllocFn, so `ConfigStore` is copyable); chunks are released with `::operator delete`, so a custom `AllocFn` must return operator-new compatible memory.
+  `bytes()` counts every byte ever put (live + orphaned); `freeze()` rebuilds from live records, so afterwards it equals the live name and value bytes.
+- `ConfigStore::open_section` after an overflow returns an internal scratch section for any name not yet present; `set_value` into it stores nothing. `get_raw` and `has_option` lower-case the option by ASCII rules like `has_option`.
+  `options(section)` of a missing section or of "DEFAULT" returns nothing (Python raises NoSectionError there). `set_value` on an existing option replaces value AND origin in the first position.
+- Limits: `ph-limit-sections` when a new section would exceed `max_sections`; `ph-limit-options` at `max_options` (all options, [DEFAULT] included); `ph-limit-text` when arena bytes plus the new name and value would exceed `max_arena_bytes`.
+  `ParserCore::read` reports the first overflow of a call as one `HostIssue` with that code (once per call) and goes on parsing, so later K-class errors are still found.
+- `ph-limit-line`: a line longer than `max_line_bytes` (counted without its `\n`) is a `HostIssue` and is parsed and stored like any other line (the issue is informational; the arena limit protects memory).
+- `ParserCore::read` details: a bad line (neither header nor option) does NOT close the open option (as in `_read`, where `optname` survives); an option with an empty name is recorded as an error line AND stored (as `_read` does), never continued;
+  `MissingSectionHeader` stops the buffer at once and discards a pending `ParsingError`; line numbers in the Python texts are counted from the buffer start (`'[line %2d]'`), `Origin.line` from `first_line`.
+  The header rule is `value[0] == '['` and the last `]` at index >= 2 (greedy `.+`); the option name ends where the whitespace run before the FIRST `=` or `:` begins (lazy `.*?` then `\s*`).
+  Inline `;` and `#` are searched with the nested `while` of `_read` ported literally; "preceded by whitespace" looks at the previous code point (so NBSP or U+2028 before `;` counts).
+- Test kit `run_parser_case` applies text-mode newline translation (CRLF and lone CR to LF) before parsing, and returns `{"skip": reason}` for a missing main file, a directory and invalid UTF-8. It also returns `host` (issue codes) and `error.class/text/inexact`.
+- `parser_vectors` replays `reader/parser.jsonl`: 136 of 144 cases are compared (ok, error class, error text unless the repr is inexact, sections and defaults for ok cases); 8 are left to Task 8 because Klipper
+  follows an include (`expect.files` has more than one entry) or the main file is unreadable (missing, a directory, invalid UTF-8). 4 failing cases carry a non-ASCII repr and are compared on class only (plan decision 3).
+  One ok case (`plain_unicode_names`) has option names that Python lower-cases beyond ASCII (U+00C4, U+0130): it is host-refused (`ph-nonascii-name`) and compared on `ok` only.
+
+Cluster results at this commit: cfg_tests parser 204 + limit 27 + store 7 checks, 0 failed; default run `100% tests passed, 0 tests failed out of 7` (ph_tests, gcode_rt_tests, ratos_diff, gcode_rt_diff_synthetic all Passed).
+The red step (store.h hidden) failed with `fatal error: ph/cfg/store.h: No such file or directory`; as in Tasks 5 and 6 the implementation was written before the red run.
+
+Deviations: none from the plan's design. The 15 tests named in the plan are 16 here (`store_freeze_drops_orphans_and_keeps_order` also checks that a copy is independent).
+Operations note: the jogewindows `/tmp` (12 GB tmpfs) was full of stale `ratos-esp-build-*` directories and the first run failed with `No space left on device`; I removed only this run's earlier build dirs (cfg1, cfg4, cfg5, cfg6).
