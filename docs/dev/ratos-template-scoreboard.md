@@ -24,7 +24,7 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 27051 passed after probe round 4 (25684 after round 3, 23866 after round 2, 13318 after the review round),
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 29586 passed after probe round 5 (27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
 0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
@@ -53,6 +53,7 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-11-26 | probe round 2, see below | 936 / 0 | a second independent probe: 25 silently wrong findings, 19 fail-closed, 11 wrong-error-class; `(-b) ** n`, slices, ints above 2**53, trim/int whitespace, `indent`, `format` specs, `sum`, `{+`; 13318 -> 23866 tests; golden unchanged |
 | 2026-12-01 | probe round 3, see below | 936 / 0 | a third independent probe (containers and control flow): about 30 silently wrong findings, 19 fail-closed, 8 wrong-kind; generators/iterators/ranges/dict views as classes, macro scope, loop mutation, unpacking, `recursive`, `varargs`, filter and test signatures, parse-time checks, whitespace/line endings, namespace, `printer` as GetStatusWrapper, Undefined as a value; 23866 -> 25684 tests; golden unchanged |
 | 2026-12-01 | probe round 4, see below | 936 / 0 | a fourth independent probe (undefined values, idioms): 10 silently wrong findings, 15 fail-closed, 16 wrong-kind (the process abort is listed in the last two classes); filter/test parsing, `Undefined[Undefined]`, `replace`/`map`/`tojson`/`truncate`/`trim` arguments, range and dict-view classes, numeric dunders, folding of constant subscripts, the `action_*` calling conventions; 25684 -> 27051 tests; golden unchanged |
+| 2026-12-01 | probe round 5, see below | 936 / 0 | a fifth independent probe (filters and tests): 11 silently wrong findings, 11 fail-closed, 8 wrong-kind (the testers' template count is not given); test keywords (`sameas(other=)`, `divisibleby(num=)`, `in(seq=)`), a parameter given twice, `select`/`reject` families (`test=`, lazy names), `replace` keywords, `tojson` of ranges/views/generators, string filters on ranges and views, `values()` view equality, `reverse` of an Undefined, `|attr` on ranges, the loop object, `striptags` entities, Unicode digits in `int`/`float`/`isdigit`; 27051 -> 29586 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -219,6 +220,38 @@ for bad arguments, a filter given a keyword twice, folding through a filter or t
 Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 27051 passed, 0 failed (25684 before; 1354 new generated checks in 15 groups plus the hand-written ones); `ctest` 5 of 5 (a new test, `ratos_diff_actions`, replays 52
 `action_*` calls from the oracle). The new checks come from `tools/kjinja_gen_py_tests.py` (15 groups `p4*`, 1354 templates, expected strings
 computed by Jinja2) and `tools/gen_action_cases.py`.
+
+## Probe round 5 (a fifth independent probe, filters and tests)
+
+The testers worked the filter and test tables and the comparison of Jinja2 call conventions. They handed over 11 silently wrong findings (the
+quoted templates stand for families: about 40 doubled parameters, about 100 selectattr/rejectattr variants on a non-mapping, and the like), 11 where
+kjinja raises and Jinja2 renders, and 8 where the error kind differs; the number of templates they tried is not stated. All 11 silent findings
+and all the fail-closed ones that were reported with a template reproduced: 299 templates (the findings and their neighbours) were run through
+the oracle and kjinja, 196 differed before any change and 26 do now, all of them listed in `VENDORED.md` (addresses in reprs, the loop object as an
+iterator, calling the result of a filter, ints beyond int64, a mappingproxy). None was rejected.
+
+Silently wrong, fixed: a test's keywords (`3 is sameas(other=3)` was False, `3 is eq(zzz=1)` rendered where `operator.eq` takes none; the
+signatures now come from Jinja2's own and bind by name, a doubled or unknown name is a TypeError); a parameter given both by position and by name (about
+40 filters) now raises; `selectattr`/`rejectattr` without an attribute name (also for an Undefined or None input); `tojson` of a range, a dict view, a
+generator or an iterator (also nested); `truncate` of an iterator and the string filters of a range or dict view (`range(3)|upper` is `RANGE(0, 3)`,
+`dict_keys(['b'])|e`, ...; `truncate` returns the object or raises as `do_truncate` does, including its `length >= len(end)` assertion);
+`pprint` of a range or view; `d.values() == d.values()` (True here, False in Python, which compares views by identity; keys and items views now compare
+as sets in any order); `nosuch|reverse|length` (a `reversed` object has no length); `range(1)|attr('stop')` and `|attr('__class__')`; the loop object
+(`loop is sequence`/`callable`, `|attr('index')`, `|length`, `__class__`, `cycle.__name__`; iterating it was printing its key names and now raises);
+`striptags` of every HTML 4 entity (253 names from markupsafe's table) and of any numeric reference; `int()`, `float()`, `filesizeformat` and
+`isdigit`/`isdecimal`/`isnumeric` of Unicode digits (`'١٢'|int` is 12; the ranges come from the interpreter's Unicode 15.0 database).
+
+Fail-closed, fixed: `replace` by keyword (`old=`, `new=`, `count=`), `select(test='odd')` (Jinja2 ignores the keyword without a test name and tests truth),
+`select('divisibleby', num=3)`, an unknown or odd test or filter name on an empty or falsy input (looked up per item in Jinja2), `dict(['ab','cd'])` and
+every iterable of two-item iterables, `divisibleby`/`odd`/`even` of a str (`str % x`), `{}|random` and `random` of a dict, `[range(3)]|unique`,
+`nosuch|attr('__class__')`.
+
+Left and documented under "Known gaps" in `VENDORED.md`: iterating the loop object (it raises here), lazy generator errors, reprs with addresses,
+`is sameas` of equal strings, the error-kind differences.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 29586 passed, 0 failed (27051 before; 16 groups `p5*` in
+`tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2). The generated tables are `tools/kjinja_gen_filter_sigs.py` (test keyword names) and
+`tools/kjinja_gen_tables.py` (HTML entities, Unicode numeric ranges).
 
 ## What the first measurement said
 
