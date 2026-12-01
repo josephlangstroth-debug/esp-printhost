@@ -71,7 +71,11 @@ Decision (Task 16 writes these into `limits.h`): `kRenderMaxSteps = 20 x 691 = 1
 `kRenderMaxDepth = max(64, 3 x 11) = 64`. Steps and depth are measured in `statement::execute` wrapper calls (Task
 11), not in template nesting: a synthetic template of 64 nested `if` blocks reaches depth 65, so 64 allows about 31
 nested blocks plus the statements around them. A macro that calls another macro is a separate render, so macro
-recursion is limited by the runtime's frame limit, not by these two numbers. Task 20 checks the margins.
+recursion is limited by the runtime's frame limit, not by these two numbers. Task 20 checked the margins (2026-12-01,
+scoreboard maxima, scenarios running to their end through the runtime): the most steps one render needs is 5,126
+(_TIP_FORMING), more than the 691 of this table, which renders each template once; 13,820 was only 2.7 times that, so
+`kRenderMaxSteps` became 20 x 5,126 = 102,520 (the 20-fold margin of this decision). Depth 11 (limit 64, 5.8 times) and
+macro chain depth 10 (limit 16; `kMaxFrames` 32) keep their limits.
 
 ## 4. Stack (`stack`)
 
