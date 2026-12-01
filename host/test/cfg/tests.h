@@ -75,4 +75,24 @@ void test_strip_duplicates_empty_section_name_tests_defaults();
 void test_autosave_default_section_in_block_leaves_autosave_sections_empty();
 void test_autosave_default_plus_section_in_block();
 
+void test_getter_vectors();
+void test_getter_default_object_kept_int_zero();
+void test_getter_default_none_is_returned_but_not_recorded();
+void test_getter_records_before_bounds();
+void test_getter_nan_passes_bounds();
+void test_getter_bound_text_int_vs_float();
+void test_getter_list_count_error_records_nothing();
+void test_getlists_two_separators_split_comma_first();
+void test_getchoice_int_keys_use_getint();
+void test_getchoice_none_key_default_none();
+void test_has_option_missing_section_is_must_be_specified();
+void test_prefix_options_include_defaults();
+void test_tracker_reassign_keeps_first_position();
+void test_check_unused_errors_and_exemptions();
+void test_check_unused_object_names_are_not_lowercased();
+void test_check_unused_builds_settings_only_without_error();
+void test_deprecate_changed_message_replaces_in_place();
+void test_py_num_cmp_exact_int_vs_float();
+void test_pyval_repr_str_eq_and_same_as();
+
 }  // namespace cfgt

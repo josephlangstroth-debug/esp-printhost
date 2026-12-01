@@ -8,7 +8,13 @@ add_library(ph_cfg STATIC
     src/cfg/store.cpp
     src/cfg/reader.cpp
     src/cfg/autosave_read.cpp
-    src/cfg/loader.cpp)
+    src/cfg/loader.cpp
+    src/cfg/pyval.cpp
+    src/cfg/wrapper.cpp
+    src/cfg/validate.cpp
+    # py_num.cpp is compiled into ph_cfg directly (it includes only py_num.h and the standard library), so ph_cfg stays free of kjinja.
+    # A target that links ph_gcode_rt as well sees the same source twice: the first archive in link order wins, which is harmless.
+    src/gcode_rt/py_num.cpp)
 target_include_directories(ph_cfg PUBLIC include)
 # POSIX directory code lives in its own library so the chip build never sees <dirent.h>.
 add_library(ph_cfg_pc STATIC src/cfg/dir_backend.cpp)
@@ -27,7 +33,8 @@ add_executable(cfg_tests test/cfg/main.cpp
     test/cfg/test_glob.cpp
     test/cfg/test_parser.cpp
     test/cfg/test_include.cpp
-    test/cfg/test_autosave.cpp)
+    test/cfg/test_autosave.cpp
+    test/cfg/test_wrapper.cpp)
 target_link_libraries(cfg_tests ph_cfg_testkit ph_cfg_pc ph_cfg)
 target_include_directories(cfg_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(cfg_tests PRIVATE CFGT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/../test/cfg/vectors")

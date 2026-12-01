@@ -375,3 +375,32 @@ Deviations and notes:
 - Results on the cluster: `cfg_tests autosave` 109 passed (65 autosave vectors exact, 0 host-refused, 0 inexact), `strip` tests pass, include vectors exact=222 host-refused=2 inexact=4 (the same 228 as before),
   `cfg_diff reader autosave.jsonl` 65 cases mismatch=0, `cfg_diff chains` exact=19 host-refused=0 inexact=0 mismatch=0 (the two +block chains included). Default run: 100% tests passed, 0 failed out of 7.
 - Operations: the jogewindows /tmp was full (0 bytes free) at the first run; I removed only my own cfg1 to cfg9 and cfg9red build dirs there, which gave 686 MB free. The cfgr* dirs of others (about 410 MB each) remain.
+
+## Task 10: PyVal, ConfigWrapper, the access tracker, deprecations and check_unused
+
+Files: `host/include/ph/cfg/{pyval,wrapper,validate}.h`, `host/src/cfg/{pyval,wrapper,validate}.cpp` (all in `ph_cfg`), `host/test/cfg/test_wrapper.cpp` (18 tests, in `cfg_tests`), `host/tools/cfg_oracle/oracle_wrapper.py`,
+`host/test/cfg/vectors/unit/wrapper.jsonl` (499 cases, section `wrapper` of `gen_unit_vectors.py`); changed: `host/cmake/cfg.cmake`, `host/test/cfg/{result_json.h,result_json.cpp,tests.h,main.cpp}`, `host/tools/cfg_oracle/README.md`.
+
+Interfaces as built (namespace `ph::cfg`): exactly the plan's block (`PyVal`, `Dflt`, `PyNum`, `py_num_cmp`, `ConfigError`, `AccessTracker`, `DeprecationLog`, `ElemKind`, `ConfigWrapper`, `SettingEntry`, `check_unused`), plus
+- `bool py_eq(const PyVal&, const PyVal&)` in `pyval.h`: Python `==` for the getter kinds (bool, int and float compare as numbers, `True == 1 == 1.0`, nan unequal; str, None, tuples). `getchoice` uses it for `c in choices`.
+- Test kit: `cfgt::pyval_to_json`, `pyval_from_json`, `pynum_from_json` (tagged JSON, `result_json.h`).
+- `cfg.cmake` compiles `src/gcode_rt/py_num.cpp` into `ph_cfg` directly (it includes only `py_num.h` and the standard library). The comment in `cfg.cmake` notes that a target linking `ph_gcode_rt` too sees the source twice (first archive wins, harmless).
+
+Oracle and vector format (`wrapper.jsonl`): `{"id","cfg","autosave","objects","calls","expect"}` as the plan. The main file given to the real `ConfigAutoSave.load_main_config` (and to `load_main_config` in C++) is `cfg` followed, when `autosave` is not empty,
+by `AUTOSAVE_HEADER` and every block line behind `#*# ` (an empty line is `#*#`): `file_text` in `oracle_wrapper.py` and in `test_wrapper.cpp`. `autosave` is therefore the plain block text. Call fields as the plan, plus ops `prefix_sections` (value: tuple of names),
+`runtime_warning` (field `message`, calls `PrinterConfig.runtime_warning`), `has_section` and `prefix_options` take their argument in `option`. A call without `default`, or with `{"required": true}`, is the sentinel. `expect.check.settings` is flattened from
+`status_settings` (grouped by section, first appearance, options in tracker order); the C++ `settings` vector has the same order. Warnings are the dicts of `PrinterConfig.status_warnings`.
+
+Deviations and findings (code at the pin wins over the plan text):
+- `check_unused` texts at the pin are `Section '%s' is not a valid config section` (lower-cased) and `Option '%s' is not valid in section '%s'` (option, section, both lower-cased), configfile.py:441 and :446. The plan quoted `Option 'x' is not a valid config option`, which is not in this file. The vectors carry the real text.
+- Klipper raises at the FIRST problem; the host collects all, the first flagged `klipper_first` (codes `config.section-unknown`, `config.option-unknown`, `Sev::Error`, `where` = section or option origin). The options of an unknown section are not checked (Klipper never gets there).
+- `valid_sections` of Klipper is built from the KEYS of the access dict, so an autosave section with no options at all (and no `[DEFAULT]` keys) does not become valid; `check_unused` reproduces that.
+- `settings` is filled only when this call added no Error (an Error already in the report from earlier does not suppress it).
+- `ConfigWrapper::get_prefix_options` on a missing section throws `ConfigError("No section: '<name>'")` (configparser `NoSectionError`); verified by a vector. A wrapper on section `""` with a present [DEFAULT] option throws the same text (not reachable from Klipper configs).
+- Getters inherit the documented `py_int`/`py_float` deviations (ASCII digits and whitespace only, ints beyond int64 refused, `\x1c-\x1f` not stripped); the vectors avoid them. `getboolean` lower-cases ASCII only (no state word is reachable from a non-ASCII letter).
+- `getlists` with an empty separator throws the parse error only for a non-blank value (Python's `split('')` is only reached then); with no separators every present option is a parse error (IndexError in Python).
+- The red step ran after the implementation was written, with `pyval.h` hidden and a fresh name (`cfg10red`), as in Tasks 5 to 9.
+
+Results on the cluster (job name cfg10, red run cfg10red): red = `fatal error: ph/cfg/pyval.h: No such file or directory`. `./cfg_tests getter` 2793 passed 0 failed (499 vectors, four parts each, plus the hand tests), `getlists`, `getchoice`, `check_unused` (16), `tracker`, `deprecate` (9), `prefix` (12), `has_option`,
+`py_num_cmp` (15) and `pyval` (14) all `0 failed`. `gen_unit_vectors.py --update wrapper` prints `wrapper: 499 cases`, `--check wrapper` prints `ok`. Default run: `100% tests passed, 0 tests failed out of 7`.
+Operations: the jogewindows /tmp was 100% full at the first run; I removed only my own `cfg10` and `cfg10red` build dirs there (499 MB free afterwards). The `cfgr*`, `probe*`, `rt*`, `rv*` dirs of others remain (cfgr4 to cfgr8 are about 410 MB each).

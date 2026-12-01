@@ -4,6 +4,7 @@
 #include "ph/cfg/loader.h"
 #include "ph/cfg/pyrules.h"
 #include "ph/cfg/vfs.h"
+#include "ph/gcode_rt/py_num.h"
 #include "ph/cfg/reader.h"
 #include "testkit.h"
 
@@ -151,6 +152,46 @@ json run_reader_case(const json& c) {
     vfs.mount("/v", &mem);
     Loaded l = load_main_config(vfs, c["main"].get<std::string>());
     return result_json(l);
+}
+
+json pyval_to_json(const PyVal& v) {
+    switch (v.kind) {
+        case PyVal::Kind::None: return {{"none", true}};
+        case PyVal::Kind::Bool: return {{"bool", v.b}};
+        case PyVal::Kind::Int: return {{"int", v.repr()}};
+        case PyVal::Kind::Float: return {{"float", v.repr()}};
+        case PyVal::Kind::Str: return {{"str", v.s}};
+        case PyVal::Kind::Tuple: {
+            json a = json::array();
+            for (const PyVal& x : v.t) a.push_back(pyval_to_json(x));
+            return {{"tuple", a}};
+        }
+    }
+    return nullptr;
+}
+
+PyVal pyval_from_json(const json& j) {
+    if (j.contains("none")) return PyVal::none();
+    if (j.contains("bool")) return PyVal::boolean(j["bool"].get<bool>());
+    if (j.contains("int")) {
+        int64_t i = 0;
+        CHECK(ph::gc::py_int(j["int"].get<std::string>(), i));
+        return PyVal::integer(i);
+    }
+    if (j.contains("float")) {
+        double f = 0;
+        CHECK(ph::gc::py_float(j["float"].get<std::string>(), f));
+        return PyVal::real(f);
+    }
+    if (j.contains("str")) return PyVal::str(j["str"].get<std::string>());
+    std::vector<PyVal> t;
+    for (const json& x : j["tuple"]) t.push_back(pyval_from_json(x));
+    return PyVal::tuple(std::move(t));
+}
+
+PyNum pynum_from_json(const json& j) {
+    PyVal v = pyval_from_json(j);
+    return v.kind == PyVal::Kind::Float ? PyNum::real(v.f) : PyNum::integer(v.i);
 }
 
 }  // namespace cfgt

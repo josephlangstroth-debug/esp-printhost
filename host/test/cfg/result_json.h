@@ -3,6 +3,7 @@
 #pragma once
 #include "ph/cfg/diag.h"
 #include "ph/cfg/loader.h"
+#include "ph/cfg/pyval.h"
 #include "ph/cfg/store.h"
 
 #include <nlohmann/json.hpp>
@@ -29,5 +30,11 @@ nlohmann::json store_raw_config_json(const ph::cfg::ConfigStore& st);
 nlohmann::json run_reader_case(const nlohmann::json& c);
 // The same fields for a loader result.
 nlohmann::json result_json(const ph::cfg::Loaded& loaded);
+
+// Tagged JSON of getter values (plan decision 9): {"none": true}, {"bool": true}, {"int": "-12"}, {"float": "0.0"} (the repr text, so 0 and
+// 0.0 differ and nan and inf survive), {"str": ".."}, {"tuple": [..]}. PyNum is {"int": "0"} or {"float": "0.0"}; null is "no bound".
+nlohmann::json pyval_to_json(const ph::cfg::PyVal& v);
+ph::cfg::PyVal pyval_from_json(const nlohmann::json& j);
+ph::cfg::PyNum pynum_from_json(const nlohmann::json& j);
 
 }  // namespace cfgt

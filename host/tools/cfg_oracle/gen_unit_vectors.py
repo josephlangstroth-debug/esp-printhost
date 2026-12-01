@@ -194,7 +194,249 @@ def section_glob():
     return cases
 
 
-SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob}
+def _pv(v):
+    """Tagged JSON of a Python value (see oracle_wrapper.to_json)."""
+    if v is None:
+        return {'none': True}
+    if isinstance(v, bool):
+        return {'bool': v}
+    if isinstance(v, int):
+        return {'int': str(v)}
+    if isinstance(v, float):
+        return {'float': repr(v)}
+    if isinstance(v, str):
+        return {'str': v}
+    return {'tuple': [_pv(x) for x in v]}
+
+
+class _Req:
+    pass
+
+
+REQ = _Req()
+
+
+def section_wrapper():
+    sys.path.insert(0, HERE)
+    import oracle_wrapper
+    cases = []
+
+    def call(op, option='x', section='a', default=REQ, note=True, **kw):
+        c = {'section': section, 'op': op, 'option': option,
+             'default': {'required': True} if default is REQ else _pv(default), 'note': note}
+        for k in ('minval', 'maxval', 'above', 'below'):
+            if k in kw:
+                c[k] = None if kw[k] is None else _pv(kw[k])
+        for k in ('choices', 'seps', 'count', 'elem', 'value', 'message'):
+            if k in kw:
+                c[k] = kw[k]
+        if 'choices' in kw:
+            c['choices'] = [[_pv(a), _pv(b)] for a, b in kw['choices']]
+        return c
+
+    def add(name, cfg, calls, autosave='', objects=('a', 'b')):
+        case = {'id': '%s_%d' % (name, len(cases)), 'cfg': cfg, 'autosave': autosave, 'objects': list(objects), 'calls': calls}
+        case['expect'] = oracle_wrapper.run_case(case)
+        cases.append(case)
+
+    def one(name, value, op, **kw):
+        add('%s_%s' % (name, ''.join(ch if ch.isalnum() else '_' for ch in value) or 'empty'), '[a]\nx = %s\n' % value,
+            [call(op, **kw)])
+
+    for v in ['0', '1', '-1', '+5', '1_0', '1__0', '_1', '1_', '0x10', '1e3', '5.0', '', '12abc', '007', '-0', '1 2', '+', '-', '0b1',
+              'nan', '9223372036854775807', '-9223372036854775808', '1.', 'one', '3 ', '- 3']:
+        one('getint', v, 'getint')
+    for v in ['0', '1', '-1.5', 'nan', 'inf', '-inf', '+inf', 'infinity', '-Infinity', 'NaN', '1e400', '-1e400', '.5', '5.', '1_0.5',
+              '1e3', '1E-3', '1e', 'e5', '0x10', '', 'abc', '1.5.5', '--1', '+-1', '1e+16', '1e16', '123456789012345678', '1e-5',
+              '0.1', '5e-324', '1.7976931348623157e308', '2.5e-7', '100000000000000000000000.0', '-0.0', '0.30000000000000004',
+              '1e22', '1e21', '123456789.123456789', '1__0', '2,5']:
+        one('getfloat', v, 'getfloat')
+    for v in ['1', '0', 'yes', 'no', 'true', 'false', 'on', 'off', 'YES', 'True', 'FALSE', 'On', 'OFF', 'maybe', '', '2', 'y', 't',
+              'enabled', 'TrUe', 'nO']:
+        one('getboolean', v, 'getboolean')
+    for v in ['hello', '', 'a b  c', '1, 2', 'X=Y', 'café']:
+        one('get', v, 'get')
+
+    # defaults of every type, with and without note
+    dflts = [('int0', 0), ('float0', 0.0), ('none', None), ('str', 'dflt'), ('bool', True), ('int7', 7), ('float25', 2.5),
+             ('tuple', (1, 'a')), ('tuple1', (1,)), ('emptytuple', ()), ('negint', -3), ('nan', float('nan')), ('inf', float('inf'))]
+    for nm, d in dflts:
+        for op in ('get', 'getint', 'getfloat', 'getboolean'):
+            add('default_%s_%s' % (op, nm), '[a]\ny = 1\n', [call(op, default=d)])
+        add('default_nonote_%s' % nm, '[a]\ny = 1\n', [call('getfloat', default=d, note=False)])
+        add('default_present_%s' % nm, '[a]\nx = 4\n', [call('getfloat', default=d)])
+    add('getfloat default int 0', '[a]\ny = 1\n', [call('getfloat', default=0)])
+    add('default_missing_section', '[a]\ny = 1\n', [call('getfloat', section='nosuch', default=1.5), call('get', section='nosuch')])
+    add('required_missing_option', '[a]\ny = 1\n', [call('get'), call('getint'), call('getfloat'), call('getboolean')])
+    add('required_missing_option_names_as_written', '[a]\ny = 1\n', [call('get', option='XyZ')])
+    add('option_case_insensitive', '[a]\nXyZ = 1\n', [call('getint', option='xyz'), call('getint', option='XYZ'), call('get', option='xYz')])
+    add('section_name_case_kept', '[Mixed Case]\nx = 1\n', [call('getint', section='Mixed Case'), call('getint', section='mixed case')])
+    add('default_section_visible', '[DEFAULT]\nd = 5\n[a]\nx = 1\n', [call('getint', option='d'), call('get', option='d', section='nosuch')])
+    add('default_section_overridden', '[DEFAULT]\nx = 5\n[a]\nx = 1\n[b]\ny = 2\n',
+        [call('getint', section='a'), call('getint', section='b')])
+    add('note_false_not_recorded', '[a]\nx = 1\n', [call('getint', note=False), call('get', option='y', default='q', note=False)])
+    add('tracker_reassign_keeps_first_position', '[a]\nx = 1\ny = 2\n[b]\nx = 3\n',
+        [call('getint'), call('getint', option='y'), call('getint', section='b'), call('get'), call('getint', option='y', note=False)])
+    add('tracker_keys_lowercased', '[Mixed]\nX = 1\n', [call('getint', section='Mixed', option='X')])
+
+    # bounds
+    for v, mn, mx in [(5, 5, None), (5, 6, None), (5, 4, None), (5, None, 5), (5, None, 4), (5, None, 6), (5, 5.0, None), (5, 5.5, None),
+                      (5, None, 5.0), (5, None, 4.5), (5, 0, None), (5, 0.0, None), (-5, 0, None), (5, 5, 5), (5, 6, 4)]:
+        add('getint_bounds_%s_%s_%s' % (v, mn, mx), '[a]\nx = %d\n' % v, [call('getint', minval=mn, maxval=mx)])
+    fl = ['2.5', '0', '0.0', '-1', '1', 'nan', 'inf', '-inf', '1e400']
+    bounds = [('minval', 0), ('minval', 0.0), ('minval', 2.5), ('minval', 2), ('maxval', 2.5), ('maxval', 3), ('maxval', 1), ('maxval', 0.0),
+              ('above', 2.5), ('above', 0), ('above', 0.0), ('above', 2), ('below', 2.5), ('below', 3), ('below', 0), ('below', 1.0)]
+    for v in fl:
+        for k, b in bounds:
+            add('getfloat_%s_%s_%s' % (v, k, b), '[a]\nx = %s\n' % v, [call('getfloat', **{k: b})])
+    add('getfloat_all_four_bounds_nan', '[a]\nx = nan\n', [call('getfloat', minval=0, maxval=1, above=0, below=1)])
+    add('getfloat_all_four_bounds_pass', '[a]\nx = 0.5\n', [call('getfloat', minval=0.0, maxval=1.0, above=0.0, below=1.0)])
+    add('getfloat_bound_order_min_before_max', '[a]\nx = 5\n', [call('getfloat', minval=6, maxval=4, above=9, below=0)])
+    add('getfloat_bound_order_max_before_above', '[a]\nx = 5\n', [call('getfloat', maxval=4, above=9, below=0)])
+    add('getfloat_bound_order_above_before_below', '[a]\nx = 5\n', [call('getfloat', above=9, below=0)])
+    add('getfloat_big_int_bound', '[a]\nx = 9223372036854775807\n', [call('getfloat', maxval=9223372036854775807),
+                                                                   call('getfloat', above=9223372036854775807)])
+    add('getint_big_vs_float_bound', '[a]\nx = 9223372036854775807\n', [call('getint', maxval=9.223372036854775807e18),
+                                                                       call('getint', minval=9.223372036854775807e18)])
+    add('getint_neg_zero_float_bound', '[a]\nx = -1\n', [call('getint', minval=-0.0), call('getint', maxval=-0.0)])
+
+    # choices
+    ch_str = [('a', 'A'), ('b', 'B')]
+    ch_int = [(1, 'one'), (2, 'two')]
+    for v in ['a', 'b', 'c', '', 'A']:
+        add('getchoice_str_%s' % (v or 'empty'), '[a]\nx = %s\n' % v, [call('getchoice', choices=ch_str)])
+    for v in ['1', '2', '3', '1.0', 'x', '']:
+        add('getchoice_int_%s' % (v or 'empty'), '[a]\nx = %s\n' % v, [call('getchoice', choices=ch_int)])
+    add('getchoice_default_valid', '[a]\ny = 1\n', [call('getchoice', choices=ch_str, default='b')])
+    add('getchoice_default_invalid', '[a]\ny = 1\n', [call('getchoice', choices=ch_str, default='zzz')])
+    add('getchoice_int_default_valid', '[a]\ny = 1\n', [call('getchoice', choices=ch_int, default=2)])
+    add('getchoice_int_default_invalid', '[a]\ny = 1\n', [call('getchoice', choices=ch_int, default=9)])
+    add('getchoice_int_default_float_equal', '[a]\ny = 1\n', [call('getchoice', choices=ch_int, default=2.0)])
+    add('getchoice_int_default_bool_equal', '[a]\ny = 1\n', [call('getchoice', choices=ch_int, default=True)])
+    add('getchoice_str_default_int', '[a]\ny = 1\n', [call('getchoice', choices=ch_str, default=1)])
+    add('getchoice_none_key_default_none', '[a]\ny = 1\n', [call('getchoice', choices=[(None, 'm'), ('firmware_restart', 'f')], default=None)])
+    add('getchoice_none_key_value_given', '[a]\nx = firmware_restart\n',
+        [call('getchoice', choices=[(None, 'm'), ('firmware_restart', 'f')], default=None)])
+    add('getchoice_none_key_bad_value', '[a]\nx = other\n', [call('getchoice', choices=[(None, 'm'), ('firmware_restart', 'f')], default=None)])
+    add('getchoice_empty_choices', '[a]\nx = a\n', [call('getchoice', choices=[])])
+    add('getchoice_required_missing', '[a]\ny = 1\n', [call('getchoice', choices=ch_str)])
+    add('getchoice_records_inner_value', '[a]\nx = 2\n', [call('getchoice', choices=ch_int)])
+    add('getchoice_bad_records_inner_value', '[a]\nx = 7\n', [call('getchoice', choices=ch_int)])
+    add('getchoice_nan_default_not_a_key', '[a]\ny = 1\n', [call('getchoice', choices=ch_int, default=float('nan'))])
+    add('getchoice_value_none_mapped', '[a]\nx = a\n', [call('getchoice', choices=[('a', None)])])
+
+    # lists
+    for v in ['1,2,3', '', '   ', ' 1 , 2 ', '1,,2', ',', '1,', ',1', 'a, b ,c', 'x']:
+        for elem in ('str', 'int', 'float'):
+            add('getlists_one_sep_%s_%s' % (elem, ''.join(ch if ch.isalnum() else '_' for ch in v) or 'empty'), '[a]\nx = %s\n' % v,
+                [call('getlists', seps=[','], elem=elem, default=REQ)])
+    for cnt in (0, 1, 2, 3):
+        for v in ['1,2', '1,2,3', '', '1']:
+            add('getlists_count_%d_%s' % (cnt, v or 'empty'), '[a]\nx = %s\n' % v, [call('getlists', seps=[','], count=cnt, elem='int')])
+    add('getlists_bad_elem_before_count_error', '[a]\nx = 1, zz, 3, 4\n', [call('getlists', seps=[','], count=2, elem='int')])
+    add('getlists_bad_float_elem', '[a]\nx = 1.5, 2.x\n', [call('getlists', seps=[','], elem='float')])
+    add('getlists_count_error_records_nothing', '[a]\nx = a, b, c\n', [call('getlists', seps=[','], count=2)])
+    add('getlists_other_separator', '[a]\nx = 1;2;3\n', [call('getlists', seps=[';'], elem='int')])
+    add('getlists_multichar_separator', '[a]\nx = 1::2::3\n', [call('getlists', seps=['::'], elem='int')])
+    add('getlists_empty_separator', '[a]\nx = 1,2\n', [call('getlists', seps=[''], elem='int')])
+    add('getlists_empty_separator_empty_value', '[a]\nx =\n', [call('getlists', seps=[''], elem='int')])
+    add('getlists_no_separators', '[a]\nx = 1,2\n', [call('getlists', seps=[], elem='int')])
+    add('getlists_two_separators_split_comma_first', '[a]\nx = a=1, b=2\n', [call('getlists', seps=['=', ','], count=2)])
+    add('getlists_two_separators_ints', '[a]\nx = 1=2, 3=4, 5=6\n', [call('getlists', seps=['=', ','], elem='int')])
+    add('getlists_two_separators_count_bad', '[a]\nx = 1=2, 3=4=5\n', [call('getlists', seps=['=', ','], count=2, elem='int')])
+    add('getlists_two_separators_empty_parts_dropped', '[a]\nx = 1=2,, ,3=4,\n', [call('getlists', seps=['=', ','], elem='int')])
+    add('getlists_two_separators_empty_value', '[a]\nx =\n', [call('getlists', seps=['=', ','])])
+    add('getlists_two_separators_single_part', '[a]\nx = 1=2\n', [call('getlists', seps=['=', ','], elem='int')])
+    add('getlists_three_separators', '[a]\nx = 1:2=3, 4:5=6; 7:8=9\n', [call('getlists', seps=[':', '=', ','], elem='str')])
+    add('getlists_default_not_parsed', '[a]\ny = 1\n', [call('getlists', seps=[','], default=(1, 2), elem='int', count=5)])
+    add('getlists_default_none', '[a]\ny = 1\n', [call('getlists', seps=[','], default=None)])
+    add('getlists_default_str', '[a]\ny = 1\n', [call('getlists', seps=[','], default='q')])
+    add('getlists_required_missing', '[a]\ny = 1\n', [call('getlists', seps=[','])])
+    add('getlists_tab_and_unicode_space_strip', '[a]\nx = 1, 2\n', [call('getlists', seps=[','])])
+    add('getlists_repr_of_str_with_quote', "[a]\nx = it's, \"q\"\n", [call('getlists', seps=[','])])
+
+    # sections and options
+    add('has_section', '[a]\nx = 1\n[DEFAULT]\nd = 1\n[b c]\n', [call('has_section', option='a'), call('has_section', option='nosuch'),
+        call('has_section', option='DEFAULT'), call('has_section', option='b c'), call('has_section', option='A')])
+    add('prefix_options_include_defaults', '[DEFAULT]\ndx = 1\nay = 2\n[a]\nax = 1\nby = 2\nay = 3\n',
+        [call('prefix_options', option=''), call('prefix_options', option='a'), call('prefix_options', option='d'),
+         call('prefix_options', option='zz')])
+    add('prefix_options_missing_section', '[a]\nx = 1\n', [call('prefix_options', section='nosuch', option='')])
+    add('prefix_options_prefix_case_sensitive', '[a]\nAbc = 1\nabd = 2\n', [call('prefix_options', option='A'), call('prefix_options', option='ab')])
+    add('prefix_sections', '[stepper_x]\n[stepper_y]\n[extruder]\n[extruder1]\n', [call('prefix_sections', option='stepper'),
+        call('prefix_sections', option=''), call('prefix_sections', option='extruder'), call('prefix_sections', option='Stepper')])
+    add('prefix_sections_exclude_default', '[DEFAULT]\nx = 1\n[a]\n', [call('prefix_sections', option='')])
+    add('prefix_options_empty_section_no_options', '[a]\n', [call('prefix_options', option='')])
+
+    # check_unused
+    add('check_all_used', '[a]\nx = 1\n[b]\ny = 2\n', [call('getint'), call('getint', section='b', option='y')])
+    add('check_unused_option', '[a]\nx = 1\nz = 5\n', [call('getint')])
+    add('check_unused_option_only_first_reported', '[a]\nz = 5\ny = 6\n[b]\nq = 1\n', [])
+    add('check_unknown_section', '[a]\nx = 1\n[zz]\nq = 1\n', [call('getint')], objects=['a'])
+    add('check_unknown_section_name_lowercased', '[a]\nx = 1\n[ZzTop]\nq = 1\n', [call('getint')], objects=['a'])
+    add('check_unknown_option_name_lowercased', '[a]\nx = 1\nQrS = 5\n', [call('getint')])
+    add('check_section_known_by_object_only', '[a]\n[b]\n', [], objects=['a', 'b'])
+    add('check_section_known_by_object_but_option_unused', '[a]\nq = 1\n', [], objects=['a'])
+    add('check_section_known_by_tracker_only', '[a]\nx = 1\n', [call('getint')], objects=[])
+    add('check_section_known_by_default_only', '[a]\n', [call('get', section='a', option='x', default='d')], objects=[])
+    add('check_default_with_none_is_not_recorded', '[a]\n', [call('get', section='a', option='x', default=None)], objects=[])
+    add('check_nonote_default_is_not_recorded', '[a]\n', [call('get', section='a', option='x', default='d', note=False)], objects=[])
+    add('check_object_registered_with_capital', '[Foo]\nx = 1\n', [], objects=['Foo'])
+    add('check_object_registered_with_capital_other_case', '[foo]\nx = 1\n', [call('getint', section='foo')], objects=['Foo'])
+    add('check_object_registered_lowercase_for_capital_section', '[Foo]\nx = 1\n', [call('getint', section='Foo')], objects=['foo'])
+    add('check_two_errors_first_only', '[a]\nx = 1\nz = 5\n[zz]\nq = 1\n', [call('getint')], objects=['a'])
+    add('check_two_errors_option_error_first', '[a]\nz = 5\n[zz]\nq = 1\n', [], objects=['a'])
+    add('check_default_option_checked_in_every_section', '[DEFAULT]\ndd = 1\n[a]\nx = 1\n', [call('getint')], objects=['a'])
+    add('check_default_option_used_in_one_section_is_not_enough', '[DEFAULT]\ndd = 1\n[a]\nx = 1\n[b]\ny = 2\n',
+        [call('getint'), call('getint', option='dd'), call('getint', section='b', option='y')], objects=['a', 'b'])
+    add('check_default_option_used_in_each_section', '[DEFAULT]\ndd = 1\n[a]\nx = 1\n[b]\ny = 2\n',
+        [call('getint'), call('getint', option='dd'), call('getint', section='b', option='y'), call('getint', section='b', option='dd')],
+        objects=['a', 'b'])
+    add('check_option_only_in_autosave', '[a]\nx = 1\n', [call('getint')], autosave='[a]\nk = 5\n', objects=['a'])
+    add('check_autosave_option_overriding_nothing', '[a]\nx = 1\n', [call('getint'), call('getint', option='k')], autosave='[a]\nk = 5\n',
+        objects=['a'])
+    add('check_autosave_section_only_in_autosave', '[a]\nx = 1\n', [call('getint')], autosave='[c]\nk = 5\n', objects=['a'])
+    add('check_autosave_section_name_lowercased', '[a]\nx = 1\n', [call('getint')], autosave='[Cc]\nk = 5\n', objects=['a'])
+    add('check_autosave_default_key_exempt_only_for_named_sections', '[a]\nx = 1\nk = 2\n[b]\nk = 2\nz = 3\n',
+        [call('getint'), call('getint', option='k', section='a'), call('getint', section='b', option='k'), call('getint', section='b', option='z')],
+        autosave='[DEFAULT]\nz = 1\n[a]\nk = 5\n', objects=['a', 'b'])
+    add('autosave_default_key_exempt_only_for_named_sections', '[a]\n[b]\n', [],
+        autosave='[DEFAULT]\nx = 1\n[a]\nk = 5\n', objects=['a', 'b'])
+    add('autosave_default_key_exempt_only_for_named_sections_b_used', '[a]\n[b]\n', [call('getint', section='b', option='x')],
+        autosave='[DEFAULT]\nx = 1\n[a]\nk = 5\n', objects=['a', 'b'])
+    add('autosave_default_key_exempt_when_block_names_a_section', '[a]\nx = 1\ny = 2\n',
+        [call('getint')], autosave='[DEFAULT]\ny = 1\n[a]\nk = 5\n', objects=['a'])
+    add('autosave_default_key_exempt_for_none_without_a_section', '[a]\nx = 1\ny = 2\n',
+        [call('getint')], autosave='[DEFAULT]\ny = 1\n', objects=['a'])
+    add('check_autosave_value_merged_into_config', '[a]\nx = 1\n', [call('getint', option='k')], autosave='[a]\nk = 5\n', objects=['a'])
+    add('check_settings_grouped_by_section', '[a]\nx = 1\ny = 1\n[b]\nz = 1\n',
+        [call('getint'), call('getint', section='b', option='z'), call('getint', option='y')])
+    add('check_settings_hold_defaults', '[a]\nx = 1\n', [call('getint'), call('getfloat', option='d', default=0)], objects=['a'])
+    add('check_settings_none_for_error', '[a]\nx = 1\nz = 1\n', [call('getint')], objects=['a'])
+    add('check_empty_config', '', [], objects=[])
+    add('check_empty_config_with_calls', '', [call('get', default='d')], objects=[])
+    add('check_getsection_other_section_recorded', '[a]\nx = 1\n[b]\ny = 1\n', [call('getint', section='b', option='y'), call('getint')])
+
+    # deprecations
+    dep = lambda opt, value=None, section='a': call('deprecate', option=opt, section=section, value=value)
+    add('deprecate_option_present', '[a]\nx = 1\n', [dep('x')])
+    add('deprecate_option_absent', '[a]\nx = 1\n', [dep('y')])
+    add('deprecate_missing_section', '[a]\nx = 1\n', [dep('x', section='nosuch')])
+    add('deprecate_value', '[a]\nx = 1\n', [dep('x', 'v')])
+    add('deprecate_same_twice_no_change', '[a]\nx = 1\n', [dep('x'), dep('x')])
+    add('deprecate_two_options_order', '[a]\nx = 1\ny = 2\n', [dep('y'), dep('x')])
+    add('deprecate_value_and_option_are_different_keys', '[a]\nx = 1\n', [dep('x'), dep('x', 'v'), dep('x')])
+    add('deprecate_changed_message_replaces_in_place', '[a]\nx = 1\ny = 2\n[b]\nx = 1\n',
+        [dep('x'), dep('y'), dep('x', 'v'), dep('x', 'w'), dep('x', section='b'), dep('x', 'v', section='a'), dep('x', section='b')])
+    add('deprecate_option_from_default_section', '[DEFAULT]\nd = 1\n[a]\nx = 1\n', [dep('d')])
+    add('deprecate_empty_value_string', '[a]\nx = 1\n', [dep('x', '')])
+    add('deprecate_with_runtime_warnings_first', '[a]\nx = 1\n', [dep('x'), call('runtime_warning', message='rt one'), dep('x', 'v'),
+                                                                 call('runtime_warning', message='rt two')])
+    add('deprecate_does_not_touch_tracker', '[a]\nx = 1\n', [dep('x'), call('getint')])
+    return cases
+
+
+SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper}
 
 
 def render(section):

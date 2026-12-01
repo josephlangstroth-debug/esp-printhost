@@ -14,6 +14,7 @@ reads the files they write.
 |---|---|
 | `common.py` | `load_klipper`, `FakePrinter`, `VRoot`, `scratch_dir`, `canon`, `real_save`, `PYVER` |
 | `oracle_reader.py` | `run_case`, `run_edit_case`, `--selftest` |
+| `oracle_wrapper.py` | `run_case(case)` (real ConfigWrapper, check_unused, PrinterConfig.deprecate over one file), `file_text`, `to_json`/`from_json`, `--selftest`; used by `gen_unit_vectors.py --update wrapper` |
 | `gen_reader_vectors.py` | the hand-written reader vectors: `--update`, `--check`, `--catalogue`, `--interp-diff` |
 | `fetch_tree.py` | fetch the pinned RatOS `configuration/` tree into `host/test/cfg/ref/tree/` and verify it against `ratos_tree.sha256` (`--update` writes the manifest) |
 | `make_corpus.py` | the real-chain corpus (`--update`, `--check`, `--generate`): chains under `host/test/cfg/ref/chains/`, the real Klipper result of each under `host/test/cfg/golden/chains/`, `corpus.json`, `corpus.sha256` |
