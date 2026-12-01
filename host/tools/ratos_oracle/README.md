@@ -358,6 +358,10 @@ message) for them and `gcode_rt_diff --synthetic --dir DIR` compares it too (the
 `config_errors_match_oracle` test, one record per case), printing `config-error cases N  match M  mismatch K` and a
 `CONFIG-ERROR MISMATCH ...` line for each difference; any difference makes the exit status 1.
 
+A golden stream that cannot be read is that scenario's mismatch (`golden stream unreadable`), not the end of the run. A
+non-finite float of a stream (the wake time of `UPDATE_DELAYED_GCODE DURATION=nan`) is the tagged object
+`{"__nonfinite__": "nan"}` on both sides.
+
 Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
 `host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
 one that you commit elsewhere.

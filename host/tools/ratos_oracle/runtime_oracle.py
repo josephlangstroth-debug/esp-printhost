@@ -414,6 +414,11 @@ class RtReactor:
     def mutex(self):
         return RtMutex(self.rec)
     def _at(self, waketime):
+        # JSON has no NaN: json.dumps would write the bare token NaN, which no JSON reader accepts. UPDATE_DELAYED_GCODE
+        # DURATION=nan passes get_float's minval check (nan < 0. is false, gcode.py:66) and reaches the reactor as a
+        # wake time, so the stream carries it as the tagged object that the C++ recording host writes as well
+        if waketime != waketime:
+            return collections.OrderedDict([('__nonfinite__', 'nan')])
         return None if waketime >= self.NEVER else waketime
     def register_timer(self, callback, waketime=NEVER):
         t = RtTimer(callback, waketime, len(self.timers))

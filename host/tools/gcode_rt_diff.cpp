@@ -268,6 +268,7 @@ int main(int argc, char** argv) {
     RatosInputs ratos;
     std::vector<Scn> scns;
     std::map<std::string, std::vector<json>> golden;  // id -> events
+    std::map<std::string, std::string> bad_golden;    // id -> why the golden stream could not be read (synthetic)
     World ratos_world;
     try {
         if (synthetic) {
@@ -284,7 +285,13 @@ int main(int argc, char** argv) {
                 if (wit == cx.worlds.end())
                     throw std::runtime_error("scenario " + s.id + ": unknown world " + sc.at("world").get<std::string>());
                 s.world = &wit->second;
-                golden[s.id] = read_jsonl(scenarios_dir() + "/expected/" + s.id + ".jsonl");
+                // one unreadable golden is that scenario's mismatch, not the end of the whole directory
+                try {
+                    golden[s.id] = read_jsonl(scenarios_dir() + "/expected/" + s.id + ".jsonl");
+                } catch (const std::exception& e) {
+                    golden[s.id] = {};
+                    bad_golden[s.id] = e.what();
+                }
                 scns.push_back(std::move(s));
             }
             if (!self_test(cx, probe_dir.empty() ? "bare_simple" : "")) return 1;
@@ -346,7 +353,15 @@ int main(int argc, char** argv) {
         }
         Outcome o;
         try {
-            o = run_one(cx, s, git->second, ChaosConfig{});
+            auto bad = bad_golden.find(s.id);
+            if (bad != bad_golden.end()) {
+                o.same = false;
+                o.cause = "golden stream unreadable";
+                o.description = "golden stream unreadable: " + bad->second + "\n";
+                printf("MISMATCH %s: golden stream unreadable: %s\n", s.id.c_str(), bad->second.c_str());
+            } else {
+                o = run_one(cx, s, git->second, ChaosConfig{});
+            }
         } catch (const std::exception& e) {
             o.same = false;
             o.cause = std::string("exception: ") + squash(e.what());

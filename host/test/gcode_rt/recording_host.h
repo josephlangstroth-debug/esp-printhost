@@ -6,6 +6,7 @@
 #include "ph/gcode_rt/host.h"
 #include "scenario.h"
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -111,7 +112,9 @@ public:
         emit(json{{"e", "timer"},
                   {"op", op},
                   {"timer", section},
-                  {"at", at_or_never >= kNever ? json(nullptr) : json(at_or_never)},
+                  {"at", std::isnan(at_or_never) ? json{{"__nonfinite__", "nan"}}  // see RtReactor._at in runtime_oracle.py
+                         : at_or_never >= kNever ? json(nullptr)
+                                                 : json(at_or_never)},
                   {"error", error.empty() ? json(nullptr) : json(error)}});
     }
 
