@@ -93,7 +93,38 @@ def section_pyrules():
     return cases
 
 
-SECTIONS = {'pyrules': section_pyrules}
+def section_paths():
+    import itertools, posixpath
+    os.chdir('/')
+    cases = []
+
+    def add(op, name, inp, expect):
+        cases.append({'id': '%s_%s_%d' % (op, name, len(cases)), 'op': op, 'in': inp, 'expect': expect})
+
+    inputs = ['']
+    for n in range(1, 6):
+        inputs += [''.join(t) for t in itertools.product('/.a', repeat=n)]
+    hand = ['/', '//', '///', '//a', '///a//b', 'a/./b/../c/', '/a/../..', '../..', 'a/..', '/..', '/a/b/', '/a/b//', 'a/b/', '/a//',
+            '/.../x', 'a/.../b', '.../..', '//a/../..', '//a//b/./c/..', '/../a', 'a//b/../../..', '//..', '////..//x',
+            '/v/sub/../x.cfg', '/v/RatOS/./a.cfg', 'RatOS.cfg', 'printer.cfg', '/v/printer.cfg', '../RatOS/x.cfg',
+            '/caf\u00e9/x', 'caf\u00e9/../\u4e2d\u6587/a', '/a b/c d/../e', '/a/b/c/../../d', '/a/b/c/../../../..', 'x/y/z', '/x/y/z/']
+    for h in hand:
+        if h not in inputs:
+            inputs.append(h)
+    for i in inputs:
+        add('normpath', 'n', i, posixpath.normpath(i))
+        add('dirname', 'd', i, posixpath.dirname(i))
+        add('split', 's', i, list(posixpath.split(i)))
+        add('abspath', 'a', i, posixpath.abspath(i))
+    jin = ['', '/', '//', 'a', 'a/', '/a', '/a/', '//a', '.', '..', 'a/b', '/a/b', 'a//', '/v', '/v/', 'x.cfg', '/x.cfg', '../x.cfg',
+           'caf\u00e9', 'a/../b']
+    for a in jin:
+        for b in jin:
+            add('join', 'j', [a, b], posixpath.join(a, b))
+    return cases
+
+
+SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths}
 
 
 def render(section):

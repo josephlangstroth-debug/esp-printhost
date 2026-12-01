@@ -12,5 +12,13 @@ void test_pyrules_utf8_valid_vectors();
 void test_pyrules_repr_vectors();
 void test_pyrules_ascii_lower_leaves_high_bytes();
 void test_limits_defaults_match_design_13();
+void test_path_vectors();
+void test_vfs_dotdot_leaves_only_existing_directories();
+void test_vfs_longest_prefix_wins_and_mount_points_are_dirs();
+void test_vfs_list_merges_child_mount_points();
+void test_vfs_read_too_big_is_never_partial();
+void test_vfs_read_directory_is_kFsIsDir();
+void test_memback_sink_operations();
+void test_dir_backend_matches_mem_backend();
 
 }  // namespace cfgt

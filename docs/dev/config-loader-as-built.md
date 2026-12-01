@@ -216,3 +216,34 @@ Notes for later tasks:
 - The red step (header hidden) failed as the plan says: `fatal error: ph/cfg/pyrules.h: No such file or directory`.
 
 Deviations: none from the plan's design; the ctest count in step 4 (7, not 6) is explained above.
+
+## Task 5: Paths, the file system seam and its backends
+
+Files: `host/include/ph/cfg/{path,vfs,dir_backend}.h`, `host/src/cfg/{path,vfs,dir_backend}.cpp`, `host/test/cfg/{test_path,test_vfs}.cpp`,
+`host/test/cfg/vectors/unit/paths.jsonl` (1960 cases), section `paths` of `gen_unit_vectors.py`. `host/cmake/cfg.cmake`: `path.cpp` and `vfs.cpp` join `ph_cfg`;
+new library `ph_cfg_pc` (`dir_backend.cpp`, links `ph_cfg`); `cfg_tests` links `ph_cfg_pc ph_cfg`.
+
+Interfaces as built (namespace `ph::cfg`), as the plan: `py_normpath`, `py_join`, `py_split(p, head, tail)`, `py_dirname`, `py_abspath` (virtual cwd `/`);
+`NodeKind`, `FsErr` (kFsOk, kFsNotFound, kFsIsDir, kFsTooBig, kFsIo, kFsExists), `FileSource`, `FileSink`, `MemBackend` (`put`, `mkdir`), `Vfs` (`mount(prefix, src, sink = nullptr)`),
+`DirBackend(host_root)`. No difference from the plan's Interfaces block. `MemBackend()` has a default constructor that creates `/`.
+
+Vector section `paths`: ops `normpath`, `dirname`, `abspath` (expect string), `split` (expect `[head, tail]`), `join` (`in` is `[a, b]`). Inputs: every string of length 0..5 over `/ . a`,
+a hand list (two and three leading slashes, `...`, non-ASCII components, the virtual-root paths), and a 20 x 20 join grid.
+
+Behaviour decisions the plan left open:
+- `Vfs` resolves an absolute path component by component; `..` needs the directory being left to be a `Dir` (the mount table counts mount points and their ancestors), else the whole path
+  is `None` / `kFsNotFound`. A relative path is `None` (the reader joins against the virtual cwd first). `..` at the root stays at the root.
+- No fall-through: the longest mount prefix owns the path, even when it says `None` and a shorter mount has the name. A mount point or a directory above one is a `Dir` even when a parent
+  backend has a file of that name. `list` of a directory adds the mount points directly below it (once) and returns sorted, unique names.
+- Sink calls: no mount gives `kFsNotFound`, a mount without a sink gives `kFsIo`, a mount point gives `kFsIsDir`, copy and rename across two mounts give `kFsIo`.
+- `MemBackend` and `DirBackend` agree: `write_replace` needs the parent directory (else `kFsNotFound`) and refuses a directory target (`kFsIsDir`); `copy`, `rename` and `remove` work on files only
+  (`kFsIsDir` for a directory); `rename` replaces. `DirBackend` normalises vpaths lexically first, so `..` cannot leave `host_root`; a regular read larger than `max` is refused from `stat` before reading.
+- `MemBackend` keys never keep a double leading slash (`//x` is `/x` there); only `py_normpath` itself keeps two.
+
+Notes for later tasks: the include walker must call `py_normpath` only for the recursion key (`py_abspath`) and hand the unnormalised joined string to `Vfs` (P6). `Vfs::list` returns names in sorted order,
+but the contract says any order, so glob must sort itself as plain code-point strings.
+
+Cluster results at this commit: cfg_tests 2655 passed, 0 failed; ph_tests 13352, gcode_rt_tests 8685 (unchanged); `100% tests passed, 0 tests failed out of 7`.
+The red step (path.h hidden) failed with `fatal error: ph/cfg/path.h: No such file or directory`; it was run once with all sources and tests present, then path.h restored.
+
+Deviations: none from the plan. The plan's step 4 says `100% tests passed`; the count is 7 (see Task 4).

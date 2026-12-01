@@ -20,6 +20,14 @@ const TestEntry kTests[] = {
     {"pyrules_repr_vectors", cfgt::test_pyrules_repr_vectors},
     {"pyrules_ascii_lower_leaves_high_bytes", cfgt::test_pyrules_ascii_lower_leaves_high_bytes},
     {"limits_defaults_match_design_13", cfgt::test_limits_defaults_match_design_13},
+    {"path_vectors", cfgt::test_path_vectors},
+    {"vfs_dotdot_leaves_only_existing_directories", cfgt::test_vfs_dotdot_leaves_only_existing_directories},
+    {"vfs_longest_prefix_wins_and_mount_points_are_dirs", cfgt::test_vfs_longest_prefix_wins_and_mount_points_are_dirs},
+    {"vfs_list_merges_child_mount_points", cfgt::test_vfs_list_merges_child_mount_points},
+    {"vfs_read_too_big_is_never_partial", cfgt::test_vfs_read_too_big_is_never_partial},
+    {"vfs_read_directory_is_kFsIsDir", cfgt::test_vfs_read_directory_is_kFsIsDir},
+    {"memback_sink_operations", cfgt::test_memback_sink_operations},
+    {"dir_backend_matches_mem_backend", cfgt::test_dir_backend_matches_mem_backend},
 };
 }  // namespace
 
