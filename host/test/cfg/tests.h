@@ -20,5 +20,12 @@ void test_vfs_read_too_big_is_never_partial();
 void test_vfs_read_directory_is_kFsIsDir();
 void test_memback_sink_operations();
 void test_dir_backend_matches_mem_backend();
+void test_fnmatch_vectors();
+void test_fnmatch_question_mark_matches_one_code_point();
+void test_glob_vectors();
+void test_glob_hidden_rule_depends_on_pattern_dot();
+void test_glob_sorted_by_codepoint_dash_before_dot();
+void test_glob_trailing_slash_matches_directories_only();
+void test_glob_nonmagic_basename_after_magic_dir_uses_lexists();
 
 }  // namespace cfgt

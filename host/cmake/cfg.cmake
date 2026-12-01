@@ -3,7 +3,8 @@
 add_library(ph_cfg STATIC
     src/cfg/pyrules.cpp
     src/cfg/path.cpp
-    src/cfg/vfs.cpp)
+    src/cfg/vfs.cpp
+    src/cfg/glob.cpp)
 target_include_directories(ph_cfg PUBLIC include)
 # POSIX directory code lives in its own library so the chip build never sees <dirent.h>.
 add_library(ph_cfg_pc STATIC src/cfg/dir_backend.cpp)
@@ -12,7 +13,8 @@ target_link_libraries(ph_cfg_pc PUBLIC ph_cfg)
 add_executable(cfg_tests test/cfg/main.cpp
     test/cfg/test_pyrules.cpp
     test/cfg/test_path.cpp
-    test/cfg/test_vfs.cpp)
+    test/cfg/test_vfs.cpp
+    test/cfg/test_glob.cpp)
 target_link_libraries(cfg_tests ph_cfg_pc ph_cfg)
 target_include_directories(cfg_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(cfg_tests PRIVATE CFGT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/../test/cfg/vectors")

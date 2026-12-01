@@ -123,8 +123,78 @@ def section_paths():
             add('join', 'j', [a, b], posixpath.join(a, b))
     return cases
 
+FN_NAMES = ['', 'a', 'b', 'abc', 'a.cfg', 'x.cfg', 'é', 'éa', 'a]', '-', 'a-c', '[', '!', 'ABC', '.hid', '^', '\\']
+FN_PATTERNS = ['*', '**', '***', '?', '??', '', 'a', 'abc', '*.cfg', '*.c*', 'a*', '*a', 'a*c', 'a*b*c', '*a*b*', 'a?c', '?*?', '?a',
+               'é?', 'é*', '*é', '[abc]', '[!abc]', '[a-c]', '[c-a]', '[!c-a]', '[a-]', '[-a]', '[a-c-e]', '[]a]', '[!]a]',
+               '[!]', '[]', '[', 'a[', '[a', '[!', '[^a]', '[a^]', '[[]', '[a&&b]', '[a~~b]', '[a||b]', '[\\]', '[\\a]', '[a\\]',
+               '[--z]', '[a--]', '[+--]', '[*]', '[?]', '[*?]', 'a[bc]*', '[ab]*[bc]', '*[!a]', '[!.]*', '[.]*', '.*', '[à-ÿ]',
+               '[é]', '[!é]', '[a-c]*.cfg', 'x.cfg*', '*.cfg*', '[b-a]c', '[!b-a]', '[!a-c]b', '[ab-]', '[]-a]', '[!-]', '[a-b-]']
 
-SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths}
+
+def section_fnmatch():
+    import fnmatch, itertools
+    cases = []
+    for pat in FN_PATTERNS:
+        for name in FN_NAMES:
+            cases.append({'id': 'fn_%d' % len(cases), 'op': 'one', 'in': [name, pat], 'expect': fnmatch.fnmatchcase(name, pat)})
+    names = ['', 'a', 'b', '-', ']', '!', '[', 'ab', 'a-b', '!a', ']a', 'ba']
+    for n in range(1, 5):
+        for t in itertools.product('[]!-ab', repeat=n):
+            pat = ''.join(t)
+            cases.append({'id': 'fnx_%d' % len(cases), 'op': 'many', 'in': [names, pat],
+                          'expect': [fnmatch.fnmatchcase(x, pat) for x in names]})
+    stars = ['a*b*c', '*a*', 'a*a*a', '*ab*', '*a*b', 'a*b*', '**a**b**c**']
+    snames = ['abc', 'aabbcc', 'abcabc', 'ab', 'aaa', 'aaaa', 'ba', 'xabx', 'cab', 'acb', 'abcb', 'aXbXc', '']
+    for pat in stars:
+        cases.append({'id': 'fns_%d' % len(cases), 'op': 'many', 'in': [snames, pat], 'expect': [fnmatch.fnmatchcase(x, pat) for x in snames]})
+    return cases
+
+
+GL_TREE1 = {
+    'files': ['a.cfg', 'a-b.cfg', 'a_b.cfg', 'A.cfg', 'é.cfg', 'b.txt', '.hid', '.hid.cfg', 'x.cfg/in.cfg', 'sub/x.cfg', 'sub/y.cfg',
+              'sub/.hid', 'sub/deep/x.cfg', 'sub2/y.cfg', 'other/x.cfg/in.cfg', 'd/.hid', 'd/vis', 'sub/deep/z.cfg'],
+    'dirs': ['emptydir', 'sub/emptysub'],
+}
+GL_PATTERNS1 = ['*.cfg', '?', '??', '*', '.*', '[.]*', '.h*', '?hid', '[ab]*', '[!a]*', 'a*', 'a?b*', '*-*', '*.cfg/', '*/', 'x.cfg/', 'sub/',
+                'x.cfg', 'nonexist', 'a.cfg', 'A.cfg', '', '*.txt', '[A-Z]*', '[a-b]*.cfg', '**', '**/x.cfg', '*/**', 'sub*', 'su?',
+                '*/x.cfg', '*/*/x.cfg', '*/*.cfg', '*/.*', 's*/x.cfg', 'sub/*', 'sub/.*', 'sub*/y.cfg', 'sub/deep/*', 'sub/*/x.cfg',
+                '*/deep/x.cfg', '*/deep/', '*/deep/*', 'nodir/*', 'nodir/*/x', 'a.cfg/*', 'a.cfg/x', 'x.cfg/*', 'x.cfg/*.cfg',
+                '[xs]*/*.cfg', '?ub/x.cfg', 'sub/../*.cfg', 'sub/../a.cfg', '*/../a.cfg', '*/../*.cfg', 'nodir/../*.cfg',
+                'sub/nodir/../*.cfg', '*/', '*/*/', '.*/', 'd/*', 'd/.*', 'd/[.]*', 'd/.h*', 'd/?hid', '[sd]*/*', '*/*', '*/*/*',
+                'e*', 'é*', '?.cfg', '[é]*', 'sub/emptysub/*', 'emptydir/*', 'emptydir/', 'emptydir', '*/emptysub/', '.hid*',
+                '*[!x].cfg', 'x*/in.cfg', '*/in.cfg', 'o*/x.cfg/*', '*/x.cfg/in.cfg', 'sub/deep/../y.cfg', 'sub/*/../y.cfg', '/']
+GL_TREE2 = {'files': ['.a', '.b.cfg', 'c.cfg', '.d/e.cfg', '.d/.f', 'g/.h', 'g/i'], 'dirs': ['.emptyhid']}
+GL_PATTERNS2 = ['*', '.*', '.*/*', '.*/.*', '*/*', '*/.*', '[.]*', '.?', '?*', '.d/*', '.d/.*', '*.cfg', '.*.cfg', '*/', '.*/']
+GL_TREE3 = {'files': ['a.cfg', 'a-b.cfg', 'a_b.cfg', 'A.cfg', 'a0.cfg', 'a~.cfg', 'a b.cfg', 'aé.cfg', 'a.CFG', 'a-.cfg', 'a..cfg'],
+            'dirs': []}
+GL_PATTERNS3 = ['a*', '*.cfg', 'a?.cfg', 'a[-._]*', '[aA]*', 'a*.cfg', '?.cfg', 'a?*', '*']
+GL_TREE4 = {'files': [], 'dirs': []}
+GL_PATTERNS4 = ['*', '.*', '*/', '*/*', 'x', 'x/', '']
+
+
+def section_glob():
+    import glob as pyglob
+    sys.path.insert(0, HERE)
+    import common
+    cases = []
+    for tree, pats in ((GL_TREE1, GL_PATTERNS1), (GL_TREE2, GL_PATTERNS2), (GL_TREE3, GL_PATTERNS3), (GL_TREE4, GL_PATTERNS4)):
+        files = {}
+        for f in tree['files']:
+            files['/v/' + f] = ''
+        for d in tree['dirs']:
+            files['/v/' + d + '/'] = ''
+        with common.VRoot(files) as vr:
+            for pat in pats:
+                vpat = '/v/' + pat
+                real = vr.root + vpat[2:]
+                got = sorted(pyglob.glob(real))
+                got = [vr.to_v(g) for g in got]
+                cases.append({'id': 'glob_%d' % len(cases), 'files': {'/v/' + f: '' for f in tree['files']},
+                              'dirs': ['/v/' + d for d in tree['dirs']], 'pattern': vpat, 'expect': got})
+    return cases
+
+
+SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob}
 
 
 def render(section):

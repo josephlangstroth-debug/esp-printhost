@@ -247,3 +247,30 @@ Cluster results at this commit: cfg_tests 2655 passed, 0 failed; ph_tests 13352,
 The red step (path.h hidden) failed with `fatal error: ph/cfg/path.h: No such file or directory`; it was run once with all sources and tests present, then path.h restored.
 
 Deviations: none from the plan. The plan's step 4 says `100% tests passed`; the count is 7 (see Task 4).
+
+## Task 6: glob and fnmatch
+
+Files: `host/include/ph/cfg/glob.h`, `host/src/cfg/glob.cpp` (joins `ph_cfg`), `host/test/cfg/test_glob.cpp` (joins `cfg_tests`), vectors `host/test/cfg/vectors/unit/{glob,fnmatch}.jsonl`,
+sections `glob` and `fnmatch` of `gen_unit_vectors.py`. Notes N2 of the reference notes already held the glob and fnmatch answers (Task 1), so Step 1 needed no append (`grep -c '^## N2'` prints 1).
+
+Interfaces as built (namespace `ph::cfg`), as the plan: `bool glob_has_magic(std::string_view)`, `bool fnmatch_case(std::string_view name, std::string_view pattern)`,
+`std::vector<std::string> glob_match(const FileSource&, std::string_view pattern)`. No difference from the plan's Interfaces block.
+
+Design of `fnmatch_case`: the pattern is translated like `fnmatch.translate` of 3.12.3 into tokens (literal, any, set, never, star). The `[` branch is a line-by-line port (chunk splitting with the
+`k+3` skip, reversed-range merge, the `\`, `-`, `&`, `~`, `|` escapes, the `!`/`^`/`[` leading rules, `(?!)` and `.` special cases); the resulting regex class body is then read the way sre_parse reads a class
+(escaped character is literal, unescaped `-` between two items is a range, leading `]` is a member). Matching clones the regex: fixed start piece, each interior `STAR fixed` is the atomic first occurrence of
+the fixed piece (no backtracking into it), the last piece is anchored at the end. `(?s)` is honoured (`?` and `[!...]` match newline). Invalid UTF-8 in name or pattern: false.
+
+`glob_match`: `_iglob`, `_glob0`, `_glob1` ported with an explicit level list for the directory part (no recursion). Hidden rule P1 (names starting with `.` are dropped unless the PATTERN starts with `.`),
+`dironly` for the directory parts (a literal basename in a directory part is only a `lexists`, as in glob.py), a trailing `/` keeps the slash and needs a directory, results sorted by bytes. Only `FileSource::stat` and `list` are used;
+`..` inside a pattern reaches the Vfs unnormalised and resolves physically (P6; vectors `*/../*.cfg`, `sub/nodir/../*.cfg`). A relative pattern with magic and no directory lists the directory `""`, which a Vfs answers with
+false, so it yields nothing (Python would list the working directory); the include walker always joins against `/` first.
+
+Vectors: `fnmatch` 2768 cases: 17 names x 66 hand patterns as `one` cases, every pattern of length 1..4 over `[ ] ! - a b` against 12 names as `many` cases, and star-chain cases. `glob` 117 cases over four
+trees (general, hidden names, ordering, empty), expected from `glob.glob` on a real scratch tree (sorted), 4 files-with-dir-named-`x.cfg` style cases included. The exhaustive set raised no exception in Python (no IndexError,
+no re.error), so no error-shaped expectation exists. Case format of `glob`: `{"id","files":{"/v/..":""},"dirs":[...],"pattern","expect":[..]}`; the C++ test mounts a MemBackend at `/v`.
+
+Cluster results at this commit: cfg_tests 22734 passed, 0 failed; ph_tests 13352, gcode_rt_tests 8685 (unchanged); `100% tests passed, 0 tests failed out of 7`.
+The red step (glob.h hidden) failed with `fatal error: ph/cfg/glob.h: No such file or directory`; as in Task 5, glob.cpp was written before the red run and glob.h was hidden for it, then restored.
+
+Deviations: none from the plan's design. One build fix: `-Wmissing-field-initializers` rejected aggregate `Tok{kind}`, so `Tok` has a constructor. The default ctest count is 7.

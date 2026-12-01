@@ -28,6 +28,13 @@ const TestEntry kTests[] = {
     {"vfs_read_directory_is_kFsIsDir", cfgt::test_vfs_read_directory_is_kFsIsDir},
     {"memback_sink_operations", cfgt::test_memback_sink_operations},
     {"dir_backend_matches_mem_backend", cfgt::test_dir_backend_matches_mem_backend},
+    {"fnmatch_vectors", cfgt::test_fnmatch_vectors},
+    {"fnmatch_question_mark_matches_one_code_point", cfgt::test_fnmatch_question_mark_matches_one_code_point},
+    {"glob_vectors", cfgt::test_glob_vectors},
+    {"glob_hidden_rule_depends_on_pattern_dot", cfgt::test_glob_hidden_rule_depends_on_pattern_dot},
+    {"glob_sorted_by_codepoint_dash_before_dot", cfgt::test_glob_sorted_by_codepoint_dash_before_dot},
+    {"glob_trailing_slash_matches_directories_only", cfgt::test_glob_trailing_slash_matches_directories_only},
+    {"glob_nonmagic_basename_after_magic_dir_uses_lexists", cfgt::test_glob_nonmagic_basename_after_magic_dir_uses_lexists},
 };
 }  // namespace
 
