@@ -89,7 +89,9 @@ json store_raw_config_json(const ConfigStore& st) {
     return out;
 }
 
-json result_json(const ConfigStore& st, const LoadReport& rep) {
+json result_json(const Loaded& l) {
+    const ConfigStore& st = *l.config;
+    const LoadReport& rep = l.report;
     json r;
     r["ok"] = rep.loaded();
     const Diag* first = rep.klipper_first();
@@ -121,8 +123,13 @@ json result_json(const ConfigStore& st, const LoadReport& rep) {
         r["defaults"] = json::array();
         r["raw_config"] = json::array();
     }
-    r["autosave"] = {{"found", false}, {"sections", json::array()}, {"defaults", json::array()}};
-    r["warnings"] = json::array();
+    if (rep.loaded() && l.autosave) {
+        r["autosave"] = {{"found", l.autosave_found}, {"sections", store_sections_json(*l.autosave)}, {"defaults", store_defaults_json(*l.autosave)}};
+        r["warnings"] = l.warnings;
+    } else {
+        r["autosave"] = {{"found", false}, {"sections", json::array()}, {"defaults", json::array()}};
+        r["warnings"] = json::array();
+    }
     return r;
 }
 
@@ -143,7 +150,7 @@ json run_reader_case(const json& c) {
     Vfs vfs;
     vfs.mount("/v", &mem);
     Loaded l = load_main_config(vfs, c["main"].get<std::string>());
-    return result_json(*l.config, l.report);
+    return result_json(l);
 }
 
 }  // namespace cfgt

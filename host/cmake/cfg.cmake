@@ -7,6 +7,7 @@ add_library(ph_cfg STATIC
     src/cfg/glob.cpp
     src/cfg/store.cpp
     src/cfg/reader.cpp
+    src/cfg/autosave_read.cpp
     src/cfg/loader.cpp)
 target_include_directories(ph_cfg PUBLIC include)
 # POSIX directory code lives in its own library so the chip build never sees <dirent.h>.
@@ -25,7 +26,8 @@ add_executable(cfg_tests test/cfg/main.cpp
     test/cfg/test_vfs.cpp
     test/cfg/test_glob.cpp
     test/cfg/test_parser.cpp
-    test/cfg/test_include.cpp)
+    test/cfg/test_include.cpp
+    test/cfg/test_autosave.cpp)
 target_link_libraries(cfg_tests ph_cfg_testkit ph_cfg_pc ph_cfg)
 target_include_directories(cfg_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(cfg_tests PRIVATE CFGT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/../test/cfg/vectors")

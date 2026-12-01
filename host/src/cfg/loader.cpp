@@ -4,6 +4,7 @@
 // the first K-class one is the one Python would have raised.
 #include "ph/cfg/loader.h"
 
+#include "ph/cfg/autosave.h"
 #include "ph/cfg/glob.h"
 #include "ph/cfg/path.h"
 #include "ph/cfg/pyrules.h"
@@ -227,16 +228,65 @@ bool build_fileconfig_with_includes(FileSource& fs, std::string_view data, std::
     return w.run(data, filename);
 }
 
+namespace {
+
+void issue_diags(LoadReport& rep, const ReadStatus& rs, std::set<std::string>& seen) {
+    for (const HostIssue& h : rs.host) {
+        bool overflow = h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text";
+        if (overflow && !seen.insert(h.code).second) continue;
+        Diag d;
+        d.code = h.code;
+        d.where = h.where;
+        d.text = "[host] " + h.text;
+        rep.add(std::move(d));
+    }
+}
+
+}  // namespace
+
+// ConfigAutoSave.load_main_config (configfile.py:301-313)
 Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOptions& opt) {
     Loaded out;
     auto st = std::make_shared<ConfigStore>(opt.limits);
+    auto ast = std::make_shared<ConfigStore>(opt.limits);
     std::string path(main_path);
     if (path.empty() || path[0] != '/') path = py_join("/", path);
     std::string data;
     int rc = read_config_file(fs, path, opt.limits, data);
     if (rc == kReadOk) {
         out.top_text = data;
-        build_fileconfig_with_includes(fs, data, path, *st, out.report, opt.limits);
+        AutosaveSplit split = find_autosave_data(data);
+        if (split.warning != 0) {
+            Diag w;
+            w.sev = Sev::Warn;
+            w.code = split.warning == 1 ? "autosave.corrupt" : "autosave.modified";
+            w.klipper_text = kAutosaveWarningText[split.warning];
+            w.text = w.klipper_text;
+            out.report.add(std::move(w));
+            out.warnings.push_back(kAutosaveWarningText[split.warning]);
+        }
+        build_fileconfig_with_includes(fs, split.regular, path, *st, out.report, opt.limits);
+        out.autosave_found = !split.autosave.empty();
+        std::string stripped = strip_duplicates(split.autosave, *st);
+        // an error inside the block names the TOP file (the file is only a name here), line numbers count from the "\n..." text
+        ast->add_file(path);
+        std::set<std::string> seen;
+        ReadStatus rs = append_fileconfig(*ast, opt.limits, stripped, path, 0, 1);
+        issue_diags(out.report, rs, seen);
+        if (rs.code != ReadStatus::Ok) {
+            Diag d;
+            d.code = rs.code == ReadStatus::ParsingError ? "parse.errors" : "parse.no-section-header";
+            d.where = Origin{0, 1};
+            d.klipper_text = rs.text;
+            d.text = rs.text;
+            d.inexact = rs.inexact;
+            out.report.add(std::move(d));
+        } else {
+            ReadStatus ms = append_fileconfig(*st, opt.limits, stripped, "*AUTOSAVE*", kAutosaveFile, 1);
+            for (const Diag& d : out.report.diags)  // a limit already reported by the walker is not reported twice
+                if (d.sev == Sev::Error) seen.insert(d.code);
+            issue_diags(out.report, ms, seen);
+        }
     } else {
         st->add_file(path);
         Diag d;
@@ -253,7 +303,9 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
         out.report.add(std::move(d));
     }
     st->freeze();
+    ast->freeze();
     out.config = st;
+    out.autosave = ast;
     return out;
 }
 

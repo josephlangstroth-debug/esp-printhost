@@ -2,6 +2,7 @@
 // Test kit: the loader's state in the JSON shape of the oracle results (vectors/reader), and the single-buffer parser replay.
 #pragma once
 #include "ph/cfg/diag.h"
+#include "ph/cfg/loader.h"
 #include "ph/cfg/store.h"
 
 #include <nlohmann/json.hpp>
@@ -23,9 +24,10 @@ nlohmann::json store_raw_config_json(const ph::cfg::ConfigStore& st);
 // The Task 2 result of a case over the loader: files go into a MemBackend mounted at /v (a key ending in '/' is an empty directory,
 // {"hex"} is raw bytes), load_main_config(main). Fields: ok (no Error at all), error (the first Klipper-class Error, else the first
 // host Error: {"class", "text", "inexact", "klipper"}) or null, host (codes of host-only Errors), files, sections, defaults,
-// autosave {"found": false, ...}, warnings [], raw_config; on ok=false the lists other than `files` are [].
+// autosave {found, sections, defaults} (the block alone), warnings (the autosave corruption strings), raw_config; on ok=false the lists
+// other than `files` are [] and autosave.found is false.
 nlohmann::json run_reader_case(const nlohmann::json& c);
 // The same fields for a loader result.
-nlohmann::json result_json(const ph::cfg::ConfigStore& st, const ph::cfg::LoadReport& rep);
+nlohmann::json result_json(const ph::cfg::Loaded& loaded);
 
 }  // namespace cfgt

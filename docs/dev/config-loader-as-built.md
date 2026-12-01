@@ -349,3 +349,29 @@ Deviations: the red step ran after the implementation was written (as in Tasks 5
 The plan expected every chain exact; the two `+block` chains are deferred to Task 9 because the autosave block is not read yet. The `ok=false` comparison uses expected `files` as a prefix of the actual ones (collect-all). Tests compare the file list element by element
 (`files_are`) because comparing with a one-element `std::vector<std::string>` temporary trips a GCC 15 `-Wfree-nonheap-object` false positive under `-Werror`.
 Operations note: the jogewindows `/tmp` (12 GB tmpfs) was full again (only 540 MB free); I removed this run's own `cfg7` and `cfg8` build dirs and the temporary `cfg8red`. The `cfgr*` directories (about 410 MB each) are not mine and were left.
+
+## Task 9: autosave find, strip duplicates, merge
+
+Files: `host/include/ph/cfg/autosave.h`, `host/src/cfg/autosave_read.cpp` (joins `ph_cfg`), `host/test/cfg/test_autosave.cpp` (11 tests, joins `cfg_tests`); changed: `host/src/cfg/loader.cpp`, `host/include/ph/cfg/loader.h`,
+`host/test/cfg/{result_json.h,result_json.cpp}`, `host/tools/cfg_diff.cpp`, `host/test/cfg/test_include.cpp` (field list), `host/cmake/cfg.cmake`, `host/test/cfg/{tests.h,main.cpp}`.
+
+Interfaces as built (namespace `ph::cfg`): the plan's block exactly (`kAutosaveHeader`, `AutosaveSplit{regular, autosave, warning}`, `find_autosave_data`, `strip_duplicates`, `kAutosaveWarningText[3]`), plus
+`constexpr uint16_t kAutosaveFile = 0xFFFF` and `bool Loaded::autosave_found`.
+- `load_main_config` now follows configfile.py:301-313: read, `find_autosave_data`, regular text through the walker (which adds the top file to `files()`), `strip_duplicates` against the regular store, the block parsed into
+  `Loaded::autosave` (own store, `files()[0]` = the top file, source = the top file name, first line 1), then the same text appended to `config` with source `*AUTOSAVE*`. `Loaded::autosave` is always set (empty store with no block, and
+  after an unreadable main). Both stores are frozen. If the block does not parse, the merge into `config` is skipped (Klipper raises before it); the error is a `parse.errors` / `parse.no-section-header` Error with `where = {0, 1}`.
+- Warnings: `Loaded::warnings` holds the text, and a `Sev::Warn` Diag with code `autosave.corrupt` (warning 1) or `autosave.modified` (warning 2) carries it; `klipper_text` = `text`. With a warning the whole text is the regular text.
+- `Loaded::autosave_found` = the block text from `find_autosave_data` is non-empty (the Task 2 meaning): true for a file with no header and no corruption, and for a header with an empty block; false after a warning. `result_json` reports
+  `autosave.found = false` and empty lists whenever `ok` is false.
+- `cfgt::result_json` now takes a `const Loaded&` (was store + report); `cfg_diff` and `run_reader_case` were changed with it. The reader replay of `test_include.cpp` and `cfg_diff` compare the fields `files, sections, defaults, raw_config,
+  autosave, warnings`. The Task 8 'deferred' branch of `cmd_chains` and its counter line are gone: all 19 chains are compared on every field.
+
+Deviations and notes:
+- Options merged from the block into `config` carry `Origin::file = kAutosaveFile` (0xFFFF), not a `files()` index: `files()` must stay equal to the oracle's `read_config_file` list, and Klipper's source name `*AUTOSAVE*` is no file. Later code that
+  indexes `files()` by `Origin::file` (Task 10 onwards) must treat 0xFFFF as '*AUTOSAVE*'. `ConfigStore::add_file` already refuses 0xFFFF as an index (limit `0xFFFF` in the walker).
+- Two headers in a row are a valid block, as in Klipper: `strip()` removes the newline the second header needs, so `find()` does not see it. A second header after a line inside the block is warning 1 (test `autosave_find_return_values`).
+- Overflow limit issues from the block merge are reported only if the walker did not already report the same code. The plan did not say.
+- A red run (autosave.h hidden, fresh name cfg9red) failed to build; it ran after the implementation was written, as in Tasks 5 to 8.
+- Results on the cluster: `cfg_tests autosave` 109 passed (65 autosave vectors exact, 0 host-refused, 0 inexact), `strip` tests pass, include vectors exact=222 host-refused=2 inexact=4 (the same 228 as before),
+  `cfg_diff reader autosave.jsonl` 65 cases mismatch=0, `cfg_diff chains` exact=19 host-refused=0 inexact=0 mismatch=0 (the two +block chains included). Default run: 100% tests passed, 0 failed out of 7.
+- Operations: the jogewindows /tmp was full (0 bytes free) at the first run; I removed only my own cfg1 to cfg9 and cfg9red build dirs there, which gave 686 MB free. The cfgr* dirs of others (about 410 MB each) remain.

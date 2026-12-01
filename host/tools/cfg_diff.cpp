@@ -25,7 +25,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Counts {
-    int exact = 0, host_refused = 0, inexact = 0, mismatch = 0, deferred = 0;
+    int exact = 0, host_refused = 0, inexact = 0, mismatch = 0;
     void add(cfgt::Verdict v) {
         switch (v) {
             case cfgt::Verdict::Exact: ++exact; break;
@@ -35,12 +35,11 @@ struct Counts {
         }
     }
     void print() const {
-        if (deferred) std::printf("deferred to Task 9 (autosave block): %d chain(s), compared on ok, files and error only, not counted below\n", deferred);
         std::printf("class counts: exact=%d host-refused=%d inexact=%d mismatch=%d\n", exact, host_refused, inexact, mismatch);
     }
 };
 
-const std::vector<std::string> kFields = {"files", "sections", "defaults", "raw_config"};
+const std::vector<std::string> kFields = {"files", "sections", "defaults", "raw_config", "autosave", "warnings"};
 
 int cmd_reader(int argc, char** argv) {
     Counts n;
@@ -95,23 +94,15 @@ int cmd_chains(int argc, char** argv) {
         const size_t base = ac_live();
         ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
         const size_t peak = ac_peak() - base;
-        json r = cfgt::result_json(*l.config, l.report);
-        std::vector<std::string> fields = kFields;
-        const bool deferred = !expected["autosave"]["sections"].empty();
-        if (deferred) fields = {"files"};
-        cfgt::Mismatch m = cfgt::compare_result(expected, r, fields);
-        if (deferred && m.verdict == cfgt::Verdict::Exact) {
-            ++n.deferred;
-        } else {
-            n.add(m.verdict);
-        }
+        json r = cfgt::result_json(l);
+        cfgt::Mismatch m = cfgt::compare_result(expected, r, kFields);
+        n.add(m.verdict);
         if (m.verdict == cfgt::Verdict::Mismatch) {
             std::printf("%s: MISMATCH %s\n", name.c_str(), m.what.c_str());
         } else if (r["ok"].get<bool>()) {
             size_t options = 0;
             for (const auto& s : r["sections"]) options += s["options"].size();
-            std::printf("%s: ok files=%zu sections=%zu options=%zu peak_heap=%zu%s\n", name.c_str(), r["files"].size(), r["sections"].size(), options, peak,
-                        deferred ? " (autosave block: sections, defaults and raw_config deferred to Task 9)" : "");
+            std::printf("%s: ok files=%zu sections=%zu options=%zu peak_heap=%zu\n", name.c_str(), r["files"].size(), r["sections"].size(), options, peak);
         } else {
             std::printf("%s: error %s (%s) files=%zu\n", name.c_str(), r["error"]["class"].get<std::string>().c_str(), m.verdict == cfgt::Verdict::Inexact ? "inexact" : "text equal", r["files"].size());
         }

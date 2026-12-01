@@ -63,4 +63,16 @@ void test_limit_include_depth_17_chain_is_ph_limit_depth();
 void test_limit_glob_matches_over_max();
 void test_diag_klipper_first_is_first_klipper_class_error();
 
+void test_autosave_vectors();
+void test_autosave_find_return_values();
+void test_autosave_header_on_first_line_is_regular_text();
+void test_autosave_no_header_but_marker_line_is_corrupt();
+void test_autosave_block_loses_to_regular_value_silently();
+void test_autosave_parse_error_names_top_file();
+void test_autosave_junk_after_block_is_a_regular_parse_error();
+void test_strip_duplicates_tokenizer_cases();
+void test_strip_duplicates_empty_section_name_tests_defaults();
+void test_autosave_default_section_in_block_leaves_autosave_sections_empty();
+void test_autosave_default_plus_section_in_block();
+
 }  // namespace cfgt

@@ -19,10 +19,11 @@ struct LoadOptions {
 };
 
 struct Loaded {
-    std::shared_ptr<const ConfigStore> config;    // regular text, includes flattened (Task 9 appends the autosave to it)
-    std::shared_ptr<const ConfigStore> autosave;  // null until Task 9
+    std::shared_ptr<const ConfigStore> config;    // regular text, includes flattened, the autosave block merged in (source '*AUTOSAVE*', Origin::file kAutosaveFile)
+    std::shared_ptr<const ConfigStore> autosave;  // the block alone (file 0 = the top file); always set, empty when there is no block
+    bool autosave_found = false;                  // the block text of find_autosave_data is non-empty (true with no header and no corruption)
     std::string top_text;                         // top file as read_config_file returns it
-    std::vector<std::string> warnings;            // the autosave corruption strings (Task 9)
+    std::vector<std::string> warnings;            // the autosave corruption strings
     LoadReport report;
 };
 
@@ -36,7 +37,8 @@ int read_config_file(FileSource&, std::string_view vpath, const Limits&, std::st
 // `report` during the call. Explicit stack, no recursion.
 bool build_fileconfig_with_includes(FileSource&, std::string_view data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&);
 
-// Here the whole top text is regular text (Task 9 splits the autosave block off first). A relative main_path is joined against "/".
+// configfile.py:301-313: the autosave block is split off first, strip_duplicates runs against the regular store, then the block is
+// merged. A relative main_path is joined against "/".
 Loaded load_main_config(FileSource&, std::string_view main_path, const LoadOptions& = {});
 
 }  // namespace ph::cfg

@@ -63,7 +63,7 @@ size_t error_count(const Loaded& l) {
     return n;
 }
 
-const std::vector<std::string> kAllFields = {"files", "sections", "defaults", "raw_config"};
+const std::vector<std::string> kAllFields = {"files", "sections", "defaults", "raw_config", "autosave", "warnings"};
 
 void replay(const std::string& file, int& exact, int& host, int& inexact) {
     auto cases = read_jsonl(std::string(vector_dir()) + "/reader/" + file);
