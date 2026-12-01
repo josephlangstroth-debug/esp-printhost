@@ -155,7 +155,7 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
-# gcode_rt_diff: the differential tool and scoreboard (docs/dev/macro-runtime-scoreboard.md). PC tool, not in ctest yet.
+# gcode_rt_diff: the differential tool and scoreboard (docs/dev/macro-runtime-scoreboard.md). PC tool; its --synthetic self-test is in ctest.
 # The counting operator new (tools/alloc_count.cpp) is linked into this tool and kj_measure only, never into a test.
 add_executable(gcode_rt_diff tools/gcode_rt_diff.cpp tools/alloc_count.cpp)
 target_link_libraries(gcode_rt_diff ph_gcode_rt_testkit)
@@ -194,6 +194,8 @@ add_test(NAME ph_tests COMMAND ph_tests)
 add_test(NAME ph_tests_fixed COMMAND ph_tests_fixed)
 add_test(NAME oled_tests COMMAND oled_tests)
 add_test(NAME gcode_rt_tests COMMAND gcode_rt_tests)
+# the committed synthetic scenarios against Klipper's goldens (needs no RatOS files)
+add_test(NAME gcode_rt_diff_synthetic COMMAND gcode_rt_diff --synthetic)
 # kjinja against Klipper's Jinja2 on every golden RatOS macro case: passes only at mismatch 0, SKIPPED (exit 77) when the
 # gitignored golden directory test/ratos/golden is not there
 add_test(NAME ratos_diff COMMAND ratos_diff ${CMAKE_CURRENT_LIST_DIR}/test/ratos/golden --skip-if-missing --groups 10)

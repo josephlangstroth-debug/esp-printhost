@@ -58,8 +58,16 @@ Minimal synthetic repro of cause 1: a macro `{% set v = printer["gcode_macro NOS
 in a world whose ctx file has an object `gcode_macro NOSUCH` with a key `x` but no `[gcode_macro NOSUCH]` section.
 Python prints the value; the C++ run reports a render error.
 
+## Engine causes
+
+None. No scenario ends in a `kj_render` failure that Python does not also have; nothing is handed to the engine engineer.
+
 ## History (one line of aggregates per step)
 
+- Task 20 close (2026-12-01): every run prints `state-violations 0  leaks 0`. `--chaos 60` sample: 13,194 runs, all identical, 0
+  skipped (104 s); `--chaos 60 --chaos-all`: 131,940 runs, all identical, 0 skipped (1,050 s on the cluster, 21 min job
+  including the other runs); `--effects-off`: 2199 of 2199; `--effects-off --chaos 60`: all identical. Step limit raised to 102,520
+  (see the maxima). Synthetic 48 of 48, now also a ctest test (`gcode_rt_diff_synthetic`).
 - Round 1, cause 1 (and 2, 3, 4 with it): total 2199 scenarios, 2199 match, 0 mismatch (plain); synthetic 48 of 48.
   `--effects-off`: 2199 of 2199 match. Chaos 60: 13,194 runs, all identical. Maxima now: frame depth 11 (limit 32, M600), macro chain depth 10 (oracle 10, limit 16), steps per render 5126
   (limit 13820), wrapper depth 11 (limit 64), output 12639 bytes (limit 262144). Chain depth 10 equals the oracle's.
@@ -70,11 +78,12 @@ Python prints the value; the C++ run reports a render error.
 |---|---|---|---|
 | runner frame depth | 11 | 32 (`kMaxFrames`) | M600 |
 | macro chain depth | 10 | 16 (oracle) | M600 |
-| engine steps in one render | 5,126 | 13,820 (`kRenderMaxSteps`) | _TIP_FORMING |
+| engine steps in one render | 5,126 | 102,520 (`kRenderMaxSteps`, was 13,820) | _TIP_FORMING |
 | engine wrapper depth in one render | 11 | 64 (`kRenderMaxDepth`) | HEATSOAK_SETTINGS |
 | rendered output of one render | 12,639 bytes | 262,144 (`kRenderMaxOutput`) | _TIP_FORMING |
 
-The oracle's deepest macro nesting is 10 (its limit 16); the C++ chain reached only 7 in the first scoreboard because
+Margins checked in Task 20: steps 5,126 against 13,820 was a margin of only 2.7, so the step limit became 20 x 5,126 =
+102,520 (the 20-fold rule of the measurements file); depth 11 of 64 and chain depth 10 of 16 stay. The oracle's deepest macro nesting is 10 (its limit 16); the C++ chain reached only 7 in the first scoreboard because
 145 scenarios stopped early at cause 1; with cause 1 closed it reaches 10, the oracle's depth (table above).
 
 ## Sensitivity to the effects table (Task 18)

@@ -295,7 +295,7 @@ void test_macro_variables_defaults_and_repr() {
 }
 
 void test_macro_limits_are_errors() {
-    CHECK(kRenderMaxSteps == 13820 && kRenderMaxDepth == 64 && kRenderMaxOutput == 262144);
+    CHECK(kRenderMaxSteps == 102520 && kRenderMaxDepth == 64 && kRenderMaxOutput == 262144);
     Bare b;
     b.store.load_macro(spec("gcode_macro LOOP", "{% for i in range(10000000) %}x{% endfor %}"));
     b.store.load_macro(spec("gcode_macro BIG", "{'x' * 300000}"));
