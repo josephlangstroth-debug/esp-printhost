@@ -1577,6 +1577,67 @@
   ]
  },
  {
+  "id": "act_temp_inf",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "inf"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   }
+  ]
+ },
+ {
+  "id": "act_temp_ninf",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "-inf"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   }
+  ]
+ },
+ {
+  "id": "act_temp_nan",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "nan"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   }
+  ]
+ },
+ {
   "id": "delayed_nul_duration",
   "world": "delayed",
   "ready": true,

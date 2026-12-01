@@ -613,6 +613,12 @@ def flatten(obj, prefix=''):
     return out
 
 
+def _same_value(a, b):
+    """== for the final-status diff, except that a NaN equals a NaN (Python's nan != nan would list an untouched NaN
+    status value as changed; the C++ side compares the tagged non-finite form, which is equal)."""
+    return a == b or (isinstance(a, float) and isinstance(b, float) and a != a and b != b)
+
+
 class World:
     def __init__(self, world_spec, sc, effects_base, scen_dir=None, cfg_path=None, stage_out=None, shared=None):
         """cfg_path overrides the world's cfg (the config-error cases); stage_out, a dict, receives
@@ -644,10 +650,9 @@ class World:
         if shared is not None:
             ctx = copy.deepcopy(shared['ctxs'][sc['ctx']])
         else:
-            with open(os.path.join(scen_dir, world_spec['ctx']), encoding='utf-8') as f:
-                ctx = json.load(f)['printer']
+            ctx = contexts.untag_nonfinite(load_json(os.path.join(scen_dir, world_spec['ctx']))['printer'])
         for path, value in sc.get('ctx_patch', {}).items():
-            fx_mod.set_path(ctx, path, copy.deepcopy(value))
+            fx_mod.set_path(ctx, path, contexts.untag_nonfinite(copy.deepcopy(value)))
         self.state = fx_mod.EffectsState(ctx)
         self.initial_status = flatten(copy.deepcopy(ctx))
         # the real macro machinery
@@ -860,15 +865,24 @@ class World:
             if diff:
                 vars_[section] = diff
         now = flatten(copy.deepcopy(self.state.status))
-        status = collections.OrderedDict((p, now[p]) for p in sorted(now) if self.initial_status.get(p, object()) != now[p])
+        status = collections.OrderedDict((p, now[p]) for p in sorted(now) if not _same_value(self.initial_status.get(p, object()), now[p]))
         in_script = sorted(s for s, m in self.macros.items() if m.in_script)
         self.rec.emit('final', vars=vars_, status=status,
                       idle={'mutex_held': self.printer.gcode.mutex.test(), 'in_script': in_script})
 
 
+def _bare_constant(token):
+    # Python's json accepts NaN, Infinity and -Infinity, which no other JSON reader does (the C++ loader refuses the
+    # whole file): a non-finite number is written as the tagged object of contexts.py
+    raise ValueError('the bare token %s is not JSON; write {"__nonfinite__": "nan" | "inf" | "-inf"}' % token)
+
+
 def load_json(path):
     with open(path, encoding='utf-8') as f:
-        return json.load(f)
+        try:
+            return json.load(f, parse_constant=_bare_constant)
+        except ValueError as e:
+            fail('%s: %s' % (path, e))
 
 
 def load_inputs():

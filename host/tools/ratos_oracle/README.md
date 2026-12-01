@@ -473,6 +473,10 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
   file does not hold creates that object, and templates see it as `printer["<object>"]` from then on, on both sides
   (the oracle's `lookup_object` falls back to the live tree). Klipper has no such thing, its objects are fixed at
   config load, which is why the real RatOS contexts hold every object a macro reads.
+  A number that JSON cannot hold (an infinite or NaN temperature) is the tagged object
+  `{"__nonfinite__": "nan" | "inf" | "-inf"}` in `ctx_patch`, in ctx files and in streams (as the timer wake time already
+  was); a bare `NaN` or `Infinity` token, which Python's json writes by default, is refused by the oracle with
+  `FAILED: <file>: the bare token ...`, because the C++ loader cannot read it and would stop the whole run.
 - `scenarios.json`: array of `{"id", "world", "ready", "start", "ctx_patch", "overrides", "injections", "jobs"}`.
   Jobs: `{"kind":"console","text"}` (`_process_commands` of the lines inside the mutex, need_ack true),
   `{"kind":"script","text"}` (one `gcode.run_script`), `{"kind":"advance","to"}` (fires every timer with

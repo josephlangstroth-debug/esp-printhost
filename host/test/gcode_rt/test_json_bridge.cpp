@@ -30,6 +30,11 @@ void test_json_bridge_roundtrip() {
     e->insert(kj_bool(false), kj_str("f"));
     e->insert(kj_float(2.5), kj_str("x"));
     CHECK(::value_to_json(e).dump() == R"({"null":"n","true":"t","false":"f","2.5":"x"})");
+    // a non-finite float is the tagged object in both directions (JSON has no token for it)
+    ordered_json nf = ordered_json::parse(R"([{"__nonfinite__":"inf"},{"__nonfinite__":"-inf"},{"__nonfinite__":"nan"}])");
+    jinja::value nv = json_to_value(nf);
+    CHECK(kj_repr(nv) == "[inf, -inf, nan]");
+    CHECK(::value_to_json(nv).dump() == nf.dump());
 }
 
 }  // namespace gcrt

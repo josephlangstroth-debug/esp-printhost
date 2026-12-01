@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // JSON <-> engine values for tests and PC tools (never part of ph_gcode_rt). The shape is the oracle's
 // (tools/ratos_oracle/README.md, "Lossy mappings"): integers stay ints, anything with a fraction or exponent stays
-// a float (21.0 is not 21), key order is kept, and a Python tuple is the tagged object {"__tuple__": [...]}.
+// a float (21.0 is not 21), key order is kept, and a Python tuple is the tagged object {"__tuple__": [...]},
+// and a non-finite float is {"__nonfinite__": "nan" | "inf" | "-inf"}.
 #pragma once
 #include <kjinja/kjinja.h>
 #include <kjinja/kjinja_rt.h>
 
 #include <nlohmann/json.hpp>
 
+#include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +30,12 @@ inline jinja::value json_to_value(const nlohmann::ordered_json& j) {
             return a;
         }
         case J::value_t::object: {
+            if (j.size() == 1 && j.begin().key() == "__nonfinite__" && j.begin().value().is_string()) {
+                const std::string& w = j.begin().value().get_ref<const std::string&>();
+                return kj_float(w == "nan" ? std::numeric_limits<double>::quiet_NaN()
+                                : w == "-inf" ? -std::numeric_limits<double>::infinity()
+                                              : std::numeric_limits<double>::infinity());
+            }
             if (j.size() == 1 && j.begin().key() == "__tuple__" && j.begin().value().is_array()) {
                 std::vector<jinja::value> items;
                 for (const auto& e : j.begin().value()) items.push_back(json_to_value(e));
@@ -73,7 +82,12 @@ inline nlohmann::ordered_json value_to_json(const jinja::value& v) {
     if (!v) return nullptr;
     switch (v->kind) {
         case value_kind::INTEGER: return static_cast<long long>(v->as_int());
-        case value_kind::REAL: return v->as_float();
+        case value_kind::REAL: {
+            const double d = v->as_float();
+            if (std::isfinite(d)) return d;
+            // JSON has no token for them: the tagged object that contexts.py writes (NONFINITE_TAG)
+            return J{{"__nonfinite__", d != d ? "nan" : d > 0 ? "inf" : "-inf"}};
+        }
         case value_kind::STRING: return v->as_string().str();
         case value_kind::BOOLEAN: return v->as_bool();
         case value_kind::ARRAY:

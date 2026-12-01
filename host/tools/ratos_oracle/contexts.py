@@ -9,7 +9,7 @@ A context is {"printer": {object name: status}} where every status is plain JSON
 not exist on the real machine (dual_carriage, z_tilt, beacon, chamber heater, ...) is simply absent, so
 that a macro's `is defined` test takes the same branch as on the real printer.
 """
-import collections, json, re
+import collections, json, math, re
 
 OD = collections.OrderedDict
 
@@ -91,6 +91,7 @@ def root_config_text():
 
 
 TUPLE_TAG = '__tuple__'
+NONFINITE_TAG = '__nonfinite__'   # {"__nonfinite__": "nan" | "inf" | "-inf"}: JSON has no tokens for them
 
 
 def tag_tuples(obj):
@@ -102,6 +103,20 @@ def tag_tuples(obj):
         return [tag_tuples(v) for v in obj]
     if isinstance(obj, dict):
         return OD((k, tag_tuples(v)) for k, v in obj.items())
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return OD([(NONFINITE_TAG, 'nan' if obj != obj else 'inf' if obj > 0 else '-inf')])
+    return obj
+
+
+def untag_nonfinite(obj):
+    """The tagged non-finite floats of a loaded JSON value become floats again (nothing else changes). Written in
+    scenarios and ctx files by hand where a status value must be inf or nan; the C++ loader reads the same form."""
+    if isinstance(obj, dict):
+        if len(obj) == 1 and NONFINITE_TAG in obj:
+            return {'nan': float('nan'), 'inf': float('inf'), '-inf': float('-inf')}[obj[NONFINITE_TAG]]
+        return {k: untag_nonfinite(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [untag_nonfinite(v) for v in obj]
     return obj
 
 

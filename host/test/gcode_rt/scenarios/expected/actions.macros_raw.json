@@ -258,6 +258,13 @@
    "variables": [],
    "rename_existing": null,
    "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_TEMP",
+   "gcode": "\nP_B T={printer.extruder.temperature}\nP_B BIG={printer.extruder.temperature > 1000}\n{action_call_remote_method(\"m\", t=printer.extruder.temperature)}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
   }
  ],
  "delayed": [
