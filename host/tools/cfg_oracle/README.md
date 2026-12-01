@@ -1,0 +1,68 @@
+# cfg_oracle: expected values from Klipper's own configuration code
+
+Stdlib-only Python that imports Klipper's UNCHANGED `configfile.py` (later also `pins.py`, `board_pins.py`, `save_variables.py`)
+from `host/test/ratos/ref/klippy/` (gitignored; `host/tools/ratos_oracle/fetch_refs.py` fetches it) after checking its SHA-256
+against `host/tools/ratos_oracle/refs.sha256` (a mismatch stops with `configfile.py sha256 differs from refs.sha256`). Pin:
+`Rat-OS/klipper` 2817b348e23c779b68ae5f27f2b9b9af8cfcf0da. Interpreter: CPython 3.12.3, always `python3 -I -X utf8 <script>`
+(`-I` puts no script directory on the path, so each script inserts its own). Python jobs that may take more than a second run as
+`nice prlimit --as=8589934592 -- <command>`. The cluster has no CPython 3.12, so the oracles run on the laptop and the C++ side
+reads the files they write.
+
+## Files
+
+| File | What |
+|---|---|
+| `common.py` | `load_klipper`, `FakePrinter`, `VRoot`, `scratch_dir`, `canon`, `real_save`, `PYVER` |
+| `oracle_reader.py` | `run_case`, `run_edit_case`, `--selftest` |
+| `gen_reader_vectors.py` | the hand-written reader vectors: `--update`, `--check`, `--catalogue`, `--interp-diff` |
+
+Scratch trees live under `/dev/shm` (RAM; the laptop's flash is an eMMC). Vectors: `host/test/cfg/vectors/reader/{parser,include,autosave}.jsonl`,
+manifest `host/test/cfg/vectors.sha256` (first line `# python 3.12.3`, then SHA-256 and path of each file). All names in them are invented
+(`alpha`, `beta_opt`, `gamma/*.cfg`); no RatOS text is committed.
+
+## Case format (JSON lines)
+
+`{"id": str, "files": {"/v/x.cfg": "text" | {"hex": "..."}}, "main": "/v/printer.cfg", "expect": <result>}`
+
+- Files live under the virtual root `/v`; the oracle writes them to a scratch directory and maps that path back to `/v` in every text
+  it reports (error texts, `files`, warnings). A key ending in `/` is an empty directory. `{"hex"}` is for bytes that are not UTF-8.
+- In UTF-8 file TEXT the literal `/v/` is replaced by the scratch path when written, so an absolute include `[include /v/a.cfg]` works for
+  Klipper as it will for the host's mount; vectors use `/v/` in file text only for that purpose.
+- Texts keep `\r`, `\0` and every control character through JSON escapes. Klipper reads files in text mode, so a lone `\r` and `\r\n`
+  become `\n` before its own `replace` (this is part of the expected value, not a normalisation of ours).
+
+## Result fields (fixed order)
+
+`ok`; `error` (null or `{"class", "text"}`; the class is the Python class name, not compared); `files` (virtual paths in the order
+`read_config_file` was entered, failed opens included); `sections` and `defaults` (the merged regular parser as `load_main_config`
+returns it, which already has the autosave block appended; `DEFAULT` is not among the sections; read from the parser's own
+`_sections` / `_defaults` so the options of a section do not include inherited defaults); `autosave` (`found` = `_find_autosave_data`
+returned a non-empty block, plus the sections and defaults of the autosave-only parser); `warnings` (WARNING-level log records, i.e.
+the two corruption strings, in order); `raw_config` (`[[section, [[k, v], ...]]]` from `PrinterConfig._build_status_config`, options in
+`options()` order, so defaults come last). On `ok=false` the lists are empty and `autosave.found` is false.
+
+The reader is driven through `ConfigAutoSave(printer).load_main_config()`. Two class attributes are wrapped for recording only
+(`ConfigFileReader.read_config_file` for the file order, `ConfigAutoSave._find_autosave_data` for `found`); the wrappers call the
+originals and return their results unchanged.
+
+## Canonical JSON
+
+`common.canon`: `json.dumps(obj, ensure_ascii=True, separators=(',', ':'))`, field order as inserted. Compared as parsed JSON; hashed
+(SHA-256 of the canonical bytes) only for fuzz.
+
+## Modes of `gen_reader_vectors.py`
+
+- `--update` writes the three files and the manifest (refuses another Python than 3.12.3).
+- `--check` regenerates in memory and compares with the disk bytes and the manifest; on another interpreter it fails with
+  `python <found> != <manifest>`.
+- `--catalogue` prints how often each reader-level error text occurs in the expected values (floor 3 each) and how many parsing
+  errors carry two or more bad lines.
+- `--interp-diff` regenerates under the running interpreter and prints the ids whose result differs from the disk vectors (exit 0):
+  design G2's check against a second CPython.
+
+## Not compared (design 15.2 class X)
+
+Log lines other than the two corruption warnings, Python exception class names, tracebacks, timing, resolved pin numbers, host module
+load order, status of Absent objects, `..` across a mount, symlink and case rules of the file system. Class E1 (texts carrying the root
+path, parsing-error line numbers, `repr` of non-ASCII before the printable table lands, ints beyond int64, the first of several errors)
+is compared as the design says, in the C++ comparison tool of a later task.
