@@ -7,6 +7,7 @@ the event stream (commands, console messages, macro enter/exit, variable changes
 is the golden that the C++ runtime must reproduce.  See README.md, section "Runtime oracle".
 
   runtime_oracle.py --synthetic [--world W] [--update | --check]
+  runtime_oracle.py --probe DIR                   (a scratch scenario directory, see README.md "Probe mode")
   runtime_oracle.py --list-unknown WORLD          (WORLD may be `ratos`)
   runtime_oracle.py --export-macros WORLD [--out FILE]
   runtime_oracle.py --ratos --generate | --check | --sensitivity
@@ -586,7 +587,7 @@ def flatten(obj, prefix=''):
 
 
 class World:
-    def __init__(self, world_spec, sc, effects_base, scen_dir=SCEN_DIR, cfg_path=None, stage_out=None, shared=None):
+    def __init__(self, world_spec, sc, effects_base, scen_dir=None, cfg_path=None, stage_out=None, shared=None):
         """cfg_path overrides the world's cfg (the config-error cases); stage_out, a dict, receives
         'stage' = 'load' while the sections are built and 'connect' once klippy:connect is sent.
         shared (the RatOS world) holds what is built once and reused by every scenario: 'fileconfig' (the parsed
@@ -594,6 +595,8 @@ class World:
         Jinja templates by source text).  Everything with state (printer, dispatcher, macros, timers) is new."""
         if stage_out is not None:
             stage_out['stage'] = 'load'
+        if scen_dir is None:
+            scen_dir = SCEN_DIR   # looked up now, so that --probe can point it elsewhere
         mods = klipper()
         self.mods = mods
         self.configfile, self.gcode_mod, self.gcode_macro_mod, self.delayed_mod = mods
@@ -1471,7 +1474,7 @@ def generate_artifacts(world_filter=None):
     for name, spec in worlds.items():
         if spec.get('cfg') and (not world_filter or world_filter == name):
             out[name + '.macros_raw.json'] = macros_raw_text(macros_raw_dict(os.path.join(SCEN_DIR, spec['cfg'])))
-    if not world_filter or world_filter == 'bare':
+    if (not world_filter or world_filter == 'bare') and os.path.exists(CONFIG_ERRORS_IN) and 'bare' in worlds:
         out['config_errors.json'] = config_errors_text(generate_config_errors())
     return out
 
@@ -1519,6 +1522,43 @@ def check_constants():
     if effects_base.constants['not_ready_message'] != literal.get('message_startup'):
         fail('effects.json not_ready_message differs from klippy.py message_startup')
     print('ok  constants: not_ready_message == klippy.py message_startup')
+
+
+def set_scenario_dir(path):
+    """Points every input and output of the synthetic machinery at another directory laid out like
+    host/test/gcode_rt/scenarios (the globals are read when a function runs, never bound earlier)."""
+    global SCEN_DIR, EXPECTED_DIR, MANIFEST, CONFIG_ERRORS_IN, CONFIG_ERRORS_OUT
+    SCEN_DIR = os.path.abspath(path)
+    EXPECTED_DIR = os.path.join(SCEN_DIR, 'expected')
+    MANIFEST = os.path.join(SCEN_DIR, 'scenarios.sha256')
+    CONFIG_ERRORS_IN = os.path.join(SCEN_DIR, 'config_errors.json')
+    CONFIG_ERRORS_OUT = os.path.join(EXPECTED_DIR, 'config_errors.json')
+
+
+def do_probe(path):
+    """--probe DIR: the --synthetic --update code path on DIR; writes DIR/expected/<id>.jsonl and
+    DIR/expected/<world>.macros_raw.json (and config_errors.json when DIR has the input), no manifest."""
+    if not os.path.isdir(path):
+        fail('--probe: %s is not a directory' % path)
+    set_scenario_dir(path)
+    for name in ('worlds.json', 'scenarios.json'):
+        if not os.path.exists(os.path.join(SCEN_DIR, name)):
+            fail('--probe: %s has no %s' % (SCEN_DIR, name))
+    _, scenarios, _ = load_inputs()
+    for sc in scenarios:
+        sid = sc['id']
+        if not sid or sid != os.path.basename(sid) or sid.startswith('.') or '\0' in sid:
+            fail('scenario id %r cannot be a file name' % sid)
+    gen = generate()
+    art = generate_artifacts()
+    os.makedirs(EXPECTED_DIR, exist_ok=True)
+    for sid, (stream, text) in gen.items():
+        with open(os.path.join(EXPECTED_DIR, sid + '.jsonl'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    for name, text in art.items():
+        with open(os.path.join(EXPECTED_DIR, name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    print('probe %s: wrote %d scenarios and %d other files to %s' % (SCEN_DIR, len(gen), len(art), EXPECTED_DIR))
 
 
 def do_synthetic(args):
@@ -1648,6 +1688,7 @@ def do_list_unknown(world_name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--synthetic', action='store_true')
+    ap.add_argument('--probe', metavar='DIR')
     ap.add_argument('--world')
     ap.add_argument('--update', action='store_true')
     ap.add_argument('--check', action='store_true')
@@ -1658,7 +1699,11 @@ def main():
     ap.add_argument('--generate', action='store_true')
     ap.add_argument('--sensitivity', action='store_true')
     args = ap.parse_args()
-    if args.ratos:
+    if args.probe:
+        if args.synthetic or args.ratos or args.update or args.check or args.world:
+            fail('--probe DIR stands alone')
+        do_probe(args.probe)
+    elif args.ratos:
         if not (args.generate or args.check or args.sensitivity):
             fail('--ratos needs --generate, --check or --sensitivity')
         do_ratos(args)

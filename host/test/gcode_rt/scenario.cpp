@@ -13,7 +13,15 @@ namespace ph::gc::testkit {
 
 namespace {
 
-std::string scen_path(const std::string& rel) { return hostsrc_path("test/gcode_rt/scenarios/" + rel); }
+std::string& scen_dir_override() {
+    static std::string dir;
+    return dir;
+}
+
+std::string scen_path(const std::string& rel) {
+    if (!scen_dir_override().empty()) return scen_dir_override() + "/" + rel;
+    return hostsrc_path("test/gcode_rt/scenarios/" + rel);
+}
 
 json load_json_file(const std::string& path) {
     std::ifstream f(path);
@@ -103,6 +111,16 @@ World World::from_json(const std::string& name, const json& spec) {
     w.effects_extra = spec.value("effects_extra", json::object());
     w.skip_global = spec.value("skip_global", false);
     return w;
+}
+
+void set_scenarios_dir(const std::string& dir) {
+    std::string d = dir;
+    while (d.size() > 1 && d.back() == '/') d.pop_back();
+    scen_dir_override() = d;
+}
+
+std::string scenarios_dir() {
+    return scen_dir_override().empty() ? hostsrc_path("test/gcode_rt/scenarios") : scen_dir_override();
 }
 
 std::map<std::string, World> World::load_all() {

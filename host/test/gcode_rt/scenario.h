@@ -42,6 +42,12 @@ struct World {
     static std::map<std::string, World> load_all();
 };
 
+// The directory worlds.json, the worlds' cfg and ctx files and expected/<world>.macros_raw.json are read from by
+// World::load_all and the Harness: test/gcode_rt/scenarios unless set. Set it once, before the first load (probe mode
+// of gcode_rt_diff: --synthetic --dir DIR). The ctx files are cached by name.
+void set_scenarios_dir(const std::string& dir);
+std::string scenarios_dir();
+
 struct ScenarioRun {
     std::vector<json> events;
     size_t depth_after = 0;

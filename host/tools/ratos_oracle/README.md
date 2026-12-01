@@ -322,6 +322,7 @@ RatOS text.
 ```
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --update [--world W]
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --check  [--world W]
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --probe DIR           (see "Probe mode")
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --list-unknown WORLD
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --export-macros WORLD [--out FILE]
 ```
@@ -338,6 +339,101 @@ prints `macros_raw.json` (see below) for a world that has a `cfg`. `--synthetic 
 `expected/<world>.macros_raw.json` for every world with a cfg (the C++ side reads that file instead of a config
 loader; the cfg text is written for this project, so the file is committed) and `expected/config_errors.json`
 (`--world bare` or no `--world`); `--check` regenerates both and compares them with the disk and the manifest.
+
+### Probe mode: your own macro worlds, on both sides
+
+`--probe DIR` treats a scratch directory exactly like `host/test/gcode_rt/scenarios/`: same formats (`worlds.json`,
+`scenarios.json`, `worlds/*.cfg`, ctx files, optional `config_errors.json`), same code path as `--synthetic --update`
+(`generate()` and `generate_artifacts()`, with the directory globals pointed at DIR). It writes
+`DIR/expected/<id>.jsonl` for every scenario and `DIR/expected/<world>.macros_raw.json` for every world with a cfg
+(and `expected/config_errors.json` when DIR has `config_errors.json` and a world `bare`), and nothing else: no
+manifest, no committed file is touched. On the C++ side `gcode_rt_diff --synthetic --dir DIR` loads the same
+directory with the same loader and comparison as `--synthetic`; for every mismatching scenario it prints the index
+and kind of the first differing event and both events, to the terminal only. Exit status 0 means all scenarios match
+and there are no state violations and no leaks. `--chaos S` works as in `--synthetic`.
+
+Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
+`host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
+one that you commit elsewhere.
+
+A complete example (the files below are exactly what was run; the real Klipper result is in the output):
+
+```
+mkdir -p host/test/gcode_rt/probe/demo/worlds
+cp host/test/gcode_rt/scenarios/ctx_small.json host/test/gcode_rt/probe/demo/
+```
+
+`probe/demo/worlds.json`: one world; `recorders` lists the commands that are not macros (each becomes a recorder
+that logs the command with its parameters).
+
+```json
+{"mine": {"cfg": "worlds/mine.cfg", "ctx": "ctx_small.json", "recorders": ["P_HELLO"],
+          "effects_extra": {}, "skip_global": false}}
+```
+
+`probe/demo/worlds/mine.cfg`: two macros.
+
+```
+[gcode_macro GREET]
+variable_count: 0
+gcode:
+    SET_GCODE_VARIABLE MACRO=GREET VARIABLE=count VALUE={printer["gcode_macro GREET"].count + 1}
+    P_HELLO WHO={params.WHO|default("world")} N={printer["gcode_macro GREET"].count}
+
+[gcode_macro GREET_TWICE]
+gcode:
+    GREET WHO=Ann
+    GREET
+```
+
+`probe/demo/scenarios.json`: three scenarios (the third makes the second `P_HELLO` fail, as an injection).
+
+```json
+[
+ {"id": "greet_once", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {}, "injections": [],
+  "jobs": [{"kind": "console", "text": "GREET WHO=Bob"}]},
+ {"id": "greet_twice", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {}, "injections": [],
+  "jobs": [{"kind": "console", "text": "GREET_TWICE"}]},
+ {"id": "greet_fails", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {},
+  "injections": [{"cmd": "P_HELLO", "nth": 2, "message": "hello failed", "kind": "command"}],
+  "jobs": [{"kind": "console", "text": "GREET_TWICE\nP_HELLO WHO=after"}]}
+]
+```
+
+The two commands: the reference on the laptop, the C++ tool on the cluster (never compile on the laptop).
+
+```
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --probe host/test/gcode_rt/probe/demo
+host/tools/jogelab-test.sh --name probe --target gcode_rt_diff \
+    --run './gcode_rt_diff --synthetic --dir $HOSTSRC/test/gcode_rt/probe/demo'
+```
+
+Expected output of the first command (the second line of `ls DIR/expected` lists what it wrote: `greet_fails.jsonl`,
+`greet_once.jsonl`, `greet_twice.jsonl`, `mine.macros_raw.json`):
+
+```
+probe <abs path>/host/test/gcode_rt/probe/demo: wrote 3 scenarios and 1 other files to <abs path>/.../demo/expected
+```
+
+Expected output of the second (the numbers after "(synthetic scenarios," vary; the maxima lines are printed too):
+
+```
+self-test: ok (corrupted event N of M reported as mismatch 1 at index N)
+scenarios 3  match 3  mismatch 0  state-violations 0  leaks 0
+(synthetic scenarios, 0.0 s)
+```
+
+The `greet_twice` golden stream shows what the macros did: `GREET` prints `N=0` for its first call although
+`SET_GCODE_VARIABLE` ran before it, because the whole template is rendered before any of its lines runs; the second
+call prints `N=1`. If the two sides disagreed (here: the golden was edited so that the second call says `N=9`), the
+tool prints a block like this for every such scenario, and exits with status 1:
+
+```
+MISMATCH greet_twice: first difference at event 9, kind cmd [line{P_HELLO WHO=world N=#}]
+  expected: {"e":"cmd","cmd":"P_HELLO","line":"P_HELLO WHO=world N=9","raw":"WHO=world N=1",...}
+  got:      {"e":"cmd","cmd":"P_HELLO","line":"P_HELLO WHO=world N=1","raw":"WHO=world N=1",...}
+scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
+```
 
 ### Files (`host/test/gcode_rt/scenarios/`)
 

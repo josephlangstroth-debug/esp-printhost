@@ -6,6 +6,10 @@
 //   gcode_rt_diff <golden-dir> [--id ID] [--macro NAME] [--family case|fault|perturb] [--effects-off] [--show N]
 //                 [--chaos SEEDS [--chaos-all]] [--summary-json FILE]
 //   gcode_rt_diff --synthetic [--chaos SEEDS [--chaos-all]]     the committed scenarios of test/gcode_rt/scenarios
+//   gcode_rt_diff --synthetic --dir DIR [...]                   probe mode: the same loader and comparison on a
+//                 scratch directory laid out like test/gcode_rt/scenarios, goldens written by
+//                 `runtime_oracle.py --probe DIR` (host/tools/ratos_oracle/README.md, "Probe mode"). Per mismatching
+//                 scenario it prints the index and kind of the first differing event and both events.
 //
 // <golden-dir> is host/test/ratos/golden (scenarios.json, macros_raw.json, ctx_*.json, streams*.jsonl; generated,
 // RatOS-derived, never committed). --effects-off runs the runtime with every effect op disabled and compares with
@@ -173,12 +177,15 @@ struct Totals {
 
 // The self-test: a copy of bare_simple's golden with one event corrupted must be reported as exactly one mismatch,
 // at that event's index.
-bool self_test(const Context& cx) {
-    const std::string id = "bare_simple";
-    json scs = load_json(hostsrc_path("test/gcode_rt/scenarios/scenarios.json"));
+// `want` names the scenario to corrupt; empty means the first scenario of the directory (probe mode) whose golden has
+// at least two events.
+bool self_test(const Context& cx, std::string want) {
+    json scs = load_json(scenarios_dir() + "/scenarios.json");
     for (const json& sc : scs) {
-        if (sc.at("id").get<std::string>() != id) continue;
-        std::vector<json> golden = read_jsonl(hostsrc_path("test/gcode_rt/scenarios/expected/" + id + ".jsonl"));
+        std::string id = sc.at("id").get<std::string>();
+        if (!want.empty() && id != want) continue;
+        std::vector<json> golden = read_jsonl(scenarios_dir() + "/expected/" + id + ".jsonl");
+        if (want.empty() && golden.size() < 2) continue;
         Scn s;
         s.sc = sc;
         s.id = id;
@@ -201,14 +208,14 @@ bool self_test(const Context& cx) {
                bad.index);
         return true;
     }
-    printf("self-test: FAILED, no scenario %s\n", id.c_str());
+    printf("self-test: FAILED, no scenario %s\n", want.empty() ? "with two events" : want.c_str());
     return false;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string dir, only_id, only_macro, only_family, summary_json;
+    std::string dir, probe_dir, only_id, only_macro, only_family, summary_json;
     bool synthetic = false, effects_off = false, chaos_all = false;
     int show = 0, chaos_seeds = 0;
     for (int i = 1; i < argc; i++) {
@@ -221,6 +228,7 @@ int main(int argc, char** argv) {
             return argv[++i];
         };
         if (a == "--synthetic") synthetic = true;
+        else if (a == "--dir") probe_dir = need();
         else if (a == "--id") only_id = need();
         else if (a == "--macro") only_macro = need();
         else if (a == "--family") only_family = need();
@@ -234,12 +242,16 @@ int main(int argc, char** argv) {
             fprintf(stderr,
                     "usage: gcode_rt_diff <golden-dir> [--id ID] [--macro NAME] [--family case|fault|perturb] "
                     "[--effects-off] [--show N] [--chaos SEEDS [--chaos-all]] [--summary-json FILE]\n"
-                    "       gcode_rt_diff --synthetic [--chaos SEEDS [--chaos-all]]\n");
+                    "       gcode_rt_diff --synthetic [--dir DIR] [--chaos SEEDS [--chaos-all]]\n");
             return 2;
         }
     }
     if (!synthetic && dir.empty()) {
         fprintf(stderr, "gcode_rt_diff: give a golden dir or --synthetic\n");
+        return 2;
+    }
+    if (!probe_dir.empty() && !synthetic) {
+        fprintf(stderr, "--dir DIR goes with --synthetic\n");
         return 2;
     }
     if (synthetic && effects_off) {
@@ -258,19 +270,23 @@ int main(int argc, char** argv) {
     World ratos_world;
     try {
         if (synthetic) {
+            if (!probe_dir.empty()) set_scenarios_dir(probe_dir);
             cx.worlds = World::load_all();
-            json scs = load_json(hostsrc_path("test/gcode_rt/scenarios/scenarios.json"));
+            json scs = load_json(scenarios_dir() + "/scenarios.json");
             for (const json& sc : scs) {
                 Scn s;
                 s.sc = sc;
                 s.id = sc.at("id").get<std::string>();
                 s.family = "synthetic";
                 s.macro = s.id;
-                s.world = &cx.worlds.at(sc.at("world").get<std::string>());
-                golden[s.id] = read_jsonl(hostsrc_path("test/gcode_rt/scenarios/expected/" + s.id + ".jsonl"));
+                auto wit = cx.worlds.find(sc.at("world").get<std::string>());
+                if (wit == cx.worlds.end())
+                    throw std::runtime_error("scenario " + s.id + ": unknown world " + sc.at("world").get<std::string>());
+                s.world = &wit->second;
+                golden[s.id] = read_jsonl(scenarios_dir() + "/expected/" + s.id + ".jsonl");
                 scns.push_back(std::move(s));
             }
-            if (!self_test(cx)) return 1;
+            if (!self_test(cx, probe_dir.empty() ? "bare_simple" : "")) return 1;
         } else {
             ratos = RatosInputs::load(dir);
             cx.ratos = &ratos;
@@ -349,6 +365,13 @@ int main(int argc, char** argv) {
             c.count++;
             c.macros.insert(s.macro);
             c.ids.push_back(s.id);
+            if (!probe_dir.empty()) {
+                // probe mode: the first differing event, both sides (terminal only)
+                const std::vector<json>& g = git->second;
+                printf("MISMATCH %s: first difference at event %zu, kind %s\n", s.id.c_str(), o.index, o.cause.c_str());
+                printf("  expected: %s\n", o.index < g.size() ? g[o.index].dump().c_str() : "<stream ended>");
+                printf("  got:      %s\n", o.index < o.run.events.size() ? o.run.events[o.index].dump().c_str() : "<stream ended>");
+            }
             if (static_cast<int>(c.examples.size()) < show) {
                 std::string ex = s.id + ": " + o.description;
                 // what the runtime did next, for a cause that starts with its own error
