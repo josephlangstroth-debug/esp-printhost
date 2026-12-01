@@ -948,7 +948,8 @@ def run_config_case(case, worlds, effects_base):
             return collections.OrderedDict([('id', case['id']), ('stage', stage['stage']),
                                             ('error', cut_reason(str(e))),
                                             ('raw', macros_raw_dict(path))])
-    fail('config case %s raised no config error' % case['id'])
+    fail('config case %s raised no config error (every case of config_errors.json must fail to load; a cfg that '
+         'loads belongs to a world of worlds.json)' % case['id'])
 
 
 def generate_config_errors():
@@ -1464,7 +1465,12 @@ def generate(world_filter=None):
     for sc in scenarios:
         if world_filter and sc['world'] != world_filter:
             continue
-        stream, _ = run_scenario(sc, worlds, effects_base)
+        try:
+            stream, _ = run_scenario(sc, worlds, effects_base)
+        except klipper()[0].error as e:
+            # a world is a config that loads: the config-error cases are config_errors.json, one cfg per case
+            fail('scenario %s: world %s does not load: %s (a config that is meant to fail goes into '
+                 'config_errors.json, not into a world)' % (sc['id'], sc['world'], e))
         out[sc['id']] = (stream, stream_text(stream))
     if world_filter and not out:
         fail('no scenarios for world %s' % world_filter)

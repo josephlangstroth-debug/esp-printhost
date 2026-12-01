@@ -362,6 +362,10 @@ A golden stream that cannot be read is that scenario's mismatch (`golden stream 
 non-finite float of a stream (the wake time of `UPDATE_DELAYED_GCODE DURATION=nan`) is the tagged object
 `{"__nonfinite__": "nan"}` on both sides.
 
+A world must load: a cfg that fails to load (a rename of a command that does not exist, say) stops the oracle with
+`FAILED: scenario X: world W does not load: ...`. A config that is meant to fail goes into `config_errors.json`, one cfg
+per case, and every case must fail.
+
 Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
 `host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
 one that you commit elsewhere.
