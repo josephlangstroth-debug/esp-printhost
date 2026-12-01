@@ -1779,6 +1779,136 @@ std::string RP(const std::string& t, const jinja::value& g) {
 void test_kjinja_py_bulk();
 '''
 
+# ---- probe round 5 (the filters-and-tests probe) ----------------------------------------------------------------------------------
+_DIGITSETS = {'arabic': 0x660, 'extarabic': 0x6f0, 'devanagari': 0x966, 'bengali': 0x9e6, 'thai': 0xe50, 'fullwidth': 0xff10, 'mathbold': 0x1d7ce, 'nko': 0x7c0, 'tibetan': 0xf20, 'khmer': 0x17e0}
+def _dig(name, text='0123456789'): return ''.join(chr(_DIGITSETS[name] + int(c)) if c.isdigit() else c for c in text)
+_DIGS = [_dig(n, '12') for n in _DIGITSETS] + [_dig(n, '9') for n in ('arabic', 'thai', 'mathbold')] + [_dig('arabic', '007'), _dig('devanagari', '3.5'), _dig('arabic', '-12'),
+         _dig('extarabic', '+4'), _dig('fullwidth', '1_0'), _dig('arabic', '1e2'), _dig('thai', '2.50e-1'), ' ' + _dig('arabic', '12') + ' ', _dig('arabic', '1') + '2' + _dig('thai', '3'),
+         _dig('arabic', '1') + 'x', _dig('arabic', '1') + ' 2', '²', '½', '①', '一', 'Ⅷ', '༳', _dig('mathbold', '1234567890'), '．5', _dig('arabic', '.5'), _dig('arabic', '5.'),
+         _dig('arabic', 'inf'), 'inｆ', '٣٫٥', _dig('arabic', '0x1f')]
+# strings whose letter/identifier classes are outside the engine's coarse tables (Nl numerals, Tibetan half digits, Arabic and fullwidth punctuation): only the numeric methods are compared
+_ODD = ['\u2167', '\u0f33', '\uff0e5', _dig('arabic', '.5'), _dig('devanagari', '3.5'), '\u0663\u066b\u0665', _dig('thai', '2.50e-1'), _dig('arabic', '5.')]
+group('p5digits', "int(), float() and the digit methods read every Unicode decimal digit; other numerals are no digits for int/float", _fam(
+ [t % "'%s'" % d for d in _DIGS for t in ("{%s|int}", "{%s|float}", "{%s|int(5)}", "{%s|float(1.5)}", "{%s|int(base=16)}", "{%s|int(7, 8)}", "{%s|filesizeformat}")] +
+ ["{'%s'.%s()}" % (d, m) for d in _DIGS for m in ("isdigit", "isdecimal", "isnumeric")] +
+ ["{'%s'.%s()}" % (d, m) for d in _DIGS if d not in _ODD for m in ("isalpha", "isalnum", "isidentifier", "isspace", "isupper", "islower", "isprintable")] +
+ ["{'%s'|float|string}{'%s'|int + 1}{('%s'|int) is integer}" % (_dig('arabic', '12'), _dig('thai', '4'), _dig('khmer', '9')),
+  "{'%s'|wordcount}" % (_dig('arabic', '12') + ' ' + _dig('thai', '3x')), "{'a%s'.isidentifier()}{'%sa'.isidentifier()}" % (_dig('arabic', '1'), _dig('arabic', '1')),
+  "{'%s'|int|round(1)}{'%s'|float|round(1)}" % (_dig('arabic', '25'), _dig('arabic', '2.25')),
+  "{('%s'|float) is float}{('%s'|int) == 12}" % (_dig('thai', '12'), _dig('devanagari', '12')),
+  "{[%s]|map('int')|sum}" % ', '.join("'%s'" % _dig(n, '12') for n in _DIGITSETS),
+  "{'%s'|int(base=2)}{'%s'|int(base=0)}{'%s'|int(0, 16)}" % (_dig('arabic', '101'), _dig('arabic', '10'), _dig('arabic', '10')),
+  "{'%s %s'|int}" % (_dig('arabic', '1'), _dig('arabic', '2')), "{x|int}{x|float}", "{'%s'.isdigit()}{'%s'.isdigit()}{'a%s'.isalnum()}" % ('²³', '①②', '½')]))
+group('p5digits2', "the same through a parameter", [("{params.P|int}|{params.P|float}|{params.P|int(5)}|{params.P|float(1.5)}", {'params': {'P': d}}) for d in _DIGS[:12]])
+
+group('p5testkw', "a test's arguments by name (sameas other, divisibleby num, in seq); the operator tests take none by name; surplus, doubled and unknown names are TypeErrors", _fam(
+ ["{%s is %s}" % (v, t) for v in ("3", "none", "[1]", "true", "3.0") for t in ("sameas(other=3)", "sameas(other=none)", "sameas(other=[1])", "sameas(3)", "sameas(other=true)", "sameas(3, other=3)", "sameas(value=3)", "sameas(x=3)", "sameas()", "sameas(3, 4)")] +
+ ["{%s is %s}" % (v, t) for v in ("3", "6", "7", "6.0") for t in ("divisibleby(num=3)", "divisibleby(3)", "divisibleby(num=2)", "divisibleby(3, num=3)", "divisibleby(num=0)", "divisibleby(n=3)", "divisibleby()", "divisibleby(2, 3)")] +
+ ["{%s is %s}" % (v, t) for v in ("3", "'a'", "none", "[1]") for t in ("in(seq=[3])", "in([3])", "in(seq=['a'])", "in(seq='abc')", "in(seq={'a':1})", "in(seq=3)", "in([3], seq=[3])", "in(s=[3])", "in()", "in(seq=nosuch)", "in(seq=none)")] +
+ ["{3 is %s(%s)}" % (t, a) for t in ("eq", "equalto", "ne", "lt", "gt", "le", "ge", "lessthan", "greaterthan") for a in ("other=3", "zzz=1", "b=4", "a=3", "3", "3, other=3", "3, 4", "")] +
+ ["{3 is %s(x=1)}" % t for t in ("odd", "even", "defined", "undefined", "none", "number", "string", "iterable", "callable", "mapping", "sequence", "boolean", "float", "integer", "lower", "upper", "true", "false", "escaped")] +
+ ["{3 is %s(1)}" % t for t in ("odd", "even", "defined", "none", "number", "string")] +
+ ["{3 is eq 3}{3 is ne 4}{3 is lt 4}{3 is sameas 3}{6 is divisibleby 3}{3 is in [3]}{3 is not eq(4)}{3 is not sameas(other=4)}", "{(3 is divisibleby(num=3)) ~ (4 is not divisibleby(num=3))}"]))
+
+group('p5selectkw', "select/reject/selectattr/rejectattr: keywords go to the named test; without a name they are not used; names are looked up per item", _fam(
+ ["{%s|%s(%s)|list}" % (l, f, a) for l in ("[1,2,3,4]", "[0,1,'',2]", "[]") for f in ("select", "reject") for a in ("test='odd'", "'odd'", "", "'divisibleby', num=2", "'divisibleby', 2", "'in', seq=[2,3]", "'in', [2]", "'eq', 2", "'sameas', other=2", "'sameas', 2", "'ne', 2", "'lt', 3", "'gt', 2", "'eq', other=2", "'odd', 1", "'divisibleby'", "'divisibleby', num=2, x=1", "'divisibleby', 2, num=2", "'nosuch'", "'odd', x=1", "none", "1", "nosuch", "'string'", "'number'", "'defined'", "'none'")] +
+ ["{%s|%s(%s)|list}" % (l, f, a) for l in ("[{'a':1},{'a':2},{'a':0},{}]", "[{'a':1}]", "[]", "[[1,2],[3,4]]", "[{'a':'x'}]") for f in ("selectattr", "rejectattr") for a in ("'a'", "'a', 'odd'", "'a', test='odd'", "'a', 'eq', 2", "'a', 'eq', value=2", "'a', 'divisibleby', num=2", "'a', 'in', seq=[1,2]", "'a', 'sameas', other=none", "attribute='a'", "attribute='a', test='odd'", "", "'a', 'nosuch'", "'a', 'eq'", "'a', 'odd', 1", "none", "0", "'0', 'odd'", "'a.b'", "'a', none", "'a', 1", "'a', 'string'", "'a', 'defined'", "'a', 'undefined'")] +
+ ["{%s|%s(%s)|list}" % (l, f, a) for l in ("nosuch", "none", "0", "''", "{}", "[]") for f in ("select", "reject", "selectattr", "rejectattr", "map") for a in ("", "'odd'", "'a'", "'a', 'odd'", "attribute='a'", "test='odd'", "none", "'nosuch'")] +
+ ["{%s|map(%s)|list}" % (l, a) for l in ("[]", "[1,2]", "['a']") for a in ("'upper'", "none", "1", "nosuch", "'nosuch'", "'nosuch', 1", "none, 1", "'replace', 'a', 'b'", "'int'", "'string'", "'round', 1", "'round', precision=1", "attribute='a'", "attribute='a', default=1")] +
+ []))
+
+group('p5multi', "a parameter given by position and by name is a TypeError (about every filter)", _fam(
+ ["{7|round(1,precision=1)}", "{7|round(precision=1)}", "{7|round(1,'floor',method='floor')}", "{7|round(1,method='floor')}", "{7|round('floor')}", "{'x'|int(7,default=7)}", "{'x'|int(default=7)}", "{'x'|int(7,8,base=8)}", "{'1'|int(7,base=8)}",
+  "{'x'|float(1,default=1)}", "{'x'|float(default=1)}", "{[3,1,2]|join('-',d='-')}", "{[3,1,2]|join(d='-')}", "{[3,1,2]|join('-',attribute='a')}", "{[{'a':1}]|join('-',attribute='a')}", "{[{'a':1}]|join(attribute='a')}", "{[{'a':1}]|join('-','a',attribute='a')}",
+  "{'Hello World'|truncate(3,length=3)}", "{'Hello World'|truncate(length=3)}", "{'Hello World'|truncate(3,True,end='x')}", "{'Hello World'|truncate(3,True,'x',leeway=0)}", "{'Hello World'|truncate(3,True,'x',0,leeway=0)}", "{'Hello World'|truncate(3,killwords=True,end='x')}",
+  "{[3,1,2]|sort(true,reverse=true)}", "{[3,1,2]|sort(reverse=true)}", "{[3,1,2]|sort(false,true,case_sensitive=true)}", "{[3,1,2]|sort(false,true,false,attribute='a')}", "{[3,1,2]|sort(false,case_sensitive=true)}",
+  "{[3,1,2]|max(true,case_sensitive=true)}", "{[3,1,2]|max(case_sensitive=true)}", "{[3,1,2]|min(true,case_sensitive=true)}", "{[3,1,2]|min(true,false,attribute='a')}", "{[3,1,2]|max(true,false,'a',attribute='a')}",
+  "{7|default('D',default_value='D')}", "{nosuch|default('D',default_value='E')}", "{nosuch|default(default_value='E')}", "{nosuch|default('D',true,boolean=true)}", "{nosuch|default('D',boolean=true)}", "{nosuch|d('D',default_value='E')}",
+  "{7|format(value=1)}", "{'%s'|format(1, value=1)}", "{'%s'|format(1, x=1)}", "{'%(a)s'|format(a=1)}",
+  "{[{'a':2}]|groupby('a',attribute='a')}", "{[{'a':2}]|groupby(attribute='a')|list}", "{[3,1,2]|batch(2,linecount=2)|list}", "{[3,1,2]|batch(linecount=2)|list}", "{[3,1,2]|batch(2,0,fill_with=0)|list}", "{[3,1,2]|batch(2,0)|list}", "{[3,1,2]|batch(2,fill_with=0)|list}",
+  "{[3,1,2]|slice(2,slices=2)|list}", "{[3,1,2]|slice(slices=2)|list}", "{[3,1,2]|slice(2,0,fill_with=0)|list}", "{[3,1,2]|slice(2,fill_with=0)|list}", "{[3,1,2]|unique(true,case_sensitive=true)|list}", "{[3,1,2]|unique(case_sensitive=true)|list}", "{[3,1,2]|unique(true,'a',attribute='a')|list}",
+  "{[{'a':2}]|sum('a',attribute='a')}", "{[{'a':2}]|sum(attribute='a')}", "{[{'a':2}]|sum('a',1,start=1)}", "{[{'a':2}]|sum('a',start=1)}", "{[1]|sum(1,start=1)}", "{[1]|sum(start=1)}",
+  "{'a b'|indent(6,width=6)}", "{'a\nb'|indent(width=6)}", "{'a\nb'|indent(6,True,first=True)}", "{'a\nb'|indent(6,True,True,blank=True)}", "{'a\nb'|indent(6,True,True,True,indentfirst=True)}", "{'a\nb'|indent(6,first=True)}", "{'a\nb'|indent(6,indentfirst=True)}",
+  "{'abc'|replace('a','b',1,count=1)}", "{'abc'|replace('a','b',count=1)}", "{'abc'|replace('a','b',old='a')}", "{'abc'|replace('a',old='a',new='b')}", "{'abc'|replace('a','b',new='b')}", "{'abc'|replace(old='a',new='b',count=1)}",
+  "{'abc'|center(10,width=10)}", "{'abc'|center(width=10)}", "{'abc'|trim('a',chars='a')}", "{'abc'|trim(chars='a')}", "{{'b':1}|dictsort(false,'key',by='key')}", "{{'b':1}|dictsort(by='key')}", "{{'b':1}|dictsort(true,reverse=true)}", "{{'b':1}|dictsort(true,'key',true,reverse=true)}", "{{'b':1}|dictsort(true,case_sensitive=true)}",
+  "{[1,2]|attr('a',name='a')}", "{x|attr(name='a')}", "{1|filesizeformat(true,binary=true)}", "{1|filesizeformat(binary=true)}", "{[1]|pprint(true,verbose=true)}", "{[1]|pprint(verbose=true)}", "{[1]|tojson(2,indent=2)}", "{[1]|tojson(indent=2)}",
+  "{'x'|urlize(5,trim_url_limit=5)}", "{'x'|wordwrap(5,width=5)}", "{'x'|xmlattr(true,autospace=true)}", "{'x'|wordcount(x=1)}", "{'abc'|round(1,2,3)}", "{3|abs(x=1)}", "{3|abs(1)}", "{[1]|first(x=1)}", "{[1]|last(1)}", "{'x'|upper(1)}", "{1|string(1)}",
+  "{[1,2]|list(1)}", "{[1,2]|length(1)}", "{'a'|capitalize(1)}", "{[1]|reverse(1)}", "{[1]|reverse(x=1)}", "{'a'|e(1)}", "{'a'|safe(1)}", "{'a'|title(1)}", "{'a'|lower(1)}", "{'a'|striptags(1)}", "{'a'|urlencode(1)}", "{[1]|random(1)}",
+ ], dict(x=[1])))
+
+group('p5replacekw', "|replace takes old, new and count by position or by name", _fam(
+ ["{'%s'|replace(%s)}" % (v, a) for v in ("abc", "aaa", "", "aéa") for a in ("old='a',new='b'", "'a',new='b'", "new='b',old='a'", "'a','b',count=1", "'a',new='b',count=2", "old='a',new='b',count=none", "old='a',new='b',count=0", "old='a',new='b',count=-1", "'a','b',2", "old='a'", "new='b'", "'a'", "", "'a','b',1,2", "old='',new='-'", "'','-',count=2", "old='a',new='b',count='x'", "old=1,new=2", "old=nosuch,new='b'", "old='a',new=nosuch", "x='a',new='b'", "'a',new='b',old='a'", "'a','b',count=nosuch")] +
+ ["{[3,1,2]|replace(old='a')}", "{3|replace(old=1,new=2)}", "{nosuch|replace(old='a',new='b')}", "{none|replace(old='n',new='m')}", "{[1,2]|replace(old='1',new='9')}", "{1.5|replace(old='.',new=',')}", "{true|replace(old='T',new='t')}"]))
+
+group('p5tojson', "|tojson of a range, a generator, an iterator or a dict view is a TypeError (it needs |list), also nested", _fam(
+ ["{%s|tojson}{%s|list|tojson}" % (v, v) for v in ("range(3)", "range(0)", "range(1,5,2)", "[3,1,2]|select('odd')", "[3,1,2]|map('string')", "[3,1,2]|batch(2)", "[3,1,2]|slice(2)", "[3,1,2]|unique", "[3,1,2]|reverse", "(3,1,2)|reverse", "{'b':1}.keys()", "{'b':1}.values()", "{'b':1}.items()", "[]|select", "{}|reverse", "'abc'|reverse")] +
+ ["{%s|tojson(%s)}" % (v, a) for v in ("range(2)", "[1]|select", "{'a':1}.keys()") for a in ("2", "indent=2", "none", "indent=none")] +
+ ["{[%s]|tojson}" % v for v in ("range(2)", "range(0)", "{'a':1}.keys()", "[1]|select", "[1]|reverse", "{'a':1}.items()", "{'a':1}.values()")] +
+ ["{ {'k':%s}|tojson }" % v for v in ("range(2)", "{'a':1}.values()", "[1,2]|batch(1)", "[1]|map('string')")] +
+ ["{ {'k':[%s|list]}|tojson }" % v for v in ("range(2)", "{'a':1}.keys()", "[1,2]|batch(1)")] +
+ ["{([%s]|list)|tojson}" % v for v in ("range(2)", "{'a':1}.keys()")] + ["{%s|list|tojson(indent=1)}" % v for v in ("range(2)", "{'a':1}.items()")]))
+
+group('p5lazystr', "string filters on a range or a dict view work on its repr (range(0, 3), dict_keys([..])), truncate returns the object itself or raises", _fam(
+ ["{%s|%s}" % (v, f) for v in ("range(3)", "range(1,5,2)", "range(0)", "{'b':1}.keys()", "{'b':1,'a':[2]}.values()", "{'b':1}.items()", "{}.keys()") for f in
+  ("upper", "lower", "title", "capitalize", "e", "escape", "forceescape", "center(40)", "wordcount", "replace('a','b')", "replace('r','R')", "trim", "trim('r')", "striptags", "string", "pprint", "truncate(50)", "truncate(1)", "truncate(3)", "truncate(255)", "truncate(length=2)", "truncate(2.5)", "truncate(5, true)", "truncate(0)", "center", "center(width=3)", "list|string", "length", "first", "last")] +
+ ["{([3,1,2]|%s)|truncate(5)}" % f for f in ("reverse", "select('odd')", "map('string')", "batch(2)", "slice(2)", "unique")] +
+ ["{([3,1,2]|%s)|truncate(500)}" % f for f in ("reverse", "select('odd')", "map('string')")] +
+ ["{(%s)|truncate(%s)}" % (v, n) for v in ("[3,1,2]", "'abc'", "(1,2)", "{'a':1}", "nosuch", "none", "5") for n in ("5", "1", "255")] +
+ ["{range(3)|string|upper}{range(3)|list|upper}{range(2)|map('string')|list|upper}", "{ {'b':1}.keys()|list|upper }"]))
+
+group('p5views', "equality of dict views: values views compare by identity, keys and items views as sets in any order, different kinds never", _fam(
+ ["{% set d = {'b':1,'a':2} %}" + t for t in (
+  "{d.values() == d.values()}", "{d.values() != d.values()}", "{d.keys() == d.keys()}", "{d.items() == d.items()}", "{d.keys() == d.items()}", "{d.keys() == d.values()}", "{d.values() == d.items()}",
+  "{% set v = d.values() %}{v == v}{v != v}{v == d.values()}", "{% set k = d.keys() %}{k == d.keys()}{k == k}", "{[d.values()] == [d.values()]}", "{% set v = d.values() %}{[v] == [v]}{v in [v]}{v in [d.values()]}",
+  "{d.values() in [d.values()]}", "{d.keys() in [d.keys()]}", "{d.values() == [2, 1]}", "{d.keys() == ['b','a']}", "{d.items() == [('b',1),('a',2)]}",
+  "{d.keys() == {'a':1,'b':2}.keys()}", "{d.keys() == {'a':1,'b':2,'c':3}.keys()}", "{d.keys() == {'a':1,'c':2}.keys()}", "{d.items() == {'a':2,'b':1}.items()}", "{d.items() == {'a':2,'b':2}.items()}", "{d.items() == {'a':2}.items()}",
+  "{d.values() == {'b':1,'a':2}.values()}", "{{}.values() == {}.values()}", "{{}.keys() == {}.keys()}", "{{}.items() == {}.items()}", "{{}.keys() == {}.values()}", "{{'a':'a'}.keys() == {'a':'a'}.values()}",
+  "{d.keys() == d.keys() and d.items() == d.items()}", "{d.keys()|list == ['b','a']}", "{d.values()|list == [1,2]}", "{(d.keys()|list) == (d.keys()|list)}", "{d.values() is sameas d.values()}", "{% set v = d.values() %}{v is sameas v}",
+  "{[1,2] == d.values()}", "{d.values() == none}", "{d.keys() == 1}", "{{'a':[1]}.items() == {'a':[1]}.items()}", "{{'a':[1]}.values() == {'a':[1]}.values()}")]))
+
+group('p5revundef', "|reverse of an Undefined is a `reversed` object with no items: no len, not reversible, not JSON", _fam(
+ ["{%s|%s}" % (v, f) for v in ("nosuch", "nosuch.x", "params.nope") for f in ("reverse|length", "reverse|list", "reverse|join", "reverse|first", "reverse|last", "reverse|sort", "reverse|sum", "reverse|max", "reverse|min", "reverse|batch(2)|list", "reverse|tojson", "reverse|map('string')|list", "reverse|unique|list", "reverse|count", "reverse|random", "reverse|string|length", "reverse|reverse|list", "reverse|select|list", "reverse|truncate(5)", "reverse|attr('x')", "reverse|dictsort", "reverse|slice(2)|list", "reverse|groupby('a')")] +
+ ["{% for i in nosuch|reverse %}x{% endfor %}done", "{% for i in nosuch|reverse %}x{% else %}none{% endfor %}", "{(nosuch|reverse) is iterable}{(nosuch|reverse) is sequence}{(nosuch|reverse) is defined}{(nosuch|reverse) is string}{(nosuch|reverse) is mapping}", "{% if nosuch|reverse %}Y{% else %}N{% endif %}"]))
+
+group('p5attr', "|attr on a range reaches start, stop, step, count, index and __class__ like the dot does", _fam(
+ ["{%s|attr('%s')}" % (v, a) for v in ("range(1)", "range(3)", "range(1,5,2)", "range(5,0,-2)", "range(0)") for a in ("start", "stop", "step", "nosuch", "__class__")] +
+ ["{% set f = range(3)|attr('count') %}{f(1)}{f(7)}", "{% set f = range(3)|attr('index') %}{f(2)}", "{(range(3)|attr('__class__')).__name__}", "{range(3).__class__.__name__}", "{(range(3)|attr('__class__')) == range(2).__class__}", "{range(3)|attr('__class__') == [].__class__}",
+  "{ {'a':1}.keys()|attr('__class__') }", "{ {'a':1}.values()|attr('__class__') }", "{ {'a':1}.items()|attr('__class__') }", "{[1]|attr('__class__')}", "{(1,2)|attr('__class__')}", "{ {}|attr('__class__') }", "{'a'|attr('__class__')}", "{1|attr('__class__')}", "{1.5|attr('__class__')}", "{none|attr('__class__')}",
+  "{true|attr('__class__')}", "{(1,2)|attr('count')|string|length > 0}", "{range(3)|attr('stop') + 1}", "{range(3)|attr('step') * 2}", "{range(2,9,3)|attr('start')|string}", "{[range(3)]|map(attribute='stop')|list}", "{range(3)|attr('stop')|string}"]))
+
+group('p5loopctx', "the loop object is a LoopContext: sequence-less, callable, with a length, its properties as attributes and a class of its own", _fam(
+ ["{% for i in [1,2,3] %}{loop is " + t + "}{% endfor %}" for t in ("sequence", "callable", "iterable", "mapping", "string", "number", "defined", "undefined", "none", "boolean", "true", "false", "odd", "even", "lower", "upper")] +
+ ["{% for i in [1,2,3] %}{loop|attr('" + a + "')}{% endfor %}" for a in ("index", "index0", "revindex", "revindex0", "first", "last", "length", "depth", "depth0", "previtem", "nextitem", "nosuch")] +
+ ["{% for i in [1,2,3] %}{loop|length}{% endfor %}", "{% for i in [1,2,3] %}{loop|count}{% endfor %}", "{% for i in [1,2] %}{loop.__len__()}{% endfor %}", "{% for i in [1,2] %}{loop.__class__}{% endfor %}", "{% for i in [1,2] %}{loop.__class__.__name__}{% endfor %}",
+  "{% for i in [1,2] %}{loop.cycle.__name__}{% endfor %}", "{% for i in [1,2] %}{loop.cycle('a','b')}{% endfor %}", "{% for i in [1,2,3] %}{loop|last}{% endfor %}", "{% for i in [1,2,3] %}{loop|tojson}{% endfor %}", "{% for i in [1,2,3] %}{loop|string}{% endfor %}",
+  "{% for i in [1,2,3] %}{(loop|attr('index')) + 1}{% endfor %}", "{% for i in [1,2,3] %}{loop|attr('length') - loop.index}{% endfor %}", "{% for i in [1,2,3] %}{loop == loop}{% endfor %}", "{% for i in [] %}{% else %}{loop is defined}{% endfor %}",
+  "{% for i in [1,2] %}{% for j in [1,2,3] %}{loop|length}{loop|attr('depth')}{% endfor %}{% endfor %}", "{% for i in [1,2] if i > 1 %}{loop|length}{% endfor %}", "{% for i in range(4) %}{loop|length}{loop.length}{% endfor %}",
+  "{% for i in [1,2,3] %}{loop.__class__ == loop.__class__}{% endfor %}", "{% for i in {'a':1} %}{loop is mapping}{loop is sequence}{% endfor %}", "{% for i in 'ab' %}{loop|length}{% endfor %}",
+  "{% for i in [1,2,3] %}{loop|dictsort}{% endfor %}"]))
+
+group('p5dict', "dict(iterable): every item is an iterable of exactly two items, a 2-character str included", _fam(
+ ["{dict(%s)}" % a for a in ("['ab','cd']", "['ab']", "['abc']", "['']", "['a']", "['ab',[1,2]]", "[[1,2],'ab']", "('ab','cd')", "{'ab':1}", "['ab','cd'], x=1", "x=1, y=2", "[(1,2)]", "[[1,2,3]]", "[1]", "5", "[none]", "[[1,2],[3,4]]", "[{'a':1,'b':2}]", "[{'a':1}]", "range(0)", "[range(2)]", "[range(3)]",
+  "['éa']", "['é']", "'ab'", "''", "'a'", "[]", "none", "[['a',1],['a',2]]", "['xy', 'xz']", "[['k',[1]]]", "[[[1],2]]", "[(1,2),'ab']", "nosuch", "[nosuch]", "[['a']]", "{}", "[{}]", "[{'a':1,'b':2}.keys()]", "[[1,2]|reverse]", "[[1,2]|select]", "([1,2],[3,4])", "[1,2]|map('string')|batch(2)")] +
+ ["{dict(['ab','cd'])|length}{dict(['ab','cd']).a}{dict(['ab','cd']).keys()|list}", "{namespace(['ab']).a}", "{namespace(a=1).a}{namespace([('a',2)]).a}", "{% set n = namespace(['xy']) %}{n.x}"]))
+
+group('p5divisible', "divisibleby (and odd/even) on a str is `str % x`: a format string takes x or raises, the text is never 0", _fam(
+ ["{%s is %s}" % (v, t) for v in ("'abc'", "'%s'", "'%d'", "''", "'%(a)s'", "'%%'", "'100%%'") for t in ("divisibleby([1,2,3])", "divisibleby(nosuch)", "divisibleby(3)", "divisibleby('a')", "divisibleby([])", "divisibleby({})", "divisibleby({'a':1})", "divisibleby(none)", "divisibleby(1.5)", "divisibleby(true)", "divisibleby((1,2))", "divisibleby((1,))", "divisibleby(())", "divisibleby(0)", "odd", "even")] +
+ ["{[1] is divisibleby(2)}", "{none is divisibleby(2)}", "{nosuch is divisibleby(2)}", "{3.5 is divisibleby(2)}", "{6.0 is divisibleby(2)}", "{6 is divisibleby(0)}", "{6 is divisibleby('a')}", "{6 is divisibleby(nosuch)}", "{6 is divisibleby(none)}", "{6 is divisibleby([])}", "{true is divisibleby(true)}", "{{} is divisibleby(2)}",
+  "{'%s' is not divisibleby(3)}", "{'abc'|select('divisibleby', [1])|list}", "{['%s','abc']|select('divisibleby', 3)|list}", "{['%s']|reject('divisibleby', [1])|list}"]))
+
+group('p5random', "random of an empty dict is an Undefined; unique accepts the hashable range", _fam(
+ ["{{}|random}|", "{{}|random is defined}", "{[]|random is defined}", "{{}|random|default('d')}", "{{'a':1}|random}", "{{'a':1,'b':2}|random}", "{{0:'x'}|random}", "{{1:'x'}|random}", "{{0:'x',1:'y'}|random in ['x','y']}", "{{2:'x'}|random}", "{''|random is defined}",
+  "{[range(3)]|unique|list}", "{[range(3), range(3)]|unique|list}", "{[range(3), range(4), range(0,3)]|unique|list}", "{[range(0), range(1,1)]|unique|list}", "{[range(3), [0,1,2]]|unique|list}", "{[range(3), (0,1,2)]|unique|list}",
+  "{[{'a':1}.keys()]|unique|list}", "{[{'a':1}.items()]|unique|list}", "{[[1]]|unique|list}", "{[{}]|unique|list}", "{[{'a':1}.values(), {'a':1}.values()]|unique|list|length}", "{% set v = {'a':1}.values() %}{[v, v]|unique|list|length}", "{[(range(2),1), (range(2),1)]|unique|list|length}",
+  "{[[1],[1]]|unique|list}", "{[range(2)|list, range(2)|list]|unique|list}"]))
+
+_ENTS = ['nbsp', 'copy', 'eacute', 'euro', 'hellip', 'deg', 'amp', 'lt', 'gt', 'quot', 'apos', 'aacute', 'Aacute', 'ntilde', 'uuml', 'szlig', 'mdash', 'ndash', 'laquo', 'raquo', 'trade', 'reg', 'times', 'pi', 'alpha', 'Omega', 'rarr', 'larr', 'hearts', 'sum', 'infin', 'ne', 'le', 'ge', 'plusmn', 'frac12', 'sup2', 'micro', 'para', 'sect', 'bull', 'lsquo', 'rsquo', 'ldquo', 'rdquo', 'dagger', 'permil', 'prime', 'oline', 'euml', 'THORN', 'yuml', 'foo', 'AMP', 'Copy', 'nbsp1', 'amp;amp', 'x y']
+group('p5striptags', "|striptags unescapes every HTML 4 entity name and numeric references, leaves anything else; one match per &name;", _fam(
+ ["{'&%s;'|striptags}{'<b>&%s;</b>'|striptags|length}" % (e, e) for e in _ENTS] +
+ ["{'%s'|striptags}" % t for t in ("&#65;&#x42;&#X43;&#97;", "&#;", "&#x;", "&#xZZ;", "&#65", "&amp", "&;", "& amp;", "&&amp;", "&amp;amp;", "&amp;lt;", "&#38;lt;", "&#x110000;", "&#1114111;", "&#x10ffff;", "&#233;&#xE9;&#X00e9;", "&#+65;", "&#-1;", "&#x+41;", "&#0x41;", "&#x0x41;", "&#1_0;", "&#x4_1;",
+   "&#١٢;", "&#x١٢;", "a &lt;b&gt; c", "1 &lt; 2 &amp;&amp; 3 &gt; 2", "&lt;b&gt;x&lt;/b&gt;", "<b>&lt;i&gt;</b>", "<!-- c &amp; -->&amp;", "&nbsp;&nbsp;x", " &nbsp; ", "a&nbsp;b c", "&nbsp;", "&copy; 2026 <a href='x'>name</a>", "&AMP;&Amp;", "&hellip;&hellip;", "x&y;z", "x&y z;", "&a&amp;b;",
+   "&quot;q&quot;", "&apos;", "&#39;", "&lsquo;&rsquo;&ldquo;&rdquo;", "&euro;100", "&sup2;&sup3;&frac14;", "&alpha;&beta;&gamma;&delta;", "&Alpha;&Beta;", "&forall;&exist;&empty;", "&rarr;&larr;&uarr;&darr;", "&le;&ge;&ne;&asymp;", "&spades;&clubs;&hearts;&diams;")]))
+
 def main():
     only = os.environ.get('KJ_ONLY')   # e.g. KJ_ONLY=repr,syntax: generate just those groups (for bisecting a history)
     out = [HEAD]
