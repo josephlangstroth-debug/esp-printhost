@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode AE_TIMER","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"AE_INFO_TWO"}
+{"e":"macro","phase":"exit","name":"AE_INFO_TWO"}
+{"e":"say","text":"!! Error evaluating 'gcode_macro AE_INFO_TWO:gcode': TypeError: PrinterGCodeMacro._action_respond_info() takes 2 positional arguments but 3 were given"}
+{"e":"event","name":"gcode:command_error"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

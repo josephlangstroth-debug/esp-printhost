@@ -13,6 +13,146 @@
    "variables": [],
    "rename_existing": null,
    "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_KW",
+   "gcode": "\n{action_raise_error(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_TWO",
+   "gcode": "\n{action_raise_error(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_NONE",
+   "gcode": "\n{action_raise_error()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_BADKW",
+   "gcode": "\n{action_raise_error(\"a\", text=\"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_KW_BAD",
+   "gcode": "\n{action_emergency_stop(message=\"x\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_TWO",
+   "gcode": "\n{action_emergency_stop(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_KW_OK",
+   "gcode": "\n{action_emergency_stop(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_NONE",
+   "gcode": "\n{action_emergency_stop()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_DOUBLE",
+   "gcode": "\n{action_emergency_stop(\"a\", msg=\"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_TWO",
+   "gcode": "\n{action_respond_info(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_EXTRA_KW",
+   "gcode": "\n{action_respond_info(\"a\", extra=1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_KW_OK",
+   "gcode": "\n{action_respond_info(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_NONE",
+   "gcode": "\n{action_respond_info()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_THREE",
+   "gcode": "\n{action_call_remote_method(\"m\", \"n\", \"o\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_POS_EXTRA",
+   "gcode": "\n{action_call_remote_method(\"m\", 1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DUP",
+   "gcode": "\n{action_call_remote_method(\"m\", method=\"again\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_KW_OK",
+   "gcode": "\n{action_call_remote_method(method=\"m\", a=1, b=\"x\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NONE_ARGS",
+   "gcode": "\n{action_call_remote_method()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_STAR",
+   "gcode": "\n{action_call_remote_method(*[\"a\", \"b\"])}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DSTAR",
+   "gcode": "\n{action_call_remote_method(\"m\", **{\"method\": 1})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
   }
  ],
  "delayed": [

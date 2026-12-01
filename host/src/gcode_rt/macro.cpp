@@ -5,6 +5,7 @@
 #include "ph/gcode_rt/py_value.h"
 
 #include <memory>
+#include <vector>
 #include <stdexcept>
 
 namespace ph::gc {
@@ -42,12 +43,57 @@ std::string one_line(std::string s) {
     return s;
 }
 
-// The argument `key` given by keyword or at position `pos`; a missing argument is a render failure (Python's TypeError)
-jinja::value arg_of(const jinja::func_args& a, const char* fn, const char* key, size_t pos) {
-    jinja::value v = a.get_kwarg(key, jinja::value());
-    if (v) return v;
-    if (pos < a.count() && !jinja::is_val<jinja::value_kwarg>(a.get_args()[pos])) return a.get_args()[pos];
-    throw std::runtime_error(std::string(fn) + "() missing 1 required positional argument: '" + key + "'");
+// The signature of one of the template functions, as Python binds a call to it (gcode_macro.py:97-107: methods of
+// PrinterGCodeMacro, so `self` counts in the positional totals of the message). `names` are the parameters in order
+// (positional or keyword), `required` of them have no default, `var_kw` is a trailing **kwargs.
+struct ArgSpec {
+    const char* fn;
+    std::vector<const char*> names;
+    size_t required;
+    bool var_kw;
+};
+
+struct Bound {
+    std::vector<jinja::value> v;                                   // per name; null when the call did not give it
+    std::vector<std::pair<std::string, jinja::value>> extra;       // **kwargs, in call order
+};
+
+// Python's argument binding: too many positionals, an unknown or doubly given keyword and a missing argument are a
+// TypeError, which fails the render (the template function never runs). The checks go in CPython's order: surplus
+// positionals first, then each keyword in turn, then the missing ones.
+Bound bind_args(const jinja::func_args& a, const ArgSpec& spec) {
+    const std::string who = std::string("TypeError: PrinterGCodeMacro.") + spec.fn + "() ";
+    Bound b;
+    b.v.assign(spec.names.size(), jinja::value());
+    size_t npos = 0;
+    for (const jinja::value& arg : a.get_args())
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) npos++;
+    if (npos > spec.names.size()) {
+        const size_t lo = spec.required + 1, hi = spec.names.size() + 1;
+        throw std::runtime_error(who + "takes " + (lo == hi ? std::to_string(hi) : "from " + std::to_string(lo) + " to " + std::to_string(hi)) +
+                                 " positional argument" + (hi == 1 ? "" : "s") + " but " + std::to_string(npos + 1) +
+                                 (npos + 1 == 1 ? " was" : " were") + " given");
+    }
+    size_t i = 0;
+    for (const jinja::value& arg : a.get_args())
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) b.v[i++] = arg;
+    for (const jinja::value& arg : a.get_args()) {
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) continue;
+        auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
+        size_t k = 0;
+        while (k < spec.names.size() && kw->key != spec.names[k]) k++;
+        if (k == spec.names.size()) {
+            if (!spec.var_kw) throw std::runtime_error(who + "got an unexpected keyword argument '" + kw->key + "'");
+            b.extra.emplace_back(kw->key, kw->val);
+        } else if (b.v[k]) {
+            throw std::runtime_error(who + "got multiple values for argument '" + kw->key + "'");
+        } else {
+            b.v[k] = kw->val;
+        }
+    }
+    for (size_t k = 0; k < spec.required; k++)
+        if (!b.v[k]) throw std::runtime_error(who + "missing 1 required positional argument: '" + spec.names[k] + "'");
+    return b;
 }
 
 // create_template_context (gcode_macro.py:94-125): printer and the action_* natives. `flags` records the template's
@@ -58,14 +104,15 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
     g.insert("printer", make_printer_object(status, [&host] { return host.now(); }));
     GCodeRuntime* rt = &rt_ref;
     g.insert("action_emergency_stop", kj_func("action_emergency_stop", [rt](const jinja::func_args& a) {
-        jinja::value msg = a.get_kwarg("msg", jinja::value());
-        if (!msg && a.count() > 0 && !jinja::is_val<jinja::value_kwarg>(a.get_args()[0])) msg = a.get_args()[0];
-        const std::string text = msg ? jinja::value_to_py_str(msg) : std::string("action_emergency_stop");
+        static const ArgSpec spec{"_action_emergency_stop", {"msg"}, 0, false};
+        Bound b = bind_args(a, spec);
+        const std::string text = b.v[0] ? jinja::value_to_py_str(b.v[0]) : std::string("action_emergency_stop");
         rt->shutdown("Shutdown due to " + text);
         return kj_str("");
     }));
     g.insert("action_respond_info", kj_func("action_respond_info", [rt](const jinja::func_args& a) {
-        jinja::value msg = arg_of(a, "action_respond_info", "msg", 0);
+        static const ArgSpec spec{"_action_respond_info", {"msg"}, 1, false};
+        jinja::value msg = bind_args(a, spec).v[0];
         // Python calls msg.strip(): anything but a str is an AttributeError (an Undefined raises too)
         if (msg->kind != jinja::value_kind::STRING)
             throw std::runtime_error("AttributeError: '" + msg->type() + "' object has no attribute 'strip'");
@@ -73,20 +120,16 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
         return kj_str("");
     }));
     g.insert("action_raise_error", kj_func("action_raise_error", [flags](const jinja::func_args& a) -> jinja::value {
-        jinja::value msg = arg_of(a, "action_raise_error", "msg", 0);
+        static const ArgSpec spec{"_action_raise_error", {"msg"}, 1, false};
+        jinja::value msg = bind_args(a, spec).v[0];
         flags->raised = true;
         flags->message = jinja::value_to_py_str(msg);
         throw std::runtime_error(flags->message);
     }));
     g.insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
-        jinja::value method = arg_of(a, "action_call_remote_method", "method", 0);
-        std::vector<std::pair<std::string, jinja::value>> kwargs;
-        for (const jinja::value& arg : a.get_args())
-            if (jinja::is_val<jinja::value_kwarg>(arg)) {
-                auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
-                if (kw->key != "method") kwargs.emplace_back(kw->key, kw->val);
-            }
-        rt->host().remote_method(jinja::value_to_py_str(method), kwargs);
+        static const ArgSpec spec{"_action_call_remote_method", {"method"}, 1, true};
+        Bound b = bind_args(a, spec);
+        rt->host().remote_method(jinja::value_to_py_str(b.v[0]), b.extra);
         return kj_str("");
     }));
 }
