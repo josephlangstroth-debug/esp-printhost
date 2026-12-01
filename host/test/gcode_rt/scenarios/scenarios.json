@@ -906,5 +906,55 @@
     "text": "READ_RENAMED\nP_B"
    }
   ]
+ },
+ {
+  "id": "nanwake_never",
+  "world": "nanwake",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPD_NAN"
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   },
+   {
+    "kind": "advance",
+    "to": 1030.0
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ },
+ {
+  "id": "nanwake_other_timer",
+  "world": "nanwake",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPD_BOTH"
+   },
+   {
+    "kind": "advance",
+    "to": 1030.0
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
  }
 ]

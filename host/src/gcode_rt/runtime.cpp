@@ -26,6 +26,11 @@ bool is_py_space(char c) { return c == ' ' || (c >= '\t' && c <= '\r') || (c >= 
 
 std::string strip(const std::string& s) { return std::string(py_strip(s)); }
 
+// reactor.py:156 starts a timer when `eventtime >= waketime`, and a timer parked at NEVER never reaches that. Written as
+// positive comparisons because a NaN wake time (UPDATE_DELAYED_GCODE DURATION=nan passes get_float's minval check,
+// gcode.py:66) makes every comparison false: such a timer is never due, whatever the limit
+bool due(double waketime, double limit) { return waketime < kNever && waketime <= limit; }
+
 }  // namespace
 
 int TimerList::add(const std::string& name, Start start, double waketime) {
@@ -55,7 +60,7 @@ std::optional<double> TimerList::next_due(double limit) const {
     int best = -1;
     for (size_t i = 0; i < timers_.size(); i++) {
         const Timer& t = timers_[i];
-        if (t.running || t.waketime >= kNever || t.waketime > limit) continue;
+        if (t.running || !due(t.waketime, limit)) continue;
         if (best < 0 || t.waketime < timers_[size_t(best)].waketime) best = int(i);
     }
     if (best < 0) return std::nullopt;
@@ -85,7 +90,7 @@ bool TimerList::start_due(double limit) {
     int best = -1;
     for (size_t i = 0; i < timers_.size(); i++) {
         const Timer& t = timers_[i];
-        if (t.waketime >= kNever || t.waketime > limit) continue;
+        if (!due(t.waketime, limit)) continue;
         if (best < 0 || t.waketime < timers_[size_t(best)].waketime) best = int(i);
     }
     if (best < 0) return false;

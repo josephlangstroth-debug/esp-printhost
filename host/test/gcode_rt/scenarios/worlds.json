@@ -62,5 +62,12 @@
   "recorders": ["P_A", "P_B"],
   "effects_extra": {},
   "skip_global": true
+ },
+ "nanwake": {
+  "cfg": "worlds/nanwake.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_A", "P_B"],
+  "effects_extra": {},
+  "skip_global": true
  }
 }
