@@ -956,5 +956,50 @@
     "text": "P_B"
    }
   ]
+ },
+ {
+  "id": "selfref_list",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_L\nSELF_L"
+   }
+  ]
+ },
+ {
+  "id": "selfref_dict",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_D\nSELF_D"
+   }
+  ]
+ },
+ {
+  "id": "selfref_tuple",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_T\nSELF_T"
+   }
+  ]
  }
 ]

@@ -1,0 +1,41 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro SELF_L",
+   "gcode": "\nP_V N={l|length}\n{% set _ = l.append(l) %}\nP_V R=ok\nP_V INNER={l[-1]|length}\nP_V VIA_PRINTER={printer[\"gcode_macro SELF_L\"].l|length}",
+   "variables": [
+    [
+     "l",
+     "[3, 1, 2]"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SELF_D",
+   "gcode": "\n{% set _ = d.__setitem__('self', d) %}\nP_V R=ok\nP_V KEYS={d|length}",
+   "variables": [
+    [
+     "d",
+     "{'a': 1}"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro SELF_T",
+   "gcode": "\n{% set _ = t[0].append(t) %}\nP_V R=ok",
+   "variables": [
+    [
+     "t",
+     "([],)"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}

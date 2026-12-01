@@ -1,0 +1,21 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"SELF_L"}
+{"e":"vars","macro":"gcode_macro SELF_L","changed":{"l":"[3, 1, 2, [...]]"}}
+{"e":"cmd","cmd":"P_V","line":"P_V N=3","raw":"N=3","params":[["N","3"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V INNER=4","raw":"INNER=4","params":[["INNER","4"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V VIA_PRINTER=4","raw":"VIA_PRINTER=4","params":[["VIA_PRINTER","4"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_L"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"SELF_L"}
+{"e":"vars","macro":"gcode_macro SELF_L","changed":{"l":"[3, 1, 2, [...], [...]]"}}
+{"e":"cmd","cmd":"P_V","line":"P_V N=4","raw":"N=4","params":[["N","4"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V INNER=5","raw":"INNER=5","params":[["INNER","5"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V VIA_PRINTER=5","raw":"VIA_PRINTER=5","params":[["VIA_PRINTER","5"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_L"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro SELF_L":{"l":"[3, 1, 2, [...], [...]]"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

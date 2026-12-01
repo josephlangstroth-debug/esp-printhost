@@ -46,7 +46,7 @@ struct MacroState {
     std::vector<std::pair<std::string, jinja::value>> vars;      // current values, config order
     std::vector<std::pair<std::string, jinja::value>> defaults;  // a deep copy of vars at the last snapshot of defaults
     bool in_script = false;
-    // kj_repr of vars at the last snapshot (a `vars` event lists what differs from it)
+    // py_repr of vars at the last snapshot (a `vars` event lists what differs from it)
     std::vector<std::pair<std::string, std::string>> last_reprs;
 };
 
@@ -84,6 +84,7 @@ public:
     // Installs the status provider of "gcode_macro <section>" objects on `status`. `rt` and `status` must outlive the
     // store, and the store must outlive every command it registered.
     MacroStore(GCodeRuntime& rt, StatusRegistry& status, TemplateCache* cache = nullptr);
+    ~MacroStore();
     MacroStore(const MacroStore&) = delete;
     MacroStore& operator=(const MacroStore&) = delete;
 
@@ -105,9 +106,9 @@ public:
     void set_render_stats(RenderStats* stats) { stats_ = stats; }
     // sections in load order
     std::vector<std::string> sections() const;
-    // kj_repr of every variable, in order; empty for an unknown section
+    // py_repr of every variable, in order; empty for an unknown section
     std::vector<std::pair<std::string, std::string>> variable_reprs(const std::string& section) const;
-    // kj_repr of the defaults (the state after load_macro / apply_overrides), in order
+    // py_repr of the defaults (the state after load_macro / apply_overrides), in order
     std::vector<std::pair<std::string, std::string>> default_reprs(const std::string& section) const;
 
 private:

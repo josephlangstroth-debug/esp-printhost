@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ph/gcode_rt/status.h"
 
+#include "ph/gcode_rt/py_value.h"
+
 #include <memory>
 #include <stdexcept>
 
@@ -41,6 +43,11 @@ class PrinterObject : public jinja::value_object_t {
 public:
     PrinterObject(const StatusRegistry& reg, std::function<double()> now) : reg_(reg), now_(std::move(now)) {
         has_builtins = false;
+    }
+
+    // what a render did to its copy of an object (a list that contains itself) is not freed by reference counting
+    ~PrinterObject() override {
+        for (auto& kv : cache_) py_break_cycles(kv.second);
     }
 
     jinja::value find(const jinja::value& key) override {

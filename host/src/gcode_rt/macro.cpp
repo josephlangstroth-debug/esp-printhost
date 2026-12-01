@@ -2,6 +2,7 @@
 #include "ph/gcode_rt/macro.h"
 
 #include "ph/gcode_rt/py_literal.h"
+#include "ph/gcode_rt/py_value.h"
 
 #include <memory>
 #include <stdexcept>
@@ -143,9 +144,18 @@ MacroStore::MacroStore(GCodeRuntime& rt, StatusRegistry& status, TemplateCache* 
         const MacroState* m = find(object);
         if (!m) return jinja::value();
         auto o = jinja::mk_val<jinja::value_object>();
-        for (const auto& kv : m->vars) o->insert(kv.first, kj_deepcopy(kv.second));
+        for (const auto& kv : m->vars) o->insert(kv.first, py_deepcopy(kv.second));
         return o;
     });
+}
+
+// A macro can put a variable's list into itself; reference counting never frees that. The store owns its variables and
+// their defaults, and nothing reads them after it is gone.
+MacroStore::~MacroStore() {
+    for (MacroState& m : states_) {
+        for (auto& kv : m.vars) py_break_cycles(kv.second);
+        for (auto& kv : m.defaults) py_break_cycles(kv.second);
+    }
 }
 
 MacroState* MacroStore::find(const std::string& section) {
@@ -167,14 +177,14 @@ std::vector<std::string> MacroStore::sections() const {
 std::vector<std::pair<std::string, std::string>> MacroStore::variable_reprs(const std::string& section) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (const MacroState* m = find(section))
-        for (const auto& kv : m->vars) out.emplace_back(kv.first, kj_repr(kv.second));
+        for (const auto& kv : m->vars) out.emplace_back(kv.first, py_repr(kv.second));
     return out;
 }
 
 std::vector<std::pair<std::string, std::string>> MacroStore::default_reprs(const std::string& section) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (const MacroState* m = find(section))
-        for (const auto& kv : m->defaults) out.emplace_back(kv.first, kj_repr(kv.second));
+        for (const auto& kv : m->defaults) out.emplace_back(kv.first, py_repr(kv.second));
     return out;
 }
 
@@ -182,15 +192,15 @@ void MacroStore::take_snapshots(MacroState& m) {
     m.defaults.clear();
     m.last_reprs.clear();
     for (const auto& kv : m.vars) {
-        m.defaults.emplace_back(kv.first, kj_deepcopy(kv.second));
-        m.last_reprs.emplace_back(kv.first, kj_repr(kv.second));
+        m.defaults.emplace_back(kv.first, py_deepcopy(kv.second));
+        m.last_reprs.emplace_back(kv.first, py_repr(kv.second));
     }
 }
 
 // The oracle's snapshot_vars: the `vars` event lists the variables whose repr differs from the previous snapshot.
 void MacroStore::snapshot_vars(MacroState& m) {
     std::vector<std::pair<std::string, std::string>> cur, changed;
-    for (const auto& kv : m.vars) cur.emplace_back(kv.first, kj_repr(kv.second));
+    for (const auto& kv : m.vars) cur.emplace_back(kv.first, py_repr(kv.second));
     for (const auto& c : cur) {
         const std::string* last = nullptr;
         for (const auto& l : m.last_reprs)

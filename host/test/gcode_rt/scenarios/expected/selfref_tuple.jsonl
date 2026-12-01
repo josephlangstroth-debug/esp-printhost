@@ -1,0 +1,15 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"SELF_T"}
+{"e":"vars","macro":"gcode_macro SELF_T","changed":{"t":"([(...)],)"}}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_T"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"SELF_T"}
+{"e":"vars","macro":"gcode_macro SELF_T","changed":{"t":"([(...), (...)],)"}}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_T"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro SELF_T":{"t":"([(...), (...)],)"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -69,5 +69,12 @@
   "recorders": ["P_A", "P_B"],
   "effects_extra": {},
   "skip_global": true
+ },
+ "selfref": {
+  "cfg": "worlds/selfref.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_V"],
+  "effects_extra": {},
+  "skip_global": true
  }
 }
