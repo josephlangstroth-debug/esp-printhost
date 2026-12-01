@@ -5,28 +5,22 @@ from the plan with its reason, and the notes later tasks need. Where this file a
 
 ## Baseline counts after the merge
 
-Measured on the cluster (`host/tools/jogelab-test.sh --name cfg1`, job 1688 and its neighbours, 2026-12-01) at the tip of branch
-`config-loader` = `d3a6c37` (the merge of `ratos-on-esp` made before task 1; see the note below). Task 18 compares against these
-numbers, not against any written before the merge.
+Measured on the cluster (`host/tools/jogelab-test.sh --name cfg1`, 2026-12-01) at branch `config-loader` after the merge commit
+`37389c0` (the merge of `ratos-on-esp` up to `86022f8`, made in the fix round of task 1; the earlier merge `d3a6c37` was already in).
+Task 18 compares against these numbers, not against any written before the merge.
 
 | Program | Result |
 |---|---|
-| default run (`ctest`) | `100% tests passed, 0 tests failed out of 5` (ph_tests, ph_tests_fixed, oled_tests, gcode_rt_tests, ratos_diff) |
+| default run (`ctest`) | `100% tests passed, 0 tests failed out of 6` (ph_tests, ph_tests_fixed, oled_tests, gcode_rt_tests, gcode_rt_diff_synthetic, ratos_diff); `86022f8` added `gcode_rt_diff_synthetic` to ctest |
 | `ph_tests` | 13352 passed, 0 failed |
 | `gcode_rt_tests` | 8685 passed, 0 failed |
-| `ratos_diff $HOSTSRC/test/ratos/golden --skip-if-missing --groups 10` | cases 936, match 936, mismatch 0 (193 macros, all match) |
-| `gcode_rt_diff --synthetic` (target built on request, not in ctest) | scenarios 48, match 48, mismatch 0, state-violations 0, leaks 0 |
-| `gcode_rt_diff $HOSTSRC/test/ratos/golden` (same) | scenarios 2199, match 2199, mismatch 0 (case 936, fault 135, perturb 1128) |
+| `ratos_diff $HOSTSRC/test/ratos/golden --skip-if-missing --groups 10` | cases 936, match 936, mismatch 0 (193 macros with cases, all match in every case) |
+| `gcode_rt_diff --synthetic` | scenarios 48, match 48, mismatch 0, state-violations 0, leaks 0 (now in ctest) |
+| `gcode_rt_diff $HOSTSRC/test/ratos/golden` (built with `--target gcode_rt_diff`, not in ctest) | scenarios 2199, match 2199, mismatch 0 (case 936, fault 135, perturb 1128) |
 
-`python3 host/tools/ratos_oracle/make_golden.py` ends `golden.sha256: verified (9 files)`; `macros_raw.json` has 188 macros and 5
-delayed gcodes (the plan's `188 5`). The `docs/dev/macro-runtime-as-built.md` figures (13294/6248/936 at its task 10, 13352/8685/936 at
-its end) agree with the counts above for the three programs it names.
-
-Note on the merge: `config-loader` already contained the merge commit `d3a6c37` when task 1 began, so plan step 1's merge command was
-not repeated. Since then `ratos-on-esp` has two more commits (`e274c55` raises `kRenderMaxSteps`, `86022f8` makes the runtime
-render and run all RatOS macros identically); `git merge-tree --write-tree config-loader ratos-on-esp` exits 0 (no conflict). That merge
-was attempted in this task and refused by the permission classifier, so it is NOT done: the counts above are for `d3a6c37`. Whoever
-merges it must re-run `make_golden.py` (the golden may change) and re-measure this table.
+`python3 host/tools/ratos_oracle/make_golden.py` (re-run after the merge) ends `golden.sha256: verified (9 files)`; `macros_raw.json`
+has 188 macros and 5 delayed gcodes (`188 5`). The counts equal those measured before the merge at `d3a6c37` (13352 / 8685 / 936; 48 and
+2199): `86022f8` changed limits and one test line but no pass count. The ctest total rose from 5 to 6 because of the new test.
 
 ## Task 1: Reference reading, bring-up, notes, and amending the design
 
@@ -41,9 +35,12 @@ No code. Files: `docs/dev/config-loader-reference-notes.md` (sections N1 to N9),
   31 `Amended 2026-11-26` lines in all.
 - Deviations from the plan: (1) the plan's citation of `glob.py:126-130` for the hidden-name rule is `glob.py:105-109` in this interpreter's file
   (the rule itself is as the plan says); (2) design row 10 corrected (indented `[include x]` after an option line is a continuation); (3) amendments for table
-  rows and code blocks stand under the table or fence, not between rows, so the markdown stays valid; (4) the second `ratos-on-esp` merge is not
-  done (see above).
+  rows and code blocks stand under the table or fence, not between rows, so the markdown stays valid; (4) the second `ratos-on-esp` merge (`e274c55`, `86022f8`) was refused by the classifier in the first attempt and done in the fix round as `37389c0`; the baseline table was re-measured after it.
 - Notes for later tasks: `_find_autosave_data` with a header on line 1 returns the corrupt result, not a clean "no header" (N7); a second
   header right after the first is accepted as block text (N7); `getlists` on an `aliases` value with a newline instead of a comma is the
   `must have 2 elements` error (N4, run today); `glob` with a trailing slash returns the slash (N2); the include-chain depth of the owner
   chain is 4 nested `_parse_config` calls (N9).
+- Fix round: besides the merge, the reviewer's open point on N6 is recorded here for Tasks 9 and 10: `SaveVariables.__init__`
+  (`save_variables.py:15-16`) can raise `OSError` from `open(filename, 'w')` when the directory is unwritable; that is not a `command_error`,
+  so Klipper does not turn it into `config.error`. Task 9 or 10 must decide how the C++ side reports it. Do not run a cluster job while
+  `make_golden.py` is writing `host/test/ratos/golden` (rsync fails with code 23).
