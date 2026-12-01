@@ -29,10 +29,10 @@ void CommandRegistry::insert(const std::string& name, Entry e, bool when_not_rea
 }
 
 void CommandRegistry::register_command(const std::string& name, Handler fn, bool when_not_ready,
-                                       const std::string& help) {
+                                       std::optional<std::string> help) {
     Entry e;
     e.fn = std::move(fn);
-    e.help = help;
+    e.help = std::move(help);
     insert(name, std::move(e), when_not_ready);
 }
 
@@ -53,10 +53,10 @@ void CommandRegistry::put_command(const std::string& name, Entry e) {
 }
 
 void CommandRegistry::register_mux_command(const std::string& cmd, const std::string& key,
-                                           std::optional<std::string> value, Handler fn, const std::string& help) {
+                                           std::optional<std::string> value, Handler fn, std::optional<std::string> help) {
     auto it = mux_.find(cmd);
     if (it == mux_.end()) {
-        register_command(cmd, [this, cmd](GCodeCommand& g) { return run_mux(cmd, g); }, false, help);
+        register_command(cmd, [this, cmd](GCodeCommand& g) { return run_mux(cmd, g); }, false, std::move(help));
         it = mux_.emplace(cmd, Mux{key, {}}).first;
     }
     Mux& m = it->second;

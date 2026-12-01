@@ -17,7 +17,9 @@ namespace ph::gc {
 struct Entry {
     Handler fn;
     bool extended = false;  // non-traditional name: the dispatcher calls reparse_extended() first
-    std::string help;
+    // gcode.py:144: the help is registered when desc is not None, so an empty string is a help text (HELP lists
+    // the command with nothing after the colon); std::nullopt is a command without help (not listed)
+    std::optional<std::string> help;
 };
 
 class CommandRegistry {
@@ -31,13 +33,13 @@ public:
 
     // throws ConfigError "gcode command X already registered" / "Can't register 'x' as it is an invalid name"
     void register_command(const std::string& name, Handler fn, bool when_not_ready = false,
-                          const std::string& help = "");
+                          std::optional<std::string> help = std::nullopt);
     // register_command(name, None): erases the name from both tables, returns the READY entry (with its help)
     std::optional<Entry> take_command(const std::string& name);
     // register_command(name, prev) for an entry taken earlier: same checks, never when_not_ready
     void put_command(const std::string& name, Entry e);
     void register_mux_command(const std::string& cmd, const std::string& key, std::optional<std::string> value,
-                              Handler fn, const std::string& help = "");
+                              Handler fn, std::optional<std::string> help = std::nullopt);
 
     // searches the active table
     const Entry* find(const std::string& name) const;

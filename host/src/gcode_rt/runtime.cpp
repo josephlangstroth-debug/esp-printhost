@@ -145,10 +145,10 @@ void GCodeRuntime::register_builtins() {
         out += "Available extended commands:";
         for (const std::string& name : registry_.names()) {
             const Entry* e = registry_.find(name);
-            if (!e || e->help.empty()) continue;
+            if (!e || !e->help) continue;
             std::string pad = name;
             if (pad.size() < 10) pad.append(10 - pad.size(), ' ');
-            out += "\n" + pad + ": " + e->help;
+            out += "\n" + pad + ": " + *e->help;
         }
         g.respond_info(out);
         return Step::done();

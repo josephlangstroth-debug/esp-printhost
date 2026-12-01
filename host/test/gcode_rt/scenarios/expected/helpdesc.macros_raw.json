@@ -1,0 +1,26 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro EMPTY_DESC",
+   "gcode": "\nP_A WHO=empty",
+   "variables": [],
+   "rename_existing": null,
+   "description": ""
+  },
+  {
+   "section": "gcode_macro DEFAULT_DESC",
+   "gcode": "\nP_A WHO=default",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro P_B",
+   "gcode": "\nP_A WHO=renamed\nP_B_OLD",
+   "variables": [],
+   "rename_existing": "P_B_OLD",
+   "description": ""
+  }
+ ],
+ "delayed": []
+}
