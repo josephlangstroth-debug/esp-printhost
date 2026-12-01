@@ -136,40 +136,57 @@ std::string py_str(const jinja::value& v) { return jinja::value_to_py_str(v); }
 
 void add_actions(const jinja::value_object& g, Recorder& rec) {
     using namespace jinja;
-    auto need = [](const func_args& a, size_t lo, size_t hi, const char* name) {
-        size_t pos = 0;
-        for (const auto& x : a.get_args()) if (!is_val<value_kwarg>(x)) pos++;
-        if (pos < lo || pos > hi || pos != a.count())   // Python: TypeError (missing / unexpected argument)
-            throw std::runtime_error(std::string(name) + "() takes a different number of arguments");
+    // Python's binding of one parameter that may be given by position or by keyword (def f(self, msg)): a surplus positional argument,
+    // an unknown keyword, a name given twice and a missing required one are TypeErrors. Returns the argument or null (not given).
+    auto bind_one = [](const func_args& a, const char* pname, bool required, const char* fname) -> value {
+        std::vector<value> pos;
+        value kw;
+        for (const auto& x : a.get_args()) {
+            if (auto* k = cast_val<value_kwarg>(x)) {
+                if (k->key != pname) throw std::runtime_error(std::string("TypeError: ") + fname + "() got an unexpected keyword argument '" + k->key + "'");
+                kw = k->val;
+            } else pos.push_back(x);
+        }
+        if (pos.size() > 1) throw std::runtime_error(std::string("TypeError: ") + fname + "() takes 2 positional arguments but " + std::to_string(pos.size() + 1) + " were given");
+        if (!pos.empty() && kw) throw std::runtime_error(std::string("TypeError: ") + fname + "() got multiple values for argument '" + pname + "'");
+        if (!pos.empty()) return pos[0];
+        if (kw) return kw;
+        if (required) throw std::runtime_error(std::string("TypeError: ") + fname + "() missing 1 required positional argument: '" + pname + "'");
+        return nullptr;
     };
-    g->insert("action_respond_info", kj_func("action_respond_info", [&rec, need](const func_args& a) -> value {
-        need(a, 1, 1, "action_respond_info");
-        rec.actions.push_back(json::array({"action_respond_info", from_val(a.get_pos(0))}));
+    g->insert("action_respond_info", kj_func("action_respond_info", [&rec, bind_one](const func_args& a) -> value {
+        value m = bind_one(a, "msg", true, "_action_respond_info");
+        rec.actions.push_back(json::array({"action_respond_info", from_val(m)}));
         return kj_str("");   // Klipper's _action_respond_info returns ""
     }));
-    g->insert("action_raise_error", kj_func("action_raise_error", [&rec, need](const func_args& a) -> value {
-        need(a, 1, 1, "action_raise_error");
-        std::string msg = py_str(a.get_pos(0));
+    g->insert("action_raise_error", kj_func("action_raise_error", [&rec, bind_one](const func_args& a) -> value {
+        std::string msg = py_str(bind_one(a, "msg", true, "_action_raise_error"));
         rec.actions.push_back(json::array({"action_raise_error", msg}));
         rec.raised = true;
         throw std::runtime_error(msg);
     }));
-    g->insert("action_emergency_stop", kj_func("action_emergency_stop", [&rec, need](const func_args& a) -> value {
-        need(a, 0, 1, "action_emergency_stop");
-        json msg = a.count() ? from_val(a.get_pos(0)) : json("action_emergency_stop");
-        rec.actions.push_back(json::array({"action_emergency_stop", msg}));
+    g->insert("action_emergency_stop", kj_func("action_emergency_stop", [&rec, bind_one](const func_args& a) -> value {
+        value m = bind_one(a, "msg", false, "_action_emergency_stop");
+        // "Shutdown due to %s" % (msg,): the message is str(msg)
+        rec.actions.push_back(json::array({"action_emergency_stop", m ? json(py_str(m)) : json("action_emergency_stop")}));
         return kj_str("");
     }));
     g->insert("action_call_remote_method", kj_func("action_call_remote_method", [&rec](const func_args& a) -> value {
+        // def _action_call_remote_method(self, method, **kwargs): the method by position or by name, the rest are kwargs
         std::vector<value> pos;
+        value method;
         json kwargs = json::object();
         for (const auto& x : a.get_args()) {
-            if (auto* kw = cast_val<value_kwarg>(x)) kwargs[kw->key] = from_val(kw->val);
-            else pos.push_back(x);
+            if (auto* kw = cast_val<value_kwarg>(x)) {
+                if (kw->key == "method") method = kw->val; else kwargs[kw->key] = from_val(kw->val);
+            } else pos.push_back(x);
         }
-        if (pos.size() != 1) throw std::runtime_error("action_call_remote_method() takes exactly one positional argument");
+        if (pos.size() > 1) throw std::runtime_error("TypeError: _action_call_remote_method() takes 2 positional arguments but " + std::to_string(pos.size() + 1) + " were given");
+        if (!pos.empty() && method) throw std::runtime_error("TypeError: _action_call_remote_method() got multiple values for argument 'method'");
+        if (!pos.empty()) method = pos[0];
+        if (!method) throw std::runtime_error("TypeError: _action_call_remote_method() missing 1 required positional argument: 'method'");
         json call = json::object();
-        call["method"] = from_val(pos[0]);
+        call["method"] = from_val(method);
         call["kwargs"] = kwargs;
         rec.actions.push_back(json::array({"action_call_remote_method", call}));
         return kj_str("");
@@ -449,7 +466,7 @@ std::string action_diff(const json& g, const json& e) {
 int main(int argc, char** argv) {
     bool skip_if_missing = false;
     std::vector<std::string> eval_texts; bool have_eval = false, eval_many = false; std::map<std::string, std::string> eval_params;
-    std::string dir, only_macro, only_ctx, only_kind, only_id, summary_path;
+    std::string dir, only_macro, only_ctx, only_kind, only_id, summary_path, check_cases;
     size_t show = 0, max_groups = 40;
     bool fork_mode = RD_HAVE_FORK, raw = false;
     for (int i = 1; i < argc; i++) {
@@ -469,6 +486,7 @@ int main(int argc, char** argv) {
         else if (a == "--skip-if-missing") skip_if_missing = true;
         else if (a == "--raw") raw = true;
         else if (a == "--eval") { eval_texts.push_back(val()); have_eval = true; }
+        else if (a == "--check-cases") { check_cases = val(); have_eval = true; }   // JSON lines [template, ok, output, actions] computed by the oracle (tools/gen_action_cases.py)
         else if (a == "--eval-file") {   // one template per line, each rendered on its own, printed with its output
             std::ifstream ef(val()); std::string l;
             while (std::getline(ef, l)) if (!l.empty()) eval_texts.push_back(l);
@@ -516,6 +534,30 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (!check_cases.empty()) {   // the action functions and anything else a unit test of the engine cannot reach: the oracle's rows against kjinja
+        std::ifstream cf(check_cases);
+        if (!cf) { fprintf(stderr, "ratos_diff: cannot open %s\n", check_cases.c_str()); return 2; }
+        json cs = json::object();
+        cs["macro"] = "EVAL"; cs["rawparams"] = ""; cs["params"] = json::object();
+        std::string line;
+        int n = 0, bad = 0;
+        while (std::getline(cf, line)) {
+            if (line.empty()) continue;
+            json row = json::parse(line);
+            json macro = json::object();
+            macro["gcode"] = row[0];
+            Outcome o = render_case(macro, json::object(), ctxs["ready"], cs);
+            n++;
+            const bool want_ok = row[1].get<bool>();
+            if (o.ok != want_ok || (want_ok && o.out != row[2].get<std::string>()) || o.actions != row[3]) {
+                bad++;
+                printf("MISMATCH %s\n   oracle: ok=%d out=[%s] actions=%s\n   kjinja: ok=%d out=[%s] actions=%s %s\n", row[0].get<std::string>().c_str(), want_ok ? 1 : 0,
+                       want_ok ? row[2].get<std::string>().c_str() : "", row[3].dump().c_str(), o.ok ? 1 : 0, o.out.c_str(), o.actions.dump().c_str(), o.ok ? "" : o.error.c_str());
+            }
+        }
+        printf("action cases %d  mismatch %d\n", n, bad);
+        return bad ? 1 : 0;
+    }
     if (have_eval) {   // like oracle.py --eval: render one template text, print what it renders to stdout, errors and ACTION lines to stderr
         std::string cn = only_ctx.empty() ? "ready" : only_ctx;
         if (!ctxs.count(cn)) { fprintf(stderr, "ratos_diff: no context %s\n", cn.c_str()); return 2; }
