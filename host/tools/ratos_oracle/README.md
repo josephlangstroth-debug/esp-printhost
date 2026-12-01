@@ -370,6 +370,12 @@ A golden stream that cannot be read is that scenario's mismatch (`golden stream 
 non-finite float of a stream (the wake time of `UPDATE_DELAYED_GCODE DURATION=nan`) is the tagged object
 `{"__nonfinite__": "nan"}` on both sides.
 
+A `fire` job needs a timer that exists: timers are registered by `klippy:ready`, so a scenario with `"ready": false`
+(or a `fire` of a name that is no `delayed_gcode` section of the world) has nothing to fire. That is the author's mistake
+like the ones above: the oracle stops with `FAILED: scenario X: fire: no timer ...` (it names the scenario) and writes no
+golden for any scenario of the directory, so fix or remove that scenario. The state before `klippy:ready` (no timer
+registered, `UPDATE_DELAYED_GCODE` refused) is probed with `advance` and `console` jobs.
+
 A world must load: a cfg that fails to load (a rename of a command that does not exist, say) stops the oracle with
 `FAILED: scenario X: world W does not load: ...`. A config that is meant to fail goes into `config_errors.json`, one cfg
 per case, and every case must fail.

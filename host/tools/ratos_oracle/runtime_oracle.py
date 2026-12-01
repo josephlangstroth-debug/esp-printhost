@@ -817,7 +817,10 @@ class World:
             if self.timer_names.get(t.callback) == section:
                 self._fire(t, self.reactor.clock)
                 return
-        fail('fire: no timer %r' % (section,))
+        # a timer exists only once klippy:ready came, so a scenario with ready false has nothing to fire; the author's
+        # mistake, named by scenario like every other (generate() prints FAILED: scenario X: ...)
+        raise ScenarioInputError('fire: no timer %r (timers are registered by klippy:ready: a fire job needs "ready": true '
+                                 'and a delayed_gcode section of that name)' % (section,))
 
     def run_job(self, job):
         kind = job['kind']
