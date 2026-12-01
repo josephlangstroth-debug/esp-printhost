@@ -34,6 +34,8 @@ produces, for the reference chain, the Configurator outputs for at least nine ha
 configurations, the same merged configuration, file read order, getter results, autosave handling, SAVE_CONFIG bytes,
 pin results and error texts as Klipper's own Python run on the same input, except at stated, listed points.
 
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P3: the gate counts are those of G2 (125,000 mutated configurations: 100,000 synthetic-seed and 25,000 real-chain-seed), not 200,000.
+
 ## 2. Facts checked, and what I corrected
 
 Checked by me against the files named. Where designs disagreed the winner is the one stated.
@@ -70,6 +72,18 @@ Checked by me against the files named. Where designs disagreed the winner is the
 | 28 | `GCodeMacro` getter order: name check, `gcode`, `rename_existing` (default None), `description` (default "G-Code macro"), then `variable_*` literals | Confirmed. Also a K-class error the designs missed: `G-Code macro rename of different types` (needs `is_traditional_gcode`); and `variable_*` literal errors `Option '%s' in section '%s' is not a valid literal: %s`. Class is `GCodeMacro.__init__` at :130-168 (not 127-160) | gcode_macro.py:130-168, :145-148, :160-168; delayed_gcode.py:17 |
 | 29 | Calibration saves land in the top file only for this chain | Confirmed for the baseline: `[extruder]` and `[heater_bed]` `pid_*` and `[probe] z_offset` are all in generated printer.cfg (top file), none in RatOS.cfg or the tree, so the include-conflict rule would not block PID_CALIBRATE or PROBE_CALIBRATE | grep of generated files today |
 | 30 | `contexts.py build_settings` types non-macro options "int, then float, then string" | Confirmed; this is an approximation, not Klipper's `settings` (which records the getter's typed result and defaults). The loader must not copy it | host/tools/ratos_oracle/contexts.py:139-160 |
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 15: Line detail and one correction of scope (P5). The handler dispatch is `gcode.py:213-223` (`except self.error` at :213, bare `except` with `invoke_shutdown` at :217-223). `save_variables.py:42` catches only `ValueError` around `ast.literal_eval`, so a `SyntaxError` value (for example `1 +`) is also an internal error and a shutdown (run today on 3.12.3: `1 +` gives SyntaxError, `foo` gives ValueError). `loadVariables` (:23-34) wraps everything in a bare `except`, so every read failure becomes `Unable to parse existing variable file`.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 10: Refinement: an indented `[include x]` right after an option line is a continuation of that value (the value became `1` newline `[include x]`); it becomes a section named `include x` only when it follows a section header or an empty value (configfile.py:217 matches `SECTCRE` on the unstripped line, configparser.py:1044 on the stripped one). Run today: `[a]`, `  [include x]`, `k: 1` gives sections `a` and `include x`.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 7: Re-measured: `build_config_string` of the baseline is 215,923 bytes (above the 64 KB cap), and re-parsing it gives the same 587 (section, option, value) triples in the same order. Confirmed.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 28: Confirmed on re-read: `GCodeMacro.__init__` (gcode_macro.py:130-168) first raises `Name of section '%s' contains illegal whitespace` when the name has more than two words (:131-134), then reads `gcode` (:139), `rename_existing` (:141), `description` (:142), then the `variable_*` literals (:160-168).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 2: Confirmed: exactly the 29 code points listed, and `str.isspace` and `not str.strip()` agree on all 1,114,112 code points (run today on 3.12.3).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** Row 1: Confirmed: a file `[a]` CR `x: 1` CR `y: 2` CR loads as section `a` with `x` = `1` and `y` = `2`.
 
 Not re-checked by me (taken from the Configurator engineer's report, which another engineer verified): the 23-file read
 order, the Configurator choices, the "traps" list (each of which I re-derived above where it matters).
@@ -148,6 +162,9 @@ Backends: `DirBackend` (PC directory, virtual root as a parameter), `MemBackend`
 `ReadFn(off, buf, len)`: a memory block or file on the PC, `esp_partition_read` on the chip, same code), later
 `LfsBackend`. Paths are virtual absolute POSIX strings; `..` is resolved lexically, as `os.path.abspath` does for the
 recursion test (configfile.py:203). A `..` that would leave its mount is a host Error `ph-vfs-escape`. Absolute include specs
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P6: Klipper hands the UNNORMALISED joined string to `glob.glob` and `os.path.lexists` (configfile.py:191-192; glob.py:62-72, :111-118), so the kernel decides: `<dir>/nodir/../x.cfg` does not exist while `<dir>/sub/../x.cfg` does (run today: `[]` and a hit). `abspath` (posixpath.py:413-422) is used only for the recursion test (configfile.py:203). The `Vfs` therefore resolves `..` physically (the directory being left must exist as a directory), there is no `ph-vfs-escape`, and the include error text prints the unnormalised joined string.
+
 discard the directory (as `os.path.join` does).
 
 ### 5.2 Store, origin, diagnostics
@@ -178,6 +195,8 @@ struct LoadReport { std::vector<Diag> diags;
                     bool startable() const;                 // no Error and no Block (after owner overrides)
                     const Diag* klipper_first() const; };
 ```
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P7: `Diag` gets a field `bool inexact = false`: `repr` of text containing a byte >= 0x80 cannot be exact without the Unicode printable table (plan decision 3); a case whose text carries the flag is compared on error class only and counted in the gate's `inexact` bucket.
 
 > **Amended 2026-11-26 (config-loader-phase1 plan):** `std::span` is C++20 and the project builds as C++17 (host/CMakeLists.txt:62). `ConfigStore::sections()` returns `const std::vector<SectionRec>&`.
 Host-only diagnostics carry a `[host]` prefix in `text` and an empty `klipper_text`. The true file:line is separate from
@@ -255,6 +274,8 @@ class PinSpace {                       // = PrinterPins
 struct BoardAliases { static void load(ConfigWrapper, PinSpace&); };       // board_pins.py, same getter order
 ```
 
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P8: `pins.py:8-9` declares its own `class error(Exception)`, which is not `configparser.Error`, so a getter that raised it would not pass `except self.error` (configfile.py:41). The port uses `PinError : std::runtime_error`, separate from `ConfigError`; Klipper catches both at connect (klippy.py:136).
+
 ### 5.6 SAVE_CONFIG, variables, specs
 
 ```cpp
@@ -292,6 +313,9 @@ Rules R1-R30 are all phase 1. "cp" means CPython 3.12.3 `configparser`, "cf" mea
 - R5. At an include, the lines buffered so far are handed to a **fresh** parser read and the buffer restarts. Parser state (`cursect`, option, indent) resets, so an option or continuation line after an include and before a header is `File contains no section headers.\nfile: '<including file>', line: <n>\n'<line + \n>'` with `n` counted from the start of the buffer; an empty joined buffer is skipped. cf:162-175, :208-228.
 - R6. Resolution: `dirname(source)` as given, `join(dirname, spec)` (absolute spec wins), `glob.glob`; no match and no `[*?[` anywhere in the joined string (directory part included) gives `Include file '<joined>' does not exist`; an empty glob with magic is fine; matches are `sort()`ed as plain strings of the full path (code point order, so `-` sorts before `.`); each match is read and parsed in that order. A matched directory fails as `Unable to open config file`. cf:187-201.
 - R7. Glob: hidden names (leading `.`) never match a magic pattern; magic in directory parts expands; `**` without `recursive` is `*`; a non-magic basename after a magic directory is tested with `lexists`. The fnmatch translation (`[!...]`, `[]...]`, reversed ranges) is cloned and fuzzed against CPython, because `fnmatch.translate` was not read (section 16, U3).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P1: hidden names are dropped only when the PATTERN's basename does not start with `.` (glob.py:105-109 `_glob1`, `_ishidden` at :230-231). Run today on 3.12.3: `d/.*` matches `d/.hid`, `d/[.]*` matches nothing, `d/*` lists neither. `fnmatch.translate` and the `glob` internals were read in task 1 (notes N2 in `docs/dev/config-loader-reference-notes.md`; fnmatch.py:74-185, interior stars become the atomic group `(?>.*?x)`), which settles U3.
+
 - R8. Recursion: `visited` holds `abspath(filename)` of the files on the current stack; entering one again gives `Recursive include of config file '<filename>'` with the raw filename; removed on leaving, so diamonds and sequential repeats are allowed (the file is read and merged twice). cf:202-206, :231.
 
 **Parser (`_read`)**
@@ -346,6 +370,8 @@ Source at the pin: pins.py (138 lines), extras/board_pins.py (27 lines), mcu.py.
 - V1, cached or bundled dictionary (the SKR 2 dictionary exists and is 9,370 bytes; the pin names alone fit in a few KB): pin enumeration and `RESERVE_PINS_*`. Marked "from cache"; V2 repeats it.
 - V2, connected: authoritative, as today (`mp.enum_value("pin", ...)`, boardcfg.cpp:143).
 `stepper.py` uses `lookup_pin(..., can_invert=True)` for step and dir (stepper.py:243-245); its endstop sharing rules were not read (section 16, U6).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** U6 settled (notes N5). Step and dir use `lookup_pin(can_invert=True)` with no `share_type` (stepper.py:243-245), so a pin already in `active_pins` raises `pin %s used multiple times in config` (pins.py:101-106). `PrinterRail.add_extra_stepper` (stepper.py:376-409) normalises the endstop pin to `chip_name:pin`, keeps one `setup_pin('endstop')` per normalised name inside one rail in `endstop_map` (:388-398), and a later stepper naming the same endstop with another invert or pullup raises `Pinter rail %s shared endstop pin %s must specify the same pullup/invert settings` (:405-408; `Pinter` is Klipper's typo). The enumeration error is `Unknown value '%s' in enumeration '%s'` (msgproto.py:87-92), turned into the config error `Pin '%s' is not a valid pin name on mcu '%s'` (mcu.py:709-716).
 
 ## 8. Status trees
 
@@ -410,6 +436,8 @@ ESP differences (all reported, none change `printer.cfg` content): the swap (D10
 
 ### 10.2 Today's `config_set_option`
 Kept for the legacy flat path through phase 2 (11 product callers: machine.cpp:1521, 1699, 1716-1721, 1744, 2202; machine_pro.cpp:391 and others; each does `config_text()`, edit, `save_config`, restart). It diverges from Klipper (comment rule, `#*#` stop, name folding, writes in the top file only, appends a missing section after the autosave block, fact 23). A one-test fix of the append bug lands as step S2.1. In phase 3 each caller becomes `AutoSave::set` so PID, SGTHRS, run_current, rotation_distance and mesh results land in the `#*#` block. That is visible to web-editor users (their own lines become commented out); owner decision O7.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P2: S2.1 is moved to phase 3: the bug is reachable today but independent of the loader, and fixing it edits `config_ini.cpp` and the old suite. Its callers become `AutoSave::set` in phase 3; G10 loses its `config_ini.cpp` exception.
 
 ### 10.3 `[save_variables]` file
 `save_variables.py:12-60`: `filename = os.path.expanduser(config.get('filename'))`; created empty if absent; read with `configparser.ConfigParser()` (**interpolation on**, strict, comment prefixes `#` and `;` only as full lines, no inline comments, keys lower-cased, `%` goes through interpolation, a duplicate key is an error), `has_section('Variables')`, each value through `ast.literal_eval`; any failure is `Unable to parse existing variable file`. Writing sorts by name and writes `repr(val)` through `set` and `write` (`[Variables]\nname = repr\n...\n\n`). A `%` in a repr makes `set` raise `ValueError` outside the try; Klipper turns it into `Internal error on command:"SAVE_VARIABLE"` and a shutdown (fact 15). This is reproduced, not fixed, and has a differential test. `VariablesFile` uses the reader's `ParserCore` with `ParserProfile{strict=true, basic_interpolation=true, inline_prefixes=none}`; literal parsing uses `gc::py_literal_eval`, whose acceptance includes the macro runtime's `json.dumps` step, so a set literal in a variables file is accepted by Klipper and rejected here: a listed deviation. Writes use `write_replace`, deferred by `FlashGate`. The path resolves through the virtual root; `~` is mapped through the mount.
@@ -482,6 +510,8 @@ Tree and generated files must agree: `ratos.manifest.json` records the tree comm
 ### 12.4 Getting the tree there
 Laptop script `host/tools/ratos_pack.py` (fetch half in phase 1): fetch the tarball at the pin with `gh api` (sha256 `fc34149e...60be9` is recorded for the Configurator tarball), check against a committed hashes-only manifest (as `refs.sha256`), pack `configuration/**/*.cfg` into a gitignored directory, never commit pack, tarball or any `.cfg`. The generated `RatOS.cfg`, `printer.cfg` and `ratos-variables.cfg` come from the headless Configurator driver already in `stage2-groundwork/configurator/generate.sh` (the Configurator is a Node application and never runs on the ESP). Upload (phase 3) goes over the existing `esp_http_server` (`ota.c` is the model): `POST /api/ratos/pack` streams into the inactive slot, verifies, dry-runs the loader on staged pack plus current writable files (a second tree of about 240 KB, freed after), writes the header, reboots; the existing OTA rollback pattern (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`) reactivates the previous slot if the first boot's load has fatal errors, and the failure is shown. `PUT /api/cfg/file?path=` writes `<path>.new`, loads the candidate tree, returns every diagnostic, and renames only with zero Errors (or with an explicit force when only Warns remain).
 
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P4: GitHub does not promise byte-stable tarballs, so the check is a per-file SHA-256 manifest of the extracted tree (`host/tools/cfg_oracle/ratos_tree.sha256`, hashes only, committed); the tarball sha256 is only a hint.
+
 ## 13. Limits on the ESP32-S3
 
 | Item | Real chain | Limit | When exceeded |
@@ -500,6 +530,8 @@ No limit truncates. A load is all-or-nothing; a failed reload keeps the previous
 
 ## 14. Licence rule for tests and documents
 The RatOS configuration and macro text carries no licence. Committed: this and other documents (names, counts, file:line), synthetic test vectors with invented names, hashes-only manifests, tools. Never committed: the tree pack, the tarball, generated or merged configurations, goldens derived from RatOS text, fuzz seeds derived from RatOS text. A failing fuzz case derived from RatOS text is minimised in a gitignored directory and re-expressed with invented names before it is committed. A pre-commit check refuses paths under `host/test/cfg/golden/` and `host/test/ratos/pack/` and greps committed vectors for known macro names.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** The refused paths also include `host/test/cfg/ref/` and `host/test/cfg/fuzz/`; all of `host/test/cfg/ref/`, `host/test/cfg/golden/`, `host/test/cfg/fuzz/` and `host/test/ratos/pack/` are gitignored from task 1 on.
 
 ## 15. Tests and the oracle
 
@@ -526,6 +558,9 @@ Corpora: (1) the 30-file reference set with the oracle's synthetic root and the 
 ### 15.3 The gate that ends phase 1 (all on the cluster, one command `host/tools/cfg_oracle/gate.sh`, which prints the numbers)
 - G1. E0 classes: 100% of committed synthetic vectors, the reference set, the oracle root, the baseline plus the two stored variants plus at least six new Configurator variants, with `files_read` order equal.
 - G2. Reader fuzz: 100,000 cases for each of two seed sets, zero E0/E1 mismatches; every error text in the catalogue below produced at least 20 times; a case where 3.11 and 3.12 disagree (if 3.11 is available) is listed and excluded.
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P3: 100,000 cases for the synthetic seed set and 25,000 for the real-chain seed set. One real-chain Klipper load takes 36 ms on the laptop (measured: 5 loads of the baseline, 0.036 s each, 2 cores), so 25,000 cases are about 15 minutes of laptop CPU once, run under `nice`. The mutated-configuration total is therefore 125,000, not 200,000 (section 1).
+
 - G3. 100,000 getter cases, 50,000 glob cases, 20,000 SAVE_CONFIG sequences (including 1,000 pending sets compared against the real `cmd_SAVE_CONFIG`, and Klipper-written blocks loaded by the host and host-written blocks loaded by real configfile.py), 50,000 pin cases, the save_variables vector set: zero mismatches.
 - G4. `macro_specs` equals `macros_raw.json` (188 + 5) and the baseline export (189 + 5).
 - G5. The pack path gives results identical to the directory path for every case (the same `PackBackend` code the chip will run).
@@ -538,6 +573,8 @@ Corpora: (1) the 30-file reference set with the oracle's synthetic root and the 
 > **Amended 2026-11-26 (config-loader-phase1 plan):** The counting `operator new` (tools/alloc_count.cpp) may be linked only into tools, never a test program, so the allocation figure comes from `cfg_diff measure`, and the arena's PC chunk allocator must be `operator new` or the counter does not see it.
 - G9. Line coverage of `src/cfg` at least 95%; a README lists deviations E1 and the not-compared list; the as-built note `docs/dev/config-loader-as-built.md` exists.
 - G10. `git diff` shows no change under `host/src/machine*.cpp`, `host/src/boardcfg.cpp`, `host/src/board_session.cpp`, `firmware/`, other than additive files; `config_ini.cpp` changes only in S2.1 (one test first); CMake only adds targets. A check script refuses licence-sensitive paths (section 14).
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P2: `config_ini.cpp` is not changed at all in phase 1. The only edits outside additive files are the one `include()` line in `host/CMakeLists.txt`, the target list of `host/tools/jogelab-build.sbatch`, `.gitignore`, and the fetch list of `host/tools/ratos_oracle/fetch_refs.py` with `refs.sha256`.
 
 Catalogue of texts the loader can produce (each has a test; the coverage gate): `Unable to open config file %s`; `Include file '%s' does not exist`; `Recursive include of config file '%s'`; the parsing-error text with line records; `File contains no section headers...`; `Option '%s' in section '%s' must be specified`; `Unable to parse option '%s' in section '%s'`; the four bound texts; `Choice ... is not a valid choice`; `Option ... must have %d elements`; `Section '%s' is not a valid config section`; `Option '%s' is not valid in section '%s'`; the pin texts of section 7; the six SAVE_CONFIG texts plus the conflict text; autosave warnings (`Can't read autosave from config file - autosave state corrupted` and `- modifications after header`, Warn); `Name of section '%s' contains illegal whitespace`; `Unable to parse existing variable file`.
 
@@ -561,6 +598,8 @@ Each step lands only with its differential green on the cluster, `ph_tests`, `gc
 | S7 | `macro_specs`/`DelayedSpec`, `ConfigSnapshot` as plain C++ with JSON dump | macros_raw equality; `config` tree vs oracle |
 | S8 | `AutoSave`, `SavePlan`, apply over `FileSink` | L1 byte equality |
 | S9 | `VariablesFile` | L1 vs real `SaveVariables` |
+
+> **Amended 2026-11-26 (config-loader-phase1 plan, task 1):** P2: S2.1 is no longer part of S2 (moved to phase 3); phase 1 does not touch `config_ini.cpp`.
 
 **Phase 1 ends** when G1-G10 pass on the cluster at tag `ph_cfg-p1`. It contains the library, the pack reader and builder, the policy table and the full oracle, fuzz and gate. It contains **no** module schemas beyond what tests need (`gcode_macro`, `delayed_gcode`, `board_pins`, `mcu`, `save_variables`), no lazy kjinja views, no `LegacySection` adapter, no change to `machine.cpp`, `boardcfg.cpp`, `board_session.cpp` or `firmware/`, no flash file system, no partition change, no HTTP endpoint.
 
