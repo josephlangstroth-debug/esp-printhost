@@ -5503,6 +5503,12 @@ static void test_group_genmisc() {
     KJP("genmisc028", R"KJ({% set d = {'a':1,'b':2} %}{% for k, v in d.items() %}{k}{v}{% endfor %}{% for k in d.keys() %}{k}{% endfor %}{% for k in d.keys() %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(a1b2abab)KJ");
     KJP("genmisc029", R"KJ({% if {}.keys() %}T{% else %}F{% endif %}{% if {'a':1}.items() %}T{% else %}F{% endif %}{% if range(0) %}T{% else %}F{% endif %})KJ", kj_obj({}), R"KJ(FTF)KJ");
     KJP("genmisc030", R"KJ({ x|default('d') }{ [1]|select|default('d') is iterable })KJ", kj_obj({}), R"KJ(dTrue)KJ");
+    KJP("genmisc031", R"KJ({range(2)|default('d')}{range(0)|default('d', true)}{range(0)|default('d')})KJ", kj_obj({}), R"KJ(range(0, 2)drange(0, 0))KJ");
+    KJP("genmisc032", R"KJ({{'a':1}.keys()|default('d')}{{}.keys()|default('d', true)}{{'a':1}.items()|default('d')})KJ", kj_obj({}), R"KJ(dict_keys(['a'])ddict_items([('a', 1)]))KJ");
+    KJP("genmisc033", R"KJ({% set r = range(2)|default('d') %}{r == [0, 1]}{r|list == [0, 1]}{r|list})KJ", kj_obj({}), R"KJ(FalseTrue[0, 1])KJ");
+    KJP("genmisc034", R"KJ({% set l = range(3)|list %}{l == [0,1,2]}{l}{l|length})KJ", kj_obj({}), R"KJ(True[0, 1, 2]3)KJ");
+    KJP("genmisc035", R"KJ({% set r = range(10) %}{r[2:5]}{r[::2]}{r[::-1]}{r[5:2]}{r[20:]}{r[2:5]|list}{r[::3]|sum})KJ", kj_obj({}), R"KJ(range(2, 5)range(0, 10, 2)range(9, -1, -1)range(5, 2)range(10, 10)[2, 3, 4]18)KJ");
+    KJP("genmisc036", R"KJ({% set r = range(1, 10, 2) %}{r[1:3]}{r[::-1]}{r[1:]|list}{r[0]}{r[-1]})KJ", kj_obj({}), R"KJ(range(3, 7, 2)range(9, -1, -2)[3, 5, 7, 9]19)KJ");
 }
 
 // ---- scopes: scope of the else part of a for loop, of a filter block and of a block set: a set inside does not leak out
@@ -5650,17 +5656,22 @@ static void test_group_unpack() {
     // python: ValueError: too many values to unpack (expected 2)
     KJP_ERR("unpack034", R"KJ({% for a, b in [1,2,3,4,5,6]|batch(4)|list %}{a}{b}{% endfor %})KJ", kj_obj({}));
     KJP("unpack035", R"KJ({% set a, b = [1,2]|select %}{a}{b})KJ", kj_obj({}), R"KJ(12)KJ");
-    KJP("unpack036", R"KJ({% set a, b = [1,2,3]|select('odd') %}{a}{b})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("unpack036", R"KJ({% for a, b in [[1,2],[3,4]] if true %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ((3, 4)|(1, 2)|)KJ");
+    KJP("unpack037", R"KJ({% for a, b in [[1,2],[3,4]] if b > 0 %}{loop.nextitem == [3,4]}{loop.nextitem == (3,4)}|{% endfor %})KJ", kj_obj({}), R"KJ(FalseTrue|FalseFalse|)KJ");
+    KJP("unpack038", R"KJ({% for a, (b, c) in [[1,[2,3]],[4,[5,6]]] if a > 0 %}{loop.nextitem}|{loop.previtem}|{% endfor %})KJ", kj_obj({}), R"KJ((4, (5, 6))|||(1, (2, 3))|)KJ");
+    KJP("unpack039", R"KJ({% for k, v in {'a':1,'b':2}.items() if v > 0 %}{loop.nextitem}{loop.previtem}|{% endfor %})KJ", kj_obj({}), R"KJ(('b', 2)|('a', 1)|)KJ");
+    KJP("unpack040", R"KJ({% for a, b in ['ab','cd'] if true %}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ(('c', 'd')||)KJ");
+    KJP("unpack041", R"KJ({% set a, b = [1,2,3]|select('odd') %}{a}{b})KJ", kj_obj({}), R"KJ(13)KJ");
     // python: ValueError: not enough values to unpack (expected 2, got 1)
-    KJP_ERR("unpack037", R"KJ({% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %})KJ", kj_obj({}));
-    KJP("unpack038", R"KJ({% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(1234)KJ");
-    KJP("unpack039", R"KJ({% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(34)KJ");
-    KJP("unpack040", R"KJ({% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ([3, 4]|[1, 2]|)KJ");
+    KJP_ERR("unpack042", R"KJ({% for a, b in [[1,2],[3,4]]|batch(1) %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    KJP("unpack043", R"KJ({% for a, b in [[1,2],[3,4]]|batch(2)|first %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(1234)KJ");
+    KJP("unpack044", R"KJ({% for a, b in [[1,2],[3,4]] if a > 1 %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(34)KJ");
+    KJP("unpack045", R"KJ({% for a, b in [[1,2],[3,4]] %}{loop.previtem}{loop.nextitem}|{% endfor %})KJ", kj_obj({}), R"KJ([3, 4]|[1, 2]|)KJ");
     // python: TypeError: cannot unpack non-iterable int object
-    KJP_ERR("unpack041", R"KJ({% set a, b = 1 %}{a})KJ", kj_obj({}));
+    KJP_ERR("unpack046", R"KJ({% set a, b = 1 %}{a})KJ", kj_obj({}));
     // python: TypeError: cannot unpack non-iterable NoneType object
-    KJP_ERR("unpack042", R"KJ({% set a, b = none %}{a})KJ", kj_obj({}));
-    KJP("unpack043", R"KJ({% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(kv)KJ");
+    KJP_ERR("unpack047", R"KJ({% set a, b = none %}{a})KJ", kj_obj({}));
+    KJP("unpack048", R"KJ({% for a, b in {'k': 'v'}.items() %}{a}{b}{% endfor %})KJ", kj_obj({}), R"KJ(kv)KJ");
 }
 
 // ---- recursive: for loops with the recursive modifier: loop(children), loop.depth, loop.depth0
@@ -5681,6 +5692,19 @@ static void test_group_recursive() {
     KJP("recursive011", R"KJ({% for x in tree recursive %}{x}{% if x < 3 %}{loop([x + 1])}{% endif %}{% endfor %})KJ", kj_obj({{R"KJ(tree)KJ", kj_arr({kj_int(0LL)})}}), R"KJ(0123)KJ");
     // python: TemplateSyntaxError: expected token ':', got '}'
     KJP_ERR("recursive012", R"KJ({% for x in [1] %}{{ loop(1) }}{% endfor %})KJ", kj_obj({}));
+}
+
+// ---- groupby: |groupby yields (grouper, list) named tuples
+static void test_group_groupby() {
+    KJP("groupby000", R"KJ({% for g in [{'k':1,'v':'a'},{'k':2,'v':'b'},{'k':1,'v':'c'}]|groupby('k') %}{g.grouper}:{g.list|map(attribute='v')|join}|{% endfor %})KJ", kj_obj({}), R"KJ(1:ac|2:b|)KJ");
+    KJP("groupby001", R"KJ({% for k, l in [{'k':1,'v':'a'}]|groupby('k') %}{k}{l}{% endfor %})KJ", kj_obj({}), R"KJ(1[{'k': 1, 'v': 'a'}])KJ");
+    KJP("groupby002", R"KJ({ [{'k':1}]|groupby('k') })KJ", kj_obj({}), R"KJ([(1, [{'k': 1}])])KJ");
+    KJP("groupby003", R"KJ({ ([{'k':1}]|groupby('k'))|first })KJ", kj_obj({}), R"KJ((1, [{'k': 1}]))KJ");
+    KJP("groupby004", R"KJ({% set g = [{'k':1}]|groupby('k')|first %}{g.grouper}{g.list}{g[0]}{g[1]}{g|length})KJ", kj_obj({}), R"KJ(1[{'k': 1}]1[{'k': 1}]2)KJ");
+    KJP("groupby005", R"KJ({% set g = [{'k':1}]|groupby('k')|first %}{g.nosuch|default('u')})KJ", kj_obj({}), R"KJ(u)KJ");
+    KJP("groupby006", R"KJ({% for g in [{'k':'b'},{'k':'a'},{'k':'b'}]|groupby('k') %}{g.grouper}{g.list|length}{% endfor %})KJ", kj_obj({}), R"KJ(a1b2)KJ");
+    KJP("groupby007", R"KJ({ []|groupby('k')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("groupby008", R"KJ({% for g in [{'a': {'b': 1}}, {'a': {'b': 2}}, {'a': {'b': 1}}]|groupby('a.b') %}{g.grouper}{g.list|length}{% endfor %})KJ", kj_obj({}), R"KJ(1221)KJ");
 }
 
 // ---- filterblock: a chain of filters on a filter block
@@ -5935,6 +5959,9 @@ static void test_group_namespace() {
     KJP("namespace025", R"KJ({% set n = namespace(**{'a': 1}) %}{ n.a })KJ", kj_obj({}), R"KJ(1)KJ");
     KJP("namespace026", R"KJ({% set ns = namespace(c=0) %}{% for i in [1,2,3] %}{% set ns.c = ns.c + i %}{% endfor %}{ ns.c })KJ", kj_obj({}), R"KJ(6)KJ");
     KJP("namespace027", R"KJ({% set n = namespace(a=1) %}{ n == {'a': 1} }{ {'a': 1} == n })KJ", kj_obj({}), R"KJ(FalseFalse)KJ");
+    KJP("namespace028", R"KJ({% set ns = namespace(a=1) %}{ ns.a|string }{ ns|attr('a') }{ ns|attr('b') is undefined })KJ", kj_obj({}), R"KJ(11True)KJ");
+    KJP("namespace029", R"KJ({% set ns = namespace(a=1) %}{% set ns.a = ns %}{ ns.a.a })KJ", kj_obj({}), R"KJ(<Namespace {'a': <Namespace {...}>}>)KJ");
+    KJP("namespace030", R"KJ({% set ns = namespace(a=1) %}{% set ns.l = [ns] %}{ ns })KJ", kj_obj({}), R"KJ(<Namespace {'a': 1, 'l': [<Namespace {...}>]}>)KJ");
 }
 
 // ---- constfold: constants Jinja2 folds when it compiles: a list repeated by an int has independent members; a subscript of constants gives an Undefined
@@ -6182,6 +6209,451 @@ static void test_group_kwnames() {
     KJP_ERR("kwnames020", R"KJ({ 'a'.upper(1=2)(3=4) })KJ", kj_obj({}));
 }
 
+// ---- views: dict views are live: they follow later changes of the dict; a loop over a dict (or a view) raises when its size changes and shows the values as they are now
+static void test_group_views() {
+    KJP("views000", R"KJ({% set d = {'a':1} %}{% set k = d.keys() %}{% set _ = d.update({'b':2}) %}{k|list}{k|length})KJ", kj_obj({}), R"KJ(['a', 'b']2)KJ");
+    KJP("views001", R"KJ({% set d = {'a':1} %}{% set k = d.values() %}{% set _ = d.clear() %}{k|list}{k|length})KJ", kj_obj({}), R"KJ([]0)KJ");
+    KJP("views002", R"KJ({% set d = {'a':1} %}{% set k = d.items() %}{% set _ = d.update({'b':2}) %}{k|list}{k|length})KJ", kj_obj({}), R"KJ([('a', 1), ('b', 2)]2)KJ");
+    KJP("views003", R"KJ({% set d = {'a':1} %}{% set k = d.items() %}{% set _ = d.__setitem__('a', 5) %}{k|list}{k|first})KJ", kj_obj({}), R"KJ([('a', 5)]('a', 5))KJ");
+    KJP("views004", R"KJ({% set d = {'a':1} %}{% set k = d.keys() %}{% set _ = d.pop('a') %}{k|list}{k|length}{'a' in k}{k})KJ", kj_obj({}), R"KJ([]0Falsedict_keys([]))KJ");
+    KJP("views005", R"KJ({% set d = {'a':1} %}{% set k = d.values() %}{% set _ = d.update({'b':2}) %}{k}{k|sum}{k|max}{1 in k}{2 in k})KJ", kj_obj({}), R"KJ(dict_values([1, 2])32TrueTrue)KJ");
+    KJP("views006", R"KJ({% set d = {'a':1} %}{% set k = d.keys() %}{% set _ = d.update({'b':2}) %}{% for x in k %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("views007", R"KJ({% set d = {'a':1} %}{% set k = d.keys() %}{% set _ = d.update({'b':2}) %}{% set _ = d.update({'c':3}) %}{k|join(',')})KJ", kj_obj({}), R"KJ(a,b,c)KJ");
+    KJP("views008", R"KJ({% set d = {'a':1} %}{% set a = d.keys() %}{% set b = d.keys() %}{a == b}{% set _ = d.update({'b':2}) %}{a|list == b|list})KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views009", R"KJ({% set p = {'a':1,'b':2} %}{% for k in p.keys() %}{% set _ = p.pop(k) %}{% endfor %}{p})KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views010", R"KJ({% set p = {'a':1,'b':2} %}{% for k in p.values() %}{% set _ = p.clear() %}{% endfor %}{p})KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views011", R"KJ({% set p = {'a':1,'b':2} %}{% for k, v in p.items() %}{% set _ = p.update({'c':3}) %}{k}{% endfor %})KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views012", R"KJ({% set p = {'a':1,'b':2} %}{% for k in p %}{% set _ = p.update({'c':3}) %}{k}{% endfor %})KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views013", R"KJ({% set p = {'a':1,'b':2} %}{% for k in p %}{% set _ = p.pop('b') %}{k}{% endfor %})KJ", kj_obj({}));
+    KJP("views014", R"KJ({% set p = {'a':1,'b':2} %}{% for k in p %}{% set _ = p.update({'a':9}) %}{k}{p[k]}{% endfor %})KJ", kj_obj({}), R"KJ(a9b2)KJ");
+    KJP("views015", R"KJ({% set l = {'a':[1],'b':[2]} %}{% for k, x in l.items() %}{% set _ = l.__setitem__('b', [9]) %}{x}{% endfor %})KJ", kj_obj({}), R"KJ([1][9])KJ");
+    KJP("views016", R"KJ({% set l = {'a':[1],'b':[2]} %}{% for x in l.values() %}{% set _ = l.__setitem__('b', [9]) %}{x}{% endfor %})KJ", kj_obj({}), R"KJ([1][9])KJ");
+    KJP("views017", R"KJ({% set l = {'a':[1],'b':[2]} %}{% for k, x in l.items() %}{% set _ = l.__setitem__('a', [7]) %}{x}{% endfor %})KJ", kj_obj({}), R"KJ([1][2])KJ");
+    KJP("views018", R"KJ({% set l = {'a':1,'b':2} %}{% for k, x in l.items() %}{% set _ = l.pop('zz', 0) %}{k}{x}{% endfor %})KJ", kj_obj({}), R"KJ(a1b2)KJ");
+    KJP("views019", R"KJ({% set l = {'a':1} %}{% for k in l %}{% set _ = l.__setitem__('a', 2) %}{k}{% endfor %}{l})KJ", kj_obj({}), R"KJ(a{'a': 2})KJ");
+    KJP("views020", R"KJ({% set l = {'a':1} %}{% for k in l %}{% set _ = l.setdefault('a', 2) %}{k}{% endfor %}{l})KJ", kj_obj({}), R"KJ(a{'a': 1})KJ");
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views021", R"KJ({% set l = {'a':1} %}{% for k in l %}{% set _ = l.setdefault('b', 2) %}{k}{% endfor %}{l})KJ", kj_obj({}));
+    KJP("views022", R"KJ({% set l = {'a':1} %}{% for k in l %}{% set _ = l.popitem() %}{% set _ = l.update({'z': 1}) %}{k}{% endfor %}{l})KJ", kj_obj({}), R"KJ(a{'z': 1})KJ");
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("views023", R"KJ({% set l = {'a':1,'b':2} %}{% for k in l %}{% set _ = l.popitem() %}{k}{% endfor %}{l})KJ", kj_obj({}));
+    KJP("views024", R"KJ({% set d = {'a':1} %}{% for k in d %}{% endfor %}{% set _ = d.update({'b':2}) %}{% for k in d %}{k}{% endfor %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'elif' or 'else' or 'endif'. The innermost block that 
+    KJP_ERR("views025", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d.keys() %}{% if k == 'a' %}{% break %}{% endif %}{% endfor %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("views026", R"KJ({% set d = {'a':1} %}{{d.keys()}{d.values()}{d.items()}})KJ", kj_obj({}));
+    KJP("views027", R"KJ({% set d = {'a':1} %}{d.keys()|list}{d.values()|list}{d.items()|list}{d.keys()|length})KJ", kj_obj({}), R"KJ(['a'][1][('a', 1)]1)KJ");
+}
+
+// ---- rangeobj: range: start, stop, step; a long range is never built (length, first, last are arithmetic); it prints as its class
+static void test_group_rangeobj() {
+    KJP("rangeobj000", R"KJ({ range(3).start }{ range(3).stop }{ range(3).step })KJ", kj_obj({}), R"KJ(031)KJ");
+    KJP("rangeobj001", R"KJ({ range(2, 9, 3).start }{ range(2, 9, 3).stop }{ range(2, 9, 3).step })KJ", kj_obj({}), R"KJ(293)KJ");
+    KJP("rangeobj002", R"KJ({ range(9, 2, -3).start }{ range(9, 2, -3).stop }{ range(9, 2, -3).step })KJ", kj_obj({}), R"KJ(92-3)KJ");
+    KJP("rangeobj003", R"KJ({ range(5)[1:3].start }{ range(5)[1:3].stop }{ range(10)[::2].step })KJ", kj_obj({}), R"KJ(132)KJ");
+    KJP("rangeobj004", R"KJ({ range(3).nosuch|default('n') })KJ", kj_obj({}), R"KJ(n)KJ");
+    KJP("rangeobj005", R"KJ({ range(3).count(1) }{ range(3).index(2) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("rangeobj006", R"KJ({ range(2**40)|length })KJ", kj_obj({}), R"KJ(1099511627776)KJ");
+    KJP("rangeobj007", R"KJ({ range(2**40)|first }{ range(2**40)|last })KJ", kj_obj({}), R"KJ(01099511627775)KJ");
+    KJP("rangeobj008", R"KJ({ range(2**62)|first }{ range(2**62)|last })KJ", kj_obj({}), R"KJ(04611686018427387903)KJ");
+    KJP("rangeobj009", R"KJ({ range(-2**40, 0)|length }{ range(0, -2**40, -1)|length }{ range(0, -2**40, -1)|last })KJ", kj_obj({}), R"KJ(00)KJ");
+    KJP("rangeobj010", R"KJ({ range(0, 2**40, 2**38)|list })KJ", kj_obj({}), R"KJ([0, 274877906944, 549755813888, 824633720832])KJ");
+    KJP("rangeobj011", R"KJ({ range(0, 2**40, 2**38)|length }{ range(0, 2**40, 2**38)|last })KJ", kj_obj({}), R"KJ(4824633720832)KJ");
+    KJP("rangeobj012", R"KJ({ range(0, 2**62, 2**60)|list|length })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("rangeobj013", R"KJ({ range(10**6)|length }{ range(10**6)|first }{ range(10**6)|last }{ range(10**5 + 1)|length })KJ", kj_obj({}), R"KJ(10000000999999100001)KJ");
+    KJP("rangeobj014", R"KJ({ range(100000)|sum }{ range(10**5 + 7)|sum })KJ", kj_obj({}), R"KJ(49999500005000650021)KJ");
+    KJP("rangeobj015", R"KJ({% if range(2**40) %}T{% else %}F{% endif %}{% if range(2**40, 0) %}T{% else %}F{% endif %})KJ", kj_obj({}), R"KJ(TF)KJ");
+    KJP("rangeobj016", R"KJ({ range(2**40) is iterable }{ range(2**40) is sequence })KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("rangeobj017", R"KJ({ []|first|default('e') }{ range(0)|first|default('e') }{ range(0)|last|default('e') })KJ", kj_obj({}), R"KJ(eee)KJ");
+    KJP("rangeobj018", R"KJ({ range(5)|first }{ range(5)|last }{ range(1, 6, 2)|last }{ range(6, 1, -2)|last })KJ", kj_obj({}), R"KJ(0452)KJ");
+    KJP("rangeobj019", R"KJ({ range(3)|length }{ range(0)|length }{ range(3, 1)|length }{ range(1, 3)|count })KJ", kj_obj({}), R"KJ(3002)KJ");
+    KJP("rangeobj020", R"KJ({ range(3) == range(3) }{ range(3) == range(0, 3, 1) }{ range(0) == range(5, 1) })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("rangeobj021", R"KJ({ range }|{ dict }|{ namespace })KJ", kj_obj({}), R"KJ(<class 'range'>|<class 'dict'>|<class 'jinja2.utils.Namespace'>)KJ");
+    KJP("rangeobj022", R"KJ({ range(3) }{ range(1, 3) }{ range(1, 9, 2) }{ range(2**40) })KJ", kj_obj({}), R"KJ(range(0, 3)range(1, 3)range(1, 9, 2)range(0, 1099511627776))KJ");
+    KJP("rangeobj023", R"KJ({ range.__name__ }{ namespace.__name__ }{ dict.__name__ })KJ", kj_obj({}), R"KJ(rangeNamespacedict)KJ");
+    KJP("rangeobj024", R"KJ({ range(2**40)|string }{ range(2**40)|string|length })KJ", kj_obj({}), R"KJ(range(0, 1099511627776)23)KJ");
+    // python: TemplateSyntaxError: Encountered unknown tag 'break'. Jinja was looking for the following tags: 'elif' or 'else' or 'endif'. The innermost block that 
+    KJP_ERR("rangeobj025", R"KJ({% for i in range(2**40) %}{i}{% if i == 3 %}{% set _ = 1 %}{% break %}{% endif %}{% endfor %})KJ", kj_obj({}));
+    KJP("rangeobj026", R"KJ({ range(2**30)|first })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("rangeobj027", R"KJ({ range(10**6)|list|length })KJ", kj_obj({}), R"KJ(1000000)KJ");
+}
+
+// ---- genrepr: generators and iterators print as objects (the address cannot match, the text is as long as CPython's)
+static void test_group_genrepr() {
+    KJP("genrepr000", R"KJ({% set d = {'k': []|select} %}{d|string|length > 10})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("genrepr001", R"KJ({ ([]|select|string)|length > 10 }{ ([1]|map('string')|string)|length > 10 })KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("genrepr002", R"KJ({ [1]|reverse|string|length > 10 }{ (1,)|reverse|string|length > 10 }{ range(3)|reverse|string|length > 10 })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("genrepr003", R"KJ({ {'a':1}|reverse|string|length > 10 }{ {'a':1}.items()|reverse|string|length > 10 })KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("genrepr004", R"KJ({ [1]|batch(1)|string|length > 10 }{ [1]|slice(1)|string|length > 10 }{ [1]|unique|string|length > 10 })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("genrepr005", R"KJ({ [{'a':1}]|selectattr('a')|string|length > 10 }{ [1]|reject('odd')|string|length > 10 }{ [{'a':1}]|rejectattr('a')|string|length > 10 })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("genrepr006", R"KJ({ 'select_or_reject' in ([1]|select|string) }{ 'do_map' in ([1]|map('string')|string) }{ 'do_batch' in ([1]|batch(1)|string) })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("genrepr007", R"KJ({ 'do_slice' in ([1]|slice(1)|string) }{ 'do_unique' in ([1]|unique|string) }{ 'list_reverseiterator' in ([1]|reverse|string) })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("genrepr008", R"KJ({ 'generator object' in ([1]|select|string) }{ 'generator object' in ([1]|list|string) }{ [[1]|select]|string|length > 10 })KJ", kj_obj({}), R"KJ(TrueFalseTrue)KJ");
+    KJP("genrepr009", R"KJ({ [1]|select|string is string }{ ([1]|select|string)[0] }{ ([1]|select|string)[-1] })KJ", kj_obj({}), R"KJ(True<>)KJ");
+    KJP("genrepr010", R"KJ({ [1]|select|string|first }{ [1]|reverse|string|first }{ range(3)|reverse|string|first })KJ", kj_obj({}), R"KJ(<<<)KJ");
+    KJP("genrepr011", R"KJ({% set g = [1,2]|select %}{ g|string|length > 10 }{ g|list })KJ", kj_obj({}), R"KJ(True[1, 2])KJ");
+    KJP("genrepr012", R"KJ({% set g = [1,2]|select %}{ g|list }{ g|string|length > 10 })KJ", kj_obj({}), R"KJ([1, 2]True)KJ");
+}
+
+// ---- undefarg2: an Undefined passed as an argument is a value: map/select/sum/groupby attributes, sort, min, max, unique, join, dict.update; attributes found by getattr
+static void test_group_undefarg2() {
+    // python: UndefinedError: int object has no element Undefined
+    KJP_ERR("undefarg2000", R"KJ({ [1,2,3]|sum(nosuch) })KJ", kj_obj({}));
+    KJP("undefarg2001", R"KJ({ []|sum(nosuch) is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    // python: UndefinedError: int object has no element Undefined
+    KJP_ERR("undefarg2002", R"KJ({ [1,2,3]|sum(attribute=nosuch) })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg2003", R"KJ({ [1,2,3]|sum(start=nosuch) })KJ", kj_obj({}));
+    KJP("undefarg2004", R"KJ({ [1,2,3]|map(attribute=nosuch)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined, Undefined])KJ");
+    KJP("undefarg2005", R"KJ({ [{'a':1}]|map(attribute=nosuch)|list })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+    KJP("undefarg2006", R"KJ({ [1,2,3]|map(attribute=nosuch)|join('-') })KJ", kj_obj({}), R"KJ(--)KJ");
+    KJP("undefarg2007", R"KJ({ [{'a':1}]|map(attribute='a')|list }{ [{'a':1}]|map(attribute='b', default=5)|list }{ [{'a':1}]|map(attribute='b')|list })KJ", kj_obj({}), R"KJ([1][5][Undefined])KJ");
+    KJP("undefarg2008", R"KJ({ [1,2,3]|map(attribute=nosuch, default=7)|list })KJ", kj_obj({}), R"KJ([7, 7, 7])KJ");
+    KJP("undefarg2009", R"KJ({ [3,1,2]|sort(attribute=nosuch) })KJ", kj_obj({}), R"KJ([3, 1, 2])KJ");
+    // python: UndefinedError: int object has no element Undefined
+    KJP_ERR("undefarg2010", R"KJ({ [3,1,2]|min(attribute=nosuch) })KJ", kj_obj({}));
+    // python: UndefinedError: int object has no element Undefined
+    KJP_ERR("undefarg2011", R"KJ({ [3,1,2]|max(attribute=nosuch) })KJ", kj_obj({}));
+    KJP("undefarg2012", R"KJ({ [3,1,2]|unique(attribute=nosuch)|list })KJ", kj_obj({}), R"KJ([3])KJ");
+    KJP("undefarg2013", R"KJ({ [3,1,2]|join(attribute=nosuch) })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("undefarg2014", R"KJ({ [3,1,2]|join('-', nosuch) })KJ", kj_obj({}), R"KJ(--)KJ");
+    KJP("undefarg2015", R"KJ({ [3,1,2]|sort(false, false, nosuch) })KJ", kj_obj({}), R"KJ([3, 1, 2])KJ");
+    KJP("undefarg2016", R"KJ({ [{'a':2},{'a':1}]|sort(attribute='a')|map(attribute='a')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg2017", R"KJ({% set d = {} %}{ d.update(nosuch) })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("undefarg2018", R"KJ({% set d = {'a':1} %}{ d.update(nosuch) }{d})KJ", kj_obj({}));
+    KJP("undefarg2019", R"KJ({% set d = {} %}{ d.update(a=nosuch) }{d|length})KJ", kj_obj({}), R"KJ(None1)KJ");
+    KJP("undefarg2020", R"KJ({% set d = {} %}{ d.update({'a':nosuch}) }{d|length})KJ", kj_obj({}), R"KJ(None1)KJ");
+    KJP("undefarg2021", R"KJ({% set l = [] %}{ l.extend(nosuch) }{l})KJ", kj_obj({}), R"KJ(None[])KJ");
+    KJP("undefarg2022", R"KJ({% set l = [1] %}{ l.append(nosuch) }{l|length})KJ", kj_obj({}), R"KJ(None2)KJ");
+    KJP("undefarg2023", R"KJ({ [1,2,3]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("undefarg2024", R"KJ({ [[1],[0],[]]|selectattr(0)|list })KJ", kj_obj({}), R"KJ([[1]])KJ");
+    KJP("undefarg2025", R"KJ({ [[1],[0],[]]|rejectattr(0)|list })KJ", kj_obj({}), R"KJ([[0], []])KJ");
+    KJP("undefarg2026", R"KJ({ [1,0,2]|selectattr(none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2027", R"KJ({ [1,0,2]|rejectattr(none)|list })KJ", kj_obj({}), R"KJ([0])KJ");
+    KJP("undefarg2028", R"KJ({ [1,0,2]|selectattr(nosuch)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    // python: UndefinedError: list object has no element 0
+    KJP_ERR("undefarg2029", R"KJ({ [[1],[0],[]]|selectattr(0, 'odd')|list })KJ", kj_obj({}));
+    // python: UndefinedError: list object has no element -1
+    KJP_ERR("undefarg2030", R"KJ({ [[1],[0],[]]|selectattr(-1, 'even')|list })KJ", kj_obj({}));
+    KJP("undefarg2031", R"KJ({ [1,0,2]|selectattr(none, 'odd')|list })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("undefarg2032", R"KJ({ [[1],[2]]|selectattr(true)|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("undefarg2033", R"KJ({ [1,2]|map(attribute=none)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2034", R"KJ({ [[1],[2]]|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2035", R"KJ({ [[1],[2]]|map(attribute='0')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2036", R"KJ({ [[1],[2]]|map(attribute=1.5)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("undefarg2037", R"KJ({% for g, l in [1,2,3]|groupby('real') %}{g}:{l}{% endfor %})KJ", kj_obj({}), R"KJ(1:[1]2:[2]3:[3])KJ");
+    KJP("undefarg2038", R"KJ({ [1,2,3]|map(attribute='real')|list }{ [1.5]|map(attribute='imag')|list })KJ", kj_obj({}), R"KJ([1, 2, 3][0.0])KJ");
+    KJP("undefarg2039", R"KJ({ [1,2,2]|groupby('real')|map(attribute='grouper')|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("undefarg2040", R"KJ({ [{'keys': 5}]|map(attribute='keys')|list })KJ", kj_obj({}), R"KJ([5])KJ");
+    // python: UndefinedError: int object has no element Undefined
+    KJP_ERR("undefarg2041", R"KJ({ [1,2]|groupby(nosuch)|list })KJ", kj_obj({}));
+    // python: UndefinedError: 'int object' has no attribute 'nosuch'
+    KJP_ERR("undefarg2042", R"KJ({ [1,2]|groupby('nosuch')|list })KJ", kj_obj({}));
+    KJP("undefarg2043", R"KJ({ [1,2]|sum(attribute='real') }{ [1,2]|max(attribute='real') }{ [1,2]|min(attribute='real') }{ [1,1,2]|unique(attribute='real')|list })KJ", kj_obj({}), R"KJ(321[1, 2])KJ");
+    KJP("undefarg2044", R"KJ({ [1,2]|sort(attribute='real', reverse=true) })KJ", kj_obj({}), R"KJ([2, 1])KJ");
+    KJP("undefarg2045", R"KJ({ [1,2]|join('-', 'real') })KJ", kj_obj({}), R"KJ(1-2)KJ");
+}
+
+// ---- dunders: dunder methods of lists, tuples, dicts and strs, and __class__
+static void test_group_dunders() {
+    // python: UndefinedError: 'list object' has no attribute '__radd__'
+    KJP_ERR("dunders000", R"KJ({ [1].__add__([2]) }{ [].__mul__(2) }{ [1].__mul__(3) }{ [1].__radd__([0]) }{ [1].__rmul__(2) })KJ", kj_obj({}));
+    KJP("dunders001", R"KJ({% set l = [1] %}{ l.__eq__([1]) }{ l.__ne__([1]) }{ l.__lt__([5]) }{ l.__le__([1]) }{ l.__gt__([0]) }{ l.__ge__([2]) })KJ", kj_obj({}), R"KJ(TrueFalseTrueTrueTrueFalse)KJ");
+    KJP("dunders002", R"KJ({% set l = [1] %}{ l.__iadd__([1]) }{l}{ l.__iadd__((5,)) }{l}{ l.__imul__(2) }{l}{ l.__imul__(0) }{l})KJ", kj_obj({}), R"KJ([1, 1][1, 1][1, 1, 5][1, 1, 5][1, 1, 5, 1, 1, 5][1, 1, 5, 1, 1, 5][][])KJ");
+    KJP("dunders003", R"KJ({% set l = [1] %}{% set m = l %}{% set _ = l.__iadd__([2]) %}{m}{ l.__iadd__(l) }{m})KJ", kj_obj({}), R"KJ([1, 2][1, 2, 1, 2][1, 2, 1, 2])KJ");
+    KJP("dunders004", R"KJ({% set l = [1] %}{ l.__repr__() }{ l.__str__() }{ l.__class__.__name__ }{ l.__class__ })KJ", kj_obj({}), R"KJ([1][1]list<class 'list'>)KJ");
+    KJP("dunders005", R"KJ({% set d = {'a':1} %}{ d.__eq__({'a':1}) }{ d.__ne__({}) }{ d.__repr__() }{ d.__str__() }{ d.__class__.__name__ }{ d.__class__ })KJ", kj_obj({}), R"KJ(TrueTrue{'a': 1}{'a': 1}dict<class 'dict'>)KJ");
+    KJP("dunders006", R"KJ({ (1,2).__mul__(2) }{ (1,).__class__.__name__ }{ (1,2).__add__((3,)) }{ (1,2).__eq__((1,2)) }{ (1,2).__repr__() })KJ", kj_obj({}), R"KJ((1, 2, 1, 2)tuple(1, 2, 3)True(1, 2))KJ");
+    // python: UndefinedError: 'tuple object' has no attribute '__iadd__'
+    KJP_ERR("dunders007", R"KJ({% set t = (1,) %}{ t.__iadd__((2,)) }{t}{ t.__imul__(2) }{t})KJ", kj_obj({}));
+    KJP("dunders008", R"KJ({ 'a'.__add__('b') }{ 'a'.__mul__(3) }{ 'a'.__eq__('a') }{ 'a'.__class__.__name__ }{ 'a'.__repr__() }{ 'a'.__str__() }{ 'ab'.__lt__('b') })KJ", kj_obj({}), R"KJ(abaaaTruestr'a'aTrue)KJ");
+    KJP("dunders009", R"KJ({ (1).__class__.__name__ }{ (1.5).__class__.__name__ }{ true.__class__.__name__ }{ none.__class__.__name__ })KJ", kj_obj({}), R"KJ(intfloatboolNoneType)KJ");
+    KJP("dunders010", R"KJ({ range(2).__class__.__name__ }{ range(2).__class__ }{ [1]|select|first }{ [1]|select|list|first })KJ", kj_obj({}), R"KJ(range<class 'range'>11)KJ");
+    KJP("dunders011", R"KJ({ {'a':1}.keys().__class__.__name__ }{ {'a':1}.values().__class__.__name__ }{ {'a':1}.items().__class__.__name__ })KJ", kj_obj({}), R"KJ(dict_keysdict_valuesdict_items)KJ");
+    KJP("dunders012", R"KJ({ [1,2]|attr('__class__') }{ [1,2]|attr('__class__')|attr('__name__') })KJ", kj_obj({}), R"KJ(<class 'list'>list)KJ");
+    KJP("dunders013", R"KJ({ [1,2].__len__() }{ [1].__contains__(1) }{ [1].__getitem__(0) }{ [1,2].__reversed__ is defined })KJ", kj_obj({}), R"KJ(2True1True)KJ");
+    // python: TypeError: can only concatenate list (not "tuple") to list
+    KJP_ERR("dunders014", R"KJ({ [1].__add__((2,)) })KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "int") to list
+    KJP_ERR("dunders015", R"KJ({ [1].__add__(2) })KJ", kj_obj({}));
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("dunders016", R"KJ({ [1].__mul__('a') })KJ", kj_obj({}));
+    // python: TypeError: expected 1 argument, got 0
+    KJP_ERR("dunders017", R"KJ({ [1].__eq__() })KJ", kj_obj({}));
+    // python: TypeError: expected 1 argument, got 2
+    KJP_ERR("dunders018", R"KJ({ [1].__add__([2], 3) })KJ", kj_obj({}));
+    KJP("dunders019", R"KJ({% set l = [1] %}{ l.__class__.__name__ == 'list' }{ l.__class__ == [].__class__ })KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("dunders020", R"KJ({ [].__class__.__name__.upper() })KJ", kj_obj({}), R"KJ(LIST)KJ");
+    KJP("dunders021", R"KJ({% set d = {'__class__': 5} %}{ d.__class__ }{ d['__class__'] })KJ", kj_obj({}), R"KJ(<class 'dict'>5)KJ");
+    KJP("dunders022", R"KJ({ {}.__class__.__name__ ~ [].__class__.__name__ })KJ", kj_obj({}), R"KJ(dictlist)KJ");
+    KJP("dunders023", R"KJ({% set m = [] %}{ m.__class__.__class__ })KJ", kj_obj({}), R"KJ(<class 'type'>)KJ");
+}
+
+// ---- parsecheck: what Jinja2 refuses when it compiles a template: names, targets, signatures, filters and tests that do not exist, a conditional expression in an if or for head
+static void test_group_parsecheck() {
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck000", R"KJ({% set true = 5 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck001", R"KJ({% set none = 5 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck002", R"KJ({% set false = 5 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck003", R"KJ({% set True = 5 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck004", R"KJ({% set None = 5 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck005", R"KJ({% for true in [5] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'tuple'
+    KJP_ERR("parsecheck006", R"KJ({% for a, none in [[1,2]] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'name'
+    KJP_ERR("parsecheck007", R"KJ({% macro true() %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'name'
+    KJP_ERR("parsecheck008", R"KJ({% macro m(none) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'name'
+    KJP_ERR("parsecheck009", R"KJ({% macro m(a=1, true=2) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'tuple'
+    KJP_ERR("parsecheck010", R"KJ({% set a, true = 1, 2 %}x)KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'tuple'
+    KJP_ERR("parsecheck011", R"KJ({% set true, a = 1, 2 %}x)KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck012", R"KJ({% for loop in [1,2] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck013", R"KJ({% for i in [1] %}{% set loop = 3 %}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck014", R"KJ({% for i in [1] %}{% if true %}{% set loop = 3 %}{% endif %}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck015", R"KJ({% for i in [1] %}{% for loop in [2] %}x{% endfor %}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck016", R"KJ({% for i in [1] %}{% macro m() %}{% set loop = 1 %}{% endmacro %}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: Can't assign to special loop variable in for-loop target
+    KJP_ERR("parsecheck017", R"KJ({% for i in [1] %}{% else %}{% set loop = 3 %}{% endfor %})KJ", kj_obj({}));
+    KJP("parsecheck018", R"KJ({% for i in [1] %}{% macro m(loop) %}{loop}{% endmacro %}{m(5)}{% endfor %})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("parsecheck019", R"KJ({% for i in [1] %}{% macro loop() %}x{% endmacro %}{loop()}{% endfor %})KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("parsecheck020", R"KJ({% set loop = 3 %}{loop})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("parsecheck021", R"KJ({% for i in [1] %}x{% endfor %}{% set loop = 3 %}{loop})KJ", kj_obj({}), R"KJ(x3)KJ");
+    KJP("parsecheck022", R"KJ({% macro m(loop) %}{loop}{% endmacro %}{m(1)})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("parsecheck023", R"KJ({% macro loop() %}x{% endmacro %}{loop()})KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("parsecheck024", R"KJ({% set ns = namespace(loop=1) %}{% for i in [1] %}{% set ns.loop = 2 %}{% endfor %}{ns.loop})KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: SyntaxError: duplicate argument 'l_1_x' in function definition (<template>, line 12)
+    KJP_ERR("parsecheck025", R"KJ({% macro m(x, x) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: SyntaxError: duplicate argument 'l_1_x' in function definition (<template>, line 12)
+    KJP_ERR("parsecheck026", R"KJ({% macro m(x, y, x=1) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: non-default argument follows default argument
+    KJP_ERR("parsecheck027", R"KJ({% macro m(x=1, y) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: non-default argument follows default argument
+    KJP_ERR("parsecheck028", R"KJ({% macro m(x=1, y=2, z) %}x{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: When defining macros or call blocks the special "caller" argument must be omitted or be given a default.
+    KJP_ERR("parsecheck029", R"KJ({% macro m(x, caller) %}{caller()}{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: When defining macros or call blocks the special "caller" argument must be omitted or be given a default.
+    KJP_ERR("parsecheck030", R"KJ({% macro m(caller, x) %}{caller()}{% endmacro %})KJ", kj_obj({}));
+    KJP("parsecheck031", R"KJ({% macro m(x, caller) %}x{% endmacro %}{m(1, 2)})KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("parsecheck032", R"KJ({% macro m(x, caller=none) %}{caller}{x}{% endmacro %}{m(1)})KJ", kj_obj({}), R"KJ(None1)KJ");
+    KJP("parsecheck033", R"KJ({% macro m(caller=1) %}{caller}{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: unexpected '='
+    KJP_ERR("parsecheck034", R"KJ({% set a, = [1] %}{a})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected '='
+    KJP_ERR("parsecheck035", R"KJ({% set a, b, = [1, 2] %}{a}{b})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'in', got '['
+    KJP_ERR("parsecheck036", R"KJ({% for a, in [[1]] %}{a}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'in', got '['
+    KJP_ERR("parsecheck037", R"KJ({% for a, b, in [[1, 2]] %}{a}{b}{% endfor %})KJ", kj_obj({}));
+    KJP("parsecheck038", R"KJ({% set (a, b,) = [1, 2] %}{a}{b})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("parsecheck039", R"KJ({% set (a,) = [1] %}{a})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("parsecheck040", R"KJ({% set a = 1, %}{a})KJ", kj_obj({}), R"KJ((1,))KJ");
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck041", R"KJ({% for 1 in [1] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck042", R"KJ({% for 'a' in [1] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'in', got '.'
+    KJP_ERR("parsecheck043", R"KJ({% for a.b in [1] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'in', got '('
+    KJP_ERR("parsecheck044", R"KJ({% for f(a) in [1] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'list'
+    KJP_ERR("parsecheck045", R"KJ({% for [a, b] in [[1, 2]] %}x{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: can't assign to 'const'
+    KJP_ERR("parsecheck046", R"KJ({% set 1 = 2 %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '.'
+    KJP_ERR("parsecheck047", R"KJ({% set a.b.c = 2 %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '['
+    KJP_ERR("parsecheck048", R"KJ({% set a[0] = 2 %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got '('
+    KJP_ERR("parsecheck049", R"KJ({% set f(a) = 2 %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("parsecheck050", R"KJ({% macro 1() %}{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'name', got 'integer'
+    KJP_ERR("parsecheck051", R"KJ({% macro m(1) %}{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token ',', got '.'
+    KJP_ERR("parsecheck052", R"KJ({% macro m(a.b) %}{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token '(', got '.'
+    KJP_ERR("parsecheck053", R"KJ({% macro m.a() %}{% endmacro %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'if'
+    KJP_ERR("parsecheck054", R"KJ({% if 1 if a else 2 %}x{% endif %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'if'
+    KJP_ERR("parsecheck055", R"KJ({% if true %}{% elif 1 if a else 2 %}x{% endif %})KJ", kj_obj({}));
+    KJP("parsecheck056", R"KJ({% if (1 if a else 2) %}x{% endif %})KJ", kj_obj({}), R"KJ(x)KJ");
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'else'
+    KJP_ERR("parsecheck057", R"KJ({% for x in 1 if a else [2] %}{x}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'else'
+    KJP_ERR("parsecheck058", R"KJ({% for x in (1, 2) if x else [2] %}{x}{% endfor %})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'else'
+    KJP_ERR("parsecheck059", R"KJ({% for x in [1,2] if x > 1 else 3 %}{x}{% endfor %})KJ", kj_obj({}));
+    KJP("parsecheck060", R"KJ({% for x in [1,2] if (3 if x else 4) %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("parsecheck061", R"KJ({% for x in 1, 2 %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("parsecheck062", R"KJ({% for x in 1, 2 if x > 1 %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("parsecheck063", R"KJ({% for x in [3,4] if x > 3 recursive %}{x}{% endfor %})KJ", kj_obj({}), R"KJ(4)KJ");
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'if'
+    KJP_ERR("parsecheck064", R"KJ({% for x in [3,4] recursive if x > 3 %}{x}{% endfor %})KJ", kj_obj({}));
+    KJP("parsecheck065", R"KJ({% if 1, 2 %}x{% endif %})KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("parsecheck066", R"KJ({% if () %}x{% else %}y{% endif %})KJ", kj_obj({}), R"KJ(y)KJ");
+    KJP("parsecheck067", R"KJ({% if 1 == 1 and 2 %}x{% endif %})KJ", kj_obj({}), R"KJ(x)KJ");
+    // python: TemplateSyntaxError: expected token 'end of statement block', got 'if'
+    KJP_ERR("parsecheck068", R"KJ({% if not 1 if a else 2 %}x{% endif %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck069", R"KJ({% if false %}{ 1|nosuch }{% endif %}x)KJ", kj_obj({}));
+    // python: KeyError: 'nosuch'
+    KJP_ERR("parsecheck070", R"KJ({ true or 1|nosuch })KJ", kj_obj({}));
+    // python: KeyError: 'nosuch'
+    KJP_ERR("parsecheck071", R"KJ({ 1 if true else 2|nosuch })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck072", R"KJ({% for x in [] %}{ 1|nosuch }{% endfor %}x)KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck073", R"KJ({% macro m() %}{ 1|nosuch }{% endmacro %}x)KJ", kj_obj({}));
+    // python: TemplateAssertionError: no test named 'nosuch'
+    KJP_ERR("parsecheck074", R"KJ({% if false %}{ 1 is nosuch }{% endif %}x)KJ", kj_obj({}));
+    // python: TemplateAssertionError: no test named 'nosuch'
+    KJP_ERR("parsecheck075", R"KJ({ 1 is nosuch })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no test named 'nosuch'
+    KJP_ERR("parsecheck076", R"KJ({ 1 is not nosuch })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no test named 'nosuch'
+    KJP_ERR("parsecheck077", R"KJ({ 1 is nosuch(2) })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck078", R"KJ({ 1|nosuch(2) })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck079", R"KJ({% filter nosuch %}abc{% endfilter %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck080", R"KJ({% if false %}{% filter nosuch %}abc{% endfilter %}{% endif %}x)KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck081", R"KJ({% filter upper|nosuch %}abc{% endfilter %})KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'items'
+    KJP_ERR("parsecheck082", R"KJ({ {'a':1}|items })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'bool'
+    KJP_ERR("parsecheck083", R"KJ({ 1|bool })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'strip'
+    KJP_ERR("parsecheck084", R"KJ({ [1]|strip })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'split'
+    KJP_ERR("parsecheck085", R"KJ({ 'a'|split })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck086", R"KJ({ [1]|sort|nosuch|list })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck087", R"KJ({ 1 is defined|nosuch })KJ", kj_obj({}));
+    // python: TemplateAssertionError: no filter named 'nosuch'
+    KJP_ERR("parsecheck088", R"KJ({% if false %}{ 1 is divisibleby(2)|nosuch }{% endif %})KJ", kj_obj({}));
+    KJP("parsecheck089", R"KJ({ 1 is eq 1 }{ 1 is equalto 1 }{ 1 is ne 2 }{ 2 is gt 1 }{ 2 is greaterthan 1 }{ 1 is lt 2 }{ 1 is lessthan 2 }{ 1 is ge 1 }{ 1 is le 1 })KJ", kj_obj({}), R"KJ(TrueTrueTrueTrueTrueTrueTrueTrueTrue)KJ");
+    KJP("parsecheck090", R"KJ({ 'a'|d('b') }{ 'a'|e }{ 'a'|escape }{ [1]|count }{ 1|string }{ 'a'|safe }{ 1.5|float }{ 1|int }{ [1]|list }{ 'a'|lower }{ 'a'|upper })KJ", kj_obj({}), R"KJ(aaa11a1.51[1]aA)KJ");
+}
+
+// ---- filterblock2: the value of a filter block is yielded as it is: a result that is not a str cannot be joined; a chain passes values on
+static void test_group_filterblock2() {
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2000", R"KJ({% filter length %}x{% endfilter %})KJ", kj_obj({}));
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2001", R"KJ({% filter int %}5{% endfilter %})KJ", kj_obj({}));
+    // python: TypeError: sequence item 0: expected str instance, float found
+    KJP_ERR("filterblock2002", R"KJ({% filter float %}5{% endfilter %})KJ", kj_obj({}));
+    // python: TypeError: sequence item 0: expected str instance, list found
+    KJP_ERR("filterblock2003", R"KJ({% filter list %}ab{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2004", R"KJ({% filter first %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(a)KJ");
+    // python: TypeError: sequence item 0: expected str instance, list found
+    KJP_ERR("filterblock2005", R"KJ({% filter upper|list %}ab{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2006", R"KJ({% filter list|join('-') %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(a-b)KJ");
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2007", R"KJ({% filter list|length %}ab{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2008", R"KJ({% filter int|string %}5{% endfilter %})KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2009", R"KJ({% filter int|string|length %}5{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2010", R"KJ({% filter int|string|upper|trim %} 5 {% endfilter %})KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("filterblock2011", R"KJ({% filter trim|int|string %} 5 {% endfilter %})KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2012", R"KJ({% filter trim|int %} 5 {% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2013", R"KJ({% filter default('d') %}{% endfilter %})KJ", kj_obj({}), R"KJ()KJ");
+    // python: TypeError: sequence item 0: expected str instance, int found
+    KJP_ERR("filterblock2014", R"KJ({% filter wordcount %}a b c{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2015", R"KJ({% filter wordcount|string %}a b c{% endfilter %})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("filterblock2016", R"KJ({% filter upper %}ab{% endfilter %}{% filter lower %}CD{% endfilter %})KJ", kj_obj({}), R"KJ(ABcd)KJ");
+    KJP("filterblock2017", R"KJ({% filter replace('a', 'b')|upper %}aa{% endfilter %})KJ", kj_obj({}), R"KJ(BB)KJ");
+    // python: TypeError: unsupported operand type(s) for +: 'int' and 'str'
+    KJP_ERR("filterblock2018", R"KJ({% filter sum %}12{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2019", R"KJ({% filter tojson %}ab{% endfilter %})KJ", kj_obj({}), R"KJ("ab")KJ");
+    KJP("filterblock2020", R"KJ({% filter string %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("filterblock2021", R"KJ({% filter safe %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("filterblock2022", R"KJ({% filter striptags %}<b>a</b>{% endfilter %})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("filterblock2023", R"KJ({% filter reverse %}ab{% endfilter %})KJ", kj_obj({}), R"KJ(ba)KJ");
+    KJP("filterblock2024", R"KJ({% filter sort|join %}ba{% endfilter %})KJ", kj_obj({}), R"KJ(ab)KJ");
+    // python: TypeError: sequence item 0: expected str instance, list found
+    KJP_ERR("filterblock2025", R"KJ({% filter sort %}ba{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2026", R"KJ({% filter format(1) %}%s{% endfilter %})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: AssertionError: expected length >= 3, got 2
+    KJP_ERR("filterblock2027", R"KJ({% filter truncate(2) %}abcdef{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2028", R"KJ({% filter center(5) %}a{% endfilter %})KJ", kj_obj({}), R"KJ(  a  )KJ");
+    KJP("filterblock2029", R"KJ({% filter title %}a b{% endfilter %})KJ", kj_obj({}), R"KJ(A B)KJ");
+    KJP("filterblock2030", R"KJ({% filter e %}<{% endfilter %})KJ", kj_obj({}), R"KJ(&lt;)KJ");
+    // python: TypeError: bad operand type for abs(): 'str'
+    KJP_ERR("filterblock2031", R"KJ({% filter abs %}-5{% endfilter %})KJ", kj_obj({}));
+    // python: TypeError: type str doesn't define __round__ method
+    KJP_ERR("filterblock2032", R"KJ({% filter round %}2.5{% endfilter %})KJ", kj_obj({}));
+    KJP("filterblock2033", R"KJ({% filter indent(2) %}a\nb{% endfilter %})KJ", kj_obj({}), R"KJ(a\nb)KJ");
+    KJP("filterblock2034", R"KJ({% filter pprint %}a{% endfilter %})KJ", kj_obj({}), R"KJ('a')KJ");
+    // python: TypeError: sequence item 0: expected str instance, builtin_function_or_method found
+    KJP_ERR("filterblock2035", R"KJ({% filter attr('upper') %}a{% endfilter %})KJ", kj_obj({}));
+}
+
+// ---- randomf: |random picks an item of a sequence (an empty one is an Undefined)
+static void test_group_randomf() {
+    KJP("randomf000", R"KJ({ []|random }|{ ([]|random)|string }|{ ([]|random) is undefined })KJ", kj_obj({}), R"KJ(||True)KJ");
+    KJP("randomf001", R"KJ({ [5]|random }{ (7,)|random }{ 'a'|random }{ range(3, 4)|random })KJ", kj_obj({}), R"KJ(57a3)KJ");
+    KJP("randomf002", R"KJ({ [1,2,3]|random in [1,2,3] }{ 'abc'|random in 'abc' }{ range(4)|random in range(4) })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    KJP("randomf003", R"KJ({ ''|random is undefined }{ ()|random is undefined }{ range(0)|random is undefined })KJ", kj_obj({}), R"KJ(TrueTrueTrue)KJ");
+    // python: KeyError: 0
+    KJP_ERR("randomf004", R"KJ({ {'a':1}|random })KJ", kj_obj({}));
+    // python: TypeError: object of type 'generator' has no len()
+    KJP_ERR("randomf005", R"KJ({ [1]|select|random })KJ", kj_obj({}));
+    // python: TypeError: object of type 'int' has no len()
+    KJP_ERR("randomf006", R"KJ({ 5|random })KJ", kj_obj({}));
+    // python: TypeError: object of type 'NoneType' has no len()
+    KJP_ERR("randomf007", R"KJ({ none|random })KJ", kj_obj({}));
+    // python: TypeError: do_random() takes 2 positional arguments but 3 were given
+    KJP_ERR("randomf008", R"KJ({ [1]|random(1) })KJ", kj_obj({}));
+    // python: TypeError: 'dict_keys' object is not subscriptable
+    KJP_ERR("randomf009", R"KJ({ {'a':1}.keys()|random })KJ", kj_obj({}));
+    // python: TypeError: object of type 'list_reverseiterator' has no len()
+    KJP_ERR("randomf010", R"KJ({ [1,2]|reverse|random })KJ", kj_obj({}));
+    KJP("randomf011", R"KJ({ nosuch|random })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("randomf012", R"KJ({ [[1],[2]]|random|length })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("randomf013", R"KJ({ [1,2,3]|map('string')|list|random|length })KJ", kj_obj({}), R"KJ(1)KJ");
+}
+
+// ---- loopobj: the loop variable prints as a LoopContext
+static void test_group_loopobj() {
+    KJP("loopobj000", R"KJ({% for a in [1,2] %}{loop}{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/2><LoopContext 2/2>)KJ");
+    KJP("loopobj001", R"KJ({% for a in [1,2,3] %}{[loop]}{% endfor %})KJ", kj_obj({}), R"KJ([<LoopContext 1/3>][<LoopContext 2/3>][<LoopContext 3/3>])KJ");
+    KJP("loopobj002", R"KJ({% for a in [1,2] %}{loop|string}{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/2><LoopContext 2/2>)KJ");
+    KJP("loopobj003", R"KJ({% for a in [1,2] %}{% for b in [3] %}{loop}{% endfor %}{loop}{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/1><LoopContext 1/2><LoopContext 1/1><LoopContext 2/2>)KJ");
+    KJP("loopobj004", R"KJ({% for i in [1] %}{% macro m(x=loop) %}{x}{% endmacro %}{m()}{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/1>)KJ");
+    KJP("loopobj005", R"KJ({% for i in [] %}{loop}{% else %}{loop|default('n')}{% endfor %})KJ", kj_obj({}), R"KJ(n)KJ");
+    KJP("loopobj006", R"KJ({% for a in range(3) if a > 0 %}{loop}{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/2><LoopContext 2/2>)KJ");
+    KJP("loopobj007", R"KJ({% for a in [1,2] %}{loop.index}{loop.length}{loop.first}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(12TrueFalse22FalseTrue)KJ");
+    KJP("loopobj008", R"KJ({% for a in [1,2] %}{loop is mapping}{loop.nosuch|default('n')}{% endfor %})KJ", kj_obj({}), R"KJ(FalsenFalsen)KJ");
+    KJP("loopobj009", R"KJ({% for a in [1,2] %}{loop == loop}{% endfor %})KJ", kj_obj({}), R"KJ(TrueTrue)KJ");
+    KJP("loopobj010", R"KJ({% for a in [1] %}{loop.depth}{loop.depth0}{% endfor %})KJ", kj_obj({}), R"KJ(10)KJ");
+}
+
 void test_kjinja_py() {
     test_kjinja_py_bulk();
     test_group_repr();
@@ -6229,6 +6701,7 @@ void test_kjinja_py() {
     test_group_varargs();
     test_group_unpack();
     test_group_recursive();
+    test_group_groupby();
     test_group_filterblock();
     test_group_strip();
     test_group_lines();
@@ -6245,6 +6718,15 @@ void test_kjinja_py() {
     test_group_cycles();
     test_group_testops();
     test_group_kwnames();
+    test_group_views();
+    test_group_rangeobj();
+    test_group_genrepr();
+    test_group_undefarg2();
+    test_group_dunders();
+    test_group_parsecheck();
+    test_group_filterblock2();
+    test_group_randomf();
+    test_group_loopobj();
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)
