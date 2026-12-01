@@ -322,6 +322,7 @@ RatOS text.
 ```
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --update [--world W]
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --synthetic --check  [--world W]
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --probe DIR           (see "Probe mode")
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --list-unknown WORLD
 host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --export-macros WORLD [--out FILE]
 ```
@@ -338,6 +339,101 @@ prints `macros_raw.json` (see below) for a world that has a `cfg`. `--synthetic 
 `expected/<world>.macros_raw.json` for every world with a cfg (the C++ side reads that file instead of a config
 loader; the cfg text is written for this project, so the file is committed) and `expected/config_errors.json`
 (`--world bare` or no `--world`); `--check` regenerates both and compares them with the disk and the manifest.
+
+### Probe mode: your own macro worlds, on both sides
+
+`--probe DIR` treats a scratch directory exactly like `host/test/gcode_rt/scenarios/`: same formats (`worlds.json`,
+`scenarios.json`, `worlds/*.cfg`, ctx files, optional `config_errors.json`), same code path as `--synthetic --update`
+(`generate()` and `generate_artifacts()`, with the directory globals pointed at DIR). It writes
+`DIR/expected/<id>.jsonl` for every scenario and `DIR/expected/<world>.macros_raw.json` for every world with a cfg
+(and `expected/config_errors.json` when DIR has `config_errors.json` and a world `bare`), and nothing else: no
+manifest, no committed file is touched. On the C++ side `gcode_rt_diff --synthetic --dir DIR` loads the same
+directory with the same loader and comparison as `--synthetic`; for every mismatching scenario it prints the index
+and kind of the first differing event and both events, to the terminal only. Exit status 0 means all scenarios match
+and there are no state violations and no leaks. `--chaos S` works as in `--synthetic`.
+
+Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
+`host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
+one that you commit elsewhere.
+
+A complete example (the files below are exactly what was run; the real Klipper result is in the output):
+
+```
+mkdir -p host/test/gcode_rt/probe/demo/worlds
+cp host/test/gcode_rt/scenarios/ctx_small.json host/test/gcode_rt/probe/demo/
+```
+
+`probe/demo/worlds.json`: one world; `recorders` lists the commands that are not macros (each becomes a recorder
+that logs the command with its parameters).
+
+```json
+{"mine": {"cfg": "worlds/mine.cfg", "ctx": "ctx_small.json", "recorders": ["P_HELLO"],
+          "effects_extra": {}, "skip_global": false}}
+```
+
+`probe/demo/worlds/mine.cfg`: two macros.
+
+```
+[gcode_macro GREET]
+variable_count: 0
+gcode:
+    SET_GCODE_VARIABLE MACRO=GREET VARIABLE=count VALUE={printer["gcode_macro GREET"].count + 1}
+    P_HELLO WHO={params.WHO|default("world")} N={printer["gcode_macro GREET"].count}
+
+[gcode_macro GREET_TWICE]
+gcode:
+    GREET WHO=Ann
+    GREET
+```
+
+`probe/demo/scenarios.json`: three scenarios (the third makes the second `P_HELLO` fail, as an injection).
+
+```json
+[
+ {"id": "greet_once", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {}, "injections": [],
+  "jobs": [{"kind": "console", "text": "GREET WHO=Bob"}]},
+ {"id": "greet_twice", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {}, "injections": [],
+  "jobs": [{"kind": "console", "text": "GREET_TWICE"}]},
+ {"id": "greet_fails", "world": "mine", "ready": true, "start": 1000.0, "ctx_patch": {}, "overrides": {},
+  "injections": [{"cmd": "P_HELLO", "nth": 2, "message": "hello failed", "kind": "command"}],
+  "jobs": [{"kind": "console", "text": "GREET_TWICE\nP_HELLO WHO=after"}]}
+]
+```
+
+The two commands: the reference on the laptop, the C++ tool on the cluster (never compile on the laptop).
+
+```
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --probe host/test/gcode_rt/probe/demo
+host/tools/jogelab-test.sh --name probe --target gcode_rt_diff \
+    --run './gcode_rt_diff --synthetic --dir $HOSTSRC/test/gcode_rt/probe/demo'
+```
+
+Expected output of the first command (the second line of `ls DIR/expected` lists what it wrote: `greet_fails.jsonl`,
+`greet_once.jsonl`, `greet_twice.jsonl`, `mine.macros_raw.json`):
+
+```
+probe <abs path>/host/test/gcode_rt/probe/demo: wrote 3 scenarios and 1 other files to <abs path>/.../demo/expected
+```
+
+Expected output of the second (the numbers after "(synthetic scenarios," vary; the maxima lines are printed too):
+
+```
+self-test: ok (corrupted event N of M reported as mismatch 1 at index N)
+scenarios 3  match 3  mismatch 0  state-violations 0  leaks 0
+(synthetic scenarios, 0.0 s)
+```
+
+The `greet_twice` golden stream shows what the macros did: `GREET` prints `N=0` for its first call although
+`SET_GCODE_VARIABLE` ran before it, because the whole template is rendered before any of its lines runs; the second
+call prints `N=1`. If the two sides disagreed (here: the golden was edited so that the second call says `N=9`), the
+tool prints a block like this for every such scenario, and exits with status 1:
+
+```
+MISMATCH greet_twice: first difference at event 9, kind cmd [line{P_HELLO WHO=world N=#}]
+  expected: {"e":"cmd","cmd":"P_HELLO","line":"P_HELLO WHO=world N=9","raw":"WHO=world N=1",...}
+  got:      {"e":"cmd","cmd":"P_HELLO","line":"P_HELLO WHO=world N=1","raw":"WHO=world N=1",...}
+scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
+```
 
 ### Files (`host/test/gcode_rt/scenarios/`)
 
@@ -404,3 +500,71 @@ registers it, `gcode.py:131-133` would raise otherwise).
 `{"macros": [{"section", "gcode", "variables": [[name, raw text]...], "rename_existing": str | null,
 "description"}], "delayed": [{"section", "gcode", "initial_duration"}]}` in config order, read with
 `raw=True` from the same `configparser` object Klipper builds.
+
+### The RatOS world (`--ratos`)
+
+```
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --ratos --generate
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --ratos --check
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --ratos --sensitivity
+host/tools/ratos_oracle/.venv/bin/python -I host/tools/ratos_oracle/runtime_oracle.py --list-unknown ratos
+```
+
+The world `ratos` runs the real classes over the whole config set of `oracle.read_config_set` (the merged RatOS
+files for the V-Minion) and the recorded contexts `golden/ctx_{cold,ready,printing}.json` (tuples read back as
+real tuples). It is generated, never committed: its inputs and outputs are RatOS text (`host/test/ratos/golden/`,
+gitignored, rebuilt by `make_golden.py`, hashed in `golden.sha256`). Each scenario builds a fresh `World`; only
+what is read-only is shared between scenarios (the parsed config, the compiled Jinja templates, the contexts), so
+a generation takes about three minutes. One `World` that is `reset()` would be faster but would have to prove
+that nothing survives between scenarios, and a fresh `World` needs no such proof.
+
+Output files (`host/test/ratos/golden/`):
+- `macros_raw.json`: the macros_raw structure of the whole set, in config order (what the C++ side loads).
+- `scenarios.json`: a JSON array, one scenario per line, the keys of the synthetic format plus `family` and `ctx`
+  (the name of the recorded context, which replaces `world`'s ctx file): `{"id", "world": "ratos", "family",
+  "ctx", "ready", "start", "ctx_patch", "overrides", "injections", "jobs"}`.
+- `streams.jsonl`: `{"id", "events": [...]}` per scenario, the event stream above.
+- `streams_noeffects.jsonl`: the same scenarios with every effect op disabled (the recorders stay). Compared with
+  the stream above it shows how much the effects table decides (`--sensitivity`).
+
+Scenario families (ids):
+- `case`: one per case of `cases.jsonl`, id = the case id (936). The job is the case's console line, or a `fire`
+  of the delayed timer for a `delayed_gcode` case. `overrides` holds, for every `gcode_macro X` object of the ctx,
+  each variable whose ctx value differs from the default's JSON image, as the Python `repr` of the ctx value.
+- `fault:<macro>:<ctx>:<n>`: the hand case of START_PRINT (`slicer-full`) in `ready`, of END_PRINT in `ready`,
+  and of PAUSE, RESUME and CANCEL_PRINT in `ready` and `printing`, with the injection
+  `{"cmd": "*", "nth": n, "message": "inject failed", "kind": "command"}` for every `n` from 1 to the number of
+  recorder calls of the uninjected run.
+- `perturb:<macro>:<ctx>:<seed>`: every `gcode_macro` section (not the delayed ones), ctx `ready` and `printing`,
+  seed 1 to 3. The line is the macro's `allparams` line with each parameter dropped with probability 1/3 and each
+  kept value drawn from `0 1 -1 7 0.5 215 abc yes` (the bare command when the macro has no `allparams` case or all
+  are dropped), and `ctx_patch` replaces, with probability 1/6 per leaf, every bool leaf (flipped), int leaf (one
+  of 0 1 2 100) and float leaf (times one of 0.0 0.5 2.0 10.0) of the ctx that is not inside a tuple or list.
+  The generator is `gen_vectors.XorShift32` seeded `20261126 + 7919*seed + 104729*k` (`k` = index of
+  `(macro, ctx)` in the sorted list); draws are in a fixed order: the parameters by name (a drop draw modulo 3,
+  then for a kept one a value draw modulo 8), then the ctx leaves by path (a draw modulo 6; if it is 0 one more
+  draw modulo 4 for an int or a float). The numbers 1,128 and 135 are computed by the generator, not typed.
+
+Counting the macros: the plan says 188 macros and 5 delayed templates, `macros.json` has 193 entries, and a
+plain grep of the config tree finds 198 `[gcode_macro` headers. They agree: `read_config_set` reports the headers
+it met in the files of the set (198, ten of which redefine a section that an earlier file had already defined),
+188 distinct `gcode_macro` sections and 5 `delayed_gcode` sections; `macros.json` has one entry per distinct
+section (188 + 5 = 193), and `--ratos --check` asserts these equalities before any count is used.
+
+`--ratos --check` asserts: the Python major.minor equals `scenarios.sha256`'s; the counts above; the 15 rename
+pairs of the raw config equal notes N3 (as a mapping: the merged config set connects them in another order than
+N3 lists them) and each base has a recorder entry in `effects.json` (read from the raw config, because
+`--list-unknown` sees only names a scenario dispatched); `assert_post_state` on every stream; every override text
+round-trips through `ast.literal_eval`; no `// Unknown command:` in a ready-context `case` stream; the maximum
+macro nesting is at most 16 (kMaxFrames is 32; the value is printed); no traditional command line holds a
+non-ASCII character that Python's `upper()` or `strip()` would treat differently from the C++ ASCII-only ones;
+no internal error in any stream; two generations are byte-identical and equal the files on disk.
+
+`effects.json` has a top-level `"why"` object next to `"commands"` (the C++ loader ignores it): one sentence per
+command that was added for this world, saying what the command is and why its ops are what they are. The 15
+rename bases are recorders with empty ops; the renamed originals (`PAUSE_BASE`, `M84.1`, ...) are not registered
+as recorders (their entries are found by the dispatched name, as for `M104.1`), and where a template reads the
+status key that such a command changes, the entry carries the op. The commands that RatOS's Python extensions
+register (`ratos.py`, `named_offsets.py`, `ratos_homing.py`, `gcode_shell_command.py`) are recorders on both
+sides; the plan does not port them.
+

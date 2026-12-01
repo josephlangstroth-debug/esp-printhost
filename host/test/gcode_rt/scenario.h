@@ -42,6 +42,12 @@ struct World {
     static std::map<std::string, World> load_all();
 };
 
+// The directory worlds.json, the worlds' cfg and ctx files and expected/<world>.macros_raw.json are read from by
+// World::load_all and the Harness: test/gcode_rt/scenarios unless set. Set it once, before the first load (probe mode
+// of gcode_rt_diff: --synthetic --dir DIR). The ctx files are cached by name.
+void set_scenarios_dir(const std::string& dir);
+std::string scenarios_dir();
+
 struct ScenarioRun {
     std::vector<json> events;
     size_t depth_after = 0;
@@ -49,15 +55,38 @@ struct ScenarioRun {
     // the macro store after the last job (empty for a world without a cfg)
     std::vector<std::string> in_script_after;  // sections whose in_script is still set
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> vars_after;  // section -> kj_repr per variable
+    size_t max_frames = 0;    // high-water mark of the runner's frame depth
+    int max_macro_depth = 0;  // high-water mark of nested macro calls (Observer::macro enter minus exit)
 };
 
 class RecordingHost;
+
+// The inputs of the RatOS world (host/test/ratos/golden): the whole config set as macros_raw.json and the recorded
+// contexts. A scenario of that world names its context in its `ctx` key, and its world has no cfg of its own.
+struct RatosInputs {
+    json macros_raw;
+    std::map<std::string, json> ctxs;  // "cold", "ready", "printing" -> the `printer` tree (tuples tagged)
+    std::vector<MacroSpec> specs;
+    std::vector<DelayedSpec> delayed;
+    // reads macros_raw.json and ctx_<name>.json from `golden_dir`; throws std::runtime_error
+    static RatosInputs load(const std::string& golden_dir);
+};
+
+// How a scenario's runtime is built beyond the world's own spec
+struct HarnessOptions {
+    const RatosInputs* ratos = nullptr;  // macros and contexts of the RatOS world instead of scenarios/
+    bool effects_off = false;            // every command of the effects table has no ops (streams_noeffects.jsonl)
+    RenderStats* render_stats = nullptr; // see MacroStore::set_render_stats
+};
+
+// The one template cache of the process: a template is compiled once, whatever scenario needs it
+TemplateCache& scenario_template_cache();
 
 // One scenario's runtime, for tests that need to drive the runner by hand (jobs, ticks) instead of through
 // run_scenario. Not copyable.
 class Harness {
 public:
-    Harness(const json& scenario, const World& world, const ChaosConfig& chaos);
+    Harness(const json& scenario, const World& world, const ChaosConfig& chaos, const HarnessOptions& opts = {});
     ~Harness();
     Harness(const Harness&) = delete;
     Harness& operator=(const Harness&) = delete;
@@ -82,6 +111,7 @@ public:
     // one tick with a budget drawn from the chaos config. The host clock is not touched: chaos never changes it.
     void tick();
     bool busy() const;
+    int max_macro_depth() const;
     // appends the `final` event
     void finish();
 
@@ -104,7 +134,7 @@ private:
 };
 
 // Runs every job of the scenario to the end (the jobs are submitted per the chaos config), then `final`.
-ScenarioRun run_scenario(const json& scenario, const World&, ChaosConfig);
+ScenarioRun run_scenario(const json& scenario, const World&, ChaosConfig, const HarnessOptions& = {});
 
 // Replays scenario `id` of scenarios.json and compares with expected/<id>.jsonl; it also fails when the runner is
 // not idle afterwards (depth_after != 0 or busy_after: the post-scenario state check of design section 9).

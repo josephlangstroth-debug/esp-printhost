@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"ITER_GHOST"}
+{"e":"say","text":"// x=5"}
+{"e":"say","text":"// label=abc"}
+{"e":"say","text":"// nested={'k': [1, 2]}"}
+{"e":"macro","phase":"exit","name":"ITER_GHOST"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -41,5 +41,12 @@
   "recorders": ["P_TIMER_ONCE", "P_TIMER_REPEAT", "P_SLIDE", "P_A", "P_B"],
   "effects_extra": {},
   "skip_global": false
+ },
+ "ctxobj": {
+  "cfg": "worlds/ctxobj.cfg",
+  "ctx": "ctx_objs.json",
+  "recorders": [],
+  "effects_extra": {},
+  "skip_global": false
  }
 }

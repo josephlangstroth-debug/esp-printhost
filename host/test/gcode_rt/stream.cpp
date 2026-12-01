@@ -114,9 +114,9 @@ StreamDiff compare_streams(const std::vector<json>& golden, const std::vector<js
             d += "  the " + std::to_string(i - from) + " events before it (golden):\n";
             for (size_t k = from; k < i; k++) d += "    [" + std::to_string(k) + "] " + dump(golden[k]) + "\n";
         }
-        return {false, d};
+        return {false, d, i};
     }
-    return {true, ""};
+    return {true, "", 0};
 }
 
 std::vector<json> read_jsonl(const std::string& path) {

@@ -1,0 +1,31 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro READ_GHOST",
+   "gcode": "\n{% set v = printer[\"gcode_macro NOSUCH\"] %}\n{action_respond_info(\"x=%s label=%s k=%s\" % (v.x, v.label, v.nested.k))}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro ITER_GHOST",
+   "gcode": "\n{% for k, v in printer[\"gcode_macro NOSUCH\"].items() %}\n{action_respond_info(\"%s=%s\" % (k, v))}\n{% endfor %}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro READ_REAL",
+   "gcode": "\n{action_respond_info(\"n=%s\" % printer[\"gcode_macro READ_REAL\"].n)}",
+   "variables": [
+    [
+     "n",
+     "3"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}

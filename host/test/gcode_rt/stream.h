@@ -24,6 +24,7 @@ std::string normalize_message(const std::string& text);
 struct StreamDiff {
     bool same;
     std::string description;  // empty when same
+    size_t index = 0;         // of the first differing event (0 when same)
 };
 // Event by event: strict_equal after normalize_message. The description names the first differing index, both
 // events (or "<missing>") and the 3 events before it.

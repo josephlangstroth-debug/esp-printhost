@@ -155,6 +155,12 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)
 target_include_directories(gcode_rt_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(gcode_rt_tests PRIVATE GCRT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/test/gcode_rt/vectors")
+# gcode_rt_diff: the differential tool and scoreboard (docs/dev/macro-runtime-scoreboard.md). PC tool, not in ctest yet.
+# The counting operator new (tools/alloc_count.cpp) is linked into this tool and kj_measure only, never into a test.
+add_executable(gcode_rt_diff tools/gcode_rt_diff.cpp tools/alloc_count.cpp)
+target_link_libraries(gcode_rt_diff ph_gcode_rt_testkit)
+target_include_directories(gcode_rt_diff SYSTEM PRIVATE third_party)
+target_include_directories(gcode_rt_diff PRIVATE tools test/gcode_rt)
 
 add_executable(bench_gcode tools/bench_gcode.cpp)
 target_link_libraries(bench_gcode ph_core)

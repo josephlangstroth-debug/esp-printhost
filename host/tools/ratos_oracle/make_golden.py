@@ -11,7 +11,9 @@ Steps:
   2. create host/tools/ratos_oracle/.venv if missing, with the Jinja2 and MarkupSafe versions that the pinned
      Klipper lists in scripts/klippy-requirements.txt (no C compiler is used: see README).
   3. oracle.py --generate: write host/test/ratos/golden/{macros.json,ctx_*.json,cases.jsonl}.
-  4. verify (or with --update, rewrite) golden.sha256.
+  4. runtime_oracle.py --ratos --generate: write host/test/ratos/golden/{macros_raw.json,scenarios.json,streams.jsonl,
+     streams_noeffects.jsonl} (the RatOS world of the macro runtime oracle; a few minutes).
+  5. verify (or with --update, rewrite) golden.sha256.
 Generation is deterministic: the same pinned inputs give byte-identical files.
 """
 import argparse, hashlib, os, re, subprocess, sys
@@ -23,7 +25,9 @@ GOLDEN_DIR = os.path.join(REPO_ROOT, 'host', 'test', 'ratos', 'golden')
 VENV = os.path.join(HERE, '.venv')
 VENV_PY = os.path.join(VENV, 'bin', 'python')
 MANIFEST = os.path.join(HERE, 'golden.sha256')
-GOLDEN_FILES = ['cases.jsonl', 'ctx_cold.json', 'ctx_printing.json', 'ctx_ready.json', 'macros.json']
+GOLDEN_FILES = ['cases.jsonl', 'ctx_cold.json', 'ctx_printing.json', 'ctx_ready.json', 'macros.json',
+                # the runtime oracle's RatOS world (runtime_oracle.py --ratos --generate)
+                'macros_raw.json', 'scenarios.json', 'streams.jsonl', 'streams_noeffects.jsonl']
 
 sys.path.insert(0, HERE)
 import fetch_refs
@@ -88,7 +92,9 @@ def main(argv=None):
     ensure_venv(pins())
     # 3. golden files
     subprocess.check_call([VENV_PY, '-I', os.path.join(HERE, 'oracle.py'), '--generate'])
-    # 4. manifest
+    # 4. the runtime oracle's RatOS world
+    subprocess.check_call([VENV_PY, '-I', os.path.join(HERE, 'runtime_oracle.py'), '--ratos', '--generate'])
+    # 5. manifest
     got = {n: sha(os.path.join(GOLDEN_DIR, n)) for n in GOLDEN_FILES}
     if args.update:
         with open(MANIFEST, 'w') as f:

@@ -22,5 +22,8 @@ host/test/ratos/ref/
 host/test/ratos/golden/
 host/tools/ratos_oracle/.venv/
 
+# probe mode: scratch scenario directories (host/tools/ratos_oracle/README.md, "Probe mode")
+host/test/gcode_rt/probe/
+
 # firmware images fetched back from the cluster build
 firmware/esp32s3/build-cluster/
