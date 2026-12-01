@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Port of ConfigFileReader (klippy/configfile.py:148-232 at the pin) over a FileSource. The Python raises at the first error; this
+// walker records it, skips the failing file or buffer and goes on (R29, plan decision 10), so every Error is reported in read order and
+// the first K-class one is the one Python would have raised.
+#include "ph/cfg/loader.h"
+
+#include "ph/cfg/glob.h"
+#include "ph/cfg/path.h"
+#include "ph/cfg/pyrules.h"
+#include "ph/cfg/reader.h"
+
+#include <algorithm>
+#include <set>
+
+namespace ph::cfg {
+
+int read_config_file(FileSource& fs, std::string_view vpath, const Limits& lim, std::string& data) {
+    data.clear();
+    std::string raw;
+    int rc = fs.read(vpath, raw, lim.max_file_bytes);
+    if (rc == kFsTooBig) return kReadTooBig;
+    if (rc != kFsOk) return kReadOpenFailed;
+    if (!utf8_valid(raw)) return kReadOpenFailed;  // the UnicodeDecodeError is caught by the bare except of read_config_file
+    data.reserve(raw.size());
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == '\r') {
+            data += '\n';
+            if (i + 1 < raw.size() && raw[i + 1] == '\n') ++i;
+        } else {
+            data += raw[i];
+        }
+    }
+    return kReadOk;
+}
+
+namespace {
+
+struct Frame {
+    std::string text, filename, abspath;
+    uint16_t file = 0;
+    size_t pos = 0;        // start of the next line of text
+    bool more = true;      // data.split('\n') yields one more element
+    uint32_t lineno = 1;   // true line of the next line
+    std::string buf;       // '\n'.join(buffer lines)
+    size_t buf_lines = 0;
+    uint32_t buf_first = 1;
+    std::vector<std::string> matches;
+    size_t next = 0;
+    uint32_t inc_line = 0;
+};
+
+// SECTCRE.match(line): '[' + greedy '.+' + ']'; header = line[1:rfind(']')]
+bool match_header(std::string_view line, std::string_view& header) {
+    if (line.empty() || line[0] != '[') return false;
+    size_t close = line.rfind(']');
+    if (close == std::string_view::npos || close < 2) return false;
+    header = line.substr(1, close - 1);
+    return true;
+}
+
+class Walker {
+  public:
+    Walker(FileSource& fs, ConfigStore& st, LoadReport& rep, const Limits& lim) : fs_(fs), st_(st), rep_(rep), lim_(lim) {}
+
+    bool run(std::string_view data, std::string_view filename) {
+        size_t errs_before = count_errors();
+        Frame top;
+        top.text.assign(data);
+        top.filename.assign(filename);
+        top.abspath = py_abspath(filename);
+        top.file = st_.add_file(filename);
+        stack_.push_back(std::move(top));
+        while (!stack_.empty()) {
+            size_t fi = stack_.size() - 1;
+            if (stack_[fi].next < stack_[fi].matches.size()) {
+                std::string path = stack_[fi].matches[stack_[fi].next++];
+                start_child(fi, path);
+                continue;
+            }
+            if (!stack_[fi].more) {
+                flush(stack_[fi]);
+                stack_.pop_back();
+                continue;
+            }
+            scan_lines(stack_[fi]);
+        }
+        return count_errors() == errs_before;
+    }
+
+  private:
+    size_t count_errors() const {
+        size_t n = 0;
+        for (const Diag& d : rep_.diags)
+            if (d.sev == Sev::Error) ++n;
+        return n;
+    }
+    void host_diag(const char* code, Origin where, const std::string& text) {
+        Diag d;
+        d.code = code;
+        d.where = where;
+        d.text = "[host] " + text;
+        rep_.add(std::move(d));
+    }
+    void klipper_diag(const char* code, Origin where, const std::string& text, bool inexact = false) {
+        Diag d;
+        d.code = code;
+        d.where = where;
+        d.klipper_text = text;
+        d.text = text;
+        d.inexact = inexact;
+        rep_.add(std::move(d));
+    }
+
+    // append_fileconfig('\n'.join(buf), filename) and the reset of the buffer
+    void flush(Frame& f) {
+        if (!f.buf.empty()) {
+            ReadStatus rs = append_fileconfig(st_, lim_, f.buf, f.filename, f.file, f.buf_first);
+            for (const HostIssue& h : rs.host) {
+                bool overflow = h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text";
+                if (overflow && !seen_overflow_.insert(h.code).second) continue;  // one report per limit, not per buffer
+                host_diag(h.code.c_str(), h.where, h.text);
+            }
+            if (rs.code == ReadStatus::ParsingError) klipper_diag("parse.errors", Origin{f.file, f.buf_first}, rs.text, rs.inexact);
+            else if (rs.code == ReadStatus::MissingSectionHeader) klipper_diag("parse.no-section-header", Origin{f.file, f.buf_first}, rs.text, rs.inexact);
+        }
+        f.buf.clear();
+        f.buf_lines = 0;
+    }
+
+    // Consume lines until an include header starts a glob, or the text ends.
+    void scan_lines(Frame& f) {
+        while (f.more) {
+            size_t nl = f.text.find('\n', f.pos);
+            std::string_view line;
+            if (nl == std::string::npos) {
+                line = std::string_view(f.text).substr(f.pos);
+                f.more = false;
+            } else {
+                line = std::string_view(f.text).substr(f.pos, nl - f.pos);
+                f.pos = nl + 1;
+            }
+            uint32_t L = f.lineno++;
+            size_t h = line.find('#');
+            if (h != std::string_view::npos) line = line.substr(0, h);
+            std::string_view header;
+            if (match_header(line, header) && header.substr(0, 8) == "include ") {
+                flush(f);
+                begin_include(f, py_strip(header.substr(8)), L);
+                return;
+            }
+            if (f.buf_lines == 0) f.buf_first = L;
+            if (f.buf_lines++ > 0) f.buf += '\n';
+            f.buf.append(line);
+        }
+    }
+
+    // _resolve_include up to the glob
+    void begin_include(Frame& f, std::string_view spec, uint32_t L) {
+        Origin where{f.file, L};
+        std::string joined = py_join(py_dirname(f.filename), spec);
+        std::vector<std::string> m = glob_match(fs_, joined);
+        if (m.empty() && !glob_has_magic(joined)) {
+            klipper_diag("include.missing", where, "Include file '" + joined + "' does not exist");
+            return;
+        }
+        std::sort(m.begin(), m.end());
+        if (m.size() > lim_.max_glob_matches) {
+            host_diag("ph-limit-glob", where, "include pattern '" + joined + "' matches " + std::to_string(m.size()) + " files, the limit is " + std::to_string(lim_.max_glob_matches));
+            return;
+        }
+        f.matches = std::move(m);
+        f.next = 0;
+        f.inc_line = L;
+    }
+
+    // read_config_file + _parse_config's entry for one included file
+    void start_child(size_t pi, const std::string& path) {
+        Origin where{stack_[pi].file, stack_[pi].inc_line};
+        if (stack_.size() + 1 > lim_.max_include_depth) {
+            std::string chain;
+            for (const Frame& s : stack_) chain += s.filename + " -> ";
+            host_diag("ph-limit-depth", where, "include chain deeper than " + std::to_string(lim_.max_include_depth) + " files: " + chain + path);
+            return;
+        }
+        if (st_.files().size() >= lim_.max_files_read || st_.files().size() >= 0xFFFF) {
+            host_diag("ph-limit-files", where, "more than " + std::to_string(lim_.max_files_read) + " files read, '" + path + "' is not read");
+            return;
+        }
+        uint16_t idx = st_.add_file(path);  // every read attempt is recorded, as the oracle records read_config_file calls
+        std::string data;
+        int rc = read_config_file(fs_, path, lim_, data);
+        if (rc == kReadTooBig) {
+            host_diag("ph-limit-file", where, "config file '" + path + "' is larger than " + std::to_string(lim_.max_file_bytes) + " bytes");
+            return;
+        }
+        if (rc != kReadOk) {
+            klipper_diag("file.open", where, "Unable to open config file " + path);
+            return;
+        }
+        std::string abs = py_abspath(path);
+        for (const Frame& s : stack_) {
+            if (s.abspath == abs) {
+                klipper_diag("include.recursive", where, "Recursive include of config file '" + path + "'");
+                return;
+            }
+        }
+        Frame c;
+        c.text = std::move(data);
+        c.filename = path;
+        c.abspath = std::move(abs);
+        c.file = idx;
+        stack_.push_back(std::move(c));
+    }
+
+    FileSource& fs_;
+    ConfigStore& st_;
+    LoadReport& rep_;
+    Limits lim_;
+    std::vector<Frame> stack_;
+    std::set<std::string> seen_overflow_;
+};
+
+}  // namespace
+
+bool build_fileconfig_with_includes(FileSource& fs, std::string_view data, std::string_view filename, ConfigStore& st, LoadReport& rep, const Limits& lim) {
+    Walker w(fs, st, rep, lim);
+    return w.run(data, filename);
+}
+
+Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOptions& opt) {
+    Loaded out;
+    auto st = std::make_shared<ConfigStore>(opt.limits);
+    std::string path(main_path);
+    if (path.empty() || path[0] != '/') path = py_join("/", path);
+    std::string data;
+    int rc = read_config_file(fs, path, opt.limits, data);
+    if (rc == kReadOk) {
+        out.top_text = data;
+        build_fileconfig_with_includes(fs, data, path, *st, out.report, opt.limits);
+    } else {
+        st->add_file(path);
+        Diag d;
+        Origin where{0, 0};
+        if (rc == kReadTooBig) {
+            d.code = "ph-limit-file";
+            d.text = "[host] config file '" + path + "' is larger than " + std::to_string(opt.limits.max_file_bytes) + " bytes";
+        } else {
+            d.code = "file.open";
+            d.klipper_text = "Unable to open config file " + path;
+            d.text = d.klipper_text;
+        }
+        d.where = where;
+        out.report.add(std::move(d));
+    }
+    st->freeze();
+    out.config = st;
+    return out;
+}
+
+}  // namespace ph::cfg

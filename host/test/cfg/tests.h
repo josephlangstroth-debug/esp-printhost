@@ -45,4 +45,22 @@ void test_limit_line_over_max_is_host_issue();
 void test_limit_arena_over_max_is_overflow();
 void test_store_freeze_drops_orphans_and_keeps_order();
 
+void test_include_vectors();
+void test_include_option_after_include_is_no_section_header();
+void test_include_diamond_reads_twice_later_wins();
+void test_include_glob_order_dash_before_dot();
+void test_include_recursive_text_names_raw_filename();
+void test_include_missing_nonmagic_is_error_but_empty_magic_is_fine();
+void test_include_directory_is_unable_to_open();
+void test_include_indented_header_is_continuation_text();
+void test_include_header_with_dotdot_goes_through_physical_resolution();
+void test_read_universal_newlines_cr_cr_lf_is_two_newlines();
+void test_read_invalid_utf8_is_unable_to_open();
+void test_collect_all_continues_after_missing_include();
+void test_limit_file_over_max_is_ph_limit_file();
+void test_limit_files_read_over_max();
+void test_limit_include_depth_17_chain_is_ph_limit_depth();
+void test_limit_glob_matches_over_max();
+void test_diag_klipper_first_is_first_klipper_class_error();
+
 }  // namespace cfgt

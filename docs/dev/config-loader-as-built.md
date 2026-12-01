@@ -304,3 +304,48 @@ The red step (store.h hidden) failed with `fatal error: ph/cfg/store.h: No such 
 
 Deviations: none from the plan's design. The 15 tests named in the plan are 16 here (`store_freeze_drops_orphans_and_keeps_order` also checks that a copy is independent).
 Operations note: the jogewindows `/tmp` (12 GB tmpfs) was full of stale `ratos-esp-build-*` directories and the first run failed with `No space left on device`; I removed only this run's earlier build dirs (cfg1, cfg4, cfg5, cfg6).
+
+## Task 8: includes, the file reader, diagnostics and `load_main_config` without the autosave
+
+Files: `host/include/ph/cfg/{diag,loader}.h`, `host/src/cfg/loader.cpp` (joins `ph_cfg`), `host/test/cfg/{compare.h,compare.cpp}` (join `ph_cfg_testkit`),
+`host/test/cfg/{result_json.h,result_json.cpp}` (additions), `host/test/cfg/test_include.cpp` (17 tests, joins `cfg_tests`), `host/tools/cfg_diff.cpp` (new executable `cfg_diff`, linked with
+`tools/alloc_count.cpp`, `ph_cfg_testkit`, `ph_cfg_pc`; not in ctest, build it with `--target cfg_diff`). `host/cmake/cfg.cmake` lists them.
+
+Interfaces as built (namespace `ph::cfg`) are the plan's Interfaces block exactly: `Sev`, `Diag`, `LoadReport` (header-only, `add`, `loaded`, `startable`, `klipper_first`), `LoadOptions`, `Loaded`,
+`ReadCode`, `read_config_file`, `build_fileconfig_with_includes`, `load_main_config`. Test kit: `cfgt::run_reader_case`, `cfgt::result_json(store, report)`, `cfgt::store_raw_config_json`,
+`cfgt::compare_result(expected, actual, fields) -> Mismatch{Verdict verdict, what}` with `Verdict {Exact, HostRefused, Inexact, Mismatch}`.
+
+Behaviour that later tasks need:
+- `build_fileconfig_with_includes` adds the top file to the store itself (`files()[0]`, index 0 for a fresh store), so the caller must not. `load_main_config` adds the main file itself only when it cannot
+  be read (so `files()` of an unreadable-main result is `[main]`, as the oracle's). A relative `main_path` is joined against `/`. `load_main_config` calls `freeze()` on the store at the end.
+- Every read ATTEMPT of an include is recorded with `add_file` before the read (the oracle records `read_config_file` calls, failed opens included), so a directory or invalid UTF-8 include still appears in `files()`.
+  A recursive include is read first and refused afterwards (as in Python, where the check is in `_parse_config`), so it appears in `files()` too. A missing non-magic include is never read and is not in `files()`.
+- Order of the refusals per include: depth (`stack size + 1 > max_include_depth`, the top file counts as 1, so the plan's 17-file chain fails at the 17th and a 16-file chain loads), files read (`files().size() >= max_files_read`, the top file
+  counts), read (`ph-limit-file` for too big, `file.open` otherwise), recursion. Depth and files are checked before the read, so a refused file is not added to `files()`. `ph-limit-glob` is checked after the glob and the sort.
+- All fourteen codes of the plan are used; all are `Sev::Error`. Host-only codes have an empty `klipper_text` and `text` = `[host] ...`. `Diag.where` is `{file index of the including file, include line}` for include and open errors and
+  `{file index, true first line of the buffer}` for `parse.errors` and `parse.no-section-header` (and `{0, 0}` for an unreadable main). Host issues of `ParserCore` (`ph-limit-line`, `ph-nonascii-name`) carry their own true line.
+  The store overflow issues (`ph-limit-sections`, `ph-limit-options`, `ph-limit-text`) are reported once per walk, not once per buffer. Host issues of a buffer are added before that buffer's Klipper-class error.
+- Collect-all: after any refusal the walk goes on with the next include or buffer. The parser keeps what it parsed, so `config` of a failed load holds the sections read before and after the error; nothing may start from it (`loaded()` is false).
+  Klipper stops at the first error, so a comparison with a failing Klipper case must use the first K-class error and treat the expected `files` as a PREFIX of the actual ones (`compare_result` does).
+- `run_reader_case` result: the Task 2 fields plus `host` (codes of host-only Errors) and in `error` the fields `inexact` and `klipper` (whether it is a Klipper-class error). `error` is the first Klipper-class Error, else the first host Error.
+  `ok` is `loaded()`. On `ok=false` every list except `files` is `[]`. `autosave` is `{"found": false, "sections": [], "defaults": []}` and `warnings` `[]` until Task 9. `error.class` is derived from the code
+  (`parse.errors` is `ParsingError`, `parse.no-section-header` is `MissingSectionHeaderError`, everything else `Error`) and IS compared (stronger than the plan's "not compared").
+- `compare_result` verdicts: expected ok and actual with a Klipper-class Error is a Mismatch; expected ok and actual with only host-only Errors is `HostRefused` (not compared further, plan decision 3); expected failure needs a Klipper-class Error
+  of the same class, expected files as a prefix and the same text unless the actual text is inexact (then `Inexact`).
+- Files and `Vfs`: the walker hands the unnormalised joined path to the `Vfs` (physical `..`, P6) and uses `py_abspath` of the path only as the recursion key. The Vfs behaviours the plan left open in Task 5 suit the walker as they are.
+- `cfg_diff chains <golden-dir> <chains-dir>`: `oracle-root` is read from `<chains-dir>/../oracle-root` with main `RatOS.cfg`, every other chain from `<chains-dir>/<name>` with main `printer.cfg`, mounted at `/v`.
+  A golden whose `autosave.sections` is non-empty (the two `+block` chains) is DEFERRED to Task 9: only `ok`, `files` and the error are compared, it is printed with that note and counted in the line `deferred to Task 9 ...`,
+  not in `exact`. Task 9 must remove that deferral (the `deferred` branch in `cmd_chains`). Each chain line also prints `peak_heap` (bytes allocated at the peak during `load_main_config`, through `alloc_count`; about 590 KB because
+  the 356-file chain text is held by the walker and the store; informational, Task 18 measures the limits properly).
+
+Cluster results at this commit (job names cfg8, red run cfg8red):
+- Red step: `fatal error: ph/cfg/diag.h: No such file or directory` (diag.h hidden, fresh build dir; the stale copy in an old build dir hides a removed header, so a red run needs a fresh `--name`).
+- `./cfg_tests include`, `read`, `limit`, `collect`, `diag` all `0 failed`. `cfg_diff reader parser.jsonl include.jsonl`: 228 cases, `class counts: exact=222 host-refused=2 inexact=4 mismatch=0`.
+  The two host-refused are `plain_unicode_names` (ph-nonascii-name) and `inc_depth_17_chain` (ph-limit-depth, Klipper has no depth limit). The four inexact are error cases with a non-ASCII repr.
+- `cfg_diff chains`: 19 chains, `class counts: exact=17 host-refused=0 inexact=0 mismatch=0` plus 2 deferred. `baseline` `files=23 sections=236 options=587`, `owner` `files=23 sections=236 options=586`.
+- Default run: `100% tests passed, 0 tests failed out of 7`.
+
+Deviations: the red step ran after the implementation was written (as in Tasks 5 to 7). The plan expected `host-refused=0` in the reader replay; the real count is 2, for the two cases above, which the plan's own decision 3 and the depth limit make host-refused.
+The plan expected every chain exact; the two `+block` chains are deferred to Task 9 because the autosave block is not read yet. The `ok=false` comparison uses expected `files` as a prefix of the actual ones (collect-all). Tests compare the file list element by element
+(`files_are`) because comparing with a one-element `std::vector<std::string>` temporary trips a GCC 15 `-Wfree-nonheap-object` false positive under `-Werror`.
+Operations note: the jogewindows `/tmp` (12 GB tmpfs) was full again (only 540 MB free); I removed this run's own `cfg7` and `cfg8` build dirs and the temporary `cfg8red`. The `cfgr*` directories (about 410 MB each) are not mine and were left.

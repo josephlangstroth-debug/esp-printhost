@@ -51,6 +51,23 @@ const TestEntry kTests[] = {
     {"limit_line_over_max_is_host_issue", cfgt::test_limit_line_over_max_is_host_issue},
     {"limit_arena_over_max_is_overflow", cfgt::test_limit_arena_over_max_is_overflow},
     {"store_freeze_drops_orphans_and_keeps_order", cfgt::test_store_freeze_drops_orphans_and_keeps_order},
+    {"include_vectors", cfgt::test_include_vectors},
+    {"include_option_after_include_is_no_section_header", cfgt::test_include_option_after_include_is_no_section_header},
+    {"include_diamond_reads_twice_later_wins", cfgt::test_include_diamond_reads_twice_later_wins},
+    {"include_glob_order_dash_before_dot", cfgt::test_include_glob_order_dash_before_dot},
+    {"include_recursive_text_names_raw_filename", cfgt::test_include_recursive_text_names_raw_filename},
+    {"include_missing_nonmagic_is_error_but_empty_magic_is_fine", cfgt::test_include_missing_nonmagic_is_error_but_empty_magic_is_fine},
+    {"include_directory_is_unable_to_open", cfgt::test_include_directory_is_unable_to_open},
+    {"include_indented_header_is_continuation_text", cfgt::test_include_indented_header_is_continuation_text},
+    {"include_header_with_dotdot_goes_through_physical_resolution", cfgt::test_include_header_with_dotdot_goes_through_physical_resolution},
+    {"read_universal_newlines_cr_cr_lf_is_two_newlines", cfgt::test_read_universal_newlines_cr_cr_lf_is_two_newlines},
+    {"read_invalid_utf8_is_unable_to_open", cfgt::test_read_invalid_utf8_is_unable_to_open},
+    {"collect_all_continues_after_missing_include", cfgt::test_collect_all_continues_after_missing_include},
+    {"limit_file_over_max_is_ph_limit_file", cfgt::test_limit_file_over_max_is_ph_limit_file},
+    {"limit_files_read_over_max", cfgt::test_limit_files_read_over_max},
+    {"limit_include_depth_17_chain_is_ph_limit_depth", cfgt::test_limit_include_depth_17_chain_is_ph_limit_depth},
+    {"limit_glob_matches_over_max", cfgt::test_limit_glob_matches_over_max},
+    {"diag_klipper_first_is_first_klipper_class_error", cfgt::test_diag_klipper_first_is_first_klipper_class_error},
 };
 }  // namespace
 

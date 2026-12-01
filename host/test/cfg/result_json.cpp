@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "result_json.h"
 
+#include "ph/cfg/loader.h"
 #include "ph/cfg/pyrules.h"
+#include "ph/cfg/vfs.h"
 #include "ph/cfg/reader.h"
 #include "testkit.h"
 
@@ -69,6 +71,79 @@ json run_parser_case(const json& c) {
     r["sections"] = store_sections_json(st);
     r["defaults"] = store_defaults_json(st);
     return r;
+}
+
+json store_raw_config_json(const ConfigStore& st) {
+    json out = json::array();
+    std::vector<std::string_view> names;
+    for (const SectionRec& s : st.sections()) {
+        names.clear();
+        st.options(st.name_of(s), names);
+        json opts = json::array();
+        for (std::string_view o : names) {
+            auto v = st.get_raw(st.name_of(s), o);
+            opts.push_back(json::array({std::string(o), v ? std::string(*v) : std::string()}));
+        }
+        out.push_back(json::array({std::string(st.name_of(s)), opts}));
+    }
+    return out;
+}
+
+json result_json(const ConfigStore& st, const LoadReport& rep) {
+    json r;
+    r["ok"] = rep.loaded();
+    const Diag* first = rep.klipper_first();
+    const Diag* e = first;
+    json host = json::array();
+    for (const Diag& d : rep.diags) {
+        if (d.sev != Sev::Error) continue;
+        if (!e) e = &d;
+        if (d.klipper_text.empty()) host.push_back(d.code);
+    }
+    if (!e) {
+        r["error"] = nullptr;
+    } else {
+        const char* cls = "Error";
+        if (e->code == "parse.errors") cls = "ParsingError";
+        else if (e->code == "parse.no-section-header") cls = "MissingSectionHeaderError";
+        r["error"] = {{"class", cls}, {"text", e->text}, {"inexact", e->inexact}, {"klipper", first != nullptr}};
+    }
+    r["host"] = host;
+    json files = json::array();
+    for (const std::string& f : st.files()) files.push_back(f);
+    r["files"] = files;
+    if (rep.loaded()) {
+        r["sections"] = store_sections_json(st);
+        r["defaults"] = store_defaults_json(st);
+        r["raw_config"] = store_raw_config_json(st);
+    } else {
+        r["sections"] = json::array();
+        r["defaults"] = json::array();
+        r["raw_config"] = json::array();
+    }
+    r["autosave"] = {{"found", false}, {"sections", json::array()}, {"defaults", json::array()}};
+    r["warnings"] = json::array();
+    return r;
+}
+
+json run_reader_case(const json& c) {
+    MemBackend mem;
+    for (auto it = c["files"].begin(); it != c["files"].end(); ++it) {
+        const std::string key = it.key();
+        if (key.compare(0, 3, "/v/") != 0) continue;
+        std::string rel = key.substr(2);  // "/..." below the /v mount
+        if (rel.size() > 1 && rel.back() == '/') {
+            mem.mkdir(rel.substr(0, rel.size() - 1));
+        } else if (it.value().is_object()) {
+            mem.put(rel, hex_decode(it.value()["hex"]));
+        } else {
+            mem.put(rel, it.value().get<std::string>());
+        }
+    }
+    Vfs vfs;
+    vfs.mount("/v", &mem);
+    Loaded l = load_main_config(vfs, c["main"].get<std::string>());
+    return result_json(*l.config, l.report);
 }
 
 }  // namespace cfgt

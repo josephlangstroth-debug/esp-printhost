@@ -6,13 +6,14 @@ add_library(ph_cfg STATIC
     src/cfg/vfs.cpp
     src/cfg/glob.cpp
     src/cfg/store.cpp
-    src/cfg/reader.cpp)
+    src/cfg/reader.cpp
+    src/cfg/loader.cpp)
 target_include_directories(ph_cfg PUBLIC include)
 # POSIX directory code lives in its own library so the chip build never sees <dirent.h>.
 add_library(ph_cfg_pc STATIC src/cfg/dir_backend.cpp)
 target_link_libraries(ph_cfg_pc PUBLIC ph_cfg)
 # ph_cfg_testkit: test-side helpers that turn loader state into the JSON of the oracle results (nlohmann/json is test-only and a SYSTEM header).
-add_library(ph_cfg_testkit STATIC test/cfg/result_json.cpp)
+add_library(ph_cfg_testkit STATIC test/cfg/result_json.cpp test/cfg/compare.cpp)
 target_link_libraries(ph_cfg_testkit PUBLIC ph_cfg)
 target_include_directories(ph_cfg_testkit PUBLIC test/cfg)
 target_include_directories(ph_cfg_testkit SYSTEM PUBLIC third_party)
@@ -23,8 +24,15 @@ add_executable(cfg_tests test/cfg/main.cpp
     test/cfg/test_path.cpp
     test/cfg/test_vfs.cpp
     test/cfg/test_glob.cpp
-    test/cfg/test_parser.cpp)
+    test/cfg/test_parser.cpp
+    test/cfg/test_include.cpp)
 target_link_libraries(cfg_tests ph_cfg_testkit ph_cfg_pc ph_cfg)
 target_include_directories(cfg_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(cfg_tests PRIVATE CFGT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/../test/cfg/vectors")
 add_test(NAME cfg_tests COMMAND cfg_tests)
+# cfg_diff: replays reader vectors and the real chains against the oracle results. PC tool, not in ctest (built with --target cfg_diff).
+# The counting operator new (tools/alloc_count.cpp) is linked into this tool only, never into a test.
+add_executable(cfg_diff tools/cfg_diff.cpp tools/alloc_count.cpp)
+target_link_libraries(cfg_diff ph_cfg_testkit ph_cfg_pc ph_cfg)
+target_include_directories(cfg_diff SYSTEM PRIVATE third_party)
+target_include_directories(cfg_diff PRIVATE tools test/cfg)
