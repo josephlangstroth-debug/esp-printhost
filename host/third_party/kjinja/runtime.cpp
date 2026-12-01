@@ -26,7 +26,7 @@ static value_string exec_statements(const statements & stmts, context & ctx) {
     auto result = mk_val<value_array>();
     for (const auto & stmt : stmts) {
         JJ_DEBUG("Executing statement of type %s", stmt->type().c_str());
-        result->push_back(output_value(stmt->execute(ctx)));
+        result->push_back(output_value(exec_output_stmt(stmt, ctx)));
     }
     // convert to string parts
     value_string str = mk_val<value_string>();
@@ -337,6 +337,21 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         }
     }
 
+    // dict_keys and dict_items views are set-like: < <= > >= are the (proper) subset and superset tests, not an order
+    if ((op.value == "<" || op.value == ">" || op.value == "<=" || op.value == ">=") && array_seq(left_val) == value_array_t::SEQ_DICT_VIEW &&
+        array_seq(right_val) == value_array_t::SEQ_DICT_VIEW && cast_val<value_array>(left_val)->aux[0] != 1 && cast_val<value_array>(right_val)->aux[0] != 1) {
+        const auto & x = left_val->as_array();
+        const auto & y = right_val->as_array();
+        auto subset = [](const std::vector<value> & p, const std::vector<value> & q) {
+            for (const auto & e : p) { bool f = false; for (const auto & g : q) if (py_equal_elem(e, g)) { f = true; break; } if (!f) return false; }
+            return true;
+        };
+        if (op.value == "<") return mk_val<value_bool>(x.size() < y.size() && subset(x, y));
+        if (op.value == "<=") return mk_val<value_bool>(x.size() <= y.size() && subset(x, y));
+        if (op.value == ">") return mk_val<value_bool>(x.size() > y.size() && subset(y, x));
+        return mk_val<value_bool>(x.size() >= y.size() && subset(y, x));
+    }
+
     // ordering of lists and tuples (element by element), and the TypeError of every other mix (a number and a str, ...)
     if (op.value == "<" || op.value == ">" || op.value == "<=" || op.value == ">=") {
         const bool lt = op.value == "<" || op.value == ">=";   // a < b, or its negation
@@ -351,6 +366,9 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
 // Would Jinja2's optimizer fold this expression to a literal at compile time? (nodes.Expr.as_const: literals, unary and binary
 // operators, comparisons, conditional expressions, tests and every filter except the context filters; a name, a call
 // or a printer value never folds.) Only used to reproduce the "(-2) ** n" quirk in binary_expression::execute_impl.
+// the value a constant sub-expression has when Jinja2 folds it (a failing subscript of constants is an Undefined there, see
+// member_expression::execute_impl); null when it cannot be folded (Jinja2: Impossible)
+static value kj_fold_value(const statement * st, context & ctx);
 static bool kj_is_const_expr(const statement * st, context & ctx) {
     if (!st) return false;
     if (dynamic_cast<const integer_literal *>(st) || dynamic_cast<const float_literal *>(st) || dynamic_cast<const string_literal *>(st)) return true;
@@ -362,14 +380,18 @@ static bool kj_is_const_expr(const statement * st, context & ctx) {
     if (auto b = dynamic_cast<const binary_expression *>(st)) {
         if (!kj_is_const_expr(b->left.get(), ctx)) return false;
         if (b->op.value == "and" || b->op.value == "or") {   // Python's short circuit: the right side is only asked when it is needed
-            const bool lv = b->left->execute(ctx)->as_bool();
+            value lval = kj_fold_value(b->left.get(), ctx);
+            if (!lval) return false;
+            const bool lv = lval->as_bool();
             if (b->op.value == "and" ? !lv : lv) return true;
         }
         return kj_is_const_expr(b->right.get(), ctx);
     }
     if (auto t = dynamic_cast<const ternary_expression *>(st)) {   // CondExpr.as_const: the test and the branch it picks
         if (!kj_is_const_expr(t->condition.get(), ctx)) return false;
-        return t->condition->execute(ctx)->as_bool() ? kj_is_const_expr(t->true_expr.get(), ctx) : kj_is_const_expr(t->false_expr.get(), ctx);
+        value cval = kj_fold_value(t->condition.get(), ctx);
+        if (!cval) return false;
+        return cval->as_bool() ? kj_is_const_expr(t->true_expr.get(), ctx) : kj_is_const_expr(t->false_expr.get(), ctx);
     }
     if (auto m = dynamic_cast<const member_expression *>(st)) {   // Getitem / Getattr.as_const on constants (a slice bound too)
         if (!kj_is_const_expr(m->object.get(), ctx)) return false;
@@ -403,6 +425,16 @@ static bool kj_is_const_expr(const statement * st, context & ctx) {
         return true;
     }
     return false;
+}
+
+static value kj_fold_value(const statement * st, context & ctx) {
+    struct restore { context & c; const statement * saved; ~restore() { c.output_root = saved; } } guard{ctx, ctx.output_root};
+    ctx.output_root = st;   // the sub-expression is folded as a whole of its own
+    try {
+        return st->execute(ctx);
+    } catch (const std::runtime_error &) {
+        return nullptr;
+    }
 }
 
 value binary_expression::execute_impl(context & ctx) const {
@@ -492,7 +524,7 @@ static void exec_call_args(context & ctx, const statements & arg_stmts, func_arg
                 args.push_back(mk_val<value_kwarg>(pair.first->as_string().str(), pair.second));
             }
         } else {
-            if (!is_val<value_array>(val) && !is_val<value_string>(val) && !is_val<value_object>(val)) {
+            if (!is_val<value_array>(val) && !is_val<value_string>(val) && !is_val<value_object>(val) && !val->is_undefined()) {   // an Undefined unpacks to no arguments
                 throw std::runtime_error("TypeError: argument after * must be an iterable, not " + py_type_name(val));
             }
             for (const auto & item : py_iterate(val)) {   // a list, a str's characters, a dict's keys, a generator's items
@@ -637,12 +669,12 @@ value if_statement::execute_impl(context & ctx) const {
     if (test_val->as_bool()) {
         for (auto & stmt : body) {
             JJ_DEBUG("IF --> Executing THEN body, current block: %s", stmt->type().c_str());
-            out->push_back(output_value(stmt->execute(ctx)));
+            out->push_back(output_value(exec_output_stmt(stmt, ctx)));
         }
     } else {
         for (auto & stmt : alternate) {
             JJ_DEBUG("IF --> Executing ELSE body, current block: %s", stmt->type().c_str());
-            out->push_back(output_value(stmt->execute(ctx)));
+            out->push_back(output_value(exec_output_stmt(stmt, ctx)));
         }
     }
     // convert to string parts
@@ -843,7 +875,7 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
         bind_item(loop_scope, current_item);
         try {
             for (auto & stmt : body) {
-                value val = stmt->execute(loop_scope);
+                value val = exec_output_stmt(stmt, loop_scope);
                 result->push_back(output_value(val));
             }
         } catch (const continue_statement::signal &) {
@@ -862,7 +894,7 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
     if (noIteration) {
         context else_scope(ctx);   // the else body is in the loop's own scope in Jinja2: a set in it does not reach the enclosing one
         for (auto & stmt : default_block) {
-            value val = stmt->execute(else_scope);
+            value val = exec_output_stmt(stmt, else_scope);
             result->push_back(output_value(val));
         }
     }
@@ -1091,7 +1123,9 @@ value member_expression::execute_impl(context & ctx) const {
     } catch (const std::runtime_error & e) {
         const std::string what = e.what();
         const bool swallowed = what.rfind("TypeError", 0) == 0 || what.rfind("KeyError", 0) == 0 || what.rfind("IndexError", 0) == 0;
-        if (swallowed && computed && kj_is_const_expr(this, ctx)) return mk_val<value_undefined>("object_property");
+        // (only where the whole output expression is constant: `{(1)[1:]}` prints '', but `{% set v = (1)[1:] %}`, `{% if (1)[1:] %}` and
+        // `{(1)[1:] ~ x}` run the subscript and raise)
+        if (swallowed && computed && ctx.output_root && kj_is_const_expr(ctx.output_root, ctx)) return mk_val<value_undefined>("object_property");
         throw;
     }
 }
@@ -1201,7 +1235,8 @@ value member_expression::execute_member(context & ctx) const {
     JJ_DEBUG("Member expression on object type %s, property type %s", object->type().c_str(), property->type().c_str());
     value val;
 
-    if (property->is_undefined() && !(is_val<value_object>(object) && !cast_val<value_object>(object)->is_status)) {   // a dict may hold an Undefined key
+    // (an Undefined object raises for any key, an Undefined one too: nosuch[nosuch] is an UndefinedError, below)
+    if (property->is_undefined() && !is_val<value_undefined>(object) && !(is_val<value_object>(object) && !cast_val<value_object>(object)->is_status)) {   // a dict may hold an Undefined key
         JJ_DEBUG("%s", "Member expression property is undefined, returning undefined");
         return mk_val<value_undefined>("object_property");
     }

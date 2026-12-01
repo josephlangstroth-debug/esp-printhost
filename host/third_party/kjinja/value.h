@@ -171,6 +171,7 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
 void check_test_signature(const std::string & test_name, size_t given);
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args);
 
+std::string value_to_json_unit(const value & val, const std::string * unit, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys);
 std::string value_to_json(const value & val, int indent = -1, const std::string_view item_sep = ", ", const std::string_view key_sep = ": ", bool sort_keys = false);
 
 // Python's repr() of a value (strings quoted the way Python quotes them, containers as [..], (..), {..})

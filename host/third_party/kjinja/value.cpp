@@ -463,6 +463,24 @@ const func_builtins & global_builtins() {
             cast_val<value_object>(out)->is_namespace = true;
             return out;
         }},
+        {"joiner", [](const func_args & args) -> value {
+            // jinja2.utils.Joiner(sep=', '): the first call gives '', every later one the separator
+            value sep = mk_val<value_string>(", ");
+            size_t npos = 0;
+            for (const auto & a : args.get_args()) {
+                if (const auto * k = cast_val<value_kwarg>(a)) {
+                    if (k->key != "sep") throw std::runtime_error("TypeError: __init__() got an unexpected keyword argument '" + k->key + "'");
+                    sep = k->val;
+                } else if (++npos > 1) throw std::runtime_error("TypeError: __init__() takes from 1 to 2 positional arguments but more were given");
+                else sep = a;
+            }
+            auto used = std::make_shared<bool>(false);
+            return mk_val<value_func>("joiner", [sep, used](const func_args & a) -> value {
+                if (a.count() != 0) throw std::runtime_error("TypeError: __call__() takes 1 positional argument but more were given");
+                if (!*used) { *used = true; return mk_val<value_string>(""); }
+                return sep;
+            });
+        }},
         {"strftime_now", [](const func_args & args) -> value {
             args.ensure_vals<value_string>();
             std::string format = args.get_pos(0)->as_string().str();
@@ -794,6 +812,21 @@ bool kj_test_known(const std::string & name) {
 
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
     check_filter_signature(filter_id, args);
+    if (filter_id == "map") {
+        // do_map's prepare_map runs whatever the input is (even an Undefined or an empty list): with no positional argument only an
+        // `attribute` keyword (and `default`) makes an attribute lookup, any other keyword is an error, and nothing at all is an error
+        size_t npos = 0;
+        bool has_attribute = false;
+        std::string extra;
+        for (const auto & x : args.get_args()) {
+            if (const auto * k = cast_val<value_kwarg>(x)) {
+                if (k->key == "attribute") has_attribute = true;
+                else if (k->key != "default" && extra.empty()) extra = k->key;
+            } else npos++;
+        }
+        if (npos == 0 && !has_attribute) throw std::runtime_error("FilterArgumentError: map requires a filter argument");
+        if (npos == 0 && !extra.empty()) throw std::runtime_error("FilterArgumentError: Unexpected keyword argument '" + extra + "'");
+    }
     if (filter_id == "items") throw std::runtime_error("TemplateAssertionError: no filter named 'items'");   // Jinja 3.x only
     if (is_val<value_object>(input) && cast_val<value_object>(input)->is_status) {   // Klipper's GetStatusWrapper: iterable and subscriptable, nothing else
         if (filter_id == "length" || filter_id == "count") throw std::runtime_error("TypeError: object of type 'GetStatusWrapper' has no len()");
@@ -815,6 +848,15 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
     }
     // which Python generator or iterator a result stands for (only its printed text depends on it)
     int64_t gen_code = filter_id == "map" ? 1 : filter_id == "batch" ? 2 : filter_id == "slice" ? 3 : filter_id == "unique" ? 4 : 0;
+    if ((is_val<value_int>(input) || is_val<value_bool>(input) || is_val<value_float>(input)) &&
+        (filter_id == "map" || filter_id == "select" || filter_id == "reject" || filter_id == "selectattr" || filter_id == "rejectattr")) {
+        // Jinja2 runs `if seq: for item in seq`: a falsy number is an empty sequence, a truthy one is not iterable
+        if (input->as_bool()) throw std::runtime_error("TypeError: '" + py_type_name(input) + "' object is not iterable");
+        auto g = mk_val<value_array>();
+        g->seq = value_array_t::SEQ_GENERATOR;
+        g->aux[0] = filter_id == "map" ? 1 : 0;
+        return g;
+    }
     if (filter_id == "reverse") {
         if (is_val<value_object>(input)) gen_code = 8;
         else if (seq == value_array_t::SEQ_DICT_VIEW) gen_code = 8 + static_cast<const value_array_t *>(input.get())->aux[0];
@@ -891,12 +933,12 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         return py_filter_round(input, args);
     } else if (filter_id == "tojson") {
         // Jinja2's do_tojson: json.dumps(value, sort_keys=True, indent=indent) (ensure_ascii on), then < > & ' written as \u003c ...
-        value indent = mk_val<value_undefined>();
+        value indent = mk_val<value_none>();
+        size_t npos = 0;
         for (const auto & a : args.get_args()) {
             if (auto * k = cast_val<value_kwarg>(a)) { if (k->key == "indent") indent = k->val; else throw raised_exception("Function 'tojson' got an unexpected keyword argument '" + k->key + "'"); }
-            else indent = a;
+            else { if (++npos > 1) throw std::runtime_error("TypeError: do_tojson() takes from 2 to 3 positional arguments but more were given"); indent = a; }
         }
-        if (indent->is_none()) indent = mk_val<value_undefined>();
         {
             // json.dumps raises TypeError for an Undefined (or a function) anywhere inside the value
             std::function<void(const value &, int)> check = [&](const value & x, int depth) {
@@ -907,13 +949,19 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
             };
             check(input, 0);
         }
-        func_args targs(ctx);
-        targs.push_back(input);
-        targs.push_back(mk_val<value_bool>(true));
-        targs.push_back(indent);
-        targs.push_back(mk_val<value_undefined>());
-        targs.push_back(mk_val<value_bool>(true));
-        std::string json = tojson(targs)->as_string().str(), res;
+        // json.dumps(indent=..): None is compact; an int or bool is that many spaces (' ' * indent: a negative one is none, but newlines
+        // still come); a str is used as it is; anything else fails when the encoder builds ' ' * indent (a str value never gets that far)
+        std::string unit;
+        bool indented = true;
+        if (indent->is_none()) indented = false;
+        else if (is_val<value_int>(indent) || is_val<value_bool>(indent)) { const int64_t n = indent->as_int(); if (n > 0) unit.assign(static_cast<size_t>(std::min<int64_t>(n, 1 << 20)), ' '); }
+        else if (is_val<value_string>(indent)) unit = indent->as_string().str();
+        else if (!is_val<value_string>(input)) {
+            if (indent->is_undefined()) throw std::runtime_error("UndefinedError: " + indent->type() + " is undefined");
+            throw std::runtime_error("TypeError: can't multiply sequence by non-int of type '" + py_type_name(indent) + "'");
+        } else indented = false;
+        std::string json = value_to_json_unit(input, indented ? &unit : nullptr, indented ? "," : ", ", ": ", true), res;
+        json = json_ensure_ascii_preserving_format(json);
         for (char c : json) {
             switch (c) {
                 case '<': res += "\\u003c"; break; case '>': res += "\\u003e"; break;
@@ -940,7 +988,7 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         func_args margs(ctx);
         margs.push_back(mk_val<value_string>(value_to_py_str(pos[0])));
         margs.push_back(mk_val<value_string>(value_to_py_str(pos[1])));
-        if (count && !count->is_none() && !count->is_undefined()) margs.push_back(count);
+        if (count && !count->is_none()) margs.push_back(count);   // an Undefined count is the TypeError of str.replace
         return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "replace")->invoke(margs);
     } else if (filter_id == "abs") {
         return py_filter_abs(input);
@@ -992,7 +1040,12 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
     }
     if (filter_id == "strip") {
         // Jinja2's do_trim: soft_unicode(value).strip(chars), the str.strip of Python (whole Unicode whitespace set, chars must be a str or none)
-        return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "strip")->invoke(args);
+        // (`chars` may be given by name: do_trim(value, chars=None))
+        func_args sargs(ctx);
+        for (const auto & x : args.get_args()) {
+            if (const auto * k = cast_val<value_kwarg>(x)) sargs.push_back(k->val); else sargs.push_back(x);
+        }
+        return py_get_attr(mk_val<value_string>(value_to_py_str(input)), "strip")->invoke(sargs);
     }
 
     // TODO: Refactor filters so this coercion can be done automatically
@@ -1920,12 +1973,15 @@ static std::string float_json(double val) {
 
 // recursively convert value to JSON string
 // TODO: avoid circular references
-static void value_to_json_internal(std::ostringstream & oss, const value & val, int curr_lvl, int indent, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys) {
-    auto indent_str = [indent, curr_lvl]() -> std::string {
-        return (indent > 0) ? std::string(curr_lvl * indent, ' ') : "";
+static void value_to_json_internal(std::ostringstream & oss, const value & val, int curr_lvl, const std::string * unit, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys) {
+    // `unit` is json.dumps' indent as the string it repeats per level (nullptr: compact, no newlines)
+    auto indent_str = [unit, curr_lvl]() -> std::string {
+        std::string r;
+        if (unit) for (int k = 0; k < curr_lvl; k++) r += *unit;
+        return r;
     };
-    auto newline = [indent]() -> std::string {
-        return (indent >= 0) ? "\n" : "";
+    auto newline = [unit]() -> std::string {
+        return unit ? "\n" : "";
     };
 
     if (is_val<value_none>(val) || val->is_undefined()) {
@@ -1966,8 +2022,8 @@ static void value_to_json_internal(std::ostringstream & oss, const value & val, 
         if (!arr.empty()) {
             oss << newline();
             for (size_t i = 0; i < arr.size(); ++i) {
-                oss << indent_str() << (indent > 0 ? std::string(indent, ' ') : "");
-                value_to_json_internal(oss, arr[i], curr_lvl + 1, indent, item_sep, key_sep, sort_keys);
+                oss << indent_str() << (unit ? *unit : std::string());
+                value_to_json_internal(oss, arr[i], curr_lvl + 1, unit, item_sep, key_sep, sort_keys);
                 if (i < arr.size() - 1) {
                     oss << item_sep;
                 }
@@ -2006,10 +2062,10 @@ static void value_to_json_internal(std::ostringstream & oss, const value & val, 
             oss << newline();
             size_t i = 0;
             for (const auto & [key, item] : items) {
-                oss << indent_str() << (indent > 0 ? std::string(indent, ' ') : "");
-                value_to_json_internal(oss, mk_val<value_string>(key), curr_lvl + 1, indent, item_sep, key_sep, sort_keys);
+                oss << indent_str() << (unit ? *unit : std::string());
+                value_to_json_internal(oss, mk_val<value_string>(key), curr_lvl + 1, unit, item_sep, key_sep, sort_keys);
                 oss << key_sep;
-                value_to_json_internal(oss, item, curr_lvl + 1, indent, item_sep, key_sep, sort_keys);
+                value_to_json_internal(oss, item, curr_lvl + 1, unit, item_sep, key_sep, sort_keys);
                 if (i < items.size() - 1) {
                     oss << item_sep;
                 }
@@ -2024,9 +2080,17 @@ static void value_to_json_internal(std::ostringstream & oss, const value & val, 
     }
 }
 
+std::string value_to_json_unit(const value & val, const std::string * unit, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys) {
+    std::ostringstream oss;
+    value_to_json_internal(oss, val, 0, unit, item_sep, key_sep, sort_keys);
+    JJ_DEBUG("value_to_json: result=%s", oss.str().c_str());
+    return oss.str();
+}
+
 std::string value_to_json(const value & val, int indent, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys) {
     std::ostringstream oss;
-    value_to_json_internal(oss, val, 0, indent, item_sep, key_sep, sort_keys);
+    const std::string unit = indent > 0 ? std::string(static_cast<size_t>(indent), ' ') : std::string();
+    value_to_json_internal(oss, val, 0, indent >= 0 ? &unit : nullptr, item_sep, key_sep, sort_keys);
     JJ_DEBUG("value_to_json: result=%s", oss.str().c_str());
     return oss.str();
 }

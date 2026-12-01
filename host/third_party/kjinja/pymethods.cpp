@@ -258,7 +258,20 @@ int py_compare(const value & a, const value & b) {
         const int c = a->as_string().str().compare(b->as_string().str());   // UTF-8 byte order is code point order
         return c < 0 ? -1 : c > 0 ? 1 : 0;
     }
-    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+    if (array_seq(a) == value_array_t::SEQ_DICT_VIEW && array_seq(b) == value_array_t::SEQ_DICT_VIEW && cast_val<value_array>(a)->aux[0] != 1 && cast_val<value_array>(b)->aux[0] != 1) {
+        // keys and items views compare as sets: -1 only for a proper subset, 1 for a proper superset, 0 for equal or unordered (`<` is False
+        // both ways, which is all a sort or a list comparison asks)
+        const auto & x = a->as_array();
+        const auto & y = b->as_array();
+        auto subset = [](const std::vector<value> & p, const std::vector<value> & q) {
+            for (const auto & e : p) { bool f = false; for (const auto & g : q) if (py_equal_elem(e, g)) { f = true; break; } if (!f) return false; }
+            return true;
+        };
+        if (x.size() < y.size() && subset(x, y)) return -1;
+        if (x.size() > y.size() && subset(y, x)) return 1;
+        return 0;
+    }
+    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind && array_seq(a) == value_array_t::SEQ_LIST && array_seq(b) == value_array_t::SEQ_LIST) {   // a range, a generator and a view have no ordering of this kind
         const auto & x = a->as_array();
         const auto & y = b->as_array();
         for (size_t i = 0; i < x.size() && i < y.size(); i++) {
@@ -597,13 +610,28 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
     if (name == "truncate") {
         fa.check("truncate", 4, {"length", "killwords", "end", "leeway"});
         value vl = fa.get(0, "length"), vk = fa.get(1, "killwords"), ve = fa.get(2, "end"), vw = fa.get(3, "leeway");
-        const int64_t length = vl ? need_int(vl) : 255;
+        // do_truncate(env, s, length=255, killwords=False, end='...', leeway=None), in its own order: len(end) and the two asserts
+        // first, then len(s) <= length + leeway, and `end` is only joined on when the text is really cut
+        const bool num_len = !vl || is_intlike(vl) || is_val<value_float>(vl);
+        auto bad_operand = [](const value & v) { fail(v->is_undefined() ? "UndefinedError: " + v->type() + " is undefined" : "TypeError: '>=' not supported between instances of '" + py_type_name(v) + "' and 'int'"); };
+        if (!num_len) bad_operand(vl);
+        int64_t end_len = 3;
+        if (ve) {
+            if (is_val<value_string>(ve)) end_len = static_cast<int64_t>(to32(ve->as_string().str()).size());
+            else if (is_val<value_array>(ve)) end_len = static_cast<int64_t>(ve->as_array().size());
+            else if (is_val<value_object>(ve)) end_len = static_cast<int64_t>(ve->as_ordered_object().size());
+            else if (ve->is_undefined()) end_len = 0;
+            else fail("TypeError: object of type '" + py_type_name(ve) + "' has no len()");
+        }
+        const double lengthd = !vl ? 255.0 : is_val<value_float>(vl) ? vl->as_float() : static_cast<double>(vl->as_int());
         const bool kill = vk && vk->as_bool();
-        if (ve && !is_val<value_string>(ve)) fail("TypeError: object of type '" + py_type_name(ve) + "' has no len()");
-        const std::u32string end = ve ? to32(ve->as_string().str()) : U"...";
-        const int64_t leeway = vw && !vw->is_none() ? need_int(vw) : 5;
-        if (length < static_cast<int64_t>(end.size())) fail("AssertionError: expected length >= " + std::to_string(end.size()) + ", got " + std::to_string(length));
-        if (leeway < 0) fail("AssertionError");
+        if (!(lengthd >= static_cast<double>(end_len))) fail("AssertionError: expected length >= " + std::to_string(end_len));
+        double leewayd = 5.0;
+        if (vw && !vw->is_none()) {
+            if (!is_intlike(vw) && !is_val<value_float>(vw)) bad_operand(vw);
+            leewayd = is_val<value_float>(vw) ? vw->as_float() : static_cast<double>(vw->as_int());
+        }
+        if (!(leewayd >= 0)) fail("AssertionError: expected leeway >= 0");
         if (!is_val<value_string>(input)) {
             // len(s) <= length + leeway returns the value itself (a list, a tuple, a dict, an Undefined); a longer one cannot be cut and joined with end
             int64_t n;
@@ -611,14 +639,17 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
             else if (is_val<value_object>(input)) n = static_cast<int64_t>(input->as_ordered_object().size());
             else if (input->is_undefined()) n = 0;
             else fail("TypeError: object of type '" + py_type_name(input) + "' has no len()");
-            if (n <= length + leeway) { out = input; return true; }
+            if (static_cast<double>(n) <= lengthd + leewayd) { out = input; return true; }
             fail(is_val<value_object>(input) ? "TypeError: unhashable type: 'slice'" : "TypeError: can only concatenate " + py_type_name(input) + " (not \"str\") to " + py_type_name(input));
         }
         const std::u32string s = to32(input->as_string().str());
-        if (static_cast<int64_t>(s.size()) <= length + leeway) { out = input; return true; }
-        std::u32string head = s.substr(0, static_cast<size_t>(length) - end.size());
+        if (static_cast<double>(s.size()) <= lengthd + leewayd) { out = input; return true; }
+        if (vl && is_val<value_float>(vl)) fail("TypeError: slice indices must be integers or None or have an __index__ method");
+        const int64_t length = vl ? vl->as_int() : 255;
+        std::u32string head = s.substr(0, static_cast<size_t>(std::max<int64_t>(0, length - end_len)));
         if (!kill) { const size_t sp = head.rfind(U' '); if (sp != std::u32string::npos) head = head.substr(0, sp); }
-        out = mk_str(to8(head + end));
+        if (ve && !is_val<value_string>(ve)) fail(ve->is_undefined() ? "UndefinedError: " + ve->type() + " is undefined" : "TypeError: can only concatenate str (not \"" + py_type_name(ve) + "\") to str");
+        out = mk_str(to8(head + (ve ? to32(ve->as_string().str()) : std::u32string(U"..."))));
         return true;
     }
     if (name == "escape") {   // markupsafe.escape(str(value)); the Markup type is not kept, its text is what prints
@@ -955,7 +986,7 @@ value dict_method(const value & self, const std::string & name) {
         Args a(fa); a.check("__contains__", 1, 1);
         return mk_bool(a.self->has_key(a.pos[0]));
     });
-    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(Args(fa).self->as_ordered_object().size())); });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__len__", 0, 0); return mk_int(static_cast<int64_t>(a.self->as_ordered_object().size())); });
     if (name == "keys" || name == "values" || name == "items") return bind([name](const func_args & fa) -> value {
         Args a(fa); a.check(name.c_str(), 0, 0);
         std::vector<value> out;
@@ -1031,7 +1062,7 @@ value seq_common(const value & self, const std::string & name) {
         for (const auto & x : a.self->as_array()) if (py_equal_elem(x, a.pos[0])) return mk_bool(true);
         return mk_bool(false);
     });
-    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(Args(fa).self->as_array().size())); });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__len__", 0, 0); return mk_int(static_cast<int64_t>(a.self->as_array().size())); });
     if (name == "count") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("count", 1, 1);
         int64_t n = 0;
@@ -1465,7 +1496,7 @@ value str_method(const value & self, const std::string & name) {
         Args a(fa);
         return mk_str(py_str_format(a.self->as_string().str(), a.pos, a.kw));
     });
-    if (name == "__len__") return bind([](const func_args & fa) -> value { return mk_int(static_cast<int64_t>(self32(Args(fa).self).size())); });
+    if (name == "__len__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__len__", 0, 0); return mk_int(static_cast<int64_t>(self32(a.self).size())); });
     if (name == "__contains__") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("__contains__", 1, 1);
         return mk_bool(a.self->as_string().str().find(need_str(a.pos[0])) != std::string::npos);
@@ -2021,17 +2052,27 @@ value number_attr(const value & self, const std::string & name) {
     if (!is_float && name == "numerator") return mk_int(self->as_int());
     if (!is_float && name == "denominator") return mk_int(1);
     if (is_float && name == "is_integer") return bind([](const func_args & fa) -> value {
-        const double f = Args(fa).self->as_float();
+        Args a(fa); a.check("float.is_integer", 0, 0);
+        const double f = a.self->as_float();
         return mk_bool(std::isfinite(f) && f == std::floor(f));
     });
     if (!is_float && name == "bit_length") return bind([](const func_args & fa) -> value {
-        const int64_t x = Args(fa).self->as_int();
+        Args a(fa); a.check("int.bit_length", 0, 0);
+        const int64_t x = a.self->as_int();
         uint64_t m = x < 0 ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x);
         int64_t n = 0;
         while (m) { n++; m >>= 1; }
         return mk_int(n);
     });
-    if (!is_float && name == "__index__") return bind([](const func_args & fa) -> value { return mk_int(Args(fa).self->as_int()); });
+    if (!is_float && name == "bit_count") return bind([](const func_args & fa) -> value {   // 3.10+
+        Args a(fa); a.check("int.bit_count", 0, 0);
+        const int64_t x = a.self->as_int();
+        uint64_t m = x < 0 ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x);
+        int64_t n = 0;
+        while (m) { n += static_cast<int64_t>(m & 1); m >>= 1; }
+        return mk_int(n);
+    });
+    if (!is_float && name == "__index__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__index__", 0, 0); return mk_int(a.self->as_int()); });
     return nullptr;
 }
 
@@ -2049,8 +2090,115 @@ std::string class_name(const value & v) {
 
 // the dunder methods of lists, tuples, dicts and strs that are not in their method tables: the operators and repr/str, and
 // __class__ (with __name__ on it). `l.__iadd__(x)` and `__imul__` change a list in place and return it
+// the dunder methods of int, bool, float, None and Undefined that `x.__abs__()` style calls reach (nothing a macro needs, but a
+// reflection-style call renders on Klipper)
+int64_t float_to_int_checked(double f) {
+    if (std::isnan(f)) fail("ValueError: cannot convert float NaN to integer");
+    if (std::isinf(f)) fail("OverflowError: cannot convert float infinity to integer");
+    if (f >= 9223372036854775808.0 || f < -9223372036854775808.0) fail("OverflowError: integer overflow (kjinja integers are 64-bit)");
+    return static_cast<int64_t>(f);
+}
+
+value scalar_dunder(const value & object, const std::string & name) {
+    auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), object); };
+    auto zero = [&](const char * what, std::function<value(const value &)> fn) -> value {
+        return bind([what, fn](const func_args & fa) -> value { Args a(fa); a.check(what, 0, 0); return fn(a.self); });
+    };
+    if (object->is_undefined()) {   // Jinja2's Undefined: len 0, '' and False without an error; everything else fails
+        if (name == "__len__") return zero("__len__", [](const value &) { return mk_int(0); });
+        if (name == "__str__") return zero("__str__", [](const value &) { return mk_str(""); });
+        if (name == "__bool__") return zero("__bool__", [](const value &) { return mk_bool(false); });
+        return nullptr;
+    }
+    if (is_val<value_none>(object)) {
+        if (name == "__str__" || name == "__repr__") return zero(name.c_str(), [](const value &) { return mk_str("None"); });
+        if (name == "__bool__") return zero("__bool__", [](const value &) { return mk_bool(false); });
+        return nullptr;
+    }
+    const bool is_float = is_val<value_float>(object);
+    if (!is_intlike(object) && !is_float) return nullptr;
+    if (name == "__str__") return zero("__str__", [](const value & s) { return mk_str(value_to_py_str(s)); });
+    if (name == "__repr__") return zero("__repr__", [](const value & s) { return mk_str(value_to_string_repr(s)); });
+    if (name == "__bool__") return zero("__bool__", [](const value & s) { return mk_bool(is_val<value_float>(s) ? s->as_float() != 0.0 : s->as_int() != 0); });
+    if (name == "__float__") return zero("__float__", [](const value & s) { return mk_val<value_float>(is_val<value_float>(s) ? s->as_float() : static_cast<double>(s->as_int())); });
+    if (name == "__int__" || name == "__trunc__") return zero(name.c_str(), [](const value & s) { return mk_int(is_val<value_float>(s) ? float_to_int_checked(std::trunc(s->as_float())) : s->as_int()); });
+    if (name == "__floor__") return zero("__floor__", [](const value & s) { return mk_int(is_val<value_float>(s) ? float_to_int_checked(std::floor(s->as_float())) : s->as_int()); });
+    if (name == "__ceil__") return zero("__ceil__", [](const value & s) { return mk_int(is_val<value_float>(s) ? float_to_int_checked(std::ceil(s->as_float())) : s->as_int()); });
+    if (name == "__pos__" || name == "conjugate") return zero(name.c_str(), [](const value & s) { return is_val<value_float>(s) ? value(mk_val<value_float>(s->as_float())) : mk_int(s->as_int()); });
+    if (name == "__neg__") return zero("__neg__", [](const value & s) -> value {
+        if (is_val<value_float>(s)) return mk_val<value_float>(-s->as_float());
+        if (s->as_int() == INT64_MIN) fail("OverflowError: integer overflow (kjinja integers are 64-bit)");
+        return mk_int(-s->as_int());
+    });
+    if (name == "__abs__") return zero("__abs__", [](const value & s) -> value {
+        if (is_val<value_float>(s)) return mk_val<value_float>(std::fabs(s->as_float()));
+        if (s->as_int() == INT64_MIN) fail("OverflowError: integer overflow (kjinja integers are 64-bit)");
+        return mk_int(s->as_int() < 0 ? -s->as_int() : s->as_int());
+    });
+    if (!is_float && name == "__invert__") return zero("__invert__", [](const value & s) { return mk_int(~s->as_int()); });
+    if (name == "__hash__") return zero("__hash__", [](const value & s) -> value {
+        // hash(int) is the value modulo 2**61 - 1, and -1 is -2; an integral float hashes as the int; any other float is not modelled
+        int64_t x;
+        if (is_val<value_float>(s)) {
+            const double f = s->as_float();
+            if (std::isnan(f)) fail("NotImplementedError: hash(nan) depends on the object's address");
+            const uint64_t P = (1ULL << 61) - 1;
+            if (std::isinf(f)) return mk_int(f > 0 ? 314159 : -314159);
+            int e;
+            double m = std::frexp(std::fabs(f), &e);   // CPython's _Py_HashDouble
+            uint64_t acc = 0;
+            while (m != 0.0) {
+                acc = ((acc << 28) & P) | (acc >> (61 - 28));
+                m *= 268435456.0;
+                e -= 28;
+                const uint64_t y = static_cast<uint64_t>(m);
+                m -= static_cast<double>(y);
+                acc += y;
+                if (acc >= P) acc -= P;
+            }
+            e = e >= 0 ? e % 61 : 61 - 1 - ((-1 - e) % 61);
+            acc = ((acc << e) & P) | (acc >> (61 - e));
+            int64_t h = f < 0 ? -static_cast<int64_t>(acc) : static_cast<int64_t>(acc);
+            if (h == -1) h = -2;
+            return mk_int(h);
+        } else x = s->as_int();
+        const uint64_t P = (1ULL << 61) - 1;
+        const uint64_t m = (x < 0 ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x)) % P;
+        int64_t h = x < 0 ? -static_cast<int64_t>(m) : static_cast<int64_t>(m);
+        if (h == -1) h = -2;
+        return mk_int(h);
+    });
+    if (name == "__round__") return bind([](const func_args & fa) -> value {
+        Args a(fa); a.check("__round__", 0, 1);
+        const bool f = is_val<value_float>(a.self);
+        if (!f && !a.pos.empty() && a.pos[0]->is_none()) fail("TypeError: 'NoneType' object cannot be interpreted as an integer");   // only float.__round__ takes None
+        if (a.pos.empty() || a.pos[0]->is_none()) return f ? mk_int(float_to_int_checked(std::nearbyint(a.self->as_float()))) : mk_int(a.self->as_int());
+        func_args ra(*a.ctx);
+        ra.push_back(a.pos[0]);
+        return py_filter_round(a.self, ra);
+    });
+    struct nmap { const char * dunder; const char * op; bool refl; };
+    static const nmap ops[] = {{"__add__", "+", false}, {"__radd__", "+", true}, {"__mul__", "*", false}, {"__rmul__", "*", true},
+                               {"__eq__", "==", false}, {"__ne__", "!=", false}, {"__lt__", "<", false}, {"__le__", "<=", false},
+                               {"__gt__", ">", false}, {"__ge__", ">=", false}};
+    for (const nmap & m : ops) {
+        if (name != m.dunder) continue;
+        const std::string op = m.op;
+        const bool refl = m.refl;
+        return bind([op, refl, name](const func_args & fa) -> value {
+            Args a(fa); a.check(name.c_str(), 1, 1);
+            // an int's method does not take a float (it returns NotImplemented, which prints as such); a float's takes an int
+            if (!is_intlike(a.pos[0]) && !is_val<value_float>(a.pos[0])) fail("NotImplementedError: NotImplemented (a number's operator method with a non-number)");
+            if (!is_val<value_float>(a.self) && is_val<value_float>(a.pos[0])) fail("NotImplementedError: NotImplemented (an int's operator method with a float)");
+            return refl ? py_binary_op(*a.ctx, op, a.pos[0], a.self) : py_binary_op(*a.ctx, op, a.self, a.pos[0]);
+        });
+    }
+    return nullptr;
+}
+
 value dunder_attr(const value & object, const std::string & name) {
     auto bind = [&](func_handler h) -> value { return mk_val<value_func>(name, std::move(h), object); };
+    if (value r = scalar_dunder(object, name)) return r;
     if (name == "__class__") {
         auto c = mk_val<value_func>(class_name(object), [](const func_args &) -> value { fail("TypeError: cannot create instances of this class here"); });
         c->is_class = true;
@@ -2058,6 +2206,9 @@ value dunder_attr(const value & object, const std::string & name) {
     }
     const bool container = is_val<value_array>(object) || is_val<value_object>(object) || is_val<value_string>(object);
     if (!container) return nullptr;
+    if (is_val<value_array>(object) && array_seq(object) != value_array_t::SEQ_LIST) {   // a range, a view and a generator: no concatenation, repetition or ordering
+        if (name != "__eq__" && name != "__ne__" && name != "__repr__" && name != "__str__" && name != "__reversed__") return nullptr;
+    }
     // list, tuple and str have __rmul__ but no __radd__; a tuple (and a str) cannot change in place
     if (name == "__radd__") return nullptr;
     if ((name == "__iadd__" || name == "__imul__") && !(is_val<value_array>(object) && !is_val<value_tuple>(object))) return nullptr;
@@ -2116,7 +2267,7 @@ value py_get_attr_impl(const value & object, const std::string & name);
 
 value py_get_attr(const value & object, const std::string & name) {
     value r = py_get_attr_impl(object, name);
-    if (!r && name.size() > 4 && name[0] == '_' && name[1] == '_') r = dunder_attr(object, name);
+    if (!r && ((name.size() > 4 && name[0] == '_' && name[1] == '_') || name == "conjugate")) r = dunder_attr(object, name);
     return r;
 }
 
@@ -2137,7 +2288,27 @@ value py_get_attr_impl(const value & object, const std::string & name) {
         for (size_t i = 0; i < fn.size(); i++) if (fn[i] == name) return object->as_array()[i];
         return seq_common(object, name);
     }
-    if (is_val<value_array>(object)) return list_method(object, name);
+    if (is_val<value_array>(object)) {
+        // only a list has the mutators and copy(): a range has count, index and the length/item/contains hooks, a dict view the
+        // length and contains hooks and isdisjoint, a generator none of them
+        switch (array_seq(object)) {
+            case value_array_t::SEQ_RANGE:
+                return name == "count" || name == "index" || name == "__len__" || name == "__getitem__" || name == "__contains__" ? seq_common(object, name) : nullptr;
+            case value_array_t::SEQ_DICT_VIEW:
+                if (name == "__len__" || (name == "__contains__" && cast_val<value_array>(object)->aux[0] != 1)) return seq_common(object, name);   // dict_values has no __contains__
+                if (name == "isdisjoint" && cast_val<value_array>(object)->aux[0] != 1) {
+                    return mk_val<value_func>(name, [](const func_args & fa) -> value {
+                        Args a(fa); a.check("isdisjoint", 1, 1);
+                        const auto others = iter_values(a.pos[0]);
+                        for (const auto & x : a.self->as_array()) for (const auto & y : others) if (py_equal_elem(x, y)) return mk_bool(false);
+                        return mk_bool(true);
+                    }, object);
+                }
+                return nullptr;
+            case value_array_t::SEQ_GENERATOR: return nullptr;
+            default: return list_method(object, name);
+        }
+    }
     if (is_val<value_string>(object)) return str_method(object, name);
     if (const auto * fn = cast_val<value_func>(object)) {
         if (fn->class_like() && name == "__name__") return mk_str(fn->name == "namespace" ? "Namespace" : fn->name);

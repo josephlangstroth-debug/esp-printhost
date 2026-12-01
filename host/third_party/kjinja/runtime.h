@@ -60,6 +60,10 @@ struct context {
 
     int macro_depth = 0;
 
+    // the output expression ({ x } in the template text) that is being executed in this scope, or null: Jinja2 folds an output
+    // child that is a constant as a whole, which changes what a failing subscript of constants does (member_expression)
+    const statement * output_root = nullptr;
+
     // set only on the scope of a {% call %} statement and not inherited: the caller() the macro it calls receives
     value pending_caller;
     // the outermost scope of a render (the template's own variables): macros defined there look their free names up in it
@@ -208,6 +212,12 @@ struct expression : public statement {
 };
 
 // Statements
+
+// runs one statement of a body; an expression there is an output child of the template
+static inline value exec_output_stmt(const statement_ptr & stmt, context & ctx) {
+    ctx.output_root = dynamic_cast<const expression *>(stmt.get()) ? stmt.get() : nullptr;
+    return stmt->execute(ctx);
+}
 
 struct program : public statement {
     statements body;
@@ -841,7 +851,7 @@ struct runtime {
     value_array execute(const program & prog) {
         value_array results = mk_val<value_array>();
         for (const auto & stmt : prog.body) {
-            value res = stmt->execute(ctx);
+            value res = exec_output_stmt(stmt, ctx);
             results->push_back(output_value(std::move(res)));
         }
         return results;
