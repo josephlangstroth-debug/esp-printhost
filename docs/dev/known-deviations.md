@@ -60,3 +60,41 @@ someone wiring up a printer should know. This is a list of facts, not a to-do li
 - The ATC Semitec 104NT-4-R025H42G thermistor is built in from Klipper's table, but no
   RatOS or V-Minion heater tuning (PID values, fan pins, TMC currents) ships with this tree.
 - The on-chip "ESP32-S3 Klipper MCU" link mode (settings: link mode 2) is an experiment that starts from `default_printer_cfg_esp32s3()`; it is not a printer.
+
+## Macro runtime (stand-alone, Phase 1)
+
+The macro runtime (`host/include/ph/gcode_rt`, `host/src/gcode_rt`) is a PC library tested against Klipper's own
+`gcode.py`, `gcode_macro.py` and `delayed_gcode.py` under CPython; it is not wired into `Machine` or the print path
+yet (see the list at the end of the Phase 1 plan). Where it differs from Klipper, on purpose:
+
+- Limits Klipper does not have. A macro chain deeper than 32 frames (`kMaxFrames`, the root counts) fails with
+  "Macro nesting too deep (32)" at the calling line. One render stops at 102,520 statement steps (`kRenderMaxSteps`, 20 times the largest real render),
+  at wrapper depth 64 (`kRenderMaxDepth`, about two units per macro recursion level inside one render) and at
+  262,144 output characters (`kRenderMaxOutput`). The deepest real V-Minion chain needs 11 frames (limit 32), the
+  heaviest render 5,126 steps, wrapper depth 11 and 12,639 output characters (macro names in
+  `docs/dev/macro-runtime-scoreboard.md`), so none is reached by the RatOS set.
+- ASCII only. `upper()` and `strip()` change and strip only ASCII characters (Python also handles Unicode), `py_int`
+  and `py_float` reject Unicode whitespace and non-ASCII digits, a non-traditional command name must match
+  `[A-Z0-9_]`, and `rawparams` is sliced by bytes.
+- `py_literal_eval` (macro `variable_*` values, SET_GCODE_VARIABLE) rejects ints beyond int64, string escapes
+  `\N{...}` and lone surrogates, and bracket nesting deeper than 100; Python accepts those.
+- The `printer` object cannot be iterated (`printer.items()`, `|list` and similar fail), and `{printer.items is
+  defined}` is true here (the engine returns a bound dict method) and false in Python, which has no such attribute
+  on `GetStatusWrapper`. `printer.cache`, `printer.eventtime` and `printer.printer` are undefined here; in Python
+  `printer.cache` is defined.
+- An internal error (anything that is not a `CommandError`) shuts the runtime down exactly as Klipper does: the
+  `// Klipper state: Shutdown` echo, then the "Internal error on command" line, and the state text stays. Whether
+  the `Machine` phase relaxes this is its decision, not made here.
+- Timers (`delayed_gcode`) run in virtual time. They start only between jobs, exactly at their wake time. A timer
+  that would fire while a script is parked mid-wait does not fire there, and the drift of a late timer (the next
+  wake is the clock at fire time plus the duration, `delayed_gcode.py`) is not modelled.
+- The effects table (`effects.json`, interpreted by the runtime's test kit) is a model of what templates branch on
+  (a few heater, position, homing, fan and pause states), not a printer. A branch on state it does not model is
+  taken identically on both sides without being proven; with every effect off, 40 of 2,199 scenarios differ
+  (`docs/dev/macro-runtime-scoreboard.md`).
+- No 500 ms wall-time abort and no per-render allocation cap. `KjLimits::should_abort` (polled every 256 steps) is
+  the hook; nothing sets a deadline yet, and the cap needs the firmware's scoped `operator new`.
+- M112 is not an out-of-order bypass of the mutex: an `M112` line runs in order, behind the lines already queued.
+  Klipper's input path (`gcode.py:409-444`) runs it ahead of the queue when fewer than 20 lines are pending.
+- RatOS's Python extensions are not ported: the commands they register are recorders, and the try-style command
+  (`_TRY`, `ratos.py:385-416`) is not modelled; the runner's `catch_errors` frame catches `CommandError` only.
