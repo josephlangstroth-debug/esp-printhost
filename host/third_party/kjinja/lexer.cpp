@@ -126,6 +126,10 @@ lexer_result lexer::tokenize(const std::string & source) {
                     if (value > 0x10ffff) {
                         throw lexer_exception("illegal Unicode character in a \\U escape", source, pos);
                     }
+                    if (value >= 0xD800 && value <= 0xDFFF) {
+                        // Python keeps a lone surrogate as one code point (a pair written as two escapes stays two); UTF-8 strings cannot
+                        throw lexer_exception("a surrogate escape (\\ud800-\\udfff) cannot be held in a UTF-8 string", source, pos);
+                    }
                     str += common_unicode_cpt_to_utf8(value);
                     pos += hex_len;
                     continue;
@@ -451,7 +455,9 @@ lexer_result lexer::tokenize(const std::string & source) {
         // Numbers
         if (is_integer(ch)) {
             start_pos = pos;
-            std::string num = consume_numeric();
+            std::string num;
+            if (start_pos > 0 && src[start_pos - 1] == '.') consume_digit_run(num);   // Jinja2's float pattern has a (?<!\.) lookbehind: `a.0.1` is a.0 then .1
+            else num = consume_numeric();
             // JJ_DEBUG("consumed numeric literal: '%s'", num.c_str());
             tokens.push_back({token::numeric_literal, num, start_pos});
             continue;

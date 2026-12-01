@@ -239,10 +239,7 @@ private:
             // {% filter a|b(1) %}: b(a(body)); each filter is an identifier or a call
             std::vector<statement_ptr> chain;
             while (true) {
-                auto filter_node = parse_primary_expression();
-                if (is_type<identifier>(filter_node) && is(token::open_paren)) {
-                    filter_node = parse_call_expression(std::move(filter_node));
-                }
+                auto filter_node = parse_filter_node();
                 check_filter_name(filter_node);
                 chain.push_back(std::move(filter_node));
                 if (!is(token::pipe)) break;
@@ -586,8 +583,7 @@ private:
             if (is(token::pipe)) {
                 size_t start_pos = current;
                 ++current; // consume pipe
-                auto filter = parse_primary_expression();
-                if (is(token::open_paren)) filter = parse_call_expression(std::move(filter));
+                auto filter = parse_filter_node();
                 check_filter_name(filter);
                 operand = mk_stmt<filter_expression>(start_pos, std::move(operand), std::move(filter));
                 continue;
@@ -596,9 +592,9 @@ private:
             ++current; // consume 'is'
             bool negate = false;
             if (is_identifier("not")) { ++current; negate = true; }
-            auto test_id = parse_primary_expression();
-            if (is(token::open_paren)) {
-                test_id = parse_call_expression(std::move(test_id));
+            auto test_id = parse_filter_node();
+            if (is_type<call_expression>(test_id)) {
+                // the name and its argument list are all a test takes; a `.x` or `[0]` after it ends the expression
             } else if (is(token::numeric_literal) || is(token::string_literal) || is(token::open_curly_bracket) || is(token::open_square_bracket) ||
                     (is(token::identifier) && !is_identifier("and") && !is_identifier("or") && !is_identifier("else"))) {
                 size_t call_pos = current;
@@ -629,6 +625,19 @@ private:
         return is(token::open_paren)
             ? parse_call_expression(std::move(member)) // foo.x()
             : std::move(member);
+    }
+
+    // Jinja2's parse_filter / parse_test: a NAME, optionally with an argument list, and nothing after it
+    // (`3|default(3)[0]` and `1|5` are TemplateSyntaxErrors there; the node types below assert on anything else)
+    statement_ptr parse_filter_node() {
+        if (!is(token::identifier)) throw std::runtime_error("TemplateSyntaxError: expected token 'name', got '" + peek().value + "'");
+        auto node = parse_primary_expression();
+        if (!is_type<identifier>(node)) throw std::runtime_error("TemplateSyntaxError: expected token 'name', got '" + peek().value + "'");
+        if (is(token::open_paren)) {
+            size_t start_pos = current;
+            node = mk_stmt<call_expression>(start_pos, std::move(node), parse_args());
+        }
+        return node;
     }
 
     statement_ptr parse_call_expression(statement_ptr callee) {
@@ -681,6 +690,8 @@ private:
             args.push_back(std::move(arg));
             if (is(token::comma)) {
                 ++current; // consume comma
+            } else if (!is(token::close_paren)) {
+                throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
             }
         }
         expect(token::close_paren, "Expected )");
@@ -697,6 +708,8 @@ private:
                 prop = parse_member_expression_arguments();
                 expect(token::close_square_bracket, "Expected ]");
             } else {
+                // Jinja2's parse_subscript: after a dot only a name or an integer ("x.(3)", "x.'a'" and "x.[0]" are syntax errors)
+                if (!is(token::identifier) && !(is(token::numeric_literal) && peek().value.find_first_of(".eE") == std::string::npos)) throw std::runtime_error("TemplateSyntaxError: expected name or number");
                 prop = parse_primary_expression();
             }
             object = mk_stmt<member_expression>(start_pos, std::move(object), std::move(prop), computed);
@@ -783,6 +796,7 @@ private:
                 while (!is(token::close_square_bracket)) {
                     vals.push_back(parse_expression());
                     if (is(token::comma)) ++current;
+                    else if (!is(token::close_square_bracket)) throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
                 }
                 ++current;
                 return mk_stmt<array_literal>(start_pos, std::move(vals));
@@ -794,6 +808,7 @@ private:
                     expect(token::colon, "Expected :");
                     pairs.push_back({std::move(key), parse_expression()});
                     if (is(token::comma)) ++current;
+                    else if (!is(token::close_curly_bracket)) throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
                 }
                 ++current;
                 return mk_stmt<object_literal>(start_pos, std::move(pairs));
