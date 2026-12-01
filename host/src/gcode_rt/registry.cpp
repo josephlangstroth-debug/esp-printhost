@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ph/gcode_rt/registry.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace ph::gc {
 
 bool CommandRegistry::is_traditional(std::string_view cmd) { return is_traditional_gcode(cmd); }
@@ -24,7 +27,12 @@ void CommandRegistry::insert(const std::string& name, Entry e, bool when_not_rea
         if (!legal_extended_name(name)) throw ConfigError("Can't register '" + name + "' as it is an invalid name");
         e.extended = true;
     }
-    if (when_not_ready) base_table_[name] = e;
+    ++seq_;
+    if (when_not_ready) {
+        base_table_[name] = e;
+        base_seq_[name] = seq_;
+    }
+    ready_seq_[name] = seq_;
     ready_table_[name] = std::move(e);
 }
 
@@ -44,6 +52,8 @@ std::optional<Entry> CommandRegistry::take_command(const std::string& name) {
         ready_table_.erase(it);
     }
     base_table_.erase(name);
+    ready_seq_.erase(name);
+    base_seq_.erase(name);
     return old;
 }
 
@@ -98,6 +108,16 @@ std::vector<std::string> CommandRegistry::names() const {
     const auto& t = ready_flag_ ? ready_table_ : base_table_;
     std::vector<std::string> out;
     for (const auto& kv : t) out.push_back(kv.first);
+    return out;
+}
+
+std::vector<std::string> CommandRegistry::names_in_order() const {
+    const auto& seq = ready_flag_ ? ready_seq_ : base_seq_;
+    std::vector<std::pair<uint64_t, std::string>> by_seq;
+    for (const auto& kv : seq) by_seq.emplace_back(kv.second, kv.first);
+    std::sort(by_seq.begin(), by_seq.end());
+    std::vector<std::string> out;
+    for (auto& p : by_seq) out.push_back(std::move(p.second));
     return out;
 }
 

@@ -6,6 +6,7 @@
 #pragma once
 #include "ph/gcode_rt/step.h"
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -47,6 +48,9 @@ public:
     bool ready() const { return ready_flag_; }
     // names in the active table, sorted
     std::vector<std::string> names() const;
+    // the same names in Python dict order: the order of registration, where a name that was taken and registered
+    // again counts from its new registration (status_commands, gcode.py:167-172, iterates gcode_handlers)
+    std::vector<std::string> names_in_order() const;
 
 private:
     struct Mux {
@@ -57,6 +61,8 @@ private:
     Step run_mux(const std::string& cmd, GCodeCommand& gcmd);
 
     std::map<std::string, Entry> ready_table_, base_table_;
+    std::map<std::string, uint64_t> ready_seq_, base_seq_;  // registration number of every name in each table
+    uint64_t seq_ = 0;
     std::map<std::string, Mux> mux_;  // keyed by the ORIGINAL command name, never erased
     bool ready_flag_ = false;
 };

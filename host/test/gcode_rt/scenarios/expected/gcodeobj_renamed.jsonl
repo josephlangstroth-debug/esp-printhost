@@ -1,0 +1,16 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"READ_RENAMED"}
+{"e":"cmd","cmd":"P_A","line":"P_A OLD=True","raw":"OLD=True","params":[["OLD","True"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A OLDHELP=\"Renamed builtin of 'P_B'\"","raw":"OLDHELP=\"Renamed builtin of 'P_B'\"","params":[["OLDHELP","Renamed builtin of 'P_B'"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NEWHELP=\"replaces the recorder\"","raw":"NEWHELP=\"replaces the recorder\"","params":[["NEWHELP","replaces the recorder"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"READ_RENAMED"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"P_B"}
+{"e":"cmd","cmd":"P_A","line":"P_A WHO=new","raw":"WHO=new","params":[["WHO","new"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_B_OLD","line":"P_B_OLD","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"P_B"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

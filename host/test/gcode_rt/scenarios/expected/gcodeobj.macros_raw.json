@@ -1,0 +1,33 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro READ_COMMANDS",
+   "gcode": "\nP_A HAS={\"HELP\" in printer.gcode.commands}\nP_A NOPE={\"NO_SUCH_COMMAND\" in printer.gcode.commands}\nP_A HELPTXT=\"{printer.gcode.commands.HELP.help}\"\nP_A MINE=\"{printer.gcode.commands.READ_COMMANDS.help}\"\nP_A COUNT={printer.gcode.commands|length}\nP_A RECORDER_KEYS={printer.gcode.commands.P_A|length}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "reads the table"
+  },
+  {
+   "section": "gcode_macro WALK_COMMANDS",
+   "gcode": "\n{% for name, info in printer.gcode.commands.items() %}\nP_A NAME={name} HELP=\"{info.help|default('-')}\"\n{% endfor %}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro P_B",
+   "gcode": "\nP_A WHO=new\nP_B_OLD",
+   "variables": [],
+   "rename_existing": "P_B_OLD",
+   "description": "replaces the recorder"
+  },
+  {
+   "section": "gcode_macro READ_RENAMED",
+   "gcode": "\nP_A OLD={\"P_B_OLD\" in printer.gcode.commands}\nP_A OLDHELP=\"{printer.gcode.commands.P_B_OLD.help}\"\nP_A NEWHELP=\"{printer.gcode.commands.P_B.help}\"",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}

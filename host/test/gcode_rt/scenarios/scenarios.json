@@ -861,5 +861,50 @@
     "text": "EMPTY_DESC\nP_B\nHELP"
    }
   ]
+ },
+ {
+  "id": "gcodeobj_read",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_COMMANDS"
+   }
+  ]
+ },
+ {
+  "id": "gcodeobj_walk",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "WALK_COMMANDS"
+   }
+  ]
+ },
+ {
+  "id": "gcodeobj_renamed",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_RENAMED\nP_B"
+   }
+  ]
  }
 ]
