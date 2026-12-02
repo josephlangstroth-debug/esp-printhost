@@ -7,10 +7,12 @@
 #include "ph/cfg/store.h"
 #include "ph/cfg/wrapper.h"
 
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ph::cfg {
 
@@ -29,6 +31,14 @@ void load_mcu(ConfigWrapper& config, PinSpace& pins);
 
 // The first word of str.split() of a section name (klippy.py load_object picks the module by it); empty when the name is all whitespace.
 std::string py_first_word(std::string_view name);
+
+// str.split() with no argument: the words of `name` separated by runs of Python whitespace (invalid UTF-8 is never whitespace).
+std::vector<std::string> py_split_words(std::string_view name);
+
+// klippy.py:92-94 (load_object): the module of a section is the first word of section.split(). A section of only whitespace
+// (`[ ]`) is IndexError in Klipper: a K-class Error diag `section.no-module-name`, klipper_text "list index out of range", section
+// set (design R26 amendment); nullopt is returned and a caller skips the section.
+std::optional<std::string> section_module(std::string_view section, LoadReport& report);
 
 // Runs one module and turns its ConfigError or PinError into an Error Diag (code "module.error", klipper_text = what(), section set).
 struct ModuleRunner {

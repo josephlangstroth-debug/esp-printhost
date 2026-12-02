@@ -13,7 +13,7 @@ REF_DIR = os.path.join(HOST, 'test', 'ratos', 'ref', 'klippy')
 REFS_SHA = os.path.join(HOST, 'tools', 'ratos_oracle', 'refs.sha256')
 
 _FILES = {'configfile': 'configfile.py', 'pins': 'pins.py', 'board_pins': 'board_pins.py',
-          'save_variables': 'save_variables.py'}
+          'save_variables': 'save_variables.py', 'gcode_macro': 'gcode_macro.py', 'delayed_gcode': 'delayed_gcode.py'}
 
 
 def _pinned_sha(fname):
@@ -28,7 +28,8 @@ def _pinned_sha(fname):
 
 
 def load_klipper(name):
-    """Return the module `name` (configfile, pins, board_pins, save_variables) loaded unchanged and verified."""
+    """Return the module `name` (configfile, pins, board_pins, save_variables, gcode_macro, delayed_gcode) loaded unchanged and
+    verified. gcode_macro imports jinja2, so it loads only under host/tools/ratos_oracle/.venv/bin/python."""
     fname = _FILES[name]
     path = os.path.join(REF_DIR, fname)
     try:
@@ -47,9 +48,36 @@ def load_klipper(name):
     return mod
 
 
+class _Reactor:
+    NEVER = 9999999999999999.
+
+    def monotonic(self):
+        return 0.0
+
+    def register_timer(self, callback, waketime=None):
+        return None
+
+
+_REACTOR = _Reactor()
+
+
 class _Gcode:
     def register_command(self, *a, **k):
         pass
+
+    def register_mux_command(self, *a, **k):
+        pass
+
+    def register_event_handler(self, *a, **k):
+        pass
+
+    def is_traditional_gcode(self, cmd):
+        # Constant False: the "rename of different types" check belongs to MacroStore::load_macro (design 9.1), not to the
+        # getter sequence the specs oracle compares.
+        return False
+
+    def get_reactor(self):
+        return _REACTOR
 
     def request_restart(self, kind):
         self.restart = kind
@@ -68,6 +96,18 @@ class FakePrinter:
 
     def lookup_object(self, name, default=None):
         return self.gcode
+
+    def load_object(self, config, section, default=None):
+        return self.lookup_object(section, default)
+
+    def get_reactor(self):
+        return _REACTOR
+
+    def register_event_handler(self, *a, **k):
+        pass
+
+    class config_error(Exception):
+        pass
 
 
 def scratch_dir():

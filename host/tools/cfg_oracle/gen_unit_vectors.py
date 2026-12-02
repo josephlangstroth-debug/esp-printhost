@@ -713,6 +713,94 @@ def section_board_pins():
     return cases
 
 
+def section_specs():
+    """macro_specs cases: the REAL GCodeMacro and DelayedGcode over the real configfile (oracle_specs.py, needs the oracle venv)."""
+    sys.path.insert(0, HERE)
+    import oracle_specs
+    cases = []
+
+    def add(name, cfg):
+        case = {'id': '%s_%d' % (name, len(cases)), 'cfg': cfg}
+        case['expect'] = oracle_specs.run_case(case)
+        cases.append(case)
+
+    add('macro_every_option', '[gcode_macro all]\nrename_existing: all_old\ndescription: Does everything\nvariable_a: 1\nvariable_b: "two"\n'
+        'variable_c: [1, 2]\ngcode:\n  G1 X1\n  G1 Y2\n')
+    add('macro_minimal', '[gcode_macro m]\ngcode: G28\n')
+    add('macro_without_description_records_default', '[gcode_macro m]\ngcode: M117 hi\nvariable_x: 5\n')
+    add('macro_rename_existing', '[gcode_macro G28]\nrename_existing: G28.1\ngcode: G28.1\n')
+    add('macro_rename_existing_empty', '[gcode_macro m]\nrename_existing:\ngcode: G1\n')
+    add('macro_description_empty', '[gcode_macro m]\ndescription:\ngcode: G1\n')
+    add('macro_description_unicode', '[gcode_macro m]\ndescription: caf\u00e9 \u2603\ngcode: G1\n')
+    add('macro_description_inline_comment', '[gcode_macro m]\ndescription: text # gone\ngcode: G1 ; gone\n')
+    add('variables_in_given_order', '[gcode_macro m]\nvariable_b: 2\nvariable_a: "x"\ngcode: G1\n')
+    add('variables_after_gcode', '[gcode_macro m]\ngcode: G1\nvariable_z: 1\nvariable_y: 2\nvariable_x: 3\n')
+    add('variables_before_gcode', '[gcode_macro m]\nvariable_z: 1\ngcode: G1\n')
+    add('variable_default_section_comes_last', '[DEFAULT]\nvariable_x: 1\n[gcode_macro m]\ngcode: G1\nvariable_b: 2\n')
+    add('variable_default_section_only', '[DEFAULT]\nvariable_x: 1\n[gcode_macro m]\ngcode: G1\n')
+    add('variable_default_overridden', '[DEFAULT]\nvariable_x: 1\n[gcode_macro m]\ngcode: G1\nvariable_x: 9\n')
+    add('variable_default_reaches_delayed_no', '[DEFAULT]\nvariable_x: 1\n[delayed_gcode d]\ngcode: G1\n')
+    add('variable_invalid_literal_is_raw_text', '[gcode_macro m]\ngcode: G1\nvariable_bad: {{{\nvariable_s: hello world\n')
+    add('variable_empty_value', '[gcode_macro m]\ngcode: G1\nvariable_e:\n')
+    add('variable_name_is_prefix_only', '[gcode_macro m]\ngcode: G1\nvariable_: 1\n')
+    add('variable_option_name_lowercased', '[gcode_macro m]\ngcode: G1\nVariable_Mixed: 1\n')
+    add('variable_multiline', '[gcode_macro m]\ngcode: G1\nvariable_l:\n  [1,\n   2]\n')
+    add('variable_other_prefix_ignored', '[gcode_macro m]\ngcode: G1\nvar_x: 1\nvariables_x: 2\nvariable_y: 3\n')
+    add('variables_many', '[gcode_macro m]\ngcode: G1\n' + ''.join('variable_v%02d: %d\n' % (i, i) for i in range(30)))
+    add('gcode_first_line_empty', '[gcode_macro m]\ngcode:\n  G1\n  G2\n')
+    add('gcode_blank_lines_inside', '[gcode_macro m]\ngcode:\n  G1\n\n  G2\n')
+    add('gcode_jinja_blocks', '[gcode_macro m]\ngcode:\n  {% if params.A is defined %}\n  M117 {params.A}\n  {% endif %}\n')
+    add('gcode_option_name_case_folded', '[gcode_macro m]\nGCODE: G1\nDescription: d\n')
+    add('gcode_unicode', '[gcode_macro m]\ngcode: M117 caf\u00e9\n')
+    add('gcode_missing', '[gcode_macro m]\ndescription: no gcode here\nvariable_a: 1\n')
+    add('gcode_missing_in_empty_section', '[gcode_macro m]\n')
+    add('gcode_only_in_default_section', '[DEFAULT]\ngcode: G1\n[gcode_macro m]\ndescription: d\n')
+    add('name_two_words_ok', '[gcode_macro two]\ngcode: G1\n')
+    add('name_three_words', '[gcode_macro a b]\ngcode: G1\n')
+    add('name_four_words', '[gcode_macro a b c]\ngcode: G1\n')
+    add('name_extra_spaces_between', '[gcode_macro    spaced]\ngcode: G1\n')
+    add('name_trailing_space', '[gcode_macro trailing ]\ngcode: G1\n')
+    add('name_tab_separator', '[gcode_macro\tx]\ngcode: G1\n')
+    add('name_vertical_tab_splits', '[gcode_macro a\x0bb]\ngcode: G1\n')
+    add('name_file_separator_is_space', '[gcode_macro\x1cx]\ngcode: G1\n')
+    add('name_form_feed_between', '[gcode_macro x\x0c]\ngcode: G1\n')
+    add('name_mixed_case_kept', '[gcode_macro MyMacro]\ngcode: G1\n')
+    add('names_differing_only_in_case', '[gcode_macro A]\ngcode: G1\n[gcode_macro a]\ngcode: G2\n')
+    add('name_with_dots_and_dashes', '[gcode_macro a.b-c_d]\ngcode: G1\n')
+    add('module_name_case_not_loaded', '[GCODE_MACRO x]\ngcode: G1\n[Delayed_Gcode y]\ngcode: G1\n')
+    add('module_leading_space_is_loaded', '[ gcode_macro x]\ngcode: G1\n')
+    add('bare_gcode_macro_factory_skipped', '[gcode_macro]\ngcode: G1\n[gcode_macro m]\ngcode: G2\n')
+    add('bare_delayed_gcode_skipped', '[delayed_gcode]\ngcode: G1\n[delayed_gcode d]\ngcode: G2\n')
+    add('bare_sections_without_options', '[gcode_macro]\n[delayed_gcode]\n')
+    add('whitespace_only_section_is_index_error', '[ ]\nx: 1\n[gcode_macro m]\ngcode: G1\n')
+    add('whitespace_only_section_tabs', '[\t\t]\nx: 1\n')
+    add('error_then_ok_sections_continue', '[gcode_macro a b]\ngcode: G1\n[gcode_macro ok]\ngcode: G2\n[gcode_macro bad]\ndescription: x\n'
+        '[delayed_gcode d]\ngcode: G3\n')
+    add('tracker_keeps_reads_before_the_error', '[delayed_gcode d]\ngcode: G1\ninitial_duration: -1\n')
+    add('other_sections_between', '[printer]\nkinematics: cartesian\n[gcode_macro a]\ngcode: G1\n[stepper_x]\nstep_pin: PA1\n[gcode_macro b]\n'
+        'gcode: G2\n[delayed_gcode c]\ngcode: G3\n')
+    add('order_is_sections_order', '[delayed_gcode z]\ngcode: G1\n[gcode_macro y]\ngcode: G2\n[delayed_gcode x]\ngcode: G3\n[gcode_macro w]\ngcode: G4\n')
+    add('macro_unread_options_are_not_errors_here', '[gcode_macro m]\ngcode: G1\nunknown_option: 1\n')
+    add('no_macro_sections_at_all', '[printer]\nkinematics: cartesian\n')
+    add('empty_file', '')
+    for v in ['0', '1.5', '-1', 'x', '1e3', '.5', '5.', '  2  ', '0.0', '-0.0', '1_0', '+3', '0x10', '', '1,5', '1 2', '100000', '2e-3',
+              '-0.5', '1e-400', '9' * 30]:
+        add('delayed_initial_duration_' + ''.join(ch if ch.isalnum() else '_' for ch in v or 'empty'),
+            '[delayed_gcode d]\ngcode: G1\ninitial_duration: %s\n' % v)
+    add('delayed_without_initial_duration_records_default', '[delayed_gcode d]\ngcode: G1\n')
+    add('delayed_two_extra_words', '[delayed_gcode a b]\ngcode: G1\n')
+    add('delayed_four_words', '[delayed_gcode a b c d]\ngcode: G1\n')
+    add('delayed_gcode_missing', '[delayed_gcode d]\ninitial_duration: 1\n')
+    add('delayed_gcode_first_line_empty', '[delayed_gcode d]\ngcode:\n  G1\n  G2\n')
+    add('delayed_unknown_option_ignored', '[delayed_gcode d]\ngcode: G1\nrepeat: 1\n')
+    add('delayed_name_tab', '[delayed_gcode\td]\ngcode: G1\n')
+    add('delayed_name_form_feed', '[delayed_gcode a\x0cb]\ngcode: G1\n')
+    add('delayed_name_group_separator', '[delayed_gcode\x1dd]\ngcode: G1\n')
+    add('delayed_and_macro_same_name', '[gcode_macro n]\ngcode: G1\n[delayed_gcode n]\ngcode: G2\n')
+    add('delayed_duration_option_case_folded', '[delayed_gcode d]\nGCODE: G1\nInitial_Duration: 2\n')
+    return cases
+
+
 def _pattern_bytes(spec):
     n = spec['len']
     pat = spec['pattern']
@@ -803,7 +891,7 @@ def files_pack():
 
 
 SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
-            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32}
+            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs}
 FILE_SECTIONS = {'pack': files_pack}  # sections that write several files (binary allowed)
 
 

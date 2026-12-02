@@ -6,6 +6,9 @@
 //                                                 RatOS/ copy of each chain is shadowed by the image mounted at /v/RatOS (gate G5)
 //   cfg_diff kinds <golden-dir>                     section kinds of every chain that the policy table has no row for
 //   cfg_diff pins-chains <golden-dir> <chains-dir>  the same chains through load_pin_objects against golden/<name>.pins.json
+//   cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]
+//                                                 macro_specs of the chain at <mount dir> (mounted at /v, main file <main>, e.g. /printer.cfg) against the
+//                                                 expected macros_raw file; with the tracker file (oracle_specs.py --chain output) also every touched getter
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
 #include "compare.h"
@@ -18,6 +21,7 @@
 #include "ph/cfg/modules.h"
 #include "ph/cfg/pack.h"
 #include "ph/cfg/policy.h"
+#include "ph/cfg/specs.h"
 
 #include <nlohmann/json.hpp>
 
@@ -274,6 +278,82 @@ int cmd_pins_chains(int argc, char** argv) {
     return bad ? 1 : 0;
 }
 
+// macro_specs over one chain against the real GCodeMacro and DelayedGcode (Task 15, gate G4).
+int cmd_macros(int argc, char** argv) {
+    if (argc != 3 && argc != 4) {
+        std::printf("usage: cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]\n");
+        return 2;
+    }
+    std::ifstream ef(argv[0], std::ios::binary);
+    if (!ef) {
+        std::printf("cannot open %s\n", argv[0]);
+        return 2;
+    }
+    const json expected = json::parse(ef);
+    ph::cfg::DirBackend disk(argv[1]);
+    ph::cfg::Vfs vfs;
+    vfs.mount("/v", &disk);
+    ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, std::string("/v") + argv[2]);
+    if (!l.report.loaded()) {
+        std::printf("macros: the chain does not load\n");
+        return 1;
+    }
+    ph::cfg::AccessTracker tracker;
+    std::vector<ph::gc::MacroSpec> macros;
+    std::vector<ph::gc::DelayedSpec> delayed;
+    ph::cfg::LoadReport report;
+    ph::cfg::macro_specs(l, tracker, macros, delayed, report);
+    int bad = 0;
+    auto mismatch = [&](const std::string& what) {
+        if (++bad <= 10) std::printf("MISMATCH %s\n", what.c_str());
+    };
+    for (const ph::cfg::Diag& d : report.diags)
+        if (d.sev == ph::cfg::Sev::Error) mismatch("error in section '" + d.section + "': " + d.klipper_text);
+    const json got = cfgt::specs_json(macros, delayed);
+    for (const char* kind : {"macros", "delayed"}) {
+        const json& e = expected[kind];
+        const json& g = got[kind];
+        if (e.size() != g.size()) {
+            mismatch(std::string(kind) + " count: expected " + std::to_string(e.size()) + " got " + std::to_string(g.size()));
+            continue;
+        }
+        for (size_t i = 0; i < e.size(); ++i) {
+            for (auto it = e[i].begin(); it != e[i].end(); ++it) {
+                const std::string field = it.key();
+                bool same = g[i].contains(field);
+                if (same && field == "initial_duration") same = it.value().get<double>() == g[i][field].get<double>();
+                else if (same) same = it.value() == g[i][field];
+                if (!same) mismatch(std::string(kind) + "[" + std::to_string(i) + "] " + e[i]["section"].get<std::string>() + " field " + field);
+            }
+        }
+    }
+    std::printf("macros: %zu delayed: %zu mismatches: %d\n", macros.size(), delayed.size(), bad);
+    if (argc == 4) {
+        std::ifstream tf(argv[3], std::ios::binary);
+        if (!tf) {
+            std::printf("cannot open %s\n", argv[3]);
+            return 2;
+        }
+        const json t = json::parse(tf);
+        const json want = t["tracker"], have = cfgt::tracker_json(tracker);
+        int tbad = 0;
+        if (want.size() != have.size()) {
+            std::printf("MISMATCH tracker length: expected %zu got %zu\n", want.size(), have.size());
+            ++tbad;
+        }
+        for (size_t i = 0; i < want.size() && i < have.size(); ++i)
+            if (want[i] != have[i] && ++tbad <= 10) std::printf("MISMATCH tracker[%zu]: expected %s got %s\n", i, want[i].dump().c_str(), have[i].dump().c_str());
+        size_t options = 0;
+        for (const ph::cfg::SectionRec& s : l.config->sections()) {
+            const std::string w = ph::cfg::py_first_word(std::string(l.config->name_of(s)));
+            if (w == "gcode_macro" || w == "delayed_gcode") options += s.opts.size();
+        }
+        std::printf("tracker: %zu touched of %zu options, mismatches: %d\n", have.size(), options, tbad);
+        bad += tbad;
+    }
+    return bad ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -281,6 +361,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "chains") return cmd_chains(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "kinds") return cmd_kinds(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "pins-chains") return cmd_pins_chains(argc - 2, argv + 2);
-    std::printf("usage: cfg_diff reader [--pack] <jsonl>... | cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir>\n");
+    if (argc >= 2 && std::string(argv[1]) == "macros") return cmd_macros(argc - 2, argv + 2);
+    std::printf("usage: cfg_diff reader [--pack] <jsonl>... | cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir> | cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]\n");
     return 2;
 }

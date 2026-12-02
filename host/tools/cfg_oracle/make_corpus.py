@@ -8,6 +8,12 @@ generated file) and this script. No RatOS text is ever written to a committed fi
 
   python3 -I -X utf8 make_corpus.py --update      build chains and goldens (<name>.json and <name>.pins.json) from the sources, write corpus.json and corpus.sha256
   python3 -I -X utf8 make_corpus.py --pins        rewrite only the <name>.pins.json goldens from the chains on disk (also runs on the cluster)
+  python3 -I -X utf8 make_corpus.py --macros      write golden/macros/<name>.json (the macros_raw shape, real configfile) and <name>.tracker.json
+                                                  (oracle_specs.py --chain: specs, tracker, errors) for every chain that loads; needs jinja2 (it runs the
+                                                  oracle venv python as a subprocess), so run it on the cluster (tools/jogelab-py.sh)
+  python3 -I -X utf8 make_corpus.py --macros-worker IN OUT   the same for the chain names listed in IN (one per line); OUT gets one JSON line per
+                                                  chain {name, macros, tracker} (tools/jogelab-shard.sh splits the 19 chains over the nodes)
+  python3 -I -X utf8 make_corpus.py --macros-install OUT     write the golden/macros files from the joined OUT of --macros-worker
   python3 -I -X utf8 make_corpus.py --check       verify hashes, re-run the oracle on every chain and compare with the goldens
   python3 -I -X utf8 make_corpus.py --generate    run the Configurator (cluster) for each GENERATED entry that has no chain yet
                                                   (needs ssh jogelab; a failed generation is recorded as kind "failed")
@@ -31,6 +37,8 @@ CHAINS = os.path.join(HOST, 'test', 'cfg', 'ref', 'chains')
 ORACLE_ROOT = os.path.join(HOST, 'test', 'cfg', 'ref', 'oracle-root')
 TREE = fetch_tree.TREE
 GOLDEN = os.path.join(HOST, 'test', 'cfg', 'golden', 'chains')
+GOLDEN_MACROS = os.path.join(HOST, 'test', 'cfg', 'golden', 'macros')
+VENV_PY = os.path.join(HOST, 'tools', 'ratos_oracle', '.venv', 'bin', 'python')
 CORPUS_JSON = os.path.join(HERE, 'corpus.json')
 CORPUS_SHA = os.path.join(HERE, 'corpus.sha256')
 REF_CONFIG = os.path.join(HOST, 'test', 'ratos', 'ref', 'config')
@@ -254,6 +262,64 @@ def do_pins():
             name, len(res['chips']), len(res['objects']), n_alias, n_res, len(res['tracker']), res['error']))
 
 
+def macros_for(name):
+    """(macros_raw text, tracker file text) of one chain from the real configfile and the real GCodeMacro and DelayedGcode classes,
+    each in its own venv-python subprocess (they need jinja2)."""
+    def run(args):
+        r = subprocess.run([VENV_PY, '-I', '-X', 'utf8'] + args, capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            raise SystemExit('%s: %s' % (name, (r.stdout + r.stderr).strip()[-400:]))
+        return r.stdout
+    scratch = common.scratch_dir()
+    try:
+        out = os.path.join(scratch, 'macros_raw.json')
+        run([os.path.join(HERE, 'export_chain_macros.py'), chain_dir(name), out, main_of(name)])
+        with open(out, encoding='utf-8') as f:
+            raw = f.read()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    tracker = run([os.path.join(HERE, 'oracle_specs.py'), '--chain', chain_dir(name), main_of(name)])
+    return raw, tracker
+
+
+def chain_loaded(name):
+    try:
+        with open(os.path.join(GOLDEN, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['ok']
+    except OSError:
+        return False
+
+
+def macros_worker_lines(names):
+    for name in names:
+        if not chain_loaded(name):
+            print('%s: skipped (the chain does not load)' % name, file=sys.stderr)
+            continue
+        raw, tracker = macros_for(name)
+        yield json.dumps({'name': name, 'macros': raw, 'tracker': tracker}, ensure_ascii=True, separators=(',', ':'))
+
+
+def install_macros(lines):
+    os.makedirs(GOLDEN_MACROS, exist_ok=True)
+    n = 0
+    for line in lines:
+        if not line.strip():
+            continue
+        e = json.loads(line)
+        for suffix, text in ((e['name'] + '.json', e['macros']), (e['name'] + '.tracker.json', e['tracker'])):
+            with open(os.path.join(GOLDEN_MACROS, suffix), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+        doc = json.loads(e['macros'])
+        trk = json.loads(e['tracker'])
+        print('%-28s macros %3d delayed %d tracker %4d errors %d' % (e['name'], len(doc['macros']), len(doc['delayed']), len(trk['tracker']), len(trk['errors'])))
+        n += 1
+    print('macros goldens: %d chains' % n)
+
+
+def do_macros():
+    install_macros(list(macros_worker_lines([n for n, _, _ in entry_list()])))
+
+
 def write_corpus(entries, shas):
     doc = {'tree_commit': fetch_tree.COMMIT, 'python': common.PYVER, 'entries': entries}
     with open(CORPUS_JSON, 'w', encoding='utf-8', newline='\n') as f:
@@ -368,6 +434,17 @@ if __name__ == '__main__':
         do_check()
     elif a == ['--pins']:
         do_pins()
+    elif a == ['--macros']:
+        do_macros()
+    elif len(a) == 3 and a[0] == '--macros-worker':
+        with open(a[1], encoding='utf-8') as f:
+            names = [l.strip() for l in f if l.strip()]
+        with open(a[2], 'w', encoding='utf-8', newline='\n') as f:
+            for line in macros_worker_lines(names):
+                f.write(line + '\n')
+    elif len(a) == 2 and a[0] == '--macros-install':
+        with open(a[1], encoding='utf-8') as f:
+            install_macros(f.read().splitlines())
     elif a == ['--generate']:
         do_generate()
     else:

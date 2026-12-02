@@ -27,6 +27,39 @@ std::string py_first_word(std::string_view name) {
     return std::string(name.substr(i, j - i));
 }
 
+std::vector<std::string> py_split_words(std::string_view name) {
+    std::vector<std::string> words;
+    size_t i = 0;
+    auto space_at = [&](size_t at, size_t& n) {
+        char32_t cp = 0;
+        n = utf8_decode(name, at, cp);
+        return n != 0 && is_py_space(cp);
+    };
+    size_t n = 0;
+    while (i < name.size()) {
+        while (i < name.size() && space_at(i, n)) i += n;
+        if (i >= name.size()) break;
+        size_t j = i;
+        while (j < name.size() && !space_at(j, n)) j += n ? n : 1;
+        words.emplace_back(name.substr(i, j - i));
+        i = j;
+    }
+    return words;
+}
+
+std::optional<std::string> section_module(std::string_view section, LoadReport& report) {
+    std::string w = py_first_word(section);
+    if (!w.empty()) return w;
+    Diag d;
+    d.sev = Sev::Error;
+    d.code = "section.no-module-name";
+    d.klipper_text = "list index out of range";
+    d.text = d.klipper_text;
+    d.section = std::string(section);
+    report.add(std::move(d));
+    return std::nullopt;
+}
+
 void load_board_pins(ConfigWrapper& config, PinSpace& pins) {
     PyVal mcu_names = config.getlist("mcu", PyVal::tuple({PyVal::str("mcu")}));
     std::vector<PinResolver*> resolvers;

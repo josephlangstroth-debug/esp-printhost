@@ -262,4 +262,49 @@ json pins_chain_json(const Loaded& loaded) {
             {"tracker", tracker}};
 }
 
+json tracker_json(const AccessTracker& tr) {
+    json t = json::array();
+    for (const auto& it : tr.items()) t.push_back(json::array({it.first.first, it.first.second, pyval_to_json(it.second)}));
+    return t;
+}
+
+json specs_json(const std::vector<ph::gc::MacroSpec>& macros, const std::vector<ph::gc::DelayedSpec>& delayed) {
+    json ms = json::array(), ds = json::array();
+    for (const ph::gc::MacroSpec& m : macros) {
+        json vars = json::array();
+        for (const auto& v : m.variables) vars.push_back(json::array({v.first, v.second}));
+        ms.push_back({{"section", m.section},
+                      {"gcode", m.gcode},
+                      {"variables", vars},
+                      {"rename_existing", m.rename_existing ? json(*m.rename_existing) : json(nullptr)},
+                      {"description", m.description}});
+    }
+    for (const ph::gc::DelayedSpec& d : delayed)
+        ds.push_back({{"section", d.section}, {"gcode", d.gcode}, {"initial_duration", json(static_cast<double>(d.initial_duration))}});
+    return {{"macros", ms}, {"delayed", ds}};
+}
+
+json snapshot_json(const ConfigSnapshot& snap) {
+    json cfg = json::object();
+    const ConfigStore& st = *snap.store;
+    std::vector<std::string_view> names;
+    for (const SectionRec& s : st.sections()) {
+        names.clear();
+        st.options(st.name_of(s), names);
+        json opts = json::object();
+        for (std::string_view o : names) {
+            auto v = st.get_raw(st.name_of(s), o);
+            opts[std::string(o)] = v ? std::string(*v) : std::string();
+        }
+        cfg[std::string(st.name_of(s))] = opts;
+    }
+    json settings = json::array();
+    for (const SettingEntry& e : snap.settings) settings.push_back(json::array({e.section, e.option, pyval_to_json(e.value)}));
+    json warnings = json::array();
+    for (const DeprecationLog::Warning& w : snap.warnings)
+        warnings.push_back({{"type", w.type}, {"message", w.message}, {"section", w.section}, {"option", w.option},
+                            {"value", w.value ? json(*w.value) : json(nullptr)}});
+    return {{"config", cfg}, {"settings", settings}, {"warnings", warnings}};
+}
+
 }  // namespace cfgt

@@ -127,4 +127,15 @@ void test_pack_read_too_big_and_is_dir_and_not_found();
 void test_pack_list_and_stat_match_mem_backend();
 void test_pack_path_equals_directory_path_for_reader_vectors();
 
+void test_specs_vectors();
+void test_specs_gcode_option_required();
+void test_specs_description_default_recorded();
+void test_specs_variable_options_order_raw_text();
+void test_specs_delayed_getfloat_minval();
+void test_specs_illegal_whitespace_name();
+void test_specs_bare_factory_sections_skipped();
+void test_specs_delayed_name_allows_extra_words();
+void test_section_whitespace_only_name_is_index_error();
+void test_snapshot_settings_order_is_first_access();
+
 }  // namespace cfgt

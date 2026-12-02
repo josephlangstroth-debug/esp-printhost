@@ -4,7 +4,10 @@
 #include "ph/cfg/diag.h"
 #include "ph/cfg/loader.h"
 #include "ph/cfg/pyval.h"
+#include "ph/cfg/snapshot.h"
 #include "ph/cfg/store.h"
+#include "ph/cfg/wrapper.h"
+#include "ph/gcode_rt/macro.h"
 
 #include <nlohmann/json.hpp>
 
@@ -44,5 +47,17 @@ ph::cfg::PyNum pynum_from_json(const nlohmann::json& j);
 // (sorted), "state" ({chip: {"aliases", "reserved"}}), "error" (the first Klipper-class Error text or null), "tracker"
 // ([[section, option, tagged value], ...] in access order)}.
 nlohmann::json pins_chain_json(const ph::cfg::Loaded& loaded);
+
+// The access tracker as [[section, option, tagged value], ...] in access order.
+nlohmann::json tracker_json(const ph::cfg::AccessTracker& tr);
+
+// macro_specs output in the shape of macros_raw.json: {"macros": [{"section", "gcode", "variables": [[name, text]], "rename_existing"
+// (text or null), "description"}], "delayed": [{"section", "gcode", "initial_duration" (always a JSON float)}]}.
+nlohmann::json specs_json(const std::vector<ph::gc::MacroSpec>& macros, const std::vector<ph::gc::DelayedSpec>& delayed);
+
+// {"config": {section: {option: text}} (options() order inside each object is not kept: JSON objects compare unordered; the section
+// and option NAMES and values are exact), "settings": [[section, option, tagged value]], "warnings": [{"type", "message", "section",
+// "option", "value" (text or null)}]}.
+nlohmann::json snapshot_json(const ph::cfg::ConfigSnapshot& snapshot);
 
 }  // namespace cfgt

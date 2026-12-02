@@ -127,6 +127,16 @@ const TestEntry kTests[] = {
     {"pack_read_too_big_and_is_dir_and_not_found", cfgt::test_pack_read_too_big_and_is_dir_and_not_found},
     {"pack_list_and_stat_match_mem_backend", cfgt::test_pack_list_and_stat_match_mem_backend},
     {"pack_path_equals_directory_path_for_reader_vectors", cfgt::test_pack_path_equals_directory_path_for_reader_vectors},
+    {"specs_vectors", cfgt::test_specs_vectors},
+    {"specs_gcode_option_required", cfgt::test_specs_gcode_option_required},
+    {"specs_description_default_recorded", cfgt::test_specs_description_default_recorded},
+    {"specs_variable_options_order_raw_text", cfgt::test_specs_variable_options_order_raw_text},
+    {"specs_delayed_getfloat_minval", cfgt::test_specs_delayed_getfloat_minval},
+    {"specs_illegal_whitespace_name", cfgt::test_specs_illegal_whitespace_name},
+    {"specs_bare_factory_sections_skipped", cfgt::test_specs_bare_factory_sections_skipped},
+    {"specs_delayed_name_allows_extra_words", cfgt::test_specs_delayed_name_allows_extra_words},
+    {"section_whitespace_only_name_is_index_error", cfgt::test_section_whitespace_only_name_is_index_error},
+    {"snapshot_settings_order_is_first_access", cfgt::test_snapshot_settings_order_is_first_access},
 };
 }  // namespace
 
