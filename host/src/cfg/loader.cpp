@@ -11,6 +11,7 @@
 #include "ph/cfg/reader.h"
 
 #include <algorithm>
+#include <cstring>
 #include <set>
 
 namespace ph::cfg {
@@ -22,15 +23,18 @@ int read_config_file(FileSource& fs, std::string_view vpath, const Limits& lim, 
     if (rc == kFsTooBig) return kReadTooBig;
     if (rc != kFsOk) return kReadOpenFailed;
     if (!utf8_valid(raw)) return kReadOpenFailed;  // the UnicodeDecodeError is caught by the bare except of read_config_file
-    data.reserve(raw.size());
+    // universal newlines in place (the write index never passes the read index), so a file is never held twice
+    size_t w = 0;
     for (size_t i = 0; i < raw.size(); ++i) {
         if (raw[i] == '\r') {
-            data += '\n';
+            raw[w++] = '\n';
             if (i + 1 < raw.size() && raw[i + 1] == '\n') ++i;
         } else {
-            data += raw[i];
+            raw[w++] = raw[i];
         }
     }
+    raw.resize(w);
+    data = std::move(raw);
     return kReadOk;
 }
 
@@ -42,7 +46,9 @@ struct Frame {
     size_t pos = 0;        // start of the next line of text
     bool more = true;      // data.split('\n') yields one more element
     uint32_t lineno = 1;   // true line of the next line
-    std::string buf;       // '\n'.join(buffer lines)
+    // '\n'.join(buffer lines) lives inside `text` itself, at [bw, be): the lines are copied down over the part of the text that has been read
+    // already (be never passes pos), so a file is held once, not twice.
+    size_t bw = 0, be = 0;
     size_t buf_lines = 0;
     uint32_t buf_first = 1;
     std::vector<std::string> matches;
@@ -115,8 +121,8 @@ class Walker {
 
     // append_fileconfig('\n'.join(buf), filename) and the reset of the buffer
     void flush(Frame& f) {
-        if (!f.buf.empty()) {
-            ReadStatus rs = append_fileconfig(st_, lim_, f.buf, f.filename, f.file, f.buf_first);
+        if (f.be > f.bw) {
+            ReadStatus rs = append_fileconfig(st_, lim_, std::string_view(f.text).substr(f.bw, f.be - f.bw), f.filename, f.file, f.buf_first);
             for (const HostIssue& h : rs.host) {
                 bool overflow = h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text";
                 if (overflow && !seen_overflow_.insert(h.code).second) continue;  // one report per limit, not per buffer
@@ -125,7 +131,7 @@ class Walker {
             if (rs.code == ReadStatus::ParsingError) klipper_diag("parse.errors", Origin{f.file, f.buf_first}, rs.text, rs.inexact);
             else if (rs.code == ReadStatus::MissingSectionHeader) klipper_diag("parse.no-section-header", Origin{f.file, f.buf_first}, rs.text, rs.inexact);
         }
-        f.buf.clear();
+        f.bw = f.be = f.pos;  // empty again, at the read position (be <= pos holds from here on)
         f.buf_lines = 0;
     }
 
@@ -151,8 +157,9 @@ class Walker {
                 return;
             }
             if (f.buf_lines == 0) f.buf_first = L;
-            if (f.buf_lines++ > 0) f.buf += '\n';
-            f.buf.append(line);
+            if (f.buf_lines++ > 0) f.text[f.be++] = '\n';
+            std::memmove(&f.text[f.be], line.data(), line.size());  // be + 1 <= start of this line: the lines before it ended with a consumed '\n'
+            f.be += line.size();
         }
     }
 
@@ -160,6 +167,11 @@ class Walker {
     void begin_include(Frame& f, std::string_view spec, uint32_t L) {
         Origin where{f.file, L};
         std::string joined = py_join(py_dirname(f.filename), spec);
+        if (joined.find('\0') != std::string::npos) {
+            // Python: a magic pattern raises ValueError("embedded null byte") from scandir, a plain name is "does not exist"; no real path holds a NUL
+            host_diag("ph-nul-in-path", where, "include path contains a NUL byte");
+            return;
+        }
         std::vector<std::string> m = glob_match(fs_, joined);
         if (m.empty() && !glob_has_magic(joined)) {
             klipper_diag("include.missing", where, "Include file '" + joined + "' does not exist");

@@ -151,7 +151,7 @@ NodeKind Vfs::stat_norm(const std::string& p) const {
     return mounts_[mi].src->stat(below(mounts_[mi], p));
 }
 
-// P6: '..' is resolved physically. The directory being left must exist as a directory.
+// P6: '..' is resolved physically. The directory being left must exist as a directory; so must the directory a '.' component is applied to.
 Vfs::Resolved Vfs::resolve(std::string_view vpath) const {
     Resolved r;
     if (vpath.empty() || vpath[0] != '/') return r;
@@ -163,7 +163,11 @@ Vfs::Resolved Vfs::resolve(std::string_view vpath) const {
         if (j == std::string_view::npos) j = vpath.size();
         std::string_view c = vpath.substr(i, j - i);
         i = j + 1;
-        if (c.empty() || c == ".") continue;
+        if (c.empty()) continue;
+        if (c == ".") {  // like "..": the directory being "left" must be one (POSIX: "file/." is ENOTDIR)
+            if (stat_norm(cur) != NodeKind::Dir) return r;
+            continue;
+        }
         if (c == "..") {
             if (stat_norm(cur) != NodeKind::Dir) return r;
             if (!comps.empty()) comps.pop_back();

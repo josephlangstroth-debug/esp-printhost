@@ -61,6 +61,22 @@ Span Arena::put(std::string_view s) {
     return r;
 }
 
+void Arena::compact(std::vector<Span*>& refs) {
+    std::sort(refs.begin(), refs.end(), [](const Span* a, const Span* b) { return a->off < b->off; });
+    Arena n(alloc_, chunk_);
+    size_t ci = 0;
+    for (Span* r : refs) {
+        if (r->len == 0) {
+            *r = Span{};
+            continue;
+        }
+        while (ci + 1 < chunks_.size() && r->off >= chunks_[ci + 1].base) chunks_[ci++].data.reset();  // every span of that chunk is copied
+        const Chunk& c = chunks_[ci];
+        *r = n.put(std::string_view(c.data.get() + (r->off - c.base), r->len));
+    }
+    *this = std::move(n);
+}
+
 std::string_view Arena::view(Span s) const {
     if (s.len == 0) return {};
     auto it = std::upper_bound(chunks_.begin(), chunks_.end(), s.off, [](uint32_t off, const Chunk& c) { return off < c.base; });
@@ -71,7 +87,10 @@ std::string_view Arena::view(Span s) const {
 
 // ---- ConfigStore ----
 
-ConfigStore::ConfigStore(const Limits& lim, Arena::AllocFn alloc) : lim_(lim), alloc_(alloc), arena_(alloc) {}
+// 16 KB chunks: at most 16 KB of unused tail at any time (64 KB chunks cost about 50 KB on the baseline, gate G8).
+constexpr size_t kStoreChunkBytes = 16 * 1024;
+
+ConfigStore::ConfigStore(const Limits& lim, Arena::AllocFn alloc) : lim_(lim), alloc_(alloc), arena_(alloc, kStoreChunkBytes) {}
 
 uint16_t ConfigStore::add_file(std::string_view path) {
     files_.emplace_back(path);
@@ -220,17 +239,18 @@ std::string ConfigStore::write_config_string() const {
 }
 
 void ConfigStore::freeze() {
-    Arena n(alloc_);
-    auto redo = [&](SectionRec& s, bool named) {
-        if (named) s.name = n.put(arena_.view(s.name));
+    std::vector<Span*> refs;
+    refs.reserve(defaults_.opts.size() * 2 + sections_.size() * 2 + 64);
+    auto add = [&](SectionRec& s, bool named) {
+        if (named) refs.push_back(&s.name);
         for (OptionRec& r : s.opts) {
-            r.name = n.put(arena_.view(r.name));
-            r.value = n.put(arena_.view(r.value));
+            refs.push_back(&r.name);
+            refs.push_back(&r.value);
         }
     };
-    redo(defaults_, false);
-    for (SectionRec& s : sections_) redo(s, true);
-    arena_ = std::move(n);
+    add(defaults_, false);
+    for (SectionRec& s : sections_) add(s, true);
+    arena_.compact(refs);
 }
 
 }  // namespace ph::cfg

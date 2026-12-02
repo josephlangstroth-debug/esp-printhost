@@ -474,10 +474,17 @@ def gen_glob_case(rng, jid, k):
                 files['/v/%s/%s' % (n, m)] = ''
         else:
             files['/v/' + n] = ''
-    parts = []
-    for _ in range(rng.randint(1, 3)):
-        s = ''.join(rng.choice(GL_ATOMS + GL_NAMES) for _ in range(rng.randint(1, 3)))
-        parts.append(s)
+    while True:
+        parts = []
+        for _ in range(rng.randint(1, 3)):
+            parts.append(''.join(rng.choice(GL_ATOMS + GL_NAMES) for _ in range(rng.randint(1, 3))))
+        depth = 0  # a pattern that leaves /v by '..' reads the scratch directory's parent (other jobs' files): not reproducible, not a loader input
+        for p in parts:
+            depth += -1 if p == '..' else 0 if p == '.' else 1
+            if depth < 0:
+                break
+        if depth >= 0:
+            break
     pat = '/v/' + '/'.join(parts)
     if rng.random() < 0.2:
         pat += '/'

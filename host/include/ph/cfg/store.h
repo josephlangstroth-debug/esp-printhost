@@ -37,6 +37,9 @@ class Arena {
     Span put(std::string_view s);  // never straddles chunks; a value larger than the chunk gets its own
     std::string_view view(Span s) const;
     size_t bytes() const { return bytes_; }  // live + orphaned
+    // Rebuilds the arena with only the bytes that `refs` point at and updates every span. The old chunks are consumed in offset order and
+    // each is released as soon as its last span is copied, so the peak is the old arena plus one new chunk, not twice the arena.
+    void compact(std::vector<Span*>& refs);
 
   private:
     struct Chunk {

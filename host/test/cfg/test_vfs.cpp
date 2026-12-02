@@ -38,6 +38,22 @@ void test_vfs_dotdot_leaves_only_existing_directories() {
     CHECK(v.read("/v/sub/../x.cfg", out, 100) == kFsOk && out == "x");
 }
 
+void test_vfs_dot_after_a_file_is_not_a_path() {  // found by the glob fuzz: "file/." is ENOTDIR in POSIX, Python's glob does not match it
+    MemBackend m;
+    m.put("/d/a.cfg", "a");
+    Vfs v;
+    v.mount("/v", &m);
+    CHECK(v.stat("/v/d/.") == NodeKind::Dir);
+    CHECK(v.stat("/v/d/./a.cfg") == NodeKind::File);
+    CHECK(v.stat("/v/d/a.cfg/.") == NodeKind::None);
+    CHECK(v.stat("/v/d/a.cfg/./.") == NodeKind::None);
+    CHECK(v.stat("/v/nodir/.") == NodeKind::None);
+    std::string out;
+    CHECK(v.read("/v/d/a.cfg/.", out, 100) == kFsNotFound);
+    std::vector<std::string> names;
+    CHECK(!v.list("/v/d/a.cfg/.", names));
+}
+
 void test_vfs_longest_prefix_wins_and_mount_points_are_dirs() {
     MemBackend a, b;
     a.put("/RatOS/a.cfg", "from-a");

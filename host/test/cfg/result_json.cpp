@@ -106,11 +106,15 @@ json result_json(const Loaded& l) {
     const Diag* first = rep.klipper_first();
     const Diag* e = first;
     json host = json::array();
+    bool host_first = false, seen_error = false;
     for (const Diag& d : rep.diags) {
         if (d.sev != Sev::Error) continue;
         if (!e) e = &d;
+        if (!seen_error) host_first = d.klipper_text.empty();
+        seen_error = true;
         if (d.klipper_text.empty()) host.push_back(d.code);
     }
+    r["host_first"] = host_first;
     if (!e) {
         r["error"] = nullptr;
     } else {

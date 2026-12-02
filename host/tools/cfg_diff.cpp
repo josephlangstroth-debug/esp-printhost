@@ -402,6 +402,12 @@ int cmd_macros(int argc, char** argv, size_t* nmacros = nullptr, size_t* ndelaye
 
 std::string cfg_dir_default() { return CFGT_CFG_DIR; }
 
+std::string lower_ascii(std::string s) {
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
+    return s;
+}
+
 std::string hex_to_bytes(const std::string& h) {
     std::string r;
     auto v = [](char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; };
@@ -499,7 +505,7 @@ int cmd_explain(int argc, char** argv) {
 
 // cfg_diff measure <chains-dir> <name>: gate G8 for one chain.
 struct Measure {
-    size_t peak_heap = 0, max_open_text = 0, files = 0;
+    size_t peak_heap = 0, max_open_text = 0, files = 0, live_after = 0, arena_bytes = 0, sections = 0;
     double bytes_per_sec = 0;
     bool loaded = false;
 };
@@ -528,6 +534,9 @@ Measure measure_chain(const fs::path& chains, const std::string& name) {
         ac_reset_peak();
         const size_t base = ac_live();
         ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
+        m.live_after = ac_live() - base;
+        m.arena_bytes = l.config->arena_bytes();
+        m.sections = l.config->sections().size();
         m.peak_heap = std::max(m.peak_heap, ac_peak() - base);
         m.max_open_text = std::max(m.max_open_text, l.stats.peak_open_text_bytes);
     }
@@ -545,6 +554,7 @@ int cmd_measure(int argc, char** argv) {
     }
     const Measure m = measure_chain(argv[0], argv[1]);
     std::printf("measure %s: peak_heap=%zu max_open_text=%zu bytes_per_sec=%.0f files=%zu\n", argv[1], m.peak_heap, m.max_open_text, m.bytes_per_sec, m.files);
+    std::printf("  steady: live_after_load=%zu arena_bytes=%zu sections=%zu\n", m.live_after, m.arena_bytes, m.sections);
     return !m.loaded || m.peak_heap > kPeakHeapBudget || m.max_open_text > kOpenTextBudget ? 1 : 0;
 }
 
@@ -803,13 +813,11 @@ int cmd_gate(int argc, char** argv) {
             for (const json& s : g["sections"])
                 for (const json& o : s["options"]) {
                     ++total;
-                    have.insert({s["name"].get<std::string>(), o[0].get<std::string>()});
+                    have.insert({lower_ascii(s["name"].get<std::string>()), o[0].get<std::string>()});  // the tracker records section names lower-cased
                 }
             size_t k = 0;
             for (const auto& p : kv.second) {
-                std::string o = p.second;
-                std::transform(o.begin(), o.end(), o.begin(), [](unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c); });
-                if (have.count({p.first, o})) ++k;
+                if (have.count({lower_ascii(p.first), lower_ascii(p.second)})) ++k;
             }
             tdetail += kv.first + " " + std::to_string(k) + " of " + std::to_string(total) + ", ";
         }

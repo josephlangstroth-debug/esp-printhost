@@ -136,6 +136,21 @@ void test_include_glob_order_dash_before_dot() {
     CHECK(val(l, "a", "v") == "1");
 }
 
+void test_include_nul_in_path_is_host_refused() {  // found by the reader fuzz: Python raises ValueError for a magic pattern and says "does not exist" for a plain name
+    Tree t;
+    std::string main = "[include a";
+    main += '\0';  // a literal "\0" would end a std::string built from a C string
+    main += "*.cfg]\n[z]\ny: 1\n";
+    t.put("/main.cfg", main).put("/a.cfg", "[a]\nv: 1\n");
+    Loaded l = t.load();
+    CHECK(!l.report.loaded());
+    CHECK(l.report.diags.size() == 1);
+    if (l.report.diags.empty()) return;
+    CHECK(l.report.diags[0].code == "ph-nul-in-path");
+    CHECK(l.report.klipper_first() == nullptr);  // host-only: no Klipper-class error to compare
+    CHECK(val(l, "z", "y") == "1");              // the walk goes on after the refusal
+}
+
 void test_include_recursive_text_names_raw_filename() {
     Tree t;
     t.put("/main.cfg", "[include a.cfg]\n").put("/a.cfg", "[include main.cfg]\n");

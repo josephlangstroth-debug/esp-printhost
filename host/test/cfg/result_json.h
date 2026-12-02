@@ -29,7 +29,8 @@ nlohmann::json store_raw_config_json(const ph::cfg::ConfigStore& st);
 // The Task 2 result of a case over the loader: files go into a MemBackend mounted at /v (a key ending in '/' is an empty directory,
 // {"hex"} is raw bytes), load_main_config(main). Fields: ok (no Error at all), error (the first Klipper-class Error, else the first
 // host Error: {"class", "text", "inexact", "klipper"}) or null, host (codes of host-only Errors), files, sections, defaults,
-// autosave {found, sections, defaults} (the block alone), warnings (the autosave corruption strings), raw_config; on ok=false the lists
+// host_first (the first Error in report order is host-only: a Klipper error at that point may have been replaced by it), autosave {found, sections,
+// defaults} (the block alone), warnings (the autosave corruption strings), raw_config; on ok=false the lists
 // other than `files` are [] and autosave.found is false.
 // With via_pack the files below /v are packed (pack_build, normalize = false, so every byte reaches the reader unchanged) into one RPK1
 // image and served by a PackBackend mounted at /v; a directory key (a pack holds no empty directories) is served by a MemBackend

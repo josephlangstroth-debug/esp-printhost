@@ -182,13 +182,12 @@ FuzzResult check_reader(const json& line, const FuzzEnv& env) {
         if (host_issues) return FuzzResult{Verdict::HostRefused, brief(r["host"])};
         return bad("Klipper fails with " + line.value("err", std::string()) + ", the host loads it; " + sums());
     }
+    if (r["host_first"].get<bool>())  // a host refusal came first (a limit, a NUL in a path): a Klipper error at that point may be what it replaced
+        return FuzzResult{Verdict::HostRefused, brief(r["host"])};
     if (err["class"].get<std::string>() != line["cls"].get<std::string>())
         return bad("error class: Klipper " + line["cls"].get<std::string>() + ", host " + err["class"].get<std::string>() + "; " + sums());
-    if (host_issues) {  // the host stopped reading at a limit: only the first Klipper-class error is comparable (it must be Klipper's)
-        if (!line["inexact"].get<bool>() && !err["inexact"].get<bool>() && err["text"] != json(line["err"]))
-            return bad("error text after a host refusal: Klipper " + brief(line["err"]) + " host " + brief(err["text"]));
-        return FuzzResult{Verdict::HostRefused, brief(r["host"])};
-    }
+    if (host_issues && !line["inexact"].get<bool>() && !err["inexact"].get<bool>() && err["text"] != json(line["err"]))
+        return bad("error text with a later host refusal: Klipper " + brief(line["err"]) + " host " + brief(err["text"]));
     const size_t nfiles = line["sum"]["files"].get<size_t>();
     json prefix = json::array();
     for (size_t i = 0; i < nfiles && i < r["files"].size(); ++i) prefix.push_back(r["files"][i]);

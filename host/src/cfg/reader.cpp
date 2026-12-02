@@ -224,6 +224,10 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
 
 ReadStatus append_fileconfig(ConfigStore& st, const Limits& lim, std::string_view data, std::string_view source, uint16_t file, uint32_t first_line) {
     if (data.empty()) return ReadStatus{};
+    if (data.find('#') == std::string_view::npos) {  // nothing to cut (the include walker has cut every line already): no second copy of the text
+        ParserCore plain(st, lim);
+        return plain.read(data, source, file, first_line);
+    }
     std::string buf;
     buf.reserve(data.size());
     size_t pos = 0;
