@@ -20,6 +20,7 @@ struct Diag {
     std::string section, option;
     bool klipper_first = false;
     bool inexact = false;      // the text contains a repr of non-ASCII that is not exact (plan decision 3)
+    bool waived = false;       // a Block that an Overrides entry waives (Task 12); it stays in the report
 };
 
 struct LoadReport {
@@ -35,9 +36,12 @@ struct LoadReport {
             if (d.sev == Sev::Error) return false;
         return true;
     }
-    bool startable() const {  // Task 12 refines it with waivers
-        for (const Diag& d : diags)
-            if (d.sev == Sev::Error || d.sev == Sev::Block) return false;
+    // No Error, and every Block is waived (Task 12, design 11.2).
+    bool startable() const {
+        for (const Diag& d : diags) {
+            if (d.sev == Sev::Error) return false;
+            if (d.sev == Sev::Block && !d.waived) return false;
+        }
         return true;
     }
     const Diag* klipper_first() const {

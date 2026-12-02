@@ -2,6 +2,7 @@
 // cfg_diff: replays oracle result files against ph_cfg and prints the class counts (PC tool, not in ctest).
 //   cfg_diff reader <jsonl>...                    case files of the reader oracle (host/test/cfg/vectors/reader)
 //   cfg_diff chains <golden-dir> <chains-dir>     real chains: golden/<name>.json against the chain directory <chains-dir>/<name>
+//   cfg_diff kinds <golden-dir>                     section kinds of every chain that the policy table has no row for
 //   cfg_diff pins-chains <golden-dir> <chains-dir>  the same chains through load_pin_objects against golden/<name>.pins.json
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
@@ -10,6 +11,8 @@
 
 #include "ph/cfg/dir_backend.h"
 #include "ph/cfg/loader.h"
+#include "ph/cfg/modules.h"
+#include "ph/cfg/policy.h"
 
 #include <nlohmann/json.hpp>
 
@@ -115,6 +118,42 @@ int cmd_chains(int argc, char** argv) {
     return n.mismatch ? 1 : 0;
 }
 
+// The section kinds of every chain (Task 12, gate G6): the first word of each section name of golden/<name>.json, listed when the policy
+// table has no row for it. Exit 1 when any chain has such a kind.
+int cmd_kinds(int argc, char** argv) {
+    if (argc < 1) {
+        std::printf("usage: cfg_diff kinds <golden-dir>\n");
+        return 2;
+    }
+    const fs::path golden = argv[0];
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(golden))
+        if (e.path().extension() == ".json" && e.path().stem().extension() != ".pins") names.push_back(e.path().stem().string());
+    std::sort(names.begin(), names.end());
+    if (names.empty()) {
+        std::printf("no golden files in %s\n", golden.c_str());
+        return 2;
+    }
+    int bad = 0;
+    for (const std::string& name : names) {
+        std::ifstream gf(golden / (name + ".json"), std::ios::binary);
+        json g = json::parse(gf);
+        std::vector<std::string> kinds, unlisted;
+        for (const auto& s : g["sections"]) {
+            const std::string kind = ph::cfg::py_first_word(s["name"].get<std::string>());
+            if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end()) continue;
+            kinds.push_back(kind);
+            if (!ph::cfg::find_kind(kind)) unlisted.push_back(kind);
+        }
+        std::string list;
+        for (const std::string& u : unlisted) list += (list.empty() ? "" : ",") + u;
+        std::printf("%s: kinds=%zu unlisted=[%s]\n", name.c_str(), kinds.size(), list.c_str());
+        if (!unlisted.empty()) bad++;
+    }
+    std::printf("kinds: %zu chains, with unlisted kinds=%d\n", names.size(), bad);
+    return bad ? 1 : 0;
+}
+
 // The pin objects of every chain (Task 11): chips, objects, aliases and reserved pins, the first error and every getter the real
 // mcu.py/board_pins.py sequence touched, against golden/<name>.pins.json. After an expected error only the prefix up to it is compared:
 // Klipper stops there, the host runs the later modules too.
@@ -195,7 +234,8 @@ int cmd_pins_chains(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "reader") return cmd_reader(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "chains") return cmd_chains(argc - 2, argv + 2);
+    if (argc >= 2 && std::string(argv[1]) == "kinds") return cmd_kinds(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "pins-chains") return cmd_pins_chains(argc - 2, argv + 2);
-    std::printf("usage: cfg_diff reader <jsonl>... | cfg_diff chains <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir>\n");
+    std::printf("usage: cfg_diff reader <jsonl>... | cfg_diff chains <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir>\n");
     return 2;
 }

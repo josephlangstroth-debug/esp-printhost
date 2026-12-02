@@ -110,6 +110,14 @@ const TestEntry kTests[] = {
     {"mcu_duplicate_chip_name", cfgt::test_mcu_duplicate_chip_name},
     {"mcu_absent_chip_kinds", cfgt::test_mcu_absent_chip_kinds},
     {"module_runner_collects_pin_and_config_errors", cfgt::test_module_runner_collects_pin_and_config_errors},
+    {"policy_table_is_sorted_unique_and_has_37_baseline_rows", cfgt::test_policy_table_is_sorted_unique_and_has_37_baseline_rows},
+    {"policy_unlisted_kind_is_block_print", cfgt::test_policy_unlisted_kind_is_block_print},
+    {"policy_one_diag_per_kind_with_section_count", cfgt::test_policy_one_diag_per_kind_with_section_count},
+    {"policy_idle_timeout_is_block_all", cfgt::test_policy_idle_timeout_is_block_all},
+    {"policy_skew_correction_depends_on_profile_section", cfgt::test_policy_skew_correction_depends_on_profile_section},
+    {"policy_option_row_blocks_shutdown_speed", cfgt::test_policy_option_row_blocks_shutdown_speed},
+    {"policy_override_waives_block_but_is_reported", cfgt::test_policy_override_waives_block_but_is_reported},
+    {"policy_report_counts_unreviewed_rows", cfgt::test_policy_report_counts_unreviewed_rows},
 };
 }  // namespace
 

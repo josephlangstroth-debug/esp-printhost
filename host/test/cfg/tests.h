@@ -108,4 +108,13 @@ void test_mcu_duplicate_chip_name();
 void test_mcu_absent_chip_kinds();
 void test_module_runner_collects_pin_and_config_errors();
 
+void test_policy_table_is_sorted_unique_and_has_37_baseline_rows();
+void test_policy_unlisted_kind_is_block_print();
+void test_policy_one_diag_per_kind_with_section_count();
+void test_policy_idle_timeout_is_block_all();
+void test_policy_skew_correction_depends_on_profile_section();
+void test_policy_option_row_blocks_shutdown_speed();
+void test_policy_override_waives_block_but_is_reported();
+void test_policy_report_counts_unreviewed_rows();
+
 }  // namespace cfgt

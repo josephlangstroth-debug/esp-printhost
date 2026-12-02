@@ -442,3 +442,18 @@ Deviations and findings:
 Results on the cluster (job name cfg11; Python jobs through `tools/jogelab-py.sh`, name cfg11py): `gen_unit_vectors.py --update pins` prints `pins: 360 cases`, `--update board_pins` `board_pins: 84 cases`, `--check` ok for all sections; `make_corpus.py --pins` wrote 19 goldens and `--check` prints `corpus ok: 19 entries`.
 `./cfg_tests pins` 554 passed 0 failed, `board_pins` 178 passed, `mcu` 33 passed, `module_runner` 11 passed; `cfg_diff pins-chains` 19 chains mismatch=0; `cfg_diff chains` exact=19 mismatch=0 and `cfg_diff reader` 293 cases exact=287 host-refused=2 inexact=4 mismatch=0 (unchanged).
 Default run: `100% tests passed, 0 tests failed out of 7`.
+
+## Task 12: LoadReport classification and the default-deny section policy
+
+Files: `host/include/ph/cfg/policy.h`, `host/src/cfg/policy.cpp`, `host/src/cfg/policy_table.cpp` (all in `ph_cfg`), `host/test/cfg/test_policy.cpp` (8 tests in `cfg_tests`), `diag.h` (`Diag::waived`, `LoadReport::startable` honours it), `cfg_diff kinds <golden-dir>`.
+
+Interfaces as built (namespace `ph::cfg`, exactly the plan's block): `Impl`, `Risk`, `Disp`, `OptInfo`, `KindInfo`, `find_kind(section_name)` (module = `py_first_word`, binary search), `kind_count()`, `kind_at(i)`, `Overrides{waived}`, `classify(config, overrides, report)`.
+
+Behaviour:
+- One Diag per kind in first-appearance order. Codes: `section.note`, `section.warn`, `section.block`, `section.unlisted` (no row, Block), `option.block`, `option.warn`, `override.used` (Note), `policy.unreviewed` (Note, count of used rows with `reviewed == false`). Option rows are scanned in every section of the kind.
+- `waived` is set only on Block diags of a waived kind (including its option Blocks). `startable()` is true with no Error and every Block waived.
+- `skew_correction`: Warn without a `skew_correction <name>` section, BlockPrint with one (handled in `classify`, text gets a suffix).
+- Table: 37 baseline rows (21 Note, 3 BlockAll, 6 BlockPrint, 6 Warn, 1 skew) plus rows for kinds the generated corpus contains (plan decision 4, BlockPrint, `reviewed = false`): `filament_switch_sensor`, `gcode_button`, `resonance_tester`. All rows `reviewed = false`, owner decision O3 in the reason (not ruled; the design's recommendation is followed).
+- `cfg_diff kinds` prints `<name>: kinds=<n> unlisted=[...]` per golden and exits 1 on any unlisted kind. Result: 19 chains, none unlisted; baseline and owner kinds=37; generated chains 37 to 39.
+
+Results (job cfg12): `./cfg_tests policy` 8 ok, `274 passed, 0 failed`; `cfg_diff kinds` as above; default run `100% tests passed, 0 tests failed out of 7`.
