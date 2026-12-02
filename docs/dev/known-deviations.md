@@ -74,7 +74,9 @@ yet (see the list at the end of the Phase 1 plan). Where it differs from Klipper
   heaviest render 5,126 steps, wrapper depth 11 and 12,639 output characters (macro names in
   `docs/dev/macro-runtime-scoreboard.md`), so none is reached by the RatOS set.
 - ASCII only. `upper()` and `strip()` change and strip only ASCII characters (Python also handles Unicode), `py_int`
-  and `py_float` reject Unicode whitespace and non-ASCII digits, a non-traditional command name must match
+  and `py_float` reject Unicode whitespace (NBSP, U+0085, U+3000) and non-ASCII digits, and a section name or a command line is split
+  only at ASCII whitespace (`delayed_gcode a<NBSP>b` is one name here, two words in Python: probe scenarios name_a, name_axa0b,
+  ws_08, ws_09, ws_26, ws_27, u_unicode_dig, num_39, num_40, c_ctrl_cmd6), a non-traditional command name must match
   `[A-Z0-9_]`, and `rawparams` is sliced by bytes.
 - `py_literal_eval` (macro `variable_*` values, SET_GCODE_VARIABLE) rejects ints beyond int64, string escapes
   `\N{...}` and lone surrogates, and bracket nesting deeper than 100; Python accepts those.
@@ -108,3 +110,13 @@ yet (see the list at the end of the Phase 1 plan). Where it differs from Klipper
   Klipper's input path (`gcode.py:409-444`) runs it ahead of the queue when fewer than 20 lines are pending.
 - RatOS's Python extensions are not ported: the commands they register are recorders, and the try-style command
   (`_TRY`, `ratos.py:385-416`) is not modelled; the runner's `catch_errors` frame catches `CommandError` only.
+- The parameters of `action_call_remote_method` are checked for what `json.dumps` refuses (an `Undefined`, a bound method,
+  a key that is not a str, int, float, bool or None, a container that holds itself: a shutdown, `json encoding error: ...`,
+  as `ClientConnection.send` does in `webhooks.py:270-278`). A `range` or a dict view is an array in the engine, so it is not
+  refused here; `printer` itself (a `GetStatusWrapper` in Python) is an object here and is not refused either (engine causes
+  E22 and E26). The runtime has no webhooks: the host stands for one client that registered every method, where Klipper
+  raises (and the action logs and swallows) `Remote method 'x' not registered` for a method nobody registered, and hands the
+  host the method as the template passed it (any object, not a string).
+- In the test kit the status tree is the whole world: an effect or a `ctx_patch` that names a path under an object the
+  context does not hold creates that object, and templates see it (both the oracle and the C++ kit). Klipper's objects are
+  fixed at config load. The real RatOS contexts hold every object a macro reads, so the case does not arise there.

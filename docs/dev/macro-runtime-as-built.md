@@ -1067,3 +1067,47 @@ touched). What was done, one cause per commit:
 - Totals unchanged: gcode_rt_tests 8720 passed (was 8685, five new tests), ph_tests 13352, synthetic 58 of 58 (was 55),
   RatOS 2199 of 2199 and ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199, ctest 100%.
 
+## Probe findings, third round, 2026-12-01
+
+Testers' macro worlds a third time (thirteen findings). Six were runtime or test-kit differences, two were problems of the
+reference, six are engine causes recorded in the scoreboard (E22 to E27; nothing under `host/third_party/kjinja` was
+touched; two of the findings are the same family as E4 and E12 and were added there). Eight commits, one cause each; the
+regression scenarios are new world `actions` (41 scenarios, `worlds/actions.cfg`, macros of my own) and two scenarios of
+world `delayed`, goldens from `runtime_oracle.py --synthetic --update`. Each fix was reproduced first with the testers'
+probe directories (`p3-delayed`: 28 mismatches, `p3-context`: 28) and with the world `actions` against the unfixed
+runtime (22 mismatches, then a segmentation fault).
+
+- An `action_raise_error("")`: `traceback.format_exception_only` prints `gcode.CommandError` alone for an empty message, the
+  runtime wrote `gcode.CommandError: `. Fixed in `eval_error`. The stream comparison (Decision 6 (a)) keeps a text that
+  starts with `gcode.CommandError: ` in full and replaces the rest by `<engine error>`; the bare class name now counts as a
+  CommandError text too (class name followed by a line end or the end of the text), otherwise it would have been replaced
+  on the golden side. A console echo strips the line end and the trailing space, so only a job's or timer's error shows the
+  difference (`act_timer_empty`, `act_script_empty`).
+- The four `action_*` functions are Python methods (`gcode_macro.py:97-107`); a surplus positional or unknown keyword, a
+  doubly given argument or a missing one is a `TypeError` at the call. `bind_args` binds as CPython does and the natives
+  take what it hands them (two findings of the list, thirteen testers' scenarios).
+- `RuntimeHost::remote_method` takes the method as a `jinja::value` (it was a string: `None` arrived as `"None"`); the kit's
+  JSON writer writes dict keys as `json.dumps` does (`null`, `true`, `false`, decimal, float repr). The second part was a
+  test-kit difference only.
+- A NUL byte in a command line cut the error text: `CommandError::what()` is a C string. `CommandError::text()` keeps the
+  `std::string`; the runner uses it. (An internal error that is not a `CommandError` still goes through `what()`; no real
+  source of a NUL there.)
+- A remote call that `json.dumps` refuses stopped the oracle's probe with a Python traceback. The testers suggested making
+  it the render result; Klipper does something else (`webhooks.py:270-278`: shutdown `json encoding error: ...`, nothing
+  sent, the macro goes on), so the oracle's webhooks stand-in and the runtime now do that. A container that holds itself
+  made the kit's JSON writer recurse until the process died (found with my own scenario, not by the testers). The engine
+  cannot tell `range` or a dict view from a list (E22).
+- A status value of inf or NaN (`ctx_patch` written by Python's json as a bare `Infinity`) stopped the C++ loader. The tagged
+  `{"__nonfinite__": ...}` form that carries a NaN wake time is now accepted in `ctx_patch`, ctx files and every stream value;
+  the oracle refuses a bare token by name, and its final-status diff no longer lists an untouched NaN (`nan != nan`).
+- Reference: a `fire` job with no timer (`ready: false`) is `FAILED: scenario X: ...` (the oracle still writes no golden for the
+  directory, as for every input error); an effect that creates a top-level object is visible to templates in the oracle too
+  (it was in the C++ kit), see the README.
+- Not reproduced as a difference of the runtime: nothing. Every finding reproduced (the probe's `p3-delayed` and
+  `p3-context` runs showed all of them), including the printer's `get` and truthiness, which are engine causes (E26).
+- Totals: gcode_rt_tests 8726 passed (was 8720, six new), ph_tests 13352 passed, `gcode_rt_diff --synthetic` 101 of 101
+  (was 58), RatOS 2199 of 2199, ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199, ctest 100% (6 of 6).
+- Re-check of the same findings, 2026-12-01 (oracle run on the cluster, probes `p3-delayed` 439 scenarios and `p3-context` 384): every
+  scenario of the testers' list that is a runtime or test-kit cause matches. The 27 scenarios that still differ are engine causes
+  E6, E23 to E27 (`ctx_ctx_vars`, `ctx_ctx_names`, `c_pa_*`, `c_expr_num`, `x_patch_*`) or the declared ASCII-only deviation
+  (Unicode whitespace and digits: `name_a`, `name_axa0b`, `ws_*`, `u_unicode_dig`, `num_39`, `num_40`, `c_ctrl_cmd6`), none new.

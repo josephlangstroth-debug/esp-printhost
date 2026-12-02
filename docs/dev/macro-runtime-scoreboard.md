@@ -62,7 +62,7 @@ Python prints the value; the C++ run reports a render error.
 
 None of the RatOS scenarios: no scenario of the RatOS goldens ends in a `kj_render` failure that Python does not also
 have. The macro-world probes of 2026-12-01 (testers' own worlds, compared with real Klipper through
-`runtime_oracle.py --probe`) found the engine causes below (E1 to E5 in the first round, E6 to E21 in the second). Nothing was fixed here: the engine is being changed
+`runtime_oracle.py --probe`) found the engine causes below (E1 to E5 in the first round, E6 to E21 in the second, E22 to E27 in the third). Nothing was fixed here: the engine is being changed
 in another worktree, and `host/third_party/kjinja` was not touched. Each template below is a bare Jinja2 template of
 mine; "Jinja2" is the real result under jinja2 2.11.3 (the oracle's venv), "engine" is what the C++ runtime did with the
 same text in a macro (`gcode_rt_diff --synthetic --dir`, probes `pf1` and `pf2`; E6 to E21 in the second round). The runtime's error unwinding was identical to
@@ -92,6 +92,12 @@ given for finding the cases again.
 | E19 | `{% set x \| upper %}b{% endset %}{{ x }}` | `B` | the render fails: `Invalid LHS inside assignment expression: FilterExpression` | p4_150 to p4_153 |
 | E20 | `{% macro m() %}{{ varargs }}{{ kwargs }}{% endmacro %}{{ m(1, 2, a=3) }}` | `(1, 2){'a': 3}` | the render fails: `macro 'm' takes not more than 0 argument(s)` (also `m.name`, `m.arguments` render empty and `{{ m }}` prints `Function<m>()` where Jinja2 prints `<Macro 'm'>`) | p4_150 to p4_153 |
 | E21 | `{{ 'Hello'.isprintable() }}`, `{{ 'Hello World'\|wordwrap(5) }}`, `{{ [[1,2],[3]]\|sum(start=[]) }}`, `{{ [[1,2],[3]].0.1 }}`, `{{ 'x' is escaped }}`, `{{ (2.5).hex() }}`, `{{ (7).__class__ }}` | `True`, `Hello` and `World` on two lines, `[1, 2, 3]`, `2`, `False`, `0x1.4000000000000p+1`, `<class 'int'>` | each fails to render (method, filter or test not found; `.0.1` does not lex as two attributes) except `__class__`, which renders empty | expr_136, 145, 188, 216, 229, 232, 391, 392, 470 to 476, 523, 552 to 576, 595 to 626 |
+| E22 | `{{ range(3)\|tojson }}` as a remote call parameter: `{action_call_remote_method("m", r=range(3))}` (the runtime's own check of what `json.dumps` refuses sees an array, because the engine has no `range` or dict-view kind) | the call is refused: shutdown `json encoding error: Object of type range is not JSON serializable`, nothing sent (`webhooks.py:270-278`) | a remote call with `r` = `[0, 1, 2]` is made | tester's R1, R3 (the `Undefined` and bound-method cases match; world "actions") |
+| E23 | `{{ range }}`, `{{ dict }}`, `{{ namespace }}`, `{{ lipsum }}` (and `cycler`, `joiner`), also `{action_respond_info(range\|string)}` | `<class 'range'>`, `<class 'dict'>`, `<class 'jinja2.utils.Namespace'>`, ..., `<function generate_lorem_ipsum at 0x...>` (the last has an address) | `{{ range }}` prints `Function<range>()` (likewise `Function<dict>()`, `Function<namespace>()`); `range\|string` fails the render: `Function has no builtins` | ctx_ctx_names (probe p3-delayed) |
+| E24 | `{{ [1, [2, 3]].1.1 }}` (a dot, an integer, a dot, an integer) | `3` (the lexer reads `.1.1` after a dot as two integer subscripts) | the render fails: `Static member property must be an identifier` (`list.0` alone works; `.1.1` is probably lexed as the float 1.1) | c_pa_listidx2 |
+| E25 | `{{ 10**20 }}`, `{{ 12345678901 * 1000000000 }}`, `{{ 1e22\|int }}`; and a status integer beyond int64 (`extruder/big` = 123456789012345678901234567890) read as `{{ printer.extruder.big }}` | `100000000000000000000`, `12345678901000000000`, `10000000000000000000000`, and the status integer as it is | the render fails: `OverflowError: integer overflow (kjinja integers are 64-bit)`, the same for the product, and `integer beyond 64 bits` for `1e22\|int`; the status integer is loaded as a float and prints `1.2345678901234568e+29`. Adds three triggers to E4 (the declared deviation "ints beyond int64") | c_expr_num, c_pa_floats, x_patch_hugeint to x_patch_hugeint4 |
+| E26 | `{{ not printer }}`, `{% if printer %}`, `{{ printer.get("toolhead")\|length }}` | `False`, the `if` branch is taken (`GetStatusWrapper` has no `__bool__` or `__len__`, so it is truthy); `get` is an `UndefinedError` (no attribute `get`) | `True`, the `else` branch (the engine treats the printer object as an empty mapping); `get("toolhead")` works and gives `3` (a dict method on the printer object). Like E12 | c_pa_printer_bool, c_pa_attr_methods, c_pa_wrapper_attr (`{printer.cache}`, `{printer.eventtime}`, `{printer.printer}`: Python's `GetStatusWrapper` attributes print a dict, `None` and an object repr with an address; the engine prints nothing) |
+| E27 | `{{ printer\|string }}`, `{{ (printer\|string)\|length > 10 }}`, and a bound method printed as text (`{{ printer["x"].keys }}` on a dict that has the key `keys`) | `<gcode_macro.GetStatusWrapper object at 0x...>` and `<built-in method keys of dict object at 0x...>` (an address, so no stable text; the length test is `True`) | `printer\|string` fails: `the filter 'string' does not apply to type Object`; the bound method prints `Function<keys>({...the whole dict...})` | c_pa_printer_str, c_pa_shadow2, c_pa_wrapper_method |
 
 E6 matters most for RatOS-style macros: a variable that holds a dict (`variable_x: {}`) or `params|default({})` is ordinary
 macro style, and the engine stops the whole render at such a `default` filter. None of the RatOS goldens does it (no
@@ -102,6 +108,14 @@ container into itself, or Python features rarely used in macros. Also on the lis
 where Python prints a generator repr). Ids of the form `p4_*`, `expr_*` and `s_*` are the testers' scenarios (probe
 directories, gitignored); `s_*` are mine (probe `pf2`).
 
+E22 to E27 (third round, probe worlds `p3-delayed` and `p3-context` of the testers, and a world of mine, `pf3e`, with one
+macro per template above, which showed the same Jinja2 and engine results): none of them is reached by a real macro that
+passes its arguments as the RatOS set does (no `range`, dict view or `printer` is printed, a `.N.N` subscript, an integer
+beyond 2**63 or a `printer.get(...)` appears in the macro text as far as the names and counts show). E22 is the one place
+where the runtime and the engine meet: the runtime refuses what `json.dumps` refuses (an `Undefined`, a bound method, a key
+that is not a str, int, float, bool or None, a container that holds itself, all committed as scenarios of world "actions"),
+but a `range` or `dict.keys()` is an array in the engine and is not refused.
+
 E1 to E3: the engine's filters accept surplus arguments (keyword or positional) where a Python filter function raises
 `TypeError`, so a macro that has such a call fails at render in Klipper and runs in the C++ runtime. E5: `lipsum` is a
 Jinja2 default global that no RatOS macro uses; `lipsum(1, False, 1, 1)` raises `ValueError` on both sides and matched. None
@@ -110,6 +124,12 @@ or `int(` filter call with arguments 0; `**` appears in 1 macro, PRIME_BLOB, who
 
 ## History (one line of aggregates per step)
 
+- Probe findings, third round (2026-12-01): synthetic 58 to 101 scenarios (the new world actions has 41, world
+  delayed two more); six runtime or test-kit causes fixed (an empty `action_raise_error` message, the signatures of the four
+  action_* functions, a non-string remote method and the JSON key mapping, a NUL byte in an error text, a remote call that
+  `json.dumps` refuses, inf and NaN status values), two reference fixes (a fire job with no timer to fire, an effect that
+  creates an object); engine causes E22 to E27 recorded. RatOS totals unchanged: 2199 of 2199, ratos_diff cases 936 match 936,
+  `--effects-off` 2199 of 2199.
 - Probe findings, second round (2026-12-01): world selfref added (synthetic 55 to 58 scenarios), one runtime fix (a variable
   that contains itself), two test-kit or reference fixes, engine causes E6 to E21 recorded. RatOS totals unchanged: 2199 of
   2199, ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199.
