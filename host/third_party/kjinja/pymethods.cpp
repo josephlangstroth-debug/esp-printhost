@@ -62,8 +62,11 @@ struct Args {
     }
     // the argument number i, or the keyword `name`, or nullptr
     value get(size_t i, const char * name = nullptr) const {
+        if (name) for (const auto & k : kw) if (k.first == name) {
+            if (i < pos.size()) fail(std::string("TypeError: argument for the method given by name ('") + name + "') and position (" + std::to_string(i + 1) + ")");
+            return k.second;
+        }
         if (i < pos.size()) return pos[i];
-        if (name) for (const auto & k : kw) if (k.first == name) return k.second;
         return nullptr;
     }
     void check(const char * fname, size_t lo, size_t hi, std::initializer_list<const char *> names = {}) const {
@@ -330,10 +333,10 @@ bool py_equal(const value & a, const value & b) {
         if (array_seq(a) == value_array_t::SEQ_GENERATOR) return a.get() == b.get();
         if (array_seq(a) == value_array_t::SEQ_DICT_VIEW) {
             // a values() view has no __eq__ (two views are equal only when they are the same object); keys() and items() views are
-            // set-like and equal when they hold the same elements in any order, a keys view is never equal to a values or an items one
+            // set-like and equal when they hold the same elements in any order (also a keys view and an items view: they compare as sets)
             const auto ka = cast_val<value_array>(a)->aux[0], kb = cast_val<value_array>(b)->aux[0];
             if (ka == 1 || kb == 1) return a.get() == b.get();
-            if (ka != kb) return false;
+            (void) ka; (void) kb;   // keys and items views are both sets: {} keys() == {} items(), and (1,) as a key equals the item (1,)
             const auto & p = a->as_array();
             const auto & q = b->as_array();
             if (p.size() != q.size()) return false;
@@ -384,8 +387,14 @@ std::vector<value> attr_parts(const value & attribute) {
     for (;;) {
         const size_t e = s.find('.', b);
         const std::string part = s.substr(b, e == std::string::npos ? std::string::npos : e - b);
-        const bool digits = !part.empty() && part.size() < 19 && std::all_of(part.begin(), part.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
-        if (digits) parts.push_back(mk_val<value_int>(std::stoll(part))); else parts.push_back(mk_val<value_string>(part));
+        // `int(x) if x.isdigit() else x`: str.isdigit is Unicode (Arabic-Indic digits are ints, a superscript digit passes isdigit and then
+        // int() refuses it)
+        bool digits = !part.empty();
+        bool all_decimal = true;
+        for (const char32_t c : to32(part)) { if (!is_digit_py(c)) { digits = false; break; } if (!is_decimal_py(c)) all_decimal = false; }
+        if (digits && !all_decimal) fail("ValueError: invalid literal for int() with base 10: " + value_to_string_repr(mk_val<value_string>(part)));
+        const std::string ascii = digits ? py_decimal_digits_to_ascii(part) : part;
+        if (digits && ascii.size() < 19) parts.push_back(mk_val<value_int>(std::stoll(ascii))); else parts.push_back(mk_val<value_string>(part));
         if (e == std::string::npos) break;
         b = e + 1;
     }
@@ -403,7 +412,8 @@ value attr_key(const value & item, const std::vector<value> & parts, bool case_s
     value cur = item;
     for (const auto & part : parts) {
         value next = mk_val<value_undefined>();
-        if ((is_val<value_array>(cur) || is_val<value_string>(cur)) && is_intlike(part)) {
+        const bool no_getitem = is_val<value_array>(cur) && (array_seq(cur) == value_array_t::SEQ_GENERATOR || array_seq(cur) == value_array_t::SEQ_DICT_VIEW);   // an iterator has no element 0
+        if (!no_getitem && (is_val<value_array>(cur) || is_val<value_string>(cur)) && is_intlike(part)) {
             const std::vector<value> els = is_val<value_string>(cur) ? iter_values(cur) : cur->as_array();
             int64_t i = part->as_int();
             if (i < 0) i += static_cast<int64_t>(els.size());
@@ -961,7 +971,7 @@ value sum_add(const value & a, const value & b) {
         return mk_val<value_float>(a->as_float() + b->as_float());
     }
     if (is_val<value_string>(a) && is_val<value_string>(b)) return mk_val<value_string>(a->as_string().str() + b->as_string().str());
-    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind) {
+    if (is_val<value_array>(a) && is_val<value_array>(b) && a->kind == b->kind && array_seq(a) == value_array_t::SEQ_LIST && array_seq(b) == value_array_t::SEQ_LIST) {   // a generator, a range or a view cannot be added
         std::vector<value> items = a->as_array();
         items.insert(items.end(), b->as_array().begin(), b->as_array().end());
         if (is_val<value_tuple>(a)) return mk_val<value_tuple>(std::move(items));
@@ -1022,10 +1032,13 @@ void dict_update_from(value_object_t & d, const value & other) {
     }
     size_t n = 0;
     for (const auto & it : iter_values(other)) {
-        if (!is_val<value_array>(it) || it->as_array().size() != 2) {
-            fail("ValueError: dictionary update sequence element #" + std::to_string(n) + " is not a 2-sequence");
-        }
-        d.insert(it->as_array()[0], it->as_array()[1]);
+        // every item is an iterable of exactly two items (a 2-tuple or list, a 2-character str, a dict of two keys, a range(2)), as in dict(iterable)
+        std::vector<value> pair;
+        if (is_val<value_array>(it)) pair = array_seq(it) == value_array_t::SEQ_GENERATOR ? py_take_all(it)->as_array() : it->as_array();
+        else if (is_val<value_string>(it) || is_val<value_object>(it)) pair = iter_values(it);
+        else fail("TypeError: cannot convert dictionary update sequence element #" + std::to_string(n) + " to a sequence");
+        if (pair.size() != 2) fail("ValueError: dictionary update sequence element #" + std::to_string(n) + " has length " + std::to_string(pair.size()) + "; 2 is required");
+        d.insert(pair[0], pair[1]);
         n++;
     }
 }
@@ -1074,6 +1087,10 @@ value dict_method(const value & self, const std::string & name) {
     });
     if (name == "pop") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("pop", 1, 2);
+        if (a.self->as_ordered_object().empty()) {   // an empty dict never hashes the key
+            if (a.pos.size() > 1) return a.pos[1];
+            fail("KeyError: " + value_to_string_repr(a.pos[0]));
+        }
         if (!a.self->has_key(a.pos[0])) {
             if (a.pos.size() > 1) return a.pos[1];
             fail("KeyError: " + value_to_string_repr(a.pos[0]));
@@ -1179,8 +1196,8 @@ value list_method(const value & self, const std::string & name) {
     if (name == "pop") return bind([](const func_args & fa) -> value {
         Args a(fa); a.check("pop", 0, 1);
         auto & arr = const_cast<std::vector<value> &>(a.self->as_array());
+        int64_t i = a.pos.empty() ? -1 : need_int(a.pos[0]);   // the argument is checked before the list
         if (arr.empty()) fail("IndexError: pop from empty list");
-        int64_t i = a.pos.empty() ? -1 : need_int(a.pos[0]);
         if (i < 0) i += static_cast<int64_t>(arr.size());
         if (i < 0 || i >= static_cast<int64_t>(arr.size())) fail("IndexError: pop index out of range");
         value v = arr[static_cast<size_t>(i)];
@@ -1914,6 +1931,8 @@ value lookup_field(const std::string & field, const std::vector<value> & args, c
                 value k = numeric ? mk_int(std::stoll(key)) : mk_str(key);
                 if (!cur->has_key(k)) fail("KeyError: " + value_to_string_repr(k));
                 cur = cur->at(k);
+            } else if (is_val<value_array>(cur) && (array_seq(cur) == value_array_t::SEQ_GENERATOR || array_seq(cur) == value_array_t::SEQ_DICT_VIEW)) {
+                fail("TypeError: '" + py_type_name(cur) + "' object is not subscriptable");   // a dict view and a generator have no __getitem__
             } else if (is_val<value_array>(cur) || is_val<value_string>(cur)) {
                 if (!numeric) fail("TypeError: " + std::string(is_val<value_string>(cur) ? "string" : "list") + " indices must be integers or slices, not str");
                 const int64_t idx = std::stoll(key);
@@ -2414,7 +2433,7 @@ value py_get_attr_impl(const value & object, const std::string & name) {
             return mk_str(fn->name);
         }
         if (fn->is_macro) {   // the attributes of Jinja2's Macro
-            if (name == "name") return fn->name == "caller" ? mk_val<value_none>() : mk_str(fn->name);   // a call block's caller has no name
+            if (name == "name") return fn->name.empty() ? mk_val<value_none>() : mk_str(fn->name);   // a call block's caller has no name
             if (name == "arguments") { std::vector<value> a; for (const auto & n : fn->macro_args) a.push_back(mk_str(n)); return tuple_of(std::move(a)); }
             if (name == "catch_kwargs") return mk_bool(fn->macro_catch_kwargs);
             if (name == "catch_varargs") return mk_bool(fn->macro_catch_varargs);

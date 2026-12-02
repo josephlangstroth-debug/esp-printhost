@@ -8,6 +8,8 @@
 
 namespace jinja {
 
+std::string py_decimal_digits_to_ascii(const std::string & s);   // every Unicode decimal digit as the ASCII digit of the same value
+
 // `fmt % arg` as CPython evaluates it for a str on the left. `arg` is the right operand as it came from the template:
 // a tuple supplies the positional values, a dict the %(name)s values, anything else is the single value. Conversions
 // s r a d i u o x X e E f F g G c %%, flags - + space # 0, width and precision (also `*`), h l L ignored.

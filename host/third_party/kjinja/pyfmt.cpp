@@ -145,7 +145,8 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
     std::vector<value> args;
     if (is_tuple) args = arg->as_array(); else args.push_back(arg);
     // CPython treats any non-tuple, non-str object with __getitem__ as a mapping: a dict, a list, an Undefined
-    const bool mapping_arg = !is_tuple && (is_val<value_object>(arg) || is_val<value_array>(arg) || arg->is_undefined());
+    // (a dict view and a generator have no __getitem__: they are plain arguments, `'' % d.keys()` has an argument too many)
+    const bool mapping_arg = !is_tuple && (is_val<value_object>(arg) || (is_val<value_array>(arg) && array_seq(arg) != value_array_t::SEQ_GENERATOR && array_seq(arg) != value_array_t::SEQ_DICT_VIEW) || arg->is_undefined());
     size_t idx = 0;
     auto next_arg = [&]() -> value {
         if (idx >= args.size()) fail("TypeError: not enough arguments for format string");
@@ -176,7 +177,7 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
             if (depth > 0) fail("ValueError: incomplete format key");
             const std::string key = fmt.substr(i + 1, j - i - 2);
             if (!is_val<value_object>(arg)) {
-                if (is_val<value_array>(arg) && !is_tuple) fail("TypeError: list indices must be integers or slices, not str");
+                if (is_val<value_array>(arg) && !is_tuple && mapping_arg) fail("TypeError: list indices must be integers or slices, not str");
                 if (arg->is_undefined()) fail("UndefinedError: the value is undefined");
                 fail("TypeError: format requires a mapping");
             }
@@ -562,6 +563,8 @@ bool py_int_from_float(double f, int64_t & result) {
 [[noreturn]] void undefined_error(const value & v) { fail("UndefinedError: " + v->type() + " used as a number"); }
 
 } // namespace
+
+std::string py_decimal_digits_to_ascii(const std::string & s) { return decimal_digits_to_ascii(s); }
 
 bool py_parse_float(const std::string & text, double & result) { return py_float_from_string(text, result); }
 bool py_parse_int(const std::string & text, int base, int64_t & result) { return py_int_from_string(text, base, result); }
