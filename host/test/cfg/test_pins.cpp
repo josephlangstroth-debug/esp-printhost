@@ -2,6 +2,7 @@
 // PinResolver, PinSpace, board_pins, the [mcu] reads and the module runner against the oracle vectors and by hand.
 #include "tests.h"
 #include "testkit.h"
+#include "replay.h"
 #include "result_json.h"
 
 #include "ph/cfg/loader.h"
@@ -20,61 +21,6 @@ using namespace ph::cfg;
 using nlohmann::json;
 
 namespace {
-
-json params_json(const PinParams& p, bool with_share) {
-    json j = {{"chip_name", p.chip_name}, {"pin", p.pin}, {"invert", p.invert}, {"pullup", p.pullup}};
-    if (with_share) j["share_type"] = p.share_type ? json(*p.share_type) : json(nullptr);
-    return j;
-}
-
-json state_json(PinSpace& ps) {
-    json st = json::object();
-    for (const std::string& n : ps.chip_names()) {
-        json a = json::object(), r = json::object();
-        for (const auto& kv : ps.get_pin_resolver(n).aliases()) a[kv.first] = kv.second;
-        for (const auto& kv : ps.get_pin_resolver(n).reserved()) r[kv.first] = kv.second;
-        st[n] = {{"aliases", a}, {"reserved", r}};
-    }
-    return st;
-}
-
-json run_op(PinSpace& ps, const json& o) {
-    const std::string op = o["op"];
-    try {
-        json v = nullptr;
-        if (op == "register_chip") {
-            ps.register_chip(o["name"].get<std::string>(), ChipKind::Virtual);
-        } else if (op == "alias") {
-            ps.get_pin_resolver(o["chip"].get<std::string>()).alias_pin(o["alias"].get<std::string>(), o["pin"].get<std::string>());
-        } else if (op == "reserve") {
-            ps.get_pin_resolver(o["chip"].get<std::string>()).reserve_pin(o["pin"].get<std::string>(), o["name"].get<std::string>());
-        } else if (op == "parse") {
-            v = params_json(ps.parse_pin(o["desc"].get<std::string>(), o.value("invert", false), o.value("pullup", false)), false);
-        } else if (op == "lookup") {
-            std::optional<std::string> share;
-            if (o.contains("share") && !o["share"].is_null()) share = o["share"].get<std::string>();
-            v = params_json(ps.lookup_pin(o["desc"].get<std::string>(), o.value("invert", false), o.value("pullup", false), share), true);
-        } else if (op == "setup") {
-            v = params_json(ps.setup_pin(o["type"].get<std::string>(), o["desc"].get<std::string>()), true);
-        } else if (op == "allow_multi") {
-            ps.allow_multi_use_pin(o["desc"].get<std::string>());
-        } else if (op == "reset") {
-            PinParams p;
-            p.chip_name = o["chip"].get<std::string>();
-            p.pin = o["pin"].get<std::string>();
-            ps.reset_pin_sharing(p);
-        } else if (op == "claim") {
-            v = ps.get_pin_resolver(o["chip"].get<std::string>()).claim(o["name"].get<std::string>());
-        } else if (op == "update_command") {
-            v = ps.get_pin_resolver(o["chip"].get<std::string>()).update_command(o["cmd"].get<std::string>());
-        } else {
-            CHECK(false);
-        }
-        return {{"ok", true}, {"value", v}};
-    } catch (const PinError& e) {
-        return {{"ok", false}, {"error", e.what()}};
-    }
-}
 
 struct Fx {
     MemBackend mem;
@@ -113,7 +59,7 @@ json run_board_pins(const std::string& cfg, const std::vector<std::string>& chip
     } catch (const PinError& e) {
         err = e.what();
     }
-    return {{"ok", err.is_null()}, {"error", err}, {"state", state_json(fx.ps)}, {"tracker", fx.tracker()}};
+    return {{"ok", err.is_null()}, {"error", err}, {"state", pins_state_json(fx.ps)}, {"tracker", fx.tracker()}};
 }
 
 template <class F>
@@ -141,11 +87,7 @@ void test_pins_vectors() {
     CHECK(cases.size() >= 150);
     int bad = 0;
     for (const json& c : cases) {
-        PinSpace ps;
-        for (const json& n : c["chips"]) ps.register_chip(n.get<std::string>(), ChipKind::Virtual);
-        json results = json::array();
-        for (const json& o : c["ops"]) results.push_back(run_op(ps, o));
-        json got = {{"results", results}, {"state", state_json(ps)}};
+        json got = run_pins_case(c);
         if (got == c["expect"]) {
             CHECK(true);
             continue;

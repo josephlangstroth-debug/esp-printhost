@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "tests.h"
+#include "replay.h"
 #include "testkit.h"
 
 #include "ph/cfg/glob.h"
@@ -62,12 +63,9 @@ void test_glob_vectors() {
     auto cases = read_jsonl(std::string(vector_dir()) + "/unit/glob.jsonl");
     CHECK(cases.size() >= 80);
     for (auto& c : cases) {
-        Tree t;
-        for (auto& kv : c["files"].items()) t.file(kv.key());
-        for (auto& d : c["dirs"]) t.dir(d.get<std::string>());
         const std::string pat = c["pattern"];
         std::vector<std::string> want = c["expect"].get<std::vector<std::string>>();
-        if (gl(t, pat) != want) {
+        if (run_glob_case(c) != want) {
             std::printf("glob '%s' (%s)\n", pat.c_str(), c["id"].get<std::string>().c_str());
             CHECK(false);
         } else {

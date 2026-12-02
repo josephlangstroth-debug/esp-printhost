@@ -18,6 +18,12 @@ struct LoadOptions {
     Limits limits;
 };
 
+// Measurements of one load (plan Task 18, gate G8).
+struct LoadStats {
+    size_t peak_open_text_bytes = 0;  // the most text the include walker held at once: the sum over the open files of the include stack
+    size_t files_read = 0;            // read attempts, the length of ConfigStore::files()
+};
+
 struct Loaded {
     std::shared_ptr<const ConfigStore> config;    // regular text, includes flattened, the autosave block merged in (source '*AUTOSAVE*', Origin::file kAutosaveFile)
     std::shared_ptr<const ConfigStore> autosave;  // the block alone (file 0 = the top file); always set, empty when there is no block
@@ -25,6 +31,7 @@ struct Loaded {
     std::string top_text;                         // top file as read_config_file returns it
     std::vector<std::string> warnings;            // the autosave corruption strings
     LoadReport report;
+    LoadStats stats;
 };
 
 enum ReadCode { kReadOk = 0, kReadOpenFailed = 1, kReadTooBig = 2 };
@@ -35,7 +42,8 @@ int read_config_file(FileSource&, std::string_view vpath, const Limits&, std::st
 
 // configfile.py:187-232 for one top file. The top file is added to the store's files() first. False when any Error was added to
 // `report` during the call. Explicit stack, no recursion.
-bool build_fileconfig_with_includes(FileSource&, std::string_view data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&);
+bool build_fileconfig_with_includes(FileSource&, std::string_view data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&,
+                                    LoadStats* stats = nullptr);
 
 // configfile.py:301-313: the autosave block is split off first, strip_duplicates runs against the regular store, then the block is
 // merged. A relative main_path is joined against "/".

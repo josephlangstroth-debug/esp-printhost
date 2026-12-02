@@ -173,4 +173,13 @@ void test_vars_literal_rejected_covers_value_and_syntax_errors();
 void test_vars_nonascii_name_is_host_refused();
 void test_parser_strict_profile_duplicates();
 
+
+void test_canon_json_matches_python();
+void test_fuzz_apply_ops_by_hand();
+void test_fuzz_slice_reader();
+void test_fuzz_slice_getter();
+void test_fuzz_slice_glob();
+void test_fuzz_slice_pins();
+void test_fuzz_slice_save();
+
 }  // namespace cfgt

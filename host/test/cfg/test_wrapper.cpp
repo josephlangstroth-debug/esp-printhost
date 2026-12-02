@@ -2,6 +2,7 @@
 // PyVal, ConfigWrapper, AccessTracker, DeprecationLog and check_unused against the oracle vectors and by hand.
 #include "tests.h"
 #include "testkit.h"
+#include "replay.h"
 #include "result_json.h"
 
 #include "ph/cfg/autosave.h"
@@ -23,22 +24,6 @@ using namespace ph::cfg;
 using nlohmann::json;
 
 namespace {
-
-// The oracle's main file: cfg, then (block not empty) the header and every block line behind '#*# ' (oracle_wrapper.file_text).
-std::string file_text(const std::string& cfg, const std::string& block) {
-    if (block.empty()) return cfg;
-    std::string out = cfg + std::string(kAutosaveHeader);
-    size_t pos = 0;
-    while (pos < block.size()) {
-        size_t nl = block.find('\n', pos);
-        std::string line = block.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
-        out += line.empty() ? "#*#" : "#*# " + line;
-        out += '\n';
-        if (nl == std::string::npos) break;
-        pos = nl + 1;
-    }
-    return out;
-}
 
 struct Fx {
     MemBackend mem;
@@ -64,94 +49,6 @@ std::string err(F f) {
     return "<no throw>";
 }
 
-json warning_json(const DeprecationLog::Warning& w) {
-    json j = {{"type", w.type}, {"message", w.message}};
-    if (w.type != "runtime_warning") {
-        if (w.value) j["value"] = *w.value;
-        j["section"] = w.section;
-        j["option"] = w.option;
-    }
-    return j;
-}
-
-std::optional<PyNum> opt_num(const json& c, const char* key) {
-    if (!c.contains(key) || c[key].is_null()) return std::nullopt;
-    return pynum_from_json(c[key]);
-}
-
-json run_call(Fx& fx, const json& c) {
-    ConfigWrapper w = fx.w(c["section"].get<std::string>());
-    const std::string op = c["op"];
-    const std::string opt = c.value("option", "");
-    Dflt d;
-    if (c.contains("default") && !c["default"].contains("required")) d = pyval_from_json(c["default"]);
-    const bool note = c.value("note", true);
-    try {
-        PyVal v = PyVal::none();
-        if (op == "get") {
-            v = w.get(opt, d, note);
-        } else if (op == "getint") {
-            v = w.getint(opt, d, opt_num(c, "minval"), opt_num(c, "maxval"), note);
-        } else if (op == "getfloat") {
-            v = w.getfloat(opt, d, opt_num(c, "minval"), opt_num(c, "maxval"), opt_num(c, "above"), opt_num(c, "below"), note);
-        } else if (op == "getboolean") {
-            v = w.getboolean(opt, d, note);
-        } else if (op == "getchoice") {
-            std::vector<std::pair<PyVal, PyVal>> ch;
-            for (const json& kv : c["choices"]) ch.push_back({pyval_from_json(kv[0]), pyval_from_json(kv[1])});
-            v = w.getchoice(opt, ch, d, note);
-        } else if (op == "getlists") {
-            std::vector<std::string> seps = c["seps"].get<std::vector<std::string>>();
-            std::optional<int> count;
-            if (c.contains("count") && !c["count"].is_null()) count = c["count"].get<int>();
-            const std::string e = c.value("elem", "str");
-            v = w.getlists(opt, d, seps, count, e == "int" ? ElemKind::Int : e == "float" ? ElemKind::Float : ElemKind::Str, note);
-        } else if (op == "has_section") {
-            v = PyVal::boolean(w.has_section(opt));
-        } else if (op == "prefix_options") {
-            std::vector<PyVal> t;
-            for (const std::string& o : w.get_prefix_options(opt)) t.push_back(PyVal::str(o));
-            v = PyVal::tuple(std::move(t));
-        } else if (op == "prefix_sections") {
-            std::vector<PyVal> t;
-            for (const ConfigWrapper& s : w.get_prefix_sections(opt)) t.push_back(PyVal::str(s.get_name()));
-            v = PyVal::tuple(std::move(t));
-        } else if (op == "deprecate") {
-            std::optional<std::string> val;
-            if (c.contains("value") && !c["value"].is_null()) val = c["value"].get<std::string>();
-            w.deprecate(opt, val);
-        } else if (op == "runtime_warning") {
-            fx.dep.runtime_warning(c["message"].get<std::string>());
-        } else {
-            CHECK(false);
-        }
-        return {{"ok", true}, {"value", pyval_to_json(v)}};
-    } catch (const ConfigError& e) {
-        return {{"ok", false}, {"error", e.what()}};
-    }
-}
-
-json run_wrapper_case(const json& c) {
-    Fx fx(file_text(c["cfg"].get<std::string>(), c.value("autosave", "")));
-    CHECK(fx.l.report.loaded());
-    json results = json::array();
-    for (const json& call : c["calls"]) results.push_back(run_call(fx, call));
-    json tracker = json::array();
-    for (const auto& it : fx.tr.items()) tracker.push_back(json::array({it.first.first, it.first.second, pyval_to_json(it.second)}));
-    json warnings = json::array();
-    for (const auto& w : fx.dep.status_warnings()) warnings.push_back(warning_json(w));
-    std::set<std::string> objects;
-    for (const json& o : c["objects"]) objects.insert(o.get<std::string>());
-    LoadReport rep;
-    std::vector<SettingEntry> settings;
-    check_unused(*fx.l.config, fx.tr, *fx.l.autosave, objects, rep, settings);
-    json st = json::array();
-    for (const SettingEntry& e : settings) st.push_back(json::array({e.section, e.option, pyval_to_json(e.value)}));
-    const Diag* first = rep.klipper_first();
-    json check = {{"ok", rep.loaded()}, {"error", first ? json(first->text) : json(nullptr)}, {"settings", st}};
-    return {{"results", results}, {"tracker", tracker}, {"warnings", warnings}, {"check", check}};
-}
-
 PyVal I(int64_t i) { return PyVal::integer(i); }
 
 }  // namespace
@@ -162,6 +59,8 @@ void test_getter_vectors() {
     int bad = 0;
     for (const json& c : cases) {
         json got = run_wrapper_case(c);
+        CHECK(!got.contains("load_failed"));
+        if (got.contains("load_failed")) continue;
         const json& exp = c["expect"];
         for (const char* part : {"results", "tracker", "warnings", "check"}) {
             if (got[part] == exp[part]) {

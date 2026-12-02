@@ -1,0 +1,45 @@
+# python 3.12.3
+{"id":"canon_0","op":"canon","in":"","expect":"\"\""}
+{"id":"canon_1","op":"canon","in":"a","expect":"\"a\""}
+{"id":"canon_2","op":"canon","in":"plain text","expect":"\"plain text\""}
+{"id":"canon_3","op":"canon","in":"say \"hi\"","expect":"\"say \\\"hi\\\"\""}
+{"id":"canon_4","op":"canon","in":"back\\slash","expect":"\"back\\\\slash\""}
+{"id":"canon_5","op":"canon","in":"tab\there","expect":"\"tab\\there\""}
+{"id":"canon_6","op":"canon","in":"nl\nhere","expect":"\"nl\\nhere\""}
+{"id":"canon_7","op":"canon","in":"cr\rhere","expect":"\"cr\\rhere\""}
+{"id":"canon_8","op":"canon","in":"\b\f","expect":"\"\\b\\f\""}
+{"id":"canon_9","op":"canon","in":"\u0000","expect":"\"\\u0000\""}
+{"id":"canon_10","op":"canon","in":"\u0001\u0002\u001f","expect":"\"\\u0001\\u0002\\u001f\""}
+{"id":"canon_11","op":"canon","in":"\u007f","expect":"\"\\u007f\""}
+{"id":"canon_12","op":"canon","in":"\u0080","expect":"\"\\u0080\""}
+{"id":"canon_13","op":"canon","in":"\u00a0","expect":"\"\\u00a0\""}
+{"id":"canon_14","op":"canon","in":"\u00e9","expect":"\"\\u00e9\""}
+{"id":"canon_15","op":"canon","in":"caf\u00e9","expect":"\"caf\\u00e9\""}
+{"id":"canon_16","op":"canon","in":"\u00ff","expect":"\"\\u00ff\""}
+{"id":"canon_17","op":"canon","in":"\u0100","expect":"\"\\u0100\""}
+{"id":"canon_18","op":"canon","in":"\u2028\u2029","expect":"\"\\u2028\\u2029\""}
+{"id":"canon_19","op":"canon","in":"\ufeff","expect":"\"\\ufeff\""}
+{"id":"canon_20","op":"canon","in":"\u3000","expect":"\"\\u3000\""}
+{"id":"canon_21","op":"canon","in":"\uffff","expect":"\"\\uffff\""}
+{"id":"canon_22","op":"canon","in":"\ud83d\ude00","expect":"\"\\ud83d\\ude00\""}
+{"id":"canon_23","op":"canon","in":"a\ud83d\ude00b","expect":"\"a\\ud83d\\ude00b\""}
+{"id":"canon_24","op":"canon","in":"\ud800\udc00","expect":"\"\\ud800\\udc00\""}
+{"id":"canon_25","op":"canon","in":"\udbff\udfff","expect":"\"\\udbff\\udfff\""}
+{"id":"canon_26","op":"canon","in":"\u0130\u00c4","expect":"\"\\u0130\\u00c4\""}
+{"id":"canon_27","op":"canon","in":"#*# [a]\n#*# x = 1\n","expect":"\"#*# [a]\\n#*# x = 1\\n\""}
+{"id":"canon_28","op":"canon","in":"/v/inc/a.cfg","expect":"\"/v/inc/a.cfg\""}
+{"id":"canon_29","op":"canon","in":"[include x]","expect":"\"[include x]\""}
+{"id":"canon_30","op":"canon","in":"mixed \u0000 \u00e9 \ud83d\ude00 \n","expect":"\"mixed \\u0000 \\u00e9 \\ud83d\\ude00 \\n\""}
+{"id":"canon_31","op":"canon","in":{"b":1,"a":[1,2]},"expect":"{\"a\":[1,2],\"b\":1}"}
+{"id":"canon_32","op":"canon","in":{"z":null,"y":true,"x":false},"expect":"{\"x\":false,\"y\":true,\"z\":null}"}
+{"id":"canon_33","op":"canon","in":{"k":{"b":"B","a":"A"},"j":[]},"expect":"{\"j\":[],\"k\":{\"a\":\"A\",\"b\":\"B\"}}"}
+{"id":"canon_34","op":"canon","in":[],"expect":"[]"}
+{"id":"canon_35","op":"canon","in":{},"expect":"{}"}
+{"id":"canon_36","op":"canon","in":[[1,"x"],["y",null]],"expect":"[[1,\"x\"],[\"y\",null]]"}
+{"id":"canon_37","op":"canon","in":{"\u00e9":"\ud83d\ude00","a":"b"},"expect":"{\"a\":\"b\",\"\\u00e9\":\"\\ud83d\\ude00\"}"}
+{"id":"canon_38","op":"canon","in":12345678901234,"expect":"12345678901234"}
+{"id":"canon_39","op":"canon","in":-7,"expect":"-7"}
+{"id":"canon_40","op":"canon","in":0,"expect":"0"}
+{"id":"canon_41","op":"canon","in":null,"expect":"null"}
+{"id":"canon_42","op":"canon","in":true,"expect":"true"}
+{"id":"canon_43","op":"canon","in":false,"expect":"false"}

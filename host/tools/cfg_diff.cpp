@@ -9,10 +9,18 @@
 //   cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]
 //                                                 macro_specs of the chain at <mount dir> (mounted at /v, main file <main>, e.g. /printer.cfg) against the
 //                                                 expected macros_raw file; with the tracker file (oracle_specs.py --chain output) also every touched getter
+//   cfg_diff fuzz <kind> <file>... [--seeds-dir D] [--chains-dir D]
+//                                                 fuzz case lines (gen_fuzz.py): reader, getter, glob, pins, save; each line carries the SHA-256 of the oracle result
+//   cfg_diff explain <kind> <file> <id>             the host's full result for one fuzz line, to diff against gen_fuzz.py --explain
+//   cfg_diff measure <chains-dir> <name>            gate G8: peak heap (allocation counter), the most text open at once and bytes per second of 20 loads
+//   cfg_diff fuzzcrash <seconds> <seed>             random mutations of the synthetic seeds through the loader and its readers, no oracle
+//   cfg_diff gate <test/cfg dir>                    every comparison of tasks 8-17 over the files found below the directory, printed as the gate table (G1-G6, G8)
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
 #include "compare.h"
+#include "fuzz_apply.h"
 #include "pack_writer.h"
+#include "replay.h"
 #include "result_json.h"
 #include "sha256.h"
 
@@ -20,16 +28,23 @@
 #include "ph/cfg/loader.h"
 #include "ph/cfg/modules.h"
 #include "ph/cfg/pack.h"
+#include "ph/cfg/pins.h"
+#include "ph/cfg/save.h"
 #include "ph/cfg/policy.h"
 #include "ph/cfg/specs.h"
+#include "ph/cfg/wrapper.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,6 +55,13 @@ using nlohmann::json;
 namespace fs = std::filesystem;
 
 namespace {
+
+// `cfg_diff gate` calls the commands below with this set: the per-item lines are not printed, mismatches always are.
+bool g_quiet = false;
+#define OUT(...) \
+    do { \
+        if (!g_quiet) std::printf(__VA_ARGS__); \
+    } while (0)
 
 struct Counts {
     int exact = 0, host_refused = 0, inexact = 0, mismatch = 0;
@@ -58,7 +80,7 @@ struct Counts {
 
 const std::vector<std::string> kFields = {"files", "sections", "defaults", "raw_config", "autosave", "warnings"};
 
-int cmd_reader(int argc, char** argv) {
+int cmd_reader(int argc, char** argv, Counts* counts_out = nullptr, int* total_out = nullptr) {
     Counts n;
     int total = 0;
     bool via_pack = false;
@@ -81,15 +103,17 @@ int cmd_reader(int argc, char** argv) {
             cfgt::Mismatch m = cfgt::compare_result(c["expect"], r, kFields);
             n.add(m.verdict);
             if (m.verdict == cfgt::Verdict::Mismatch) std::printf("%s: MISMATCH %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
-            if (m.verdict == cfgt::Verdict::HostRefused) std::printf("%s: host-refused %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
+            if (m.verdict == cfgt::Verdict::HostRefused) OUT("%s: host-refused %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
         }
     }
-    std::printf("%d cases%s\n", total, via_pack ? " via pack" : "");
-    n.print();
+    OUT("%d cases%s\n", total, via_pack ? " via pack" : "");
+    if (counts_out) *counts_out = n;
+    if (total_out) *total_out = total;
+    if (!g_quiet) n.print();
     return n.mismatch ? 1 : 0;
 }
 
-int cmd_chains(int argc, char** argv) {
+int cmd_chains(int argc, char** argv, Counts* counts_out = nullptr, size_t* chains_out = nullptr) {
     std::string image, pack_path;
     bool via_pack = false;
     if (argc >= 2 && std::string(argv[0]) == "--pack") {
@@ -131,6 +155,7 @@ int cmd_chains(int argc, char** argv) {
         return 2;
     }
     Counts n;
+    size_t compared = 0;
     for (const std::string& name : names) {
         std::ifstream gf(golden / (name + ".json"), std::ios::binary);
         json expected = json::parse(gf);
@@ -138,7 +163,7 @@ int cmd_chains(int argc, char** argv) {
         const std::string main = name == "oracle-root" ? "/v/RatOS.cfg" : "/v/printer.cfg";
         if (via_pack && name == "oracle-root") {
             // The oracle root holds the tree at its top, not under RatOS/; there is nothing for a mount at /v/RatOS to shadow.
-            std::printf("%s: skipped via pack (its tree is at the root of the chain, not below RatOS/)\n", name.c_str());
+            OUT("%s: skipped via pack (its tree is at the root of the chain, not below RatOS/)\n", name.c_str());
             continue;
         }
         ph::cfg::DirBackend disk(dir.string());
@@ -152,8 +177,10 @@ int cmd_chains(int argc, char** argv) {
         json r = cfgt::result_json(l);
         cfgt::Mismatch m = cfgt::compare_result(expected, r, kFields);
         n.add(m.verdict);
+        ++compared;
         if (m.verdict == cfgt::Verdict::Mismatch) {
             std::printf("%s: MISMATCH %s\n", name.c_str(), m.what.c_str());
+        } else if (g_quiet) {
         } else if (r["ok"].get<bool>()) {
             size_t options = 0;
             for (const auto& s : r["sections"]) options += s["options"].size();
@@ -163,13 +190,15 @@ int cmd_chains(int argc, char** argv) {
             if (via_pack) std::printf("%s: via pack\n", name.c_str());
         }
     }
-    n.print();
+    if (counts_out) *counts_out = n;
+    if (chains_out) *chains_out = compared;
+    if (!g_quiet) n.print();
     return n.mismatch ? 1 : 0;
 }
 
 // The section kinds of every chain (Task 12, gate G6): the first word of each section name of golden/<name>.json, listed when the policy
 // table has no row for it. Exit 1 when any chain has such a kind.
-int cmd_kinds(int argc, char** argv) {
+int cmd_kinds(int argc, char** argv, size_t* chains_out = nullptr, std::string* unlisted_out = nullptr) {
     if (argc < 1) {
         std::printf("usage: cfg_diff kinds <golden-dir>\n");
         return 2;
@@ -196,17 +225,22 @@ int cmd_kinds(int argc, char** argv) {
         }
         std::string list;
         for (const std::string& u : unlisted) list += (list.empty() ? "" : ",") + u;
-        std::printf("%s: kinds=%zu unlisted=[%s]\n", name.c_str(), kinds.size(), list.c_str());
-        if (!unlisted.empty()) bad++;
+        OUT("%s: kinds=%zu unlisted=[%s]\n", name.c_str(), kinds.size(), list.c_str());
+        if (!unlisted.empty()) {
+            bad++;
+            if (unlisted_out) *unlisted_out += (unlisted_out->empty() ? "" : "; ") + name + ":" + list;
+        }
     }
-    std::printf("kinds: %zu chains, with unlisted kinds=%d\n", names.size(), bad);
+    if (chains_out) *chains_out = names.size();
+    OUT("kinds: %zu chains, with unlisted kinds=%d\n", names.size(), bad);
     return bad ? 1 : 0;
 }
 
 // The pin objects of every chain (Task 11): chips, objects, aliases and reserved pins, the first error and every getter the real
 // mcu.py/board_pins.py sequence touched, against golden/<name>.pins.json. After an expected error only the prefix up to it is compared:
 // Klipper stops there, the host runs the later modules too.
-int cmd_pins_chains(int argc, char** argv) {
+int cmd_pins_chains(int argc, char** argv, size_t* chains_out = nullptr,
+                    std::map<std::string, std::set<std::pair<std::string, std::string>>>* touched_out = nullptr) {
     if (argc < 2) {
         std::printf("usage: cfg_diff pins-chains <golden-dir> <chains-dir>\n");
         return 2;
@@ -269,17 +303,21 @@ int cmd_pins_chains(int argc, char** argv) {
             aliases += kv.value()["aliases"].size();
             reserved += kv.value()["reserved"].size();
         }
+        if (touched_out)
+            for (const json& t : r["tracker"]) (*touched_out)[name].insert({t[0].get<std::string>(), t[1].get<std::string>()});
         if (expected["error"].is_null())
-            std::printf("%s: pins ok chips=%zu aliases=%zu reserved=%zu\n", name.c_str(), r["chips"].size(), aliases, reserved);
+            OUT("%s: pins ok chips=%zu aliases=%zu reserved=%zu\n", name.c_str(), r["chips"].size(), aliases, reserved);
         else
-            std::printf("%s: pins error equal (%s)\n", name.c_str(), expected["error"].get<std::string>().c_str());
+            OUT("%s: pins error equal (%s)\n", name.c_str(), expected["error"].get<std::string>().c_str());
     }
-    std::printf("pins-chains: %zu chains, mismatch=%d\n", names.size(), bad);
+    if (chains_out) *chains_out = names.size();
+    OUT("pins-chains: %zu chains, mismatch=%d\n", names.size(), bad);
     return bad ? 1 : 0;
 }
 
 // macro_specs over one chain against the real GCodeMacro and DelayedGcode (Task 15, gate G4).
-int cmd_macros(int argc, char** argv) {
+int cmd_macros(int argc, char** argv, size_t* nmacros = nullptr, size_t* ndelayed = nullptr,
+               std::set<std::pair<std::string, std::string>>* touched_out = nullptr) {
     if (argc != 3 && argc != 4) {
         std::printf("usage: cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]\n");
         return 2;
@@ -327,7 +365,9 @@ int cmd_macros(int argc, char** argv) {
             }
         }
     }
-    std::printf("macros: %zu delayed: %zu mismatches: %d\n", macros.size(), delayed.size(), bad);
+    OUT("macros: %zu delayed: %zu mismatches: %d\n", macros.size(), delayed.size(), bad);
+    if (nmacros) *nmacros = macros.size();
+    if (ndelayed) *ndelayed = delayed.size();
     if (argc == 4) {
         std::ifstream tf(argv[3], std::ios::binary);
         if (!tf) {
@@ -348,10 +388,462 @@ int cmd_macros(int argc, char** argv) {
             const std::string w = ph::cfg::py_first_word(std::string(l.config->name_of(s)));
             if (w == "gcode_macro" || w == "delayed_gcode") options += s.opts.size();
         }
-        std::printf("tracker: %zu touched of %zu options, mismatches: %d\n", have.size(), options, tbad);
+        OUT("tracker: %zu touched of %zu options, mismatches: %d\n", have.size(), options, tbad);
+        if (touched_out)
+            for (const json& t : have) touched_out->insert({t[0].get<std::string>(), t[1].get<std::string>()});
         bad += tbad;
     }
     return bad ? 1 : 0;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Task 18: fuzz replay, limits measurement, crash fuzz and the gate table.
+
+std::string cfg_dir_default() { return CFGT_CFG_DIR; }
+
+std::string hex_to_bytes(const std::string& h) {
+    std::string r;
+    auto v = [](char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; };
+    for (size_t i = 0; i + 1 < h.size(); i += 2) r += static_cast<char>(v(h[i]) * 16 + v(h[i + 1]));
+    return r;
+}
+
+cfgt::FuzzEnv default_env(const std::string& cfg = cfg_dir_default()) { return cfgt::FuzzEnv{cfg + "/fuzz-seeds", cfg + "/ref/chains"}; }
+
+const char* kind_of_file(const std::string& name) {
+    for (const char* k : {"reader", "getter", "glob", "pins", "save"})
+        if (name.compare(0, std::string(k).size(), k) == 0) return k;
+    return nullptr;
+}
+
+// Replays one fuzz file; returns the number of lines. `catalogue` (reader files) counts the Klipper error texts of the design catalogue.
+size_t fuzz_file(const std::string& kind, const std::string& path, const cfgt::FuzzEnv& env, Counts& n, std::map<std::string, size_t>* catalogue, int& printed) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        std::printf("cannot open %s\n", path.c_str());
+        ++n.mismatch;
+        return 0;
+    }
+    static const char* kCatalogue[] = {"Unable to open config file", "Include file '", "Recursive include of config file", "Source contains parsing errors",
+                                       "File contains no section headers"};
+    std::string text;
+    size_t lines = 0;
+    while (std::getline(f, text)) {
+        if (text.empty()) continue;
+        const json line = json::parse(text);
+        ++lines;
+        const cfgt::FuzzResult r = cfgt::fuzz_check(kind, line, env);
+        n.add(r.verdict);
+        if (r.verdict == cfgt::Verdict::Mismatch && printed < 20) {
+            ++printed;
+            std::printf("%s: MISMATCH %s\n", line["id"].get<std::string>().c_str(), r.what.c_str());
+        }
+        if (catalogue && !line["ok"].get<bool>()) {
+            const std::string err = line["err"].get<std::string>();
+            for (const char* k : kCatalogue)
+                if (err.find(k) != std::string::npos) ++(*catalogue)[k];
+        }
+    }
+    return lines;
+}
+
+// cfg_diff fuzz <kind> <file>... [--seeds-dir D] [--chains-dir D]
+int cmd_fuzz(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: cfg_diff fuzz <kind> <file>... [--seeds-dir D] [--chains-dir D]\n");
+        return 2;
+    }
+    const std::string kind = argv[0];
+    cfgt::FuzzEnv env = default_env();
+    std::vector<std::string> files;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--seeds-dir" && i + 1 < argc) env.seeds_dir = argv[++i];
+        else if (a == "--chains-dir" && i + 1 < argc) env.chains_dir = argv[++i];
+        else files.push_back(a);
+    }
+    Counts n;
+    int printed = 0;
+    size_t total = 0;
+    for (const std::string& p : files) total += fuzz_file(kind, p, env, n, nullptr, printed);
+    std::printf("fuzz %s: %zu cases\n", kind.c_str(), total);
+    n.print();
+    return n.mismatch ? 1 : 0;
+}
+
+// cfg_diff explain <kind> <file> <id> [--seeds-dir D] [--chains-dir D]: the host's full result for one fuzz line (diff it against
+// gen_fuzz.py --explain <file> <id>).
+int cmd_explain(int argc, char** argv) {
+    if (argc < 3) {
+        std::printf("usage: cfg_diff explain <kind> <file> <id> [--seeds-dir D] [--chains-dir D]\n");
+        return 2;
+    }
+    cfgt::FuzzEnv env = default_env();
+    for (int i = 3; i + 1 < argc; i += 2) {
+        if (std::string(argv[i]) == "--seeds-dir") env.seeds_dir = argv[i + 1];
+        else if (std::string(argv[i]) == "--chains-dir") env.chains_dir = argv[i + 1];
+    }
+    std::ifstream f(argv[1], std::ios::binary);
+    std::string text;
+    while (std::getline(f, text)) {
+        if (text.empty()) continue;
+        const json line = json::parse(text);
+        if (line["id"] != argv[2]) continue;
+        std::printf("%s\n", cfgt::fuzz_host_result(argv[0], line, env).dump(1, ' ', true, json::error_handler_t::replace).c_str());
+        return 0;
+    }
+    std::printf("id %s not found in %s\n", argv[2], argv[1]);
+    return 2;
+}
+
+// cfg_diff measure <chains-dir> <name>: gate G8 for one chain.
+struct Measure {
+    size_t peak_heap = 0, max_open_text = 0, files = 0;
+    double bytes_per_sec = 0;
+    bool loaded = false;
+};
+
+Measure measure_chain(const fs::path& chains, const std::string& name) {
+    Measure m;
+    const bool root = name == "oracle-root";
+    fs::path dir = root ? chains / ".." / "oracle-root" : chains / name;
+    const std::string main = root ? "/v/RatOS.cfg" : "/v/printer.cfg";
+    ph::cfg::DirBackend disk(dir.string());
+    ph::cfg::Vfs vfs;
+    vfs.mount("/v", &disk);
+    size_t bytes = 0;
+    {
+        ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
+        m.loaded = l.report.loaded();
+        m.files = l.config->files().size();
+        for (const std::string& f : l.config->files()) {
+            std::string data;
+            if (disk.read(f.compare(0, 2, "/v") == 0 ? f.substr(2) : f, data, size_t(1) << 24) == ph::cfg::kFsOk) bytes += data.size();
+        }
+    }
+    const int rounds = 20;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < rounds; ++i) {
+        ac_reset_peak();
+        const size_t base = ac_live();
+        ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
+        m.peak_heap = std::max(m.peak_heap, ac_peak() - base);
+        m.max_open_text = std::max(m.max_open_text, l.stats.peak_open_text_bytes);
+    }
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    m.bytes_per_sec = secs > 0 ? double(bytes) * rounds / secs : 0;
+    return m;
+}
+
+constexpr size_t kPeakHeapBudget = 460800, kOpenTextBudget = 133120;
+
+int cmd_measure(int argc, char** argv) {
+    if (argc != 2) {
+        std::printf("usage: cfg_diff measure <chains-dir> <name>\n");
+        return 2;
+    }
+    const Measure m = measure_chain(argv[0], argv[1]);
+    std::printf("measure %s: peak_heap=%zu max_open_text=%zu bytes_per_sec=%.0f files=%zu\n", argv[1], m.peak_heap, m.max_open_text, m.bytes_per_sec, m.files);
+    return !m.loaded || m.peak_heap > kPeakHeapBudget || m.max_open_text > kOpenTextBudget ? 1 : 0;
+}
+
+// cfg_diff fuzzcrash <seconds> <seed>: random mutations of the synthetic seeds through the loader and everything that reads its result,
+// with no oracle. The point is a crash, an assertion or (in a sanitizer build) a report; it prints the case count.
+int cmd_fuzzcrash(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: cfg_diff fuzzcrash <seconds> <seed>\n");
+        return 2;
+    }
+    const double seconds = std::atof(argv[0]);
+    std::mt19937_64 rng(std::strtoull(argv[1], nullptr, 10));
+    const std::string cfg = cfg_dir_default();
+    std::vector<json> pool;  // the construct texts of the committed reader slice
+    {
+        std::ifstream f(cfg + "/vectors/fuzz-slice/reader.jsonl", std::ios::binary);
+        std::string l;
+        while (std::getline(f, l))
+            if (!l.empty())
+                for (const json& e : json::parse(l)["edits"])
+                    if (e.contains("text") || e.contains("hex")) pool.push_back(e.contains("text") ? json{{"text", e["text"]}} : json{{"hex", e["hex"]}});
+    }
+    if (pool.empty()) pool.push_back(json{{"text", "[a]\nx: 1\n"}});
+    std::map<std::string, std::string> files;
+    std::vector<std::string> dirs;
+    {
+        std::ifstream sf(cfg + "/fuzz-seeds/support.json", std::ios::binary);
+        const json sup = json::parse(sf);
+        for (auto kv = sup.begin(); kv != sup.end(); ++kv) {
+            if (kv.key().back() == '/') dirs.push_back(kv.key());
+            else files[kv.key()] = kv.value().is_object() ? hex_to_bytes(kv.value()["hex"].get<std::string>()) : kv.value().get<std::string>();
+        }
+    }
+    auto slurp = [](const std::string& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    };
+    const std::string mains[2] = {slurp(cfg + "/fuzz-seeds/small.cfg"), slurp(cfg + "/fuzz-seeds/blocks.cfg")};
+    auto pick = [&](size_t k) { return size_t(rng() % k); };
+    const auto t0 = std::chrono::steady_clock::now();
+    size_t cases = 0, loaded = 0, planned = 0;
+    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seconds) {
+        std::string main = mains[pick(2)];
+        json edits = json::array();
+        for (size_t k = 0, ne = 1 + pick(4); k < ne; ++k) {
+            const size_t pos = pick(main.size() + 1);
+            const size_t which = pick(10);
+            json e;
+            if (which < 4) e = {{"op", "ins"}, {"pos", pos}};
+            else if (which < 6) e = {{"op", "rep"}, {"pos", pos}, {"len", pick(40)}};
+            else if (which < 7) e = {{"op", "del"}, {"pos", pos}, {"len", 1 + pick(60)}};
+            else if (which < 8) e = {{"op", "dup"}, {"pos", pos}, {"len", 1 + pick(80)}, {"at", pick(main.size() + 1)}};
+            else if (which < 9) e = {{"op", "swap"}, {"i", pick(400)}, {"j", pick(400)}};
+            else e = {{"op", "trunc"}, {"pos", pos}};
+            if (e["op"] == "ins" || e["op"] == "rep") {
+                if (pick(10) == 0) {  // the byte layer
+                    std::string raw;
+                    for (size_t b = 0, nb = 1 + pick(4); b < nb; ++b) raw += static_cast<char>(rng() & 0xFF);
+                    static const char* hexd = "0123456789abcdef";
+                    std::string hx;
+                    for (unsigned char c : raw) hx += {hexd[c >> 4], hexd[c & 15]};
+                    e["hex"] = hx;
+                } else {
+                    const json& c = pool[pick(pool.size())];
+                    e.update(c);
+                }
+            }
+            main = cfgt::apply_edits(main, json::array({e}));
+            edits.push_back(e);
+        }
+        ph::cfg::MemBackend mem;
+        for (const std::string& d : dirs) mem.mkdir(d.substr(2, d.size() - 3));
+        for (const auto& kv : files) mem.put(kv.first.substr(2), kv.second);
+        mem.put("/printer.cfg", main);
+        ph::cfg::Vfs vfs;
+        vfs.mount("/v", &mem, &mem);
+        ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, "/v/printer.cfg");
+        ++cases;
+        if (!l.report.loaded()) continue;
+        ++loaded;
+        // everything that reads a loaded configuration
+        ph::cfg::AccessTracker tr;
+        ph::cfg::DeprecationLog dep;
+        for (const ph::cfg::SectionRec& s : l.config->sections()) {
+            const std::string sec(l.config->name_of(s));
+            ph::cfg::ConfigWrapper w(*l.config, tr, sec, &dep);
+            for (const ph::cfg::OptionRec& o : s.opts) {
+                const std::string name(l.config->name_of(o));
+                try { w.get(name, ph::cfg::Dflt(), true); } catch (const ph::cfg::ConfigError&) {}
+                try { w.getint(name, ph::cfg::Dflt(), std::nullopt, std::nullopt, true); } catch (const ph::cfg::ConfigError&) {}
+                try { w.getfloat(name, ph::cfg::Dflt(), std::nullopt, std::nullopt, std::nullopt, std::nullopt, true); } catch (const ph::cfg::ConfigError&) {}
+                try { w.getboolean(name, ph::cfg::Dflt(), true); } catch (const ph::cfg::ConfigError&) {}
+                try { w.getlists(name, ph::cfg::Dflt(), {",", "\n"}, std::nullopt, ph::cfg::ElemKind::Float, true); } catch (const ph::cfg::ConfigError&) {}
+            }
+        }
+        ph::cfg::AutoSave as(*l.autosave);
+        as.set("fuzz section", "Fuzz_Opt", "1.5");
+        as.set("delta", "first", "multi\nline");
+        as.remove_section("alpha");
+        ph::cfg::SavePlan p = as.plan("/v/printer.cfg", vfs, ph::cfg::FixedClock("-fuzz"), ph::cfg::Limits{});
+        if (p.ok && as.apply(p, vfs) == 0) ++planned;
+        ph::cfg::PinSpace pins;
+        pins.register_chip("mcu", ph::cfg::ChipKind::Virtual);
+        ph::cfg::LoadReport rep;
+        std::set<std::string> objects;
+        ph::cfg::AccessTracker tr2;
+        ph::cfg::load_pin_objects(*l.config, tr2, pins, rep, objects);
+    }
+    std::printf("fuzzcrash: %zu cases, 0 crashes (%zu loaded, %zu saved)\n", cases, loaded, planned);
+    return 0;
+}
+
+// ---- the gate
+int g_gate_fail = 0;
+
+void gate_line(const char* id, const std::string& text, bool pass, const std::string& criterion) {
+    std::printf("%-24s %s   [%s]\n", id, text.c_str(), pass ? "ok" : ("FAIL: " + criterion).c_str());
+    if (!pass) ++g_gate_fail;
+}
+
+std::string cnt(const Counts& c) {
+    return "exact=" + std::to_string(c.exact) + " host-refused=" + std::to_string(c.host_refused) + " inexact=" + std::to_string(c.inexact) +
+           " mismatch=" + std::to_string(c.mismatch);
+}
+
+int cmd_gate(int argc, char** argv) {
+    if (argc != 1) {
+        std::printf("usage: cfg_diff gate <test/cfg dir>\n");
+        return 2;
+    }
+    const std::string D = argv[0];
+    g_quiet = true;
+    const std::string golden = D + "/golden/chains", chains = D + "/ref/chains";
+    const cfgt::FuzzEnv env = default_env(D);
+
+    {  // G1 reader vectors
+        Counts c;
+        int total = 0;
+        std::string a = D + "/vectors/reader/parser.jsonl", b = D + "/vectors/reader/include.jsonl", d = D + "/vectors/reader/autosave.jsonl";
+        char* av[] = {a.data(), b.data(), d.data()};
+        cmd_reader(3, av, &c, &total);
+        gate_line("G1 reader vectors", cnt(c) + " cases=" + std::to_string(total), c.mismatch == 0 && total > 0, "mismatch must be 0");
+    }
+    {  // G1 chains via the directory
+        Counts c;
+        size_t k = 0;
+        std::string g = golden, ch = chains;
+        char* av[] = {g.data(), ch.data()};
+        cmd_chains(2, av, &c, &k);
+        gate_line("G1 chains (via dir)", std::to_string(k) + " chains " + cnt(c), c.mismatch == 0 && k >= 17, "mismatch must be 0 and chains >= 17");
+    }
+    {  // G2 reader fuzz
+        Counts small, chain;
+        std::map<std::string, size_t> catalogue;
+        size_t ns = 0, nc = 0;
+        int printed = 0;
+        std::vector<fs::path> files;
+        if (fs::exists(D + "/fuzz"))
+            for (const auto& e : fs::directory_iterator(D + "/fuzz"))
+                if (e.path().extension() == ".jsonl") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        std::map<std::string, std::vector<fs::path>> by_kind;
+        for (const fs::path& p : files)
+            if (const char* k = kind_of_file(p.filename().string())) by_kind[k].push_back(p);
+        for (const fs::path& p : by_kind["reader"]) {
+            const bool is_chain = p.filename().string().find("-chain") != std::string::npos;
+            const size_t lines = fuzz_file("reader", p.string(), env, is_chain ? chain : small, &catalogue, printed);
+            (is_chain ? nc : ns) += lines;
+        }
+        Counts sum = small;
+        sum.exact += chain.exact, sum.host_refused += chain.host_refused, sum.inexact += chain.inexact, sum.mismatch += chain.mismatch;
+        gate_line("G2 reader fuzz", "small+blocks " + std::to_string(ns) + " chain " + std::to_string(nc) + " " + cnt(sum), sum.mismatch == 0 && ns >= 100000 && nc >= 25000,
+                  "mismatch 0, n >= 100000 and 25000");
+        static const char* kCat[] = {"Unable to open config file", "Include file '", "Recursive include of config file", "Source contains parsing errors",
+                                     "File contains no section headers"};
+        for (const char* k : kCat) gate_line("G2 catalogue", std::string(k) + ": " + std::to_string(catalogue[k]), catalogue[k] >= 20, "every count >= 20");
+        // G3
+        std::string detail;
+        bool pass = true;
+        const std::map<std::string, size_t> need = {{"getter", 100000}, {"glob", 50000}, {"pins", 50000}, {"save", 20000}};
+        Counts all;
+        size_t chain_saves = 0;
+        for (const char* k : {"getter", "glob", "pins", "save"}) {
+            size_t n = 0;
+            Counts c;
+            for (const fs::path& p : by_kind[k]) {
+                const bool is_chain = p.filename().string().find("-chain") != std::string::npos;
+                const size_t lines = fuzz_file(k, p.string(), env, c, nullptr, printed);
+                if (is_chain) chain_saves += lines;
+                else n += lines;
+            }
+            detail += std::string(k) + "=" + std::to_string(n) + " ";
+            pass = pass && n >= need.at(k);
+            all.exact += c.exact, all.host_refused += c.host_refused, all.inexact += c.inexact, all.mismatch += c.mismatch;
+        }
+        gate_line("G3 getters/glob/pins/save", detail + cnt(all), pass && all.mismatch == 0, "mismatch 0, n >= 100000 / 50000 / 50000 / 20000");
+        gate_line("G3 save sequences", std::to_string(chain_saves) + " pending-set sequences on real chains", chain_saves >= 1000 && all.mismatch == 0, ">= 1000, mismatch 0");
+    }
+    {  // G3 vars
+        size_t n = 0, bad = 0;
+        std::ifstream f(D + "/vectors/unit/vars.jsonl", std::ios::binary);
+        std::string l;
+        while (std::getline(f, l)) {
+            if (l.empty() || l[0] == '#') continue;
+            const json c = json::parse(l);
+            ++n;
+            const std::string why = cfgt::vars_case_diff(c);
+            if (!why.empty()) {
+                ++bad;
+                if (bad <= 10) std::printf("%s: MISMATCH %s\n", c["id"].get<std::string>().c_str(), why.c_str());
+            }
+        }
+        gate_line("G3 vars", std::to_string(n) + " cases mismatch=" + std::to_string(bad), bad == 0 && n > 0, "mismatch must be 0");
+    }
+    std::map<std::string, std::set<std::pair<std::string, std::string>>> touched;
+    {  // pins chains feed G4 touched options
+        size_t k = 0;
+        std::string g = golden, ch = chains;
+        char* av[] = {g.data(), ch.data()};
+        const int rc = cmd_pins_chains(2, av, &k, &touched);
+        gate_line("G4 pin objects", std::to_string(k) + " chains, pins-chains mismatch=" + std::to_string(rc ? 1 : 0), rc == 0 && k >= 17, "mismatch must be 0");
+    }
+    {  // G4 macro specs and touched options
+        std::string text, tdetail;
+        int bad = 0;
+        size_t checked = 0;
+        std::vector<std::string> names;
+        if (fs::exists(D + "/golden/macros"))
+            for (const auto& e : fs::directory_iterator(D + "/golden/macros")) {
+                const std::string fn = e.path().filename().string();
+                if (fn.size() > 5 && fn.compare(fn.size() - 5, 5, ".json") == 0 && fn.find(".tracker.") == std::string::npos) names.push_back(fn.substr(0, fn.size() - 5));
+            }
+        std::sort(names.begin(), names.end());
+        for (const std::string& name : names) {
+            const bool root = name == "oracle-root";
+            const std::string mj = D + "/golden/macros/" + name + ".json", tj = D + "/golden/macros/" + name + ".tracker.json";
+            const std::string dir = root ? D + "/ref/oracle-root" : chains + "/" + name;
+            std::string main = root ? "/RatOS.cfg" : "/printer.cfg";
+            std::string a0 = mj, a1 = dir, a2 = main, a3 = tj;
+            char* av[] = {a0.data(), a1.data(), a2.data(), a3.data()};
+            size_t nm = 0, nd = 0;
+            std::set<std::pair<std::string, std::string>> t;
+            const int rc = cmd_macros(4, av, &nm, &nd, &t);
+            bad += rc ? 1 : 0;
+            ++checked;
+            if (name == "oracle-root" || name == "baseline" || name == "owner") text += name + " " + std::to_string(nm) + "+" + std::to_string(nd) + ", ";
+            for (const auto& p : t) touched[name].insert(p);
+        }
+        gate_line("G4 macro specs", text + std::to_string(checked) + " chains mismatches " + std::to_string(bad), bad == 0 && checked >= 17, "mismatches 0 (oracle-root 188+5, baseline 189+5)");
+        for (const auto& kv : touched) {
+            std::ifstream gf(golden + "/" + kv.first + ".json", std::ios::binary);
+            if (!gf) continue;
+            const json g = json::parse(gf);
+            std::set<std::pair<std::string, std::string>> have;
+            size_t total = 0;
+            for (const json& s : g["sections"])
+                for (const json& o : s["options"]) {
+                    ++total;
+                    have.insert({s["name"].get<std::string>(), o[0].get<std::string>()});
+                }
+            size_t k = 0;
+            for (const auto& p : kv.second) {
+                std::string o = p.second;
+                std::transform(o.begin(), o.end(), o.begin(), [](unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c); });
+                if (have.count({p.first, o})) ++k;
+            }
+            tdetail += kv.first + " " + std::to_string(k) + " of " + std::to_string(total) + ", ";
+        }
+        gate_line("G4 touched options", tdetail + "tracker mismatches " + std::to_string(bad), bad == 0, "tracker mismatches 0");
+    }
+    {  // G5 pack path
+        Counts cr, cc;
+        int total = 0;
+        size_t k = 0;
+        const std::string rpk = D + "/../ratos/pack/ratos.rpk";
+        std::string a = D + "/vectors/reader/parser.jsonl", b = D + "/vectors/reader/include.jsonl", d = D + "/vectors/reader/autosave.jsonl", p = "--pack";
+        char* av[] = {p.data(), a.data(), b.data(), d.data()};
+        cmd_reader(4, av, &cr, &total);
+        std::string r = rpk, g = golden, ch = chains;
+        char* cv[] = {p.data(), r.data(), g.data(), ch.data()};
+        cmd_chains(4, cv, &cc, &k);
+        gate_line("G5 pack path", "reader vectors (replayed=" + std::to_string(total) + " excluded=0, bytes kept) " + cnt(cr) + "; chains via PackBackend " + std::to_string(k) + " " + cnt(cc),
+                  cr.mismatch == 0 && cc.mismatch == 0 && total > 0 && k >= 17, "mismatch 0");
+    }
+    {  // G6 kinds
+        size_t k = 0;
+        std::string unlisted, g = golden;
+        char* av[] = {g.data()};
+        const int rc = cmd_kinds(1, av, &k, &unlisted);
+        gate_line("G6 kinds", "unlisted=[" + unlisted + "] for " + std::to_string(k) + " chains", rc == 0 && k >= 17, "unlisted=[] for every chain");
+    }
+    {  // G8 measurements
+        const Measure m = measure_chain(chains, "baseline");
+        char buf[200];
+        std::snprintf(buf, sizeof buf, "baseline peak_heap=%zu (<= %zu) max_open_text=%zu (<= %zu); bytes_per_sec=%.0f", m.peak_heap, kPeakHeapBudget, m.max_open_text, kOpenTextBudget, m.bytes_per_sec);
+        gate_line("G8 limits", buf, m.loaded && m.peak_heap <= kPeakHeapBudget && m.max_open_text <= kOpenTextBudget, "peak_heap <= 460800 and max_open_text <= 133120");
+    }
+    std::printf("gate (cfg_diff): %s\n", g_gate_fail ? "FAIL" : "PASS");
+    return g_gate_fail ? 1 : 0;
 }
 
 }  // namespace
@@ -362,6 +854,11 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "kinds") return cmd_kinds(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "pins-chains") return cmd_pins_chains(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "macros") return cmd_macros(argc - 2, argv + 2);
-    std::printf("usage: cfg_diff reader [--pack] <jsonl>... | cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir> | cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>]\n");
+    if (argc >= 2 && std::string(argv[1]) == "fuzz") return cmd_fuzz(argc - 2, argv + 2);
+    if (argc >= 2 && std::string(argv[1]) == "explain") return cmd_explain(argc - 2, argv + 2);
+    if (argc >= 2 && std::string(argv[1]) == "measure") return cmd_measure(argc - 2, argv + 2);
+    if (argc >= 2 && std::string(argv[1]) == "fuzzcrash") return cmd_fuzzcrash(argc - 2, argv + 2);
+    if (argc >= 2 && std::string(argv[1]) == "gate") return cmd_gate(argc - 2, argv + 2);
+    std::printf("usage: cfg_diff reader [--pack] <jsonl>... | cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir> | cfg_diff macros <macros_raw json> <mount dir> <main> [<tracker json>] | cfg_diff fuzz <kind> <file>... | cfg_diff measure <chains-dir> <name> | cfg_diff fuzzcrash <seconds> <seed> | cfg_diff gate <test/cfg dir>\n");
     return 2;
 }

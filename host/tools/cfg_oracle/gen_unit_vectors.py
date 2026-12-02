@@ -839,6 +839,17 @@ def section_crc32():
     return cases
 
 
+def section_canon():
+    """json.dumps(value, ensure_ascii=True, separators=(',', ':'), sort_keys=True): the canonical JSON of the fuzz hashes (gen_fuzz.canon)."""
+    values = ['', 'a', 'plain text', 'say "hi"', 'back\\slash', 'tab\there', 'nl\nhere', 'cr\rhere', '\b\f', '\x00', '\x01\x02\x1f', '\x7f', '\x80', '\xa0',
+              '\xe9', 'caf\xe9', '\u00ff', '\u0100', '\u2028\u2029', '\ufeff', '\u3000', '\uffff', '\U0001f600', 'a\U0001f600b', '\U00010000', '\U0010ffff',
+              '\u0130\u00c4', '#*# [a]\n#*# x = 1\n', '/v/inc/a.cfg', '[include x]', 'mixed \x00 \xe9 \U0001f600 \n']
+    values += [{'b': 1, 'a': [1, 2]}, {'z': None, 'y': True, 'x': False}, {'k': {'b': 'B', 'a': 'A'}, 'j': []}, [], {}, [[1, 'x'], ['y', None]],
+               {'\xe9': '\U0001f600', 'a': 'b'}, 12345678901234, -7, 0, None, True, False]
+    return [{'id': 'canon_%d' % i, 'op': 'canon', 'in': v, 'expect': json.dumps(v, ensure_ascii=True, separators=(',', ':'), sort_keys=True)}
+            for i, v in enumerate(values)]
+
+
 SMALL_TREE_COMMIT = '00112233445566778899aabbccddeeff00112233'
 SMALL_CFGR_COMMIT = 'ffeeddccbbaa99887766554433221100ffeeddcc'
 SMALL_SEQ = 5
@@ -1324,7 +1335,7 @@ def section_vars():
 
 SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
             'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs, 'save': section_save,
-            'interp': section_interp, 'vars': section_vars}
+            'interp': section_interp, 'vars': section_vars, 'canon': section_canon}
 FILE_SECTIONS = {'pack': files_pack}  # sections that write several files (binary allowed)
 
 
@@ -1402,13 +1413,28 @@ def cmd_check(sections):
                 print('ok: %s %d cases' % (s, data.count(b'\n') - 1))
 
 
+def cmd_interp_diff(section):
+    """Design G2 check against a second CPython: the ids of `section` whose result differs from the vectors on disk (exit 0 either way)."""
+    if section in FILE_SECTIONS:
+        print('%s: file section, skipped' % section)
+        return
+    with open(os.path.join(CFG, rel(section)), encoding='ascii') as f:
+        old = {c['id']: c for c in (json.loads(l) for l in f if l.strip() and l[0] != '#')}
+    diff = [c['id'] for c in SECTIONS[section]() if c['id'] not in old or old[c['id']]['expect'] != c['expect']]
+    print('%s: python %s, %d cases, differing: %d' % (section, platform.python_version(), len(old), len(diff)))
+    for i in diff:
+        print('  ' + i)
+
+
 ALL = sorted(list(SECTIONS) + list(FILE_SECTIONS))
 
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) == 2 and a[0] == '--update' and a[1] in ALL:
         cmd_update(a[1])
+    elif len(a) == 2 and a[0] == '--interp-diff' and a[1] in ALL:
+        cmd_interp_diff(a[1])
     elif a and a[0] == '--check' and len(a) <= 2 and (len(a) == 1 or a[1] in ALL):
         cmd_check([a[1]] if len(a) == 2 else ALL)
     else:
-        sys.exit('usage: gen_unit_vectors.py --update <section> | --check [section]; sections: ' + ', '.join(ALL))
+        sys.exit('usage: gen_unit_vectors.py --update <section> | --check [section] | --interp-diff <section>; sections: ' + ', '.join(ALL))

@@ -2,6 +2,7 @@
 // [save_variables]: BasicInterpolation, the strict parser profile and VariablesFile against the real Python
 // (vectors unit/interp.jsonl and unit/vars.jsonl, made by oracle_vars.py) plus hand tests of the plan's named cases.
 #include "tests.h"
+#include "replay.h"
 #include "testkit.h"
 
 #include "ph/cfg/interp.h"
@@ -25,8 +26,6 @@ using nlohmann::json;
 
 namespace {
 
-std::string text_of(const json& t) { return t.is_object() ? hex_decode(t["hex"].get<std::string>()) : t.get<std::string>(); }
-
 json vars_json(const std::vector<VarEntry>& v) {
     json a = json::array();
     for (const VarEntry& e : v) a.push_back(json::array({e.name, kj_repr(e.value)}));
@@ -37,23 +36,6 @@ VarEntry entry(const std::string& name, const std::string& literal) {
     ph::gc::LiteralResult r = ph::gc::py_literal_eval(literal);
     CHECK(r.ok);
     return VarEntry{name, r.value};
-}
-
-std::vector<VarEntry> entries(const json& current) {
-    std::vector<VarEntry> v;
-    for (const json& c : current) v.push_back(entry(c[0].get<std::string>(), c[1].get<std::string>()));
-    return v;
-}
-
-std::string code_name(SaveVarCode c) {
-    switch (c) {
-        case SaveVarCode::Ok: return "ok";
-        case SaveVarCode::LiteralRejected: return "literal";
-        case SaveVarCode::SetValueError: return "set_value";
-        case SaveVarCode::ReloadFailed: return "reload";
-        case SaveVarCode::HostRefusedName: return "host_refused";
-    }
-    return "?";
 }
 
 int g_bad = 0;
@@ -99,37 +81,11 @@ void test_interp_vectors() {
 void test_vars_vectors() {
     auto cases = read_jsonl(std::string(vector_dir()) + "/unit/vars.jsonl");
     CHECK(cases.size() >= 90);
-    g_bad = 0;
+    int bad = 0;
     for (const json& c : cases) {
-        const json& exp = c["expect"];
-        if (c["op"] == "read") {
-            VarsRead r = variables_read(text_of(c["text"]));
-            CHECK(!r.host_refused);
-            CHECK(r.ok == exp["ok"].get<bool>());
-            if (r.ok != exp["ok"].get<bool>()) report(c, "ok", exp["ok"], r.ok);
-            if (r.ok && exp["ok"].get<bool>()) {
-                json got = vars_json(r.vars);
-                CHECK(got == exp["vars"]);
-                if (got != exp["vars"]) report(c, "vars", exp["vars"], got);
-            }
-            continue;
-        }
-        SaveVarResult r = variables_save(entries(c["current"]), c["name"].get<std::string>(), c["value"].get<std::string>());
-        std::string code = code_name(r.code);
-        CHECK(code == exp["code"].get<std::string>());
-        if (code != exp["code"].get<std::string>()) {
-            report(c, "code", exp["code"], code);
-            continue;
-        }
-        if (code == "ok" || code == "reload") {
-            CHECK(r.file_text == exp["file_text"].get<std::string>());
-            if (r.file_text != exp["file_text"].get<std::string>()) report(c, "file_text", exp["file_text"], r.file_text);
-        }
-        if (code == "ok") {
-            json got = vars_json(r.vars);
-            CHECK(got == exp["vars"]);
-            if (got != exp["vars"]) report(c, "vars", exp["vars"], got);
-        }
+        const std::string why = vars_case_diff(c);
+        CHECK(why.empty());
+        if (!why.empty() && ++bad <= 10) std::printf("  case %s, %s\n", c["id"].get<std::string>().c_str(), why.c_str());
     }
 }
 

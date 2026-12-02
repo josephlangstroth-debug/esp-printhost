@@ -61,7 +61,7 @@ bool match_header(std::string_view line, std::string_view& header) {
 
 class Walker {
   public:
-    Walker(FileSource& fs, ConfigStore& st, LoadReport& rep, const Limits& lim) : fs_(fs), st_(st), rep_(rep), lim_(lim) {}
+    Walker(FileSource& fs, ConfigStore& st, LoadReport& rep, const Limits& lim, LoadStats* stats) : fs_(fs), st_(st), rep_(rep), lim_(lim), stats_(stats) {}
 
     bool run(std::string_view data, std::string_view filename) {
         size_t errs_before = count_errors();
@@ -70,7 +70,7 @@ class Walker {
         top.filename.assign(filename);
         top.abspath = py_abspath(filename);
         top.file = st_.add_file(filename);
-        stack_.push_back(std::move(top));
+        push(std::move(top));
         while (!stack_.empty()) {
             size_t fi = stack_.size() - 1;
             if (stack_[fi].next < stack_[fi].matches.size()) {
@@ -80,6 +80,7 @@ class Walker {
             }
             if (!stack_[fi].more) {
                 flush(stack_[fi]);
+                open_text_ -= stack_[fi].text.size();
                 stack_.pop_back();
                 continue;
             }
@@ -210,21 +211,30 @@ class Walker {
         c.filename = path;
         c.abspath = std::move(abs);
         c.file = idx;
-        stack_.push_back(std::move(c));
+        push(std::move(c));
+    }
+
+    void push(Frame&& f) {
+        open_text_ += f.text.size();
+        if (stats_ && open_text_ > stats_->peak_open_text_bytes) stats_->peak_open_text_bytes = open_text_;
+        stack_.push_back(std::move(f));
     }
 
     FileSource& fs_;
     ConfigStore& st_;
     LoadReport& rep_;
     Limits lim_;
+    LoadStats* stats_;
+    size_t open_text_ = 0;
     std::vector<Frame> stack_;
     std::set<std::string> seen_overflow_;
 };
 
 }  // namespace
 
-bool build_fileconfig_with_includes(FileSource& fs, std::string_view data, std::string_view filename, ConfigStore& st, LoadReport& rep, const Limits& lim) {
-    Walker w(fs, st, rep, lim);
+bool build_fileconfig_with_includes(FileSource& fs, std::string_view data, std::string_view filename, ConfigStore& st, LoadReport& rep, const Limits& lim,
+                                    LoadStats* stats) {
+    Walker w(fs, st, rep, lim, stats);
     return w.run(data, filename);
 }
 
@@ -265,7 +275,7 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
             out.report.add(std::move(w));
             out.warnings.push_back(kAutosaveWarningText[split.warning]);
         }
-        build_fileconfig_with_includes(fs, split.regular, path, *st, out.report, opt.limits);
+        build_fileconfig_with_includes(fs, split.regular, path, *st, out.report, opt.limits, &out.stats);
         out.autosave_found = !split.autosave.empty();
         std::string stripped = strip_duplicates(split.autosave, *st);
         // an error inside the block names the TOP file (the file is only a name here), line numbers count from the "\n..." text
@@ -302,6 +312,7 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
         d.where = where;
         out.report.add(std::move(d));
     }
+    out.stats.files_read = st->files().size();
     st->freeze();
     ast->freeze();
     out.config = st;

@@ -170,6 +170,13 @@ const TestEntry kTests[] = {
     {"vars_literal_rejected_covers_value_and_syntax_errors", cfgt::test_vars_literal_rejected_covers_value_and_syntax_errors},
     {"vars_nonascii_name_is_host_refused", cfgt::test_vars_nonascii_name_is_host_refused},
     {"parser_strict_profile_duplicates", cfgt::test_parser_strict_profile_duplicates},
+    {"canon_json_matches_python", cfgt::test_canon_json_matches_python},
+    {"fuzz_apply_ops_by_hand", cfgt::test_fuzz_apply_ops_by_hand},
+    {"fuzz_slice_reader", cfgt::test_fuzz_slice_reader},
+    {"fuzz_slice_getter", cfgt::test_fuzz_slice_getter},
+    {"fuzz_slice_glob", cfgt::test_fuzz_slice_glob},
+    {"fuzz_slice_pins", cfgt::test_fuzz_slice_pins},
+    {"fuzz_slice_save", cfgt::test_fuzz_slice_save},
 };
 }  // namespace
 
