@@ -1,0 +1,30 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro UPD_NAN",
+   "gcode": "\nUPDATE_DELAYED_GCODE ID=T_NAN DURATION=nan\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro UPD_BOTH",
+   "gcode": "\nUPDATE_DELAYED_GCODE ID=T_NAN DURATION=nan\nUPDATE_DELAYED_GCODE ID=T_OK DURATION=5\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": [
+  {
+   "section": "delayed_gcode T_NAN",
+   "gcode": "\nP_A WHO=never",
+   "initial_duration": 0.0
+  },
+  {
+   "section": "delayed_gcode T_OK",
+   "gcode": "\nP_A WHO=ok",
+   "initial_duration": 0.0
+  }
+ ]
+}

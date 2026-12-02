@@ -1,0 +1,16 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"SELF_D"}
+{"e":"vars","macro":"gcode_macro SELF_D","changed":{"d":"{'a': 1, 'self': {...}}"}}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V KEYS=2","raw":"KEYS=2","params":[["KEYS","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_D"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"SELF_D"}
+{"e":"cmd","cmd":"P_V","line":"P_V R=ok","raw":"R=ok","params":[["R","ok"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_V","line":"P_V KEYS=2","raw":"KEYS=2","params":[["KEYS","2"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"SELF_D"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro SELF_D":{"d":"{'a': 1, 'self': {...}}"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

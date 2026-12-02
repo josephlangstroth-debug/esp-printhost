@@ -831,5 +831,848 @@
     "text": "ITER_GHOST"
    }
   ]
+ },
+ {
+  "id": "helpdesc_help",
+  "world": "helpdesc",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "HELP"
+   }
+  ]
+ },
+ {
+  "id": "helpdesc_run",
+  "world": "helpdesc",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "EMPTY_DESC\nP_B\nHELP"
+   }
+  ]
+ },
+ {
+  "id": "gcodeobj_read",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_COMMANDS"
+   }
+  ]
+ },
+ {
+  "id": "gcodeobj_walk",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "WALK_COMMANDS"
+   }
+  ]
+ },
+ {
+  "id": "gcodeobj_renamed",
+  "world": "gcodeobj",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "READ_RENAMED\nP_B"
+   }
+  ]
+ },
+ {
+  "id": "nanwake_never",
+  "world": "nanwake",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPD_NAN"
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   },
+   {
+    "kind": "advance",
+    "to": 1030.0
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ },
+ {
+  "id": "nanwake_other_timer",
+  "world": "nanwake",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPD_BOTH"
+   },
+   {
+    "kind": "advance",
+    "to": 1030.0
+   },
+   {
+    "kind": "console",
+    "text": "P_B"
+   }
+  ]
+ },
+ {
+  "id": "selfref_list",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_L\nSELF_L"
+   }
+  ]
+ },
+ {
+  "id": "selfref_dict",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_D\nSELF_D"
+   }
+  ]
+ },
+ {
+  "id": "selfref_tuple",
+  "world": "selfref",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "SELF_T\nSELF_T"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_EMPTY"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_space",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_SPACE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_raise_kw",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RAISE_KW"
+   }
+  ]
+ },
+ {
+  "id": "act_script_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "script",
+    "text": "AE_EMPTY"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_raise_two",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RAISE_TWO"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_raise_none",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RAISE_NONE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_raise_badkw",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RAISE_BADKW"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_stop_kw_bad",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_STOP_KW_BAD"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_stop_two",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_STOP_TWO"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_stop_kw_ok",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_STOP_KW_OK"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_stop_none",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_STOP_NONE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_stop_double",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_STOP_DOUBLE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_info_two",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_INFO_TWO"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_info_extra_kw",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_INFO_EXTRA_KW"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_info_kw_ok",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_INFO_KW_OK"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_info_none",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_INFO_NONE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_three",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_THREE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_pos_extra",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_POS_EXTRA"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_dup",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_DUP"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_kw_ok",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_KW_OK"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_none_args",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_NONE_ARGS"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_star",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_STAR"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_dstar",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_DSTAR"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_none",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_NONE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_int",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_INT"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_float",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_FLOAT"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_true",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_TRUE"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_list",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_LIST"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_dict",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_DICT"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_keys",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_KEYS"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_undef",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_UNDEF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_methodval",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_METHODVAL"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_nested_undef",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_NESTED_UNDEF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_tuplekey",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_TUPLEKEY"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_self",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_SELF"
+   }
+  ]
+ },
+ {
+  "id": "act_ae_rm_tuple_ok",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_RM_TUPLE_OK"
+   }
+  ]
+ },
+ {
+  "id": "act_timer_empty",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1005.0
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   }
+  ]
+ },
+ {
+  "id": "act_pause",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_PAUSE"
+   }
+  ]
+ },
+ {
+  "id": "act_temp_inf",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "inf"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   },
+   {
+    "kind": "console",
+    "text": "P_A"
+   }
+  ]
+ },
+ {
+  "id": "act_temp_ninf",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "-inf"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   }
+  ]
+ },
+ {
+  "id": "act_temp_nan",
+  "world": "actions",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {
+   "extruder/temperature": {
+    "__nonfinite__": "nan"
+   }
+  },
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "AE_TEMP"
+   }
+  ]
+ },
+ {
+  "id": "delayed_nul_duration",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPDATE_DELAYED_GCODE ID=T_ONCE DURATION=\"2\u0000\""
+   },
+   {
+    "kind": "advance",
+    "to": 1010.0
+   }
+  ]
+ },
+ {
+  "id": "delayed_nul_id",
+  "world": "delayed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {
+    "kind": "console",
+    "text": "UPDATE_DELAYED_GCODE ID=\"T_ONCE\u0000\" DURATION=2"
+   },
+   {
+    "kind": "advance",
+    "to": 1010.0
+   }
+  ]
  }
 ]

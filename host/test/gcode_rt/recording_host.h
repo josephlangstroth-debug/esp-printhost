@@ -6,6 +6,7 @@
 #include "ph/gcode_rt/host.h"
 #include "scenario.h"
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -77,11 +78,11 @@ public:
         return constants_.at("not_ready_message").get<std::string>();
     }
     void request_restart(const std::string& kind) override { emit(json{{"e", "restart"}, {"kind", kind}}); }
-    void remote_method(const std::string& method,
+    void remote_method(const jinja::value& method,
                        const std::vector<std::pair<std::string, jinja::value>>& kwargs) override {
         json kw = json::object();
         for (const auto& kv : kwargs) kw[kv.first] = ::value_to_json(kv.second);
-        emit(json{{"e", "remote"}, {"method", method}, {"kwargs", kw}});
+        emit(json{{"e", "remote"}, {"method", ::value_to_json(method)}, {"kwargs", kw}});
     }
     std::string software_version() override { return constants_.value("software_version", std::string()); }
 
@@ -111,7 +112,9 @@ public:
         emit(json{{"e", "timer"},
                   {"op", op},
                   {"timer", section},
-                  {"at", at_or_never >= kNever ? json(nullptr) : json(at_or_never)},
+                  {"at", std::isnan(at_or_never) ? json{{"__nonfinite__", "nan"}}  // see RtReactor._at in runtime_oracle.py
+                         : at_or_never >= kNever ? json(nullptr)
+                                                 : json(at_or_never)},
                   {"error", error.empty() ? json(nullptr) : json(error)}});
     }
 

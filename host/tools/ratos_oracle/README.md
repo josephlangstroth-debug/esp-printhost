@@ -352,6 +352,34 @@ directory with the same loader and comparison as `--synthetic`; for every mismat
 and kind of the first differing event and both events, to the terminal only. Exit status 0 means all scenarios match
 and there are no state violations and no leaks. `--chaos S` works as in `--synthetic`.
 
+`--id ID` selects a scenario of the directory (the self-test then also uses only selected scenarios, so a scenario that
+crashes the process is run only when selected). A scenario that throws is that scenario's `MISMATCH` with the exception
+text; the three events after the first difference are printed too (a failed render's error text is among them).
+`--progress` prints `running ID` to stderr before each scenario, so a crash that no handler catches names its scenario.
+The self-test uses the first selected scenario that runs, matches its golden and has two events, so the first
+scenario of a probe directory may differ or throw. An `overrides` entry that names a section that is not a macro of the
+world (the key is `gcode_macro NAME`) or a value that is not a Python literal stops the oracle with `FAILED: scenario X: ...`.
+
+Config-error cases of a probe directory are cases of `config_errors.json` in it (`[{"id": ..., "cfg": "<cfg text>"}]`,
+one cfg per case; a world named `bare` must exist). The oracle writes `DIR/expected/config_errors.json` (stage and
+message) for them and `gcode_rt_diff --synthetic --dir DIR` compares it too (the same check as the
+`config_errors_match_oracle` test, one record per case), printing `config-error cases N  match M  mismatch K` and a
+`CONFIG-ERROR MISMATCH ...` line for each difference; any difference makes the exit status 1.
+
+A golden stream that cannot be read is that scenario's mismatch (`golden stream unreadable`), not the end of the run. A
+non-finite float of a stream (the wake time of `UPDATE_DELAYED_GCODE DURATION=nan`) is the tagged object
+`{"__nonfinite__": "nan"}` on both sides.
+
+A `fire` job needs a timer that exists: timers are registered by `klippy:ready`, so a scenario with `"ready": false`
+(or a `fire` of a name that is no `delayed_gcode` section of the world) has nothing to fire. That is the author's mistake
+like the ones above: the oracle stops with `FAILED: scenario X: fire: no timer ...` (it names the scenario) and writes no
+golden for any scenario of the directory, so fix or remove that scenario. The state before `klippy:ready` (no timer
+registered, `UPDATE_DELAYED_GCODE` refused) is probed with `advance` and `console` jobs.
+
+A world must load: a cfg that fails to load (a rename of a command that does not exist, say) stops the oracle with
+`FAILED: scenario X: world W does not load: ...`. A config that is meant to fail goes into `config_errors.json`, one cfg
+per case, and every case must fail.
+
 Keep probe directories under `host/test/gcode_rt/probe/` (gitignored): the cluster copy made by
 `host/tools/jogelab-test.sh` then carries them, at `$HOSTSRC/test/gcode_rt/probe/<name>`. Never put RatOS text into
 one that you commit elsewhere.
@@ -441,6 +469,14 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
   "effects_extra": {command: [ops]}, "skip_global": bool}}`. `skip_global` registers only the world's own
   recorders and `effects_extra`, not the commands of `effects.json`.
 - `ctx_small.json`: `{"printer": {...}}`, the status tree served to templates. The recorders mutate it.
+  The tree is the model's whole world: an effect (`set`) or a `ctx_patch` that names a path under an object the
+  file does not hold creates that object, and templates see it as `printer["<object>"]` from then on, on both sides
+  (the oracle's `lookup_object` falls back to the live tree). Klipper has no such thing, its objects are fixed at
+  config load, which is why the real RatOS contexts hold every object a macro reads.
+  A number that JSON cannot hold (an infinite or NaN temperature) is the tagged object
+  `{"__nonfinite__": "nan" | "inf" | "-inf"}` in `ctx_patch`, in ctx files and in streams (as the timer wake time already
+  was); a bare `NaN` or `Infinity` token, which Python's json writes by default, is refused by the oracle with
+  `FAILED: <file>: the bare token ...`, because the C++ loader cannot read it and would stop the whole run.
 - `scenarios.json`: array of `{"id", "world", "ready", "start", "ctx_patch", "overrides", "injections", "jobs"}`.
   Jobs: `{"kind":"console","text"}` (`_process_commands` of the lines inside the mutex, need_ack true),
   `{"kind":"script","text"}` (one `gcode.run_script`), `{"kind":"advance","to"}` (fires every timer with
@@ -480,7 +516,7 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
 | `shutdown` | `msg` as given to `invoke_shutdown`; order inside one shutdown: `shutdown`, `event klippy:shutdown`, then the dispatcher's `say // Klipper state: Shutdown` |
 | `vars` | `macro` (section as written), `changed` `{var: repr}`; after every render attempt of that macro (failed or not) and after `SET_GCODE_VARIABLE`, only if something changed since the last snapshot |
 | `timer` | `op` register/update/fired, `timer` (section), `at` (null = NEVER), `error` |
-| `remote` | `method`, `kwargs` |
+| `remote` | `method` (the object the template passed: None, a number, a list are written as JSON, not turned into text), `kwargs` (keys as `json.dumps` writes them: None is `null`). The model has one client that registered every method and encodes the call as `ClientConnection.send` does (`webhooks.py:270-278`): a value `json.dumps` refuses (an Undefined, a bound method, a container that holds itself, a key that is not a str, int, float, bool or None) sends nothing and is a `shutdown` with `json encoding error: <TypeError text>`; the macro's later lines then meet a shut-down printer |
 | `restart` | `kind` (`restart`/`firmware_restart`); the real `request_restart` is replaced, it needs a toolhead |
 | `caught` | `error`: a `catch` script op stopped a CommandError |
 | `final` | `vars` (`{section: {var: repr}}` that differ from the initial state, sorted), `status` (`{a/b/c: value}` leaves that differ from the initial ctx, sorted), `idle` `{mutex_held, in_script}` |

@@ -1,0 +1,7 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"say","text":"// Available extended commands:\n// DEFAULT_DESC: G-Code macro\n// EMPTY_DESC:\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// P_B       :\n// P_B_OLD   : Renamed builtin of 'P_B'\n// RESTART   : Reload config file and restart host software\n// SET_GCODE_VARIABLE: Set the value of a G-Code macro variable\n// STATUS    : Report the printer status"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -1013,3 +1013,57 @@ No kjinja file was touched.
 - The maxima are lower bounds. 145 scenarios stop early at cause 1, so the C++ macro chain depth reached only 7, against the oracle's 10. The kRenderMaxDepth = 64 margin on real chains must be rechecked by Task 20. Measured so far: wrapper depth 11, steps 5126, output 12,639 bytes.
 - The scoreboard states the Task 18 sensitivity figures and the other known caveats. These are the 284 T0 SET_GCODE_VARIABLE errors and the 17 case and 18 perturb shutdown streams. The timers-fire-only-between-jobs note is also in it.
 
+
+## Probe findings, 2026-12-01 (round after Task 20)
+
+Testers wrote their own macro worlds (`runtime_oracle.py --probe`, `gcode_rt_diff --synthetic --dir`) and found seven
+differences. What was done, one cause per commit:
+
+- An empty `description:` is a help text (gcode.py:144 registers it when `desc is not None`; gcode_macro.py:142 returns
+  `''` for an empty option). `Entry::help` and the `register_command` help parameter are `std::optional<std::string>`;
+  HELP lists a command with an empty help as `NAME:` with nothing after the colon. Runtime fix. Worlds `helpdesc`.
+- `printer.gcode.commands` (gcode.py:165-174) is served by the test kit from `CommandRegistry::names_in_order()` (Python
+  dict order: registration order). This replaces the old statement above that no scenario reads `printer.gcode`; the
+  runtime itself never reads it. World `gcodeobj`.
+- `gcode_rt_diff --synthetic` (and `--dir`) compares `expected/config_errors.json` too (`check_config_case`, shared with
+  the `config_errors_match_oracle` test, whose hard-coded `cases.size() == 8` is now a comparison with the input
+  `config_errors.json`). Test kit fix.
+- A non-finite float in a stream is the tagged object `{"__nonfinite__": "nan"}` on both sides, and one unreadable golden
+  stream is that scenario's mismatch. Test kit and reference fix.
+- A timer whose wake time is NaN is never due (`reactor.py:156`, `eventtime >= waketime` is false); `TimerList` tested
+  `waketime >= kNever || waketime > limit`, both false for NaN, so it started such a timer at the first advance.
+  Runtime fix. World `nanwake`.
+- The oracle's message for a world that does not load, and for a config case that does not fail, now says where such a
+  cfg belongs. Reference usability fix.
+- Not fixed, recorded in the scoreboard under "Engine causes": filters that accept surplus arguments, integer powers
+  beyond int64, `lipsum(0)`.
+
+## Probe findings, second round, 2026-12-01
+
+Testers' macro worlds again (twelve findings). One finding was a runtime difference, two were test-kit or reference
+problems, the rest are engine causes recorded in the scoreboard (E6 to E21; nothing under `host/third_party/kjinja` was
+touched). What was done, one cause per commit:
+
+- A macro variable that contains itself (`l.append(l)`): the runtime ended the run (the repr of the `vars` event threw out
+  of `MacroStore::run` and left the macro `in_script`; the printer copy would have recursed without end). Klipper:
+  `repr` prints `[3, 1, 2, [...]]` (CPython's `Py_ReprEnter`), `GetStatusWrapper` deep-copies with `copy.deepcopy`'s memo
+  (gcode_macro.py:38-41 / copy.py `_deepcopy_list`), and the garbage collector frees the cycle. Runtime fix: `py_value.h`
+  (`py_repr`, `py_deepcopy`, `py_break_cycles`; the store and the printer object break the cycles they own when they are
+  destroyed). World `selfref`, five unit tests. Not freed: a cycle that SET_GCODE_VARIABLE replaces mid-run (it cannot be
+  told from a list another variable shares) and one built in a render's local variable (engine, E11). Both are in
+  `known-deviations.md`.
+- `gcode_rt_diff` probe mode: the self-test took the first scenario of the directory, whatever `--id` said, so one that
+  threw ended the process with exit 2 and one that differed printed only `self-test: FAILED`; `--id` did not isolate. Test
+  kit fix (the self-test uses the first selected scenario that runs; an exception is that scenario's mismatch with its text;
+  the events after the first difference are printed; `--progress` names the scenario about to run, for a segmentation
+  fault).
+- The oracle's probe mode died with a traceback on an `overrides` entry that named a missing macro or held a bad literal.
+  Reference fix: `FAILED: scenario X: ...`.
+- Reproduced and not a runtime difference: every engine finding of the list (default filter on dicts, int to float above
+  2**53, constant list multiplication, `x == x` on a cyclic list, `printer is mapping`, tojson of None/True/tuple keys and
+  views, a partly sorted list after a failed sort, `{% with %}`, `recursive`, dict unpacking, `set ... | filter`,
+  varargs/kwargs, missing methods), and the leak of a cycle built inside one render (E11). `printer is mapping` is the
+  runtime's `PrinterObject` seen through the engine's kind-based tests (E12).
+- Totals unchanged: gcode_rt_tests 8720 passed (was 8685, five new tests), ph_tests 13352, synthetic 58 of 58 (was 55),
+  RatOS 2199 of 2199 and ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199, ctest 100%.
+

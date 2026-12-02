@@ -1,0 +1,277 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro AE_EMPTY",
+   "gcode": "\n{action_raise_error(\"\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_SPACE",
+   "gcode": "\n{action_raise_error(\" \")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_KW",
+   "gcode": "\n{action_raise_error(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_TWO",
+   "gcode": "\n{action_raise_error(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_NONE",
+   "gcode": "\n{action_raise_error()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RAISE_BADKW",
+   "gcode": "\n{action_raise_error(\"a\", text=\"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_KW_BAD",
+   "gcode": "\n{action_emergency_stop(message=\"x\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_TWO",
+   "gcode": "\n{action_emergency_stop(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_KW_OK",
+   "gcode": "\n{action_emergency_stop(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_NONE",
+   "gcode": "\n{action_emergency_stop()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_STOP_DOUBLE",
+   "gcode": "\n{action_emergency_stop(\"a\", msg=\"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_TWO",
+   "gcode": "\n{action_respond_info(\"a\", \"b\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_EXTRA_KW",
+   "gcode": "\n{action_respond_info(\"a\", extra=1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_KW_OK",
+   "gcode": "\n{action_respond_info(msg=\"by keyword\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_INFO_NONE",
+   "gcode": "\n{action_respond_info()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_THREE",
+   "gcode": "\n{action_call_remote_method(\"m\", \"n\", \"o\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_POS_EXTRA",
+   "gcode": "\n{action_call_remote_method(\"m\", 1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DUP",
+   "gcode": "\n{action_call_remote_method(\"m\", method=\"again\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_KW_OK",
+   "gcode": "\n{action_call_remote_method(method=\"m\", a=1, b=\"x\")}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NONE_ARGS",
+   "gcode": "\n{action_call_remote_method()}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_STAR",
+   "gcode": "\n{action_call_remote_method(*[\"a\", \"b\"])}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DSTAR",
+   "gcode": "\n{action_call_remote_method(\"m\", **{\"method\": 1})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NONE",
+   "gcode": "\n{action_call_remote_method(none)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_INT",
+   "gcode": "\n{action_call_remote_method(5, a=1)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_FLOAT",
+   "gcode": "\n{action_call_remote_method(1.5)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TRUE",
+   "gcode": "\n{action_call_remote_method(true)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_LIST",
+   "gcode": "\n{action_call_remote_method([1, \"a\"])}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_DICT",
+   "gcode": "\n{action_call_remote_method({\"a\": 1})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_KEYS",
+   "gcode": "\n{action_call_remote_method(\"m\", d={none: \"n\", 2.5: \"f\", true: \"t\", false: \"u\", 3: \"i\", \"s\": \"s\"})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_UNDEF",
+   "gcode": "\n{action_call_remote_method(\"m\", a=printer.nosuch)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_METHODVAL",
+   "gcode": "\n{action_call_remote_method(\"m\", x=printer.toolhead.position.items)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_NESTED_UNDEF",
+   "gcode": "\n{action_call_remote_method(\"m\", ok=1, bad=[1, {\"k\": [2, printer.nosuch]}], later=printer.nosuch2)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TUPLEKEY",
+   "gcode": "\n{action_call_remote_method(\"m\", d={(1, 2): 3})}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_SELF",
+   "gcode": "\n{% set l = [1] %}\n{% set _ = l.append(l) %}\n{action_call_remote_method(\"m\", c=l)}\n{% set _ = l.clear() %}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_RM_TUPLE_OK",
+   "gcode": "\n{action_call_remote_method(\"m\", t=(1, [2, 3]), f=1.0e10, n=none)}\nP_A",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_PAUSE",
+   "gcode": "\nPAUSE_BASE\nAE_PAUSE_READ",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_PAUSE_READ",
+   "gcode": "\nP_B PAUSED={printer.pause_resume.is_paused}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro AE_TEMP",
+   "gcode": "\nP_B T={printer.extruder.temperature}\nP_B BIG={printer.extruder.temperature > 1000}\n{action_call_remote_method(\"m\", t=printer.extruder.temperature)}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": [
+  {
+   "section": "delayed_gcode AE_TIMER",
+   "gcode": "\n{action_raise_error(\"\")}\nP_B WHO=timer_after",
+   "initial_duration": 1.0
+  }
+ ]
+}

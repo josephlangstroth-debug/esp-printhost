@@ -82,6 +82,16 @@ yet (see the list at the end of the Phase 1 plan). Where it differs from Klipper
   defined}` is true here (the engine returns a bound dict method) and false in Python, which has no such attribute
   on `GetStatusWrapper`. `printer.cache`, `printer.eventtime` and `printer.printer` are undefined here; in Python
   `printer.cache` is defined.
+  `{{ printer is mapping }}` and `{{ printer is sequence }}` are true here (the engine's tests go by value kind and
+  `printer` is an object value; Python's `GetStatusWrapper` is neither) and `{{ printer.nosuch is callable }}` is false
+  (a Jinja2 `Undefined` is callable); engine causes E12 in `docs/dev/macro-runtime-scoreboard.md`.
+- A macro can put a variable's list or dict into itself (`l.append(l)`). The `vars` event shows it as Python does
+  (`[3, 1, 2, [...]]`, the runtime's own `py_repr`), the printer copy keeps the cycle (`py_deepcopy`), and the store
+  breaks the cycles of its variables when it is destroyed. A value nested deeper than 128 levels prints `...` at the
+  limit (Python prints it in full). A cycle that `SET_GCODE_VARIABLE` replaces during a run, and one a render builds in a
+  local `{% set %}`, is not freed (128 bytes per list, 344 per dict) until the process ends: values are reference
+  counted. Inside the render the engine fails `{{ x }}` and `x|string` on such a value and overflows the stack on
+  `x == x` (engine causes E9 to E11), where Python prints `[[...]]` and compares equal.
 - An internal error (anything that is not a `CommandError`) shuts the runtime down exactly as Klipper does: the
   `// Klipper state: Shutdown` echo, then the "Internal error on command" line, and the state text stays. Whether
   the `Machine` phase relaxes this is its decision, not made here.

@@ -1,0 +1,16 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"EMPTY_DESC"}
+{"e":"cmd","cmd":"P_A","line":"P_A WHO=empty","raw":"WHO=empty","params":[["WHO","empty"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"EMPTY_DESC"}
+{"e":"say","text":"ok"}
+{"e":"macro","phase":"enter","name":"P_B"}
+{"e":"cmd","cmd":"P_A","line":"P_A WHO=renamed","raw":"WHO=renamed","params":[["WHO","renamed"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_B_OLD","line":"P_B_OLD","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"P_B"}
+{"e":"say","text":"ok"}
+{"e":"say","text":"// Available extended commands:\n// DEFAULT_DESC: G-Code macro\n// EMPTY_DESC:\n// FIRMWARE_RESTART: Restart firmware, host, and reload config\n// HELP      : Report the list of available extended G-Code commands\n// P_B       :\n// P_B_OLD   : Renamed builtin of 'P_B'\n// RESTART   : Reload config file and restart host software\n// SET_GCODE_VARIABLE: Set the value of a G-Code macro variable\n// STATUS    : Report the printer status"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

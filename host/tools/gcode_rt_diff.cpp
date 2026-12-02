@@ -6,10 +6,13 @@
 //   gcode_rt_diff <golden-dir> [--id ID] [--macro NAME] [--family case|fault|perturb] [--effects-off] [--show N]
 //                 [--chaos SEEDS [--chaos-all]] [--summary-json FILE]
 //   gcode_rt_diff --synthetic [--chaos SEEDS [--chaos-all]]     the committed scenarios of test/gcode_rt/scenarios
+//   gcode_rt_diff ... --progress                                 print "running ID" to stderr before each scenario
+//                 (a crash, which no handler catches, then names the scenario that caused it; --id ID isolates it)
 //   gcode_rt_diff --synthetic --dir DIR [...]                   probe mode: the same loader and comparison on a
 //                 scratch directory laid out like test/gcode_rt/scenarios, goldens written by
 //                 `runtime_oracle.py --probe DIR` (host/tools/ratos_oracle/README.md, "Probe mode"). Per mismatching
-//                 scenario it prints the index and kind of the first differing event and both events.
+//                 scenario it prints the index and kind of the first differing event and both events. A directory with
+//                 expected/config_errors.json also has its config-error cases compared (stage and message).
 //
 // <golden-dir> is host/test/ratos/golden (scenarios.json, macros_raw.json, ctx_*.json, streams*.jsonl; generated,
 // RatOS-derived, never committed). --effects-off runs the runtime with every effect op disabled and compares with
@@ -175,27 +178,15 @@ struct Totals {
     size_t scenarios = 0, match = 0, mismatch = 0, violations = 0, leaks = 0;
 };
 
-// The self-test: a copy of bare_simple's golden with one event corrupted must be reported as exactly one mismatch,
-// at that event's index.
-// `want` names the scenario to corrupt; empty means the first scenario of the directory (probe mode) whose golden has
-// at least two events.
-bool self_test(const Context& cx, std::string want) {
-    json scs = load_json(scenarios_dir() + "/scenarios.json");
-    for (const json& sc : scs) {
-        std::string id = sc.at("id").get<std::string>();
-        if (!want.empty() && id != want) continue;
-        std::vector<json> golden = read_jsonl(scenarios_dir() + "/expected/" + id + ".jsonl");
-        if (want.empty() && golden.size() < 2) continue;
-        Scn s;
-        s.sc = sc;
-        s.id = id;
-        s.family = "synthetic";
-        s.world = &cx.worlds.at(sc.at("world").get<std::string>());
-        Outcome clean = run_one(cx, s, golden, ChaosConfig{});
-        if (!clean.same) {
-            printf("self-test: FAILED, the uncorrupted golden does not match\n");
-            return false;
-        }
+// The self-test: a copy of a scenario's golden with one event corrupted must be reported as exactly one mismatch, at
+// that event's index. The committed scenarios use bare_simple. A probe directory (scenarios its author just wrote, some
+// of which may throw or differ, which is what a probe is for) uses the first scenario of `candidates` that runs without
+// an exception, matches its golden and has at least two events; one that does not qualify is passed over. If none
+// qualifies, the corrupted copy is made from the run's own stream of the first candidate that runs at all, which still
+// proves that the comparison sees a corrupted event (the golden is then not what is under test).
+bool self_test(const Context& cx, const std::vector<const Scn*>& candidates, const std::map<std::string, std::vector<json>>& goldens,
+               const std::string& want) {
+    auto check = [&](const Scn& s, std::vector<json> golden, const char* what) {
         const size_t idx = golden.size() / 2;
         golden[idx]["corrupted"] = true;
         Outcome bad = run_one(cx, s, golden, ChaosConfig{});
@@ -204,11 +195,36 @@ bool self_test(const Context& cx, std::string want) {
             printf("self-test: FAILED, corrupted event %zu: mismatch %zu, reported index %zu\n", idx, mismatches, bad.index);
             return false;
         }
-        printf("self-test: ok (corrupted event %zu of %zu reported as mismatch 1 at index %zu)\n", idx, golden.size(),
-               bad.index);
+        printf("self-test: ok (%s %s, corrupted event %zu of %zu reported as mismatch 1 at index %zu)\n", what, s.id.c_str(),
+               idx, golden.size(), bad.index);
         return true;
+    };
+    const Scn* own = nullptr;
+    std::vector<json> own_events;
+    for (const Scn* s : candidates) {
+        if (!want.empty() && s->id != want) continue;
+        Outcome clean;
+        try {
+            clean = run_one(cx, *s, goldens.at(s->id), ChaosConfig{});
+        } catch (const std::exception&) {
+            continue;  // a scenario that throws is a finding of the run below, not a reason to stop here
+        }
+        if (!own && clean.run.events.size() >= 2) {
+            own = s;
+            own_events = clean.run.events;
+        }
+        if (!clean.same) {
+            if (!want.empty()) {
+                printf("self-test: FAILED, the uncorrupted golden of %s does not match\n", want.c_str());
+                return false;
+            }
+            continue;
+        }
+        if (goldens.at(s->id).size() < 2) continue;
+        return check(*s, goldens.at(s->id), "golden of");
     }
-    printf("self-test: FAILED, no scenario %s\n", want.empty() ? "with two events" : want.c_str());
+    if (want.empty() && own) return check(*own, own_events, "own stream of");
+    printf("self-test: FAILED, no scenario %s\n", want.empty() ? "that runs with two events" : want.c_str());
     return false;
 }
 
@@ -216,7 +232,7 @@ bool self_test(const Context& cx, std::string want) {
 
 int main(int argc, char** argv) {
     std::string dir, probe_dir, only_id, only_macro, only_family, summary_json;
-    bool synthetic = false, effects_off = false, chaos_all = false;
+    bool synthetic = false, effects_off = false, chaos_all = false, progress = false;
     int show = 0, chaos_seeds = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -236,13 +252,14 @@ int main(int argc, char** argv) {
         else if (a == "--show") show = atoi(need().c_str());
         else if (a == "--chaos") chaos_seeds = atoi(need().c_str());
         else if (a == "--chaos-all") chaos_all = true;
+        else if (a == "--progress") progress = true;
         else if (a == "--summary-json") summary_json = need();
         else if (!a.empty() && a[0] != '-' && dir.empty()) dir = a;
         else {
             fprintf(stderr,
                     "usage: gcode_rt_diff <golden-dir> [--id ID] [--macro NAME] [--family case|fault|perturb] "
-                    "[--effects-off] [--show N] [--chaos SEEDS [--chaos-all]] [--summary-json FILE]\n"
-                    "       gcode_rt_diff --synthetic [--dir DIR] [--chaos SEEDS [--chaos-all]]\n");
+                    "[--effects-off] [--show N] [--chaos SEEDS [--chaos-all]] [--summary-json FILE] [--progress]\n"
+                    "       gcode_rt_diff --synthetic [--dir DIR] [--id ID] [--progress] [--chaos SEEDS [--chaos-all]]\n");
             return 2;
         }
     }
@@ -267,6 +284,7 @@ int main(int argc, char** argv) {
     RatosInputs ratos;
     std::vector<Scn> scns;
     std::map<std::string, std::vector<json>> golden;  // id -> events
+    std::map<std::string, std::string> bad_golden;    // id -> why the golden stream could not be read (synthetic)
     World ratos_world;
     try {
         if (synthetic) {
@@ -283,10 +301,15 @@ int main(int argc, char** argv) {
                 if (wit == cx.worlds.end())
                     throw std::runtime_error("scenario " + s.id + ": unknown world " + sc.at("world").get<std::string>());
                 s.world = &wit->second;
-                golden[s.id] = read_jsonl(scenarios_dir() + "/expected/" + s.id + ".jsonl");
+                // one unreadable golden is that scenario's mismatch, not the end of the whole directory
+                try {
+                    golden[s.id] = read_jsonl(scenarios_dir() + "/expected/" + s.id + ".jsonl");
+                } catch (const std::exception& e) {
+                    golden[s.id] = {};
+                    bad_golden[s.id] = e.what();
+                }
                 scns.push_back(std::move(s));
             }
-            if (!self_test(cx, probe_dir.empty() ? "bare_simple" : "")) return 1;
         } else {
             ratos = RatosInputs::load(dir);
             cx.ratos = &ratos;
@@ -326,6 +349,15 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (synthetic) {
+        // committed scenarios: bare_simple whatever is selected; a probe directory: the selected scenarios
+        std::vector<const Scn*> cand;
+        for (size_t i : sel) cand.push_back(&scns[i]);
+        if (probe_dir.empty())
+            for (const Scn& s : scns) cand.push_back(&s);
+        if (!self_test(cx, cand, golden, probe_dir.empty() ? "bare_simple" : "")) return 1;
+    }
+
     // ---- the main pass
     std::map<std::string, Totals> per_family;
     Totals total;
@@ -344,12 +376,25 @@ int main(int argc, char** argv) {
             return 2;
         }
         Outcome o;
+        if (progress) {
+            fprintf(stderr, "running %s\n", s.id.c_str());
+            fflush(stderr);
+        }
         try {
-            o = run_one(cx, s, git->second, ChaosConfig{});
+            auto bad = bad_golden.find(s.id);
+            if (bad != bad_golden.end()) {
+                o.same = false;
+                o.cause = "golden stream unreadable";
+                o.description = "golden stream unreadable: " + bad->second + "\n";
+                printf("MISMATCH %s: golden stream unreadable: %s\n", s.id.c_str(), bad->second.c_str());
+            } else {
+                o = run_one(cx, s, git->second, ChaosConfig{});
+            }
         } catch (const std::exception& e) {
             o.same = false;
             o.cause = std::string("exception: ") + squash(e.what());
             o.description = std::string("exception while running: ") + e.what() + "\n";
+            if (!probe_dir.empty()) printf("MISMATCH %s: exception while running: %s\n", s.id.c_str(), e.what());
         }
         Totals& ft = per_family[s.family];
         ft.scenarios++;
@@ -371,6 +416,9 @@ int main(int argc, char** argv) {
                 printf("MISMATCH %s: first difference at event %zu, kind %s\n", s.id.c_str(), o.index, o.cause.c_str());
                 printf("  expected: %s\n", o.index < g.size() ? g[o.index].dump().c_str() : "<stream ended>");
                 printf("  got:      %s\n", o.index < o.run.events.size() ? o.run.events[o.index].dump().c_str() : "<stream ended>");
+                // what the runtime did next: a failed render's error text is in these events, after the first difference
+                for (size_t k2 = o.index + 1; k2 < o.run.events.size() && k2 <= o.index + 3; k2++)
+                    printf("  got next [%zu]: %s\n", k2, o.run.events[k2].dump().substr(0, 600).c_str());
             }
             if (static_cast<int>(c.examples.size()) < show) {
                 std::string ex = s.id + ": " + o.description;
@@ -402,6 +450,26 @@ int main(int argc, char** argv) {
         }
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+
+    // ---- the config-error cases of the directory (synthetic worlds and probe directories): stage and message
+    size_t config_cases = 0, config_mismatch = 0;
+    if (synthetic) {
+        std::ifstream cf(scenarios_dir() + "/expected/config_errors.json");
+        if (cf) {
+            try {
+                for (const json& c : json::parse(cf)) {
+                    config_cases++;
+                    const std::string bad = check_config_case(c);
+                    if (bad.empty()) continue;
+                    config_mismatch++;
+                    printf("CONFIG-ERROR MISMATCH %s\n", bad.c_str());
+                }
+            } catch (const std::exception& e) {
+                config_mismatch++;
+                printf("CONFIG-ERROR MISMATCH expected/config_errors.json: %s\n", e.what());
+            }
+        }
+    }
 
     // ---- chaos
     std::string chaos_line;
@@ -450,6 +518,8 @@ int main(int argc, char** argv) {
     }
     printf("scenarios %zu  match %zu  mismatch %zu  state-violations %zu  leaks %zu\n", total.scenarios, total.match,
            total.mismatch, total.violations, total.leaks);
+    if (config_cases || config_mismatch)
+        printf("config-error cases %zu  match %zu  mismatch %zu\n", config_cases, config_cases - config_mismatch, config_mismatch);
     printf("(%s%s, %.1f s)\n", synthetic ? "synthetic scenarios" : "RatOS goldens", effects_off ? ", effects off" : "", secs);
 
     std::vector<std::pair<std::string, Cause*>> ranked;
@@ -526,6 +596,6 @@ int main(int argc, char** argv) {
         f << j.dump(1) << "\n";
     }
 
-    const bool ok = total.mismatch == 0 && total.violations == 0 && total.leaks == 0 && chaos_ok;
+    const bool ok = config_mismatch == 0 && total.mismatch == 0 && total.violations == 0 && total.leaks == 0 && chaos_ok;
     return ok ? 0 : 1;
 }

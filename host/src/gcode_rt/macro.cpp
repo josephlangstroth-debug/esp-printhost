@@ -2,8 +2,10 @@
 #include "ph/gcode_rt/macro.h"
 
 #include "ph/gcode_rt/py_literal.h"
+#include "ph/gcode_rt/py_value.h"
 
 #include <memory>
+#include <vector>
 #include <stdexcept>
 
 namespace ph::gc {
@@ -41,12 +43,106 @@ std::string one_line(std::string s) {
     return s;
 }
 
-// The argument `key` given by keyword or at position `pos`; a missing argument is a render failure (Python's TypeError)
-jinja::value arg_of(const jinja::func_args& a, const char* fn, const char* key, size_t pos) {
-    jinja::value v = a.get_kwarg(key, jinja::value());
-    if (v) return v;
-    if (pos < a.count() && !jinja::is_val<jinja::value_kwarg>(a.get_args()[pos])) return a.get_args()[pos];
-    throw std::runtime_error(std::string(fn) + "() missing 1 required positional argument: '" + key + "'");
+// The signature of one of the template functions, as Python binds a call to it (gcode_macro.py:97-107: methods of
+// PrinterGCodeMacro, so `self` counts in the positional totals of the message). `names` are the parameters in order
+// (positional or keyword), `required` of them have no default, `var_kw` is a trailing **kwargs.
+struct ArgSpec {
+    const char* fn;
+    std::vector<const char*> names;
+    size_t required;
+    bool var_kw;
+};
+
+struct Bound {
+    std::vector<jinja::value> v;                                   // per name; null when the call did not give it
+    std::vector<std::pair<std::string, jinja::value>> extra;       // **kwargs, in call order
+};
+
+// Python's argument binding: too many positionals, an unknown or doubly given keyword and a missing argument are a
+// TypeError, which fails the render (the template function never runs). The checks go in CPython's order: surplus
+// positionals first, then each keyword in turn, then the missing ones.
+Bound bind_args(const jinja::func_args& a, const ArgSpec& spec) {
+    const std::string who = std::string("TypeError: PrinterGCodeMacro.") + spec.fn + "() ";
+    Bound b;
+    b.v.assign(spec.names.size(), jinja::value());
+    size_t npos = 0;
+    for (const jinja::value& arg : a.get_args())
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) npos++;
+    if (npos > spec.names.size()) {
+        const size_t lo = spec.required + 1, hi = spec.names.size() + 1;
+        throw std::runtime_error(who + "takes " + (lo == hi ? std::to_string(hi) : "from " + std::to_string(lo) + " to " + std::to_string(hi)) +
+                                 " positional argument" + (hi == 1 ? "" : "s") + " but " + std::to_string(npos + 1) +
+                                 (npos + 1 == 1 ? " was" : " were") + " given");
+    }
+    size_t i = 0;
+    for (const jinja::value& arg : a.get_args())
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) b.v[i++] = arg;
+    for (const jinja::value& arg : a.get_args()) {
+        if (!jinja::is_val<jinja::value_kwarg>(arg)) continue;
+        auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
+        size_t k = 0;
+        while (k < spec.names.size() && kw->key != spec.names[k]) k++;
+        if (k == spec.names.size()) {
+            if (!spec.var_kw) throw std::runtime_error(who + "got an unexpected keyword argument '" + kw->key + "'");
+            b.extra.emplace_back(kw->key, kw->val);
+        } else if (b.v[k]) {
+            throw std::runtime_error(who + "got multiple values for argument '" + kw->key + "'");
+        } else {
+            b.v[k] = kw->val;
+        }
+    }
+    for (size_t k = 0; k < spec.required; k++)
+        if (!b.v[k]) throw std::runtime_error(who + "missing 1 required positional argument: '" + spec.names[k] + "'");
+    return b;
+}
+
+// What json.dumps refuses in the parameters of a remote call (webhooks.py, ClientConnection.send: the encoder's
+// TypeError or ValueError becomes "json encoding error: <text>" and a shutdown). Returns "" when the value encodes.
+// The encoder's own order and texts: a dict key must be str, int, float, bool or None (checked before its value), a
+// container that holds itself is "Circular reference detected", any other object is "Object of type <class> is not JSON
+// serializable". The engine has one function kind: its Python class is taken as a bound builtin, and a `range` or a
+// view (dict.keys()) is an array here, which Python refuses and this does not (engine causes in the scoreboard).
+std::string json_refusal(const jinja::value& v, std::vector<const void*>& open) {
+    using jinja::value_kind;
+    if (!v) return "";
+    switch (v->kind) {
+    case value_kind::INTEGER: case value_kind::REAL: case value_kind::STRING: case value_kind::BOOLEAN:
+    case value_kind::NONE:
+        return "";
+    case value_kind::UNDEFINED: return "Object of type Undefined is not JSON serializable";
+    case value_kind::ARRAY: case value_kind::TUPLE: case value_kind::OBJECT: {
+        const void* id = v.get();
+        for (const void* o : open)
+            if (o == id) return "Circular reference detected";
+        open.push_back(id);
+        std::string r;
+        if (v->kind == value_kind::OBJECT) {
+            for (const auto& kv : v->as_ordered_object()) {
+                const jinja::value& k = kv.first;
+                const bool ok = k && (k->kind == value_kind::STRING || k->kind == value_kind::INTEGER ||
+                                      k->kind == value_kind::REAL || k->kind == value_kind::BOOLEAN ||
+                                      k->kind == value_kind::NONE);
+                if (!ok) {
+                    r = "keys must be str, int, float, bool or None, not ";
+                    r += !k || k->kind == value_kind::UNDEFINED ? "Undefined"
+                         : k->kind == value_kind::TUPLE         ? "tuple"
+                                                                : "builtin_function_or_method";
+                    break;
+                }
+                r = json_refusal(kv.second, open);
+                if (!r.empty()) break;
+            }
+        } else {
+            for (const jinja::value& e : v->as_array()) {
+                r = json_refusal(e, open);
+                if (!r.empty()) break;
+            }
+        }
+        open.pop_back();
+        return r;
+    }
+    default: return "Object of type builtin_function_or_method is not JSON serializable";
+    }
 }
 
 // create_template_context (gcode_macro.py:94-125): printer and the action_* natives. `flags` records the template's
@@ -57,14 +153,15 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
     g.insert("printer", make_printer_object(status, [&host] { return host.now(); }));
     GCodeRuntime* rt = &rt_ref;
     g.insert("action_emergency_stop", kj_func("action_emergency_stop", [rt](const jinja::func_args& a) {
-        jinja::value msg = a.get_kwarg("msg", jinja::value());
-        if (!msg && a.count() > 0 && !jinja::is_val<jinja::value_kwarg>(a.get_args()[0])) msg = a.get_args()[0];
-        const std::string text = msg ? jinja::value_to_py_str(msg) : std::string("action_emergency_stop");
+        static const ArgSpec spec{"_action_emergency_stop", {"msg"}, 0, false};
+        Bound b = bind_args(a, spec);
+        const std::string text = b.v[0] ? jinja::value_to_py_str(b.v[0]) : std::string("action_emergency_stop");
         rt->shutdown("Shutdown due to " + text);
         return kj_str("");
     }));
     g.insert("action_respond_info", kj_func("action_respond_info", [rt](const jinja::func_args& a) {
-        jinja::value msg = arg_of(a, "action_respond_info", "msg", 0);
+        static const ArgSpec spec{"_action_respond_info", {"msg"}, 1, false};
+        jinja::value msg = bind_args(a, spec).v[0];
         // Python calls msg.strip(): anything but a str is an AttributeError (an Undefined raises too)
         if (msg->kind != jinja::value_kind::STRING)
             throw std::runtime_error("AttributeError: '" + msg->type() + "' object has no attribute 'strip'");
@@ -72,27 +169,33 @@ void add_template_context(jinja::value_object_t& g, GCodeRuntime& rt_ref, Status
         return kj_str("");
     }));
     g.insert("action_raise_error", kj_func("action_raise_error", [flags](const jinja::func_args& a) -> jinja::value {
-        jinja::value msg = arg_of(a, "action_raise_error", "msg", 0);
+        static const ArgSpec spec{"_action_raise_error", {"msg"}, 1, false};
+        jinja::value msg = bind_args(a, spec).v[0];
         flags->raised = true;
         flags->message = jinja::value_to_py_str(msg);
         throw std::runtime_error(flags->message);
     }));
     g.insert("action_call_remote_method", kj_func("action_call_remote_method", [rt](const jinja::func_args& a) {
-        jinja::value method = arg_of(a, "action_call_remote_method", "method", 0);
-        std::vector<std::pair<std::string, jinja::value>> kwargs;
-        for (const jinja::value& arg : a.get_args())
-            if (jinja::is_val<jinja::value_kwarg>(arg)) {
-                auto* kw = jinja::cast_val<jinja::value_kwarg>(arg);
-                if (kw->key != "method") kwargs.emplace_back(kw->key, kw->val);
+        static const ArgSpec spec{"_action_call_remote_method", {"method"}, 1, true};
+        Bound b = bind_args(a, spec);
+        // Klipper encodes the call for every client that registered the method; the host stands for that client
+        std::vector<const void*> open;
+        for (const auto& kv : b.extra) {
+            const std::string why = json_refusal(kv.second, open);
+            if (!why.empty()) {
+                rt->shutdown("json encoding error: " + why);
+                return kj_str("");
             }
-        rt->host().remote_method(jinja::value_to_py_str(method), kwargs);
+        }
+        rt->host().remote_method(b.v[0], b.extra);
         return kj_str("");
     }));
 }
 
 // TemplateWrapper.render's error text for a failed render (gcode_macro.py:62-69)
 std::string eval_error(const std::string& section, const RenderFlags& flags, const std::string& engine_error) {
-    const std::string text = flags.raised ? "gcode.CommandError: " + flags.message + "\n"
+    // traceback.format_exception_only prints only the class name when str(exception) is empty
+    const std::string text = flags.raised ? "gcode.CommandError" + (flags.message.empty() ? std::string() : ": " + flags.message) + "\n"
                                           : "kjinja.RenderError: " + one_line(engine_error);
     return "Error evaluating '" + section + ":gcode': " + text;
 }
@@ -143,9 +246,18 @@ MacroStore::MacroStore(GCodeRuntime& rt, StatusRegistry& status, TemplateCache* 
         const MacroState* m = find(object);
         if (!m) return jinja::value();
         auto o = jinja::mk_val<jinja::value_object>();
-        for (const auto& kv : m->vars) o->insert(kv.first, kj_deepcopy(kv.second));
+        for (const auto& kv : m->vars) o->insert(kv.first, py_deepcopy(kv.second));
         return o;
     });
+}
+
+// A macro can put a variable's list into itself; reference counting never frees that. The store owns its variables and
+// their defaults, and nothing reads them after it is gone.
+MacroStore::~MacroStore() {
+    for (MacroState& m : states_) {
+        for (auto& kv : m.vars) py_break_cycles(kv.second);
+        for (auto& kv : m.defaults) py_break_cycles(kv.second);
+    }
 }
 
 MacroState* MacroStore::find(const std::string& section) {
@@ -167,14 +279,14 @@ std::vector<std::string> MacroStore::sections() const {
 std::vector<std::pair<std::string, std::string>> MacroStore::variable_reprs(const std::string& section) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (const MacroState* m = find(section))
-        for (const auto& kv : m->vars) out.emplace_back(kv.first, kj_repr(kv.second));
+        for (const auto& kv : m->vars) out.emplace_back(kv.first, py_repr(kv.second));
     return out;
 }
 
 std::vector<std::pair<std::string, std::string>> MacroStore::default_reprs(const std::string& section) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (const MacroState* m = find(section))
-        for (const auto& kv : m->defaults) out.emplace_back(kv.first, kj_repr(kv.second));
+        for (const auto& kv : m->defaults) out.emplace_back(kv.first, py_repr(kv.second));
     return out;
 }
 
@@ -182,15 +294,15 @@ void MacroStore::take_snapshots(MacroState& m) {
     m.defaults.clear();
     m.last_reprs.clear();
     for (const auto& kv : m.vars) {
-        m.defaults.emplace_back(kv.first, kj_deepcopy(kv.second));
-        m.last_reprs.emplace_back(kv.first, kj_repr(kv.second));
+        m.defaults.emplace_back(kv.first, py_deepcopy(kv.second));
+        m.last_reprs.emplace_back(kv.first, py_repr(kv.second));
     }
 }
 
 // The oracle's snapshot_vars: the `vars` event lists the variables whose repr differs from the previous snapshot.
 void MacroStore::snapshot_vars(MacroState& m) {
     std::vector<std::pair<std::string, std::string>> cur, changed;
-    for (const auto& kv : m.vars) cur.emplace_back(kv.first, kj_repr(kv.second));
+    for (const auto& kv : m.vars) cur.emplace_back(kv.first, py_repr(kv.second));
     for (const auto& c : cur) {
         const std::string* last = nullptr;
         for (const auto& l : m.last_reprs)

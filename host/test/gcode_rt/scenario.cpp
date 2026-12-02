@@ -189,13 +189,27 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
     if (opts.ratos || world.cfg) {
         macros_ = std::make_unique<MacroStore>(*rt_, status_, &scenario_template_cache());
         macros_->set_render_stats(opts.render_stats);
+        // printer.gcode: GCodeDispatch.get_status (gcode.py:165-174), {"commands": {name: {"help": text}}} over the
+        // active command table in registration order, a help only for a command that was registered with one. Read live:
+        // Klipper rebuilds status_commands at every registration, take and ready/shutdown change, so this is the same
+        status_.add("gcode", [this](double) -> jinja::value {
+            json commands = json::object();
+            const CommandRegistry& reg = rt_->registry();
+            for (const std::string& name : reg.names_in_order()) {
+                json entry = json::object();
+                const Entry* e = reg.find(name);
+                if (e && e->help) entry["help"] = *e->help;
+                commands[name] = std::move(entry);
+            }
+            return json_to_value(json{{"commands", std::move(commands)}});
+        });
         // every ctx object that a macro does not own: printer.<name> is the ctx tree as it is when the render reads it
-        // (the recorders change it). `gcode` and `gcode_macro` are objects of Klipper's that are not modelled. An object named
+        // (the recorders change it). `gcode_macro` is an object of Klipper's that has no status. An object named
         // "gcode_macro X" for which the config set has no macro X is served from the tree, as the oracle does
         // (runtime_oracle.py: printer.objects[name] = StatusObject for every ctx name not already an object); a real
         // macro's own object is registered by the macro store and answers first.
         status_.add_prefix("", [this](const std::string& name, double) -> jinja::value {
-            if (name == "gcode" || name == "gcode_macro") return jinja::value();
+            if (name == "gcode" || name == "gcode_macro") return jinja::value();  // gcode: served above
             if (!state_.status.is_object() || !state_.status.contains(name)) return jinja::value();
             return json_to_value(state_.status.at(name));
         });
@@ -447,6 +461,22 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
         r.error = e.what();
     }
     return r;
+}
+
+std::string check_config_case(const json& c) {
+    const std::string id = c.at("id").get<std::string>();
+    ConfigCaseResult r = run_config_case(c.at("raw"));
+    const std::string want_stage = c.at("stage").get<std::string>();
+    const std::string want = c.at("error").get<std::string>();
+    if (r.stage != want_stage) return id + ": stage '" + r.stage + "', want '" + want_stage + "'";
+    const bool cut = want.size() >= 2 && want.compare(want.size() - 2, 2, ": ") == 0;
+    if (cut) {
+        if (r.error.compare(0, want.size(), want) != 0 || r.error.size() <= want.size())
+            return id + ": error '" + r.error + "', want '" + want + "' and a reason after it";
+    } else if (r.error != want) {
+        return id + ": error '" + r.error + "', want '" + want + "'";
+    }
+    return "";
 }
 
 }  // namespace ph::gc::testkit

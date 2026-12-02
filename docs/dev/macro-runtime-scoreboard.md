@@ -31,8 +31,8 @@ perturb  scenarios 1128  match 1128  mismatch   0  state-violations 0  leaks 0
 total    scenarios 2199  match 2199  mismatch   0  state-violations 0  leaks 0
 ```
 
-`gcode_rt_diff --synthetic`: 48 scenarios, 48 match, self-test ok. Plain suite: ph_tests 13352 passed, gcode_rt_tests
-8685 passed. With `--effects-off` the totals are the same: 2199 scenarios, 2199 match, 0 mismatch, 0 violations, 0 leaks.
+`gcode_rt_diff --synthetic`: 55 scenarios, 55 match, self-test ok, 8 of 8 config-error cases match. Plain suite: ph_tests
+13352 passed, gcode_rt_tests 8701 passed. With `--effects-off` the totals are the same: 2199 scenarios, 2199 match, 0 mismatch, 0 violations, 0 leaks.
 `--chaos 60` (sample): 13,194 runs, `chaos seeds 60: all identical` (105 s on the cluster, none skipped now that no
 scenario differs without chaos). The first scoreboard (84 + 63
 mismatches) is kept under "History".
@@ -60,10 +60,63 @@ Python prints the value; the C++ run reports a render error.
 
 ## Engine causes
 
-None. No scenario ends in a `kj_render` failure that Python does not also have; nothing is handed to the engine engineer.
+None of the RatOS scenarios: no scenario of the RatOS goldens ends in a `kj_render` failure that Python does not also
+have. The macro-world probes of 2026-12-01 (testers' own worlds, compared with real Klipper through
+`runtime_oracle.py --probe`) found the engine causes below (E1 to E5 in the first round, E6 to E21 in the second). Nothing was fixed here: the engine is being changed
+in another worktree, and `host/third_party/kjinja` was not touched. Each template below is a bare Jinja2 template of
+mine; "Jinja2" is the real result under jinja2 2.11.3 (the oracle's venv), "engine" is what the C++ runtime did with the
+same text in a macro (`gcode_rt_diff --synthetic --dir`, probes `pf1` and `pf2`; E6 to E21 in the second round). The runtime's error unwinding was identical to
+Klipper's in all of them; only the render differs. The testers' scenario ids (their probe directories, gitignored) are
+given for finding the cases again.
+
+| # | Template | Jinja2 | Engine | Testers' ids |
+|---|---|---|---|---|
+| E1 | `{{ 'abc'\|int(base=2,bogus=1) }}` | `TypeError: do_int() got an unexpected keyword argument 'bogus'` | renders `0` | render_RE_FILTER2, expr_37 |
+| E2 | `{{ 1\|string\|int(0,16,5) }}` | `TypeError: do_int() takes from 1 to 3 positional arguments but 4 were given` | renders `1` | expry_06 |
+| E3 | `{{ [1]\|first(1) }}` | `TypeError: do_first() takes 2 positional arguments but 3 were given` | renders `1` | expry_07 |
+| E4 | `{{ 10**10**10 }}` | `**` is left-associative in Jinja2, so this is (10**10)**10: renders 1 followed by 100 zeros (Python big integer) | the render fails (no big integers); this is the declared deviation "ints beyond int64" of Decision 8 | expr_40 |
+| E5 | `{{ lipsum(0) }}` and `{{ lipsum(0)\|length }}` | renders `` (empty) and `0` | the render fails | expr_47, expry_03 |
+| E6 | `{{ {'a': 1}\|default('x')\|length }}` (also an empty dict, a dict literal, `params\|default({})`, `default(none)`, `d(...)`) | `1` | the render fails: `the filter 'default' does not apply to type Object` | p4_001 to p4_011, p4_014, p4_015, p4_021 (probe p7); p4_001 to p4_009, p4_021 to p4_024, p4_029 to p4_038, p4_056, p4_057 (probe p6) |
+| E7 | `{{ 9007199254740993 + 0.0 }}`, `{{ 9007199254740993\|float }}`, `{{ 123456789012345678 < 123456789012345679.0 }}` | `9007199254740992.0`, `9007199254740992.0`, `True` | `inf`, `inf`, `False` (every int that a double cannot hold exactly converts to `inf`; `(2**63-1)\|float` fails the render) | probe p5, 26 of 67 scenarios |
+| E8 | `{% set x = [[]] * 2 %}{% set _ = x[0].append(9) %}{{ x }}` (also `([],) * 2`, `[{}] * 2`) | `[[9], []]` (Jinja2 folds a constant product at compile time, so each element is a new list) | `[[9], [9]]` (one shared inner list, as plain Python at run time) | p4_059 to p4_069 |
+| E9 | `{% set x = [] %}{% set _ = x.append(x) %}{{ x == x }}` | `True` | stack overflow: a segmentation fault of the whole process (no guard in the value comparison) | p4_000 and an earlier batch |
+| E10 | `{% set x = [] %}{% set _ = x.append(x) %}{{ x }}` and `{{ x\|string }}` | `[[...]]` and `[[...]]` | the render fails: `value is nested more than 128 levels deep` (an earlier engine build overflowed the stack on `x\|string` too) | p4_000 |
+| E11 | `{% set x = [] %}{% set _ = x.append(x) %}{{ x\|length }}` | `1` | `1`, and the cycle is never freed: `leak: 128 bytes` (344 bytes for a dict that contains itself); values are reference counted | p4_000 and others |
+| E12 | `{{ printer is mapping }}`, `{{ printer is sequence }}`, `{{ printer.nosuch is callable }}` | `False`, `False`, `True` (`GetStatusWrapper` is a plain object, a Jinja2 `Undefined` is callable) | `True`, `True`, `False` (the tests go by the engine's value kind, and `printer` is an object value) | probe pf2 `s_ism` |
+| E13 | `{{ {none: 1}\|tojson }}`, `{{ {true: 1}\|tojson }}` | `{"null": 1}`, `{"true": 1}` | `{"None": 1}`, `{"True": 1}` | p4_154 to p4_167 |
+| E14 | `{{ {(1,2): 3}\|tojson }}`, `{{ {'b':2}.keys()\|tojson }}`, `{{ range(3)\|tojson }}` | `TypeError` (keys must be str, int, float, bool or None; dict_keys and range are not JSON serializable) | `{"(1, 2)": 3}`, `["b"]`, `[0, 1, 2]`; `{{ {'b':2}.keys()\|string }}` is `dict_keys(['b'])` in Jinja2 and `['b']` in the engine | p4_154 to p4_167 |
+| E15 | `{% set l = [3,1,2] %}{% set _ = l.append('x') %}{% set _ = l.sort() %}` | `TypeError` both sides, but `l` is left as `[1, 2, 3, 'x']` (the sorted prefix survives) | `l` stays `[3, 1, 2, 'x']` | p4_072, p4_073, p4_077, p4_078 |
+| E16 | `{% with a = 7 %}{{ a }}{% endwith %}` | `7` | the template does not load (`Unknown statement`) | p4_150 to p4_153 |
+| E17 | `{% for x in [3,1,2] recursive %}{{ x }}{% endfor %}` | `312` | the template does not load (`Parser Error: Expected %} (Got recursive)`) | p4_150 to p4_153 |
+| E18 | `{% set x, y = {'b':2,'a':1} %}{{ x }}{{ y }}` | `ba` | the render fails: `Cannot unpack non-iterable type in set: Object` | p4_150 to p4_153 |
+| E19 | `{% set x \| upper %}b{% endset %}{{ x }}` | `B` | the render fails: `Invalid LHS inside assignment expression: FilterExpression` | p4_150 to p4_153 |
+| E20 | `{% macro m() %}{{ varargs }}{{ kwargs }}{% endmacro %}{{ m(1, 2, a=3) }}` | `(1, 2){'a': 3}` | the render fails: `macro 'm' takes not more than 0 argument(s)` (also `m.name`, `m.arguments` render empty and `{{ m }}` prints `Function<m>()` where Jinja2 prints `<Macro 'm'>`) | p4_150 to p4_153 |
+| E21 | `{{ 'Hello'.isprintable() }}`, `{{ 'Hello World'\|wordwrap(5) }}`, `{{ [[1,2],[3]]\|sum(start=[]) }}`, `{{ [[1,2],[3]].0.1 }}`, `{{ 'x' is escaped }}`, `{{ (2.5).hex() }}`, `{{ (7).__class__ }}` | `True`, `Hello` and `World` on two lines, `[1, 2, 3]`, `2`, `False`, `0x1.4000000000000p+1`, `<class 'int'>` | each fails to render (method, filter or test not found; `.0.1` does not lex as two attributes) except `__class__`, which renders empty | expr_136, 145, 188, 216, 229, 232, 391, 392, 470 to 476, 523, 552 to 576, 595 to 626 |
+
+E6 matters most for RatOS-style macros: a variable that holds a dict (`variable_x: {}`) or `params|default({})` is ordinary
+macro style, and the engine stops the whole render at such a `default` filter. None of the RatOS goldens does it (no
+scenario ends in a `kj_render` failure Python does not also have). E7 to E21 need ints beyond 2**53, macros that put a
+container into itself, or Python features rarely used in macros. Also on the list for the engine engineer: `s.encode()`,
+`i.conjugate()`, `i.__add__(1)`, `f.as_integer_ratio()`, `l.__eq__`, `cycler`, `joiner` and `namespace(...)` with `|string`,
+`'abc'|attr('upper')`, `printer|attr('toolhead')` (renders where Python fails) and `printer.nosuch|reverse` (prints `[]`
+where Python prints a generator repr). Ids of the form `p4_*`, `expr_*` and `s_*` are the testers' scenarios (probe
+directories, gitignored); `s_*` are mine (probe `pf2`).
+
+E1 to E3: the engine's filters accept surplus arguments (keyword or positional) where a Python filter function raises
+`TypeError`, so a macro that has such a call fails at render in Klipper and runs in the C++ runtime. E5: `lipsum` is a
+Jinja2 default global that no RatOS macro uses; `lipsum(1, False, 1, 1)` raises `ValueError` on both sides and matched. None
+of the five reaches the RatOS macro set as far as a text search shows (counts over the 188 macros: `lipsum` 0, a `first(`
+or `int(` filter call with arguments 0; `**` appears in 1 macro, PRIME_BLOB, whose scenarios match).
 
 ## History (one line of aggregates per step)
 
+- Probe findings, second round (2026-12-01): world selfref added (synthetic 55 to 58 scenarios), one runtime fix (a variable
+  that contains itself), two test-kit or reference fixes, engine causes E6 to E21 recorded. RatOS totals unchanged: 2199 of
+  2199, ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199.
+- Probe findings (2026-12-01): worlds helpdesc, gcodeobj and nanwake added (synthetic 48 to 55 scenarios), two runtime fixes
+  (an empty description is a help text; a NaN timer wake time is never due), three test-kit or reference fixes (printer.gcode,
+  config-error cases in gcode_rt_diff, NaN in a golden stream). RatOS totals unchanged: 2199 of 2199, ratos_diff cases 936
+  match 936; the engine causes E1 to E5 above are recorded only.
 - Task 20 close (2026-12-01): every run prints `state-violations 0  leaks 0`. `--chaos 60` sample: 13,194 runs, all identical, 0
   skipped (104 s); `--chaos 60 --chaos-all`: 131,940 runs, all identical, 0 skipped (1,050 s on the cluster, 21 min job
   including the other runs); `--effects-off`: 2199 of 2199; `--effects-off --chaos 60`: all identical. Step limit raised to 102,520

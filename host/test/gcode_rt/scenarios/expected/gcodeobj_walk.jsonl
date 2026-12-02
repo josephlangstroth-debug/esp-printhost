@@ -1,0 +1,23 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"WALK_COMMANDS"}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=M110 HELP=\"-\"","raw":"NAME=M110 HELP=\"-\"","params":[["NAME","M110"],["HELP","-"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=M112 HELP=\"-\"","raw":"NAME=M112 HELP=\"-\"","params":[["NAME","M112"],["HELP","-"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=M115 HELP=\"-\"","raw":"NAME=M115 HELP=\"-\"","params":[["NAME","M115"],["HELP","-"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=RESTART HELP=\"Reload config file and restart host software\"","raw":"NAME=RESTART HELP=\"Reload config file and restart host software\"","params":[["NAME","RESTART"],["HELP","Reload config file and restart host software"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=FIRMWARE_RESTART HELP=\"Restart firmware, host, and reload config\"","raw":"NAME=FIRMWARE_RESTART HELP=\"Restart firmware, host, and reload config\"","params":[["NAME","FIRMWARE_RESTART"],["HELP","Restart firmware, host, and reload config"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=ECHO HELP=\"-\"","raw":"NAME=ECHO HELP=\"-\"","params":[["NAME","ECHO"],["HELP","-"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=STATUS HELP=\"Report the printer status\"","raw":"NAME=STATUS HELP=\"Report the printer status\"","params":[["NAME","STATUS"],["HELP","Report the printer status"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=HELP HELP=\"Report the list of available extended G-Code commands\"","raw":"NAME=HELP HELP=\"Report the list of available extended G-Code commands\"","params":[["NAME","HELP"],["HELP","Report the list of available extended G-Code commands"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=P_A HELP=\"-\"","raw":"NAME=P_A HELP=\"-\"","params":[["NAME","P_A"],["HELP","-"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=READ_COMMANDS HELP=\"reads the table\"","raw":"NAME=READ_COMMANDS HELP=\"reads the table\"","params":[["NAME","READ_COMMANDS"],["HELP","reads the table"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=SET_GCODE_VARIABLE HELP=\"Set the value of a G-Code macro variable\"","raw":"NAME=SET_GCODE_VARIABLE HELP=\"Set the value of a G-Code macro variable\"","params":[["NAME","SET_GCODE_VARIABLE"],["HELP","Set the value of a G-Code macro variable"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=WALK_COMMANDS HELP=\"G-Code macro\"","raw":"NAME=WALK_COMMANDS HELP=\"G-Code macro\"","params":[["NAME","WALK_COMMANDS"],["HELP","G-Code macro"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=READ_RENAMED HELP=\"G-Code macro\"","raw":"NAME=READ_RENAMED HELP=\"G-Code macro\"","params":[["NAME","READ_RENAMED"],["HELP","G-Code macro"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=P_B_OLD HELP=\"Renamed builtin of 'P_B'\"","raw":"NAME=P_B_OLD HELP=\"Renamed builtin of 'P_B'\"","params":[["NAME","P_B_OLD"],["HELP","Renamed builtin of 'P_B'"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NAME=P_B HELP=\"replaces the recorder\"","raw":"NAME=P_B HELP=\"replaces the recorder\"","params":[["NAME","P_B"],["HELP","replaces the recorder"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"WALK_COMMANDS"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

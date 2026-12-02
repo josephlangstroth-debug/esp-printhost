@@ -62,7 +62,7 @@ struct Replay {
         std::string op = o["op"];
         try {
             if (op == "register") {
-                reg.register_command(o["name"], tagged(o["tag"]), o["not_ready"], o["help"]);
+                reg.register_command(o["name"], tagged(o["tag"]), o["not_ready"], std::string(o["help"]));
                 name_tag[o["name"]] = o["tag"];
             } else if (op == "take") {
                 std::string name = o["name"];

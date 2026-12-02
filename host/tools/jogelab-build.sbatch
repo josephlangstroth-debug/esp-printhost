@@ -21,12 +21,17 @@ set -eu
 S=/shared/home/hpc/ratos-esp
 NAME=${NAME:-main}
 ENVD=/tmp/ratos-esp-env
-W=/tmp/ratos-esp-build-$NAME
+# build dirs on the node's disk: /tmp there is a 12 GB tmpfs (RAM) and one dir per --name filled it (2026-12-01);
+# dirs of names unused for 3 days are removed
+W=/var/tmp/ratos-esp-build-$NAME
+find /var/tmp -maxdepth 1 -name 'ratos-esp-build-*' -mtime +3 -exec rm -rf {} + 2>/dev/null || true
+rm -rf /tmp/ratos-esp-build-* 2>/dev/null || true
 ROOTFS=alpine-minirootfs-20260805-x86_64.tar.gz
 ROOTFS_SHA256=5acac12c425a0817c1b6a79bdd5df4c73756fc8dc268eab32f8ba830872b835d
 CACHE=$S/cache/alpine-hostbuild-v1.tar.gz
 echo "job $SLURM_JOB_ID on $(hostname), $(nproc) cpus, name=$NAME, start $(date)"
 mkdir -p "$ENVD" "$W" "$S/cache"
+touch "$W"   # marks this name as in use for the 3-day pruning
 
 enter() {  # run a command inside the rootfs, with the work dir at /work
 	bwrap --unshare-user --uid 0 --gid 0 --bind "$ENVD/alpine" / --dev /dev --proc /proc --tmpfs /tmp \

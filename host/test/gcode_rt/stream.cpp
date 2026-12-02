@@ -74,6 +74,10 @@ std::string normalize_message(const std::string& text) {
         if (q == std::string::npos) return text;
         size_t rest = q + 3;
         if (text.compare(rest, kCmdErr.size(), kCmdErr) == 0) return text;
+        // an action_raise_error with an empty message: traceback.format_exception_only prints the class name alone
+        if (text.compare(rest, kCmdErr.size() - 2, kCmdErr, 0, kCmdErr.size() - 2) == 0 &&
+            (text.size() == rest + kCmdErr.size() - 2 || text[rest + kCmdErr.size() - 2] == '\n'))
+            return text;
         return text.substr(0, rest) + "<engine error>";
     }
     if (text.compare(p, kParse.size(), kParse) == 0) {

@@ -16,8 +16,15 @@
 namespace ph::gc {
 
 // Klipper's gcode.CommandError
+// The message is kept as a std::string beside what(): a Python string may hold a NUL byte (a parameter value can, in
+// the text of an error that quotes it), and what() is a C string that stops there.
 struct CommandError : std::runtime_error {
-    using std::runtime_error::runtime_error;
+    explicit CommandError(const std::string& msg) : std::runtime_error(msg), text_(msg) {}
+    explicit CommandError(const char* msg) : std::runtime_error(msg), text_(msg) {}
+    const std::string& text() const { return text_; }
+
+private:
+    std::string text_;
 };
 // Klipper's configfile.error / printer.config_error
 struct ConfigError : std::runtime_error {

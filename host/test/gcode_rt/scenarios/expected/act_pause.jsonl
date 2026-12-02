@@ -1,0 +1,13 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode AE_TIMER","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"AE_PAUSE"}
+{"e":"cmd","cmd":"PAUSE_BASE","line":"PAUSE_BASE","raw":"","params":[],"depth":1,"fx":{"pause_resume/is_paused":true}}
+{"e":"macro","phase":"enter","name":"AE_PAUSE_READ"}
+{"e":"cmd","cmd":"P_B","line":"P_B PAUSED=True","raw":"PAUSED=True","params":[["PAUSED","True"]],"depth":2,"fx":{}}
+{"e":"macro","phase":"exit","name":"AE_PAUSE_READ"}
+{"e":"macro","phase":"exit","name":"AE_PAUSE"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{"pause_resume/is_paused":true},"idle":{"mutex_held":false,"in_script":[]}}

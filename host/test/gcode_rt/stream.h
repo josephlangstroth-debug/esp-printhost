@@ -16,7 +16,8 @@ bool strict_equal(const json& a, const json& b);
 
 // The only text relaxations of the stream comparison (Decision 6 (a) and (b)); applied to the text of a say and
 // to the error of a job or timer event. A leading "// " or "!! " is kept.
-//   [prefix]Error evaluating '<name>': <rest>, rest not starting "gcode.CommandError: "
+//   [prefix]Error evaluating '<name>': <rest>, rest not starting "gcode.CommandError: " (nor being "gcode.CommandError"
+//   alone, the text of an empty message, which is kept as it is)
 //       -> [prefix]Error evaluating '<name>': <engine error>   (the whole rest, also later lines, is dropped)
 //   [prefix]Unable to parse '<value>' as a literal: <reason>  -> cut after "as a literal: "
 std::string normalize_message(const std::string& text);

@@ -175,7 +175,7 @@ void ScriptRunner::dispatch_line(Frame& f, const std::string& line) {
         }
     } catch (const CommandError& e) {
         failed = true;
-        err = e.what();
+        err = e.text();
     } catch (const std::exception& e) {
         failed = internal = true;
         err = e.what();

@@ -118,6 +118,7 @@ target_link_libraries(ph_tests ph_core ph_kjinja)
 add_library(ph_gcode_rt STATIC
     src/gcode_rt/py_num.cpp
     src/gcode_rt/py_literal.cpp
+    src/gcode_rt/py_value.cpp
     src/gcode_rt/shlex.cpp
     src/gcode_rt/command.cpp
     src/gcode_rt/registry.cpp
@@ -150,6 +151,7 @@ add_executable(gcode_rt_tests test/gcode_rt/main.cpp
     test/gcode_rt/test_status.cpp
     test/gcode_rt/test_json_bridge.cpp
     test/gcode_rt/test_py_literal.cpp
+    test/gcode_rt/test_py_value.cpp
     test/gcode_rt/test_macro.cpp
     test/gcode_rt/test_timers.cpp)
 target_link_libraries(gcode_rt_tests ph_gcode_rt_testkit)

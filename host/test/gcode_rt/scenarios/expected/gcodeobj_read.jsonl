@@ -1,0 +1,14 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"READ_COMMANDS"}
+{"e":"cmd","cmd":"P_A","line":"P_A HAS=True","raw":"HAS=True","params":[["HAS","True"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A NOPE=False","raw":"NOPE=False","params":[["NOPE","False"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A HELPTXT=\"Report the list of available extended G-Code commands\"","raw":"HELPTXT=\"Report the list of available extended G-Code commands\"","params":[["HELPTXT","Report the list of available extended G-Code commands"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A MINE=\"reads the table\"","raw":"MINE=\"reads the table\"","params":[["MINE","reads the table"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A COUNT=15","raw":"COUNT=15","params":[["COUNT","15"]],"depth":1,"fx":{}}
+{"e":"cmd","cmd":"P_A","line":"P_A RECORDER_KEYS=0","raw":"RECORDER_KEYS=0","params":[["RECORDER_KEYS","0"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"READ_COMMANDS"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

@@ -6,6 +6,7 @@
 #pragma once
 #include "ph/gcode_rt/step.h"
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -17,7 +18,9 @@ namespace ph::gc {
 struct Entry {
     Handler fn;
     bool extended = false;  // non-traditional name: the dispatcher calls reparse_extended() first
-    std::string help;
+    // gcode.py:144: the help is registered when desc is not None, so an empty string is a help text (HELP lists
+    // the command with nothing after the colon); std::nullopt is a command without help (not listed)
+    std::optional<std::string> help;
 };
 
 class CommandRegistry {
@@ -31,13 +34,13 @@ public:
 
     // throws ConfigError "gcode command X already registered" / "Can't register 'x' as it is an invalid name"
     void register_command(const std::string& name, Handler fn, bool when_not_ready = false,
-                          const std::string& help = "");
+                          std::optional<std::string> help = std::nullopt);
     // register_command(name, None): erases the name from both tables, returns the READY entry (with its help)
     std::optional<Entry> take_command(const std::string& name);
     // register_command(name, prev) for an entry taken earlier: same checks, never when_not_ready
     void put_command(const std::string& name, Entry e);
     void register_mux_command(const std::string& cmd, const std::string& key, std::optional<std::string> value,
-                              Handler fn, const std::string& help = "");
+                              Handler fn, std::optional<std::string> help = std::nullopt);
 
     // searches the active table
     const Entry* find(const std::string& name) const;
@@ -45,6 +48,9 @@ public:
     bool ready() const { return ready_flag_; }
     // names in the active table, sorted
     std::vector<std::string> names() const;
+    // the same names in Python dict order: the order of registration, where a name that was taken and registered
+    // again counts from its new registration (status_commands, gcode.py:167-172, iterates gcode_handlers)
+    std::vector<std::string> names_in_order() const;
 
 private:
     struct Mux {
@@ -55,6 +61,8 @@ private:
     Step run_mux(const std::string& cmd, GCodeCommand& gcmd);
 
     std::map<std::string, Entry> ready_table_, base_table_;
+    std::map<std::string, uint64_t> ready_seq_, base_seq_;  // registration number of every name in each table
+    uint64_t seq_ = 0;
     std::map<std::string, Mux> mux_;  // keyed by the ORIGINAL command name, never erased
     bool ready_flag_ = false;
 };

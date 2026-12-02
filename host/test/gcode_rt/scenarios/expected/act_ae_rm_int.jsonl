@@ -1,0 +1,11 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"timer","op":"register","timer":"delayed_gcode AE_TIMER","at":1001.0,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"AE_RM_INT"}
+{"e":"remote","method":5,"kwargs":{"a":1}}
+{"e":"cmd","cmd":"P_A","line":"P_A","raw":"","params":[],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"AE_RM_INT"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

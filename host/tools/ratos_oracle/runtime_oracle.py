@@ -45,6 +45,11 @@ def fail(msg):
     raise SystemExit(1)
 
 
+class ScenarioInputError(Exception):
+    """A scenario that cannot be run because of what it says (an override of a macro that does not exist, a value that
+    is not a Python literal): the author's mistake, reported as FAILED: scenario X, never a traceback."""
+
+
 # ----------------------------------------------------------------------------------------------
 # Assertions run by --check on the generated streams
 # ----------------------------------------------------------------------------------------------
@@ -414,6 +419,11 @@ class RtReactor:
     def mutex(self):
         return RtMutex(self.rec)
     def _at(self, waketime):
+        # JSON has no NaN: json.dumps would write the bare token NaN, which no JSON reader accepts. UPDATE_DELAYED_GCODE
+        # DURATION=nan passes get_float's minval check (nan < 0. is false, gcode.py:66) and reaches the reactor as a
+        # wake time, so the stream carries it as the tagged object that the C++ recording host writes as well
+        if waketime != waketime:
+            return collections.OrderedDict([('__nonfinite__', 'nan')])
         return None if waketime >= self.NEVER else waketime
     def register_timer(self, callback, waketime=NEVER):
         t = RtTimer(callback, waketime, len(self.timers))
@@ -445,6 +455,15 @@ class RtStatusWebhooks:
         if status is not None:
             self.get_status = lambda eventtime=None: status
     def call_remote_method(self, method, **kwargs):
+        # The model has one client that registered every method. Klipper encodes the call for it before anything is
+        # sent (webhooks.py call_remote_method -> ClientConnection.send, lines 399-410 and 270-278): a value that
+        # json.dumps refuses (an Undefined, a bound method, a container that holds itself, a key that is not a str,
+        # int, float, bool or None) is a shutdown, "json encoding error: ...", and nothing is sent; the macro runs on.
+        try:
+            json.dumps({'params': kwargs}, separators=(',', ':'))
+        except (TypeError, ValueError) as e:
+            self.world.printer.invoke_shutdown("json encoding error: %s" % (e,))
+            return
         self.world.rec.emit('remote', method=method, kwargs=kwargs)
 
 
@@ -539,6 +558,14 @@ class RtPrinter:
     def lookup_object(self, name, default=oracle._SENTINEL):
         if name in self.objects:
             return self.objects[name]
+        # The status tree is the model's whole world: an effect that sets a path under an object the context does not
+        # hold (PAUSE_BASE setting pause_resume/is_paused) creates that object, and templates then see it, as they see
+        # a value set under an object that exists. The C++ test kit's tree behaves the same; Klipper has no such
+        # thing (its objects are fixed at config load), which is why the real contexts hold every object they use.
+        st = self.world.state.status.get(name) if hasattr(self.world, 'state') else None
+        if isinstance(st, dict) and name != 'webhooks':
+            self.objects[name] = oracle.StatusObject(st)
+            return self.objects[name]
         if default is not oracle._SENTINEL:
             return default
         raise self.config_error("Unknown config object '%s'" % (name,))
@@ -586,6 +613,12 @@ def flatten(obj, prefix=''):
     return out
 
 
+def _same_value(a, b):
+    """== for the final-status diff, except that a NaN equals a NaN (Python's nan != nan would list an untouched NaN
+    status value as changed; the C++ side compares the tagged non-finite form, which is equal)."""
+    return a == b or (isinstance(a, float) and isinstance(b, float) and a != a and b != b)
+
+
 class World:
     def __init__(self, world_spec, sc, effects_base, scen_dir=None, cfg_path=None, stage_out=None, shared=None):
         """cfg_path overrides the world's cfg (the config-error cases); stage_out, a dict, receives
@@ -617,10 +650,9 @@ class World:
         if shared is not None:
             ctx = copy.deepcopy(shared['ctxs'][sc['ctx']])
         else:
-            with open(os.path.join(scen_dir, world_spec['ctx']), encoding='utf-8') as f:
-                ctx = json.load(f)['printer']
+            ctx = contexts.untag_nonfinite(load_json(os.path.join(scen_dir, world_spec['ctx']))['printer'])
         for path, value in sc.get('ctx_patch', {}).items():
-            fx_mod.set_path(ctx, path, copy.deepcopy(value))
+            fx_mod.set_path(ctx, path, contexts.untag_nonfinite(copy.deepcopy(value)))
         self.state = fx_mod.EffectsState(ctx)
         self.initial_status = flatten(copy.deepcopy(ctx))
         # the real macro machinery
@@ -681,10 +713,17 @@ class World:
                 self._wrap_delayed(d)
         self.reactor.namer = lambda cb: self.timer_names.get(cb)
         for section, vars_ in sc.get('overrides', {}).items():
+            if section not in self.macros:
+                raise ScenarioInputError("overrides names '%s', which is not a gcode_macro section of world %s"
+                                         % (section, sc['world']))
             m = self.macros[section]
             v = dict(m.variables)
             for var, text in vars_.items():
-                v[var] = ast.literal_eval(text)
+                try:
+                    v[var] = ast.literal_eval(text)
+                except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError) as e:
+                    raise ScenarioInputError("overrides of '%s' variable '%s': %r is not a Python literal (%s: %s)"
+                                             % (section, var, text, type(e).__name__, e))
             m.variables = v
         self.var_last = {s: {k: repr(v) for k, v in m.variables.items()} for s, m in self.macros.items()}
         self.var_initial = copy.deepcopy(self.var_last)
@@ -800,7 +839,10 @@ class World:
             if self.timer_names.get(t.callback) == section:
                 self._fire(t, self.reactor.clock)
                 return
-        fail('fire: no timer %r' % (section,))
+        # a timer exists only once klippy:ready came, so a scenario with ready false has nothing to fire; the author's
+        # mistake, named by scenario like every other (generate() prints FAILED: scenario X: ...)
+        raise ScenarioInputError('fire: no timer %r (timers are registered by klippy:ready: a fire job needs "ready": true '
+                                 'and a delayed_gcode section of that name)' % (section,))
 
     def run_job(self, job):
         kind = job['kind']
@@ -823,15 +865,24 @@ class World:
             if diff:
                 vars_[section] = diff
         now = flatten(copy.deepcopy(self.state.status))
-        status = collections.OrderedDict((p, now[p]) for p in sorted(now) if self.initial_status.get(p, object()) != now[p])
+        status = collections.OrderedDict((p, now[p]) for p in sorted(now) if not _same_value(self.initial_status.get(p, object()), now[p]))
         in_script = sorted(s for s, m in self.macros.items() if m.in_script)
         self.rec.emit('final', vars=vars_, status=status,
                       idle={'mutex_held': self.printer.gcode.mutex.test(), 'in_script': in_script})
 
 
+def _bare_constant(token):
+    # Python's json accepts NaN, Infinity and -Infinity, which no other JSON reader does (the C++ loader refuses the
+    # whole file): a non-finite number is written as the tagged object of contexts.py
+    raise ValueError('the bare token %s is not JSON; write {"__nonfinite__": "nan" | "inf" | "-inf"}' % token)
+
+
 def load_json(path):
     with open(path, encoding='utf-8') as f:
-        return json.load(f)
+        try:
+            return json.load(f, parse_constant=_bare_constant)
+        except ValueError as e:
+            fail('%s: %s' % (path, e))
 
 
 def load_inputs():
@@ -943,7 +994,8 @@ def run_config_case(case, worlds, effects_base):
             return collections.OrderedDict([('id', case['id']), ('stage', stage['stage']),
                                             ('error', cut_reason(str(e))),
                                             ('raw', macros_raw_dict(path))])
-    fail('config case %s raised no config error' % case['id'])
+    fail('config case %s raised no config error (every case of config_errors.json must fail to load; a cfg that '
+         'loads belongs to a world of worlds.json)' % case['id'])
 
 
 def generate_config_errors():
@@ -1459,7 +1511,14 @@ def generate(world_filter=None):
     for sc in scenarios:
         if world_filter and sc['world'] != world_filter:
             continue
-        stream, _ = run_scenario(sc, worlds, effects_base)
+        try:
+            stream, _ = run_scenario(sc, worlds, effects_base)
+        except klipper()[0].error as e:
+            # a world is a config that loads: the config-error cases are config_errors.json, one cfg per case
+            fail('scenario %s: world %s does not load: %s (a config that is meant to fail goes into '
+                 'config_errors.json, not into a world)' % (sc['id'], sc['world'], e))
+        except ScenarioInputError as e:
+            fail('scenario %s: %s' % (sc['id'], e))
         out[sc['id']] = (stream, stream_text(stream))
     if world_filter and not out:
         fail('no scenarios for world %s' % world_filter)

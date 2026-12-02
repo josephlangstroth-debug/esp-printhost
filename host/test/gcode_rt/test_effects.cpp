@@ -210,6 +210,13 @@ void test_normalize_message_rule() {
           "!! Error evaluating 'gcode_macro A:gcode': gcode.CommandError: boom");
     CHECK(normalize_message("// Error evaluating 'gcode_macro A:gcode': gcode.CommandError: boom\n// second") ==
           "// Error evaluating 'gcode_macro A:gcode': gcode.CommandError: boom\n// second");
+    // an empty message prints the class name alone and stays compared in full; a longer name does not count
+    CHECK(normalize_message("!! Error evaluating 'gcode_macro A:gcode': gcode.CommandError\n") ==
+          "!! Error evaluating 'gcode_macro A:gcode': gcode.CommandError\n");
+    CHECK(normalize_message("Error evaluating 'gcode_macro A:gcode': gcode.CommandError") ==
+          "Error evaluating 'gcode_macro A:gcode': gcode.CommandError");
+    CHECK(normalize_message("Error evaluating 'gcode_macro A:gcode': gcode.CommandErrorX\n") ==
+          "Error evaluating 'gcode_macro A:gcode': <engine error>");
     CHECK(normalize_message("// Error evaluating 'gcode_macro A:gcode': X: y\n// z") ==
           "// Error evaluating 'gcode_macro A:gcode': <engine error>");
     CHECK(normalize_message("!! Unable to parse '1+' as a literal: invalid syntax") ==
