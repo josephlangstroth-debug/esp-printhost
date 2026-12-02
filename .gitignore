@@ -22,6 +22,12 @@ host/test/ratos/ref/
 host/test/ratos/golden/
 host/tools/ratos_oracle/.venv/
 
+# config loader: reference copies of the RatOS chain, goldens, fuzz inputs, RPK1 images (design 14)
+host/test/cfg/ref/
+host/test/cfg/golden/
+host/test/cfg/fuzz/
+host/test/ratos/pack/
+
 # probe mode: scratch scenario directories (host/tools/ratos_oracle/README.md, "Probe mode")
 host/test/gcode_rt/probe/
 

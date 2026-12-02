@@ -206,3 +206,4 @@ set_tests_properties(ratos_diff PROPERTIES SKIP_RETURN_CODE 77)
 # the oracle's rows in test/action_cases.jsonl (tools/gen_action_cases.py); needs the golden contexts too
 add_test(NAME ratos_diff_actions COMMAND ratos_diff ${CMAKE_CURRENT_LIST_DIR}/test/ratos/golden --skip-if-missing --check-cases ${CMAKE_CURRENT_LIST_DIR}/test/action_cases.jsonl)
 set_tests_properties(ratos_diff_actions PROPERTIES SKIP_RETURN_CODE 77)
+include(cmake/cfg.cmake)

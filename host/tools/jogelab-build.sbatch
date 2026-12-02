@@ -80,7 +80,7 @@ cp -r --preserve=timestamps "$S/$NAME/src/." "$W/src/"
 TARGETS=$(cat "$S/$NAME/targets.txt" 2>/dev/null || true)
 # Default: everything ctest needs. mcu_probe and klink_probe are left out: they are serial-port
 # tools for the laptop and use glibc-only termios2 ioctls that musl (this rootfs) does not have.
-[ -n "$TARGETS" ] || TARGETS="ph_tests ph_tests_fixed oled_tests bench_gcode ratos_diff gcode_rt_tests gcode_rt_diff"
+[ -n "$TARGETS" ] || TARGETS="ph_tests ph_tests_fixed oled_tests bench_gcode ratos_diff gcode_rt_tests gcode_rt_diff cfg_tests plan_dump"
 JOBS=$(nproc); MEMJ=$(( ${SLURM_MEM_PER_NODE:-9000} / 1200 )); [ $MEMJ -lt 1 ] && MEMJ=1; [ $MEMJ -lt $JOBS ] && JOBS=$MEMJ
 T0=$(date +%s)
 enter sh -c "cmake -S src/host -B build -G Ninja >$WD/cmake.log 2>&1 || { cat $WD/cmake.log; exit 1; }

@@ -64,6 +64,11 @@ KLIPPER_FILES = {   # local name under ref/klippy/  ->  path in the Klipper repo
     'gcode.py': 'klippy/gcode.py',
     'toolhead.py': 'klippy/toolhead.py',
     'klippy.py': 'klippy/klippy.py',
+    'pins.py': 'klippy/pins.py',
+    'board_pins.py': 'klippy/extras/board_pins.py',
+    'mcu.py': 'klippy/mcu.py',
+    'stepper.py': 'klippy/stepper.py',
+    'msgproto.py': 'klippy/msgproto.py',
     'reactor.py': 'klippy/reactor.py',
     'klippy-requirements.txt': 'scripts/klippy-requirements.txt',
 }

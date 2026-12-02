@@ -1,0 +1,159 @@
+# python 3.12.3
+{"id":"read_empty_text_0","op":"read","text":"","expect":{"ok":true,"vars":[]}}
+{"id":"read_only_newline_1","op":"read","text":"\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_no_section_2","op":"read","text":"# nothing\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_other_section_only_3","op":"read","text":"[Other]\na = 1\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_section_name_case_differs_4","op":"read","text":"[variables]\na = 1\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_section_name_with_spaces_5","op":"read","text":"[ Variables ]\na = 1\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_empty_section_6","op":"read","text":"[Variables]\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_one_int_7","op":"read","text":"[Variables]\na = 1\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_several_8","op":"read","text":"[Variables]\na = 1\nb = 'two'\nc = [1, 2]\nd = {'k': 3}\ne = (1, 2)\nf = None\ng = True\nh = -4\ni = 2.5\n","expect":{"ok":true,"vars":[["a","1"],["b","'two'"],["c","[1, 2]"],["d","{'k': 3}"],["e","(1, 2)"],["f","None"],["g","True"],["h","-4"],["i","2.5"]]}}
+{"id":"read_colon_delimiter_9","op":"read","text":"[Variables]\na: 7\nb:8\n","expect":{"ok":true,"vars":[["a","7"],["b","8"]]}}
+{"id":"read_upper_case_key_lowered_10","op":"read","text":"[Variables]\nMixedName = 5\n","expect":{"ok":true,"vars":[["mixedname","5"]]}}
+{"id":"read_duplicate_key_11","op":"read","text":"[Variables]\na = 1\na = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_key_case_12","op":"read","text":"[Variables]\na = 1\nA = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_key_in_other_section_ok_13","op":"read","text":"[Other]\na = 1\n[Variables]\na = 2\n","expect":{"ok":true,"vars":[["a","2"]]}}
+{"id":"read_duplicate_key_in_other_section_fails_14","op":"read","text":"[Other]\nq = 1\nq = 2\n[Variables]\na = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_section_15","op":"read","text":"[Variables]\na = 1\n[Variables]\nb = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_other_section_16","op":"read","text":"[Other]\nq = 1\n[Other]\nq = 2\n[Variables]\na = 1\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_default_section_ok_17","op":"read","text":"[DEFAULT]\nd = 1\n[Variables]\na = 2\n[DEFAULT]\ne = 3\n","expect":{"ok":true,"vars":[["d","1"],["e","3"],["a","2"]]}}
+{"id":"read_duplicate_default_option_in_one_default_18","op":"read","text":"[DEFAULT]\nd = 1\nd = 2\n[Variables]\na = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_duplicate_default_option_across_defaults_19","op":"read","text":"[DEFAULT]\nd = 1\n[Variables]\na = 2\n[DEFAULT]\nd = 3\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_default_only_visible_in_items_20","op":"read","text":"[DEFAULT]\nd = 9\n[Variables]\na = 1\n","expect":{"ok":true,"vars":[["d","9"],["a","1"]]}}
+{"id":"read_default_after_section_21","op":"read","text":"[Variables]\na = 1\n[DEFAULT]\nd = 9\n","expect":{"ok":true,"vars":[["d","9"],["a","1"]]}}
+{"id":"read_default_overridden_by_section_22","op":"read","text":"[DEFAULT]\na = 9\nz = 8\n[Variables]\na = 1\nb = 2\n","expect":{"ok":true,"vars":[["a","1"],["z","8"],["b","2"]]}}
+{"id":"read_default_without_variables_section_23","op":"read","text":"[DEFAULT]\nd = 9\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_comment_hash_full_line_24","op":"read","text":"[Variables]\n# note\na = 1\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_comment_semicolon_full_line_25","op":"read","text":"[Variables]\n; note\na = 1\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_comment_indented_full_line_26","op":"read","text":"[Variables]\na = 1\n   # note\nb = 2\n","expect":{"ok":true,"vars":[["a","1"],["b","2"]]}}
+{"id":"read_inline_semicolon_stays_in_value_27","op":"read","text":"[Variables]\na = 1 ; x\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_inline_hash_stays_in_value_28","op":"read","text":"[Variables]\na = 1 # x\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_inline_hash_inside_string_ok_29","op":"read","text":"[Variables]\na = 'x # y'\n","expect":{"ok":true,"vars":[["a","'x # y'"]]}}
+{"id":"read_value_not_a_literal_30","op":"read","text":"[Variables]\na = abc\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_expression_not_literal_31","op":"read","text":"[Variables]\na = 1+1\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_empty_32","op":"read","text":"[Variables]\na =\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_whitespace_only_33","op":"read","text":"[Variables]\na =    \n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_list_34","op":"read","text":"[Variables]\na = [1, [2, 3], {}]\n","expect":{"ok":true,"vars":[["a","[1, [2, 3], {}]"]]}}
+{"id":"read_value_dict_35","op":"read","text":"[Variables]\na = {'x': [1], 2: 'y', None: 3, True: 4}\n","expect":{"ok":true,"vars":[["a","{'x': [1], 2: 'y', None: 3, True: 4}"]]}}
+{"id":"read_value_tuple_36","op":"read","text":"[Variables]\na = (1,)\nb = ()\n","expect":{"ok":true,"vars":[["a","(1,)"],["b","()"]]}}
+{"id":"read_value_negative_number_37","op":"read","text":"[Variables]\na = -5\nb = -2.5\nc = +3\n","expect":{"ok":true,"vars":[["a","-5"],["b","-2.5"],["c","3"]]}}
+{"id":"read_value_none_true_false_38","op":"read","text":"[Variables]\na = None\nb = True\nc = False\n","expect":{"ok":true,"vars":[["a","None"],["b","True"],["c","False"]]}}
+{"id":"read_value_floats_39","op":"read","text":"[Variables]\na = 1e3\nb = .5\nc = 1.\nd = 1e100\ne = 0.1\nf = -0.0\n","expect":{"ok":true,"vars":[["a","1000.0"],["b","0.5"],["c","1.0"],["d","1e+100"],["e","0.1"],["f","-0.0"]]}}
+{"id":"read_value_string_escapes_40","op":"read","text":"[Variables]\na = 'tab\\there'\nb = \"q\\\"uote\"\nc = 'it\\'s'\n","expect":{"ok":true,"vars":[["a","'tab\\there'"],["b","'q\"uote'"],["c","\"it's\""]]}}
+{"id":"read_value_string_unicode_41","op":"read","text":"[Variables]\na = 'caf\u00e9 \u20ac'\n","expect":{"ok":true,"vars":[["a","'caf\u00e9 \u20ac'"]]}}
+{"id":"read_value_string_percent_escape_42","op":"read","text":"[Variables]\na = '100%%'\n","expect":{"ok":true,"vars":[["a","'100%'"]]}}
+{"id":"read_value_string_lone_percent_fails_43","op":"read","text":"[Variables]\na = '100%'\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_reference_to_other_option_44","op":"read","text":"[Variables]\na = 5\nb = '%(a)s'\n","expect":{"ok":true,"vars":[["a","5"],["b","'5'"]]}}
+{"id":"read_value_reference_nested_45","op":"read","text":"[Variables]\na = 5\nb = %(a)s\nc = [%(b)s, %(a)s]\n","expect":{"ok":true,"vars":[["a","5"],["b","5"],["c","[5, 5]"]]}}
+{"id":"read_value_reference_missing_fails_46","op":"read","text":"[Variables]\na = '%(nope)s'\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_reference_capital_name_47","op":"read","text":"[Variables]\na = 5\nb = %(A)s\n","expect":{"ok":true,"vars":[["a","5"],["b","5"]]}}
+{"id":"read_value_reference_loop_fails_48","op":"read","text":"[Variables]\na = %(b)s\nb = %(a)s\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_reference_into_default_49","op":"read","text":"[DEFAULT]\nd = 4\n[Variables]\na = %(d)s\n","expect":{"ok":true,"vars":[["d","4"],["a","4"]]}}
+{"id":"read_value_reference_to_default_with_percent_50","op":"read","text":"[DEFAULT]\nd = %%\n[Variables]\na = '%(d)s'\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_value_multiline_list_51","op":"read","text":"[Variables]\na = [1,\n  2,\n  3]\n","expect":{"ok":true,"vars":[["a","[1, 2, 3]"]]}}
+{"id":"read_value_multiline_string_join_52","op":"read","text":"[Variables]\na = ('x'\n  'y')\n","expect":{"ok":true,"vars":[["a","'xy'"]]}}
+{"id":"read_value_continuation_with_blank_line_53","op":"read","text":"[Variables]\na = [1,\n\n  2]\nb = 3\n","expect":{"ok":true,"vars":[["a","[1, 2]"],["b","3"]]}}
+{"id":"read_value_trailing_spaces_54","op":"read","text":"[Variables]\na = 1   \n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_option_without_delimiter_55","op":"read","text":"[Variables]\na\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_option_with_empty_name_56","op":"read","text":"[Variables]\n = 5\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_line_before_any_section_57","op":"read","text":"a = 1\n[Variables]\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_junk_line_after_ok_lines_58","op":"read","text":"[Variables]\na = 1\nthis is junk\nb = 2\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_two_junk_lines_59","op":"read","text":"[Variables]\njunk one\nb = 2\njunk two\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_crlf_line_ends_60","op":"read","text":"[Variables]\r\na = 1\r\nb = [1,\r\n  2]\r\n","expect":{"ok":true,"vars":[["a","1"],["b","[1, 2]"]]}}
+{"id":"read_lone_cr_line_ends_61","op":"read","text":"[Variables]\ra = 1\rb = 2\r","expect":{"ok":true,"vars":[["a","1"],["b","2"]]}}
+{"id":"read_cr_inside_value_splits_line_62","op":"read","text":"[Variables]\na = 1\rjunk\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_no_final_newline_63","op":"read","text":"[Variables]\na = 1","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_utf8_bom_first_line_64","op":"read","text":"\ufeff[Variables]\na = 1\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_invalid_utf8_65","op":"read","text":{"hex":"5b5661726961626c65735d0a61203d2027ff270a"},"expect":{"ok":false,"vars":[]}}
+{"id":"read_invalid_utf8_in_other_section_66","op":"read","text":{"hex":"5b4f746865725d0a78203d20ff0a5b5661726961626c65735d0a61203d20310a"},"expect":{"ok":false,"vars":[]}}
+{"id":"read_header_with_trailing_text_67","op":"read","text":"[Variables] x\na = 1\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_header_in_bracket_name_68","op":"read","text":"[Variables]]\na = 1\n","expect":{"ok":true,"vars":[]}}
+{"id":"read_long_names_69","op":"read","text":"[Variables]\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn = 1\n","expect":{"ok":true,"vars":[["nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","1"]]}}
+{"id":"read_key_with_spaces_70","op":"read","text":"[Variables]\nmy var = 1\n","expect":{"ok":true,"vars":[["my var","1"]]}}
+{"id":"read_key_with_percent_71","op":"read","text":"[Variables]\n%k = 1\n","expect":{"ok":true,"vars":[["%k","1"]]}}
+{"id":"read_same_name_in_default_and_section_order_72","op":"read","text":"[DEFAULT]\nb = 1\nc = 2\n[Variables]\na = 0\nc = 9\n","expect":{"ok":true,"vars":[["b","1"],["c","9"],["a","0"]]}}
+{"id":"read_delimiter_in_value_73","op":"read","text":"[Variables]\na = 'x=y:z'\n","expect":{"ok":true,"vars":[["a","'x=y:z'"]]}}
+{"id":"read_colon_before_equals_74","op":"read","text":"[Variables]\na:b = 1\n","expect":{"ok":false,"vars":[]}}
+{"id":"read_tab_indented_option_line_75","op":"read","text":"[Variables]\n\ta = 1\n","expect":{"ok":true,"vars":[["a","1"]]}}
+{"id":"read_indented_first_option_76","op":"read","text":"[Variables]\n  a = 1\nb = 2\n","expect":{"ok":true,"vars":[["a","1"],["b","2"]]}}
+{"id":"save_new_name_int_77","op":"save","current":[],"name":"a","value":"1","expect":{"code":"ok","file_text":"[Variables]\na = 1\n\n","vars":[["a","1"]]}}
+{"id":"save_new_name_str_78","op":"save","current":[],"name":"name","value":"'text'","expect":{"code":"ok","file_text":"[Variables]\nname = 'text'\n\n","vars":[["name","'text'"]]}}
+{"id":"save_replace_existing_79","op":"save","current":[["a","1"],["b","2"]],"name":"a","value":"3","expect":{"code":"ok","file_text":"[Variables]\na = 3\nb = 2\n\n","vars":[["a","3"],["b","2"]]}}
+{"id":"save_add_to_existing_80","op":"save","current":[["a","1"]],"name":"b","value":"2","expect":{"code":"ok","file_text":"[Variables]\na = 1\nb = 2\n\n","vars":[["a","1"],["b","2"]]}}
+{"id":"save_list_value_81","op":"save","current":[],"name":"l","value":"[1, 2, 3]","expect":{"code":"ok","file_text":"[Variables]\nl = [1, 2, 3]\n\n","vars":[["l","[1, 2, 3]"]]}}
+{"id":"save_dict_value_82","op":"save","current":[],"name":"d","value":"{'k': [1, 2], 'j': None}","expect":{"code":"ok","file_text":"[Variables]\nd = {'k': [1, 2], 'j': None}\n\n","vars":[["d","{'k': [1, 2], 'j': None}"]]}}
+{"id":"save_tuple_value_83","op":"save","current":[],"name":"t","value":"(1, 2)","expect":{"code":"ok","file_text":"[Variables]\nt = (1, 2)\n\n","vars":[["t","(1, 2)"]]}}
+{"id":"save_tuple_single_84","op":"save","current":[],"name":"t","value":"(1,)","expect":{"code":"ok","file_text":"[Variables]\nt = (1,)\n\n","vars":[["t","(1,)"]]}}
+{"id":"save_empty_containers_85","op":"save","current":[["l","[]"],["d","{}"],["t","()"]],"name":"x","value":"0","expect":{"code":"ok","file_text":"[Variables]\nd = {}\nl = []\nt = ()\nx = 0\n\n","vars":[["d","{}"],["l","[]"],["t","()"],["x","0"]]}}
+{"id":"save_string_with_quotes_86","op":"save","current":[],"name":"s","value":"\"it's\"","expect":{"code":"ok","file_text":"[Variables]\ns = \"it's\"\n\n","vars":[["s","\"it's\""]]}}
+{"id":"save_string_with_both_quotes_87","op":"save","current":[],"name":"s","value":"'say \"hi\" it\\'s'","expect":{"code":"ok","file_text":"[Variables]\ns = 'say \"hi\" it\\'s'\n\n","vars":[["s","'say \"hi\" it\\'s'"]]}}
+{"id":"save_string_unicode_88","op":"save","current":[],"name":"s","value":"'caf\u00e9 \u20ac'","expect":{"code":"ok","file_text":"[Variables]\ns = 'caf\u00e9 \u20ac'\n\n","vars":[["s","'caf\u00e9 \u20ac'"]]}}
+{"id":"save_string_control_char_89","op":"save","current":[],"name":"s","value":"'a\\x01b'","expect":{"code":"ok","file_text":"[Variables]\ns = 'a\\x01b'\n\n","vars":[["s","'a\\x01b'"]]}}
+{"id":"save_string_newline_escape_90","op":"save","current":[],"name":"s","value":"'a\\nb'","expect":{"code":"ok","file_text":"[Variables]\ns = 'a\\nb'\n\n","vars":[["s","'a\\nb'"]]}}
+{"id":"save_string_backslash_91","op":"save","current":[],"name":"s","value":"'a\\\\b'","expect":{"code":"ok","file_text":"[Variables]\ns = 'a\\\\b'\n\n","vars":[["s","'a\\\\b'"]]}}
+{"id":"save_float_simple_92","op":"save","current":[],"name":"f","value":"0.1","expect":{"code":"ok","file_text":"[Variables]\nf = 0.1\n\n","vars":[["f","0.1"]]}}
+{"id":"save_float_exponent_93","op":"save","current":[],"name":"f","value":"1e100","expect":{"code":"ok","file_text":"[Variables]\nf = 1e+100\n\n","vars":[["f","1e+100"]]}}
+{"id":"save_float_small_94","op":"save","current":[],"name":"f","value":"1e-7","expect":{"code":"ok","file_text":"[Variables]\nf = 1e-07\n\n","vars":[["f","1e-07"]]}}
+{"id":"save_float_negative_zero_95","op":"save","current":[],"name":"f","value":"-0.0","expect":{"code":"ok","file_text":"[Variables]\nf = -0.0\n\n","vars":[["f","-0.0"]]}}
+{"id":"save_float_integer_valued_96","op":"save","current":[],"name":"f","value":"3.0","expect":{"code":"ok","file_text":"[Variables]\nf = 3.0\n\n","vars":[["f","3.0"]]}}
+{"id":"save_bool_true_97","op":"save","current":[],"name":"b","value":"True","expect":{"code":"ok","file_text":"[Variables]\nb = True\n\n","vars":[["b","True"]]}}
+{"id":"save_bool_false_98","op":"save","current":[],"name":"b","value":"False","expect":{"code":"ok","file_text":"[Variables]\nb = False\n\n","vars":[["b","False"]]}}
+{"id":"save_none_value_99","op":"save","current":[],"name":"n","value":"None","expect":{"code":"ok","file_text":"[Variables]\nn = None\n\n","vars":[["n","None"]]}}
+{"id":"save_negative_int_100","op":"save","current":[],"name":"n","value":"-12","expect":{"code":"ok","file_text":"[Variables]\nn = -12\n\n","vars":[["n","-12"]]}}
+{"id":"save_int_value_with_plus_101","op":"save","current":[],"name":"n","value":"+3","expect":{"code":"ok","file_text":"[Variables]\nn = 3\n\n","vars":[["n","3"]]}}
+{"id":"save_percent_single_is_set_value_error_102","op":"save","current":[],"name":"a","value":"'100%'","expect":{"code":"set_value"}}
+{"id":"save_percent_single_in_list_is_set_value_error_103","op":"save","current":[],"name":"a","value":"['50%']","expect":{"code":"set_value"}}
+{"id":"save_percent_single_in_dict_is_set_value_error_104","op":"save","current":[],"name":"a","value":"{'k': '5%'}","expect":{"code":"set_value"}}
+{"id":"save_percent_double_changes_on_reload_105","op":"save","current":[],"name":"a","value":"'100%%'","expect":{"code":"ok","file_text":"[Variables]\na = '100%%'\n\n","vars":[["a","'100%'"]]}}
+{"id":"save_percent_quad_changes_on_reload_106","op":"save","current":[],"name":"a","value":"'a%%%%b'","expect":{"code":"ok","file_text":"[Variables]\na = 'a%%%%b'\n\n","vars":[["a","'a%%b'"]]}}
+{"id":"save_percent_triple_is_set_value_error_107","op":"save","current":[],"name":"a","value":"'a%%%b'","expect":{"code":"set_value"}}
+{"id":"save_percent_in_existing_value_blocks_every_save_108","op":"save","current":[["p","'7%'"]],"name":"a","value":"1","expect":{"code":"set_value"}}
+{"id":"save_percent_escaped_in_existing_value_survives_109","op":"save","current":[["p","'7%%'"]],"name":"a","value":"1","expect":{"code":"ok","file_text":"[Variables]\na = 1\np = '7%%'\n\n","vars":[["a","1"],["p","'7%'"]]}}
+{"id":"save_reference_without_target_fails_reload_110","op":"save","current":[],"name":"a","value":"'%(x)s'","expect":{"code":"reload","file_text":"[Variables]\na = '%(x)s'\n\n"}}
+{"id":"save_reference_with_target_resolves_111","op":"save","current":[["x","5"]],"name":"a","value":"'%(x)s'","expect":{"code":"ok","file_text":"[Variables]\na = '%(x)s'\nx = 5\n\n","vars":[["a","'5'"],["x","5"]]}}
+{"id":"save_reference_with_target_resolves_string_112","op":"save","current":[["x","'v'"]],"name":"a","value":"'<%(x)s>'","expect":{"code":"reload","file_text":"[Variables]\na = '<%(x)s>'\nx = 'v'\n\n"}}
+{"id":"save_reference_to_itself_fails_reload_113","op":"save","current":[],"name":"a","value":"'%(a)s'","expect":{"code":"reload","file_text":"[Variables]\na = '%(a)s'\n\n"}}
+{"id":"save_reference_capital_to_lowercase_target_114","op":"save","current":[["x","5"]],"name":"a","value":"'%(X)s'","expect":{"code":"ok","file_text":"[Variables]\na = '%(X)s'\nx = 5\n\n","vars":[["a","'5'"],["x","5"]]}}
+{"id":"save_reference_then_lone_percent_is_set_value_error_115","op":"save","current":[["x","5"]],"name":"a","value":"'%(x)s%'","expect":{"code":"set_value"}}
+{"id":"save_reference_and_escape_116","op":"save","current":[["x","5"]],"name":"a","value":"'%(x)s%%'","expect":{"code":"ok","file_text":"[Variables]\na = '%(x)s%%'\nx = 5\n\n","vars":[["a","'5%'"],["x","5"]]}}
+{"id":"save_reference_unterminated_is_set_value_error_117","op":"save","current":[],"name":"a","value":"'%(x'","expect":{"code":"set_value"}}
+{"id":"save_reference_in_list_resolves_118","op":"save","current":[["x","1"]],"name":"a","value":"['%(x)s', '%%']","expect":{"code":"ok","file_text":"[Variables]\na = ['%(x)s', '%%']\nx = 1\n\n","vars":[["a","['1', '%']"],["x","1"]]}}
+{"id":"save_uppercase_name_new_119","op":"save","current":[],"name":"Foo","value":"1","expect":{"code":"ok","file_text":"[Variables]\nfoo = 1\n\n","vars":[["foo","1"]]}}
+{"id":"save_uppercase_name_collides_with_old_lowercase_120","op":"save","current":[["foo","1"]],"name":"Foo","value":"2","expect":{"code":"ok","file_text":"[Variables]\nfoo = 1\n\n","vars":[["foo","1"]]}}
+{"id":"save_uppercase_name_collides_other_way_121","op":"save","current":[["Foo","1"]],"name":"foo","value":"2","expect":{"code":"ok","file_text":"[Variables]\nfoo = 2\n\n","vars":[["foo","2"]]}}
+{"id":"save_uppercase_both_ways_122","op":"save","current":[["FOO","1"],["foo","2"]],"name":"Foo","value":"3","expect":{"code":"ok","file_text":"[Variables]\nfoo = 2\n\n","vars":[["foo","2"]]}}
+{"id":"save_sorted_by_byte_order_123","op":"save","current":[["B","1"],["a","2"],["_x","3"]],"name":"C","value":"4","expect":{"code":"ok","file_text":"[Variables]\nb = 1\nc = 4\n_x = 3\na = 2\n\n","vars":[["b","1"],["c","4"],["_x","3"],["a","2"]]}}
+{"id":"save_sorted_digits_and_underscore_124","op":"save","current":[["b2","1"],["b10","2"],["b_1","3"]],"name":"b1","value":"4","expect":{"code":"ok","file_text":"[Variables]\nb1 = 4\nb10 = 2\nb2 = 1\nb_1 = 3\n\n","vars":[["b1","4"],["b10","2"],["b2","1"],["b_1","3"]]}}
+{"id":"save_many_existing_125","op":"save","current":[["v0","0"],["v1","1"],["v2","2"],["v3","3"],["v4","4"],["v5","5"],["v6","6"],["v7","7"],["v8","8"],["v9","9"],["v10","10"],["v11","11"]],"name":"v5","value":"55","expect":{"code":"ok","file_text":"[Variables]\nv0 = 0\nv1 = 1\nv10 = 10\nv11 = 11\nv2 = 2\nv3 = 3\nv4 = 4\nv5 = 55\nv6 = 6\nv7 = 7\nv8 = 8\nv9 = 9\n\n","vars":[["v0","0"],["v1","1"],["v10","10"],["v11","11"],["v2","2"],["v3","3"],["v4","4"],["v5","55"],["v6","6"],["v7","7"],["v8","8"],["v9","9"]]}}
+{"id":"save_value_text_empty_126","op":"save","current":[],"name":"a","value":"","expect":{"code":"literal","python_class":"SyntaxError"}}
+{"id":"save_value_text_spaces_127","op":"save","current":[],"name":"a","value":"   ","expect":{"code":"literal","python_class":"SyntaxError"}}
+{"id":"save_value_text_abc_128","op":"save","current":[],"name":"a","value":"abc","expect":{"code":"literal"}}
+{"id":"save_value_text_incomplete_expression_129","op":"save","current":[],"name":"a","value":"1+","expect":{"code":"literal","python_class":"SyntaxError"}}
+{"id":"save_value_text_unclosed_list_130","op":"save","current":[],"name":"a","value":"[1, 2","expect":{"code":"literal","python_class":"SyntaxError"}}
+{"id":"save_value_text_call_131","op":"save","current":[],"name":"a","value":"print(1)","expect":{"code":"literal"}}
+{"id":"save_value_text_name_none_lowercase_132","op":"save","current":[],"name":"a","value":"none","expect":{"code":"literal"}}
+{"id":"save_value_text_assignment_133","op":"save","current":[],"name":"a","value":"x=1","expect":{"code":"literal","python_class":"SyntaxError"}}
+{"id":"save_value_text_expression_sum_134","op":"save","current":[],"name":"a","value":"1 + 2","expect":{"code":"literal"}}
+{"id":"save_value_text_string_concat_135","op":"save","current":[],"name":"a","value":"'a' 'b'","expect":{"code":"ok","file_text":"[Variables]\na = 'ab'\n\n","vars":[["a","'ab'"]]}}
+{"id":"save_value_text_trailing_newline_136","op":"save","current":[],"name":"a","value":"1\n","expect":{"code":"ok","file_text":"[Variables]\na = 1\n\n","vars":[["a","1"]]}}
+{"id":"save_value_text_trailing_spaces_137","op":"save","current":[],"name":"a","value":"1  ","expect":{"code":"ok","file_text":"[Variables]\na = 1\n\n","vars":[["a","1"]]}}
+{"id":"save_value_text_negative_float_138","op":"save","current":[],"name":"a","value":"-1.5e-3","expect":{"code":"ok","file_text":"[Variables]\na = -0.0015\n\n","vars":[["a","-0.0015"]]}}
+{"id":"save_value_text_nested_139","op":"save","current":[],"name":"a","value":"[[1, (2, 3)], {'k': {'j': [None, True]}}]","expect":{"code":"ok","file_text":"[Variables]\na = [[1, (2, 3)], {'k': {'j': [None, True]}}]\n\n","vars":[["a","[[1, (2, 3)], {'k': {'j': [None, True]}}]"]]}}
+{"id":"save_name_with_space_140","op":"save","current":[],"name":"my var","value":"1","expect":{"code":"ok","file_text":"[Variables]\nmy var = 1\n\n","vars":[["my var","1"]]}}
+{"id":"save_name_with_equals_141","op":"save","current":[],"name":"a=b","value":"1","expect":{"code":"reload","file_text":"[Variables]\na=b = 1\n\n"}}
+{"id":"save_name_with_colon_142","op":"save","current":[],"name":"a:b","value":"1","expect":{"code":"reload","file_text":"[Variables]\na:b = 1\n\n"}}
+{"id":"save_name_empty_143","op":"save","current":[],"name":"","value":"1","expect":{"code":"reload","file_text":"[Variables]\n = 1\n\n"}}
+{"id":"save_name_leading_space_144","op":"save","current":[],"name":" a","value":"1","expect":{"code":"ok","file_text":"[Variables]\n a = 1\n\n","vars":[["a","1"]]}}
+{"id":"save_name_trailing_space_145","op":"save","current":[],"name":"a ","value":"1","expect":{"code":"ok","file_text":"[Variables]\na  = 1\n\n","vars":[["a","1"]]}}
+{"id":"save_name_starts_with_hash_146","op":"save","current":[],"name":"#a","value":"1","expect":{"code":"ok","file_text":"[Variables]\n#a = 1\n\n","vars":[]}}
+{"id":"save_name_starts_with_semicolon_147","op":"save","current":[],"name":";a","value":"1","expect":{"code":"ok","file_text":"[Variables]\n;a = 1\n\n","vars":[]}}
+{"id":"save_name_with_hash_inside_148","op":"save","current":[],"name":"a#b","value":"1","expect":{"code":"ok","file_text":"[Variables]\na#b = 1\n\n","vars":[["a#b","1"]]}}
+{"id":"save_name_with_newline_149","op":"save","current":[],"name":"a\nb","value":"1","expect":{"code":"reload","file_text":"[Variables]\na\nb = 1\n\n"}}
+{"id":"save_name_bracket_150","op":"save","current":[],"name":"[a]","value":"1","expect":{"code":"ok","file_text":"[Variables]\n[a] = 1\n\n","vars":[]}}
+{"id":"save_name_with_percent_151","op":"save","current":[],"name":"a%b","value":"1","expect":{"code":"ok","file_text":"[Variables]\na%b = 1\n\n","vars":[["a%b","1"]]}}
+{"id":"save_name_digits_152","op":"save","current":[],"name":"123","value":"1","expect":{"code":"ok","file_text":"[Variables]\n123 = 1\n\n","vars":[["123","1"]]}}
+{"id":"save_name_default_section_word_153","op":"save","current":[],"name":"DEFAULT","value":"1","expect":{"code":"ok","file_text":"[Variables]\ndefault = 1\n\n","vars":[["default","1"]]}}
+{"id":"save_name_variables_word_154","op":"save","current":[],"name":"Variables","value":"1","expect":{"code":"ok","file_text":"[Variables]\nvariables = 1\n\n","vars":[["variables","1"]]}}
+{"id":"save_existing_name_leading_space_blocks_reload_155","op":"save","current":[[" a","1"]],"name":"b","value":"2","expect":{"code":"ok","file_text":"[Variables]\n a = 1\nb = 2\n\n","vars":[["a","1"],["b","2"]]}}
+{"id":"save_large_list_156","op":"save","current":[],"name":"l","value":"[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]","expect":{"code":"ok","file_text":"[Variables]\nl = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]\n\n","vars":[["l","[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]"]]}}
+{"id":"save_long_string_value_157","op":"save","current":[],"name":"s","value":"'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'","expect":{"code":"ok","file_text":"[Variables]\ns = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'\n\n","vars":[["s","'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"]]}}
