@@ -20,7 +20,8 @@ NAME=${NAME:-main}
 TIER=${TIER:-skipper}
 IDF_PATH=$S/idf/esp-idf-v5.4.1
 export IDF_COMPONENT_MANAGER=0      # every component is local: no downloads during the build
-W=/tmp/ratos-esp-fw-$NAME
+W=/var/tmp/ratos-esp-fw-$NAME   # on disk: /tmp on the node is a 12 GB tmpfs (RAM)
+rm -rf /tmp/ratos-esp-fw-* 2>/dev/null || true
 B=$W/build-$TIER
 echo "job $SLURM_JOB_ID on $(hostname), $(nproc) cpus, name=$NAME tier=$TIER, start $(date)"
 [ -f "$IDF_PATH/.ratos-clone-ok" ] && [ -f "$S/idf/env.sh" ] || { echo "ESP-IDF is not installed: run jogelab-fw-build.sh --setup"; exit 1; }
