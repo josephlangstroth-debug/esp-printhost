@@ -83,5 +83,12 @@
   "recorders": ["P_A", "P_B"],
   "effects_extra": {},
   "skip_global": false
+ },
+ "timerempty": {
+  "cfg": "worlds/timerempty.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["P_X"],
+  "effects_extra": {},
+  "skip_global": true
  }
 }

@@ -486,7 +486,7 @@ void MacroStore::load_delayed(const DelayedSpec& spec) {
         st->handle = rt_.timers().add(
             st->section, [this, st](double eventtime, TimerList::Finished fin) { timer_event(*st, eventtime, std::move(fin)); },
             waketime);
-        if (Observer* o = rt_.observer()) o->timer("register", st->section, waketime, "");
+        if (Observer* o = rt_.observer()) o->timer("register", st->section, waketime, std::nullopt);
     });
     rt_.registry().register_mux_command("UPDATE_DELAYED_GCODE", "ID", st->name,
                                         [this, st](GCodeCommand& g) { return update_delayed(*st, g); },
@@ -501,7 +501,7 @@ void MacroStore::timer_event(DelayedState& d, double eventtime, TimerList::Finis
     DelayedState* st = &d;
     Observer* obs = rt_.observer();
     // nextwake is computed with the duration as it is after the run; repeat and inside_timer are cleared
-    auto finish = [this, st, obs, eventtime, finished](const std::string& error) {
+    auto finish = [this, st, obs, eventtime, finished](const std::optional<std::string>& error) {
         const double next = st->repeat ? eventtime + st->duration : kNever;
         st->inside_timer = st->repeat = false;
         if (obs) obs->timer("fired", st->section, next, error);
@@ -512,12 +512,12 @@ void MacroStore::timer_event(DelayedState& d, double eventtime, TimerList::Finis
     add_template_context(*g, rt_, status_, flags);
     KjResult r = render_limited(d.tpl, g, stats_, d.section);
     if (!r.ok) {
-        finish(eval_error(d.section, *flags, r.error));
+        finish(std::optional<std::string>(eval_error(d.section, *flags, r.error)));
         return;
     }
     rt_.runner().submit_script(r.out, [obs, finish](const JobResult& jr) {
         if (obs) obs->job("script", jr.ok, jr.ok ? std::string() : jr.error);
-        finish(jr.ok ? std::string() : jr.error);
+        finish(jr.ok ? std::nullopt : std::optional<std::string>(jr.error));
     });
 }
 
@@ -529,7 +529,7 @@ Step MacroStore::update_delayed(DelayedState& d, GCodeCommand& g) {
     } else if (d.handle >= 0) {
         const double waketime = d.duration != 0.0 ? rt_.host().now() + d.duration : kNever;
         rt_.timers().update(d.handle, waketime);
-        if (Observer* o = rt_.observer()) o->timer("update", d.section, waketime, "");
+        if (Observer* o = rt_.observer()) o->timer("update", d.section, waketime, std::nullopt);
     }
     return Step::done();
 }

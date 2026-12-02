@@ -1,0 +1,10 @@
+{
+ "macros": [],
+ "delayed": [
+  {
+   "section": "delayed_gcode T1",
+   "gcode": "\nP_X",
+   "initial_duration": 1.0
+  }
+ ]
+}

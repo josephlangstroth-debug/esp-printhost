@@ -108,14 +108,14 @@ public:
         emit(json{{"e", "vars"}, {"macro", section}, {"changed", ch}});
     }
     void timer(const std::string& op, const std::string& section, double at_or_never,
-               const std::string& error) override {
+               const std::optional<std::string>& error) override {
         emit(json{{"e", "timer"},
                   {"op", op},
                   {"timer", section},
                   {"at", std::isnan(at_or_never) ? json{{"__nonfinite__", "nan"}}  // see RtReactor._at in runtime_oracle.py
                          : at_or_never >= kNever ? json(nullptr)
                                                  : json(at_or_never)},
-                  {"error", error.empty() ? json(nullptr) : json(error)}});
+                  {"error", error ? json(*error) : json(nullptr)}});
     }
 
     void job(const std::string& kind, bool ok, const std::string& error) override {

@@ -1674,5 +1674,27 @@
     "to": 1010.0
    }
   ]
+ },
+ {
+  "id": "timerempty_fail",
+  "world": "timerempty",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [
+   {
+    "cmd": "P_X",
+    "nth": 1,
+    "message": "",
+    "kind": "command"
+   }
+  ],
+  "jobs": [
+   {
+    "kind": "advance",
+    "to": 1010.0
+   }
+  ]
  }
 ]

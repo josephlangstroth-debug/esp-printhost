@@ -7,6 +7,7 @@
 #include <kjinja/kjinja.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,8 +51,9 @@ public:
     virtual void macro(const std::string& /*alias*/, bool /*enter*/) {}
     virtual void vars_changed(const std::string& /*section*/,
                               const std::vector<std::pair<std::string, std::string>>& /*changed*/) {}
+    // `error` is set when the timer's script failed, even when the message is empty (the reactor callback raised).
     virtual void timer(const std::string& /*op*/, const std::string& /*section*/, double /*at_or_never*/,
-                       const std::string& /*error*/) {}
+                       const std::optional<std::string>& /*error*/) {}
     // A script that the runtime itself submitted (a delayed_gcode timer's run_script) is done. Console jobs and the
     // test driver's own jobs report through their JobDone.
     virtual void job(const std::string& /*kind*/, bool /*ok*/, const std::string& /*error*/) {}
