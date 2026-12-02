@@ -7,13 +7,15 @@ Python functions: str.strip, re, bytes.decode, repr, str.lower). Stdlib only.
 
 Files: host/test/cfg/vectors/unit/<section>.jsonl, first line '# python 3.12.3'; manifest host/test/cfg/vectors/unit.sha256
 (first line '# python 3.12.3', then '<sha256>  vectors/unit/<section>.jsonl'); --update rewrites only its section's line.
+Section 'pack' (a FILE_SECTIONS entry) writes the binary vectors/pack/small.rpk and small.json instead of a .jsonl.
 Case format: {"id", "op", "in", "expect"}; bytes that are not UTF-8 text are given as hex strings."""
 import hashlib, json, os, platform, re, sys
 
 PYVER = '3.12.3'
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = os.path.dirname(os.path.dirname(HERE))
-UNIT = os.path.join(HOST, 'test', 'cfg', 'vectors', 'unit')
+CFG = os.path.join(HOST, 'test', 'cfg')
+UNIT = os.path.join(CFG, 'vectors', 'unit')
 MANIFEST = os.path.join(HOST, 'test', 'cfg', 'vectors', 'unit.sha256')
 HEADER = '# python ' + PYVER + '\n'
 
@@ -711,8 +713,98 @@ def section_board_pins():
     return cases
 
 
+def _pattern_bytes(spec):
+    n = spec['len']
+    pat = spec['pattern']
+    if pat == 'counter':
+        return bytes(i & 0xFF for i in range(n))
+    if pat.startswith('fill:'):
+        return bytes([int(pat[5:], 16)]) * n
+    raise ValueError(pat)
+
+
+def section_crc32():
+    """zlib.crc32 of byte strings; 'in' is {"hex": ..} or {"len": n, "pattern": "counter" | "fill:<hex byte>"}."""
+    import zlib
+    cases = []
+
+    def add(name, inp):
+        data = bytes.fromhex(inp['hex']) if 'hex' in inp else _pattern_bytes(inp)
+        cases.append({'id': 'crc32_%s_%d' % (name, len(cases)), 'op': 'crc32', 'in': inp, 'expect': zlib.crc32(data) & 0xFFFFFFFF})
+
+    add('empty', {'hex': ''})
+    for b in (0x00, 0x01, 0x61, 0x7F, 0x80, 0xFF):
+        add('one_byte_%02x' % b, {'hex': '%02x' % b})
+    add('check_value', {'hex': b'123456789'.hex()})
+    add('quick_brown_fox', {'hex': b'The quick brown fox jumps over the lazy dog'.hex()})
+    add('rpk1_magic', {'hex': b'RPK1'.hex()})
+    for n in (2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 511, 512, 513, 1000, 1023, 1024, 1025, 2047, 2048, 2049, 8191, 8192, 8193, 65535, 65536, 65537):
+        add('counter_len%d' % n, {'len': n, 'pattern': 'counter'})
+    for b in (0x00, 0x01, 0x55, 0xAA, 0x80, 0xFF):
+        add('fill_%02x_4k' % b, {'len': 4096, 'pattern': 'fill:%02x' % b})
+    add('counter_4k', {'len': 4096, 'pattern': 'counter'})
+    add('counter_4k_plus1', {'len': 4097, 'pattern': 'counter'})
+    add('counter_70000', {'len': 70000, 'pattern': 'counter'})
+    add('counter_1m', {'len': 1 << 20, 'pattern': 'counter'})
+    add('counter_1m_minus1', {'len': (1 << 20) - 1, 'pattern': 'counter'})
+    add('fill_ff_1m', {'len': 1 << 20, 'pattern': 'fill:ff'})
+    return cases
+
+
+SMALL_TREE_COMMIT = '00112233445566778899aabbccddeeff00112233'
+SMALL_CFGR_COMMIT = 'ffeeddccbbaa99887766554433221100ffeeddcc'
+SMALL_SEQ = 5
+
+
+def small_pack_files():
+    """The invented 14-file tree of the pack vectors: (path, content spec) in no particular order."""
+    return [
+        ('a.cfg', {'text': '[a]\nx: 1\n'}),
+        ('a-b.cfg', {'text': '[a_b]\ny: 2\n'}),
+        ('a.b.cfg', {'text': '[a_dot_b]\nz: 3\n'}),
+        ('é.cfg', {'text': '[e_acute]\nname: café\n'}),
+        ('empty.cfg', {'text': ''}),
+        ('big.cfg', {'repeat': '0123456789012345678901234567890123456789012345678\n', 'count': 1400}),
+        ('crlf.cfg', {'text': '[c]\r\nk: v\r\nlone\rcr\n'}),
+        ('d1.cfg', {'text': '[d1_file]\n'}),
+        ('d1-x.cfg', {'text': '[d1_dash_x]\n'}),
+        ('d1/a.cfg', {'text': '[d1_a]\n'}),
+        ('d1/d2/one.cfg', {'text': '[one]\nv: 1\n'}),
+        ('d1/d2/two.cfg', {'text': '[two]\nv: 2\n'}),
+        ('d1/d2/d3/deep.cfg', {'text': '[deep]\nv: 3\n'}),
+        ('z.cfg', {'text': '[z]\n'}),
+    ]
+
+
+def spec_text(spec):
+    return spec['text'] if 'text' in spec else spec['repeat'] * spec['count']
+
+
+def files_pack():
+    """Binary image small.rpk plus small.json (file list with contents, stored sizes and crc32, header fields)."""
+    import zlib
+    sys.path.insert(0, os.path.join(HOST, 'tools'))
+    import ratos_pack
+    files = small_pack_files()
+    image = ratos_pack.build_pack({p: spec_text(sp).encode('utf-8') for p, sp in files}, SMALL_SEQ, SMALL_TREE_COMMIT, SMALL_CFGR_COMMIT)
+    head, stored = ratos_pack.parse_pack(image)
+    doc = {'seq': SMALL_SEQ, 'tree_commit': SMALL_TREE_COMMIT, 'configurator_commit': SMALL_CFGR_COMMIT, 'image_size': len(image),
+           'header': head, 'files': []}
+    for p, sp in sorted(files, key=lambda f: f[0].encode('utf-8')):
+        raw = stored[p]
+        doc['files'].append({'path': p, 'content': sp, 'size': len(raw), 'crc32': zlib.crc32(raw) & 0xFFFFFFFF})
+    import hashlib as _h
+    doc['sha256_vectors'] = []
+    for n in (0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 121, 127, 128, 129, 1000, 70000):
+        spec = {'len': n, 'pattern': 'counter'}
+        doc['sha256_vectors'].append({'in': spec, 'sha256': _h.sha256(_pattern_bytes(spec)).hexdigest()})
+    js = (json.dumps(doc, ensure_ascii=True, separators=(',', ':')) + '\n').encode('ascii')
+    return [('vectors/pack/small.rpk', image), ('vectors/pack/small.json', js)]
+
+
 SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
-            'pins': section_pins, 'board_pins': section_board_pins}
+            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32}
+FILE_SECTIONS = {'pack': files_pack}  # sections that write several files (binary allowed)
 
 
 def render(section):
@@ -724,6 +816,13 @@ def render(section):
 
 def rel(section):
     return 'vectors/unit/%s.jsonl' % section
+
+
+def outputs(section):
+    """[(path relative to host/test/cfg, bytes)] of a section."""
+    if section in FILE_SECTIONS:
+        return FILE_SECTIONS[section]()
+    return [(rel(section), render(section))]
 
 
 def read_manifest():
@@ -739,17 +838,23 @@ def read_manifest():
 def cmd_update(section):
     if platform.python_version() != PYVER:
         sys.exit('python %s != %s' % (platform.python_version(), PYVER))
-    data = render(section)
-    os.makedirs(UNIT, exist_ok=True)
-    with open(os.path.join(UNIT, section + '.jsonl'), 'wb') as f:
-        f.write(data)
+    outs = outputs(section)
     _, rows = read_manifest()
-    rows = [r for r in rows if r.split(None, 1)[1].strip() != rel(section)]
-    rows.append('%s  %s' % (hashlib.sha256(data).hexdigest(), rel(section)))
+    names = [n for n, _ in outs]
+    rows = [r for r in rows if r.split(None, 1)[1].strip() not in names]
+    for name, data in outs:
+        path = os.path.join(CFG, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as f:
+            f.write(data)
+        rows.append('%s  %s' % (hashlib.sha256(data).hexdigest(), name))
     rows.sort(key=lambda r: r.split(None, 1)[1])
     with open(MANIFEST, 'w', encoding='utf-8') as f:
         f.write(HEADER + ''.join(r + '\n' for r in rows))
-    print('%s: %d cases' % (section, data.count(b'\n') - 1))
+    if section in FILE_SECTIONS:
+        print('%s: %d files, %d bytes' % (section, len(outs), sum(len(d) for _, d in outs)))
+    else:
+        print('%s: %d cases' % (section, outs[0][1].count(b'\n') - 1))
 
 
 def cmd_check(sections):
@@ -760,24 +865,29 @@ def cmd_check(sections):
         sys.exit('python %s != %s' % (found, mv))
     listed = {r.split(None, 1)[1].strip(): r.split(None, 1)[0] for r in rows}
     for s in sections:
-        data = render(s)
-        try:
-            with open(os.path.join(UNIT, s + '.jsonl'), 'rb') as f:
-                disk = f.read()
-        except OSError:
-            sys.exit('%s: file missing' % s)
-        if disk != data:
-            sys.exit('%s: differs from disk' % s)
-        if listed.get(rel(s)) != hashlib.sha256(data).hexdigest():
-            sys.exit('%s: differs from unit.sha256' % s)
-        print('ok: %s %d cases' % (s, data.count(b'\n') - 1))
+        for name, data in outputs(s):
+            try:
+                with open(os.path.join(CFG, name), 'rb') as f:
+                    disk = f.read()
+            except OSError:
+                sys.exit('%s: file missing' % name)
+            if disk != data:
+                sys.exit('%s: differs from disk' % name)
+            if listed.get(name) != hashlib.sha256(data).hexdigest():
+                sys.exit('%s: differs from unit.sha256' % name)
+            if s in FILE_SECTIONS:
+                print('ok: %s %d bytes' % (name, len(data)))
+            else:
+                print('ok: %s %d cases' % (s, data.count(b'\n') - 1))
 
+
+ALL = sorted(list(SECTIONS) + list(FILE_SECTIONS))
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if len(a) == 2 and a[0] == '--update' and a[1] in SECTIONS:
+    if len(a) == 2 and a[0] == '--update' and a[1] in ALL:
         cmd_update(a[1])
-    elif a and a[0] == '--check' and len(a) <= 2 and (len(a) == 1 or a[1] in SECTIONS):
-        cmd_check([a[1]] if len(a) == 2 else sorted(SECTIONS))
+    elif a and a[0] == '--check' and len(a) <= 2 and (len(a) == 1 or a[1] in ALL):
+        cmd_check([a[1]] if len(a) == 2 else ALL)
     else:
-        sys.exit('usage: gen_unit_vectors.py --update <section> | --check [section]; sections: ' + ', '.join(sorted(SECTIONS)))
+        sys.exit('usage: gen_unit_vectors.py --update <section> | --check [section]; sections: ' + ', '.join(ALL))

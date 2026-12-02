@@ -117,4 +117,14 @@ void test_policy_option_row_blocks_shutdown_speed();
 void test_policy_override_waives_block_but_is_reported();
 void test_policy_report_counts_unreviewed_rows();
 
+void test_crc32_matches_zlib_vectors();
+void test_pack_writer_bytes_equal_python_builder();
+void test_pack_header_fields_and_crc();
+void test_pack_open_rejects_each_corruption();
+void test_pack_pick_slot_prefers_higher_seq_and_survives_torn_header();
+void test_pack_file_crc_mismatch_is_kFsIo();
+void test_pack_read_too_big_and_is_dir_and_not_found();
+void test_pack_list_and_stat_match_mem_backend();
+void test_pack_path_equals_directory_path_for_reader_vectors();
+
 }  // namespace cfgt

@@ -118,6 +118,15 @@ const TestEntry kTests[] = {
     {"policy_option_row_blocks_shutdown_speed", cfgt::test_policy_option_row_blocks_shutdown_speed},
     {"policy_override_waives_block_but_is_reported", cfgt::test_policy_override_waives_block_but_is_reported},
     {"policy_report_counts_unreviewed_rows", cfgt::test_policy_report_counts_unreviewed_rows},
+    {"crc32_matches_zlib_vectors", cfgt::test_crc32_matches_zlib_vectors},
+    {"pack_writer_bytes_equal_python_builder", cfgt::test_pack_writer_bytes_equal_python_builder},
+    {"pack_header_fields_and_crc", cfgt::test_pack_header_fields_and_crc},
+    {"pack_open_rejects_each_corruption", cfgt::test_pack_open_rejects_each_corruption},
+    {"pack_pick_slot_prefers_higher_seq_and_survives_torn_header", cfgt::test_pack_pick_slot_prefers_higher_seq_and_survives_torn_header},
+    {"pack_file_crc_mismatch_is_kFsIo", cfgt::test_pack_file_crc_mismatch_is_kFsIo},
+    {"pack_read_too_big_and_is_dir_and_not_found", cfgt::test_pack_read_too_big_and_is_dir_and_not_found},
+    {"pack_list_and_stat_match_mem_backend", cfgt::test_pack_list_and_stat_match_mem_backend},
+    {"pack_path_equals_directory_path_for_reader_vectors", cfgt::test_pack_path_equals_directory_path_for_reader_vectors},
 };
 }  // namespace
 

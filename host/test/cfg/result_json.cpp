@@ -2,6 +2,7 @@
 #include "result_json.h"
 
 #include "ph/cfg/loader.h"
+#include "ph/cfg/pack.h"
 #include "ph/cfg/modules.h"
 #include "ph/cfg/wrapper.h"
 #include "ph/cfg/pyrules.h"
@@ -9,7 +10,10 @@
 #include "ph/gcode_rt/py_num.h"
 #include "ph/cfg/reader.h"
 #include "testkit.h"
+#include "pack_writer.h"
 
+#include <algorithm>
+#include <memory>
 #include <set>
 
 namespace cfgt {
@@ -138,22 +142,62 @@ json result_json(const Loaded& l) {
     return r;
 }
 
-json run_reader_case(const json& c) {
+namespace {
+// A pack plus a memory tree of the empty directories (the pack format has no directory entries): the pack answers first.
+class PackOverlay : public FileSource {
+ public:
+    PackOverlay(PackBackend& pack, MemBackend& dirs) : pack_(pack), dirs_(dirs) {}
+    NodeKind stat(std::string_view p) const override {
+        const NodeKind k = pack_.stat(p);
+        return k != NodeKind::None ? k : dirs_.stat(p);
+    }
+    bool list(std::string_view p, std::vector<std::string>& names) const override {
+        std::vector<std::string> a, b;
+        const bool la = pack_.list(p, a), lb = dirs_.list(p, b);
+        names = a;
+        for (const std::string& n : b)
+            if (std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
+        return la || lb;
+    }
+    int read(std::string_view p, std::string& out, size_t max) override {
+        const int r = pack_.read(p, out, max);
+        return r == kFsNotFound ? dirs_.read(p, out, max) : r;
+    }
+
+ private:
+    PackBackend& pack_;
+    MemBackend& dirs_;
+};
+}  // namespace
+
+json run_reader_case(const json& c, bool via_pack) {
     MemBackend mem;
+    std::vector<std::pair<std::string, std::string>> packed;
     for (auto it = c["files"].begin(); it != c["files"].end(); ++it) {
         const std::string key = it.key();
         if (key.compare(0, 3, "/v/") != 0) continue;
         std::string rel = key.substr(2);  // "/..." below the /v mount
         if (rel.size() > 1 && rel.back() == '/') {
             mem.mkdir(rel.substr(0, rel.size() - 1));
-        } else if (it.value().is_object()) {
-            mem.put(rel, hex_decode(it.value()["hex"]));
         } else {
-            mem.put(rel, it.value().get<std::string>());
+            std::string data = it.value().is_object() ? hex_decode(it.value()["hex"]) : it.value().get<std::string>();
+            if (via_pack) packed.emplace_back(rel.substr(1), data);
+            else mem.put(rel, std::move(data));
         }
     }
     Vfs vfs;
-    vfs.mount("/v", &mem);
+    std::string image;
+    PackBackend pack;
+    std::unique_ptr<PackOverlay> overlay;
+    if (via_pack) {
+        const uint8_t id[20] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
+        image = pack_build(packed, 1, id, id, false);
+        CHECK(PackBackend::open(mem_reader(image), static_cast<uint32_t>(image.size()), pack) == kPackOk);
+        overlay.reset(new PackOverlay(pack, mem));  // `mem` holds only the directory keys here
+        vfs.mount("/v", overlay.get());
+    } else {
+        vfs.mount("/v", &mem);
+    }
     Loaded l = load_main_config(vfs, c["main"].get<std::string>());
     return result_json(l);
 }

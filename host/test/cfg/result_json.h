@@ -27,7 +27,10 @@ nlohmann::json store_raw_config_json(const ph::cfg::ConfigStore& st);
 // host Error: {"class", "text", "inexact", "klipper"}) or null, host (codes of host-only Errors), files, sections, defaults,
 // autosave {found, sections, defaults} (the block alone), warnings (the autosave corruption strings), raw_config; on ok=false the lists
 // other than `files` are [] and autosave.found is false.
-nlohmann::json run_reader_case(const nlohmann::json& c);
+// With via_pack the files below /v are packed (pack_build, normalize = false, so every byte reaches the reader unchanged) into one RPK1
+// image and served by a PackBackend mounted at /v; a directory key (a pack holds no empty directories) is served by a MemBackend
+// overlay that the pack backend shadows for everything it has. The result must equal the direct run.
+nlohmann::json run_reader_case(const nlohmann::json& c, bool via_pack = false);
 // The same fields for a loader result.
 nlohmann::json result_json(const ph::cfg::Loaded& loaded);
 

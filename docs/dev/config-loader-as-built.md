@@ -472,3 +472,42 @@ Notes:
 - Red step: with no golden, the check exits 2 with `cannot open .../plan_characterisation.json`.
 
 Results (job name cfg13): `plan_dump --check` prints `ok: 6 plans` twice; default run `100% tests passed, 0 tests failed out of 8`.
+
+## Task 14: RPK1 pack format, PackBackend, the laptop builder and the A/B slot choice
+
+Files: `host/include/ph/cfg/crc32.h`, `host/src/cfg/crc32.cpp`, `host/include/ph/cfg/pack.h`, `host/src/cfg/pack.cpp` (all in `ph_cfg`); test kit `host/test/cfg/pack_writer.{h,cpp}`, `host/test/cfg/sha256.{h,cpp}` (in `ph_cfg_testkit`); `host/test/cfg/test_pack.cpp` (9 tests in `cfg_tests`); `host/tools/ratos_pack.py`; vectors `host/test/cfg/vectors/unit/crc32.jsonl` (60 cases), `vectors/pack/small.rpk` and `small.json` (manifest rows in `unit.sha256`); `gen_unit_vectors.py` sections `crc32` (a jsonl section) and `pack` (a `FILE_SECTIONS` entry that writes the two binary files); `cfg_diff` flags `--pack`; `run_reader_case(json, bool via_pack = false)`.
+
+Interfaces as built, namespace `ph::cfg`, as the plan's block unless listed under differences:
+- `uint32_t crc32_update(uint32_t crc, const void*, size_t)`: zlib CRC-32, `crc32_update(0, p, n) == zlib.crc32(p)`.
+- `struct PackReader {read, ctx}`, `struct PackInfo {seq, file_count, tree_commit[20], configurator_commit[20], sha256[32]}`, `enum PackErr {kPackOk=0, kPackMagic=-1, kPackVersion=-2, kPackHeader=-3, kPackCrc=-4, kPackRanges=-5, kPackIndex=-6}`.
+- `class PackBackend : FileSource`: default constructor, `static int open(const PackReader&, uint32_t slot_size, PackBackend& out, PackInfo* = nullptr)`, `stat`, `list`, `read`. The index and path table are copied into the object at `open()` (size `index_len`, about 20 KB for the 356 files).
+- `int pick_slot(a, size_a, b, size_b, PackBackend& out)`.
+- Test kit (`cfgt`): `std::string pack_build(files, seq, tree[20], cfgr[20], bool normalize = true)`, `PackReader mem_reader(const std::string& image)`, `std::string sha256(std::string_view)` (32 raw bytes) and `sha256_hex`.
+- Python: `ratos_pack.build_pack(files: dict[str, bytes], seq, tree_commit_hex, configurator_commit_hex) -> bytes`, `parse_pack(image) -> (header dict, {path: bytes})` (an independent reader used by `--selftest` and the generator), CLI `--tree DIR --out FILE [--seq N]` and `--selftest`.
+
+Layout facts the plan left open (fixed by the code and by `small.json`):
+- The path table lists the paths back to back in entry order (no separators); `path_off` of entry 0 is `file_count * 20`. The index is zero padded to a multiple of 4, each file is zero padded to a multiple of 4, `data_off` of a file is relative to the header's `data_off`.
+- The builder refuses (Python `ValueError`, C++ `std::invalid_argument`, both naming the path): an empty path, a leading or trailing `/`, a NUL, `//`, a `.` or `..` component, a duplicate, a name that is both a file and a directory, invalid UTF-8 (only when normalising).
+- `tree_commit` and `configurator_commit` of `ratos.rpk` are both the pinned RatOS-configurator commit (`fetch_tree.COMMIT`): this phase has no separate tree commit.
+
+Behaviour of `open()` (order of checks): header unreadable or `slot_size < 128` is -3 (a failing reader gives -3, not -1); magic -1; version -2; `header_len != 128` -3; header CRC -4; then, all -5: `index_off != 128`, `index_len` not a multiple of 4 or less than `file_count * 20` (64-bit arithmetic), `data_off != index_off + index_len`, `data_len` not a multiple of 4, the image not inside `slot_size`; then the index is read (a failed read is -6) and each entry is checked, -6: path inside the path table and past the entries, non-empty, no NUL, no leading slash, file range inside `data_len`, paths strictly ascending by bytes. The header CRC covers only bytes 0..123: index corruption is caught by the structure checks, the SHA-256 is an update-time check (`cfg_diff chains --pack` verifies it and prints it).
+
+Behaviour of the backend:
+- `stat("/")` is a Dir (also for an empty pack). A path is a File on an exact match and a Dir when some path starts with `<p>/`. A relative path, an empty one and a path with a trailing slash are `None`: the pack expects the normalised paths a `Vfs` hands down, whereas `MemBackend` normalises `/d1/` to `/d1`. The test `pack_list_and_stat_match_mem_backend` therefore compares the two backends on every probe except the trailing-slash ones, which it asserts separately.
+- `list` returns the first path components, ascending and without duplicates, false for a file or a missing path. `read`: Dir gives `kFsIsDir`, missing `kFsNotFound`, a file larger than `max` `kFsTooBig` (before any read, `out` empty), a failed reader or a CRC mismatch `kFsIo` (`out` empty).
+- `pick_slot` returns 0 when A was chosen, 1 for B, -1 when neither opens; `out` is the chosen backend. A slot that fails `open()` never wins, whatever its seq.
+- The pack format has no directory entries, so an empty directory cannot be stored. The real tree has none.
+
+Differences from the plan:
+- `pick_slot` returns the chosen slot (0 or 1) instead of the plan's unspecified non-negative value, so a test can tell which slot won.
+- `crc32.jsonl` has 60 cases (the plan says 60); the `{"len", "pattern"}` patterns are `counter` and `fill:<hex byte>`. `small.json` also carries the file contents (`{"text"}` or `{"repeat", "count"}`) and 17 `sha256_vectors` from `hashlib.sha256`, because the C++ test rebuilds the image from it and checks the test kit's SHA-256 against Python.
+- `pack_path_equals_directory_path_for_reader_vectors` replays the 293 reader cases through a pack with `excluded=0`, but the 3 cases with an empty-directory key (`inc_glob_matches_directory_fails_open`, `inc_directory_named_directly`, `main_is_a_directory`) get the empty directories from a `MemBackend` overlay (`PackOverlay` in `result_json.cpp`; the pack answers first for everything it holds), because a pack cannot hold an empty directory. The test prints the overlay count (3).
+- `cfg_diff chains --pack <rpk>` skips `oracle-root` and says so: that chain keeps the tree at its top and has no `RatOS/` directory for the pack to shadow. The other 18 chains are compared: `exact=18 mismatch=0`, the same per-chain counts as without the pack. `--pack` is a bare flag of `cfg_diff reader`, and takes the image path in `chains`.
+- `gen_unit_vectors.py --update/--check` now writes each manifest row for the path relative to `host/test/cfg/`, so `pack` can list `vectors/pack/small.rpk` and `small.json`.
+- GCC 15 `-Werror=free-nonheap-object` again: comparing a `std::vector<std::string>` with a temporary vector in `test_pack.cpp` failed the build on jogewindows (as in Task 8); the test compares element by element.
+- The red step ran after the implementation was written, with `pack.h` hidden and a fresh name (`cfg14red`): `fatal error: ph/cfg/pack.h: No such file or directory`.
+
+Notes for later tasks:
+- `host/test/ratos/pack/ratos.rpk` is gitignored and must be built on the laptop before a cluster run that needs it: `python3 -I -X utf8 host/tools/ratos_pack.py --tree host/test/cfg/ref/tree --out host/test/ratos/pack/ratos.rpk` prints `packed 356 files, 742976 bytes, sha256 9a3b35d9...` (742,976 bytes against the 1,572,864 limit; two runs give the same hash). `jogelab-test.sh` copies it.
+- Mounting for the real chain: the chain directory at `/v` (a `DirBackend`) and the pack at `/v/RatOS`; the longest prefix wins, so the stored copy is shadowed.
+- A real chain through the pack reads the same 23 files and finds the same 236 sections as the directory run.

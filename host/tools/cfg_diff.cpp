@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // cfg_diff: replays oracle result files against ph_cfg and prints the class counts (PC tool, not in ctest).
-//   cfg_diff reader <jsonl>...                    case files of the reader oracle (host/test/cfg/vectors/reader)
-//   cfg_diff chains <golden-dir> <chains-dir>     real chains: golden/<name>.json against the chain directory <chains-dir>/<name>
+//   cfg_diff reader [--pack] <jsonl>...           case files of the reader oracle (host/test/cfg/vectors/reader); --pack serves every case from an RPK1 image
+//   cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir>
+//                                                 real chains: golden/<name>.json against the chain directory <chains-dir>/<name>; with --pack the
+//                                                 RatOS/ copy of each chain is shadowed by the image mounted at /v/RatOS (gate G5)
 //   cfg_diff kinds <golden-dir>                     section kinds of every chain that the policy table has no row for
 //   cfg_diff pins-chains <golden-dir> <chains-dir>  the same chains through load_pin_objects against golden/<name>.pins.json
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
 #include "compare.h"
+#include "pack_writer.h"
 #include "result_json.h"
+#include "sha256.h"
 
 #include "ph/cfg/dir_backend.h"
 #include "ph/cfg/loader.h"
 #include "ph/cfg/modules.h"
+#include "ph/cfg/pack.h"
 #include "ph/cfg/policy.h"
 
 #include <nlohmann/json.hpp>
@@ -20,6 +25,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -51,7 +57,12 @@ const std::vector<std::string> kFields = {"files", "sections", "defaults", "raw_
 int cmd_reader(int argc, char** argv) {
     Counts n;
     int total = 0;
+    bool via_pack = false;
     for (int i = 0; i < argc; ++i) {
+        if (std::string(argv[i]) == "--pack") {
+            via_pack = true;
+            continue;
+        }
         std::ifstream f(argv[i], std::ios::binary);
         if (!f) {
             std::printf("cannot open %s\n", argv[i]);
@@ -62,22 +73,49 @@ int cmd_reader(int argc, char** argv) {
             if (line.empty() || line[0] == '#') continue;
             json c = json::parse(line);
             ++total;
-            json r = cfgt::run_reader_case(c);
+            json r = cfgt::run_reader_case(c, via_pack);
             cfgt::Mismatch m = cfgt::compare_result(c["expect"], r, kFields);
             n.add(m.verdict);
             if (m.verdict == cfgt::Verdict::Mismatch) std::printf("%s: MISMATCH %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
             if (m.verdict == cfgt::Verdict::HostRefused) std::printf("%s: host-refused %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
         }
     }
-    std::printf("%d cases\n", total);
+    std::printf("%d cases%s\n", total, via_pack ? " via pack" : "");
     n.print();
     return n.mismatch ? 1 : 0;
 }
 
 int cmd_chains(int argc, char** argv) {
+    std::string image, pack_path;
+    bool via_pack = false;
+    if (argc >= 2 && std::string(argv[0]) == "--pack") {
+        std::ifstream pf(argv[1], std::ios::binary);
+        if (!pf) {
+            std::printf("cannot open %s\n", argv[1]);
+            return 2;
+        }
+        image.assign(std::istreambuf_iterator<char>(pf), std::istreambuf_iterator<char>());
+        pack_path = argv[1];
+        via_pack = true;
+        argc -= 2;
+        argv += 2;
+    }
     if (argc < 2) {
-        std::printf("usage: cfg_diff chains <golden-dir> <chains-dir>\n");
+        std::printf("usage: cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir>\n");
         return 2;
+    }
+    ph::cfg::PackBackend pack;
+    if (via_pack) {
+        ph::cfg::PackInfo info;
+        const int rc = ph::cfg::PackBackend::open(cfgt::mem_reader(image), static_cast<uint32_t>(image.size()), pack, &info);
+        if (rc != 0) {
+            std::printf("pack %s does not open: %d\n", pack_path.c_str(), rc);
+            return 2;
+        }
+        // The update-time check (open() leaves it out): SHA-256 over [index_off, end of data).
+        const bool sha_ok = cfgt::sha256(std::string_view(image).substr(128)) == std::string(reinterpret_cast<const char*>(info.sha256), 32);
+        std::printf("pack: seq=%u files=%u bytes=%zu sha256 %s\n", info.seq, info.file_count, image.size(), sha_ok ? "verified" : "DIFFERS");
+        if (!sha_ok) return 1;
     }
     const fs::path golden = argv[0], chains = argv[1];
     std::vector<std::string> names;
@@ -94,9 +132,15 @@ int cmd_chains(int argc, char** argv) {
         json expected = json::parse(gf);
         fs::path dir = name == "oracle-root" ? chains / ".." / "oracle-root" : chains / name;
         const std::string main = name == "oracle-root" ? "/v/RatOS.cfg" : "/v/printer.cfg";
+        if (via_pack && name == "oracle-root") {
+            // The oracle root holds the tree at its top, not under RatOS/; there is nothing for a mount at /v/RatOS to shadow.
+            std::printf("%s: skipped via pack (its tree is at the root of the chain, not below RatOS/)\n", name.c_str());
+            continue;
+        }
         ph::cfg::DirBackend disk(dir.string());
         ph::cfg::Vfs vfs;
         vfs.mount("/v", &disk);
+        if (via_pack) vfs.mount("/v/RatOS", &pack);
         ac_reset_peak();
         const size_t base = ac_live();
         ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
@@ -109,9 +153,10 @@ int cmd_chains(int argc, char** argv) {
         } else if (r["ok"].get<bool>()) {
             size_t options = 0;
             for (const auto& s : r["sections"]) options += s["options"].size();
-            std::printf("%s: ok files=%zu sections=%zu options=%zu peak_heap=%zu\n", name.c_str(), r["files"].size(), r["sections"].size(), options, peak);
+            std::printf("%s: ok files=%zu sections=%zu options=%zu peak_heap=%zu%s\n", name.c_str(), r["files"].size(), r["sections"].size(), options, peak, via_pack ? " via pack" : "");
         } else {
             std::printf("%s: error %s (%s) files=%zu\n", name.c_str(), r["error"]["class"].get<std::string>().c_str(), m.verdict == cfgt::Verdict::Inexact ? "inexact" : "text equal", r["files"].size());
+            if (via_pack) std::printf("%s: via pack\n", name.c_str());
         }
     }
     n.print();
@@ -236,6 +281,6 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "chains") return cmd_chains(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "kinds") return cmd_kinds(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "pins-chains") return cmd_pins_chains(argc - 2, argv + 2);
-    std::printf("usage: cfg_diff reader <jsonl>... | cfg_diff chains <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir>\n");
+    std::printf("usage: cfg_diff reader [--pack] <jsonl>... | cfg_diff chains [--pack <rpk>] <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir> | cfg_diff kinds <golden-dir>\n");
     return 2;
 }
