@@ -317,12 +317,19 @@ CONFIG_EXPECT = collections.OrderedDict([
     ('variable_syntax_error', ('load', "Option 'variable_x' in section 'gcode_macro T' is not a valid literal: ")),
     ('variable_set_literal', ('load', "Option 'variable_x' in section 'gcode_macro T' is not a valid literal: ")),
     ('template_syntax_error', ('load', "Error loading template 'gcode_macro T:gcode': ")),
+    ('alias_udg_no_rename', ('load', 'gcode command UPDATE_DELAYED_GCODE already registered')),
+    ('alias_udg_macro_first', ('load', 'gcode command UPDATE_DELAYED_GCODE already registered')),
+    ('rename_target_native', ('connect', 'gcode command P_B already registered')),
+    ('dup_delayed_ws', ('load', 'mux command UPDATE_DELAYED_GCODE ID D1 already registered (')),
+    ('dup_mux_ws', ('load', 'mux command SET_GCODE_VARIABLE MACRO Foo already registered (')),
+    ('dup_mux_ws_tab', ('load', 'mux command SET_GCODE_VARIABLE MACRO Foo already registered (')),
 ])
 
 
 def assert_config_errors(cases):
     """expected/config_errors.json: every case raised the real class's error at the stage listed above (the three
-    texts with a Python-specific reason are stored cut after the colon and space)."""
+    texts with a Python-specific reason are stored cut after the colon and space, the three duplicate-mux texts cut
+    after " already registered (", since the rest is a dict with a bound-method repr)."""
     got = {c['id']: c for c in cases}
     assert list(got) == list(CONFIG_EXPECT), 'cases %s' % list(got)
     for cid, (stage, text) in CONFIG_EXPECT.items():
