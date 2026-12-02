@@ -8,13 +8,17 @@ generated file) and this script. No RatOS text is ever written to a committed fi
 
   python3 -I -X utf8 make_corpus.py --update      build chains and goldens (<name>.json and <name>.pins.json) from the sources, write corpus.json and corpus.sha256
   python3 -I -X utf8 make_corpus.py --pins        rewrite only the <name>.pins.json goldens from the chains on disk (also runs on the cluster)
+  python3 -I -X utf8 make_corpus.py --goldens     rewrite only the <name>.json chain goldens from the chains on disk (no Configurator sources needed, runs on the
+                                                  cluster) and say per chain whether the file changed; each file is replaced by a rename, never written in place
   python3 -I -X utf8 make_corpus.py --macros      write golden/macros/<name>.json (the macros_raw shape, real configfile) and <name>.tracker.json
                                                   (oracle_specs.py --chain: specs, tracker, errors) for every chain that loads; needs jinja2 (it runs the
                                                   oracle venv python as a subprocess), so run it on the cluster (tools/jogelab-py.sh)
   python3 -I -X utf8 make_corpus.py --macros-worker IN OUT   the same for the chain names listed in IN (one per line); OUT gets one JSON line per
                                                   chain {name, macros, tracker} (tools/jogelab-shard.sh splits the 19 chains over the nodes)
   python3 -I -X utf8 make_corpus.py --macros-install OUT     write the golden/macros files from the joined OUT of --macros-worker
-  python3 -I -X utf8 make_corpus.py --check       verify hashes, re-run the oracle on every chain and compare with the goldens
+  python3 -I -X utf8 make_corpus.py --check       verify hashes, re-run the oracle on every chain and compare with the goldens, and regenerate golden/macros
+                                                  (<name>.json and <name>.tracker.json, as --macros does, in the venv python) and compare them byte for byte;
+                                                  --check --no-macros leaves the macros out (a laptop without jinja2)
   python3 -I -X utf8 make_corpus.py --generate    run the Configurator (cluster) for each GENERATED entry that has no chain yet
                                                   (needs ssh jogelab; a failed generation is recorded as kind "failed")
 
@@ -262,6 +266,26 @@ def do_pins():
             name, len(res['chips']), len(res['objects']), n_alias, n_res, len(res['tracker']), res['error']))
 
 
+def do_goldens():
+    """Rewrite only golden/chains/<name>.json (the reader results, warnings included) from the chains on disk. A new file replaces the old one by
+    rename, so another worktree that shares the old inode through a hard link keeps its bytes."""
+    os.makedirs(GOLDEN, exist_ok=True)
+    for name, kind, words in entry_list():
+        res = run_chain(chain_dir(name), main_of(name))
+        path = os.path.join(GOLDEN, name + '.json')
+        text = common.canon(res) + '\n'
+        try:
+            with open(path, encoding='utf-8') as f:
+                same = f.read() == text
+        except OSError:
+            same = False
+        tmp = path + '.new'
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        os.replace(tmp, path)
+        print('%-28s warnings %d %s' % (name, len(res['warnings']), 'unchanged' if same else 'CHANGED'))
+
+
 def macros_for(name):
     """(macros_raw text, tracker file text) of one chain from the real configfile and the real GCodeMacro and DelayedGcode classes,
     each in its own venv-python subprocess (they need jinja2)."""
@@ -330,7 +354,35 @@ def write_corpus(entries, shas):
         f.write('\n'.join(sorted(shas, key=lambda s: s.split('  ', 1)[1])) + '\n')
 
 
-def do_check():
+def check_macros_goldens(names, bad):
+    """Regenerate golden/macros for every chain that loads and compare with the files on disk (the files are gitignored and unhashed, so this is
+    their only verification), and flag files for chains that no longer exist."""
+    n = 0
+    for name in names:
+        if not chain_loaded(name):
+            continue
+        raw, tracker = macros_for(name)
+        for suffix, text in ((name + '.json', raw), (name + '.tracker.json', tracker)):
+            try:
+                with open(os.path.join(GOLDEN_MACROS, suffix), encoding='utf-8') as f:
+                    if f.read() != text:
+                        bad.append('macros golden differs: ' + suffix)
+            except OSError:
+                bad.append('macros golden missing: ' + suffix)
+        n += 1
+    known = set()
+    for name in names:
+        known.update((name + '.json', name + '.tracker.json'))
+    try:
+        for fn in sorted(os.listdir(GOLDEN_MACROS)):
+            if fn not in known:
+                bad.append('macros golden of no chain: ' + fn)
+    except OSError:
+        bad.append('golden/macros is missing')
+    print('macros goldens regenerated and compared: %d chains' % n)
+
+
+def do_check(with_macros=True):
     problems = fetch_tree.verify(TREE)
     if problems:
         raise SystemExit('tree differs from ratos_tree.sha256: %s' % problems[0])
@@ -385,6 +437,8 @@ def do_check():
             bad.append('pins golden missing: ' + name)
         print('%-28s %-11s files %3d sections %3d options %4d macros %3d delayed %d kinds %d ok %s' % (
             name, kind, c['files_read'], c['sections'], c['options'], c['macros'], c['delayed'], c['kinds'], c['ok']))
+    if with_macros:
+        check_macros_goldens([n for n, _, _ in entry_list()], bad)
     if bad:
         print('\n'.join(bad[:30]))
         raise SystemExit('corpus: %d problems' % len(bad))
@@ -432,6 +486,10 @@ if __name__ == '__main__':
         do_update()
     elif a == ['--check']:
         do_check()
+    elif a == ['--check', '--no-macros']:
+        do_check(False)
+    elif a == ['--goldens']:
+        do_goldens()
     elif a == ['--pins']:
         do_pins()
     elif a == ['--macros']:
