@@ -2,6 +2,7 @@
 // cfg_diff: replays oracle result files against ph_cfg and prints the class counts (PC tool, not in ctest).
 //   cfg_diff reader <jsonl>...                    case files of the reader oracle (host/test/cfg/vectors/reader)
 //   cfg_diff chains <golden-dir> <chains-dir>     real chains: golden/<name>.json against the chain directory <chains-dir>/<name>
+//   cfg_diff pins-chains <golden-dir> <chains-dir>  the same chains through load_pin_objects against golden/<name>.pins.json
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
 #include "compare.h"
@@ -18,6 +19,9 @@
 #include <fstream>
 #include <string>
 #include <vector>
+
+// The test kit's CHECK (pyval_from_json) counts into these; cfg_tests defines them in its own main.cpp.
+int g_fail = 0, g_pass = 0;
 
 using nlohmann::json;
 namespace fs = std::filesystem;
@@ -75,7 +79,7 @@ int cmd_chains(int argc, char** argv) {
     const fs::path golden = argv[0], chains = argv[1];
     std::vector<std::string> names;
     for (const auto& e : fs::directory_iterator(golden))
-        if (e.path().extension() == ".json") names.push_back(e.path().stem().string());
+        if (e.path().extension() == ".json" && e.path().stem().extension() != ".pins") names.push_back(e.path().stem().string());
     std::sort(names.begin(), names.end());
     if (names.empty()) {
         std::printf("no golden files in %s\n", golden.c_str());
@@ -111,11 +115,87 @@ int cmd_chains(int argc, char** argv) {
     return n.mismatch ? 1 : 0;
 }
 
+// The pin objects of every chain (Task 11): chips, objects, aliases and reserved pins, the first error and every getter the real
+// mcu.py/board_pins.py sequence touched, against golden/<name>.pins.json. After an expected error only the prefix up to it is compared:
+// Klipper stops there, the host runs the later modules too.
+int cmd_pins_chains(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: cfg_diff pins-chains <golden-dir> <chains-dir>\n");
+        return 2;
+    }
+    const fs::path golden = argv[0], chains = argv[1];
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(golden)) {
+        const std::string fn = e.path().filename().string();
+        if (fn.size() > 10 && fn.compare(fn.size() - 10, 10, ".pins.json") == 0) names.push_back(fn.substr(0, fn.size() - 10));
+    }
+    std::sort(names.begin(), names.end());
+    if (names.empty()) {
+        std::printf("no .pins.json files in %s\n", golden.c_str());
+        return 2;
+    }
+    int bad = 0;
+    for (const std::string& name : names) {
+        std::ifstream gf(golden / (name + ".pins.json"), std::ios::binary);
+        json expected = json::parse(gf);
+        fs::path dir = name == "oracle-root" ? chains / ".." / "oracle-root" : chains / name;
+        const std::string main = name == "oracle-root" ? "/v/RatOS.cfg" : "/v/printer.cfg";
+        ph::cfg::DirBackend disk(dir.string());
+        ph::cfg::Vfs vfs;
+        vfs.mount("/v", &disk);
+        ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
+        if (!l.report.loaded()) {
+            std::printf("%s: MISMATCH the chain does not load\n", name.c_str());
+            ++bad;
+            continue;
+        }
+        json r = cfgt::pins_chain_json(l);
+        std::string why;
+        auto is_prefix = [](const json& a, const json& b) {
+            if (a.size() > b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+                if (a[i] != b[i]) return false;
+            return true;
+        };
+        if (expected["error"].is_null()) {
+            for (const char* f : {"chips", "objects", "state", "error", "tracker"}) {
+                json want = expected[f];
+                if (std::string(f) == "objects") std::sort(want.begin(), want.end());
+                if (want != r[f]) {
+                    why = std::string(f) + " differs: expected " + want.dump().substr(0, 200) + " got " + r[f].dump().substr(0, 200);
+                    break;
+                }
+            }
+        } else if (expected["error"] != r["error"]) {
+            why = "error differs: expected " + expected["error"].dump() + " got " + r["error"].dump();
+        } else if (!is_prefix(expected["chips"], r["chips"]) || !is_prefix(expected["tracker"], r["tracker"])) {
+            why = "chips or tracker before the error differ";
+        }
+        if (!why.empty()) {
+            std::printf("%s: MISMATCH %s\n", name.c_str(), why.c_str());
+            ++bad;
+            continue;
+        }
+        size_t aliases = 0, reserved = 0;
+        for (const auto& kv : r["state"].items()) {
+            aliases += kv.value()["aliases"].size();
+            reserved += kv.value()["reserved"].size();
+        }
+        if (expected["error"].is_null())
+            std::printf("%s: pins ok chips=%zu aliases=%zu reserved=%zu\n", name.c_str(), r["chips"].size(), aliases, reserved);
+        else
+            std::printf("%s: pins error equal (%s)\n", name.c_str(), expected["error"].get<std::string>().c_str());
+    }
+    std::printf("pins-chains: %zu chains, mismatch=%d\n", names.size(), bad);
+    return bad ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string(argv[1]) == "reader") return cmd_reader(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "chains") return cmd_chains(argc - 2, argv + 2);
-    std::printf("usage: cfg_diff reader <jsonl>... | cfg_diff chains <golden-dir> <chains-dir>\n");
+    if (argc >= 2 && std::string(argv[1]) == "pins-chains") return cmd_pins_chains(argc - 2, argv + 2);
+    std::printf("usage: cfg_diff reader <jsonl>... | cfg_diff chains <golden-dir> <chains-dir> | cfg_diff pins-chains <golden-dir> <chains-dir>\n");
     return 2;
 }

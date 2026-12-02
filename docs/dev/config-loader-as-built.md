@@ -404,3 +404,41 @@ Deviations and findings (code at the pin wins over the plan text):
 Results on the cluster (job name cfg10, red run cfg10red): red = `fatal error: ph/cfg/pyval.h: No such file or directory`. `./cfg_tests getter` 2793 passed 0 failed (499 vectors, four parts each, plus the hand tests), `getlists`, `getchoice`, `check_unused` (16), `tracker`, `deprecate` (9), `prefix` (12), `has_option`,
 `py_num_cmp` (15) and `pyval` (14) all `0 failed`. `gen_unit_vectors.py --update wrapper` prints `wrapper: 499 cases`, `--check wrapper` prints `ok`. Default run: `100% tests passed, 0 tests failed out of 7`.
 Operations: the jogewindows /tmp was 100% full at the first run; I removed only my own `cfg10` and `cfg10red` build dirs there (499 MB free afterwards). The `cfgr*`, `probe*`, `rt*`, `rv*` dirs of others remain (cfgr4 to cfgr8 are about 410 MB each).
+
+## Task 11: Pins, board_pins, the [mcu] reads and the module runner
+
+Files: `host/include/ph/cfg/{pins,modules}.h`, `host/src/cfg/{pins,modules}.cpp` (both in `ph_cfg`), `host/test/cfg/test_pins.cpp` (12 tests, in `cfg_tests`), `host/tools/cfg_oracle/oracle_pins.py`,
+`host/test/cfg/vectors/unit/{pins,board_pins}.jsonl` (360 and 84 cases, sections `pins` and `board_pins` of `gen_unit_vectors.py`); changed: `host/cmake/cfg.cmake`, `host/test/cfg/{result_json.h,result_json.cpp,tests.h,main.cpp}`,
+`host/tools/cfg_diff.cpp` (command `pins-chains`), `host/tools/cfg_oracle/{make_corpus.py,README.md}`.
+
+Interfaces as built (namespace `ph::cfg`): the plan's block as written (`PinError`, `PinParams`, `PinResolver`, `ChipKind`, `PinSpace`, `load_board_pins`, `load_mcu`, `ModuleRunner`, `load_pin_objects`), plus
+- `PinSpace::chip_names()` (registration order) and `PinSpace::chip_kind(name)` (Virtual for an unknown name); `std::string py_first_word(std::string_view)` in `modules.h` (the first word of `str.split()`, the way klippy.py `load_object` picks a module).
+- `load_mcu(config, pins)` takes the wrapper of ONE mcu section (`[mcu]` or `[mcu X]`); the klippy loop (`[mcu]` first, then every `mcu ` prefix section, then the other sections in order) is `load_pin_objects`.
+- `ModuleRunner` is header-only; `run(section, f)` catches `ConfigError` and `PinError`, adds a `Sev::Error` Diag with code `module.error`, `klipper_text == text == what()`, `section` set, and returns false. `load_pin_objects` goes on with the next module after an error (Klipper stops at the first).
+- `PinSpace::reset_pin_sharing` of an unknown key throws `PinError("KeyError: '<key>'")` (Python's `del` raises KeyError; oracle op `reset` shows the same text).
+- Test kit: `cfgt::pins_chain_json(const Loaded&)` (`result_json.h`): `{chips, objects (sorted), state, error, tracker}`.
+
+Oracle and vector formats (also in the header of `oracle_pins.py`):
+- `pins.jsonl`: `{"id","chips":[names],"ops":[...],"expect":{"results":[{"ok":true,"value"}|{"ok":false,"error"}],"state":{chip:{aliases,reserved}}}}`. Ops: `register_chip alias reserve parse lookup setup allow_multi reset claim update_command` (`claim` is the oracle's `update_command(' pin=NAME')` minus the prefix, since pins.py has no separate function). A parameters value is `{chip_name,pin,invert,pullup}` plus `share_type` (text or null) for `lookup` and `setup`; `parse` leaves `share_type` out, as pins.py does.
+- `board_pins.jsonl`: `{"id","chips","cfg","expect":{"ok","error","state","tracker"}}`. The real `PrinterBoardAliases` runs once per section whose first word is `board_pins`, in section order, and stops at the first error. `tracker` is every (section, option, tagged value) of the access tracking, so the getter order and recorded values are compared too, not only the pin state.
+- `<name>.pins.json` goldens (gitignored, `host/test/cfg/golden/chains/`): `{chips, objects, state, error, tracker}` of `oracle_pins.chain_result`. The mcu getter sequence (`mcu.py:550-600`) cannot be imported (serialhdl, chelper), so `_mcu_init` in the oracle is a TRANSCRIPTION of its getter calls and `register_chip`; the getters themselves are Klipper's real `ConfigWrapper`. Same for `canbus_ids` (not loaded: its `add_uuid` reads no option; unchecked). `make_corpus.py --update` and `--check` write and verify them; `make_corpus.py --pins` rewrites only them from the chains on disk (it needs no Configurator sources, so it runs on the cluster).
+- `cfg_diff chains` skips `*.pins.json`; `cfg_diff pins-chains <golden-dir> <chains-dir>` loads every chain with `load_main_config` and `load_pin_objects` and compares chips, objects, state, error and tracker with the golden; after an expected error only the prefix up to it (Klipper stops, the host goes on).
+
+Behaviour notes:
+- Pin descriptions and aliases test whitespace with Python's `str.split()` set (`is_py_space` over code points); an invalid UTF-8 byte is never whitespace. Errors print the raw text (`%s`), not a repr, so none is inexact.
+- `PinResolver` keeps `active_pins` as a map; `claim` does the `setdefault` before the alias check and before the reserved check, so a failed claim still leaves the pin claimed (vector `update_command_partial_state_kept_after_error`). `update_command` is scanned by hand for `[ _]pin=` and `[^ ]*` (only U+0020 ends a name), non-overlapping, left to right; a throw keeps the earlier matches claimed.
+- `lookup_pin` returns the FIRST pin's parameters for a shared pin (also under `allow_multi_use_pin`, where the polarity may differ: vector `allow_multi_returns_first_params`). The sharing key is `chip:pin` as written after stripping; aliases are not resolved (test `pins_share_key_as_written`).
+- A missing `[mcu]` is the error of its first required getter, `Option 'serial' in section 'mcu' must be specified` (has_option on a missing section is false in configparser), not a "no section" error. `restart_method` is read only when `baud` was read, and its None default is never recorded; the chip is registered after `restart_method` and before `max_stepper_error`, so a bad `max_stepper_error` leaves the chip registered (test `mcu_getter_order_and_registration`).
+- Real chains: 19 of 19 equal. The owner chains give `chips=2 aliases=54 reserved=0` (`mcu` and `mcu rpi`, 7 tracked getters), the toolboard chains `chips=3 aliases=90`, `oracle-root` (no board_pins) `chips=2 aliases=0`. No chain errors, so the error-prefix branch of `pins-chains` is exercised only by hand.
+
+Deviations and findings:
+- The plan wrote `[ _]pin=<non-space run>`; the regular expression is `(?P<prefix>[ _]pin=)(?P<name>[^ ]*)`: only U+0020 ends a name (a tab or newline inside a name stays in it); the vectors `update_command_tab_in_name` and `_newline_in_name` pin this.
+- `load_mcu` takes one section's wrapper (see above); the plan's comment block was ambiguous about it.
+- The plan's example `board_pins_blank_and_comment_lines_in_aliases` is a hand test over the real reader; the 84 vectors add the other comment and blank-line shapes, all through the real configfile.
+- Pre-existing build defect fixed in `cfg_diff.cpp`: since Task 10 `result_json.cpp` (`pyval_from_json`) uses `CHECK`, which needs `g_pass` and `g_fail`; `cfg_diff` did not define them and failed to LINK (cfg_tests defines them in its own main). `cfg_diff` now defines them. Task 10 did not build `cfg_diff` after that change.
+- The red step ran after the implementation was written, with `pins.h` and `modules.h` hidden and a fresh name (`cfg11red`), as in Tasks 5 to 10: `fatal error: ph/cfg/modules.h: No such file or directory` and the same for `pins.h`.
+- An unknown pin type to `setup_pin` just means no modifiers (pins.py:114-118), same as the oracle (vectors `setup_adc_*`, `setup_empty_*`).
+
+Results on the cluster (job name cfg11; Python jobs through `tools/jogelab-py.sh`, name cfg11py): `gen_unit_vectors.py --update pins` prints `pins: 360 cases`, `--update board_pins` `board_pins: 84 cases`, `--check` ok for all sections; `make_corpus.py --pins` wrote 19 goldens and `--check` prints `corpus ok: 19 entries`.
+`./cfg_tests pins` 554 passed 0 failed, `board_pins` 178 passed, `mcu` 33 passed, `module_runner` 11 passed; `cfg_diff pins-chains` 19 chains mismatch=0; `cfg_diff chains` exact=19 mismatch=0 and `cfg_diff reader` 293 cases exact=287 host-refused=2 inexact=4 mismatch=0 (unchanged).
+Default run: `100% tests passed, 0 tests failed out of 7`.

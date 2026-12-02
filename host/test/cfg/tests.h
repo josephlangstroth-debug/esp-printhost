@@ -95,4 +95,17 @@ void test_deprecate_changed_message_replaces_in_place();
 void test_py_num_cmp_exact_int_vs_float();
 void test_pyval_repr_str_eq_and_same_as();
 
+void test_pins_vectors();
+void test_board_pins_vectors();
+void test_pins_alias_null_is_ordinary();
+void test_pins_alias_chain_back_propagation();
+void test_pins_invalid_description_modifier_order();
+void test_pins_share_key_as_written();
+void test_board_pins_blank_and_comment_lines_in_aliases();
+void test_board_pins_reserve_with_angle_brackets();
+void test_mcu_getter_order_and_registration();
+void test_mcu_duplicate_chip_name();
+void test_mcu_absent_chip_kinds();
+void test_module_runner_collects_pin_and_config_errors();
+
 }  // namespace cfgt

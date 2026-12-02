@@ -15,9 +15,10 @@ reads the files they write.
 | `common.py` | `load_klipper`, `FakePrinter`, `VRoot`, `scratch_dir`, `canon`, `real_save`, `PYVER` |
 | `oracle_reader.py` | `run_case`, `run_edit_case`, `--selftest` |
 | `oracle_wrapper.py` | `run_case(case)` (real ConfigWrapper, check_unused, PrinterConfig.deprecate over one file), `file_text`, `to_json`/`from_json`, `--selftest`; used by `gen_unit_vectors.py --update wrapper` |
+| `oracle_pins.py` | `run_pins_case`, `run_board_pins_case` (real `pins.py` and `extras/board_pins.py`), `chain_result`/`run_chain` (the mcu getter sequence of `mcu.py:550-600` transcribed, the getters real; then real board_pins), `--selftest`, `--chain <dir> [main]`; used by `gen_unit_vectors.py --update pins` and `--update board_pins` and by `make_corpus.py` |
 | `gen_reader_vectors.py` | the hand-written reader vectors: `--update`, `--check`, `--catalogue`, `--interp-diff` |
 | `fetch_tree.py` | fetch the pinned RatOS `configuration/` tree into `host/test/cfg/ref/tree/` and verify it against `ratos_tree.sha256` (`--update` writes the manifest) |
-| `make_corpus.py` | the real-chain corpus (`--update`, `--check`, `--generate`): chains under `host/test/cfg/ref/chains/`, the real Klipper result of each under `host/test/cfg/golden/chains/`, `corpus.json`, `corpus.sha256` |
+| `make_corpus.py` | the real-chain corpus (`--update`, `--check`, `--generate`, and `--pins` which rewrites only the `<name>.pins.json` goldens and runs on the cluster): chains under `host/test/cfg/ref/chains/`, the real Klipper result of each under `host/test/cfg/golden/chains/`, `corpus.json`, `corpus.sha256` |
 | `l2/run_l2.sh` | L2 spike: real `klippy.py` in batch mode over a chain, `printer.configfile.settings` as JSON (`l2/l2_node.sh`, `l2/l2_dump.py`) |
 
 Scratch trees live under `/dev/shm` (RAM; the laptop's flash is an eMMC). Vectors: `host/test/cfg/vectors/reader/{parser,include,autosave}.jsonl`,

@@ -436,7 +436,283 @@ def section_wrapper():
     return cases
 
 
-SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper}
+def section_pins():
+    sys.path.insert(0, HERE)
+    import oracle_pins
+    cases = []
+
+    def add(name, chips, ops):
+        case = {'id': '%s_%d' % (name, len(cases)), 'chips': list(chips), 'ops': ops}
+        case['expect'] = oracle_pins.run_pins_case(case)
+        cases.append(case)
+
+    def al(alias, pin, chip='mcu'):
+        return {'op': 'alias', 'chip': chip, 'alias': alias, 'pin': pin}
+
+    def rs(pin, name, chip='mcu'):
+        return {'op': 'reserve', 'chip': chip, 'pin': pin, 'name': name}
+
+    def cl(name, chip='mcu'):
+        return {'op': 'claim', 'chip': chip, 'name': name}
+
+    def uc(cmd, chip='mcu'):
+        return {'op': 'update_command', 'chip': chip, 'cmd': cmd}
+
+    def parse(desc, inv=False, pull=False):
+        return {'op': 'parse', 'desc': desc, 'invert': inv, 'pullup': pull}
+
+    def look(desc, inv=False, pull=False, share=None):
+        return {'op': 'lookup', 'desc': desc, 'invert': inv, 'pullup': pull, 'share': share}
+
+    # alias chains and back-propagation
+    add('alias_simple', ['mcu'], [al('a', 'PA1')])
+    add('alias_chain_forward', ['mcu'], [al('b', 'PA1'), al('a', 'b')])
+    add('alias_chain_back_propagation', ['mcu'], [al('a', 'b'), al('b', 'PA1')])
+    add('alias_chain_back_propagation_c', ['mcu'], [al('c', 'a'), al('a', 'PA1')])
+    add('alias_chain_of_four_backwards', ['mcu'], [al('a', 'b'), al('b', 'c'), al('c', 'd'), al('d', 'PA1')])
+    add('alias_chain_of_four_forwards', ['mcu'], [al('d', 'PA1'), al('c', 'd'), al('b', 'c'), al('a', 'b')])
+    add('alias_two_aliases_one_target_then_target_resolved', ['mcu'], [al('a', 'x'), al('b', 'x'), al('x', 'PA1')])
+    add('alias_same_twice', ['mcu'], [al('a', 'PA1'), al('a', 'PA1')])
+    add('alias_conflict', ['mcu'], [al('a', 'PA1'), al('a', 'PA2')])
+    add('alias_conflict_through_chain', ['mcu'], [al('a', 'b'), al('b', 'PA1'), al('a', 'PA2')])
+    add('alias_same_through_chain_not_a_conflict', ['mcu'], [al('a', 'b'), al('b', 'PA1'), al('a', 'PA1')])
+    add('alias_to_self', ['mcu'], [al('a', 'a')])
+    add('alias_to_self_after_other', ['mcu'], [al('a', 'PA1'), al('b', 'a'), al('a', 'a')])
+    add('alias_cycle_two', ['mcu'], [al('a', 'b'), al('b', 'a')])
+    add('alias_null_is_ordinary', ['mcu'], [al('x', 'null'), cl('x')])
+    add('alias_null_then_pin_null', ['mcu'], [al('x', 'null'), cl('null')])
+    add('alias_empty_target', ['mcu'], [al('x', '')])
+    add('alias_empty_name', ['mcu'], [al('', 'PA1')])
+    add('alias_unknown_chip', ['mcu'], [al('a', 'PA1', chip='rpi')])
+    add('alias_two_chips_independent', ['mcu', 'rpi'], [al('a', 'PA1'), al('a', 'PB2', chip='rpi')])
+    add('alias_reused_name_as_pin_of_other_chip', ['mcu', 'rpi'], [al('a', 'PA1', chip='rpi'), al('b', 'a')])
+    for tag, pin in [('caret', '^PA1'), ('tilde', '~PA1'), ('bang', '!PA1'), ('colon', 'mcu:PA1'), ('colon_only', ':'),
+                     ('inner_space', 'PA 1'), ('lead_space', ' PA1'), ('trail_space', 'PA1 '), ('tab', 'PA1\t'), ('newline', 'PA1\n'),
+                     ('nbsp', 'PA 1'), ('ideographic_space', '　PA1'), ('fs', 'PA\x1c1'), ('caret_inside', 'P^A1'),
+                     ('bang_end', 'PA1!'), ('only_space', ' ')]:
+        add('alias_invalid_target_' + tag, ['mcu'], [al('a', pin)])
+    for tag, pin in [('zwsp_is_not_space', 'PA​1'), ('nonascii', 'PÄ'), ('dash', 'PA-1'), ('dot', 'PA.1'), ('angle', '<PA1>'),
+                     ('equals', 'a=b'), ('comma', 'a,b'), ('percent', 'PA%1')]:
+        add('alias_valid_target_' + tag, ['mcu'], [al('a', pin)])
+    add('alias_invalid_after_valid_changes_nothing', ['mcu'], [al('a', 'PA1'), al('b', '!PA2'), al('c', 'a')])
+    add('alias_conflict_text_prints_old_and_new', ['mcu'], [al('x', 'PA1'), al('x', '!PA2')])
+    add('alias_target_is_existing_alias_name_resolves', ['mcu'], [al('a', 'PA1'), al('b', 'a'), al('c', 'b')])
+
+    # reserve
+    add('reserve_simple', ['mcu'], [rs('PA1', '<spi>')])
+    add('reserve_same_twice', ['mcu'], [rs('PA1', '<spi>'), rs('PA1', '<spi>')])
+    add('reserve_conflict', ['mcu'], [rs('PA1', '<spi>'), rs('PA1', '<i2c>')])
+    add('reserve_two_pins_one_name', ['mcu'], [rs('PA1', '<spi>'), rs('PA2', '<spi>')])
+    add('reserve_then_claim', ['mcu'], [rs('PA1', '<spi>'), cl('PA1')])
+    add('reserve_then_claim_alias', ['mcu'], [rs('PA1', '<spi>'), al('a', 'PA1'), cl('a')])
+    add('reserve_alias_name_not_pin_id', ['mcu'], [al('a', 'PA1'), rs('a', '<x>'), cl('a')])
+    add('reserve_alias_name_not_pin_id_claim_pin', ['mcu'], [al('a', 'PA1'), rs('a', '<x>'), cl('PA1')])
+    add('reserve_unknown_chip', ['mcu'], [rs('PA1', '<x>', chip='rpi')])
+    add('reserve_empty', ['mcu'], [rs('', ''), rs('', 'x')])
+    add('reserve_nonascii', ['mcu'], [rs('PÄ', '<é>'), rs('PÄ', '<e>')])
+
+    # claim (pin_fixup)
+    add('claim_plain', ['mcu'], [cl('PA1')])
+    add('claim_alias', ['mcu'], [al('a', 'PA1'), cl('a')])
+    add('claim_same_name_twice', ['mcu'], [al('a', 'PA1'), cl('a'), cl('a')])
+    add('claim_alias_then_pin', ['mcu'], [al('a', 'PA1'), cl('a'), cl('PA1')])
+    add('claim_pin_then_alias', ['mcu'], [al('a', 'PA1'), cl('PA1'), cl('a')])
+    add('claim_two_aliases_of_one_pin', ['mcu'], [al('a', 'PA1'), al('b', 'PA1'), cl('a'), cl('b')])
+    add('claim_alias_defined_after_claim', ['mcu'], [cl('a'), al('a', 'PA1'), cl('a')])
+    add('claim_pin_then_alias_defined_later', ['mcu'], [cl('PA1'), al('a', 'PA1'), cl('a')])
+    add('claim_unknown_chip', ['mcu'], [cl('PA1', chip='rpi')])
+    add('claim_empty_name', ['mcu'], [cl('')])
+    add('claim_after_reserve_keeps_active_pin', ['mcu'], [cl('PA1'), rs('PA1', '<x>'), cl('PA1')])
+    add('claim_chain_resolved', ['mcu'], [al('a', 'b'), al('b', 'PA1'), cl('a')])
+
+    # update_command
+    for tag, cmd in [('no_pin', 'finalize_config crc=0'), ('one', 'set_pin pin=PA1'), ('two', 'config_stepper oid=1 step_pin=PA1 dir_pin=PA2'),
+                     ('inverted_modifier', 'config oid=1 step_pin=PA1 dir_pin=!PA2'), ('leading_pin_no_match', 'pin=PA1'),
+                     ('underscore_prefix', '_pin=PA1'), ('space_prefix', ' pin=PA1'), ('empty_name', 'x_pin= dir_pin=PA2'),
+                     ('end_of_string', 'x pin='), ('adjacent', 'a_pin=PA1_pin=PA2'), ('name_has_equals', 'a_pin=x=y z'),
+                     ('tab_in_name', 'a_pin=PA1\tb'), ('newline_in_name', 'a_pin=PA1\nb'), ('pin_inside_word', 'xpin=PA1'),
+                     ('dash_prefix', 'a-pin=PA1'), ('uppercase_no_match', 'a_PIN=PA1'), ('nonascii', 'a_pin=PÄ b_pin=PA1'),
+                     ('triple', 'a_pin=PA1 b_pin=PA2 c_pin=PA3'), ('repeat_same', 'a_pin=PA1 b_pin=PA1')]:
+        add('update_command_' + tag, ['mcu'], [uc(cmd)])
+    for tag, ops in [
+        ('alias_applied', [al('a', 'PA1'), uc('step_pin=a dir_pin=!b'), uc('x_pin=a')]),
+        ('alias_applied_both', [al('a', 'PA1'), al('b', 'PA2'), uc('config step_pin=a dir_pin=b')]),
+        ('alias_and_pin_conflict', [al('a', 'PA1'), uc('x_pin=a y_pin=PA1')]),
+        ('pin_and_alias_conflict', [al('a', 'PA1'), uc('x_pin=PA1 y_pin=a')]),
+        ('conflict_across_commands', [al('a', 'PA1'), uc('x_pin=a'), uc('y_pin=PA1')]),
+        ('same_alias_across_commands', [al('a', 'PA1'), uc('x_pin=a'), uc('y_pin=a')]),
+        ('reserved', [rs('PA1', '<spi>'), uc('x_pin=PA1')]),
+        ('reserved_via_alias', [rs('PA1', '<spi>'), al('a', 'PA1'), uc('x_pin=a')]),
+        ('reserved_after_partial_success', [rs('PA2', '<spi>'), uc('x_pin=PA1 y_pin=PA2'), uc('z_pin=PA1')]),
+        ('partial_state_kept_after_error', [al('a', 'PA1'), uc('x_pin=PA3 y_pin=a z_pin=PA1'), uc('w_pin=PA3')]),
+        ('modifier_is_part_of_the_name', [al('a', 'PA1'), uc('dir_pin=!a')]),
+        ('alias_chain', [al('a', 'b'), al('b', 'PA1'), uc('x_pin=a')]),
+        ('unknown_chip', [uc('x_pin=a', chip='rpi')]),
+        ('alias_with_colon_text', [uc('x_pin=mcu:PA1')]),
+        ('resolver_second_chip_independent', [al('a', 'PA1'), uc('x_pin=a', chip='rpi')]),
+    ]:
+        chips = ['mcu', 'rpi']
+        add('update_command_' + tag, chips, ops)
+
+    # parse_pin: every description with every modifier flag combination
+    descs = ['PA1', '^PA1', '~PA1', '!PA1', '^!PA1', '!^PA1', '~!PA1', '!~PA1', '^ PA1', '! PA1', '^ ! PA1', ' PA1 ', 'mcu:PA1',
+             'mcu : PA1', '!mcu:PA1', '^mcu:PA1', 'mcu:!PA1', 'mcu:^PA1', 'rpi:PA1', 'x:PA1', 'mcu:', 'mcu:PA1:PA2', ':PA1', '', ' ',
+             'PA 1', 'mcu:PA 1', 'PA1!', 'P!A1', '\tPA1', 'PA1\n', ' PA1', 'mcu　:PA1', '^ !PA1', ' ^ mcu : PA1 ', '!!PA1',
+             '^^PA1', '^~PA1', '!^mcu:PA1', 'rpi:!^PA1']
+    for d in descs:
+        for inv in (False, True):
+            for pull in (False, True):
+                add('parse_%s_i%d_p%d' % (''.join(c if c.isalnum() else '_' for c in d)[:14], inv, pull), ['mcu', 'rpi'], [parse(d, inv, pull)])
+
+    # lookup and sharing
+    add('lookup_twice_no_share', ['mcu'], [look('PA1'), look('PA1')])
+    add('lookup_twice_equal_share', ['mcu'], [look('PA1', share='x'), look('PA1', share='x')])
+    add('lookup_twice_different_share', ['mcu'], [look('PA1', share='x'), look('PA1', share='y')])
+    add('lookup_share_then_none', ['mcu'], [look('PA1', share='x'), look('PA1')])
+    add('lookup_none_then_share', ['mcu'], [look('PA1'), look('PA1', share='x')])
+    add('lookup_share_polarity_mismatch', ['mcu'], [look('PA1', True, False, 'x'), look('PA1', False, False, 'x')])
+    add('lookup_share_pullup_mismatch', ['mcu'], [look('PA1', False, True, 'x'), look('^PA1', False, True, 'x')])
+    add('lookup_share_pullup_sign_mismatch', ['mcu'], [look('^PA1', False, True, 'x'), look('~PA1', False, True, 'x')])
+    add('lookup_share_polarity_equal', ['mcu'], [look('!PA1', True, False, 'x'), look('!PA1', True, False, 'x')])
+    add('lookup_shared_returns_first_params', ['mcu'], [look('^!PA1', True, True, 'x'), look('^!PA1', True, True, 'x')])
+    add('lookup_key_chip_prefix_same', ['mcu'], [look('PA1'), look('mcu:PA1')])
+    add('lookup_key_spaces_same', ['mcu'], [look('PA1'), look('mcu : PA1')])
+    add('lookup_key_modifiers_ignored_for_key', ['mcu'], [look('PA1', True, True), look('!^PA1', True, True)])
+    add('lookup_alias_not_resolved_in_key', ['mcu'], [al('a', 'PA1'), look('a'), look('PA1')])
+    add('lookup_other_chip_other_key', ['mcu', 'rpi'], [look('PA1'), look('rpi:PA1')])
+    add('lookup_other_chip_same_pin_twice', ['mcu', 'rpi'], [look('rpi:PA1'), look('rpi:PA1')])
+    add('lookup_unknown_chip', ['mcu'], [look('rpi:PA1')])
+    add('lookup_invalid_does_not_register', ['mcu'], [look('PA 1'), look('PA 1')])
+    add('lookup_error_leaves_key_free', ['mcu'], [look('PA1', share='x'), look('PA1'), look('PA1', share='x')])
+    add('allow_multi_bypasses', ['mcu'], [{'op': 'allow_multi', 'desc': 'PA1'}, look('PA1'), look('PA1'), look('PA1', share='x')])
+    add('allow_multi_before_first_lookup', ['mcu'], [{'op': 'allow_multi', 'desc': 'PA1'}, look('PA1', True, False, 'x'), look('PA1', False, False, 'y')])
+    add('allow_multi_returns_first_params', ['mcu'], [look('!PA1', True, False, 'x'), {'op': 'allow_multi', 'desc': 'PA1'}, look('PA1', False, False, 'y')])
+    add('allow_multi_with_chip_prefix', ['mcu', 'rpi'], [{'op': 'allow_multi', 'desc': 'rpi:PA1'}, look('rpi:PA1'), look('rpi:PA1')])
+    add('allow_multi_other_chip_not_covered', ['mcu', 'rpi'], [{'op': 'allow_multi', 'desc': 'rpi:PA1'}, look('PA1'), look('PA1')])
+    add('allow_multi_modifier_is_invalid', ['mcu'], [{'op': 'allow_multi', 'desc': '!PA1'}])
+    add('allow_multi_unknown_chip', ['mcu'], [{'op': 'allow_multi', 'desc': 'x:PA1'}])
+    add('allow_multi_spaces_in_desc', ['mcu'], [{'op': 'allow_multi', 'desc': ' mcu : PA1 '}, look('PA1'), look('PA1')])
+    add('reset_frees_the_key', ['mcu'], [look('PA1'), {'op': 'reset', 'chip': 'mcu', 'pin': 'PA1'}, look('PA1')])
+    add('reset_unknown_key', ['mcu'], [{'op': 'reset', 'chip': 'mcu', 'pin': 'PA1'}])
+    add('reset_twice', ['mcu'], [look('PA1'), {'op': 'reset', 'chip': 'mcu', 'pin': 'PA1'}, {'op': 'reset', 'chip': 'mcu', 'pin': 'PA1'}])
+
+    # setup_pin: the modifier flags by pin type
+    for t in ['endstop', 'digital_out', 'pwm', 'adc', 'digital_in', 'stepper', '', 'ENDSTOP']:
+        for d in ['PA1', '!PA1', '^PA1', '^!PA1', '!^PA1', '~PA1', 'rpi:!PA1']:
+            add('setup_%s_%s' % (t or 'empty', ''.join(c if c.isalnum() else '_' for c in d)), ['mcu', 'rpi'], [{'op': 'setup', 'type': t, 'desc': d}])
+    add('setup_same_pin_twice', ['mcu'], [{'op': 'setup', 'type': 'endstop', 'desc': 'PA1'}, {'op': 'setup', 'type': 'endstop', 'desc': 'PA1'}])
+    add('setup_then_lookup_with_share', ['mcu'], [{'op': 'setup', 'type': 'pwm', 'desc': 'PA1'}, look('PA1', share='x')])
+    add('setup_after_allow_multi', ['mcu'], [{'op': 'allow_multi', 'desc': 'PA1'}, {'op': 'setup', 'type': 'pwm', 'desc': 'PA1'}, {'op': 'setup', 'type': 'pwm', 'desc': '!PA1'}])
+
+    # register_chip
+    add('register_chip_duplicate', ['mcu'], [{'op': 'register_chip', 'name': 'mcu'}])
+    add('register_chip_new_then_parse', ['mcu'], [{'op': 'register_chip', 'name': 'rpi'}, parse('rpi:PA1')])
+    add('register_chip_strips', ['mcu'], [{'op': 'register_chip', 'name': ' rpi '}, parse('rpi:PA1'), {'op': 'register_chip', 'name': 'rpi'}])
+    add('register_chip_strips_unicode_space', ['mcu'], [{'op': 'register_chip', 'name': '　rpi '}, parse('rpi:PA1')])
+    add('register_chip_empty_name', ['mcu'], [{'op': 'register_chip', 'name': ''}, parse(':PA1')])
+    add('register_chip_resolver_is_new', ['mcu'], [al('a', 'PA1'), {'op': 'register_chip', 'name': 'rpi'}, al('a', 'PB1', chip='rpi')])
+    return cases
+
+
+def section_board_pins():
+    sys.path.insert(0, HERE)
+    import oracle_pins
+    cases = []
+
+    def add(name, cfg, chips=('mcu',)):
+        case = {'id': '%s_%d' % (name, len(cases)), 'chips': list(chips), 'cfg': cfg}
+        case['expect'] = oracle_pins.run_board_pins_case(case)
+        cases.append(case)
+
+    add('basic', '[board_pins x]\naliases: a=PA1\n')
+    add('basic_no_suffix', '[board_pins]\naliases: a=PA1\n')
+    add('two_pairs', '[board_pins x]\naliases: a=PA1, b=PA2\n')
+    add('spaces_around', '[board_pins x]\naliases:  a = PA1 ,  b =  PA2  \n')
+    add('multiline_values', '[board_pins x]\naliases:\n  a=PA1,\n  b=PA2\n')
+    add('multiline_no_trailing_comma', '[board_pins x]\naliases:\n  a=PA1\n  b=PA2\n')
+    add('blank_line_inside', '[board_pins x]\naliases: a=PA1,\n\n  b=PA2\n')
+    add('tab_hash_inside', '[board_pins x]\naliases: a=PA1,\n\t# note\n\n\tb=PA2\n')
+    add('tab_hash_only', '[board_pins x]\naliases: a=PA1,\n\t# note\n  b=PA2\n')
+    add('space_hash_inside', '[board_pins x]\naliases: a=PA1,\n  # note\n  b=PA2\n')
+    add('semicolon_only_line', '[board_pins x]\naliases: a=PA1,\n\t; note\n\tb=PA2\n')
+    add('semicolon_only_line_spaces', '[board_pins x]\naliases: a=PA1,\n  ; note\n  b=PA2\n')
+    add('semicolon_after_space_is_comment', '[board_pins x]\naliases: a=PA1, ; gone\n  b=PA2\n')
+    add('semicolon_glued_is_kept', '[board_pins x]\naliases: a=PA1;x, b=PA2\n')
+    add('hash_cuts_the_line', '[board_pins x]\naliases: a=PA1, b=PA2 # tail\n')
+    add('hash_glued_cuts_the_line', '[board_pins x]\naliases: a=PA1, b=PA2#tail\n')
+    add('trailing_comma', '[board_pins x]\naliases: a=PA1,\n')
+    add('trailing_comma_inline', '[board_pins x]\naliases: a=PA1, b=PA2,\n')
+    add('leading_comma', '[board_pins x]\naliases: ,a=PA1\n')
+    add('double_comma', '[board_pins x]\naliases: a=PA1,, b=PA2\n')
+    add('part_without_equals', '[board_pins x]\naliases: a=PA1, b\n')
+    add('part_with_two_equals', '[board_pins x]\naliases: a=PA1=2\n')
+    add('empty_value_part', '[board_pins x]\naliases: a=\n')
+    add('empty_name_part', '[board_pins x]\naliases: =PA1\n')
+    add('empty_aliases_option', '[board_pins x]\naliases:\n')
+    add('aliases_blank_spaces', '[board_pins x]\naliases:   \n')
+    add('missing_aliases', '[board_pins x]\nmcu: mcu\n')
+    add('missing_aliases_empty_section', '[board_pins x]\n')
+    add('only_aliases_x', '[board_pins x]\naliases_x: a=PA1\n')
+    add('aliases_and_aliases_x', '[board_pins x]\naliases: a=PA1\naliases_x: b=PA2\n')
+    add('aliases_x_and_aliases_order', '[board_pins x]\naliases_x: b=PA2\naliases: a=PA1\n')
+    add('three_prefixed_options', '[board_pins x]\naliases_c: c=PC1\naliases: a=PA1\naliases_a: b=PB1\naliases_b: d=PD1\n')
+    add('prefixed_chain_across_options', '[board_pins x]\naliases: a=b\naliases_x: b=PA1\n')
+    add('prefixed_chain_other_order', '[board_pins x]\naliases_x: b=PA1\naliases: a=b\n')
+    add('prefixed_conflict_across_options', '[board_pins x]\naliases: a=PA1\naliases_x: a=PA2\n')
+    add('prefixed_option_case_folded', '[board_pins x]\nAliases: a=PA1\nALIASES_X: b=PA2\n')
+    add('option_named_aliases_underscore_only', '[board_pins x]\naliases: a=PA1\naliases_: b=PA2\n')
+    add('default_section_aliases', '[DEFAULT]\naliases_d: d=PD1\n[board_pins x]\naliases: a=PA1\n')
+    add('default_section_aliases_only', '[DEFAULT]\naliases: d=PD1\n[board_pins x]\nmcu: mcu\n')
+    add('duplicate_same_pin', '[board_pins x]\naliases: a=PA1, a=PA1\n')
+    add('duplicate_different_pin', '[board_pins x]\naliases: a=PA1, a=PA2\n')
+    add('duplicate_across_sections_same', '[board_pins x]\naliases: a=PA1\n[board_pins y]\naliases: a=PA1\n')
+    add('duplicate_across_sections_conflict', '[board_pins x]\naliases: a=PA1\n[board_pins y]\naliases: a=PA2\n')
+    add('chain_back_propagation', '[board_pins x]\naliases: a=b, b=PA1\n')
+    add('chain_forward', '[board_pins x]\naliases: b=PA1, a=b\n')
+    add('reserve_angle', '[board_pins x]\naliases: a=<spi>\n')
+    add('reserve_angle_twice_same', '[board_pins x]\naliases: PA1=<spi>, PA1=<spi>\n')
+    add('reserve_angle_conflict', '[board_pins x]\naliases: PA1=<spi>, PA1=<i2c>\n')
+    add('reserve_and_alias_mix', '[board_pins x]\naliases: PA1=<spi>, a=PA2\n')
+    add('angle_open_only_is_alias', '[board_pins x]\naliases: a=<spi\n')
+    add('angle_close_only_is_alias', '[board_pins x]\naliases: a=spi>\n')
+    add('angle_empty_inside_reserves', '[board_pins x]\naliases: a=<>\n')
+    add('angle_reversed_is_alias', '[board_pins x]\naliases: a=>x<\n')
+    add('alias_value_with_caret', '[board_pins x]\naliases: a=^PA1\n')
+    add('alias_value_with_bang', '[board_pins x]\naliases: a=!PA1\n')
+    add('alias_value_with_chip_prefix', '[board_pins x]\naliases: a=mcu:PA1\n')
+    add('alias_value_with_inner_space', '[board_pins x]\naliases: a=PA 1\n')
+    add('alias_null', '[board_pins x]\naliases: a=null\n')
+    add('alias_unicode_names', '[board_pins x]\naliases: ä=PÄ\n')
+    add('mcu_two_chips', '[board_pins x]\nmcu: mcu, rpi\naliases: a=PA1\n', chips=('mcu', 'rpi'))
+    add('mcu_two_chips_no_spaces', '[board_pins x]\nmcu: mcu,rpi\naliases: a=PA1\n', chips=('mcu', 'rpi'))
+    add('mcu_only_rpi', '[board_pins x]\nmcu: rpi\naliases: a=PA1\n', chips=('mcu', 'rpi'))
+    add('mcu_unknown_chip', '[board_pins x]\nmcu: nope\naliases: a=PA1\n')
+    add('mcu_known_then_unknown', '[board_pins x]\nmcu: mcu, nope\naliases: a=PA1\n', chips=('mcu',))
+    add('mcu_trailing_comma', '[board_pins x]\nmcu: mcu,\naliases: a=PA1\n')
+    add('mcu_empty', '[board_pins x]\nmcu:\naliases: a=PA1\n')
+    add('mcu_same_chip_twice', '[board_pins x]\nmcu: mcu, mcu\naliases: a=PA1\n')
+    add('mcu_two_chips_reserve', '[board_pins x]\nmcu: mcu, rpi\naliases: a=<spi>\n', chips=('mcu', 'rpi'))
+    add('mcu_two_chips_conflict_on_second', '[board_pins x]\nmcu: mcu, rpi\naliases: a=PA1\n[board_pins y]\nmcu: rpi\naliases: a=PA2\n', chips=('mcu', 'rpi'))
+    add('unknown_default_chip', '[board_pins x]\naliases: a=PA1\n', chips=('rpi',))
+    add('no_board_pins_section', '[printer]\nkinematics: cartesian\n')
+    add('section_board_pinsx_is_not_run', '[board_pinsx]\naliases: a=PA1\n')
+    add('section_board_pins_double_space', '[board_pins  x]\naliases: a=PA1\n')
+    add('section_board_pins_tab', '[board_pins\tx]\naliases: a=PA1\n')
+    add('section_board_pins_capital_is_not_run', '[Board_pins x]\naliases: a=PA1\n')
+    add('section_board_pins_leading_space', '[ board_pins x]\naliases: a=PA1\n')
+    add('two_sections_in_order', '[board_pins b]\naliases: a=PB1\n[board_pins a]\naliases: b=PA1\n')
+    add('error_in_first_stops_second', '[board_pins a]\naliases: a=^PA1\n[board_pins b]\naliases: b=PA1\n')
+    add('error_in_second_keeps_first', '[board_pins a]\naliases: a=PA1\n[board_pins b]\naliases: b=^PA1\n')
+    add('error_in_getter_before_pins', '[board_pins a]\naliases: a=PA1, b\n[board_pins b]\naliases: c=PC1\n')
+    add('unknown_chip_stops_before_aliases_read', '[board_pins a]\nmcu: nope\n')
+    add('sections_around_other_kinds', '[a]\nx: 1\n[board_pins one]\naliases: a=PA1\n[b]\ny: 2\n[board_pins two]\naliases: b=PB1\n')
+    add('tracker_with_and_without_mcu_option', '[board_pins a]\naliases: a=PA1\n[board_pins b]\nmcu: mcu\naliases: b=PB1\naliases_z: c=PC1\n')
+    add('long_alias_list', '[board_pins x]\naliases:\n  ' + ',\n  '.join('p%d=PA%d' % (i, i) for i in range(40)) + '\n')
+    return cases
+
+
+SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
+            'pins': section_pins, 'board_pins': section_board_pins}
 
 
 def render(section):

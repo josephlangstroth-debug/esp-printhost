@@ -37,4 +37,9 @@ nlohmann::json pyval_to_json(const ph::cfg::PyVal& v);
 ph::cfg::PyVal pyval_from_json(const nlohmann::json& j);
 ph::cfg::PyNum pynum_from_json(const nlohmann::json& j);
 
+// load_pin_objects over a loaded configuration, in the shape of oracle_pins.chain_result: {"chips" (registration order), "objects"
+// (sorted), "state" ({chip: {"aliases", "reserved"}}), "error" (the first Klipper-class Error text or null), "tracker"
+// ([[section, option, tagged value], ...] in access order)}.
+nlohmann::json pins_chain_json(const ph::cfg::Loaded& loaded);
+
 }  // namespace cfgt

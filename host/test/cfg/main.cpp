@@ -98,6 +98,18 @@ const TestEntry kTests[] = {
     {"deprecate_changed_message_replaces_in_place", cfgt::test_deprecate_changed_message_replaces_in_place},
     {"py_num_cmp_exact_int_vs_float", cfgt::test_py_num_cmp_exact_int_vs_float},
     {"pyval_repr_str_eq_and_same_as", cfgt::test_pyval_repr_str_eq_and_same_as},
+    {"pins_vectors", cfgt::test_pins_vectors},
+    {"board_pins_vectors", cfgt::test_board_pins_vectors},
+    {"pins_alias_null_is_ordinary", cfgt::test_pins_alias_null_is_ordinary},
+    {"pins_alias_chain_back_propagation", cfgt::test_pins_alias_chain_back_propagation},
+    {"pins_invalid_description_modifier_order", cfgt::test_pins_invalid_description_modifier_order},
+    {"pins_share_key_as_written", cfgt::test_pins_share_key_as_written},
+    {"board_pins_blank_and_comment_lines_in_aliases", cfgt::test_board_pins_blank_and_comment_lines_in_aliases},
+    {"board_pins_reserve_with_angle_brackets", cfgt::test_board_pins_reserve_with_angle_brackets},
+    {"mcu_getter_order_and_registration", cfgt::test_mcu_getter_order_and_registration},
+    {"mcu_duplicate_chip_name", cfgt::test_mcu_duplicate_chip_name},
+    {"mcu_absent_chip_kinds", cfgt::test_mcu_absent_chip_kinds},
+    {"module_runner_collects_pin_and_config_errors", cfgt::test_module_runner_collects_pin_and_config_errors},
 };
 }  // namespace
 

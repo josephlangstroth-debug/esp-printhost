@@ -6,7 +6,8 @@ Everything generated here lives under the gitignored host/test/cfg/ref/chains/ (
 (the real Klipper result of each chain). Committed: corpus.json (names, kinds, counts), corpus.sha256 (hashes of every
 generated file) and this script. No RatOS text is ever written to a committed file.
 
-  python3 -I -X utf8 make_corpus.py --update      build chains and goldens from the sources, write corpus.json and corpus.sha256
+  python3 -I -X utf8 make_corpus.py --update      build chains and goldens (<name>.json and <name>.pins.json) from the sources, write corpus.json and corpus.sha256
+  python3 -I -X utf8 make_corpus.py --pins        rewrite only the <name>.pins.json goldens from the chains on disk (also runs on the cluster)
   python3 -I -X utf8 make_corpus.py --check       verify hashes, re-run the oracle on every chain and compare with the goldens
   python3 -I -X utf8 make_corpus.py --generate    run the Configurator (cluster) for each GENERATED entry that has no chain yet
                                                   (needs ssh jogelab; a failed generation is recorded as kind "failed")
@@ -22,7 +23,7 @@ import hashlib, json, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'ratos_oracle'))
-import common, fetch_tree, oracle_reader
+import common, fetch_tree, oracle_pins, oracle_reader
 import contexts
 
 HOST = common.HOST
@@ -224,6 +225,8 @@ def do_update():
         res = run_chain(chain_dir(name), main_of(name))
         with open(os.path.join(GOLDEN, name + '.json'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(common.canon(res) + '\n')
+        with open(os.path.join(GOLDEN, name + '.pins.json'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(common.canon(oracle_pins.run_chain(chain_dir(name), main_of(name))) + '\n')
         e = {'name': name, 'kind': kind, 'choices': words}
         e.update(counts(res))
         entries.append(e)
@@ -236,6 +239,19 @@ def do_update():
         if e.get('kind') == 'failed' and e['name'] not in [x['name'] for x in entries]:
             entries.append(e)
     write_corpus(entries, shas)
+
+
+def do_pins():
+    """Rewrite only golden/chains/<name>.pins.json from the chains on disk (no Configurator sources needed, so it runs on the cluster)."""
+    os.makedirs(GOLDEN, exist_ok=True)
+    for name, kind, words in entry_list():
+        res = oracle_pins.run_chain(chain_dir(name), main_of(name))
+        with open(os.path.join(GOLDEN, name + '.pins.json'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(common.canon(res) + '\n')
+        n_alias = sum(len(c['aliases']) for c in res['state'].values())
+        n_res = sum(len(c['reserved']) for c in res['state'].values())
+        print('%-28s chips %d objects %d aliases %d reserved %d tracker %d error %s' % (
+            name, len(res['chips']), len(res['objects']), n_alias, n_res, len(res['tracker']), res['error']))
 
 
 def write_corpus(entries, shas):
@@ -295,6 +311,12 @@ def do_check():
                     bad.append('golden differs: ' + name)
         except OSError:
             bad.append('golden missing: ' + name)
+        try:
+            with open(os.path.join(GOLDEN, name + '.pins.json'), encoding='utf-8') as f:
+                if f.read().rstrip('\n') != common.canon(oracle_pins.run_chain(chain_dir(name), main_of(name))):
+                    bad.append('pins golden differs: ' + name)
+        except OSError:
+            bad.append('pins golden missing: ' + name)
         print('%-28s %-11s files %3d sections %3d options %4d macros %3d delayed %d kinds %d ok %s' % (
             name, kind, c['files_read'], c['sections'], c['options'], c['macros'], c['delayed'], c['kinds'], c['ok']))
     if bad:
@@ -344,6 +366,8 @@ if __name__ == '__main__':
         do_update()
     elif a == ['--check']:
         do_check()
+    elif a == ['--pins']:
+        do_pins()
     elif a == ['--generate']:
         do_generate()
     else:

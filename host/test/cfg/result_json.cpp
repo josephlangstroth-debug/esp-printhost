@@ -2,11 +2,15 @@
 #include "result_json.h"
 
 #include "ph/cfg/loader.h"
+#include "ph/cfg/modules.h"
+#include "ph/cfg/wrapper.h"
 #include "ph/cfg/pyrules.h"
 #include "ph/cfg/vfs.h"
 #include "ph/gcode_rt/py_num.h"
 #include "ph/cfg/reader.h"
 #include "testkit.h"
+
+#include <set>
 
 namespace cfgt {
 
@@ -192,6 +196,26 @@ PyVal pyval_from_json(const json& j) {
 PyNum pynum_from_json(const json& j) {
     PyVal v = pyval_from_json(j);
     return v.kind == PyVal::Kind::Float ? PyNum::real(v.f) : PyNum::integer(v.i);
+}
+
+json pins_chain_json(const Loaded& loaded) {
+    PinSpace ps;
+    AccessTracker tr;
+    LoadReport rep;
+    std::set<std::string> objects;
+    load_pin_objects(*loaded.config, tr, ps, rep, objects);
+    json state = json::object();
+    for (const std::string& n : ps.chip_names()) {
+        json a = json::object(), r = json::object();
+        for (const auto& kv : ps.get_pin_resolver(n).aliases()) a[kv.first] = kv.second;
+        for (const auto& kv : ps.get_pin_resolver(n).reserved()) r[kv.first] = kv.second;
+        state[n] = {{"aliases", a}, {"reserved", r}};
+    }
+    json tracker = json::array();
+    for (const auto& it : tr.items()) tracker.push_back(json::array({it.first.first, it.first.second, pyval_to_json(it.second)}));
+    const Diag* first = rep.klipper_first();
+    return {{"chips", ps.chip_names()}, {"objects", json(objects)}, {"state", state}, {"error", first ? json(first->klipper_text) : json(nullptr)},
+            {"tracker", tracker}};
 }
 
 }  // namespace cfgt
