@@ -24,7 +24,7 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 29586 passed after probe round 5 (27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 35034 passed after probe round 6 (29586 after round 5, 27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
 0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
@@ -54,6 +54,7 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-12-01 | probe round 3, see below | 936 / 0 | a third independent probe (containers and control flow): about 30 silently wrong findings, 19 fail-closed, 8 wrong-kind; generators/iterators/ranges/dict views as classes, macro scope, loop mutation, unpacking, `recursive`, `varargs`, filter and test signatures, parse-time checks, whitespace/line endings, namespace, `printer` as GetStatusWrapper, Undefined as a value; 23866 -> 25684 tests; golden unchanged |
 | 2026-12-01 | probe round 4, see below | 936 / 0 | a fourth independent probe (undefined values, idioms): 10 silently wrong findings, 15 fail-closed, 16 wrong-kind (the process abort is listed in the last two classes); filter/test parsing, `Undefined[Undefined]`, `replace`/`map`/`tojson`/`truncate`/`trim` arguments, range and dict-view classes, numeric dunders, folding of constant subscripts, the `action_*` calling conventions; 25684 -> 27051 tests; golden unchanged |
 | 2026-12-01 | probe round 5, see below | 936 / 0 | a fifth independent probe (filters and tests): 11 silently wrong findings, 11 fail-closed, 8 wrong-kind (the testers' template count is not given); test keywords (`sameas(other=)`, `divisibleby(num=)`, `in(seq=)`), a parameter given twice, `select`/`reject` families (`test=`, lazy names), `replace` keywords, `tojson` of ranges/views/generators, string filters on ranges and views, `values()` view equality, `reverse` of an Undefined, `|attr` on ranges, the loop object, `striptags` entities, Unicode digits in `int`/`float`/`isdigit`; 27051 -> 29586 tests; golden unchanged |
+| 2026-12-01 | probe round 6, see below | 936 / 0 | a sixth independent probe (numbers and strings; the testers ran a 121k-template numbers batch, a 41k strings sweep and more, the total is not stated; 9 silently wrong findings, 12 fail-closed, 6 wrong-kind): `Test` nodes folded like filters (`-2 ** (3 is even)`), `filesizeformat` of 1e24, `format`/`safe` of ranges and views, huge star widths, tab sizes and indents, `count` of an empty needle in an inverted range, Final_Sigma in every case method, `map`/`select` of method names, the llama.cpp globals, float `round` precision, `format_map`, `range in dict`; 29586 -> 35034 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -252,6 +253,25 @@ Left and documented under "Known gaps" in `VENDORED.md`: iterating the loop obje
 Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 29586 passed, 0 failed (27051 before; 16 groups `p5*` in
 `tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2). The generated tables are `tools/kjinja_gen_filter_sigs.py` (test keyword names) and
 `tools/kjinja_gen_tables.py` (HTML entities, Unicode numeric ranges).
+
+## Probe round 6 (a sixth independent probe, numbers and strings)
+
+The testers swept numbers (about 121,000 generated templates: random expressions, bounds, formats, Unicode ranges) and strings (a 41,000 template
+bounds sweep and others). They reported 9 silently wrong findings, 12 where kjinja raises and Jinja2 renders, and 6 where the error kind differs.
+All the silent ones reproduced except one: `9007199254740991.0 ** -1` differs in the last digit, but CPython 3.12 on the cluster prints
+`1.1102230246251568e-16` and on the laptop (same glibc version, other CPU) `...565e-16`, which is what kjinja prints, so the difference is the C
+library's `pow`, not the engine (documented). The rest was fixed, each as a family generated from Jinja2 2.11.3: `Test` folded at compile time like
+a filter (`-2 ** (3 is even)` is 1); `filesizeformat` of 1e24; `format` and `safe` of a range or dict view; a huge star width or precision, tab size,
+pad width or indent (OverflowError or MemoryError, no more OOM kill of a whole batch); `str.count` of an empty needle in an inverted range; Final_Sigma
+in `capitalize`, `title`, `swapcase`, `|title` and across case-ignorable characters (a 3-4 character bulk of 2800 strings); `map`/`select`/`reject`
+of a method name or the Jinja 3 test `test`; the hidden globals `strftime_now`, `tojson`, `raise_exception`.
+Fail-closed, fixed: `round` with a float precision and `floor`/`ceil`, `str.format_map`, `range(2) in {1:2}` (also inside a tuple), `'' * 2**40`,
+the Undefined operand of `round(.., 'floor')` and `indent(nosuch)` (UndefinedError), and ranges longer than int64.
+Left and documented under "Known gaps" in `VENDORED.md`: the libm last digit, non-ASCII identifiers, the integer dunder methods, int64, complex
+`**` results, the error kinds.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 35034 passed, 0 failed (29586 before; 14 groups `p6*`
+and the `p6sigma` bulk in `tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2).
 
 ## What the first measurement said
 
