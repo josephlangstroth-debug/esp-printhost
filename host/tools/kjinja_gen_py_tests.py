@@ -1909,6 +1909,122 @@ group('p5striptags', "|striptags unescapes every HTML 4 entity name and numeric 
    "&#١٢;", "&#x١٢;", "a &lt;b&gt; c", "1 &lt; 2 &amp;&amp; 3 &gt; 2", "&lt;b&gt;x&lt;/b&gt;", "<b>&lt;i&gt;</b>", "<!-- c &amp; -->&amp;", "&nbsp;&nbsp;x", " &nbsp; ", "a&nbsp;b c", "&nbsp;", "&copy; 2026 <a href='x'>name</a>", "&AMP;&Amp;", "&hellip;&hellip;", "x&y;z", "x&y z;", "&a&amp;b;",
    "&quot;q&quot;", "&apos;", "&#39;", "&lsquo;&rsquo;&ldquo;&rdquo;", "&euro;100", "&sup2;&sup3;&frac14;", "&alpha;&beta;&gamma;&delta;", "&Alpha;&Beta;", "&forall;&exist;&empty;", "&rarr;&larr;&uarr;&darr;", "&le;&ge;&ne;&asymp;", "&spades;&clubs;&hearts;&diams;")]))
 
+
+# ---- probe round 6 ----------------------------------------------------------------------------------------------------
+# Jinja2 folds a Test node at compile time like a Filter node (nodes.Test.as_const), so a literal-only test in the exponent makes
+# the whole `-2 ** (...)` constant, evaluated as (-2) ** n; only a name, a call or a context filter keeps the run-time rule -(2 ** n)
+_TESTS6 = ["3 is even", "1 is eq 2", "2 is odd", "\"x\" is number", "1 is none", "3 is not defined", "1 is in [2]", "([1]|first is even)", "1 is true", "3 is odd", "2 is even", "1 is eq 1", "none is none",
+           "1 is defined", "4 is divisibleby 2", "4 is divisibleby 3", "1 is lt 2", "1 is gt 2", "\"a\" is string", "1 is string", "1 is sameas 1", "2 is integer", "2.5 is float", "[1] is sequence",
+           "'' is mapping", "{} is mapping", "1 is callable", "1 is not even", "1 is not odd", "none is not none", "1 is ne 2", "1 is ge 1", "1 is le 0", "'a' is upper", "'a' is lower", "true is boolean",
+           "1 is false", "0 is false", "1 is iterable", "'ab' is iterable", "3 is divisibleby(nosuch)", "'a' is divisibleby 2", "nosuch is defined", "nosuch is not defined", "nosuch is none"]
+group('p6testfold', "a Test node with constant operand and arguments folds at compile time, so `-2 ** (3 is even)` is (-2) ** False; a test that raises, a name or a random filter keeps the run-time rule -(2 ** n)", _fam(
+ ["{ -2 ** (%s) }" % t for t in _TESTS6] + ["{ (-2) ** (%s) }" % t for t in _TESTS6[:20]] + ["{ -2.0 ** (%s) }" % t for t in _TESTS6[:20]] + ["{ -3 ** (%s) }" % t for t in _TESTS6[:12]] +
+ ["{ 2 ** (%s) }" % t for t in _TESTS6[:12]] + ["{ -1 ** (%s) }" % t for t in _TESTS6[:12]] + ["{ (-1) ** (%s) }" % t for t in _TESTS6[:12]] +
+ ["{ (3 is even and 1) }", "{ -2 ** (3 is even and 1) }", "{ -2 ** (3 is even or 1) }", "{ -2 ** (3 is odd and 1) }", "{ -2 ** (1 if 3 is even else 2) }", "{ -2 ** (1 if 3 is odd else 2) }", "{ -2 ** (3 is not even) }",
+  "{ -2 ** ((3 is even) ~ 'x'|length) }", "{ -2 ** ((3 is even)|int) }", "{ -2 ** ([3 is even]|first) }", "{ -2 ** ({'a': 3 is even}.a) }", "{ -2 ** (3 is even) + 1 }", "{ (-2 ** (3 is even)) * 3 }", "{ [-2 ** (3 is even), -2 ** (2 is even)] }", "{ {'k': -2 ** (3 is even)} }",
+  "{ 'v=' ~ -2 ** (3 is even) }", "{ (-2 ** (3 is even))|abs }", "{ (-2 ** (3 is even))|string }", "{% set x = -2 ** (3 is even) %}{x}", "{% if -2 ** (3 is even) == 1 %}Y{% else %}N{% endif %}", "{% for i in [-2 ** (3 is even)] %}{i}{% endfor %}",
+  "{% macro m() %}{ -2 ** (3 is even) }{% endmacro %}{m()}", "{% macro m(a) %}{ -2 ** (a is even) }{% endmacro %}{m(3)}{m(2)}", "{% for i in [1,2,3] %}{ -2 ** (i is even) }{% endfor %}",
+  "{ -2 ** ([2]|random) }", "{ -2 ** ([2]|first) }", "{ -2 ** ([2]|select('even')|first) }", "{ -2 ** ([2]|map('string')|first|int) }", "{ -2 ** (\"a\" is divisibleby 2) }", "{ -2 ** (1 is divisibleby 0) }", "{ -2 ** (1 is divisibleby 'a') }",
+  "{ -2 ** (x is even) }", "{ -2 ** (x is odd) }", "{ -2 ** (3 is even(1)) }", "{ -2 ** (1 is eq) }", "{ -2 ** (3 is sameas 3) }", "{ -2 ** (none is sameas none) }", "{ -2 ** ([1,2] is sameas [1,2]) }"]) , )
+GROUPS[-1][2][:] = [(t, g if 'x is' not in t else {'x': 3}) for t, g in GROUPS[-1][2]]
+
+def _nx(f, k): return math.nextafter(f, k)
+import math
+_FSF = []
+for _u in (1e3, 1e6, 1e9, 1e12, 1e15, 1e18, 1e21, 1e24, 1e27, 1e30):
+    for _v in (_u, _nx(_u, 0.0), _nx(_u, float('inf')), _nx(_nx(_u, 0.0), 0.0), _u / 2, _u * 1.5, _u * 999):
+        _FSF.append(repr(_v))
+for _k in range(1, 10):
+    for _v in (1024.0 ** _k, _nx(1024.0 ** _k, 0.0), _nx(1024.0 ** _k, float('inf')), 1024.0 ** _k * 1000):
+        _FSF.append(repr(_v))
+_FSF += ['0.0', '1.0', '0.5', '999.0', '999.9', '1000.0', '1000.5', '999999.9', '1e300', '1.7976931348623157e308', '5e-324', '1e22', '1e23', '9.999e23', '9.9999999e26', '9.99999999999e26', '1e26']
+group('p6filesize', "filesizeformat compares the float with the exact int base ** n: 1e24 is below 10 ** 24 and stays in ZB, the next float up is YB; binary units are exact powers of two", _fam(
+ ["{ (%s)|filesizeformat }" % v for v in _FSF] + ["{ (%s)|filesizeformat(true) }" % v for v in _FSF[:40] + _FSF[-30:]] +
+ ["{ 1e24|filesizeformat }", "{ 1e24|float|filesizeformat }", "{ (1e24)|filesizeformat }", "{ 999999999999999983222784.0|filesizeformat }", "{ 1000000000000000000000.0|filesizeformat }", "{ 999999999999999900000.0|filesizeformat }",
+  "{ 1000000000000000|filesizeformat }", "{ 999999999999999|filesizeformat }", "{ 1000000000000000000|filesizeformat }", "{ 9223372036854775807|filesizeformat }", "{ -1e24|filesizeformat }", "{ '1e24'|filesizeformat }", "{ 1e24|filesizeformat(binary=true) }",
+  "{ 1e24|filesizeformat(false) }", "{ 1e24 * 1 |filesizeformat }", "{ 1e24 + 0.5 |filesizeformat }" ]))
+
+group('p6viewformat', "|format and |safe of a range or dict view print its repr (range(0, 3), dict_keys([..])) like |string; lists, tuples and dicts are unchanged", _fam(
+ ["{ %s|%s }" % (v, f) for v in ("range(2)", "range(3)", "range(0)", "range(1, 10, 3)", "range(0, 10, 3)", "range(5, 0, -2)", "range(-3)", "{'a':1}.keys()", "{'a':1,'b':2}.keys()", "{}.keys()", "{'a':1}.values()", "{'a':1,'b':2}.values()", "{}.values()", "{'a':1}.items()", "{'a':1,'b':[2]}.items()", "{}.items()",
+    "[1,2]", "(1,2)", "{'a':1}", "'abc'", "12", "1.5", "none", "true") for f in ("format", "safe", "format()", "string", "upper", "e", "trim", "capitalize", "title", "lower")] +
+ ["{ range(2)|format(1) }", "{ range(2)|format('a') }", "{ '%s'|format(range(2)) }", "{ '%s %s'|format(range(2), {'a':1}.keys()) }", "{ '%d'|format(range(2)) }", "{ 'x'|format(range(2)) }", "{ range(2)|safe|length }", "{ range(2)|format|length }", "{ range(2)|format|upper }", "{ range(2)|safe ~ 'x' }",
+  "{ {'a':1}.items()|format|replace('a', 'b') }", "{% set r = range(2) %}{ r|format }{ r|list }", "{ range(2)|safe|e }", "{ range(2)|format|trim }", "{ range(2)|format|first }", "{ range(2)|format|list|length }", "{ range(2)|safe|string|length }",
+  "{ range(2)|format(x=1) }", "{ range(2)|format(value=1) }"]))
+
+_BIG = ["2147483648", "9223372036854775807", "-9223372036854775807", "-2147483649", "4294967296", "(2 ** 62)", "(-(2 ** 62))"]   # beyond a C int: refused before anything is built
+_BIGW = ["9223372036854775807", "(2 ** 62)", "(2 ** 40)"]   # sizes no machine has: MemoryError in Python at once (an allocation of a few GB would succeed there)
+_NEGW = ["-9223372036854775807", "(-(2 ** 62))", "-1", "0"]   # nothing to pad
+group('p6hugefmt', "a star width or precision, a tab size, a pad width or an indent beyond a C int or a size that cannot be allocated is OverflowError or MemoryError, never a render", _fam(
+ ["{ \"%%.*f\" %% (%s, 5) }" % b for b in _BIG] + ["{ \"%%*d\" %% (%s, 5) }" % b for b in _BIG] + ["{ \"%%0*d\" %% (%s, 5) }" % b for b in _BIG] + ["{ \"%%+*d\" %% (%s, 5) }" % b for b in _BIG] + ["{ \"%%*.*f\" %% (%s, %s, 5.5) }" % (b, b) for b in _BIG[:4]] +
+ ["{ \"%%*s\" %% (%s, 'a') }" % b for b in _BIG] + ["{ \"%%-*s\" %% (%s, 'a') }" % b for b in _BIG] + ["{ \"%%.*s\" %% (%s, 'abc') }" % b for b in _BIG] + ["{ \"%%.*e\" %% (%s, 1.5) }" % b for b in _BIG] + ["{ \"%%.*g\" %% (%s, 1.5) }" % b for b in _BIG] +
+ ["{ \"abcabcabc\".expandtabs(%s) }" % b for b in _BIG + ["2147483647", "-2147483648", "0", "-5", "1", "3"]] + ["{ \"a\\tb\".expandtabs(%s) }" % b for b in _BIG[:2] + _BIG[2:4]] +
+ ["{ \"abc\".zfill(%s) }" % b for b in _BIGW + _NEGW] + ["{ \"abc\".center(%s) }" % b for b in _BIGW + _NEGW] + ["{ \"abc\".ljust(%s) }" % b for b in _BIGW + _NEGW] + ["{ \"abc\".rjust(%s) }" % b for b in _BIGW + _NEGW] + ["{ 1.5|center(%s) }" % b for b in _BIGW + _NEGW] + ["{ \"abc\"|center(%s) }" % b for b in _BIGW + _NEGW] +
+ ["{ [1,2,3,4,5]|tojson(indent=%s) }" % b for b in _BIGW + _NEGW] + ["{ 1.5|tojson(indent=%s) }" % b for b in _BIGW + _NEGW] + ["{ 12345|tojson(indent=%s) }" % b for b in _BIGW + _NEGW] + ["{ 'a'|tojson(indent=%s) }" % b for b in _BIGW + _NEGW] + ["{ none|tojson(indent=%s) }" % b for b in _BIGW + _NEGW] + ["{ {'a':1}|tojson(indent=%s) }" % b for b in _BIGW] +
+ ["{ 'a\\nb'|indent(%s) }" % b for b in _BIGW + _NEGW[:1]] + ["{ \"%s\" % (1,) }", "{ '%5d|%-5d|' % (1, 2) }", "{ '%*d' % (-3, 5) }", "{ '%*d' % (3, 5) }", "{ '%.*f' % (-1, 2.5) }", "{ '%.*f' % (0, 2.5) }", "{ '%.*f' % (3, 2.5) }",
+  "{ \"\" * 2**40 }", "{ 2**40 * \"\" }", "{ \"\" * 2**62 }", "{ \"\" * 9223372036854775807 }", "{ [] * 2**40 }", "{ 2**40 * [] }", "{ () * 2**62 }", "{ \"\" * 3 }|", "{ \"ab\" * 0 }|", "{ [1] * 0 }", "{ \"\" * (-5) }|", "{ \"\" * 2**40 ~ 'x' }",
+  "{ range(5, -9223372036854775807, -1) }", "{ range(5, -9223372036854775807, -1)|length }", "{ range(5, -9223372036854775807, -1)|first }", "{ range(5, -9223372036854775807, -1)|last }", "{ range(5, -9223372036854775807, -1)|list|length }",
+  "{ range(0, 9223372036854775807)|length }", "{ range(0, 9223372036854775807)|first }", "{ range(0, 9223372036854775807)|last }", "{ range(-9223372036854775807, 9223372036854775807)|length }", "{ range(-9223372036854775807, 9223372036854775807) }", "{ range(-9223372036854775807, 9223372036854775807)|first }", "{ range(-9223372036854775807, 9223372036854775807)|last }",
+  "{ range(-9223372036854775807, 9223372036854775807, 2)|length }", "{ range(-9223372036854775807, 9223372036854775807, 3)|length }", "{ range(-9223372036854775807, 9223372036854775807, 4)|last }", "{ range(9223372036854775807, -9223372036854775807, -2)|last }", "{ range(0, -9223372036854775807, -1)|length }",
+  "{ range(2**62)|length }", "{ range(2**62, 0, -1)|length }", "{ range(2**62, -2**62, -1)|length }", "{ range(2**62, -2**62, -1)|last }", "{ range(5, -9223372036854775807, -1)|list }", "{ range(5, -9223372036854775807, -1) is sequence }", "{ range(5, -9223372036854775807, -1)|string }", "{ range(5, -9223372036854775807, -1)|first|string }"]))
+
+_CNT = ['abc', '', 'a', 'abcabc']
+_BND = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]
+group('p6countbounds', "str.count with an empty needle counts len+1 positions only when start <= end after clamping, and 0 when the range is inverted or starts past the end", _fam(
+ ["{ %r.count(%r, %d, %d) }" % (s, n, a, b) for s in _CNT[:2] for n in ('', 'b', 'a') for a in _BND for b in _BND] + ["{ %r.count(%r, %d, %d) }" % (s, n, a, b) for s in _CNT[2:] for n in ('', 'a') for a in (-4, -1, 0, 1, 2, 3, 7) for b in (-4, -1, 0, 1, 2, 3, 7)] +
+ ["{ 'abc'.count('') }", "{ 'abc'.count('', 1) }", "{ 'abc'.count('', 4) }", "{ 'abc'.count('', 3) }", "{ 'abc'.count('', none, 1) }", "{ 'abc'.count('', 2, none) }", "{ 'abc'.count('', 1, 0) }", "{ 'abc'.count('', 2, 1) }", "{ 'abc'.count('', -1, -2) }", "{ 'é'.count('', 1, 0) }", "{ 'éé'.count('', 1, 2) }", "{ ''.count('', 0, 0) }", "{ ''.count('', 1, 0) }", "{ 'abc'.count('', true, false) }",
+  "{ 'abc'.count('', 99, -99) }", "{ 'abc'.count('', -99, 99) }", "{ 'abc'.count('', -99, -99) }", "{ 'abc'.count('', 2, 2) }", "{ 'abc'.count('', 3, 3) }", "{ 'abc'.count('', 4, 4) }"]))
+
+_SIG = ['Α', 'Σ', 'σ', '.', '­', ' ', '-']
+_SIGT = "{%s.lower()}|{%s.capitalize()}|{%s.title()}|{%s.swapcase()}|{%s|title}|{%s|capitalize}|{%s|lower}|{%s|upper}"
+def _sig_strings():
+    out = []
+    for n in (1, 2, 3, 4):
+        for tup in itertools.product(_SIG, repeat=n): out.append(''.join(tup))
+    return out
+bulk('p6sigma', "Python's Final_Sigma rule (a capital sigma after a cased letter and before no cased letter, case-ignorable characters skipped) in lower(), capitalize(), title(), swapcase() and the filters; the |title filter lowers each word's tail on its own",
+     [_SIGT % tuple(["'%s'" % x] * 8) for x in _sig_strings()])
+group('p6sigmahand', "Final_Sigma by hand: the examples of the report and the word boundaries", _fam(
+ ["{ %s }" % t for t in ("\"ΑΣ\"|capitalize", "\"Α.Σ\"|lower", "\"ΑΣ\".title()", "\"ΑΣ\".swapcase()", "\"aΣΣ\".title()", "\"ΑΣ\"|lower", "\"ΑΣ\".lower()", "\"ΑΣ \"|lower", "\"ΑΣΑ\"|lower", "\"Σ\"|lower", "\"ΑΣ\".casefold()", "\"ΑΣ\"|title", "\"ΑΒΣ\"|title", "\"ΑΒΣ\".title()", "\"ΑΒΣ\"|capitalize", "\"ΑΒΣ\".capitalize()", "\"ΑΒΣ ΑΒΣ\"|title",
+    "\"ΑΒΣ-ΑΒΣ\"|title", "\"ΑΒΣ(ΑΒΣ\"|title", "\"ΑΒΣ<ΑΒΣ\"|title", "\"ΑΒΣ_ΑΒΣ\"|title", "\"ΑΒΣ'ΑΒΣ\"|title", "\"ΑΒΣ'ΑΒΣ\".title()", "\"ΣΑΣΑΣ\".swapcase()", "\"ΣΑΣΑΣ\".capitalize()", "\"σας ΣΑΣ\"|upper", "\"ς\".upper()", "\"ς\".swapcase()", "\"ς\".title()", "\"ΑΣ.\"|lower", "\"ΑΣ.Β\"|lower", "\"ΑΣ'\"|lower", "\"ΑΣ\\u0301\"|lower", "\"Α\\u0301Σ\"|lower", "\"ΑΣ\\u00ad\"|lower",
+    "\"1Σ\"|lower", "\"Σ1\"|lower", "\"Α1Σ\"|lower", "\"ΑΣ1\"|lower", "\"ΑΣΣ\"|lower", "\"ΣΣ\"|lower", "\"ΑΣΣΑ\"|lower", "\"A.Σ\"|lower", "\"AΣ\"|lower", "\"ΑΣ\"|replace('Α', 'Β')|lower", "(\"Α\" ~ \"Σ\")|lower", "[\"ΑΣ\"]|map('lower')|list", "[\"ΑΣ\"]|map('capitalize')|list", "[\"ΑΣ\"]|map('title')|list")]))
+
+_MAPN = ['split', 'strip', 'lstrip', 'rstrip', 'rsplit', 'startswith', 'endswith', 'get', 'keys', 'values', 'pop', 'append', 'items', 'splitlines', 'join', 'count', 'find', 'format', 'isdigit', 'capitalize', 'zfill', 'nosuch', 'test', 'is_odd', 'test_is_odd']
+group('p6mapnames', "map(), select(), reject() and the attr forms look names up in Jinja2's filter and test tables only: a method name, a Jinja 3 test or an unknown name is a TemplateRuntimeError (an empty sequence never looks)", _fam(
+ ["{ [\"a b\"]|map(%r)|list }" % n for n in _MAPN] + ["{ [{'k': 1}]|map(%r)|list }" % n for n in _MAPN[:12]] + ["{ [\"ab\"]|map(%r, \"a\")|list }" % n for n in _MAPN[:8]] +
+ ["{ [\"a b\"]|select(%r)|list }" % n for n in _MAPN] + ["{ [\"a b\"]|reject(%r)|list }" % n for n in _MAPN] + ["{ [{'a': 'x'}]|selectattr('a', %r)|list }" % n for n in _MAPN[:12]] + ["{ [{'a': 'x'}]|rejectattr('a', %r)|list }" % n for n in _MAPN[:12]] +
+ ["{ []|map(%r)|list }" % n for n in _MAPN[:6]] + ["{ []|select(%r)|list }" % n for n in _MAPN[:6]] + ["{ [1,2,3]|select('test')|list }", "{ [1,2,3]|reject('test')|list }", "{ [1,2,3]|select('test', 'odd')|list }", "{ [1,2,3]|select('odd')|list }", "{ [1,2,3]|select('even')|list }", "{ ['a','B']|select('lower')|list }", "{ ['a','B']|select('upper')|list }",
+  "{ ['a','B']|select('string')|list }", "{ [1,2,3]|select('in', [2,3])|list }", "{ [1,2,3]|select('==', 2)|list }", "{ [1,2,3]|select('>', 1)|list }", "{ [1,2,3]|select('divisibleby', 3)|list }", "{ [1,2,3]|reject('odd')|list }", "{ ['a b']|map('upper')|list }", "{ ['a b']|map('title')|list }", "{ ['a b']|map('length')|list }", "{ ['a b']|map('trim')|list }",
+  "{ ['a b']|map('replace', 'a', 'x')|list }", "{ [1.5]|map('round')|list }", "{ [1.5]|map('string')|list }", "{ ['a']|map('first')|list }", "{ [[1,2]]|map('last')|list }", "{ [[2,1]]|map('sort')|list }", "{ ['a']|map('d')|list }", "{ ['ab']|map('count')|list }", "{ [none]|map('default', 'x')|list }",
+  "{ [1,2,3]|select('lt', 3)|list }", "{ [1,2,3]|select('le', 2)|list }", "{ [1,2,3]|select('ne', 2)|list }", "{ [1,2,3]|select('sameas', 2)|list }", "{ [1,2,3]|select('none')|list }", "{ [1,2,3]|select('defined')|list }", "{ [1,2,3]|select('number')|list }", "{ [1,2,3]|select('integer')|list }", "{ [1,2,3]|select('escaped')|list|length }", "{ [1,2,3]|select('is')|list }", "{ [1,2,3]|select('')|list }"]))
+
+group('p6globals', "Jinja2 2.11 has no globals named strftime_now, tojson or raise_exception (the llama.cpp chat-template ones) and none named like a test: such a name is an Undefined, a variable of that name wins, tojson stays a filter", _fam(
+ ["{ %s }" % t for t in ("strftime_now(\"a\")", "tojson(\"a\")", "tojson is defined", "raise_exception is defined", "strftime_now is defined", "strftime_now", "tojson", "raise_exception", "raise_exception('x')", "tojson|default('d')", "strftime_now|default('d')", "tojson is undefined", "tojson|length", "tojson ~ 'x'", "tojson|string", "[tojson]", "{'a': tojson}", "tojson is none",
+    "test_is_odd", "test_is_odd is defined", "test_is_odd(1)", "test_is_even|default('d')", "test_is_in", "test_is_defined is defined", "test_is_test is defined", "range is defined", "dict is defined", "namespace is defined", "joiner is defined", "range(3)|list", "dict(a=1)", "namespace(a=1).a", "joiner('x')()", "[1]|tojson", "'a'|tojson", "{'a':1}|tojson", "(1,2)|tojson", "1.5|tojson(indent=2)",
+    "[tojson]|length", "range|string|length > 0", "dict is callable", "tojson is callable", "range is callable")] +
+ ["{% if tojson is defined %}Y{% else %}N{% endif %}", "{% if strftime_now is defined %}Y{% else %}N{% endif %}", "{% if raise_exception is defined %}Y{% else %}N{% endif %}", "{% set tojson = 5 %}{ tojson }", "{% set strftime_now = 'a' %}{ strftime_now }", "{% set raise_exception = [1] %}{ raise_exception }", "{% macro tojson(x) %}m{x}{% endmacro %}{ tojson(1) }",
+  "{% macro strftime_now() %}m{% endmacro %}{ strftime_now() }", "{% for tojson in [1,2] %}{ tojson }{% endfor %}", "{% set d = {'tojson': 3} %}{ d.tojson }", "{ x.tojson }", "{ tojson.x }", "{ nosuch|tojson }", "{% set ns = namespace(tojson=1) %}{ ns.tojson }"]) +
+ [("{ tojson }", {'tojson': 7}), ("{ tojson is defined }", {'tojson': 7}), ("{ strftime_now }", {'strftime_now': 'z'}), ("{ raise_exception|length }", {'raise_exception': [1, 2]}), ("{ test_is_odd }", {'test_is_odd': 1}), ("{ [1]|tojson ~ tojson }", {'tojson': 'T'})])
+
+_RV = ['2.5', '4.35', '-0.5', '0.0', '-0.0', '1234.5678', '7', 'true', '1e15', '5e-324', '1e22', '-2.5', '0.5', '1.5']
+_RP = ['1.0', '0.0', '2.5', '-1.0', '-1.5', '0.5', '3.0', '22.0', '23.0', '2', '1', '0', '-1', '-2', 'true', '1.5']
+group('p6roundfloat', "|round(precision, 'floor'|'ceil') takes a float precision (10 ** precision is a float power, floor and ceil are taken of the product); a float precision with 'common' is a TypeError; an Undefined operand is an UndefinedError", _fam(
+ ["{ (%s)|round(%s, %r) }" % (v, p, m) for v in _RV for p in _RP for m in ('floor', 'ceil')] + ["{ (%s)|round(%s) }" % (v, p) for v in _RV[:4] for p in ('1.0', '2.5', '0.0')] + ["{ (%s)|round(%s, 'common') }" % (v, p) for v in _RV[:3] for p in ('1.0', '2')] +
+ ["{ (2.5)|round(1.0,\"ceil\") }", "{ (4.35)|round(2.5,\"floor\") }", "{ (-0.5)|round(0.0,\"floor\") }", "{ (7)|round(nosuch,\"floor\") }", "{ (nosuch)|round(1,\"ceil\") }", "{ (nosuch)|round(1.0,\"ceil\") }", "{ (nosuch)|round(nosuch,\"ceil\") }", "{ (7)|round(nosuch) }", "{ (nosuch)|round(1) }", "{ (nosuch)|round }", "{ (7)|round(1, nosuch) }", "{ (7)|round(nosuch, 'bad') }",
+  "{ 2.5|round(400.0, 'floor') }", "{ 2.5|round(-400.0, 'floor') }", "{ 2.5|round(-400.0, 'ceil') }", "{ 2.5|round(309.0, 'ceil') }", "{ 2.5|round(1e400, 'floor') }", "{ 2.5|round(none, 'floor') }", "{ 2.5|round('a', 'floor') }", "{ 2.5|round([1], 'floor') }", "{ 2.5|round(precision=1.0, method='ceil') }", "{ 2.5|round(method='ceil', precision=2.5) }",
+  "{ 12|round(1.0, 'floor') }", "{ 12|round(2.5, 'ceil') }", "{ 12|round(0.0, 'ceil') }", "{ [2.51, 2.55]|map('round', 1.0, 'floor')|list }", "{ [2.51, 2.55]|map('round', 1.0, 'ceil')|list }", "{ 2.5|round(1.0, 'floor')|string }", "{ 1e300|round(1.0, 'floor') }", "{ 1e300|round(10.0, 'floor') }", "{ -1e300|round(10.0, 'ceil') }"]))
+
+group('p6dictin', "a range, a generator and a dict values() view are hashable: `in` a dict is False and get/pop find nothing; a list, a dict and the keys and items views are unhashable", _fam(
+ ["{ %s }" % t for t in ("(range(2)) is in {1:2}", "range(2) in {1:2}", "range(2) not in {1:2}", "{1:2}.get(range(2))", "{1:2}.get(range(2), 'd')", "range(0) in {}", "range(0) in {1:2}", "(1,2) in {(1,2):3}", "(1,2) in {1:3}", "[1] in {1:2}", "[1] not in {1:2}", "{'a':1}.keys() in {1:2}", "{'a':1}.values() in {1:2}", "{'a':1}.items() in {1:2}", "{} in {1:2}",
+    "([1]|map('string')) in {1:2}", "range(2) in {}", "{1:2}.pop(range(2))", "{1:2}.pop(range(2), 'd')", "{1:2}.__contains__(range(2))", "{1:2}.__contains__([1])", "range(2) in [range(2)]", "range(2) in (range(2),)", "range(2) in {'a': 1}", "(range(2)) in {'range(0, 2)': 1}",
+    "range(2) is in({1:2})", "{1:2}.get([1])", "{1:2}.get({})", "{1:2}.get((1,[2]))", "(1,[2]) in {1:2}", "(1,range(2)) in {1:2}", "none in {1:2}", "none in {none: 1}", "1.0 in {1:2}", "true in {1:2}", "'a' in {1:2}", "range(2)|list in {1:2}")] ))
+
+group('p6formatmap', "str.format_map(mapping) is str.format with every field looked up in the mapping; a missing key is a KeyError, a positional field a ValueError, a non-mapping a TypeError", _fam(
+ ["{ %s }" % t for t in ("\"{a}\".format_map({\"a\":1})", "\"{a}-{b}\".format_map({\"a\":1,\"b\":[1,2]})", "\"{a}\".format_map({\"a\":1,\"b\":2})", "\"{a}{a}\".format_map({\"a\":'x'})", "\"{a:>5}|{b:<5}|\".format_map({\"a\":1,\"b\":'x'})", "\"{a!r}\".format_map({\"a\":'x'})", "\"{a!s}\".format_map({\"a\":1.5})", "\"{a:.2f}\".format_map({\"a\":1.5})", "\"{a[0]}\".format_map({\"a\":[7,8]})",
+    "\"{a[k]}\".format_map({\"a\":{'k':9}})", "\"{a.k}\".format_map({\"a\":{'k':9}})", "\"{a}\".format_map({})", "\"{b}\".format_map({\"a\":1})", "\"{}\".format_map({\"a\":1})", "\"{0}\".format_map({\"a\":1})", "\"x\".format_map({\"a\":1})", "\"{{a}}\".format_map({\"a\":1})", "\"\".format_map({})", "\"{a}\".format_map(1)", "\"{a}\".format_map(none)", "\"{a}\".format_map([1])", "\"{a}\".format_map('a')",
+    "\"{a}\".format_map(a=1)", "\"{a}\".format_map({\"a\":1}, {\"a\":2})", "\"{a}\".format_map()", "\"{a}\".format_map(nosuch)", "\"{a}\".format_map({\"a\":nosuch})", "\"{a}\".format_map({\"a\":none})", "\"{a}\".format_map({\"a\":true})", "\"{a} {b}\".format_map({\"b\":2,\"a\":1})", "\"{1}\".format_map({1:2})", "\"{a:{w}}\".format_map({\"a\":'x',\"w\":4})|length",
+    "\"é{a}é\".format_map({\"a\":\"ü\"})", "\"{a}\".format_map({\"a\":range(2)})", "\"{a}\".format_map({\"a\":{'x': [1]}})", "\"{a}\".format_map(dict(a=3))", "[\"{a}\"]|map('format_map', {'a': 1})|list", "\"{a}\".format_map(namespace(a=1))", "\"{a:,}\".format_map({\"a\":1234567})")]) +
+ [("{ s.format_map(d) }", {'s': '{x}/{y}', 'd': {'x': 1.5, 'y': 'q'}}), ("{ s.format_map(d) }", {'s': '{x}', 'd': {}})])
+
 def main():
     only = os.environ.get('KJ_ONLY')   # e.g. KJ_ONLY=repr,syntax: generate just those groups (for bisecting a history)
     out = [HEAD]

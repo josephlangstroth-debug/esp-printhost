@@ -11944,7 +11944,7 @@ static void test_group_p5random() {
     KJP("p5random003", R"KJ({{}|random|default('d')})KJ", kj_obj({}), R"KJ(d)KJ");
     // python: KeyError: 0
     KJP_ERR("p5random004", R"KJ({{'a':1}|random})KJ", kj_obj({}));
-    // python: KeyError: 1
+    // python: KeyError: 0
     KJP_ERR("p5random005", R"KJ({{'a':1,'b':2}|random})KJ", kj_obj({}));
     KJP("p5random006", R"KJ({{0:'x'}|random})KJ", kj_obj({}), R"KJ(x)KJ");
     // python: KeyError: 0
@@ -12093,6 +12093,3046 @@ static void test_group_p5striptags() {
     KJP("p5striptags109", R"KJ({'&spades;&clubs;&hearts;&diams;'|striptags})KJ", kj_obj({}), R"KJ(♠♣♥♦)KJ");
 }
 
+// ---- p6testfold: a Test node with constant operand and arguments folds at compile time, so `-2 ** (3 is even)` is (-2) ** False; a test that raises, a name or a random filter keeps the run-time rule -(2 ** n)
+static void test_group_p6testfold() {
+    KJP("p6testfold000", R"KJ({ -2 ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold001", R"KJ({ -2 ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold002", R"KJ({ -2 ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold003", R"KJ({ -2 ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold004", R"KJ({ -2 ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold005", R"KJ({ -2 ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold006", R"KJ({ -2 ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold007", R"KJ({ -2 ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold008", R"KJ({ -2 ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold009", R"KJ({ -2 ** (3 is odd) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold010", R"KJ({ -2 ** (2 is even) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold011", R"KJ({ -2 ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold012", R"KJ({ -2 ** (none is none) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold013", R"KJ({ -2 ** (1 is defined) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold014", R"KJ({ -2 ** (4 is divisibleby 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold015", R"KJ({ -2 ** (4 is divisibleby 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold016", R"KJ({ -2 ** (1 is lt 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold017", R"KJ({ -2 ** (1 is gt 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold018", R"KJ({ -2 ** ("a" is string) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold019", R"KJ({ -2 ** (1 is string) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold020", R"KJ({ -2 ** (1 is sameas 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold021", R"KJ({ -2 ** (2 is integer) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold022", R"KJ({ -2 ** (2.5 is float) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold023", R"KJ({ -2 ** ([1] is sequence) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold024", R"KJ({ -2 ** ('' is mapping) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold025", R"KJ({ -2 ** ({} is mapping) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold026", R"KJ({ -2 ** (1 is callable) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold027", R"KJ({ -2 ** (1 is not even) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold028", R"KJ({ -2 ** (1 is not odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold029", R"KJ({ -2 ** (none is not none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold030", R"KJ({ -2 ** (1 is ne 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold031", R"KJ({ -2 ** (1 is ge 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold032", R"KJ({ -2 ** (1 is le 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold033", R"KJ({ -2 ** ('a' is upper) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold034", R"KJ({ -2 ** ('a' is lower) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold035", R"KJ({ -2 ** (true is boolean) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold036", R"KJ({ -2 ** (1 is false) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold037", R"KJ({ -2 ** (0 is false) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold038", R"KJ({ -2 ** (1 is iterable) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold039", R"KJ({ -2 ** ('ab' is iterable) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6testfold040", R"KJ({ -2 ** (3 is divisibleby(nosuch)) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p6testfold041", R"KJ({ -2 ** ('a' is divisibleby 2) })KJ", kj_obj({}));
+    KJP("p6testfold042", R"KJ({ -2 ** (nosuch is defined) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold043", R"KJ({ -2 ** (nosuch is not defined) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold044", R"KJ({ -2 ** (nosuch is none) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold045", R"KJ({ (-2) ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold046", R"KJ({ (-2) ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold047", R"KJ({ (-2) ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold048", R"KJ({ (-2) ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold049", R"KJ({ (-2) ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold050", R"KJ({ (-2) ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold051", R"KJ({ (-2) ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold052", R"KJ({ (-2) ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold053", R"KJ({ (-2) ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold054", R"KJ({ (-2) ** (3 is odd) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold055", R"KJ({ (-2) ** (2 is even) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold056", R"KJ({ (-2) ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold057", R"KJ({ (-2) ** (none is none) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold058", R"KJ({ (-2) ** (1 is defined) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold059", R"KJ({ (-2) ** (4 is divisibleby 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold060", R"KJ({ (-2) ** (4 is divisibleby 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold061", R"KJ({ (-2) ** (1 is lt 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold062", R"KJ({ (-2) ** (1 is gt 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold063", R"KJ({ (-2) ** ("a" is string) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold064", R"KJ({ (-2) ** (1 is string) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold065", R"KJ({ -2.0 ** (3 is even) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold066", R"KJ({ -2.0 ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold067", R"KJ({ -2.0 ** (2 is odd) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold068", R"KJ({ -2.0 ** ("x" is number) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold069", R"KJ({ -2.0 ** (1 is none) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold070", R"KJ({ -2.0 ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold071", R"KJ({ -2.0 ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold072", R"KJ({ -2.0 ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold073", R"KJ({ -2.0 ** (1 is true) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold074", R"KJ({ -2.0 ** (3 is odd) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold075", R"KJ({ -2.0 ** (2 is even) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold076", R"KJ({ -2.0 ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold077", R"KJ({ -2.0 ** (none is none) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold078", R"KJ({ -2.0 ** (1 is defined) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold079", R"KJ({ -2.0 ** (4 is divisibleby 2) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold080", R"KJ({ -2.0 ** (4 is divisibleby 3) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold081", R"KJ({ -2.0 ** (1 is lt 2) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold082", R"KJ({ -2.0 ** (1 is gt 2) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold083", R"KJ({ -2.0 ** ("a" is string) })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6testfold084", R"KJ({ -2.0 ** (1 is string) })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6testfold085", R"KJ({ -3 ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold086", R"KJ({ -3 ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold087", R"KJ({ -3 ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold088", R"KJ({ -3 ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold089", R"KJ({ -3 ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold090", R"KJ({ -3 ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold091", R"KJ({ -3 ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold092", R"KJ({ -3 ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold093", R"KJ({ -3 ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold094", R"KJ({ -3 ** (3 is odd) })KJ", kj_obj({}), R"KJ(-3)KJ");
+    KJP("p6testfold095", R"KJ({ -3 ** (2 is even) })KJ", kj_obj({}), R"KJ(-3)KJ");
+    KJP("p6testfold096", R"KJ({ -3 ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-3)KJ");
+    KJP("p6testfold097", R"KJ({ 2 ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold098", R"KJ({ 2 ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold099", R"KJ({ 2 ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold100", R"KJ({ 2 ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold101", R"KJ({ 2 ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold102", R"KJ({ 2 ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold103", R"KJ({ 2 ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold104", R"KJ({ 2 ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold105", R"KJ({ 2 ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold106", R"KJ({ 2 ** (3 is odd) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6testfold107", R"KJ({ 2 ** (2 is even) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6testfold108", R"KJ({ 2 ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6testfold109", R"KJ({ -1 ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold110", R"KJ({ -1 ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold111", R"KJ({ -1 ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold112", R"KJ({ -1 ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold113", R"KJ({ -1 ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold114", R"KJ({ -1 ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold115", R"KJ({ -1 ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold116", R"KJ({ -1 ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold117", R"KJ({ -1 ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold118", R"KJ({ -1 ** (3 is odd) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold119", R"KJ({ -1 ** (2 is even) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold120", R"KJ({ -1 ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold121", R"KJ({ (-1) ** (3 is even) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold122", R"KJ({ (-1) ** (1 is eq 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold123", R"KJ({ (-1) ** (2 is odd) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold124", R"KJ({ (-1) ** ("x" is number) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold125", R"KJ({ (-1) ** (1 is none) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold126", R"KJ({ (-1) ** (3 is not defined) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold127", R"KJ({ (-1) ** (1 is in [2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold128", R"KJ({ (-1) ** (([1]|first is even)) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold129", R"KJ({ (-1) ** (1 is true) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold130", R"KJ({ (-1) ** (3 is odd) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold131", R"KJ({ (-1) ** (2 is even) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold132", R"KJ({ (-1) ** (1 is eq 1) })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p6testfold133", R"KJ({ (3 is even and 1) })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6testfold134", R"KJ({ -2 ** (3 is even and 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold135", R"KJ({ -2 ** (3 is even or 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold136", R"KJ({ -2 ** (3 is odd and 1) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold137", R"KJ({ -2 ** (1 if 3 is even else 2) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6testfold138", R"KJ({ -2 ** (1 if 3 is odd else 2) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold139", R"KJ({ -2 ** (3 is not even) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    // python: TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'str'
+    KJP_ERR("p6testfold140", R"KJ({ -2 ** ((3 is even) ~ 'x'|length) })KJ", kj_obj({}));
+    KJP("p6testfold141", R"KJ({ -2 ** ((3 is even)|int) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold142", R"KJ({ -2 ** ([3 is even]|first) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold143", R"KJ({ -2 ** ({'a': 3 is even}.a) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold144", R"KJ({ -2 ** (3 is even) + 1 })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6testfold145", R"KJ({ (-2 ** (3 is even)) * 3 })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6testfold146", R"KJ({ [-2 ** (3 is even), -2 ** (2 is even)] })KJ", kj_obj({}), R"KJ([1, -2])KJ");
+    KJP("p6testfold147", R"KJ({ {'k': -2 ** (3 is even)} })KJ", kj_obj({}), R"KJ({'k': 1})KJ");
+    KJP("p6testfold148", R"KJ({ 'v=' ~ -2 ** (3 is even) })KJ", kj_obj({}), R"KJ(v=1)KJ");
+    KJP("p6testfold149", R"KJ({ (-2 ** (3 is even))|abs })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold150", R"KJ({ (-2 ** (3 is even))|string })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold151", R"KJ({% set x = -2 ** (3 is even) %}{x})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold152", R"KJ({% if -2 ** (3 is even) == 1 %}Y{% else %}N{% endif %})KJ", kj_obj({}), R"KJ(Y)KJ");
+    KJP("p6testfold153", R"KJ({% for i in [-2 ** (3 is even)] %}{i}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold154", R"KJ({% macro m() %}{ -2 ** (3 is even) }{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6testfold155", R"KJ({% macro m(a) %}{ -2 ** (a is even) }{% endmacro %}{m(3)}{m(2)})KJ", kj_obj({}), R"KJ(-1-2)KJ");
+    KJP("p6testfold156", R"KJ({% for i in [1,2,3] %}{ -2 ** (i is even) }{% endfor %})KJ", kj_obj({}), R"KJ(-1-2-1)KJ");
+    KJP("p6testfold157", R"KJ({ -2 ** ([2]|random) })KJ", kj_obj({}), R"KJ(-4)KJ");
+    KJP("p6testfold158", R"KJ({ -2 ** ([2]|first) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6testfold159", R"KJ({ -2 ** ([2]|select('even')|first) })KJ", kj_obj({}), R"KJ(-4)KJ");
+    KJP("p6testfold160", R"KJ({ -2 ** ([2]|map('string')|first|int) })KJ", kj_obj({}), R"KJ(-4)KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p6testfold161", R"KJ({ -2 ** ("a" is divisibleby 2) })KJ", kj_obj({}));
+    // python: ZeroDivisionError: integer modulo by zero
+    KJP_ERR("p6testfold162", R"KJ({ -2 ** (1 is divisibleby 0) })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for %: 'int' and 'str'
+    KJP_ERR("p6testfold163", R"KJ({ -2 ** (1 is divisibleby 'a') })KJ", kj_obj({}));
+    KJP("p6testfold164", R"KJ({ -2 ** (x is even) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(3LL)}}), R"KJ(-1)KJ");
+    KJP("p6testfold165", R"KJ({ -2 ** (x is odd) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(3LL)}}), R"KJ(-2)KJ");
+    // python: TypeError: test_even() takes 1 positional argument but 2 were given
+    KJP_ERR("p6testfold166", R"KJ({ -2 ** (3 is even(1)) })KJ", kj_obj({}));
+    // python: TypeError: eq expected 2 arguments, got 1
+    KJP_ERR("p6testfold167", R"KJ({ -2 ** (1 is eq) })KJ", kj_obj({}));
+    KJP("p6testfold168", R"KJ({ -2 ** (3 is sameas 3) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold169", R"KJ({ -2 ** (none is sameas none) })KJ", kj_obj({}), R"KJ(-2)KJ");
+    KJP("p6testfold170", R"KJ({ -2 ** ([1,2] is sameas [1,2]) })KJ", kj_obj({}), R"KJ(1)KJ");
+}
+
+// ---- p6filesize: filesizeformat compares the float with the exact int base ** n: 1e24 is below 10 ** 24 and stays in ZB, the next float up is YB; binary units are exact powers of two
+static void test_group_p6filesize() {
+    KJP("p6filesize000", R"KJ({ (1000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize001", R"KJ({ (999.9999999999999)|filesizeformat })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize002", R"KJ({ (1000.0000000000001)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize003", R"KJ({ (999.9999999999998)|filesizeformat })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize004", R"KJ({ (500.0)|filesizeformat })KJ", kj_obj({}), R"KJ(500 Bytes)KJ");
+    KJP("p6filesize005", R"KJ({ (1500.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 kB)KJ");
+    KJP("p6filesize006", R"KJ({ (999000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 kB)KJ");
+    KJP("p6filesize007", R"KJ({ (1000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize008", R"KJ({ (999999.9999999999)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 kB)KJ");
+    KJP("p6filesize009", R"KJ({ (1000000.0000000001)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize010", R"KJ({ (999999.9999999998)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 kB)KJ");
+    KJP("p6filesize011", R"KJ({ (500000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 kB)KJ");
+    KJP("p6filesize012", R"KJ({ (1500000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 MB)KJ");
+    KJP("p6filesize013", R"KJ({ (999000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 MB)KJ");
+    KJP("p6filesize014", R"KJ({ (1000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 GB)KJ");
+    KJP("p6filesize015", R"KJ({ (999999999.9999999)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 MB)KJ");
+    KJP("p6filesize016", R"KJ({ (1000000000.0000001)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 GB)KJ");
+    KJP("p6filesize017", R"KJ({ (999999999.9999998)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 MB)KJ");
+    KJP("p6filesize018", R"KJ({ (500000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 MB)KJ");
+    KJP("p6filesize019", R"KJ({ (1500000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 GB)KJ");
+    KJP("p6filesize020", R"KJ({ (999000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 GB)KJ");
+    KJP("p6filesize021", R"KJ({ (1000000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 TB)KJ");
+    KJP("p6filesize022", R"KJ({ (999999999999.9999)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 GB)KJ");
+    KJP("p6filesize023", R"KJ({ (1000000000000.0001)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 TB)KJ");
+    KJP("p6filesize024", R"KJ({ (999999999999.9998)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 GB)KJ");
+    KJP("p6filesize025", R"KJ({ (500000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 GB)KJ");
+    KJP("p6filesize026", R"KJ({ (1500000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 TB)KJ");
+    KJP("p6filesize027", R"KJ({ (999000000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 TB)KJ");
+    KJP("p6filesize028", R"KJ({ (1000000000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 PB)KJ");
+    KJP("p6filesize029", R"KJ({ (999999999999999.9)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 TB)KJ");
+    KJP("p6filesize030", R"KJ({ (1000000000000000.1)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 PB)KJ");
+    KJP("p6filesize031", R"KJ({ (999999999999999.8)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 TB)KJ");
+    KJP("p6filesize032", R"KJ({ (500000000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 TB)KJ");
+    KJP("p6filesize033", R"KJ({ (1500000000000000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 PB)KJ");
+    KJP("p6filesize034", R"KJ({ (9.99e+17)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 PB)KJ");
+    KJP("p6filesize035", R"KJ({ (1e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 EB)KJ");
+    KJP("p6filesize036", R"KJ({ (9.999999999999999e+17)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 PB)KJ");
+    KJP("p6filesize037", R"KJ({ (1.0000000000000001e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 EB)KJ");
+    KJP("p6filesize038", R"KJ({ (9.999999999999997e+17)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 PB)KJ");
+    KJP("p6filesize039", R"KJ({ (5e+17)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 PB)KJ");
+    KJP("p6filesize040", R"KJ({ (1.5e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 EB)KJ");
+    KJP("p6filesize041", R"KJ({ (9.99e+20)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 EB)KJ");
+    KJP("p6filesize042", R"KJ({ (1e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 ZB)KJ");
+    KJP("p6filesize043", R"KJ({ (9.999999999999999e+20)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 EB)KJ");
+    KJP("p6filesize044", R"KJ({ (1.0000000000000001e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 ZB)KJ");
+    KJP("p6filesize045", R"KJ({ (9.999999999999997e+20)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 EB)KJ");
+    KJP("p6filesize046", R"KJ({ (5e+20)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 EB)KJ");
+    KJP("p6filesize047", R"KJ({ (1.5e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 ZB)KJ");
+    KJP("p6filesize048", R"KJ({ (9.99e+23)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 ZB)KJ");
+    KJP("p6filesize049", R"KJ({ (1e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize050", R"KJ({ (9.999999999999998e+23)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize051", R"KJ({ (1.0000000000000001e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 YB)KJ");
+    KJP("p6filesize052", R"KJ({ (9.999999999999997e+23)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize053", R"KJ({ (5e+23)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 ZB)KJ");
+    KJP("p6filesize054", R"KJ({ (1.5e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.5 YB)KJ");
+    KJP("p6filesize055", R"KJ({ (9.99e+26)|filesizeformat })KJ", kj_obj({}), R"KJ(999.0 YB)KJ");
+    KJP("p6filesize056", R"KJ({ (1e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize057", R"KJ({ (9.999999999999999e+26)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize058", R"KJ({ (1.0000000000000002e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize059", R"KJ({ (9.999999999999997e+26)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize060", R"KJ({ (5e+26)|filesizeformat })KJ", kj_obj({}), R"KJ(500.0 YB)KJ");
+    KJP("p6filesize061", R"KJ({ (1.5000000000000002e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1500.0 YB)KJ");
+    KJP("p6filesize062", R"KJ({ (9.99e+29)|filesizeformat })KJ", kj_obj({}), R"KJ(999000.0 YB)KJ");
+    KJP("p6filesize063", R"KJ({ (1e+30)|filesizeformat })KJ", kj_obj({}), R"KJ(1000000.0 YB)KJ");
+    KJP("p6filesize064", R"KJ({ (9.999999999999999e+29)|filesizeformat })KJ", kj_obj({}), R"KJ(1000000.0 YB)KJ");
+    KJP("p6filesize065", R"KJ({ (1.0000000000000002e+30)|filesizeformat })KJ", kj_obj({}), R"KJ(1000000.0 YB)KJ");
+    KJP("p6filesize066", R"KJ({ (9.999999999999997e+29)|filesizeformat })KJ", kj_obj({}), R"KJ(1000000.0 YB)KJ");
+    KJP("p6filesize067", R"KJ({ (5e+29)|filesizeformat })KJ", kj_obj({}), R"KJ(500000.0 YB)KJ");
+    KJP("p6filesize068", R"KJ({ (1.5000000000000002e+30)|filesizeformat })KJ", kj_obj({}), R"KJ(1500000.0 YB)KJ");
+    KJP("p6filesize069", R"KJ({ (9.99e+32)|filesizeformat })KJ", kj_obj({}), R"KJ(999000000.0 YB)KJ");
+    KJP("p6filesize070", R"KJ({ (1024.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize071", R"KJ({ (1023.9999999999999)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize072", R"KJ({ (1024.0000000000002)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize073", R"KJ({ (1024000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize074", R"KJ({ (1048576.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize075", R"KJ({ (1048575.9999999999)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize076", R"KJ({ (1048576.0000000002)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 MB)KJ");
+    KJP("p6filesize077", R"KJ({ (1048576000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 GB)KJ");
+    KJP("p6filesize078", R"KJ({ (1073741824.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 GB)KJ");
+    KJP("p6filesize079", R"KJ({ (1073741823.9999999)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 GB)KJ");
+    KJP("p6filesize080", R"KJ({ (1073741824.0000002)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 GB)KJ");
+    KJP("p6filesize081", R"KJ({ (1073741824000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 TB)KJ");
+    KJP("p6filesize082", R"KJ({ (1099511627776.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 TB)KJ");
+    KJP("p6filesize083", R"KJ({ (1099511627775.9999)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 TB)KJ");
+    KJP("p6filesize084", R"KJ({ (1099511627776.0002)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 TB)KJ");
+    KJP("p6filesize085", R"KJ({ (1099511627776000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 PB)KJ");
+    KJP("p6filesize086", R"KJ({ (1125899906842624.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 PB)KJ");
+    KJP("p6filesize087", R"KJ({ (1125899906842623.9)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 PB)KJ");
+    KJP("p6filesize088", R"KJ({ (1125899906842624.2)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 PB)KJ");
+    KJP("p6filesize089", R"KJ({ (1.125899906842624e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.1 EB)KJ");
+    KJP("p6filesize090", R"KJ({ (1.152921504606847e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 EB)KJ");
+    KJP("p6filesize091", R"KJ({ (1.1529215046068468e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 EB)KJ");
+    KJP("p6filesize092", R"KJ({ (1.1529215046068472e+18)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 EB)KJ");
+    KJP("p6filesize093", R"KJ({ (1.152921504606847e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 ZB)KJ");
+    KJP("p6filesize094", R"KJ({ (1.1805916207174113e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 ZB)KJ");
+    KJP("p6filesize095", R"KJ({ (1.1805916207174112e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 ZB)KJ");
+    KJP("p6filesize096", R"KJ({ (1.1805916207174116e+21)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 ZB)KJ");
+    KJP("p6filesize097", R"KJ({ (1.1805916207174113e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 YB)KJ");
+    KJP("p6filesize098", R"KJ({ (1.2089258196146292e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 YB)KJ");
+    KJP("p6filesize099", R"KJ({ (1.208925819614629e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 YB)KJ");
+    KJP("p6filesize100", R"KJ({ (1.2089258196146294e+24)|filesizeformat })KJ", kj_obj({}), R"KJ(1.2 YB)KJ");
+    KJP("p6filesize101", R"KJ({ (1.2089258196146292e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1208.9 YB)KJ");
+    KJP("p6filesize102", R"KJ({ (1.2379400392853803e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1237.9 YB)KJ");
+    KJP("p6filesize103", R"KJ({ (1.2379400392853801e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1237.9 YB)KJ");
+    KJP("p6filesize104", R"KJ({ (1.2379400392853805e+27)|filesizeformat })KJ", kj_obj({}), R"KJ(1237.9 YB)KJ");
+    KJP("p6filesize105", R"KJ({ (1.2379400392853803e+30)|filesizeformat })KJ", kj_obj({}), R"KJ(1237940.0 YB)KJ");
+    KJP("p6filesize106", R"KJ({ (0.0)|filesizeformat })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize107", R"KJ({ (1.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1 Byte)KJ");
+    KJP("p6filesize108", R"KJ({ (0.5)|filesizeformat })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize109", R"KJ({ (999.0)|filesizeformat })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize110", R"KJ({ (999.9)|filesizeformat })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize111", R"KJ({ (1000.0)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize112", R"KJ({ (1000.5)|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 kB)KJ");
+    KJP("p6filesize113", R"KJ({ (999999.9)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 kB)KJ");
+    KJP("p6filesize114", R"KJ({ (1e300)|filesizeformat })KJ", kj_obj({}), R"KJ(999999999999999929065985077113647184161737396527299728918221484261998998431805045015355882561227083155474615188770224107393363445219598313166454392463014445014728107377484646804238281703363508693674065431485187857190091380020735839470243162305319587149880588271350432374194176.0 YB)KJ");
+    KJP("p6filesize115", R"KJ({ (1.7976931348623157e308)|filesizeformat })KJ", kj_obj({}), R"KJ(inf YB)KJ");
+    KJP("p6filesize116", R"KJ({ (5e-324)|filesizeformat })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize117", R"KJ({ (1e22)|filesizeformat })KJ", kj_obj({}), R"KJ(10.0 ZB)KJ");
+    KJP("p6filesize118", R"KJ({ (1e23)|filesizeformat })KJ", kj_obj({}), R"KJ(100.0 ZB)KJ");
+    KJP("p6filesize119", R"KJ({ (9.999e23)|filesizeformat })KJ", kj_obj({}), R"KJ(999.9 ZB)KJ");
+    KJP("p6filesize120", R"KJ({ (9.9999999e26)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize121", R"KJ({ (9.99999999999e26)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 YB)KJ");
+    KJP("p6filesize122", R"KJ({ (1e26)|filesizeformat })KJ", kj_obj({}), R"KJ(100.0 YB)KJ");
+    KJP("p6filesize123", R"KJ({ (1000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000 Bytes)KJ");
+    KJP("p6filesize124", R"KJ({ (999.9999999999999)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize125", R"KJ({ (1000.0000000000001)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000 Bytes)KJ");
+    KJP("p6filesize126", R"KJ({ (999.9999999999998)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize127", R"KJ({ (500.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(500 Bytes)KJ");
+    KJP("p6filesize128", R"KJ({ (1500.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.5 KiB)KJ");
+    KJP("p6filesize129", R"KJ({ (999000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(975.6 KiB)KJ");
+    KJP("p6filesize130", R"KJ({ (1000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(976.6 KiB)KJ");
+    KJP("p6filesize131", R"KJ({ (999999.9999999999)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(976.6 KiB)KJ");
+    KJP("p6filesize132", R"KJ({ (1000000.0000000001)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(976.6 KiB)KJ");
+    KJP("p6filesize133", R"KJ({ (999999.9999999998)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(976.6 KiB)KJ");
+    KJP("p6filesize134", R"KJ({ (500000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(488.3 KiB)KJ");
+    KJP("p6filesize135", R"KJ({ (1500000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.4 MiB)KJ");
+    KJP("p6filesize136", R"KJ({ (999000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(952.7 MiB)KJ");
+    KJP("p6filesize137", R"KJ({ (1000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(953.7 MiB)KJ");
+    KJP("p6filesize138", R"KJ({ (999999999.9999999)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(953.7 MiB)KJ");
+    KJP("p6filesize139", R"KJ({ (1000000000.0000001)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(953.7 MiB)KJ");
+    KJP("p6filesize140", R"KJ({ (999999999.9999998)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(953.7 MiB)KJ");
+    KJP("p6filesize141", R"KJ({ (500000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(476.8 MiB)KJ");
+    KJP("p6filesize142", R"KJ({ (1500000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.4 GiB)KJ");
+    KJP("p6filesize143", R"KJ({ (999000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(930.4 GiB)KJ");
+    KJP("p6filesize144", R"KJ({ (1000000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(931.3 GiB)KJ");
+    KJP("p6filesize145", R"KJ({ (999999999999.9999)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(931.3 GiB)KJ");
+    KJP("p6filesize146", R"KJ({ (1000000000000.0001)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(931.3 GiB)KJ");
+    KJP("p6filesize147", R"KJ({ (999999999999.9998)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(931.3 GiB)KJ");
+    KJP("p6filesize148", R"KJ({ (500000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(465.7 GiB)KJ");
+    KJP("p6filesize149", R"KJ({ (1500000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.4 TiB)KJ");
+    KJP("p6filesize150", R"KJ({ (999000000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(908.6 TiB)KJ");
+    KJP("p6filesize151", R"KJ({ (1000000000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(909.5 TiB)KJ");
+    KJP("p6filesize152", R"KJ({ (999999999999999.9)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(909.5 TiB)KJ");
+    KJP("p6filesize153", R"KJ({ (1000000000000000.1)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(909.5 TiB)KJ");
+    KJP("p6filesize154", R"KJ({ (999999999999999.8)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(909.5 TiB)KJ");
+    KJP("p6filesize155", R"KJ({ (500000000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(454.7 TiB)KJ");
+    KJP("p6filesize156", R"KJ({ (1500000000000000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.3 PiB)KJ");
+    KJP("p6filesize157", R"KJ({ (9.99e+17)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(887.3 PiB)KJ");
+    KJP("p6filesize158", R"KJ({ (1e+18)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(888.2 PiB)KJ");
+    KJP("p6filesize159", R"KJ({ (9.999999999999999e+17)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(888.2 PiB)KJ");
+    KJP("p6filesize160", R"KJ({ (1.0000000000000001e+18)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(888.2 PiB)KJ");
+    KJP("p6filesize161", R"KJ({ (9.999999999999997e+17)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(888.2 PiB)KJ");
+    KJP("p6filesize162", R"KJ({ (5e+17)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(444.1 PiB)KJ");
+    KJP("p6filesize163", R"KJ({ (1.152921504606847e+21)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000.0 EiB)KJ");
+    KJP("p6filesize164", R"KJ({ (1.1805916207174113e+21)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.0 ZiB)KJ");
+    KJP("p6filesize165", R"KJ({ (1.1805916207174112e+21)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024.0 EiB)KJ");
+    KJP("p6filesize166", R"KJ({ (1.1805916207174116e+21)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.0 ZiB)KJ");
+    KJP("p6filesize167", R"KJ({ (1.1805916207174113e+24)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000.0 ZiB)KJ");
+    KJP("p6filesize168", R"KJ({ (1.2089258196146292e+24)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.0 YiB)KJ");
+    KJP("p6filesize169", R"KJ({ (1.208925819614629e+24)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024.0 ZiB)KJ");
+    KJP("p6filesize170", R"KJ({ (1.2089258196146294e+24)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1.0 YiB)KJ");
+    KJP("p6filesize171", R"KJ({ (1.2089258196146292e+27)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000.0 YiB)KJ");
+    KJP("p6filesize172", R"KJ({ (1.2379400392853803e+27)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024.0 YiB)KJ");
+    KJP("p6filesize173", R"KJ({ (1.2379400392853801e+27)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024.0 YiB)KJ");
+    KJP("p6filesize174", R"KJ({ (1.2379400392853805e+27)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024.0 YiB)KJ");
+    KJP("p6filesize175", R"KJ({ (1.2379400392853803e+30)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1024000.0 YiB)KJ");
+    KJP("p6filesize176", R"KJ({ (0.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize177", R"KJ({ (1.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1 Byte)KJ");
+    KJP("p6filesize178", R"KJ({ (0.5)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize179", R"KJ({ (999.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize180", R"KJ({ (999.9)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(999 Bytes)KJ");
+    KJP("p6filesize181", R"KJ({ (1000.0)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000 Bytes)KJ");
+    KJP("p6filesize182", R"KJ({ (1000.5)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(1000 Bytes)KJ");
+    KJP("p6filesize183", R"KJ({ (999999.9)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(976.6 KiB)KJ");
+    KJP("p6filesize184", R"KJ({ (1e300)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(827180612553027718302328441919816863610818025050884301807838847607365467016656442532162236440060794387719977869278463063668820869754760248415266134882060597459003173482498151431816402033967348803942868039527395112885944616988627829684760191709516637683202394009680142831452160.0 YiB)KJ");
+    KJP("p6filesize185", R"KJ({ (1.7976931348623157e308)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(inf YiB)KJ");
+    KJP("p6filesize186", R"KJ({ (5e-324)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(0 Bytes)KJ");
+    KJP("p6filesize187", R"KJ({ (1e22)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(8.5 ZiB)KJ");
+    KJP("p6filesize188", R"KJ({ (1e23)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(84.7 ZiB)KJ");
+    KJP("p6filesize189", R"KJ({ (9.999e23)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(846.9 ZiB)KJ");
+    KJP("p6filesize190", R"KJ({ (9.9999999e26)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(827.2 YiB)KJ");
+    KJP("p6filesize191", R"KJ({ (9.99999999999e26)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(827.2 YiB)KJ");
+    KJP("p6filesize192", R"KJ({ (1e26)|filesizeformat(true) })KJ", kj_obj({}), R"KJ(82.7 YiB)KJ");
+    KJP("p6filesize193", R"KJ({ 1e24|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize194", R"KJ({ 1e24|float|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize195", R"KJ({ (1e24)|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize196", R"KJ({ 999999999999999983222784.0|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize197", R"KJ({ 1000000000000000000000.0|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 ZB)KJ");
+    KJP("p6filesize198", R"KJ({ 999999999999999900000.0|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 EB)KJ");
+    KJP("p6filesize199", R"KJ({ 1000000000000000|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 PB)KJ");
+    KJP("p6filesize200", R"KJ({ 999999999999999|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 TB)KJ");
+    KJP("p6filesize201", R"KJ({ 1000000000000000000|filesizeformat })KJ", kj_obj({}), R"KJ(1.0 EB)KJ");
+    KJP("p6filesize202", R"KJ({ 9223372036854775807|filesizeformat })KJ", kj_obj({}), R"KJ(9.2 EB)KJ");
+    KJP("p6filesize203", R"KJ({ -1e24|filesizeformat })KJ", kj_obj({}), R"KJ(-999999999999999983222784 Bytes)KJ");
+    KJP("p6filesize204", R"KJ({ '1e24'|filesizeformat })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    KJP("p6filesize205", R"KJ({ 1e24|filesizeformat(binary=true) })KJ", kj_obj({}), R"KJ(847.0 ZiB)KJ");
+    KJP("p6filesize206", R"KJ({ 1e24|filesizeformat(false) })KJ", kj_obj({}), R"KJ(1000.0 ZB)KJ");
+    // python: TypeError: can't multiply sequence by non-int of type 'float'
+    KJP_ERR("p6filesize207", R"KJ({ 1e24 * 1 |filesizeformat })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for +: 'float' and 'str'
+    KJP_ERR("p6filesize208", R"KJ({ 1e24 + 0.5 |filesizeformat })KJ", kj_obj({}));
+}
+
+// ---- p6viewformat: |format and |safe of a range or dict view print its repr (range(0, 3), dict_keys([..])) like |string; lists, tuples and dicts are unchanged
+static void test_group_p6viewformat() {
+    KJP("p6viewformat000", R"KJ({ range(2)|format })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat001", R"KJ({ range(2)|safe })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat002", R"KJ({ range(2)|format() })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat003", R"KJ({ range(2)|string })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat004", R"KJ({ range(2)|upper })KJ", kj_obj({}), R"KJ(RANGE(0, 2))KJ");
+    KJP("p6viewformat005", R"KJ({ range(2)|e })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat006", R"KJ({ range(2)|trim })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat007", R"KJ({ range(2)|capitalize })KJ", kj_obj({}), R"KJ(Range(0, 2))KJ");
+    KJP("p6viewformat008", R"KJ({ range(2)|title })KJ", kj_obj({}), R"KJ(Range(0, 2))KJ");
+    KJP("p6viewformat009", R"KJ({ range(2)|lower })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat010", R"KJ({ range(3)|format })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat011", R"KJ({ range(3)|safe })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat012", R"KJ({ range(3)|format() })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat013", R"KJ({ range(3)|string })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat014", R"KJ({ range(3)|upper })KJ", kj_obj({}), R"KJ(RANGE(0, 3))KJ");
+    KJP("p6viewformat015", R"KJ({ range(3)|e })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat016", R"KJ({ range(3)|trim })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat017", R"KJ({ range(3)|capitalize })KJ", kj_obj({}), R"KJ(Range(0, 3))KJ");
+    KJP("p6viewformat018", R"KJ({ range(3)|title })KJ", kj_obj({}), R"KJ(Range(0, 3))KJ");
+    KJP("p6viewformat019", R"KJ({ range(3)|lower })KJ", kj_obj({}), R"KJ(range(0, 3))KJ");
+    KJP("p6viewformat020", R"KJ({ range(0)|format })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat021", R"KJ({ range(0)|safe })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat022", R"KJ({ range(0)|format() })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat023", R"KJ({ range(0)|string })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat024", R"KJ({ range(0)|upper })KJ", kj_obj({}), R"KJ(RANGE(0, 0))KJ");
+    KJP("p6viewformat025", R"KJ({ range(0)|e })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat026", R"KJ({ range(0)|trim })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat027", R"KJ({ range(0)|capitalize })KJ", kj_obj({}), R"KJ(Range(0, 0))KJ");
+    KJP("p6viewformat028", R"KJ({ range(0)|title })KJ", kj_obj({}), R"KJ(Range(0, 0))KJ");
+    KJP("p6viewformat029", R"KJ({ range(0)|lower })KJ", kj_obj({}), R"KJ(range(0, 0))KJ");
+    KJP("p6viewformat030", R"KJ({ range(1, 10, 3)|format })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat031", R"KJ({ range(1, 10, 3)|safe })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat032", R"KJ({ range(1, 10, 3)|format() })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat033", R"KJ({ range(1, 10, 3)|string })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat034", R"KJ({ range(1, 10, 3)|upper })KJ", kj_obj({}), R"KJ(RANGE(1, 10, 3))KJ");
+    KJP("p6viewformat035", R"KJ({ range(1, 10, 3)|e })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat036", R"KJ({ range(1, 10, 3)|trim })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat037", R"KJ({ range(1, 10, 3)|capitalize })KJ", kj_obj({}), R"KJ(Range(1, 10, 3))KJ");
+    KJP("p6viewformat038", R"KJ({ range(1, 10, 3)|title })KJ", kj_obj({}), R"KJ(Range(1, 10, 3))KJ");
+    KJP("p6viewformat039", R"KJ({ range(1, 10, 3)|lower })KJ", kj_obj({}), R"KJ(range(1, 10, 3))KJ");
+    KJP("p6viewformat040", R"KJ({ range(0, 10, 3)|format })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat041", R"KJ({ range(0, 10, 3)|safe })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat042", R"KJ({ range(0, 10, 3)|format() })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat043", R"KJ({ range(0, 10, 3)|string })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat044", R"KJ({ range(0, 10, 3)|upper })KJ", kj_obj({}), R"KJ(RANGE(0, 10, 3))KJ");
+    KJP("p6viewformat045", R"KJ({ range(0, 10, 3)|e })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat046", R"KJ({ range(0, 10, 3)|trim })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat047", R"KJ({ range(0, 10, 3)|capitalize })KJ", kj_obj({}), R"KJ(Range(0, 10, 3))KJ");
+    KJP("p6viewformat048", R"KJ({ range(0, 10, 3)|title })KJ", kj_obj({}), R"KJ(Range(0, 10, 3))KJ");
+    KJP("p6viewformat049", R"KJ({ range(0, 10, 3)|lower })KJ", kj_obj({}), R"KJ(range(0, 10, 3))KJ");
+    KJP("p6viewformat050", R"KJ({ range(5, 0, -2)|format })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat051", R"KJ({ range(5, 0, -2)|safe })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat052", R"KJ({ range(5, 0, -2)|format() })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat053", R"KJ({ range(5, 0, -2)|string })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat054", R"KJ({ range(5, 0, -2)|upper })KJ", kj_obj({}), R"KJ(RANGE(5, 0, -2))KJ");
+    KJP("p6viewformat055", R"KJ({ range(5, 0, -2)|e })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat056", R"KJ({ range(5, 0, -2)|trim })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat057", R"KJ({ range(5, 0, -2)|capitalize })KJ", kj_obj({}), R"KJ(Range(5, 0, -2))KJ");
+    KJP("p6viewformat058", R"KJ({ range(5, 0, -2)|title })KJ", kj_obj({}), R"KJ(Range(5, 0, -2))KJ");
+    KJP("p6viewformat059", R"KJ({ range(5, 0, -2)|lower })KJ", kj_obj({}), R"KJ(range(5, 0, -2))KJ");
+    KJP("p6viewformat060", R"KJ({ range(-3)|format })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat061", R"KJ({ range(-3)|safe })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat062", R"KJ({ range(-3)|format() })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat063", R"KJ({ range(-3)|string })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat064", R"KJ({ range(-3)|upper })KJ", kj_obj({}), R"KJ(RANGE(0, -3))KJ");
+    KJP("p6viewformat065", R"KJ({ range(-3)|e })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat066", R"KJ({ range(-3)|trim })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat067", R"KJ({ range(-3)|capitalize })KJ", kj_obj({}), R"KJ(Range(0, -3))KJ");
+    KJP("p6viewformat068", R"KJ({ range(-3)|title })KJ", kj_obj({}), R"KJ(Range(0, -3))KJ");
+    KJP("p6viewformat069", R"KJ({ range(-3)|lower })KJ", kj_obj({}), R"KJ(range(0, -3))KJ");
+    KJP("p6viewformat070", R"KJ({ {'a':1}.keys()|format })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat071", R"KJ({ {'a':1}.keys()|safe })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat072", R"KJ({ {'a':1}.keys()|format() })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat073", R"KJ({ {'a':1}.keys()|string })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat074", R"KJ({ {'a':1}.keys()|upper })KJ", kj_obj({}), R"KJ(DICT_KEYS(['A']))KJ");
+    KJP("p6viewformat075", R"KJ({ {'a':1}.keys()|e })KJ", kj_obj({}), R"KJ(dict_keys([&#39;a&#39;]))KJ");
+    KJP("p6viewformat076", R"KJ({ {'a':1}.keys()|trim })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat077", R"KJ({ {'a':1}.keys()|capitalize })KJ", kj_obj({}), R"KJ(Dict_keys(['a']))KJ");
+    KJP("p6viewformat078", R"KJ({ {'a':1}.keys()|title })KJ", kj_obj({}), R"KJ(Dict_keys(['a']))KJ");
+    KJP("p6viewformat079", R"KJ({ {'a':1}.keys()|lower })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p6viewformat080", R"KJ({ {'a':1,'b':2}.keys()|format })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat081", R"KJ({ {'a':1,'b':2}.keys()|safe })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat082", R"KJ({ {'a':1,'b':2}.keys()|format() })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat083", R"KJ({ {'a':1,'b':2}.keys()|string })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat084", R"KJ({ {'a':1,'b':2}.keys()|upper })KJ", kj_obj({}), R"KJ(DICT_KEYS(['A', 'B']))KJ");
+    KJP("p6viewformat085", R"KJ({ {'a':1,'b':2}.keys()|e })KJ", kj_obj({}), R"KJ(dict_keys([&#39;a&#39;, &#39;b&#39;]))KJ");
+    KJP("p6viewformat086", R"KJ({ {'a':1,'b':2}.keys()|trim })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat087", R"KJ({ {'a':1,'b':2}.keys()|capitalize })KJ", kj_obj({}), R"KJ(Dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat088", R"KJ({ {'a':1,'b':2}.keys()|title })KJ", kj_obj({}), R"KJ(Dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat089", R"KJ({ {'a':1,'b':2}.keys()|lower })KJ", kj_obj({}), R"KJ(dict_keys(['a', 'b']))KJ");
+    KJP("p6viewformat090", R"KJ({ {}.keys()|format })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat091", R"KJ({ {}.keys()|safe })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat092", R"KJ({ {}.keys()|format() })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat093", R"KJ({ {}.keys()|string })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat094", R"KJ({ {}.keys()|upper })KJ", kj_obj({}), R"KJ(DICT_KEYS([]))KJ");
+    KJP("p6viewformat095", R"KJ({ {}.keys()|e })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat096", R"KJ({ {}.keys()|trim })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat097", R"KJ({ {}.keys()|capitalize })KJ", kj_obj({}), R"KJ(Dict_keys([]))KJ");
+    KJP("p6viewformat098", R"KJ({ {}.keys()|title })KJ", kj_obj({}), R"KJ(Dict_keys([]))KJ");
+    KJP("p6viewformat099", R"KJ({ {}.keys()|lower })KJ", kj_obj({}), R"KJ(dict_keys([]))KJ");
+    KJP("p6viewformat100", R"KJ({ {'a':1}.values()|format })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat101", R"KJ({ {'a':1}.values()|safe })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat102", R"KJ({ {'a':1}.values()|format() })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat103", R"KJ({ {'a':1}.values()|string })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat104", R"KJ({ {'a':1}.values()|upper })KJ", kj_obj({}), R"KJ(DICT_VALUES([1]))KJ");
+    KJP("p6viewformat105", R"KJ({ {'a':1}.values()|e })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat106", R"KJ({ {'a':1}.values()|trim })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat107", R"KJ({ {'a':1}.values()|capitalize })KJ", kj_obj({}), R"KJ(Dict_values([1]))KJ");
+    KJP("p6viewformat108", R"KJ({ {'a':1}.values()|title })KJ", kj_obj({}), R"KJ(Dict_values([1]))KJ");
+    KJP("p6viewformat109", R"KJ({ {'a':1}.values()|lower })KJ", kj_obj({}), R"KJ(dict_values([1]))KJ");
+    KJP("p6viewformat110", R"KJ({ {'a':1,'b':2}.values()|format })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat111", R"KJ({ {'a':1,'b':2}.values()|safe })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat112", R"KJ({ {'a':1,'b':2}.values()|format() })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat113", R"KJ({ {'a':1,'b':2}.values()|string })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat114", R"KJ({ {'a':1,'b':2}.values()|upper })KJ", kj_obj({}), R"KJ(DICT_VALUES([1, 2]))KJ");
+    KJP("p6viewformat115", R"KJ({ {'a':1,'b':2}.values()|e })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat116", R"KJ({ {'a':1,'b':2}.values()|trim })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat117", R"KJ({ {'a':1,'b':2}.values()|capitalize })KJ", kj_obj({}), R"KJ(Dict_values([1, 2]))KJ");
+    KJP("p6viewformat118", R"KJ({ {'a':1,'b':2}.values()|title })KJ", kj_obj({}), R"KJ(Dict_values([1, 2]))KJ");
+    KJP("p6viewformat119", R"KJ({ {'a':1,'b':2}.values()|lower })KJ", kj_obj({}), R"KJ(dict_values([1, 2]))KJ");
+    KJP("p6viewformat120", R"KJ({ {}.values()|format })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat121", R"KJ({ {}.values()|safe })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat122", R"KJ({ {}.values()|format() })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat123", R"KJ({ {}.values()|string })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat124", R"KJ({ {}.values()|upper })KJ", kj_obj({}), R"KJ(DICT_VALUES([]))KJ");
+    KJP("p6viewformat125", R"KJ({ {}.values()|e })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat126", R"KJ({ {}.values()|trim })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat127", R"KJ({ {}.values()|capitalize })KJ", kj_obj({}), R"KJ(Dict_values([]))KJ");
+    KJP("p6viewformat128", R"KJ({ {}.values()|title })KJ", kj_obj({}), R"KJ(Dict_values([]))KJ");
+    KJP("p6viewformat129", R"KJ({ {}.values()|lower })KJ", kj_obj({}), R"KJ(dict_values([]))KJ");
+    KJP("p6viewformat130", R"KJ({ {'a':1}.items()|format })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat131", R"KJ({ {'a':1}.items()|safe })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat132", R"KJ({ {'a':1}.items()|format() })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat133", R"KJ({ {'a':1}.items()|string })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat134", R"KJ({ {'a':1}.items()|upper })KJ", kj_obj({}), R"KJ(DICT_ITEMS([('A', 1)]))KJ");
+    KJP("p6viewformat135", R"KJ({ {'a':1}.items()|e })KJ", kj_obj({}), R"KJ(dict_items([(&#39;a&#39;, 1)]))KJ");
+    KJP("p6viewformat136", R"KJ({ {'a':1}.items()|trim })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat137", R"KJ({ {'a':1}.items()|capitalize })KJ", kj_obj({}), R"KJ(Dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat138", R"KJ({ {'a':1}.items()|title })KJ", kj_obj({}), R"KJ(Dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat139", R"KJ({ {'a':1}.items()|lower })KJ", kj_obj({}), R"KJ(dict_items([('a', 1)]))KJ");
+    KJP("p6viewformat140", R"KJ({ {'a':1,'b':[2]}.items()|format })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat141", R"KJ({ {'a':1,'b':[2]}.items()|safe })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat142", R"KJ({ {'a':1,'b':[2]}.items()|format() })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat143", R"KJ({ {'a':1,'b':[2]}.items()|string })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat144", R"KJ({ {'a':1,'b':[2]}.items()|upper })KJ", kj_obj({}), R"KJ(DICT_ITEMS([('A', 1), ('B', [2])]))KJ");
+    KJP("p6viewformat145", R"KJ({ {'a':1,'b':[2]}.items()|e })KJ", kj_obj({}), R"KJ(dict_items([(&#39;a&#39;, 1), (&#39;b&#39;, [2])]))KJ");
+    KJP("p6viewformat146", R"KJ({ {'a':1,'b':[2]}.items()|trim })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat147", R"KJ({ {'a':1,'b':[2]}.items()|capitalize })KJ", kj_obj({}), R"KJ(Dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat148", R"KJ({ {'a':1,'b':[2]}.items()|title })KJ", kj_obj({}), R"KJ(Dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat149", R"KJ({ {'a':1,'b':[2]}.items()|lower })KJ", kj_obj({}), R"KJ(dict_items([('a', 1), ('b', [2])]))KJ");
+    KJP("p6viewformat150", R"KJ({ {}.items()|format })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat151", R"KJ({ {}.items()|safe })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat152", R"KJ({ {}.items()|format() })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat153", R"KJ({ {}.items()|string })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat154", R"KJ({ {}.items()|upper })KJ", kj_obj({}), R"KJ(DICT_ITEMS([]))KJ");
+    KJP("p6viewformat155", R"KJ({ {}.items()|e })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat156", R"KJ({ {}.items()|trim })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat157", R"KJ({ {}.items()|capitalize })KJ", kj_obj({}), R"KJ(Dict_items([]))KJ");
+    KJP("p6viewformat158", R"KJ({ {}.items()|title })KJ", kj_obj({}), R"KJ(Dict_items([]))KJ");
+    KJP("p6viewformat159", R"KJ({ {}.items()|lower })KJ", kj_obj({}), R"KJ(dict_items([]))KJ");
+    KJP("p6viewformat160", R"KJ({ [1,2]|format })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat161", R"KJ({ [1,2]|safe })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat162", R"KJ({ [1,2]|format() })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat163", R"KJ({ [1,2]|string })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat164", R"KJ({ [1,2]|upper })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat165", R"KJ({ [1,2]|e })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat166", R"KJ({ [1,2]|trim })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat167", R"KJ({ [1,2]|capitalize })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat168", R"KJ({ [1,2]|title })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat169", R"KJ({ [1,2]|lower })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6viewformat170", R"KJ({ (1,2)|format })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat171", R"KJ({ (1,2)|safe })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat172", R"KJ({ (1,2)|format() })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat173", R"KJ({ (1,2)|string })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat174", R"KJ({ (1,2)|upper })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat175", R"KJ({ (1,2)|e })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat176", R"KJ({ (1,2)|trim })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat177", R"KJ({ (1,2)|capitalize })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat178", R"KJ({ (1,2)|title })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat179", R"KJ({ (1,2)|lower })KJ", kj_obj({}), R"KJ((1, 2))KJ");
+    KJP("p6viewformat180", R"KJ({ {'a':1}|format })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat181", R"KJ({ {'a':1}|safe })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat182", R"KJ({ {'a':1}|format() })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat183", R"KJ({ {'a':1}|string })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat184", R"KJ({ {'a':1}|upper })KJ", kj_obj({}), R"KJ({'A': 1})KJ");
+    KJP("p6viewformat185", R"KJ({ {'a':1}|e })KJ", kj_obj({}), R"KJ({&#39;a&#39;: 1})KJ");
+    KJP("p6viewformat186", R"KJ({ {'a':1}|trim })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat187", R"KJ({ {'a':1}|capitalize })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat188", R"KJ({ {'a':1}|title })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat189", R"KJ({ {'a':1}|lower })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6viewformat190", R"KJ({ 'abc'|format })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat191", R"KJ({ 'abc'|safe })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat192", R"KJ({ 'abc'|format() })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat193", R"KJ({ 'abc'|string })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat194", R"KJ({ 'abc'|upper })KJ", kj_obj({}), R"KJ(ABC)KJ");
+    KJP("p6viewformat195", R"KJ({ 'abc'|e })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat196", R"KJ({ 'abc'|trim })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat197", R"KJ({ 'abc'|capitalize })KJ", kj_obj({}), R"KJ(Abc)KJ");
+    KJP("p6viewformat198", R"KJ({ 'abc'|title })KJ", kj_obj({}), R"KJ(Abc)KJ");
+    KJP("p6viewformat199", R"KJ({ 'abc'|lower })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6viewformat200", R"KJ({ 12|format })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat201", R"KJ({ 12|safe })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat202", R"KJ({ 12|format() })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat203", R"KJ({ 12|string })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat204", R"KJ({ 12|upper })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat205", R"KJ({ 12|e })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat206", R"KJ({ 12|trim })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat207", R"KJ({ 12|capitalize })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat208", R"KJ({ 12|title })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat209", R"KJ({ 12|lower })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6viewformat210", R"KJ({ 1.5|format })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat211", R"KJ({ 1.5|safe })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat212", R"KJ({ 1.5|format() })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat213", R"KJ({ 1.5|string })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat214", R"KJ({ 1.5|upper })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat215", R"KJ({ 1.5|e })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat216", R"KJ({ 1.5|trim })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat217", R"KJ({ 1.5|capitalize })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat218", R"KJ({ 1.5|title })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat219", R"KJ({ 1.5|lower })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6viewformat220", R"KJ({ none|format })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat221", R"KJ({ none|safe })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat222", R"KJ({ none|format() })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat223", R"KJ({ none|string })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat224", R"KJ({ none|upper })KJ", kj_obj({}), R"KJ(NONE)KJ");
+    KJP("p6viewformat225", R"KJ({ none|e })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat226", R"KJ({ none|trim })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat227", R"KJ({ none|capitalize })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat228", R"KJ({ none|title })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6viewformat229", R"KJ({ none|lower })KJ", kj_obj({}), R"KJ(none)KJ");
+    KJP("p6viewformat230", R"KJ({ true|format })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat231", R"KJ({ true|safe })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat232", R"KJ({ true|format() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat233", R"KJ({ true|string })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat234", R"KJ({ true|upper })KJ", kj_obj({}), R"KJ(TRUE)KJ");
+    KJP("p6viewformat235", R"KJ({ true|e })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat236", R"KJ({ true|trim })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat237", R"KJ({ true|capitalize })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat238", R"KJ({ true|title })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6viewformat239", R"KJ({ true|lower })KJ", kj_obj({}), R"KJ(true)KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p6viewformat240", R"KJ({ range(2)|format(1) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p6viewformat241", R"KJ({ range(2)|format('a') })KJ", kj_obj({}));
+    KJP("p6viewformat242", R"KJ({ '%s'|format(range(2)) })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat243", R"KJ({ '%s %s'|format(range(2), {'a':1}.keys()) })KJ", kj_obj({}), R"KJ(range(0, 2) dict_keys(['a']))KJ");
+    // python: TypeError: %d format: a real number is required, not range
+    KJP_ERR("p6viewformat244", R"KJ({ '%d'|format(range(2)) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p6viewformat245", R"KJ({ 'x'|format(range(2)) })KJ", kj_obj({}));
+    KJP("p6viewformat246", R"KJ({ range(2)|safe|length })KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("p6viewformat247", R"KJ({ range(2)|format|length })KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("p6viewformat248", R"KJ({ range(2)|format|upper })KJ", kj_obj({}), R"KJ(RANGE(0, 2))KJ");
+    KJP("p6viewformat249", R"KJ({ range(2)|safe ~ 'x' })KJ", kj_obj({}), R"KJ(range(0, 2)x)KJ");
+    KJP("p6viewformat250", R"KJ({ {'a':1}.items()|format|replace('a', 'b') })KJ", kj_obj({}), R"KJ(dict_items([('b', 1)]))KJ");
+    KJP("p6viewformat251", R"KJ({% set r = range(2) %}{ r|format }{ r|list })KJ", kj_obj({}), R"KJ(range(0, 2)[0, 1])KJ");
+    KJP("p6viewformat252", R"KJ({ range(2)|safe|e })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat253", R"KJ({ range(2)|format|trim })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6viewformat254", R"KJ({ range(2)|format|first })KJ", kj_obj({}), R"KJ(r)KJ");
+    KJP("p6viewformat255", R"KJ({ range(2)|format|list|length })KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("p6viewformat256", R"KJ({ range(2)|safe|string|length })KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("p6viewformat257", R"KJ({ range(2)|format(x=1) })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    // python: TypeError: do_format() got multiple values for argument 'value'
+    KJP_ERR("p6viewformat258", R"KJ({ range(2)|format(value=1) })KJ", kj_obj({}));
+}
+
+// ---- p6hugefmt: a star width or precision, a tab size, a pad width or an indent beyond a C int or a size that cannot be allocated is OverflowError or MemoryError, never a render
+static void test_group_p6hugefmt() {
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt000", R"KJ({ "%.*f" % (2147483648, 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt001", R"KJ({ "%.*f" % (9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt002", R"KJ({ "%.*f" % (-9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt003", R"KJ({ "%.*f" % (-2147483649, 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt004", R"KJ({ "%.*f" % (4294967296, 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt005", R"KJ({ "%.*f" % ((2 ** 62), 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt006", R"KJ({ "%.*f" % ((-(2 ** 62)), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt007", R"KJ({ "%*d" % (2147483648, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt008", R"KJ({ "%*d" % (9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt009", R"KJ({ "%*d" % (-9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt010", R"KJ({ "%*d" % (-2147483649, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt011", R"KJ({ "%*d" % (4294967296, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt012", R"KJ({ "%*d" % ((2 ** 62), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt013", R"KJ({ "%*d" % ((-(2 ** 62)), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt014", R"KJ({ "%0*d" % (2147483648, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt015", R"KJ({ "%0*d" % (9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt016", R"KJ({ "%0*d" % (-9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt017", R"KJ({ "%0*d" % (-2147483649, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt018", R"KJ({ "%0*d" % (4294967296, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt019", R"KJ({ "%0*d" % ((2 ** 62), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt020", R"KJ({ "%0*d" % ((-(2 ** 62)), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt021", R"KJ({ "%+*d" % (2147483648, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt022", R"KJ({ "%+*d" % (9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt023", R"KJ({ "%+*d" % (-9223372036854775807, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt024", R"KJ({ "%+*d" % (-2147483649, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt025", R"KJ({ "%+*d" % (4294967296, 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt026", R"KJ({ "%+*d" % ((2 ** 62), 5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt027", R"KJ({ "%+*d" % ((-(2 ** 62)), 5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt028", R"KJ({ "%*.*f" % (2147483648, 2147483648, 5.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt029", R"KJ({ "%*.*f" % (9223372036854775807, 9223372036854775807, 5.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt030", R"KJ({ "%*.*f" % (-9223372036854775807, -9223372036854775807, 5.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt031", R"KJ({ "%*.*f" % (-2147483649, -2147483649, 5.5) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt032", R"KJ({ "%*s" % (2147483648, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt033", R"KJ({ "%*s" % (9223372036854775807, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt034", R"KJ({ "%*s" % (-9223372036854775807, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt035", R"KJ({ "%*s" % (-2147483649, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt036", R"KJ({ "%*s" % (4294967296, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt037", R"KJ({ "%*s" % ((2 ** 62), 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt038", R"KJ({ "%*s" % ((-(2 ** 62)), 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt039", R"KJ({ "%-*s" % (2147483648, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt040", R"KJ({ "%-*s" % (9223372036854775807, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt041", R"KJ({ "%-*s" % (-9223372036854775807, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt042", R"KJ({ "%-*s" % (-2147483649, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt043", R"KJ({ "%-*s" % (4294967296, 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt044", R"KJ({ "%-*s" % ((2 ** 62), 'a') })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt045", R"KJ({ "%-*s" % ((-(2 ** 62)), 'a') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt046", R"KJ({ "%.*s" % (2147483648, 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt047", R"KJ({ "%.*s" % (9223372036854775807, 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt048", R"KJ({ "%.*s" % (-9223372036854775807, 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt049", R"KJ({ "%.*s" % (-2147483649, 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt050", R"KJ({ "%.*s" % (4294967296, 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt051", R"KJ({ "%.*s" % ((2 ** 62), 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt052", R"KJ({ "%.*s" % ((-(2 ** 62)), 'abc') })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt053", R"KJ({ "%.*e" % (2147483648, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt054", R"KJ({ "%.*e" % (9223372036854775807, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt055", R"KJ({ "%.*e" % (-9223372036854775807, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt056", R"KJ({ "%.*e" % (-2147483649, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt057", R"KJ({ "%.*e" % (4294967296, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt058", R"KJ({ "%.*e" % ((2 ** 62), 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt059", R"KJ({ "%.*e" % ((-(2 ** 62)), 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt060", R"KJ({ "%.*g" % (2147483648, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt061", R"KJ({ "%.*g" % (9223372036854775807, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt062", R"KJ({ "%.*g" % (-9223372036854775807, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt063", R"KJ({ "%.*g" % (-2147483649, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt064", R"KJ({ "%.*g" % (4294967296, 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt065", R"KJ({ "%.*g" % ((2 ** 62), 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt066", R"KJ({ "%.*g" % ((-(2 ** 62)), 1.5) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt067", R"KJ({ "abcabcabc".expandtabs(2147483648) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt068", R"KJ({ "abcabcabc".expandtabs(9223372036854775807) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt069", R"KJ({ "abcabcabc".expandtabs(-9223372036854775807) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt070", R"KJ({ "abcabcabc".expandtabs(-2147483649) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt071", R"KJ({ "abcabcabc".expandtabs(4294967296) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt072", R"KJ({ "abcabcabc".expandtabs((2 ** 62)) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt073", R"KJ({ "abcabcabc".expandtabs((-(2 ** 62))) })KJ", kj_obj({}));
+    KJP("p6hugefmt074", R"KJ({ "abcabcabc".expandtabs(2147483647) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    KJP("p6hugefmt075", R"KJ({ "abcabcabc".expandtabs(-2147483648) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    KJP("p6hugefmt076", R"KJ({ "abcabcabc".expandtabs(0) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    KJP("p6hugefmt077", R"KJ({ "abcabcabc".expandtabs(-5) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    KJP("p6hugefmt078", R"KJ({ "abcabcabc".expandtabs(1) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    KJP("p6hugefmt079", R"KJ({ "abcabcabc".expandtabs(3) })KJ", kj_obj({}), R"KJ(abcabcabc)KJ");
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt080", R"KJ({ "a\tb".expandtabs(2147483648) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt081", R"KJ({ "a\tb".expandtabs(9223372036854775807) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt082", R"KJ({ "a\tb".expandtabs(-9223372036854775807) })KJ", kj_obj({}));
+    // python: OverflowError: Python int too large to convert to C int
+    KJP_ERR("p6hugefmt083", R"KJ({ "a\tb".expandtabs(-2147483649) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt084", R"KJ({ "abc".zfill(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt085", R"KJ({ "abc".zfill((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt086", R"KJ({ "abc".zfill((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt087", R"KJ({ "abc".zfill(-9223372036854775807) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt088", R"KJ({ "abc".zfill((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt089", R"KJ({ "abc".zfill(-1) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt090", R"KJ({ "abc".zfill(0) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt091", R"KJ({ "abc".center(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt092", R"KJ({ "abc".center((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt093", R"KJ({ "abc".center((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt094", R"KJ({ "abc".center(-9223372036854775807) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt095", R"KJ({ "abc".center((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt096", R"KJ({ "abc".center(-1) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt097", R"KJ({ "abc".center(0) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt098", R"KJ({ "abc".ljust(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt099", R"KJ({ "abc".ljust((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt100", R"KJ({ "abc".ljust((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt101", R"KJ({ "abc".ljust(-9223372036854775807) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt102", R"KJ({ "abc".ljust((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt103", R"KJ({ "abc".ljust(-1) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt104", R"KJ({ "abc".ljust(0) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt105", R"KJ({ "abc".rjust(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt106", R"KJ({ "abc".rjust((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt107", R"KJ({ "abc".rjust((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt108", R"KJ({ "abc".rjust(-9223372036854775807) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt109", R"KJ({ "abc".rjust((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt110", R"KJ({ "abc".rjust(-1) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt111", R"KJ({ "abc".rjust(0) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt112", R"KJ({ 1.5|center(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt113", R"KJ({ 1.5|center((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt114", R"KJ({ 1.5|center((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt115", R"KJ({ 1.5|center(-9223372036854775807) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt116", R"KJ({ 1.5|center((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt117", R"KJ({ 1.5|center(-1) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt118", R"KJ({ 1.5|center(0) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt119", R"KJ({ "abc"|center(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt120", R"KJ({ "abc"|center((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt121", R"KJ({ "abc"|center((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt122", R"KJ({ "abc"|center(-9223372036854775807) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt123", R"KJ({ "abc"|center((-(2 ** 62))) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt124", R"KJ({ "abc"|center(-1) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    KJP("p6hugefmt125", R"KJ({ "abc"|center(0) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt126", R"KJ({ [1,2,3,4,5]|tojson(indent=9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt127", R"KJ({ [1,2,3,4,5]|tojson(indent=(2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt128", R"KJ({ [1,2,3,4,5]|tojson(indent=(2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt129", R"KJ({ [1,2,3,4,5]|tojson(indent=-9223372036854775807) })KJ", kj_obj({}), R"KJ([
+1,
+2,
+3,
+4,
+5
+])KJ");
+    KJP("p6hugefmt130", R"KJ({ [1,2,3,4,5]|tojson(indent=(-(2 ** 62))) })KJ", kj_obj({}), R"KJ([
+1,
+2,
+3,
+4,
+5
+])KJ");
+    KJP("p6hugefmt131", R"KJ({ [1,2,3,4,5]|tojson(indent=-1) })KJ", kj_obj({}), R"KJ([
+1,
+2,
+3,
+4,
+5
+])KJ");
+    KJP("p6hugefmt132", R"KJ({ [1,2,3,4,5]|tojson(indent=0) })KJ", kj_obj({}), R"KJ([
+1,
+2,
+3,
+4,
+5
+])KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt133", R"KJ({ 1.5|tojson(indent=9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt134", R"KJ({ 1.5|tojson(indent=(2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt135", R"KJ({ 1.5|tojson(indent=(2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt136", R"KJ({ 1.5|tojson(indent=-9223372036854775807) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt137", R"KJ({ 1.5|tojson(indent=(-(2 ** 62))) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt138", R"KJ({ 1.5|tojson(indent=-1) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6hugefmt139", R"KJ({ 1.5|tojson(indent=0) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt140", R"KJ({ 12345|tojson(indent=9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt141", R"KJ({ 12345|tojson(indent=(2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt142", R"KJ({ 12345|tojson(indent=(2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt143", R"KJ({ 12345|tojson(indent=-9223372036854775807) })KJ", kj_obj({}), R"KJ(12345)KJ");
+    KJP("p6hugefmt144", R"KJ({ 12345|tojson(indent=(-(2 ** 62))) })KJ", kj_obj({}), R"KJ(12345)KJ");
+    KJP("p6hugefmt145", R"KJ({ 12345|tojson(indent=-1) })KJ", kj_obj({}), R"KJ(12345)KJ");
+    KJP("p6hugefmt146", R"KJ({ 12345|tojson(indent=0) })KJ", kj_obj({}), R"KJ(12345)KJ");
+    KJP("p6hugefmt147", R"KJ({ 'a'|tojson(indent=9223372036854775807) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt148", R"KJ({ 'a'|tojson(indent=(2 ** 62)) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt149", R"KJ({ 'a'|tojson(indent=(2 ** 40)) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt150", R"KJ({ 'a'|tojson(indent=-9223372036854775807) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt151", R"KJ({ 'a'|tojson(indent=(-(2 ** 62))) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt152", R"KJ({ 'a'|tojson(indent=-1) })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6hugefmt153", R"KJ({ 'a'|tojson(indent=0) })KJ", kj_obj({}), R"KJ("a")KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt154", R"KJ({ none|tojson(indent=9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt155", R"KJ({ none|tojson(indent=(2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt156", R"KJ({ none|tojson(indent=(2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt157", R"KJ({ none|tojson(indent=-9223372036854775807) })KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p6hugefmt158", R"KJ({ none|tojson(indent=(-(2 ** 62))) })KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p6hugefmt159", R"KJ({ none|tojson(indent=-1) })KJ", kj_obj({}), R"KJ(null)KJ");
+    KJP("p6hugefmt160", R"KJ({ none|tojson(indent=0) })KJ", kj_obj({}), R"KJ(null)KJ");
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt161", R"KJ({ {'a':1}|tojson(indent=9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt162", R"KJ({ {'a':1}|tojson(indent=(2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt163", R"KJ({ {'a':1}|tojson(indent=(2 ** 40)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt164", R"KJ({ 'a\nb'|indent(9223372036854775807) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt165", R"KJ({ 'a\nb'|indent((2 ** 62)) })KJ", kj_obj({}));
+    // python: MemoryError: 
+    KJP_ERR("p6hugefmt166", R"KJ({ 'a\nb'|indent((2 ** 40)) })KJ", kj_obj({}));
+    KJP("p6hugefmt167", R"KJ({ 'a\nb'|indent(-9223372036854775807) })KJ", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("p6hugefmt168", R"KJ({ "%s" % (1,) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6hugefmt169", R"KJ({ '%5d|%-5d|' % (1, 2) })KJ", kj_obj({}), R"KJ(    1|2    |)KJ");
+    KJP("p6hugefmt170", R"KJ({ '%*d' % (-3, 5) })KJ", kj_obj({}), R"KJ(5  )KJ");
+    KJP("p6hugefmt171", R"KJ({ '%*d' % (3, 5) })KJ", kj_obj({}), R"KJ(  5)KJ");
+    KJP("p6hugefmt172", R"KJ({ '%.*f' % (-1, 2.5) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6hugefmt173", R"KJ({ '%.*f' % (0, 2.5) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6hugefmt174", R"KJ({ '%.*f' % (3, 2.5) })KJ", kj_obj({}), R"KJ(2.500)KJ");
+    KJP("p6hugefmt175", R"KJ({ "" * 2**40 })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6hugefmt176", R"KJ({ 2**40 * "" })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6hugefmt177", R"KJ({ "" * 2**62 })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6hugefmt178", R"KJ({ "" * 9223372036854775807 })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6hugefmt179", R"KJ({ [] * 2**40 })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6hugefmt180", R"KJ({ 2**40 * [] })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6hugefmt181", R"KJ({ () * 2**62 })KJ", kj_obj({}), R"KJ(())KJ");
+    KJP("p6hugefmt182", R"KJ({ "" * 3 }|)KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("p6hugefmt183", R"KJ({ "ab" * 0 }|)KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("p6hugefmt184", R"KJ({ [1] * 0 })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6hugefmt185", R"KJ({ "" * (-5) }|)KJ", kj_obj({}), R"KJ(|)KJ");
+    KJP("p6hugefmt186", R"KJ({ "" * 2**40 ~ 'x' })KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("p6hugefmt187", R"KJ({ range(5, -9223372036854775807, -1) })KJ", kj_obj({}), R"KJ(range(5, -9223372036854775807, -1))KJ");
+    // python: OverflowError: Python int too large to convert to C ssize_t
+    KJP_ERR("p6hugefmt188", R"KJ({ range(5, -9223372036854775807, -1)|length })KJ", kj_obj({}));
+    KJP("p6hugefmt189", R"KJ({ range(5, -9223372036854775807, -1)|first })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p6hugefmt190", R"KJ({ range(5, -9223372036854775807, -1)|last })KJ", kj_obj({}), R"KJ(-9223372036854775806)KJ");
+    // python: OverflowError: Python int too large to convert to C ssize_t
+    KJP_ERR("p6hugefmt191", R"KJ({ range(5, -9223372036854775807, -1)|list|length })KJ", kj_obj({}));
+    KJP("p6hugefmt192", R"KJ({ range(0, 9223372036854775807)|length })KJ", kj_obj({}), R"KJ(9223372036854775807)KJ");
+    KJP("p6hugefmt193", R"KJ({ range(0, 9223372036854775807)|first })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6hugefmt194", R"KJ({ range(0, 9223372036854775807)|last })KJ", kj_obj({}), R"KJ(9223372036854775806)KJ");
+    // python: OverflowError: Python int too large to convert to C ssize_t
+    KJP_ERR("p6hugefmt195", R"KJ({ range(-9223372036854775807, 9223372036854775807)|length })KJ", kj_obj({}));
+    KJP("p6hugefmt196", R"KJ({ range(-9223372036854775807, 9223372036854775807) })KJ", kj_obj({}), R"KJ(range(-9223372036854775807, 9223372036854775807))KJ");
+    KJP("p6hugefmt197", R"KJ({ range(-9223372036854775807, 9223372036854775807)|first })KJ", kj_obj({}), R"KJ(-9223372036854775807)KJ");
+    KJP("p6hugefmt198", R"KJ({ range(-9223372036854775807, 9223372036854775807)|last })KJ", kj_obj({}), R"KJ(9223372036854775806)KJ");
+    KJP("p6hugefmt199", R"KJ({ range(-9223372036854775807, 9223372036854775807, 2)|length })KJ", kj_obj({}), R"KJ(9223372036854775807)KJ");
+    KJP("p6hugefmt200", R"KJ({ range(-9223372036854775807, 9223372036854775807, 3)|length })KJ", kj_obj({}), R"KJ(6148914691236517205)KJ");
+    KJP("p6hugefmt201", R"KJ({ range(-9223372036854775807, 9223372036854775807, 4)|last })KJ", kj_obj({}), R"KJ(9223372036854775805)KJ");
+    KJP("p6hugefmt202", R"KJ({ range(9223372036854775807, -9223372036854775807, -2)|last })KJ", kj_obj({}), R"KJ(-9223372036854775805)KJ");
+    KJP("p6hugefmt203", R"KJ({ range(0, -9223372036854775807, -1)|length })KJ", kj_obj({}), R"KJ(9223372036854775807)KJ");
+    KJP("p6hugefmt204", R"KJ({ range(2**62)|length })KJ", kj_obj({}), R"KJ(4611686018427387904)KJ");
+    KJP("p6hugefmt205", R"KJ({ range(2**62, 0, -1)|length })KJ", kj_obj({}), R"KJ(4611686018427387904)KJ");
+    KJP("p6hugefmt206", R"KJ({ range(2**62, -2**62, -1)|length })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6hugefmt207", R"KJ({ range(2**62, -2**62, -1)|last })KJ", kj_obj({}), R"KJ()KJ");
+    // python: OverflowError: Python int too large to convert to C ssize_t
+    KJP_ERR("p6hugefmt208", R"KJ({ range(5, -9223372036854775807, -1)|list })KJ", kj_obj({}));
+    KJP("p6hugefmt209", R"KJ({ range(5, -9223372036854775807, -1) is sequence })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6hugefmt210", R"KJ({ range(5, -9223372036854775807, -1)|string })KJ", kj_obj({}), R"KJ(range(5, -9223372036854775807, -1))KJ");
+    KJP("p6hugefmt211", R"KJ({ range(5, -9223372036854775807, -1)|first|string })KJ", kj_obj({}), R"KJ(5)KJ");
+}
+
+// ---- p6countbounds: str.count with an empty needle counts len+1 positions only when start <= end after clamping, and 0 when the range is inverted or starts past the end
+static void test_group_p6countbounds() {
+    KJP("p6countbounds000", R"KJ({ 'abc'.count('', -5, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds001", R"KJ({ 'abc'.count('', -5, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds002", R"KJ({ 'abc'.count('', -5, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds003", R"KJ({ 'abc'.count('', -5, -2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds004", R"KJ({ 'abc'.count('', -5, -1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds005", R"KJ({ 'abc'.count('', -5, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds006", R"KJ({ 'abc'.count('', -5, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds007", R"KJ({ 'abc'.count('', -5, 2) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds008", R"KJ({ 'abc'.count('', -5, 3) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds009", R"KJ({ 'abc'.count('', -5, 4) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds010", R"KJ({ 'abc'.count('', -5, 5) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds011", R"KJ({ 'abc'.count('', -4, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds012", R"KJ({ 'abc'.count('', -4, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds013", R"KJ({ 'abc'.count('', -4, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds014", R"KJ({ 'abc'.count('', -4, -2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds015", R"KJ({ 'abc'.count('', -4, -1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds016", R"KJ({ 'abc'.count('', -4, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds017", R"KJ({ 'abc'.count('', -4, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds018", R"KJ({ 'abc'.count('', -4, 2) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds019", R"KJ({ 'abc'.count('', -4, 3) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds020", R"KJ({ 'abc'.count('', -4, 4) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds021", R"KJ({ 'abc'.count('', -4, 5) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds022", R"KJ({ 'abc'.count('', -3, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds023", R"KJ({ 'abc'.count('', -3, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds024", R"KJ({ 'abc'.count('', -3, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds025", R"KJ({ 'abc'.count('', -3, -2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds026", R"KJ({ 'abc'.count('', -3, -1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds027", R"KJ({ 'abc'.count('', -3, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds028", R"KJ({ 'abc'.count('', -3, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds029", R"KJ({ 'abc'.count('', -3, 2) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds030", R"KJ({ 'abc'.count('', -3, 3) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds031", R"KJ({ 'abc'.count('', -3, 4) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds032", R"KJ({ 'abc'.count('', -3, 5) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds033", R"KJ({ 'abc'.count('', -2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds034", R"KJ({ 'abc'.count('', -2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds035", R"KJ({ 'abc'.count('', -2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds036", R"KJ({ 'abc'.count('', -2, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds037", R"KJ({ 'abc'.count('', -2, -1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds038", R"KJ({ 'abc'.count('', -2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds039", R"KJ({ 'abc'.count('', -2, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds040", R"KJ({ 'abc'.count('', -2, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds041", R"KJ({ 'abc'.count('', -2, 3) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds042", R"KJ({ 'abc'.count('', -2, 4) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds043", R"KJ({ 'abc'.count('', -2, 5) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds044", R"KJ({ 'abc'.count('', -1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds045", R"KJ({ 'abc'.count('', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds046", R"KJ({ 'abc'.count('', -1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds047", R"KJ({ 'abc'.count('', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds048", R"KJ({ 'abc'.count('', -1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds049", R"KJ({ 'abc'.count('', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds050", R"KJ({ 'abc'.count('', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds051", R"KJ({ 'abc'.count('', -1, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds052", R"KJ({ 'abc'.count('', -1, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds053", R"KJ({ 'abc'.count('', -1, 4) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds054", R"KJ({ 'abc'.count('', -1, 5) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds055", R"KJ({ 'abc'.count('', 0, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds056", R"KJ({ 'abc'.count('', 0, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds057", R"KJ({ 'abc'.count('', 0, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds058", R"KJ({ 'abc'.count('', 0, -2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds059", R"KJ({ 'abc'.count('', 0, -1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds060", R"KJ({ 'abc'.count('', 0, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds061", R"KJ({ 'abc'.count('', 0, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds062", R"KJ({ 'abc'.count('', 0, 2) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds063", R"KJ({ 'abc'.count('', 0, 3) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds064", R"KJ({ 'abc'.count('', 0, 4) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds065", R"KJ({ 'abc'.count('', 0, 5) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds066", R"KJ({ 'abc'.count('', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds067", R"KJ({ 'abc'.count('', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds068", R"KJ({ 'abc'.count('', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds069", R"KJ({ 'abc'.count('', 1, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds070", R"KJ({ 'abc'.count('', 1, -1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds071", R"KJ({ 'abc'.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds072", R"KJ({ 'abc'.count('', 1, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds073", R"KJ({ 'abc'.count('', 1, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds074", R"KJ({ 'abc'.count('', 1, 3) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds075", R"KJ({ 'abc'.count('', 1, 4) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds076", R"KJ({ 'abc'.count('', 1, 5) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds077", R"KJ({ 'abc'.count('', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds078", R"KJ({ 'abc'.count('', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds079", R"KJ({ 'abc'.count('', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds080", R"KJ({ 'abc'.count('', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds081", R"KJ({ 'abc'.count('', 2, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds082", R"KJ({ 'abc'.count('', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds083", R"KJ({ 'abc'.count('', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds084", R"KJ({ 'abc'.count('', 2, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds085", R"KJ({ 'abc'.count('', 2, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds086", R"KJ({ 'abc'.count('', 2, 4) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds087", R"KJ({ 'abc'.count('', 2, 5) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds088", R"KJ({ 'abc'.count('', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds089", R"KJ({ 'abc'.count('', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds090", R"KJ({ 'abc'.count('', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds091", R"KJ({ 'abc'.count('', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds092", R"KJ({ 'abc'.count('', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds093", R"KJ({ 'abc'.count('', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds094", R"KJ({ 'abc'.count('', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds095", R"KJ({ 'abc'.count('', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds096", R"KJ({ 'abc'.count('', 3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds097", R"KJ({ 'abc'.count('', 3, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds098", R"KJ({ 'abc'.count('', 3, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds099", R"KJ({ 'abc'.count('', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds100", R"KJ({ 'abc'.count('', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds101", R"KJ({ 'abc'.count('', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds102", R"KJ({ 'abc'.count('', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds103", R"KJ({ 'abc'.count('', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds104", R"KJ({ 'abc'.count('', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds105", R"KJ({ 'abc'.count('', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds106", R"KJ({ 'abc'.count('', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds107", R"KJ({ 'abc'.count('', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds108", R"KJ({ 'abc'.count('', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds109", R"KJ({ 'abc'.count('', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds110", R"KJ({ 'abc'.count('', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds111", R"KJ({ 'abc'.count('', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds112", R"KJ({ 'abc'.count('', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds113", R"KJ({ 'abc'.count('', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds114", R"KJ({ 'abc'.count('', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds115", R"KJ({ 'abc'.count('', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds116", R"KJ({ 'abc'.count('', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds117", R"KJ({ 'abc'.count('', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds118", R"KJ({ 'abc'.count('', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds119", R"KJ({ 'abc'.count('', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds120", R"KJ({ 'abc'.count('', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds121", R"KJ({ 'abc'.count('b', -5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds122", R"KJ({ 'abc'.count('b', -5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds123", R"KJ({ 'abc'.count('b', -5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds124", R"KJ({ 'abc'.count('b', -5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds125", R"KJ({ 'abc'.count('b', -5, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds126", R"KJ({ 'abc'.count('b', -5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds127", R"KJ({ 'abc'.count('b', -5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds128", R"KJ({ 'abc'.count('b', -5, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds129", R"KJ({ 'abc'.count('b', -5, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds130", R"KJ({ 'abc'.count('b', -5, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds131", R"KJ({ 'abc'.count('b', -5, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds132", R"KJ({ 'abc'.count('b', -4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds133", R"KJ({ 'abc'.count('b', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds134", R"KJ({ 'abc'.count('b', -4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds135", R"KJ({ 'abc'.count('b', -4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds136", R"KJ({ 'abc'.count('b', -4, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds137", R"KJ({ 'abc'.count('b', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds138", R"KJ({ 'abc'.count('b', -4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds139", R"KJ({ 'abc'.count('b', -4, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds140", R"KJ({ 'abc'.count('b', -4, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds141", R"KJ({ 'abc'.count('b', -4, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds142", R"KJ({ 'abc'.count('b', -4, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds143", R"KJ({ 'abc'.count('b', -3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds144", R"KJ({ 'abc'.count('b', -3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds145", R"KJ({ 'abc'.count('b', -3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds146", R"KJ({ 'abc'.count('b', -3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds147", R"KJ({ 'abc'.count('b', -3, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds148", R"KJ({ 'abc'.count('b', -3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds149", R"KJ({ 'abc'.count('b', -3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds150", R"KJ({ 'abc'.count('b', -3, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds151", R"KJ({ 'abc'.count('b', -3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds152", R"KJ({ 'abc'.count('b', -3, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds153", R"KJ({ 'abc'.count('b', -3, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds154", R"KJ({ 'abc'.count('b', -2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds155", R"KJ({ 'abc'.count('b', -2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds156", R"KJ({ 'abc'.count('b', -2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds157", R"KJ({ 'abc'.count('b', -2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds158", R"KJ({ 'abc'.count('b', -2, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds159", R"KJ({ 'abc'.count('b', -2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds160", R"KJ({ 'abc'.count('b', -2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds161", R"KJ({ 'abc'.count('b', -2, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds162", R"KJ({ 'abc'.count('b', -2, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds163", R"KJ({ 'abc'.count('b', -2, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds164", R"KJ({ 'abc'.count('b', -2, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds165", R"KJ({ 'abc'.count('b', -1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds166", R"KJ({ 'abc'.count('b', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds167", R"KJ({ 'abc'.count('b', -1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds168", R"KJ({ 'abc'.count('b', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds169", R"KJ({ 'abc'.count('b', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds170", R"KJ({ 'abc'.count('b', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds171", R"KJ({ 'abc'.count('b', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds172", R"KJ({ 'abc'.count('b', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds173", R"KJ({ 'abc'.count('b', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds174", R"KJ({ 'abc'.count('b', -1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds175", R"KJ({ 'abc'.count('b', -1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds176", R"KJ({ 'abc'.count('b', 0, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds177", R"KJ({ 'abc'.count('b', 0, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds178", R"KJ({ 'abc'.count('b', 0, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds179", R"KJ({ 'abc'.count('b', 0, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds180", R"KJ({ 'abc'.count('b', 0, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds181", R"KJ({ 'abc'.count('b', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds182", R"KJ({ 'abc'.count('b', 0, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds183", R"KJ({ 'abc'.count('b', 0, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds184", R"KJ({ 'abc'.count('b', 0, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds185", R"KJ({ 'abc'.count('b', 0, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds186", R"KJ({ 'abc'.count('b', 0, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds187", R"KJ({ 'abc'.count('b', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds188", R"KJ({ 'abc'.count('b', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds189", R"KJ({ 'abc'.count('b', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds190", R"KJ({ 'abc'.count('b', 1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds191", R"KJ({ 'abc'.count('b', 1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds192", R"KJ({ 'abc'.count('b', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds193", R"KJ({ 'abc'.count('b', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds194", R"KJ({ 'abc'.count('b', 1, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds195", R"KJ({ 'abc'.count('b', 1, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds196", R"KJ({ 'abc'.count('b', 1, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds197", R"KJ({ 'abc'.count('b', 1, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds198", R"KJ({ 'abc'.count('b', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds199", R"KJ({ 'abc'.count('b', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds200", R"KJ({ 'abc'.count('b', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds201", R"KJ({ 'abc'.count('b', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds202", R"KJ({ 'abc'.count('b', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds203", R"KJ({ 'abc'.count('b', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds204", R"KJ({ 'abc'.count('b', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds205", R"KJ({ 'abc'.count('b', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds206", R"KJ({ 'abc'.count('b', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds207", R"KJ({ 'abc'.count('b', 2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds208", R"KJ({ 'abc'.count('b', 2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds209", R"KJ({ 'abc'.count('b', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds210", R"KJ({ 'abc'.count('b', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds211", R"KJ({ 'abc'.count('b', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds212", R"KJ({ 'abc'.count('b', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds213", R"KJ({ 'abc'.count('b', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds214", R"KJ({ 'abc'.count('b', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds215", R"KJ({ 'abc'.count('b', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds216", R"KJ({ 'abc'.count('b', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds217", R"KJ({ 'abc'.count('b', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds218", R"KJ({ 'abc'.count('b', 3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds219", R"KJ({ 'abc'.count('b', 3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds220", R"KJ({ 'abc'.count('b', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds221", R"KJ({ 'abc'.count('b', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds222", R"KJ({ 'abc'.count('b', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds223", R"KJ({ 'abc'.count('b', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds224", R"KJ({ 'abc'.count('b', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds225", R"KJ({ 'abc'.count('b', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds226", R"KJ({ 'abc'.count('b', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds227", R"KJ({ 'abc'.count('b', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds228", R"KJ({ 'abc'.count('b', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds229", R"KJ({ 'abc'.count('b', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds230", R"KJ({ 'abc'.count('b', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds231", R"KJ({ 'abc'.count('b', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds232", R"KJ({ 'abc'.count('b', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds233", R"KJ({ 'abc'.count('b', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds234", R"KJ({ 'abc'.count('b', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds235", R"KJ({ 'abc'.count('b', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds236", R"KJ({ 'abc'.count('b', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds237", R"KJ({ 'abc'.count('b', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds238", R"KJ({ 'abc'.count('b', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds239", R"KJ({ 'abc'.count('b', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds240", R"KJ({ 'abc'.count('b', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds241", R"KJ({ 'abc'.count('b', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds242", R"KJ({ 'abc'.count('a', -5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds243", R"KJ({ 'abc'.count('a', -5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds244", R"KJ({ 'abc'.count('a', -5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds245", R"KJ({ 'abc'.count('a', -5, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds246", R"KJ({ 'abc'.count('a', -5, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds247", R"KJ({ 'abc'.count('a', -5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds248", R"KJ({ 'abc'.count('a', -5, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds249", R"KJ({ 'abc'.count('a', -5, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds250", R"KJ({ 'abc'.count('a', -5, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds251", R"KJ({ 'abc'.count('a', -5, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds252", R"KJ({ 'abc'.count('a', -5, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds253", R"KJ({ 'abc'.count('a', -4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds254", R"KJ({ 'abc'.count('a', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds255", R"KJ({ 'abc'.count('a', -4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds256", R"KJ({ 'abc'.count('a', -4, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds257", R"KJ({ 'abc'.count('a', -4, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds258", R"KJ({ 'abc'.count('a', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds259", R"KJ({ 'abc'.count('a', -4, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds260", R"KJ({ 'abc'.count('a', -4, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds261", R"KJ({ 'abc'.count('a', -4, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds262", R"KJ({ 'abc'.count('a', -4, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds263", R"KJ({ 'abc'.count('a', -4, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds264", R"KJ({ 'abc'.count('a', -3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds265", R"KJ({ 'abc'.count('a', -3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds266", R"KJ({ 'abc'.count('a', -3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds267", R"KJ({ 'abc'.count('a', -3, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds268", R"KJ({ 'abc'.count('a', -3, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds269", R"KJ({ 'abc'.count('a', -3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds270", R"KJ({ 'abc'.count('a', -3, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds271", R"KJ({ 'abc'.count('a', -3, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds272", R"KJ({ 'abc'.count('a', -3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds273", R"KJ({ 'abc'.count('a', -3, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds274", R"KJ({ 'abc'.count('a', -3, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds275", R"KJ({ 'abc'.count('a', -2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds276", R"KJ({ 'abc'.count('a', -2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds277", R"KJ({ 'abc'.count('a', -2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds278", R"KJ({ 'abc'.count('a', -2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds279", R"KJ({ 'abc'.count('a', -2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds280", R"KJ({ 'abc'.count('a', -2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds281", R"KJ({ 'abc'.count('a', -2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds282", R"KJ({ 'abc'.count('a', -2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds283", R"KJ({ 'abc'.count('a', -2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds284", R"KJ({ 'abc'.count('a', -2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds285", R"KJ({ 'abc'.count('a', -2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds286", R"KJ({ 'abc'.count('a', -1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds287", R"KJ({ 'abc'.count('a', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds288", R"KJ({ 'abc'.count('a', -1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds289", R"KJ({ 'abc'.count('a', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds290", R"KJ({ 'abc'.count('a', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds291", R"KJ({ 'abc'.count('a', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds292", R"KJ({ 'abc'.count('a', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds293", R"KJ({ 'abc'.count('a', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds294", R"KJ({ 'abc'.count('a', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds295", R"KJ({ 'abc'.count('a', -1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds296", R"KJ({ 'abc'.count('a', -1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds297", R"KJ({ 'abc'.count('a', 0, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds298", R"KJ({ 'abc'.count('a', 0, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds299", R"KJ({ 'abc'.count('a', 0, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds300", R"KJ({ 'abc'.count('a', 0, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds301", R"KJ({ 'abc'.count('a', 0, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds302", R"KJ({ 'abc'.count('a', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds303", R"KJ({ 'abc'.count('a', 0, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds304", R"KJ({ 'abc'.count('a', 0, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds305", R"KJ({ 'abc'.count('a', 0, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds306", R"KJ({ 'abc'.count('a', 0, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds307", R"KJ({ 'abc'.count('a', 0, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds308", R"KJ({ 'abc'.count('a', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds309", R"KJ({ 'abc'.count('a', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds310", R"KJ({ 'abc'.count('a', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds311", R"KJ({ 'abc'.count('a', 1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds312", R"KJ({ 'abc'.count('a', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds313", R"KJ({ 'abc'.count('a', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds314", R"KJ({ 'abc'.count('a', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds315", R"KJ({ 'abc'.count('a', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds316", R"KJ({ 'abc'.count('a', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds317", R"KJ({ 'abc'.count('a', 1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds318", R"KJ({ 'abc'.count('a', 1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds319", R"KJ({ 'abc'.count('a', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds320", R"KJ({ 'abc'.count('a', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds321", R"KJ({ 'abc'.count('a', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds322", R"KJ({ 'abc'.count('a', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds323", R"KJ({ 'abc'.count('a', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds324", R"KJ({ 'abc'.count('a', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds325", R"KJ({ 'abc'.count('a', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds326", R"KJ({ 'abc'.count('a', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds327", R"KJ({ 'abc'.count('a', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds328", R"KJ({ 'abc'.count('a', 2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds329", R"KJ({ 'abc'.count('a', 2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds330", R"KJ({ 'abc'.count('a', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds331", R"KJ({ 'abc'.count('a', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds332", R"KJ({ 'abc'.count('a', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds333", R"KJ({ 'abc'.count('a', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds334", R"KJ({ 'abc'.count('a', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds335", R"KJ({ 'abc'.count('a', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds336", R"KJ({ 'abc'.count('a', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds337", R"KJ({ 'abc'.count('a', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds338", R"KJ({ 'abc'.count('a', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds339", R"KJ({ 'abc'.count('a', 3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds340", R"KJ({ 'abc'.count('a', 3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds341", R"KJ({ 'abc'.count('a', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds342", R"KJ({ 'abc'.count('a', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds343", R"KJ({ 'abc'.count('a', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds344", R"KJ({ 'abc'.count('a', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds345", R"KJ({ 'abc'.count('a', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds346", R"KJ({ 'abc'.count('a', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds347", R"KJ({ 'abc'.count('a', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds348", R"KJ({ 'abc'.count('a', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds349", R"KJ({ 'abc'.count('a', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds350", R"KJ({ 'abc'.count('a', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds351", R"KJ({ 'abc'.count('a', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds352", R"KJ({ 'abc'.count('a', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds353", R"KJ({ 'abc'.count('a', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds354", R"KJ({ 'abc'.count('a', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds355", R"KJ({ 'abc'.count('a', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds356", R"KJ({ 'abc'.count('a', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds357", R"KJ({ 'abc'.count('a', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds358", R"KJ({ 'abc'.count('a', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds359", R"KJ({ 'abc'.count('a', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds360", R"KJ({ 'abc'.count('a', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds361", R"KJ({ 'abc'.count('a', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds362", R"KJ({ 'abc'.count('a', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds363", R"KJ({ ''.count('', -5, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds364", R"KJ({ ''.count('', -5, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds365", R"KJ({ ''.count('', -5, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds366", R"KJ({ ''.count('', -5, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds367", R"KJ({ ''.count('', -5, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds368", R"KJ({ ''.count('', -5, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds369", R"KJ({ ''.count('', -5, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds370", R"KJ({ ''.count('', -5, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds371", R"KJ({ ''.count('', -5, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds372", R"KJ({ ''.count('', -5, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds373", R"KJ({ ''.count('', -5, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds374", R"KJ({ ''.count('', -4, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds375", R"KJ({ ''.count('', -4, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds376", R"KJ({ ''.count('', -4, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds377", R"KJ({ ''.count('', -4, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds378", R"KJ({ ''.count('', -4, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds379", R"KJ({ ''.count('', -4, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds380", R"KJ({ ''.count('', -4, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds381", R"KJ({ ''.count('', -4, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds382", R"KJ({ ''.count('', -4, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds383", R"KJ({ ''.count('', -4, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds384", R"KJ({ ''.count('', -4, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds385", R"KJ({ ''.count('', -3, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds386", R"KJ({ ''.count('', -3, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds387", R"KJ({ ''.count('', -3, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds388", R"KJ({ ''.count('', -3, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds389", R"KJ({ ''.count('', -3, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds390", R"KJ({ ''.count('', -3, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds391", R"KJ({ ''.count('', -3, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds392", R"KJ({ ''.count('', -3, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds393", R"KJ({ ''.count('', -3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds394", R"KJ({ ''.count('', -3, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds395", R"KJ({ ''.count('', -3, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds396", R"KJ({ ''.count('', -2, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds397", R"KJ({ ''.count('', -2, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds398", R"KJ({ ''.count('', -2, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds399", R"KJ({ ''.count('', -2, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds400", R"KJ({ ''.count('', -2, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds401", R"KJ({ ''.count('', -2, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds402", R"KJ({ ''.count('', -2, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds403", R"KJ({ ''.count('', -2, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds404", R"KJ({ ''.count('', -2, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds405", R"KJ({ ''.count('', -2, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds406", R"KJ({ ''.count('', -2, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds407", R"KJ({ ''.count('', -1, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds408", R"KJ({ ''.count('', -1, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds409", R"KJ({ ''.count('', -1, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds410", R"KJ({ ''.count('', -1, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds411", R"KJ({ ''.count('', -1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds412", R"KJ({ ''.count('', -1, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds413", R"KJ({ ''.count('', -1, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds414", R"KJ({ ''.count('', -1, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds415", R"KJ({ ''.count('', -1, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds416", R"KJ({ ''.count('', -1, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds417", R"KJ({ ''.count('', -1, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds418", R"KJ({ ''.count('', 0, -5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds419", R"KJ({ ''.count('', 0, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds420", R"KJ({ ''.count('', 0, -3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds421", R"KJ({ ''.count('', 0, -2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds422", R"KJ({ ''.count('', 0, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds423", R"KJ({ ''.count('', 0, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds424", R"KJ({ ''.count('', 0, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds425", R"KJ({ ''.count('', 0, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds426", R"KJ({ ''.count('', 0, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds427", R"KJ({ ''.count('', 0, 4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds428", R"KJ({ ''.count('', 0, 5) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds429", R"KJ({ ''.count('', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds430", R"KJ({ ''.count('', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds431", R"KJ({ ''.count('', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds432", R"KJ({ ''.count('', 1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds433", R"KJ({ ''.count('', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds434", R"KJ({ ''.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds435", R"KJ({ ''.count('', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds436", R"KJ({ ''.count('', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds437", R"KJ({ ''.count('', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds438", R"KJ({ ''.count('', 1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds439", R"KJ({ ''.count('', 1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds440", R"KJ({ ''.count('', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds441", R"KJ({ ''.count('', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds442", R"KJ({ ''.count('', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds443", R"KJ({ ''.count('', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds444", R"KJ({ ''.count('', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds445", R"KJ({ ''.count('', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds446", R"KJ({ ''.count('', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds447", R"KJ({ ''.count('', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds448", R"KJ({ ''.count('', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds449", R"KJ({ ''.count('', 2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds450", R"KJ({ ''.count('', 2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds451", R"KJ({ ''.count('', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds452", R"KJ({ ''.count('', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds453", R"KJ({ ''.count('', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds454", R"KJ({ ''.count('', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds455", R"KJ({ ''.count('', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds456", R"KJ({ ''.count('', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds457", R"KJ({ ''.count('', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds458", R"KJ({ ''.count('', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds459", R"KJ({ ''.count('', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds460", R"KJ({ ''.count('', 3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds461", R"KJ({ ''.count('', 3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds462", R"KJ({ ''.count('', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds463", R"KJ({ ''.count('', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds464", R"KJ({ ''.count('', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds465", R"KJ({ ''.count('', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds466", R"KJ({ ''.count('', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds467", R"KJ({ ''.count('', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds468", R"KJ({ ''.count('', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds469", R"KJ({ ''.count('', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds470", R"KJ({ ''.count('', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds471", R"KJ({ ''.count('', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds472", R"KJ({ ''.count('', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds473", R"KJ({ ''.count('', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds474", R"KJ({ ''.count('', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds475", R"KJ({ ''.count('', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds476", R"KJ({ ''.count('', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds477", R"KJ({ ''.count('', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds478", R"KJ({ ''.count('', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds479", R"KJ({ ''.count('', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds480", R"KJ({ ''.count('', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds481", R"KJ({ ''.count('', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds482", R"KJ({ ''.count('', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds483", R"KJ({ ''.count('', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds484", R"KJ({ ''.count('b', -5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds485", R"KJ({ ''.count('b', -5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds486", R"KJ({ ''.count('b', -5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds487", R"KJ({ ''.count('b', -5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds488", R"KJ({ ''.count('b', -5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds489", R"KJ({ ''.count('b', -5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds490", R"KJ({ ''.count('b', -5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds491", R"KJ({ ''.count('b', -5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds492", R"KJ({ ''.count('b', -5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds493", R"KJ({ ''.count('b', -5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds494", R"KJ({ ''.count('b', -5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds495", R"KJ({ ''.count('b', -4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds496", R"KJ({ ''.count('b', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds497", R"KJ({ ''.count('b', -4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds498", R"KJ({ ''.count('b', -4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds499", R"KJ({ ''.count('b', -4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds500", R"KJ({ ''.count('b', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds501", R"KJ({ ''.count('b', -4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds502", R"KJ({ ''.count('b', -4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds503", R"KJ({ ''.count('b', -4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds504", R"KJ({ ''.count('b', -4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds505", R"KJ({ ''.count('b', -4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds506", R"KJ({ ''.count('b', -3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds507", R"KJ({ ''.count('b', -3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds508", R"KJ({ ''.count('b', -3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds509", R"KJ({ ''.count('b', -3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds510", R"KJ({ ''.count('b', -3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds511", R"KJ({ ''.count('b', -3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds512", R"KJ({ ''.count('b', -3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds513", R"KJ({ ''.count('b', -3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds514", R"KJ({ ''.count('b', -3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds515", R"KJ({ ''.count('b', -3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds516", R"KJ({ ''.count('b', -3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds517", R"KJ({ ''.count('b', -2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds518", R"KJ({ ''.count('b', -2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds519", R"KJ({ ''.count('b', -2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds520", R"KJ({ ''.count('b', -2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds521", R"KJ({ ''.count('b', -2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds522", R"KJ({ ''.count('b', -2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds523", R"KJ({ ''.count('b', -2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds524", R"KJ({ ''.count('b', -2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds525", R"KJ({ ''.count('b', -2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds526", R"KJ({ ''.count('b', -2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds527", R"KJ({ ''.count('b', -2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds528", R"KJ({ ''.count('b', -1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds529", R"KJ({ ''.count('b', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds530", R"KJ({ ''.count('b', -1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds531", R"KJ({ ''.count('b', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds532", R"KJ({ ''.count('b', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds533", R"KJ({ ''.count('b', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds534", R"KJ({ ''.count('b', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds535", R"KJ({ ''.count('b', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds536", R"KJ({ ''.count('b', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds537", R"KJ({ ''.count('b', -1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds538", R"KJ({ ''.count('b', -1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds539", R"KJ({ ''.count('b', 0, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds540", R"KJ({ ''.count('b', 0, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds541", R"KJ({ ''.count('b', 0, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds542", R"KJ({ ''.count('b', 0, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds543", R"KJ({ ''.count('b', 0, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds544", R"KJ({ ''.count('b', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds545", R"KJ({ ''.count('b', 0, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds546", R"KJ({ ''.count('b', 0, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds547", R"KJ({ ''.count('b', 0, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds548", R"KJ({ ''.count('b', 0, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds549", R"KJ({ ''.count('b', 0, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds550", R"KJ({ ''.count('b', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds551", R"KJ({ ''.count('b', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds552", R"KJ({ ''.count('b', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds553", R"KJ({ ''.count('b', 1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds554", R"KJ({ ''.count('b', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds555", R"KJ({ ''.count('b', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds556", R"KJ({ ''.count('b', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds557", R"KJ({ ''.count('b', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds558", R"KJ({ ''.count('b', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds559", R"KJ({ ''.count('b', 1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds560", R"KJ({ ''.count('b', 1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds561", R"KJ({ ''.count('b', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds562", R"KJ({ ''.count('b', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds563", R"KJ({ ''.count('b', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds564", R"KJ({ ''.count('b', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds565", R"KJ({ ''.count('b', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds566", R"KJ({ ''.count('b', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds567", R"KJ({ ''.count('b', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds568", R"KJ({ ''.count('b', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds569", R"KJ({ ''.count('b', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds570", R"KJ({ ''.count('b', 2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds571", R"KJ({ ''.count('b', 2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds572", R"KJ({ ''.count('b', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds573", R"KJ({ ''.count('b', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds574", R"KJ({ ''.count('b', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds575", R"KJ({ ''.count('b', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds576", R"KJ({ ''.count('b', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds577", R"KJ({ ''.count('b', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds578", R"KJ({ ''.count('b', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds579", R"KJ({ ''.count('b', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds580", R"KJ({ ''.count('b', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds581", R"KJ({ ''.count('b', 3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds582", R"KJ({ ''.count('b', 3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds583", R"KJ({ ''.count('b', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds584", R"KJ({ ''.count('b', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds585", R"KJ({ ''.count('b', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds586", R"KJ({ ''.count('b', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds587", R"KJ({ ''.count('b', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds588", R"KJ({ ''.count('b', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds589", R"KJ({ ''.count('b', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds590", R"KJ({ ''.count('b', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds591", R"KJ({ ''.count('b', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds592", R"KJ({ ''.count('b', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds593", R"KJ({ ''.count('b', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds594", R"KJ({ ''.count('b', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds595", R"KJ({ ''.count('b', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds596", R"KJ({ ''.count('b', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds597", R"KJ({ ''.count('b', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds598", R"KJ({ ''.count('b', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds599", R"KJ({ ''.count('b', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds600", R"KJ({ ''.count('b', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds601", R"KJ({ ''.count('b', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds602", R"KJ({ ''.count('b', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds603", R"KJ({ ''.count('b', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds604", R"KJ({ ''.count('b', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds605", R"KJ({ ''.count('a', -5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds606", R"KJ({ ''.count('a', -5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds607", R"KJ({ ''.count('a', -5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds608", R"KJ({ ''.count('a', -5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds609", R"KJ({ ''.count('a', -5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds610", R"KJ({ ''.count('a', -5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds611", R"KJ({ ''.count('a', -5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds612", R"KJ({ ''.count('a', -5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds613", R"KJ({ ''.count('a', -5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds614", R"KJ({ ''.count('a', -5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds615", R"KJ({ ''.count('a', -5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds616", R"KJ({ ''.count('a', -4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds617", R"KJ({ ''.count('a', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds618", R"KJ({ ''.count('a', -4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds619", R"KJ({ ''.count('a', -4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds620", R"KJ({ ''.count('a', -4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds621", R"KJ({ ''.count('a', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds622", R"KJ({ ''.count('a', -4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds623", R"KJ({ ''.count('a', -4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds624", R"KJ({ ''.count('a', -4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds625", R"KJ({ ''.count('a', -4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds626", R"KJ({ ''.count('a', -4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds627", R"KJ({ ''.count('a', -3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds628", R"KJ({ ''.count('a', -3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds629", R"KJ({ ''.count('a', -3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds630", R"KJ({ ''.count('a', -3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds631", R"KJ({ ''.count('a', -3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds632", R"KJ({ ''.count('a', -3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds633", R"KJ({ ''.count('a', -3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds634", R"KJ({ ''.count('a', -3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds635", R"KJ({ ''.count('a', -3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds636", R"KJ({ ''.count('a', -3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds637", R"KJ({ ''.count('a', -3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds638", R"KJ({ ''.count('a', -2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds639", R"KJ({ ''.count('a', -2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds640", R"KJ({ ''.count('a', -2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds641", R"KJ({ ''.count('a', -2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds642", R"KJ({ ''.count('a', -2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds643", R"KJ({ ''.count('a', -2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds644", R"KJ({ ''.count('a', -2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds645", R"KJ({ ''.count('a', -2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds646", R"KJ({ ''.count('a', -2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds647", R"KJ({ ''.count('a', -2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds648", R"KJ({ ''.count('a', -2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds649", R"KJ({ ''.count('a', -1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds650", R"KJ({ ''.count('a', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds651", R"KJ({ ''.count('a', -1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds652", R"KJ({ ''.count('a', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds653", R"KJ({ ''.count('a', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds654", R"KJ({ ''.count('a', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds655", R"KJ({ ''.count('a', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds656", R"KJ({ ''.count('a', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds657", R"KJ({ ''.count('a', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds658", R"KJ({ ''.count('a', -1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds659", R"KJ({ ''.count('a', -1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds660", R"KJ({ ''.count('a', 0, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds661", R"KJ({ ''.count('a', 0, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds662", R"KJ({ ''.count('a', 0, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds663", R"KJ({ ''.count('a', 0, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds664", R"KJ({ ''.count('a', 0, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds665", R"KJ({ ''.count('a', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds666", R"KJ({ ''.count('a', 0, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds667", R"KJ({ ''.count('a', 0, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds668", R"KJ({ ''.count('a', 0, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds669", R"KJ({ ''.count('a', 0, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds670", R"KJ({ ''.count('a', 0, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds671", R"KJ({ ''.count('a', 1, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds672", R"KJ({ ''.count('a', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds673", R"KJ({ ''.count('a', 1, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds674", R"KJ({ ''.count('a', 1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds675", R"KJ({ ''.count('a', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds676", R"KJ({ ''.count('a', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds677", R"KJ({ ''.count('a', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds678", R"KJ({ ''.count('a', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds679", R"KJ({ ''.count('a', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds680", R"KJ({ ''.count('a', 1, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds681", R"KJ({ ''.count('a', 1, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds682", R"KJ({ ''.count('a', 2, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds683", R"KJ({ ''.count('a', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds684", R"KJ({ ''.count('a', 2, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds685", R"KJ({ ''.count('a', 2, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds686", R"KJ({ ''.count('a', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds687", R"KJ({ ''.count('a', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds688", R"KJ({ ''.count('a', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds689", R"KJ({ ''.count('a', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds690", R"KJ({ ''.count('a', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds691", R"KJ({ ''.count('a', 2, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds692", R"KJ({ ''.count('a', 2, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds693", R"KJ({ ''.count('a', 3, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds694", R"KJ({ ''.count('a', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds695", R"KJ({ ''.count('a', 3, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds696", R"KJ({ ''.count('a', 3, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds697", R"KJ({ ''.count('a', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds698", R"KJ({ ''.count('a', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds699", R"KJ({ ''.count('a', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds700", R"KJ({ ''.count('a', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds701", R"KJ({ ''.count('a', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds702", R"KJ({ ''.count('a', 3, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds703", R"KJ({ ''.count('a', 3, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds704", R"KJ({ ''.count('a', 4, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds705", R"KJ({ ''.count('a', 4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds706", R"KJ({ ''.count('a', 4, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds707", R"KJ({ ''.count('a', 4, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds708", R"KJ({ ''.count('a', 4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds709", R"KJ({ ''.count('a', 4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds710", R"KJ({ ''.count('a', 4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds711", R"KJ({ ''.count('a', 4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds712", R"KJ({ ''.count('a', 4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds713", R"KJ({ ''.count('a', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds714", R"KJ({ ''.count('a', 4, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds715", R"KJ({ ''.count('a', 5, -5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds716", R"KJ({ ''.count('a', 5, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds717", R"KJ({ ''.count('a', 5, -3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds718", R"KJ({ ''.count('a', 5, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds719", R"KJ({ ''.count('a', 5, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds720", R"KJ({ ''.count('a', 5, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds721", R"KJ({ ''.count('a', 5, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds722", R"KJ({ ''.count('a', 5, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds723", R"KJ({ ''.count('a', 5, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds724", R"KJ({ ''.count('a', 5, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds725", R"KJ({ ''.count('a', 5, 5) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds726", R"KJ({ 'a'.count('', -4, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds727", R"KJ({ 'a'.count('', -4, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds728", R"KJ({ 'a'.count('', -4, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds729", R"KJ({ 'a'.count('', -4, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds730", R"KJ({ 'a'.count('', -4, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds731", R"KJ({ 'a'.count('', -4, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds732", R"KJ({ 'a'.count('', -4, 7) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds733", R"KJ({ 'a'.count('', -1, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds734", R"KJ({ 'a'.count('', -1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds735", R"KJ({ 'a'.count('', -1, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds736", R"KJ({ 'a'.count('', -1, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds737", R"KJ({ 'a'.count('', -1, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds738", R"KJ({ 'a'.count('', -1, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds739", R"KJ({ 'a'.count('', -1, 7) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds740", R"KJ({ 'a'.count('', 0, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds741", R"KJ({ 'a'.count('', 0, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds742", R"KJ({ 'a'.count('', 0, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds743", R"KJ({ 'a'.count('', 0, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds744", R"KJ({ 'a'.count('', 0, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds745", R"KJ({ 'a'.count('', 0, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds746", R"KJ({ 'a'.count('', 0, 7) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds747", R"KJ({ 'a'.count('', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds748", R"KJ({ 'a'.count('', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds749", R"KJ({ 'a'.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds750", R"KJ({ 'a'.count('', 1, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds751", R"KJ({ 'a'.count('', 1, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds752", R"KJ({ 'a'.count('', 1, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds753", R"KJ({ 'a'.count('', 1, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds754", R"KJ({ 'a'.count('', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds755", R"KJ({ 'a'.count('', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds756", R"KJ({ 'a'.count('', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds757", R"KJ({ 'a'.count('', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds758", R"KJ({ 'a'.count('', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds759", R"KJ({ 'a'.count('', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds760", R"KJ({ 'a'.count('', 2, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds761", R"KJ({ 'a'.count('', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds762", R"KJ({ 'a'.count('', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds763", R"KJ({ 'a'.count('', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds764", R"KJ({ 'a'.count('', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds765", R"KJ({ 'a'.count('', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds766", R"KJ({ 'a'.count('', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds767", R"KJ({ 'a'.count('', 3, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds768", R"KJ({ 'a'.count('', 7, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds769", R"KJ({ 'a'.count('', 7, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds770", R"KJ({ 'a'.count('', 7, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds771", R"KJ({ 'a'.count('', 7, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds772", R"KJ({ 'a'.count('', 7, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds773", R"KJ({ 'a'.count('', 7, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds774", R"KJ({ 'a'.count('', 7, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds775", R"KJ({ 'a'.count('a', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds776", R"KJ({ 'a'.count('a', -4, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds777", R"KJ({ 'a'.count('a', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds778", R"KJ({ 'a'.count('a', -4, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds779", R"KJ({ 'a'.count('a', -4, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds780", R"KJ({ 'a'.count('a', -4, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds781", R"KJ({ 'a'.count('a', -4, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds782", R"KJ({ 'a'.count('a', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds783", R"KJ({ 'a'.count('a', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds784", R"KJ({ 'a'.count('a', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds785", R"KJ({ 'a'.count('a', -1, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds786", R"KJ({ 'a'.count('a', -1, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds787", R"KJ({ 'a'.count('a', -1, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds788", R"KJ({ 'a'.count('a', -1, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds789", R"KJ({ 'a'.count('a', 0, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds790", R"KJ({ 'a'.count('a', 0, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds791", R"KJ({ 'a'.count('a', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds792", R"KJ({ 'a'.count('a', 0, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds793", R"KJ({ 'a'.count('a', 0, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds794", R"KJ({ 'a'.count('a', 0, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds795", R"KJ({ 'a'.count('a', 0, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds796", R"KJ({ 'a'.count('a', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds797", R"KJ({ 'a'.count('a', 1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds798", R"KJ({ 'a'.count('a', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds799", R"KJ({ 'a'.count('a', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds800", R"KJ({ 'a'.count('a', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds801", R"KJ({ 'a'.count('a', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds802", R"KJ({ 'a'.count('a', 1, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds803", R"KJ({ 'a'.count('a', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds804", R"KJ({ 'a'.count('a', 2, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds805", R"KJ({ 'a'.count('a', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds806", R"KJ({ 'a'.count('a', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds807", R"KJ({ 'a'.count('a', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds808", R"KJ({ 'a'.count('a', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds809", R"KJ({ 'a'.count('a', 2, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds810", R"KJ({ 'a'.count('a', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds811", R"KJ({ 'a'.count('a', 3, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds812", R"KJ({ 'a'.count('a', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds813", R"KJ({ 'a'.count('a', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds814", R"KJ({ 'a'.count('a', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds815", R"KJ({ 'a'.count('a', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds816", R"KJ({ 'a'.count('a', 3, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds817", R"KJ({ 'a'.count('a', 7, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds818", R"KJ({ 'a'.count('a', 7, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds819", R"KJ({ 'a'.count('a', 7, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds820", R"KJ({ 'a'.count('a', 7, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds821", R"KJ({ 'a'.count('a', 7, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds822", R"KJ({ 'a'.count('a', 7, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds823", R"KJ({ 'a'.count('a', 7, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds824", R"KJ({ 'abcabc'.count('', -4, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds825", R"KJ({ 'abcabc'.count('', -4, -1) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds826", R"KJ({ 'abcabc'.count('', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds827", R"KJ({ 'abcabc'.count('', -4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds828", R"KJ({ 'abcabc'.count('', -4, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds829", R"KJ({ 'abcabc'.count('', -4, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds830", R"KJ({ 'abcabc'.count('', -4, 7) })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p6countbounds831", R"KJ({ 'abcabc'.count('', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds832", R"KJ({ 'abcabc'.count('', -1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds833", R"KJ({ 'abcabc'.count('', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds834", R"KJ({ 'abcabc'.count('', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds835", R"KJ({ 'abcabc'.count('', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds836", R"KJ({ 'abcabc'.count('', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds837", R"KJ({ 'abcabc'.count('', -1, 7) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds838", R"KJ({ 'abcabc'.count('', 0, -4) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds839", R"KJ({ 'abcabc'.count('', 0, -1) })KJ", kj_obj({}), R"KJ(6)KJ");
+    KJP("p6countbounds840", R"KJ({ 'abcabc'.count('', 0, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds841", R"KJ({ 'abcabc'.count('', 0, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds842", R"KJ({ 'abcabc'.count('', 0, 2) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds843", R"KJ({ 'abcabc'.count('', 0, 3) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds844", R"KJ({ 'abcabc'.count('', 0, 7) })KJ", kj_obj({}), R"KJ(7)KJ");
+    KJP("p6countbounds845", R"KJ({ 'abcabc'.count('', 1, -4) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds846", R"KJ({ 'abcabc'.count('', 1, -1) })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p6countbounds847", R"KJ({ 'abcabc'.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds848", R"KJ({ 'abcabc'.count('', 1, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds849", R"KJ({ 'abcabc'.count('', 1, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds850", R"KJ({ 'abcabc'.count('', 1, 3) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds851", R"KJ({ 'abcabc'.count('', 1, 7) })KJ", kj_obj({}), R"KJ(6)KJ");
+    KJP("p6countbounds852", R"KJ({ 'abcabc'.count('', 2, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds853", R"KJ({ 'abcabc'.count('', 2, -1) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds854", R"KJ({ 'abcabc'.count('', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds855", R"KJ({ 'abcabc'.count('', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds856", R"KJ({ 'abcabc'.count('', 2, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds857", R"KJ({ 'abcabc'.count('', 2, 3) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds858", R"KJ({ 'abcabc'.count('', 2, 7) })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p6countbounds859", R"KJ({ 'abcabc'.count('', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds860", R"KJ({ 'abcabc'.count('', 3, -1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds861", R"KJ({ 'abcabc'.count('', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds862", R"KJ({ 'abcabc'.count('', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds863", R"KJ({ 'abcabc'.count('', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds864", R"KJ({ 'abcabc'.count('', 3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds865", R"KJ({ 'abcabc'.count('', 3, 7) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds866", R"KJ({ 'abcabc'.count('', 7, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds867", R"KJ({ 'abcabc'.count('', 7, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds868", R"KJ({ 'abcabc'.count('', 7, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds869", R"KJ({ 'abcabc'.count('', 7, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds870", R"KJ({ 'abcabc'.count('', 7, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds871", R"KJ({ 'abcabc'.count('', 7, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds872", R"KJ({ 'abcabc'.count('', 7, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds873", R"KJ({ 'abcabc'.count('a', -4, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds874", R"KJ({ 'abcabc'.count('a', -4, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds875", R"KJ({ 'abcabc'.count('a', -4, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds876", R"KJ({ 'abcabc'.count('a', -4, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds877", R"KJ({ 'abcabc'.count('a', -4, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds878", R"KJ({ 'abcabc'.count('a', -4, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds879", R"KJ({ 'abcabc'.count('a', -4, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds880", R"KJ({ 'abcabc'.count('a', -1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds881", R"KJ({ 'abcabc'.count('a', -1, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds882", R"KJ({ 'abcabc'.count('a', -1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds883", R"KJ({ 'abcabc'.count('a', -1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds884", R"KJ({ 'abcabc'.count('a', -1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds885", R"KJ({ 'abcabc'.count('a', -1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds886", R"KJ({ 'abcabc'.count('a', -1, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds887", R"KJ({ 'abcabc'.count('a', 0, -4) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds888", R"KJ({ 'abcabc'.count('a', 0, -1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds889", R"KJ({ 'abcabc'.count('a', 0, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds890", R"KJ({ 'abcabc'.count('a', 0, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds891", R"KJ({ 'abcabc'.count('a', 0, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds892", R"KJ({ 'abcabc'.count('a', 0, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds893", R"KJ({ 'abcabc'.count('a', 0, 7) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds894", R"KJ({ 'abcabc'.count('a', 1, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds895", R"KJ({ 'abcabc'.count('a', 1, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds896", R"KJ({ 'abcabc'.count('a', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds897", R"KJ({ 'abcabc'.count('a', 1, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds898", R"KJ({ 'abcabc'.count('a', 1, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds899", R"KJ({ 'abcabc'.count('a', 1, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds900", R"KJ({ 'abcabc'.count('a', 1, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds901", R"KJ({ 'abcabc'.count('a', 2, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds902", R"KJ({ 'abcabc'.count('a', 2, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds903", R"KJ({ 'abcabc'.count('a', 2, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds904", R"KJ({ 'abcabc'.count('a', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds905", R"KJ({ 'abcabc'.count('a', 2, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds906", R"KJ({ 'abcabc'.count('a', 2, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds907", R"KJ({ 'abcabc'.count('a', 2, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds908", R"KJ({ 'abcabc'.count('a', 3, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds909", R"KJ({ 'abcabc'.count('a', 3, -1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds910", R"KJ({ 'abcabc'.count('a', 3, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds911", R"KJ({ 'abcabc'.count('a', 3, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds912", R"KJ({ 'abcabc'.count('a', 3, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds913", R"KJ({ 'abcabc'.count('a', 3, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds914", R"KJ({ 'abcabc'.count('a', 3, 7) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds915", R"KJ({ 'abcabc'.count('a', 7, -4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds916", R"KJ({ 'abcabc'.count('a', 7, -1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds917", R"KJ({ 'abcabc'.count('a', 7, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds918", R"KJ({ 'abcabc'.count('a', 7, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds919", R"KJ({ 'abcabc'.count('a', 7, 2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds920", R"KJ({ 'abcabc'.count('a', 7, 3) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds921", R"KJ({ 'abcabc'.count('a', 7, 7) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds922", R"KJ({ 'abc'.count('') })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds923", R"KJ({ 'abc'.count('', 1) })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p6countbounds924", R"KJ({ 'abc'.count('', 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds925", R"KJ({ 'abc'.count('', 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds926", R"KJ({ 'abc'.count('', none, 1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds927", R"KJ({ 'abc'.count('', 2, none) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds928", R"KJ({ 'abc'.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds929", R"KJ({ 'abc'.count('', 2, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds930", R"KJ({ 'abc'.count('', -1, -2) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds931", R"KJ({ 'é'.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds932", R"KJ({ 'éé'.count('', 1, 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p6countbounds933", R"KJ({ ''.count('', 0, 0) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds934", R"KJ({ ''.count('', 1, 0) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds935", R"KJ({ 'abc'.count('', true, false) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds936", R"KJ({ 'abc'.count('', 99, -99) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6countbounds937", R"KJ({ 'abc'.count('', -99, 99) })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6countbounds938", R"KJ({ 'abc'.count('', -99, -99) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds939", R"KJ({ 'abc'.count('', 2, 2) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds940", R"KJ({ 'abc'.count('', 3, 3) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6countbounds941", R"KJ({ 'abc'.count('', 4, 4) })KJ", kj_obj({}), R"KJ(0)KJ");
+}
+
+// ---- p6sigmahand: Final_Sigma by hand: the examples of the report and the word boundaries
+static void test_group_p6sigmahand() {
+    KJP("p6sigmahand000", R"KJ({ "ΑΣ"|capitalize })KJ", kj_obj({}), R"KJ(Ας)KJ");
+    KJP("p6sigmahand001", R"KJ({ "Α.Σ"|lower })KJ", kj_obj({}), R"KJ(α.ς)KJ");
+    KJP("p6sigmahand002", R"KJ({ "ΑΣ".title() })KJ", kj_obj({}), R"KJ(Ας)KJ");
+    KJP("p6sigmahand003", R"KJ({ "ΑΣ".swapcase() })KJ", kj_obj({}), R"KJ(ας)KJ");
+    KJP("p6sigmahand004", R"KJ({ "aΣΣ".title() })KJ", kj_obj({}), R"KJ(Aσς)KJ");
+    KJP("p6sigmahand005", R"KJ({ "ΑΣ"|lower })KJ", kj_obj({}), R"KJ(ας)KJ");
+    KJP("p6sigmahand006", R"KJ({ "ΑΣ".lower() })KJ", kj_obj({}), R"KJ(ας)KJ");
+    KJP("p6sigmahand007", R"KJ({ "ΑΣ "|lower })KJ", kj_obj({}), R"KJ(ας )KJ");
+    KJP("p6sigmahand008", R"KJ({ "ΑΣΑ"|lower })KJ", kj_obj({}), R"KJ(ασα)KJ");
+    KJP("p6sigmahand009", R"KJ({ "Σ"|lower })KJ", kj_obj({}), R"KJ(σ)KJ");
+    KJP("p6sigmahand010", R"KJ({ "ΑΣ".casefold() })KJ", kj_obj({}), R"KJ(ασ)KJ");
+    KJP("p6sigmahand011", R"KJ({ "ΑΣ"|title })KJ", kj_obj({}), R"KJ(Ασ)KJ");
+    KJP("p6sigmahand012", R"KJ({ "ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς)KJ");
+    KJP("p6sigmahand013", R"KJ({ "ΑΒΣ".title() })KJ", kj_obj({}), R"KJ(Αβς)KJ");
+    KJP("p6sigmahand014", R"KJ({ "ΑΒΣ"|capitalize })KJ", kj_obj({}), R"KJ(Αβς)KJ");
+    KJP("p6sigmahand015", R"KJ({ "ΑΒΣ".capitalize() })KJ", kj_obj({}), R"KJ(Αβς)KJ");
+    KJP("p6sigmahand016", R"KJ({ "ΑΒΣ ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς Αβς)KJ");
+    KJP("p6sigmahand017", R"KJ({ "ΑΒΣ-ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς-Αβς)KJ");
+    KJP("p6sigmahand018", R"KJ({ "ΑΒΣ(ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς(Αβς)KJ");
+    KJP("p6sigmahand019", R"KJ({ "ΑΒΣ<ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς<Αβς)KJ");
+    KJP("p6sigmahand020", R"KJ({ "ΑΒΣ_ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβς_αβς)KJ");
+    KJP("p6sigmahand021", R"KJ({ "ΑΒΣ'ΑΒΣ"|title })KJ", kj_obj({}), R"KJ(Αβσ'αβς)KJ");
+    KJP("p6sigmahand022", R"KJ({ "ΑΒΣ'ΑΒΣ".title() })KJ", kj_obj({}), R"KJ(Αβσ'Αβς)KJ");
+    KJP("p6sigmahand023", R"KJ({ "ΣΑΣΑΣ".swapcase() })KJ", kj_obj({}), R"KJ(σασας)KJ");
+    KJP("p6sigmahand024", R"KJ({ "ΣΑΣΑΣ".capitalize() })KJ", kj_obj({}), R"KJ(Σασας)KJ");
+    KJP("p6sigmahand025", R"KJ({ "σας ΣΑΣ"|upper })KJ", kj_obj({}), R"KJ(ΣΑΣ ΣΑΣ)KJ");
+    KJP("p6sigmahand026", R"KJ({ "ς".upper() })KJ", kj_obj({}), R"KJ(Σ)KJ");
+    KJP("p6sigmahand027", R"KJ({ "ς".swapcase() })KJ", kj_obj({}), R"KJ(Σ)KJ");
+    KJP("p6sigmahand028", R"KJ({ "ς".title() })KJ", kj_obj({}), R"KJ(Σ)KJ");
+    KJP("p6sigmahand029", R"KJ({ "ΑΣ."|lower })KJ", kj_obj({}), R"KJ(ας.)KJ");
+    KJP("p6sigmahand030", R"KJ({ "ΑΣ.Β"|lower })KJ", kj_obj({}), R"KJ(ασ.β)KJ");
+    KJP("p6sigmahand031", R"KJ({ "ΑΣ'"|lower })KJ", kj_obj({}), R"KJ(ας')KJ");
+    KJP("p6sigmahand032", R"KJ({ "ΑΣ\u0301"|lower })KJ", kj_obj({}), R"KJ(ας́)KJ");
+    KJP("p6sigmahand033", R"KJ({ "Α\u0301Σ"|lower })KJ", kj_obj({}), R"KJ(άς)KJ");
+    KJP("p6sigmahand034", R"KJ({ "ΑΣ\u00ad"|lower })KJ", kj_obj({}), R"KJ(ας­)KJ");
+    KJP("p6sigmahand035", R"KJ({ "1Σ"|lower })KJ", kj_obj({}), R"KJ(1σ)KJ");
+    KJP("p6sigmahand036", R"KJ({ "Σ1"|lower })KJ", kj_obj({}), R"KJ(σ1)KJ");
+    KJP("p6sigmahand037", R"KJ({ "Α1Σ"|lower })KJ", kj_obj({}), R"KJ(α1σ)KJ");
+    KJP("p6sigmahand038", R"KJ({ "ΑΣ1"|lower })KJ", kj_obj({}), R"KJ(ας1)KJ");
+    KJP("p6sigmahand039", R"KJ({ "ΑΣΣ"|lower })KJ", kj_obj({}), R"KJ(ασς)KJ");
+    KJP("p6sigmahand040", R"KJ({ "ΣΣ"|lower })KJ", kj_obj({}), R"KJ(σς)KJ");
+    KJP("p6sigmahand041", R"KJ({ "ΑΣΣΑ"|lower })KJ", kj_obj({}), R"KJ(ασσα)KJ");
+    KJP("p6sigmahand042", R"KJ({ "A.Σ"|lower })KJ", kj_obj({}), R"KJ(a.ς)KJ");
+    KJP("p6sigmahand043", R"KJ({ "AΣ"|lower })KJ", kj_obj({}), R"KJ(aς)KJ");
+    KJP("p6sigmahand044", R"KJ({ "ΑΣ"|replace('Α', 'Β')|lower })KJ", kj_obj({}), R"KJ(βς)KJ");
+    KJP("p6sigmahand045", R"KJ({ ("Α" ~ "Σ")|lower })KJ", kj_obj({}), R"KJ(ας)KJ");
+    KJP("p6sigmahand046", R"KJ({ ["ΑΣ"]|map('lower')|list })KJ", kj_obj({}), R"KJ(['ας'])KJ");
+    KJP("p6sigmahand047", R"KJ({ ["ΑΣ"]|map('capitalize')|list })KJ", kj_obj({}), R"KJ(['Ας'])KJ");
+    KJP("p6sigmahand048", R"KJ({ ["ΑΣ"]|map('title')|list })KJ", kj_obj({}), R"KJ(['Ασ'])KJ");
+}
+
+// ---- p6mapnames: map(), select(), reject() and the attr forms look names up in Jinja2's filter and test tables only: a method name, a Jinja 3 test or an unknown name is a TemplateRuntimeError (an empty sequence never looks)
+static void test_group_p6mapnames() {
+    // python: TemplateRuntimeError: no filter named 'split'
+    KJP_ERR("p6mapnames000", R"KJ({ ["a b"]|map('split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'strip'
+    KJP_ERR("p6mapnames001", R"KJ({ ["a b"]|map('strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'lstrip'
+    KJP_ERR("p6mapnames002", R"KJ({ ["a b"]|map('lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rstrip'
+    KJP_ERR("p6mapnames003", R"KJ({ ["a b"]|map('rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rsplit'
+    KJP_ERR("p6mapnames004", R"KJ({ ["a b"]|map('rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'startswith'
+    KJP_ERR("p6mapnames005", R"KJ({ ["a b"]|map('startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'endswith'
+    KJP_ERR("p6mapnames006", R"KJ({ ["a b"]|map('endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'get'
+    KJP_ERR("p6mapnames007", R"KJ({ ["a b"]|map('get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'keys'
+    KJP_ERR("p6mapnames008", R"KJ({ ["a b"]|map('keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'values'
+    KJP_ERR("p6mapnames009", R"KJ({ ["a b"]|map('values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'pop'
+    KJP_ERR("p6mapnames010", R"KJ({ ["a b"]|map('pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'append'
+    KJP_ERR("p6mapnames011", R"KJ({ ["a b"]|map('append')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'items'
+    KJP_ERR("p6mapnames012", R"KJ({ ["a b"]|map('items')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'splitlines'
+    KJP_ERR("p6mapnames013", R"KJ({ ["a b"]|map('splitlines')|list })KJ", kj_obj({}));
+    KJP("p6mapnames014", R"KJ({ ["a b"]|map('join')|list })KJ", kj_obj({}), R"KJ(['a b'])KJ");
+    KJP("p6mapnames015", R"KJ({ ["a b"]|map('count')|list })KJ", kj_obj({}), R"KJ([3])KJ");
+    // python: TemplateRuntimeError: no filter named 'find'
+    KJP_ERR("p6mapnames016", R"KJ({ ["a b"]|map('find')|list })KJ", kj_obj({}));
+    KJP("p6mapnames017", R"KJ({ ["a b"]|map('format')|list })KJ", kj_obj({}), R"KJ(['a b'])KJ");
+    // python: TemplateRuntimeError: no filter named 'isdigit'
+    KJP_ERR("p6mapnames018", R"KJ({ ["a b"]|map('isdigit')|list })KJ", kj_obj({}));
+    KJP("p6mapnames019", R"KJ({ ["a b"]|map('capitalize')|list })KJ", kj_obj({}), R"KJ(['A b'])KJ");
+    // python: TemplateRuntimeError: no filter named 'zfill'
+    KJP_ERR("p6mapnames020", R"KJ({ ["a b"]|map('zfill')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'nosuch'
+    KJP_ERR("p6mapnames021", R"KJ({ ["a b"]|map('nosuch')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'test'
+    KJP_ERR("p6mapnames022", R"KJ({ ["a b"]|map('test')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'is_odd'
+    KJP_ERR("p6mapnames023", R"KJ({ ["a b"]|map('is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'test_is_odd'
+    KJP_ERR("p6mapnames024", R"KJ({ ["a b"]|map('test_is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'split'
+    KJP_ERR("p6mapnames025", R"KJ({ [{'k': 1}]|map('split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'strip'
+    KJP_ERR("p6mapnames026", R"KJ({ [{'k': 1}]|map('strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'lstrip'
+    KJP_ERR("p6mapnames027", R"KJ({ [{'k': 1}]|map('lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rstrip'
+    KJP_ERR("p6mapnames028", R"KJ({ [{'k': 1}]|map('rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rsplit'
+    KJP_ERR("p6mapnames029", R"KJ({ [{'k': 1}]|map('rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'startswith'
+    KJP_ERR("p6mapnames030", R"KJ({ [{'k': 1}]|map('startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'endswith'
+    KJP_ERR("p6mapnames031", R"KJ({ [{'k': 1}]|map('endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'get'
+    KJP_ERR("p6mapnames032", R"KJ({ [{'k': 1}]|map('get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'keys'
+    KJP_ERR("p6mapnames033", R"KJ({ [{'k': 1}]|map('keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'values'
+    KJP_ERR("p6mapnames034", R"KJ({ [{'k': 1}]|map('values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'pop'
+    KJP_ERR("p6mapnames035", R"KJ({ [{'k': 1}]|map('pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'append'
+    KJP_ERR("p6mapnames036", R"KJ({ [{'k': 1}]|map('append')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'split'
+    KJP_ERR("p6mapnames037", R"KJ({ ["ab"]|map('split', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'strip'
+    KJP_ERR("p6mapnames038", R"KJ({ ["ab"]|map('strip', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'lstrip'
+    KJP_ERR("p6mapnames039", R"KJ({ ["ab"]|map('lstrip', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rstrip'
+    KJP_ERR("p6mapnames040", R"KJ({ ["ab"]|map('rstrip', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'rsplit'
+    KJP_ERR("p6mapnames041", R"KJ({ ["ab"]|map('rsplit', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'startswith'
+    KJP_ERR("p6mapnames042", R"KJ({ ["ab"]|map('startswith', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'endswith'
+    KJP_ERR("p6mapnames043", R"KJ({ ["ab"]|map('endswith', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no filter named 'get'
+    KJP_ERR("p6mapnames044", R"KJ({ ["ab"]|map('get', "a")|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'split'
+    KJP_ERR("p6mapnames045", R"KJ({ ["a b"]|select('split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'strip'
+    KJP_ERR("p6mapnames046", R"KJ({ ["a b"]|select('strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'lstrip'
+    KJP_ERR("p6mapnames047", R"KJ({ ["a b"]|select('lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rstrip'
+    KJP_ERR("p6mapnames048", R"KJ({ ["a b"]|select('rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rsplit'
+    KJP_ERR("p6mapnames049", R"KJ({ ["a b"]|select('rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'startswith'
+    KJP_ERR("p6mapnames050", R"KJ({ ["a b"]|select('startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'endswith'
+    KJP_ERR("p6mapnames051", R"KJ({ ["a b"]|select('endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'get'
+    KJP_ERR("p6mapnames052", R"KJ({ ["a b"]|select('get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'keys'
+    KJP_ERR("p6mapnames053", R"KJ({ ["a b"]|select('keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'values'
+    KJP_ERR("p6mapnames054", R"KJ({ ["a b"]|select('values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'pop'
+    KJP_ERR("p6mapnames055", R"KJ({ ["a b"]|select('pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'append'
+    KJP_ERR("p6mapnames056", R"KJ({ ["a b"]|select('append')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'items'
+    KJP_ERR("p6mapnames057", R"KJ({ ["a b"]|select('items')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'splitlines'
+    KJP_ERR("p6mapnames058", R"KJ({ ["a b"]|select('splitlines')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'join'
+    KJP_ERR("p6mapnames059", R"KJ({ ["a b"]|select('join')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'count'
+    KJP_ERR("p6mapnames060", R"KJ({ ["a b"]|select('count')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'find'
+    KJP_ERR("p6mapnames061", R"KJ({ ["a b"]|select('find')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'format'
+    KJP_ERR("p6mapnames062", R"KJ({ ["a b"]|select('format')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'isdigit'
+    KJP_ERR("p6mapnames063", R"KJ({ ["a b"]|select('isdigit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'capitalize'
+    KJP_ERR("p6mapnames064", R"KJ({ ["a b"]|select('capitalize')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'zfill'
+    KJP_ERR("p6mapnames065", R"KJ({ ["a b"]|select('zfill')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("p6mapnames066", R"KJ({ ["a b"]|select('nosuch')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test'
+    KJP_ERR("p6mapnames067", R"KJ({ ["a b"]|select('test')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'is_odd'
+    KJP_ERR("p6mapnames068", R"KJ({ ["a b"]|select('is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test_is_odd'
+    KJP_ERR("p6mapnames069", R"KJ({ ["a b"]|select('test_is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'split'
+    KJP_ERR("p6mapnames070", R"KJ({ ["a b"]|reject('split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'strip'
+    KJP_ERR("p6mapnames071", R"KJ({ ["a b"]|reject('strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'lstrip'
+    KJP_ERR("p6mapnames072", R"KJ({ ["a b"]|reject('lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rstrip'
+    KJP_ERR("p6mapnames073", R"KJ({ ["a b"]|reject('rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rsplit'
+    KJP_ERR("p6mapnames074", R"KJ({ ["a b"]|reject('rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'startswith'
+    KJP_ERR("p6mapnames075", R"KJ({ ["a b"]|reject('startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'endswith'
+    KJP_ERR("p6mapnames076", R"KJ({ ["a b"]|reject('endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'get'
+    KJP_ERR("p6mapnames077", R"KJ({ ["a b"]|reject('get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'keys'
+    KJP_ERR("p6mapnames078", R"KJ({ ["a b"]|reject('keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'values'
+    KJP_ERR("p6mapnames079", R"KJ({ ["a b"]|reject('values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'pop'
+    KJP_ERR("p6mapnames080", R"KJ({ ["a b"]|reject('pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'append'
+    KJP_ERR("p6mapnames081", R"KJ({ ["a b"]|reject('append')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'items'
+    KJP_ERR("p6mapnames082", R"KJ({ ["a b"]|reject('items')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'splitlines'
+    KJP_ERR("p6mapnames083", R"KJ({ ["a b"]|reject('splitlines')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'join'
+    KJP_ERR("p6mapnames084", R"KJ({ ["a b"]|reject('join')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'count'
+    KJP_ERR("p6mapnames085", R"KJ({ ["a b"]|reject('count')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'find'
+    KJP_ERR("p6mapnames086", R"KJ({ ["a b"]|reject('find')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'format'
+    KJP_ERR("p6mapnames087", R"KJ({ ["a b"]|reject('format')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'isdigit'
+    KJP_ERR("p6mapnames088", R"KJ({ ["a b"]|reject('isdigit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'capitalize'
+    KJP_ERR("p6mapnames089", R"KJ({ ["a b"]|reject('capitalize')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'zfill'
+    KJP_ERR("p6mapnames090", R"KJ({ ["a b"]|reject('zfill')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("p6mapnames091", R"KJ({ ["a b"]|reject('nosuch')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test'
+    KJP_ERR("p6mapnames092", R"KJ({ ["a b"]|reject('test')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'is_odd'
+    KJP_ERR("p6mapnames093", R"KJ({ ["a b"]|reject('is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test_is_odd'
+    KJP_ERR("p6mapnames094", R"KJ({ ["a b"]|reject('test_is_odd')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'split'
+    KJP_ERR("p6mapnames095", R"KJ({ [{'a': 'x'}]|selectattr('a', 'split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'strip'
+    KJP_ERR("p6mapnames096", R"KJ({ [{'a': 'x'}]|selectattr('a', 'strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'lstrip'
+    KJP_ERR("p6mapnames097", R"KJ({ [{'a': 'x'}]|selectattr('a', 'lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rstrip'
+    KJP_ERR("p6mapnames098", R"KJ({ [{'a': 'x'}]|selectattr('a', 'rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rsplit'
+    KJP_ERR("p6mapnames099", R"KJ({ [{'a': 'x'}]|selectattr('a', 'rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'startswith'
+    KJP_ERR("p6mapnames100", R"KJ({ [{'a': 'x'}]|selectattr('a', 'startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'endswith'
+    KJP_ERR("p6mapnames101", R"KJ({ [{'a': 'x'}]|selectattr('a', 'endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'get'
+    KJP_ERR("p6mapnames102", R"KJ({ [{'a': 'x'}]|selectattr('a', 'get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'keys'
+    KJP_ERR("p6mapnames103", R"KJ({ [{'a': 'x'}]|selectattr('a', 'keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'values'
+    KJP_ERR("p6mapnames104", R"KJ({ [{'a': 'x'}]|selectattr('a', 'values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'pop'
+    KJP_ERR("p6mapnames105", R"KJ({ [{'a': 'x'}]|selectattr('a', 'pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'append'
+    KJP_ERR("p6mapnames106", R"KJ({ [{'a': 'x'}]|selectattr('a', 'append')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'split'
+    KJP_ERR("p6mapnames107", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'split')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'strip'
+    KJP_ERR("p6mapnames108", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'strip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'lstrip'
+    KJP_ERR("p6mapnames109", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'lstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rstrip'
+    KJP_ERR("p6mapnames110", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'rstrip')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'rsplit'
+    KJP_ERR("p6mapnames111", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'rsplit')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'startswith'
+    KJP_ERR("p6mapnames112", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'startswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'endswith'
+    KJP_ERR("p6mapnames113", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'endswith')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'get'
+    KJP_ERR("p6mapnames114", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'get')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'keys'
+    KJP_ERR("p6mapnames115", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'keys')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'values'
+    KJP_ERR("p6mapnames116", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'values')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'pop'
+    KJP_ERR("p6mapnames117", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'pop')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'append'
+    KJP_ERR("p6mapnames118", R"KJ({ [{'a': 'x'}]|rejectattr('a', 'append')|list })KJ", kj_obj({}));
+    KJP("p6mapnames119", R"KJ({ []|map('split')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames120", R"KJ({ []|map('strip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames121", R"KJ({ []|map('lstrip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames122", R"KJ({ []|map('rstrip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames123", R"KJ({ []|map('rsplit')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames124", R"KJ({ []|map('startswith')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames125", R"KJ({ []|select('split')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames126", R"KJ({ []|select('strip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames127", R"KJ({ []|select('lstrip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames128", R"KJ({ []|select('rstrip')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames129", R"KJ({ []|select('rsplit')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames130", R"KJ({ []|select('startswith')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    // python: TemplateRuntimeError: no test named 'test'
+    KJP_ERR("p6mapnames131", R"KJ({ [1,2,3]|select('test')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test'
+    KJP_ERR("p6mapnames132", R"KJ({ [1,2,3]|reject('test')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named 'test'
+    KJP_ERR("p6mapnames133", R"KJ({ [1,2,3]|select('test', 'odd')|list })KJ", kj_obj({}));
+    KJP("p6mapnames134", R"KJ({ [1,2,3]|select('odd')|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p6mapnames135", R"KJ({ [1,2,3]|select('even')|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames136", R"KJ({ ['a','B']|select('lower')|list })KJ", kj_obj({}), R"KJ(['a'])KJ");
+    KJP("p6mapnames137", R"KJ({ ['a','B']|select('upper')|list })KJ", kj_obj({}), R"KJ(['B'])KJ");
+    KJP("p6mapnames138", R"KJ({ ['a','B']|select('string')|list })KJ", kj_obj({}), R"KJ(['a', 'B'])KJ");
+    KJP("p6mapnames139", R"KJ({ [1,2,3]|select('in', [2,3])|list })KJ", kj_obj({}), R"KJ([2, 3])KJ");
+    KJP("p6mapnames140", R"KJ({ [1,2,3]|select('==', 2)|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames141", R"KJ({ [1,2,3]|select('>', 1)|list })KJ", kj_obj({}), R"KJ([2, 3])KJ");
+    KJP("p6mapnames142", R"KJ({ [1,2,3]|select('divisibleby', 3)|list })KJ", kj_obj({}), R"KJ([3])KJ");
+    KJP("p6mapnames143", R"KJ({ [1,2,3]|reject('odd')|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames144", R"KJ({ ['a b']|map('upper')|list })KJ", kj_obj({}), R"KJ(['A B'])KJ");
+    KJP("p6mapnames145", R"KJ({ ['a b']|map('title')|list })KJ", kj_obj({}), R"KJ(['A B'])KJ");
+    KJP("p6mapnames146", R"KJ({ ['a b']|map('length')|list })KJ", kj_obj({}), R"KJ([3])KJ");
+    KJP("p6mapnames147", R"KJ({ ['a b']|map('trim')|list })KJ", kj_obj({}), R"KJ(['a b'])KJ");
+    KJP("p6mapnames148", R"KJ({ ['a b']|map('replace', 'a', 'x')|list })KJ", kj_obj({}), R"KJ(['x b'])KJ");
+    KJP("p6mapnames149", R"KJ({ [1.5]|map('round')|list })KJ", kj_obj({}), R"KJ([2.0])KJ");
+    KJP("p6mapnames150", R"KJ({ [1.5]|map('string')|list })KJ", kj_obj({}), R"KJ(['1.5'])KJ");
+    KJP("p6mapnames151", R"KJ({ ['a']|map('first')|list })KJ", kj_obj({}), R"KJ(['a'])KJ");
+    KJP("p6mapnames152", R"KJ({ [[1,2]]|map('last')|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames153", R"KJ({ [[2,1]]|map('sort')|list })KJ", kj_obj({}), R"KJ([[1, 2]])KJ");
+    KJP("p6mapnames154", R"KJ({ ['a']|map('d')|list })KJ", kj_obj({}), R"KJ(['a'])KJ");
+    KJP("p6mapnames155", R"KJ({ ['ab']|map('count')|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames156", R"KJ({ [none]|map('default', 'x')|list })KJ", kj_obj({}), R"KJ([None])KJ");
+    KJP("p6mapnames157", R"KJ({ [1,2,3]|select('lt', 3)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6mapnames158", R"KJ({ [1,2,3]|select('le', 2)|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6mapnames159", R"KJ({ [1,2,3]|select('ne', 2)|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p6mapnames160", R"KJ({ [1,2,3]|select('sameas', 2)|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p6mapnames161", R"KJ({ [1,2,3]|select('none')|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p6mapnames162", R"KJ({ [1,2,3]|select('defined')|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p6mapnames163", R"KJ({ [1,2,3]|select('number')|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p6mapnames164", R"KJ({ [1,2,3]|select('integer')|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p6mapnames165", R"KJ({ [1,2,3]|select('escaped')|list|length })KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: TemplateRuntimeError: no test named 'is'
+    KJP_ERR("p6mapnames166", R"KJ({ [1,2,3]|select('is')|list })KJ", kj_obj({}));
+    // python: TemplateRuntimeError: no test named ''
+    KJP_ERR("p6mapnames167", R"KJ({ [1,2,3]|select('')|list })KJ", kj_obj({}));
+}
+
+// ---- p6globals: Jinja2 2.11 has no globals named strftime_now, tojson or raise_exception (the llama.cpp chat-template ones) and none named like a test: such a name is an Undefined, a variable of that name wins, tojson stays a filter
+static void test_group_p6globals() {
+    // python: UndefinedError: 'strftime_now' is undefined
+    KJP_ERR("p6globals000", R"KJ({ strftime_now("a") })KJ", kj_obj({}));
+    // python: UndefinedError: 'tojson' is undefined
+    KJP_ERR("p6globals001", R"KJ({ tojson("a") })KJ", kj_obj({}));
+    KJP("p6globals002", R"KJ({ tojson is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals003", R"KJ({ raise_exception is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals004", R"KJ({ strftime_now is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals005", R"KJ({ strftime_now })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals006", R"KJ({ tojson })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals007", R"KJ({ raise_exception })KJ", kj_obj({}), R"KJ()KJ");
+    // python: UndefinedError: 'raise_exception' is undefined
+    KJP_ERR("p6globals008", R"KJ({ raise_exception('x') })KJ", kj_obj({}));
+    KJP("p6globals009", R"KJ({ tojson|default('d') })KJ", kj_obj({}), R"KJ(d)KJ");
+    KJP("p6globals010", R"KJ({ strftime_now|default('d') })KJ", kj_obj({}), R"KJ(d)KJ");
+    KJP("p6globals011", R"KJ({ tojson is undefined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals012", R"KJ({ tojson|length })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p6globals013", R"KJ({ tojson ~ 'x' })KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("p6globals014", R"KJ({ tojson|string })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals015", R"KJ({ [tojson] })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+    KJP("p6globals016", R"KJ({ {'a': tojson} })KJ", kj_obj({}), R"KJ({'a': Undefined})KJ");
+    KJP("p6globals017", R"KJ({ tojson is none })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals018", R"KJ({ test_is_odd })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals019", R"KJ({ test_is_odd is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: UndefinedError: 'test_is_odd' is undefined
+    KJP_ERR("p6globals020", R"KJ({ test_is_odd(1) })KJ", kj_obj({}));
+    KJP("p6globals021", R"KJ({ test_is_even|default('d') })KJ", kj_obj({}), R"KJ(d)KJ");
+    KJP("p6globals022", R"KJ({ test_is_in })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals023", R"KJ({ test_is_defined is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals024", R"KJ({ test_is_test is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6globals025", R"KJ({ range is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals026", R"KJ({ dict is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals027", R"KJ({ namespace is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals028", R"KJ({ joiner is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals029", R"KJ({ range(3)|list })KJ", kj_obj({}), R"KJ([0, 1, 2])KJ");
+    KJP("p6globals030", R"KJ({ dict(a=1) })KJ", kj_obj({}), R"KJ({'a': 1})KJ");
+    KJP("p6globals031", R"KJ({ namespace(a=1).a })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6globals032", R"KJ({ joiner('x')() })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6globals033", R"KJ({ [1]|tojson })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("p6globals034", R"KJ({ 'a'|tojson })KJ", kj_obj({}), R"KJ("a")KJ");
+    KJP("p6globals035", R"KJ({ {'a':1}|tojson })KJ", kj_obj({}), R"KJ({"a": 1})KJ");
+    KJP("p6globals036", R"KJ({ (1,2)|tojson })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p6globals037", R"KJ({ 1.5|tojson(indent=2) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6globals038", R"KJ({ [tojson]|length })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6globals039", R"KJ({ range|string|length > 0 })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals040", R"KJ({ dict is callable })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals041", R"KJ({ tojson is callable })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals042", R"KJ({ range is callable })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6globals043", R"KJ({% if tojson is defined %}Y{% else %}N{% endif %})KJ", kj_obj({}), R"KJ(N)KJ");
+    KJP("p6globals044", R"KJ({% if strftime_now is defined %}Y{% else %}N{% endif %})KJ", kj_obj({}), R"KJ(N)KJ");
+    KJP("p6globals045", R"KJ({% if raise_exception is defined %}Y{% else %}N{% endif %})KJ", kj_obj({}), R"KJ(N)KJ");
+    KJP("p6globals046", R"KJ({% set tojson = 5 %}{ tojson })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p6globals047", R"KJ({% set strftime_now = 'a' %}{ strftime_now })KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p6globals048", R"KJ({% set raise_exception = [1] %}{ raise_exception })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("p6globals049", R"KJ({% macro tojson(x) %}m{x}{% endmacro %}{ tojson(1) })KJ", kj_obj({}), R"KJ(m1)KJ");
+    KJP("p6globals050", R"KJ({% macro strftime_now() %}m{% endmacro %}{ strftime_now() })KJ", kj_obj({}), R"KJ(m)KJ");
+    KJP("p6globals051", R"KJ({% for tojson in [1,2] %}{ tojson }{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p6globals052", R"KJ({% set d = {'tojson': 3} %}{ d.tojson })KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: UndefinedError: 'x' is undefined
+    KJP_ERR("p6globals053", R"KJ({ x.tojson })KJ", kj_obj({}));
+    // python: UndefinedError: 'tojson' is undefined
+    KJP_ERR("p6globals054", R"KJ({ tojson.x })KJ", kj_obj({}));
+    // python: TypeError: Object of type Undefined is not JSON serializable
+    KJP_ERR("p6globals055", R"KJ({ nosuch|tojson })KJ", kj_obj({}));
+    KJP("p6globals056", R"KJ({% set ns = namespace(tojson=1) %}{ ns.tojson })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6globals057", R"KJ({ tojson })KJ", kj_obj({{R"KJ(tojson)KJ", kj_int(7LL)}}), R"KJ(7)KJ");
+    KJP("p6globals058", R"KJ({ tojson is defined })KJ", kj_obj({{R"KJ(tojson)KJ", kj_int(7LL)}}), R"KJ(True)KJ");
+    KJP("p6globals059", R"KJ({ strftime_now })KJ", kj_obj({{R"KJ(strftime_now)KJ", kj_str(R"KJ(z)KJ")}}), R"KJ(z)KJ");
+    KJP("p6globals060", R"KJ({ raise_exception|length })KJ", kj_obj({{R"KJ(raise_exception)KJ", kj_arr({kj_int(1LL), kj_int(2LL)})}}), R"KJ(2)KJ");
+    KJP("p6globals061", R"KJ({ test_is_odd })KJ", kj_obj({{R"KJ(test_is_odd)KJ", kj_int(1LL)}}), R"KJ(1)KJ");
+    KJP("p6globals062", R"KJ({ [1]|tojson ~ tojson })KJ", kj_obj({{R"KJ(tojson)KJ", kj_str(R"KJ(T)KJ")}}), R"KJ([1]T)KJ");
+}
+
+// ---- p6roundfloat: |round(precision, 'floor'|'ceil') takes a float precision (10 ** precision is a float power, floor and ceil are taken of the product); a float precision with 'common' is a TypeError; an Undefined operand is an UndefinedError
+static void test_group_p6roundfloat() {
+    KJP("p6roundfloat000", R"KJ({ (2.5)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat001", R"KJ({ (2.5)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat002", R"KJ({ (2.5)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(2.0)KJ");
+    KJP("p6roundfloat003", R"KJ({ (2.5)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(3.0)KJ");
+    KJP("p6roundfloat004", R"KJ({ (2.5)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(2.4981993515330196)KJ");
+    KJP("p6roundfloat005", R"KJ({ (2.5)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(2.501361629193188)KJ");
+    KJP("p6roundfloat006", R"KJ({ (2.5)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat007", R"KJ({ (2.5)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat008", R"KJ({ (2.5)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat009", R"KJ({ (2.5)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat010", R"KJ({ (2.5)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(2.2135943621178655)KJ");
+    KJP("p6roundfloat011", R"KJ({ (2.5)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(2.5298221281347035)KJ");
+    KJP("p6roundfloat012", R"KJ({ (2.5)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat013", R"KJ({ (2.5)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat014", R"KJ({ (2.5)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat015", R"KJ({ (2.5)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat016", R"KJ({ (2.5)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat017", R"KJ({ (2.5)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat018", R"KJ({ (2.5)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat019", R"KJ({ (2.5)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat020", R"KJ({ (2.5)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat021", R"KJ({ (2.5)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat022", R"KJ({ (2.5)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(2.0)KJ");
+    KJP("p6roundfloat023", R"KJ({ (2.5)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(3.0)KJ");
+    KJP("p6roundfloat024", R"KJ({ (2.5)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat025", R"KJ({ (2.5)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat026", R"KJ({ (2.5)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat027", R"KJ({ (2.5)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat028", R"KJ({ (2.5)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat029", R"KJ({ (2.5)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat030", R"KJ({ (2.5)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(2.4981993515330196)KJ");
+    KJP("p6roundfloat031", R"KJ({ (2.5)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(2.5298221281347035)KJ");
+    KJP("p6roundfloat032", R"KJ({ (4.35)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(4.3)KJ");
+    KJP("p6roundfloat033", R"KJ({ (4.35)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(4.4)KJ");
+    KJP("p6roundfloat034", R"KJ({ (4.35)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(4.0)KJ");
+    KJP("p6roundfloat035", R"KJ({ (4.35)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(5.0)KJ");
+    KJP("p6roundfloat036", R"KJ({ (4.35)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(4.348131782731521)KJ");
+    KJP("p6roundfloat037", R"KJ({ (4.35)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(4.351294060391689)KJ");
+    KJP("p6roundfloat038", R"KJ({ (4.35)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat039", R"KJ({ (4.35)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat040", R"KJ({ (4.35)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat041", R"KJ({ (4.35)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat042", R"KJ({ (4.35)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(4.110960958218893)KJ");
+    KJP("p6roundfloat043", R"KJ({ (4.35)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(4.427188724235731)KJ");
+    KJP("p6roundfloat044", R"KJ({ (4.35)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat045", R"KJ({ (4.35)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat046", R"KJ({ (4.35)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat047", R"KJ({ (4.35)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat048", R"KJ({ (4.35)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat049", R"KJ({ (4.35)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat050", R"KJ({ (4.35)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(4.34)KJ");
+    KJP("p6roundfloat051", R"KJ({ (4.35)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    KJP("p6roundfloat052", R"KJ({ (4.35)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(4.3)KJ");
+    KJP("p6roundfloat053", R"KJ({ (4.35)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(4.4)KJ");
+    KJP("p6roundfloat054", R"KJ({ (4.35)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(4.0)KJ");
+    KJP("p6roundfloat055", R"KJ({ (4.35)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(5.0)KJ");
+    KJP("p6roundfloat056", R"KJ({ (4.35)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat057", R"KJ({ (4.35)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat058", R"KJ({ (4.35)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat059", R"KJ({ (4.35)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat060", R"KJ({ (4.35)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(4.3)KJ");
+    KJP("p6roundfloat061", R"KJ({ (4.35)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(4.4)KJ");
+    KJP("p6roundfloat062", R"KJ({ (4.35)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(4.332320394430679)KJ");
+    KJP("p6roundfloat063", R"KJ({ (4.35)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(4.363943171032363)KJ");
+    KJP("p6roundfloat064", R"KJ({ (-0.5)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat065", R"KJ({ (-0.5)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat066", R"KJ({ (-0.5)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(-1.0)KJ");
+    KJP("p6roundfloat067", R"KJ({ (-0.5)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat068", R"KJ({ (-0.5)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(-0.5028021479667723)KJ");
+    KJP("p6roundfloat069", R"KJ({ (-0.5)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(-0.4996398703066039)KJ");
+    KJP("p6roundfloat070", R"KJ({ (-0.5)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(-10.0)KJ");
+    KJP("p6roundfloat071", R"KJ({ (-0.5)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat072", R"KJ({ (-0.5)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(-31.622776601683796)KJ");
+    KJP("p6roundfloat073", R"KJ({ (-0.5)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat074", R"KJ({ (-0.5)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(-0.6324555320336759)KJ");
+    KJP("p6roundfloat075", R"KJ({ (-0.5)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(-0.31622776601683794)KJ");
+    KJP("p6roundfloat076", R"KJ({ (-0.5)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat077", R"KJ({ (-0.5)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat078", R"KJ({ (-0.5)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat079", R"KJ({ (-0.5)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat080", R"KJ({ (-0.5)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat081", R"KJ({ (-0.5)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat082", R"KJ({ (-0.5)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat083", R"KJ({ (-0.5)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat084", R"KJ({ (-0.5)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat085", R"KJ({ (-0.5)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat086", R"KJ({ (-0.5)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(-1.0)KJ");
+    KJP("p6roundfloat087", R"KJ({ (-0.5)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat088", R"KJ({ (-0.5)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(-10.0)KJ");
+    KJP("p6roundfloat089", R"KJ({ (-0.5)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat090", R"KJ({ (-0.5)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(-100.0)KJ");
+    KJP("p6roundfloat091", R"KJ({ (-0.5)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat092", R"KJ({ (-0.5)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat093", R"KJ({ (-0.5)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat094", R"KJ({ (-0.5)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(-0.5059644256269407)KJ");
+    KJP("p6roundfloat095", R"KJ({ (-0.5)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(-0.4743416490252569)KJ");
+    KJP("p6roundfloat096", R"KJ({ (0.0)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat097", R"KJ({ (0.0)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat098", R"KJ({ (0.0)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat099", R"KJ({ (0.0)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat100", R"KJ({ (0.0)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat101", R"KJ({ (0.0)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat102", R"KJ({ (0.0)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat103", R"KJ({ (0.0)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat104", R"KJ({ (0.0)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat105", R"KJ({ (0.0)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat106", R"KJ({ (0.0)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat107", R"KJ({ (0.0)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat108", R"KJ({ (0.0)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat109", R"KJ({ (0.0)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat110", R"KJ({ (0.0)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat111", R"KJ({ (0.0)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat112", R"KJ({ (0.0)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat113", R"KJ({ (0.0)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat114", R"KJ({ (0.0)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat115", R"KJ({ (0.0)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat116", R"KJ({ (0.0)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat117", R"KJ({ (0.0)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat118", R"KJ({ (0.0)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat119", R"KJ({ (0.0)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat120", R"KJ({ (0.0)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat121", R"KJ({ (0.0)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat122", R"KJ({ (0.0)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat123", R"KJ({ (0.0)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat124", R"KJ({ (0.0)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat125", R"KJ({ (0.0)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat126", R"KJ({ (0.0)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat127", R"KJ({ (0.0)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat128", R"KJ({ (-0.0)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat129", R"KJ({ (-0.0)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat130", R"KJ({ (-0.0)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat131", R"KJ({ (-0.0)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat132", R"KJ({ (-0.0)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat133", R"KJ({ (-0.0)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat134", R"KJ({ (-0.0)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat135", R"KJ({ (-0.0)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat136", R"KJ({ (-0.0)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat137", R"KJ({ (-0.0)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat138", R"KJ({ (-0.0)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat139", R"KJ({ (-0.0)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat140", R"KJ({ (-0.0)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat141", R"KJ({ (-0.0)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat142", R"KJ({ (-0.0)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat143", R"KJ({ (-0.0)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat144", R"KJ({ (-0.0)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat145", R"KJ({ (-0.0)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat146", R"KJ({ (-0.0)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat147", R"KJ({ (-0.0)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat148", R"KJ({ (-0.0)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat149", R"KJ({ (-0.0)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat150", R"KJ({ (-0.0)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat151", R"KJ({ (-0.0)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat152", R"KJ({ (-0.0)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat153", R"KJ({ (-0.0)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat154", R"KJ({ (-0.0)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat155", R"KJ({ (-0.0)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat156", R"KJ({ (-0.0)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat157", R"KJ({ (-0.0)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat158", R"KJ({ (-0.0)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat159", R"KJ({ (-0.0)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat160", R"KJ({ (1234.5678)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1234.5)KJ");
+    KJP("p6roundfloat161", R"KJ({ (1234.5678)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1234.6)KJ");
+    KJP("p6roundfloat162", R"KJ({ (1234.5678)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(1234.0)KJ");
+    KJP("p6roundfloat163", R"KJ({ (1234.5678)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1235.0)KJ");
+    KJP("p6roundfloat164", R"KJ({ (1234.5678)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(1234.5658476403758)KJ");
+    KJP("p6roundfloat165", R"KJ({ (1234.5678)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(1234.569009918036)KJ");
+    KJP("p6roundfloat166", R"KJ({ (1234.5678)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(1230.0)KJ");
+    KJP("p6roundfloat167", R"KJ({ (1234.5678)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1240.0)KJ");
+    KJP("p6roundfloat168", R"KJ({ (1234.5678)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(1233.288287465668)KJ");
+    KJP("p6roundfloat169", R"KJ({ (1234.5678)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1264.9110640673518)KJ");
+    KJP("p6roundfloat170", R"KJ({ (1234.5678)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(1234.5531985297353)KJ");
+    KJP("p6roundfloat171", R"KJ({ (1234.5678)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(1234.869426295752)KJ");
+    KJP("p6roundfloat172", R"KJ({ (1234.5678)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(1234.567)KJ");
+    KJP("p6roundfloat173", R"KJ({ (1234.5678)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(1234.568)KJ");
+    KJP("p6roundfloat174", R"KJ({ (1234.5678)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(1234.5678)KJ");
+    KJP("p6roundfloat175", R"KJ({ (1234.5678)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1234.5678)KJ");
+    KJP("p6roundfloat176", R"KJ({ (1234.5678)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(1234.5678)KJ");
+    KJP("p6roundfloat177", R"KJ({ (1234.5678)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1234.5678)KJ");
+    KJP("p6roundfloat178", R"KJ({ (1234.5678)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(1234.56)KJ");
+    KJP("p6roundfloat179", R"KJ({ (1234.5678)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(1234.57)KJ");
+    KJP("p6roundfloat180", R"KJ({ (1234.5678)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(1234.5)KJ");
+    KJP("p6roundfloat181", R"KJ({ (1234.5678)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(1234.6)KJ");
+    KJP("p6roundfloat182", R"KJ({ (1234.5678)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(1234.0)KJ");
+    KJP("p6roundfloat183", R"KJ({ (1234.5678)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1235.0)KJ");
+    KJP("p6roundfloat184", R"KJ({ (1234.5678)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(1230.0)KJ");
+    KJP("p6roundfloat185", R"KJ({ (1234.5678)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(1240.0)KJ");
+    KJP("p6roundfloat186", R"KJ({ (1234.5678)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(1200.0)KJ");
+    KJP("p6roundfloat187", R"KJ({ (1234.5678)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(1300.0)KJ");
+    KJP("p6roundfloat188", R"KJ({ (1234.5678)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(1234.5)KJ");
+    KJP("p6roundfloat189", R"KJ({ (1234.5678)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(1234.6)KJ");
+    KJP("p6roundfloat190", R"KJ({ (1234.5678)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(1234.5531985297353)KJ");
+    KJP("p6roundfloat191", R"KJ({ (1234.5678)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1234.584821306337)KJ");
+    KJP("p6roundfloat192", R"KJ({ (7)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat193", R"KJ({ (7)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat194", R"KJ({ (7)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat195", R"KJ({ (7)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat196", R"KJ({ (7)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(6.998120461952623)KJ");
+    KJP("p6roundfloat197", R"KJ({ (7)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(7.001282739612791)KJ");
+    KJP("p6roundfloat198", R"KJ({ (7)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat199", R"KJ({ (7)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat200", R"KJ({ (7)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat201", R"KJ({ (7)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat202", R"KJ({ (7)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(6.957010852370434)KJ");
+    KJP("p6roundfloat203", R"KJ({ (7)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(7.273238618387272)KJ");
+    KJP("p6roundfloat204", R"KJ({ (7)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat205", R"KJ({ (7)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat206", R"KJ({ (7)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat207", R"KJ({ (7)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat208", R"KJ({ (7)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat209", R"KJ({ (7)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat210", R"KJ({ (7)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat211", R"KJ({ (7)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat212", R"KJ({ (7)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat213", R"KJ({ (7)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat214", R"KJ({ (7)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat215", R"KJ({ (7)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat216", R"KJ({ (7)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat217", R"KJ({ (7)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat218", R"KJ({ (7)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat219", R"KJ({ (7)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat220", R"KJ({ (7)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat221", R"KJ({ (7)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(7.0)KJ");
+    KJP("p6roundfloat222", R"KJ({ (7)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(6.988633628972119)KJ");
+    KJP("p6roundfloat223", R"KJ({ (7)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(7.020256405573802)KJ");
+    KJP("p6roundfloat224", R"KJ({ (true)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat225", R"KJ({ (true)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat226", R"KJ({ (true)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat227", R"KJ({ (true)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat228", R"KJ({ (true)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(0.9992797406132078)KJ");
+    KJP("p6roundfloat229", R"KJ({ (true)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.0024420182733762)KJ");
+    KJP("p6roundfloat230", R"KJ({ (true)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat231", R"KJ({ (true)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat232", R"KJ({ (true)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat233", R"KJ({ (true)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat234", R"KJ({ (true)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(0.9486832980505138)KJ");
+    KJP("p6roundfloat235", R"KJ({ (true)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.2649110640673518)KJ");
+    KJP("p6roundfloat236", R"KJ({ (true)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat237", R"KJ({ (true)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat238", R"KJ({ (true)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat239", R"KJ({ (true)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat240", R"KJ({ (true)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat241", R"KJ({ (true)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat242", R"KJ({ (true)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat243", R"KJ({ (true)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat244", R"KJ({ (true)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat245", R"KJ({ (true)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat246", R"KJ({ (true)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat247", R"KJ({ (true)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat248", R"KJ({ (true)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat249", R"KJ({ (true)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat250", R"KJ({ (true)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat251", R"KJ({ (true)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat252", R"KJ({ (true)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat253", R"KJ({ (true)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat254", R"KJ({ (true)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.9803060746521977)KJ");
+    KJP("p6roundfloat255", R"KJ({ (true)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.0119288512538813)KJ");
+    KJP("p6roundfloat256", R"KJ({ (1e15)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat257", R"KJ({ (1e15)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat258", R"KJ({ (1e15)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat259", R"KJ({ (1e15)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat260", R"KJ({ (1e15)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat261", R"KJ({ (1e15)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat262", R"KJ({ (1e15)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat263", R"KJ({ (1e15)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat264", R"KJ({ (1e15)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(999999999999975.0)KJ");
+    KJP("p6roundfloat265", R"KJ({ (1e15)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000006.6)KJ");
+    KJP("p6roundfloat266", R"KJ({ (1e15)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(999999999999999.9)KJ");
+    KJP("p6roundfloat267", R"KJ({ (1e15)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.1)KJ");
+    KJP("p6roundfloat268", R"KJ({ (1e15)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat269", R"KJ({ (1e15)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat270", R"KJ({ (1e15)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat271", R"KJ({ (1e15)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat272", R"KJ({ (1e15)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.1)KJ");
+    KJP("p6roundfloat273", R"KJ({ (1e15)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.1)KJ");
+    KJP("p6roundfloat274", R"KJ({ (1e15)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat275", R"KJ({ (1e15)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat276", R"KJ({ (1e15)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat277", R"KJ({ (1e15)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat278", R"KJ({ (1e15)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat279", R"KJ({ (1e15)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat280", R"KJ({ (1e15)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat281", R"KJ({ (1e15)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat282", R"KJ({ (1e15)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat283", R"KJ({ (1e15)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat284", R"KJ({ (1e15)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat285", R"KJ({ (1e15)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat286", R"KJ({ (1e15)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat287", R"KJ({ (1e15)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1000000000000000.0)KJ");
+    KJP("p6roundfloat288", R"KJ({ (5e-324)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat289", R"KJ({ (5e-324)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.1)KJ");
+    KJP("p6roundfloat290", R"KJ({ (5e-324)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat291", R"KJ({ (5e-324)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat292", R"KJ({ (5e-324)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat293", R"KJ({ (5e-324)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.003162277660168379)KJ");
+    KJP("p6roundfloat294", R"KJ({ (5e-324)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat295", R"KJ({ (5e-324)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat296", R"KJ({ (5e-324)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat297", R"KJ({ (5e-324)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat298", R"KJ({ (5e-324)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat299", R"KJ({ (5e-324)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.31622776601683794)KJ");
+    KJP("p6roundfloat300", R"KJ({ (5e-324)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat301", R"KJ({ (5e-324)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.001)KJ");
+    KJP("p6roundfloat302", R"KJ({ (5e-324)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat303", R"KJ({ (5e-324)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e-22)KJ");
+    KJP("p6roundfloat304", R"KJ({ (5e-324)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat305", R"KJ({ (5e-324)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e-23)KJ");
+    KJP("p6roundfloat306", R"KJ({ (5e-324)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat307", R"KJ({ (5e-324)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(0.01)KJ");
+    KJP("p6roundfloat308", R"KJ({ (5e-324)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat309", R"KJ({ (5e-324)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(0.1)KJ");
+    KJP("p6roundfloat310", R"KJ({ (5e-324)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat311", R"KJ({ (5e-324)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat312", R"KJ({ (5e-324)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat313", R"KJ({ (5e-324)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat314", R"KJ({ (5e-324)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat315", R"KJ({ (5e-324)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat316", R"KJ({ (5e-324)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat317", R"KJ({ (5e-324)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(0.1)KJ");
+    KJP("p6roundfloat318", R"KJ({ (5e-324)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat319", R"KJ({ (5e-324)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.03162277660168379)KJ");
+    KJP("p6roundfloat320", R"KJ({ (1e22)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat321", R"KJ({ (1e22)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat322", R"KJ({ (1e22)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat323", R"KJ({ (1e22)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat324", R"KJ({ (1e22)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat325", R"KJ({ (1e22)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat326", R"KJ({ (1e22)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat327", R"KJ({ (1e22)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat328", R"KJ({ (1e22)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat329", R"KJ({ (1e22)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat330", R"KJ({ (1e22)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat331", R"KJ({ (1e22)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat332", R"KJ({ (1e22)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat333", R"KJ({ (1e22)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat334", R"KJ({ (1e22)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat335", R"KJ({ (1e22)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat336", R"KJ({ (1e22)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat337", R"KJ({ (1e22)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat338", R"KJ({ (1e22)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat339", R"KJ({ (1e22)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat340", R"KJ({ (1e22)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat341", R"KJ({ (1e22)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat342", R"KJ({ (1e22)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat343", R"KJ({ (1e22)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat344", R"KJ({ (1e22)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat345", R"KJ({ (1e22)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat346", R"KJ({ (1e22)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat347", R"KJ({ (1e22)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat348", R"KJ({ (1e22)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat349", R"KJ({ (1e22)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat350", R"KJ({ (1e22)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat351", R"KJ({ (1e22)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1e+22)KJ");
+    KJP("p6roundfloat352", R"KJ({ (-2.5)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat353", R"KJ({ (-2.5)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat354", R"KJ({ (-2.5)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(-3.0)KJ");
+    KJP("p6roundfloat355", R"KJ({ (-2.5)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6roundfloat356", R"KJ({ (-2.5)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(-2.501361629193188)KJ");
+    KJP("p6roundfloat357", R"KJ({ (-2.5)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(-2.4981993515330196)KJ");
+    KJP("p6roundfloat358", R"KJ({ (-2.5)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(-10.0)KJ");
+    KJP("p6roundfloat359", R"KJ({ (-2.5)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat360", R"KJ({ (-2.5)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(-31.622776601683796)KJ");
+    KJP("p6roundfloat361", R"KJ({ (-2.5)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat362", R"KJ({ (-2.5)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(-2.5298221281347035)KJ");
+    KJP("p6roundfloat363", R"KJ({ (-2.5)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(-2.2135943621178655)KJ");
+    KJP("p6roundfloat364", R"KJ({ (-2.5)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat365", R"KJ({ (-2.5)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat366", R"KJ({ (-2.5)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat367", R"KJ({ (-2.5)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat368", R"KJ({ (-2.5)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat369", R"KJ({ (-2.5)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat370", R"KJ({ (-2.5)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat371", R"KJ({ (-2.5)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat372", R"KJ({ (-2.5)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat373", R"KJ({ (-2.5)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat374", R"KJ({ (-2.5)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(-3.0)KJ");
+    KJP("p6roundfloat375", R"KJ({ (-2.5)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(-2.0)KJ");
+    KJP("p6roundfloat376", R"KJ({ (-2.5)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(-10.0)KJ");
+    KJP("p6roundfloat377", R"KJ({ (-2.5)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat378", R"KJ({ (-2.5)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(-100.0)KJ");
+    KJP("p6roundfloat379", R"KJ({ (-2.5)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat380", R"KJ({ (-2.5)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat381", R"KJ({ (-2.5)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(-2.5)KJ");
+    KJP("p6roundfloat382", R"KJ({ (-2.5)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(-2.5298221281347035)KJ");
+    KJP("p6roundfloat383", R"KJ({ (-2.5)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(-2.4981993515330196)KJ");
+    KJP("p6roundfloat384", R"KJ({ (0.5)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat385", R"KJ({ (0.5)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat386", R"KJ({ (0.5)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat387", R"KJ({ (0.5)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat388", R"KJ({ (0.5)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(0.4996398703066039)KJ");
+    KJP("p6roundfloat389", R"KJ({ (0.5)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.5028021479667723)KJ");
+    KJP("p6roundfloat390", R"KJ({ (0.5)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat391", R"KJ({ (0.5)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat392", R"KJ({ (0.5)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat393", R"KJ({ (0.5)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat394", R"KJ({ (0.5)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(0.31622776601683794)KJ");
+    KJP("p6roundfloat395", R"KJ({ (0.5)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.6324555320336759)KJ");
+    KJP("p6roundfloat396", R"KJ({ (0.5)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat397", R"KJ({ (0.5)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat398", R"KJ({ (0.5)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat399", R"KJ({ (0.5)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat400", R"KJ({ (0.5)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat401", R"KJ({ (0.5)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat402", R"KJ({ (0.5)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat403", R"KJ({ (0.5)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat404", R"KJ({ (0.5)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat405", R"KJ({ (0.5)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat406", R"KJ({ (0.5)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat407", R"KJ({ (0.5)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat408", R"KJ({ (0.5)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat409", R"KJ({ (0.5)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat410", R"KJ({ (0.5)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat411", R"KJ({ (0.5)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat412", R"KJ({ (0.5)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat413", R"KJ({ (0.5)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(0.5)KJ");
+    KJP("p6roundfloat414", R"KJ({ (0.5)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.4743416490252569)KJ");
+    KJP("p6roundfloat415", R"KJ({ (0.5)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(0.5059644256269407)KJ");
+    KJP("p6roundfloat416", R"KJ({ (1.5)|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat417", R"KJ({ (1.5)|round(1.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat418", R"KJ({ (1.5)|round(0.0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat419", R"KJ({ (1.5)|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(2.0)KJ");
+    KJP("p6roundfloat420", R"KJ({ (1.5)|round(2.5, 'floor') })KJ", kj_obj({}), R"KJ(1.4989196109198117)KJ");
+    KJP("p6roundfloat421", R"KJ({ (1.5)|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.50208188857998)KJ");
+    KJP("p6roundfloat422", R"KJ({ (1.5)|round(-1.0, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat423", R"KJ({ (1.5)|round(-1.0, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat424", R"KJ({ (1.5)|round(-1.5, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat425", R"KJ({ (1.5)|round(-1.5, 'ceil') })KJ", kj_obj({}), R"KJ(31.622776601683796)KJ");
+    KJP("p6roundfloat426", R"KJ({ (1.5)|round(0.5, 'floor') })KJ", kj_obj({}), R"KJ(1.2649110640673518)KJ");
+    KJP("p6roundfloat427", R"KJ({ (1.5)|round(0.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.5811388300841895)KJ");
+    KJP("p6roundfloat428", R"KJ({ (1.5)|round(3.0, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat429", R"KJ({ (1.5)|round(3.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat430", R"KJ({ (1.5)|round(22.0, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat431", R"KJ({ (1.5)|round(22.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat432", R"KJ({ (1.5)|round(23.0, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat433", R"KJ({ (1.5)|round(23.0, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat434", R"KJ({ (1.5)|round(2, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat435", R"KJ({ (1.5)|round(2, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat436", R"KJ({ (1.5)|round(1, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat437", R"KJ({ (1.5)|round(1, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat438", R"KJ({ (1.5)|round(0, 'floor') })KJ", kj_obj({}), R"KJ(1.0)KJ");
+    KJP("p6roundfloat439", R"KJ({ (1.5)|round(0, 'ceil') })KJ", kj_obj({}), R"KJ(2.0)KJ");
+    KJP("p6roundfloat440", R"KJ({ (1.5)|round(-1, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat441", R"KJ({ (1.5)|round(-1, 'ceil') })KJ", kj_obj({}), R"KJ(10.0)KJ");
+    KJP("p6roundfloat442", R"KJ({ (1.5)|round(-2, 'floor') })KJ", kj_obj({}), R"KJ(0.0)KJ");
+    KJP("p6roundfloat443", R"KJ({ (1.5)|round(-2, 'ceil') })KJ", kj_obj({}), R"KJ(100.0)KJ");
+    KJP("p6roundfloat444", R"KJ({ (1.5)|round(true, 'floor') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat445", R"KJ({ (1.5)|round(true, 'ceil') })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6roundfloat446", R"KJ({ (1.5)|round(1.5, 'floor') })KJ", kj_obj({}), R"KJ(1.4862705002791383)KJ");
+    KJP("p6roundfloat447", R"KJ({ (1.5)|round(1.5, 'ceil') })KJ", kj_obj({}), R"KJ(1.5178932768808222)KJ");
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat448", R"KJ({ (2.5)|round(1.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat449", R"KJ({ (2.5)|round(2.5) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat450", R"KJ({ (2.5)|round(0.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat451", R"KJ({ (4.35)|round(1.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat452", R"KJ({ (4.35)|round(2.5) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat453", R"KJ({ (4.35)|round(0.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat454", R"KJ({ (-0.5)|round(1.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat455", R"KJ({ (-0.5)|round(2.5) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat456", R"KJ({ (-0.5)|round(0.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat457", R"KJ({ (0.0)|round(1.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat458", R"KJ({ (0.0)|round(2.5) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat459", R"KJ({ (0.0)|round(0.0) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat460", R"KJ({ (2.5)|round(1.0, 'common') })KJ", kj_obj({}));
+    KJP("p6roundfloat461", R"KJ({ (2.5)|round(2, 'common') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat462", R"KJ({ (4.35)|round(1.0, 'common') })KJ", kj_obj({}));
+    KJP("p6roundfloat463", R"KJ({ (4.35)|round(2, 'common') })KJ", kj_obj({}), R"KJ(4.35)KJ");
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat464", R"KJ({ (-0.5)|round(1.0, 'common') })KJ", kj_obj({}));
+    KJP("p6roundfloat465", R"KJ({ (-0.5)|round(2, 'common') })KJ", kj_obj({}), R"KJ(-0.5)KJ");
+    KJP("p6roundfloat466", R"KJ({ (2.5)|round(1.0,"ceil") })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat467", R"KJ({ (4.35)|round(2.5,"floor") })KJ", kj_obj({}), R"KJ(4.348131782731521)KJ");
+    KJP("p6roundfloat468", R"KJ({ (-0.5)|round(0.0,"floor") })KJ", kj_obj({}), R"KJ(-1.0)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6roundfloat469", R"KJ({ (7)|round(nosuch,"floor") })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6roundfloat470", R"KJ({ (nosuch)|round(1,"ceil") })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6roundfloat471", R"KJ({ (nosuch)|round(1.0,"ceil") })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6roundfloat472", R"KJ({ (nosuch)|round(nosuch,"ceil") })KJ", kj_obj({}));
+    // python: TypeError: 'Undefined' object cannot be interpreted as an integer
+    KJP_ERR("p6roundfloat473", R"KJ({ (7)|round(nosuch) })KJ", kj_obj({}));
+    // python: TypeError: type Undefined doesn't define __round__ method
+    KJP_ERR("p6roundfloat474", R"KJ({ (nosuch)|round(1) })KJ", kj_obj({}));
+    // python: TypeError: type Undefined doesn't define __round__ method
+    KJP_ERR("p6roundfloat475", R"KJ({ (nosuch)|round })KJ", kj_obj({}));
+    // python: FilterArgumentError: method must be common, ceil or floor
+    KJP_ERR("p6roundfloat476", R"KJ({ (7)|round(1, nosuch) })KJ", kj_obj({}));
+    // python: FilterArgumentError: method must be common, ceil or floor
+    KJP_ERR("p6roundfloat477", R"KJ({ (7)|round(nosuch, 'bad') })KJ", kj_obj({}));
+    // python: OverflowError: (34, 'Numerical result out of range')
+    KJP_ERR("p6roundfloat478", R"KJ({ 2.5|round(400.0, 'floor') })KJ", kj_obj({}));
+    // python: ZeroDivisionError: float division by zero
+    KJP_ERR("p6roundfloat479", R"KJ({ 2.5|round(-400.0, 'floor') })KJ", kj_obj({}));
+    // python: ZeroDivisionError: float division by zero
+    KJP_ERR("p6roundfloat480", R"KJ({ 2.5|round(-400.0, 'ceil') })KJ", kj_obj({}));
+    // python: OverflowError: (34, 'Numerical result out of range')
+    KJP_ERR("p6roundfloat481", R"KJ({ 2.5|round(309.0, 'ceil') })KJ", kj_obj({}));
+    // python: NameError: name 'inf' is not defined
+    KJP_ERR("p6roundfloat482", R"KJ({ 2.5|round(1e400, 'floor') })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'NoneType'
+    KJP_ERR("p6roundfloat483", R"KJ({ 2.5|round(none, 'floor') })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'str'
+    KJP_ERR("p6roundfloat484", R"KJ({ 2.5|round('a', 'floor') })KJ", kj_obj({}));
+    // python: TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'list'
+    KJP_ERR("p6roundfloat485", R"KJ({ 2.5|round([1], 'floor') })KJ", kj_obj({}));
+    KJP("p6roundfloat486", R"KJ({ 2.5|round(precision=1.0, method='ceil') })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat487", R"KJ({ 2.5|round(method='ceil', precision=2.5) })KJ", kj_obj({}), R"KJ(2.501361629193188)KJ");
+    KJP("p6roundfloat488", R"KJ({ 12|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(12.0)KJ");
+    KJP("p6roundfloat489", R"KJ({ 12|round(2.5, 'ceil') })KJ", kj_obj({}), R"KJ(12.000843720338999)KJ");
+    KJP("p6roundfloat490", R"KJ({ 12|round(0.0, 'ceil') })KJ", kj_obj({}), R"KJ(12.0)KJ");
+    KJP("p6roundfloat491", R"KJ({ [2.51, 2.55]|map('round', 1.0, 'floor')|list })KJ", kj_obj({}), R"KJ([2.5, 2.5])KJ");
+    KJP("p6roundfloat492", R"KJ({ [2.51, 2.55]|map('round', 1.0, 'ceil')|list })KJ", kj_obj({}), R"KJ([2.6, 2.6])KJ");
+    KJP("p6roundfloat493", R"KJ({ 2.5|round(1.0, 'floor')|string })KJ", kj_obj({}), R"KJ(2.5)KJ");
+    KJP("p6roundfloat494", R"KJ({ 1e300|round(1.0, 'floor') })KJ", kj_obj({}), R"KJ(1e+300)KJ");
+    // python: OverflowError: cannot convert float infinity to integer
+    KJP_ERR("p6roundfloat495", R"KJ({ 1e300|round(10.0, 'floor') })KJ", kj_obj({}));
+    // python: OverflowError: cannot convert float infinity to integer
+    KJP_ERR("p6roundfloat496", R"KJ({ -1e300|round(10.0, 'ceil') })KJ", kj_obj({}));
+}
+
+// ---- p6dictin: a range, a generator and a dict values() view are hashable: `in` a dict is False and get/pop find nothing; a list, a dict and the keys and items views are unhashable
+static void test_group_p6dictin() {
+    KJP("p6dictin000", R"KJ({ (range(2)) is in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin001", R"KJ({ range(2) in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin002", R"KJ({ range(2) not in {1:2} })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin003", R"KJ({ {1:2}.get(range(2)) })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6dictin004", R"KJ({ {1:2}.get(range(2), 'd') })KJ", kj_obj({}), R"KJ(d)KJ");
+    KJP("p6dictin005", R"KJ({ range(0) in {} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin006", R"KJ({ range(0) in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin007", R"KJ({ (1,2) in {(1,2):3} })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin008", R"KJ({ (1,2) in {1:3} })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin009", R"KJ({ [1] in {1:2} })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin010", R"KJ({ [1] not in {1:2} })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'dict_keys'
+    KJP_ERR("p6dictin011", R"KJ({ {'a':1}.keys() in {1:2} })KJ", kj_obj({}));
+    KJP("p6dictin012", R"KJ({ {'a':1}.values() in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: unhashable type: 'dict_items'
+    KJP_ERR("p6dictin013", R"KJ({ {'a':1}.items() in {1:2} })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'dict'
+    KJP_ERR("p6dictin014", R"KJ({ {} in {1:2} })KJ", kj_obj({}));
+    KJP("p6dictin015", R"KJ({ ([1]|map('string')) in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin016", R"KJ({ range(2) in {} })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: KeyError: range(0, 2)
+    KJP_ERR("p6dictin017", R"KJ({ {1:2}.pop(range(2)) })KJ", kj_obj({}));
+    KJP("p6dictin018", R"KJ({ {1:2}.pop(range(2), 'd') })KJ", kj_obj({}), R"KJ(d)KJ");
+    KJP("p6dictin019", R"KJ({ {1:2}.__contains__(range(2)) })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin020", R"KJ({ {1:2}.__contains__([1]) })KJ", kj_obj({}));
+    KJP("p6dictin021", R"KJ({ range(2) in [range(2)] })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin022", R"KJ({ range(2) in (range(2),) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin023", R"KJ({ range(2) in {'a': 1} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin024", R"KJ({ (range(2)) in {'range(0, 2)': 1} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin025", R"KJ({ range(2) is in({1:2}) })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin026", R"KJ({ {1:2}.get([1]) })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'dict'
+    KJP_ERR("p6dictin027", R"KJ({ {1:2}.get({}) })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin028", R"KJ({ {1:2}.get((1,[2])) })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin029", R"KJ({ (1,[2]) in {1:2} })KJ", kj_obj({}));
+    KJP("p6dictin030", R"KJ({ (1,range(2)) in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin031", R"KJ({ none in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p6dictin032", R"KJ({ none in {none: 1} })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin033", R"KJ({ 1.0 in {1:2} })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin034", R"KJ({ true in {1:2} })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6dictin035", R"KJ({ 'a' in {1:2} })KJ", kj_obj({}), R"KJ(False)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p6dictin036", R"KJ({ range(2)|list in {1:2} })KJ", kj_obj({}));
+}
+
+// ---- p6formatmap: str.format_map(mapping) is str.format with every field looked up in the mapping; a missing key is a KeyError, a positional field a ValueError, a non-mapping a TypeError
+static void test_group_p6formatmap() {
+    KJP("p6formatmap000", R"KJ({ "{a}".format_map({"a":1}) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6formatmap001", R"KJ({ "{a}-{b}".format_map({"a":1,"b":[1,2]}) })KJ", kj_obj({}), R"KJ(1-[1, 2])KJ");
+    KJP("p6formatmap002", R"KJ({ "{a}".format_map({"a":1,"b":2}) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p6formatmap003", R"KJ({ "{a}{a}".format_map({"a":'x'}) })KJ", kj_obj({}), R"KJ(xx)KJ");
+    KJP("p6formatmap004", R"KJ({ "{a:>5}|{b:<5}|".format_map({"a":1,"b":'x'}) })KJ", kj_obj({}), R"KJ(    1|x    |)KJ");
+    KJP("p6formatmap005", R"KJ({ "{a!r}".format_map({"a":'x'}) })KJ", kj_obj({}), R"KJ('x')KJ");
+    KJP("p6formatmap006", R"KJ({ "{a!s}".format_map({"a":1.5}) })KJ", kj_obj({}), R"KJ(1.5)KJ");
+    KJP("p6formatmap007", R"KJ({ "{a:.2f}".format_map({"a":1.5}) })KJ", kj_obj({}), R"KJ(1.50)KJ");
+    KJP("p6formatmap008", R"KJ({ "{a[0]}".format_map({"a":[7,8]}) })KJ", kj_obj({}), R"KJ(7)KJ");
+    KJP("p6formatmap009", R"KJ({ "{a[k]}".format_map({"a":{'k':9}}) })KJ", kj_obj({}), R"KJ(9)KJ");
+    // python: AttributeError: 'dict' object has no attribute 'k'
+    KJP_ERR("p6formatmap010", R"KJ({ "{a.k}".format_map({"a":{'k':9}}) })KJ", kj_obj({}));
+    // python: KeyError: 'a'
+    KJP_ERR("p6formatmap011", R"KJ({ "{a}".format_map({}) })KJ", kj_obj({}));
+    // python: KeyError: 'b'
+    KJP_ERR("p6formatmap012", R"KJ({ "{b}".format_map({"a":1}) })KJ", kj_obj({}));
+    // python: ValueError: Format string contains positional fields
+    KJP_ERR("p6formatmap013", R"KJ({ "{}".format_map({"a":1}) })KJ", kj_obj({}));
+    // python: ValueError: Format string contains positional fields
+    KJP_ERR("p6formatmap014", R"KJ({ "{0}".format_map({"a":1}) })KJ", kj_obj({}));
+    KJP("p6formatmap015", R"KJ({ "x".format_map({"a":1}) })KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("p6formatmap016", R"KJ({ "{{a}}".format_map({"a":1}) })KJ", kj_obj({}), R"KJ({a})KJ");
+    KJP("p6formatmap017", R"KJ({ "".format_map({}) })KJ", kj_obj({}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p6formatmap018", R"KJ({ "{a}".format_map(1) })KJ", kj_obj({}));
+    // python: TypeError: 'NoneType' object is not subscriptable
+    KJP_ERR("p6formatmap019", R"KJ({ "{a}".format_map(none) })KJ", kj_obj({}));
+    // python: TypeError: list indices must be integers or slices, not str
+    KJP_ERR("p6formatmap020", R"KJ({ "{a}".format_map([1]) })KJ", kj_obj({}));
+    // python: TypeError: string indices must be integers, not 'str'
+    KJP_ERR("p6formatmap021", R"KJ({ "{a}".format_map('a') })KJ", kj_obj({}));
+    // python: TypeError: str.format_map() takes no keyword arguments
+    KJP_ERR("p6formatmap022", R"KJ({ "{a}".format_map(a=1) })KJ", kj_obj({}));
+    // python: TypeError: str.format_map() takes exactly one argument (2 given)
+    KJP_ERR("p6formatmap023", R"KJ({ "{a}".format_map({"a":1}, {"a":2}) })KJ", kj_obj({}));
+    // python: TypeError: str.format_map() takes exactly one argument (0 given)
+    KJP_ERR("p6formatmap024", R"KJ({ "{a}".format_map() })KJ", kj_obj({}));
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p6formatmap025", R"KJ({ "{a}".format_map(nosuch) })KJ", kj_obj({}));
+    KJP("p6formatmap026", R"KJ({ "{a}".format_map({"a":nosuch}) })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p6formatmap027", R"KJ({ "{a}".format_map({"a":none}) })KJ", kj_obj({}), R"KJ(None)KJ");
+    KJP("p6formatmap028", R"KJ({ "{a}".format_map({"a":true}) })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p6formatmap029", R"KJ({ "{a} {b}".format_map({"b":2,"a":1}) })KJ", kj_obj({}), R"KJ(1 2)KJ");
+    // python: ValueError: Format string contains positional fields
+    KJP_ERR("p6formatmap030", R"KJ({ "{1}".format_map({1:2}) })KJ", kj_obj({}));
+    KJP("p6formatmap031", R"KJ({ "{a:{w}}".format_map({"a":'x',"w":4})|length })KJ", kj_obj({}), R"KJ(4)KJ");
+    KJP("p6formatmap032", R"KJ({ "é{a}é".format_map({"a":"ü"}) })KJ", kj_obj({}), R"KJ(éüé)KJ");
+    KJP("p6formatmap033", R"KJ({ "{a}".format_map({"a":range(2)}) })KJ", kj_obj({}), R"KJ(range(0, 2))KJ");
+    KJP("p6formatmap034", R"KJ({ "{a}".format_map({"a":{'x': [1]}}) })KJ", kj_obj({}), R"KJ({'x': [1]})KJ");
+    KJP("p6formatmap035", R"KJ({ "{a}".format_map(dict(a=3)) })KJ", kj_obj({}), R"KJ(3)KJ");
+    // python: TemplateRuntimeError: no filter named 'format_map'
+    KJP_ERR("p6formatmap036", R"KJ({ ["{a}"]|map('format_map', {'a': 1})|list })KJ", kj_obj({}));
+    // python: TypeError: 'Namespace' object is not subscriptable
+    KJP_ERR("p6formatmap037", R"KJ({ "{a}".format_map(namespace(a=1)) })KJ", kj_obj({}));
+    KJP("p6formatmap038", R"KJ({ "{a:,}".format_map({"a":1234567}) })KJ", kj_obj({}), R"KJ(1,234,567)KJ");
+    KJP("p6formatmap039", R"KJ({ s.format_map(d) })KJ", kj_obj({{R"KJ(s)KJ", kj_str(R"KJ({x}/{y})KJ")}, {R"KJ(d)KJ", kj_obj({{R"KJ(x)KJ", kj_float(1.5)}, {R"KJ(y)KJ", kj_str(R"KJ(q)KJ")}})}}), R"KJ(1.5/q)KJ");
+    // python: KeyError: 'x'
+    KJP_ERR("p6formatmap040", R"KJ({ s.format_map(d) })KJ", kj_obj({{R"KJ(s)KJ", kj_str(R"KJ({x})KJ")}, {R"KJ(d)KJ", kj_obj({})}}));
+}
+
 void test_kjinja_py() {
     test_kjinja_py_bulk();
     test_group_repr();
@@ -12197,6 +15237,17 @@ void test_kjinja_py() {
     test_group_p5divisible();
     test_group_p5random();
     test_group_p5striptags();
+    test_group_p6testfold();
+    test_group_p6filesize();
+    test_group_p6viewformat();
+    test_group_p6hugefmt();
+    test_group_p6countbounds();
+    test_group_p6sigmahand();
+    test_group_p6mapnames();
+    test_group_p6globals();
+    test_group_p6roundfloat();
+    test_group_p6dictin();
+    test_group_p6formatmap();
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)
@@ -31359,6 +34410,2818 @@ static void run_bulk_generators() {
     }
 }
 
+// p6sigma: Python's Final_Sigma rule (a capital sigma after a cased letter and before no cased letter, case-ignorable characters skipped) in lower(), capitalize(), title(), swapcase() and the filters; the |title filter lowers each word's tail on its own
+static const struct { const char* t; const char* e; bool ok; } BULK_p6sigma[] = {
+    {R"KJ({'Α'.lower()}|{'Α'.capitalize()}|{'Α'.title()}|{'Α'.swapcase()}|{'Α'|title}|{'Α'|capitalize}|{'Α'|lower}|{'Α'|upper})KJ", R"KJ(α|Α|Α|α|Α|Α|α|Α)KJ", true},
+    {R"KJ({'Σ'.lower()}|{'Σ'.capitalize()}|{'Σ'.title()}|{'Σ'.swapcase()}|{'Σ'|title}|{'Σ'|capitalize}|{'Σ'|lower}|{'Σ'|upper})KJ", R"KJ(σ|Σ|Σ|σ|Σ|Σ|σ|Σ)KJ", true},
+    {R"KJ({'σ'.lower()}|{'σ'.capitalize()}|{'σ'.title()}|{'σ'.swapcase()}|{'σ'|title}|{'σ'|capitalize}|{'σ'|lower}|{'σ'|upper})KJ", R"KJ(σ|Σ|Σ|Σ|Σ|Σ|σ|Σ)KJ", true},
+    {R"KJ({'.'.lower()}|{'.'.capitalize()}|{'.'.title()}|{'.'.swapcase()}|{'.'|title}|{'.'|capitalize}|{'.'|lower}|{'.'|upper})KJ", R"KJ(.|.|.|.|.|.|.|.)KJ", true},
+    {R"KJ({'­'.lower()}|{'­'.capitalize()}|{'­'.title()}|{'­'.swapcase()}|{'­'|title}|{'­'|capitalize}|{'­'|lower}|{'­'|upper})KJ", R"KJ(­|­|­|­|­|­|­|­)KJ", true},
+    {R"KJ({' '.lower()}|{' '.capitalize()}|{' '.title()}|{' '.swapcase()}|{' '|title}|{' '|capitalize}|{' '|lower}|{' '|upper})KJ", R"KJ( | | | | | | | )KJ", true},
+    {R"KJ({'-'.lower()}|{'-'.capitalize()}|{'-'.title()}|{'-'.swapcase()}|{'-'|title}|{'-'|capitalize}|{'-'|lower}|{'-'|upper})KJ", R"KJ(-|-|-|-|-|-|-|-)KJ", true},
+    {R"KJ({'ΑΑ'.lower()}|{'ΑΑ'.capitalize()}|{'ΑΑ'.title()}|{'ΑΑ'.swapcase()}|{'ΑΑ'|title}|{'ΑΑ'|capitalize}|{'ΑΑ'|lower}|{'ΑΑ'|upper})KJ", R"KJ(αα|Αα|Αα|αα|Αα|Αα|αα|ΑΑ)KJ", true},
+    {R"KJ({'ΑΣ'.lower()}|{'ΑΣ'.capitalize()}|{'ΑΣ'.title()}|{'ΑΣ'.swapcase()}|{'ΑΣ'|title}|{'ΑΣ'|capitalize}|{'ΑΣ'|lower}|{'ΑΣ'|upper})KJ", R"KJ(ας|Ας|Ας|ας|Ασ|Ας|ας|ΑΣ)KJ", true},
+    {R"KJ({'Ασ'.lower()}|{'Ασ'.capitalize()}|{'Ασ'.title()}|{'Ασ'.swapcase()}|{'Ασ'|title}|{'Ασ'|capitalize}|{'Ασ'|lower}|{'Ασ'|upper})KJ", R"KJ(ασ|Ασ|Ασ|αΣ|Ασ|Ασ|ασ|ΑΣ)KJ", true},
+    {R"KJ({'Α.'.lower()}|{'Α.'.capitalize()}|{'Α.'.title()}|{'Α.'.swapcase()}|{'Α.'|title}|{'Α.'|capitalize}|{'Α.'|lower}|{'Α.'|upper})KJ", R"KJ(α.|Α.|Α.|α.|Α.|Α.|α.|Α.)KJ", true},
+    {R"KJ({'Α­'.lower()}|{'Α­'.capitalize()}|{'Α­'.title()}|{'Α­'.swapcase()}|{'Α­'|title}|{'Α­'|capitalize}|{'Α­'|lower}|{'Α­'|upper})KJ", R"KJ(α­|Α­|Α­|α­|Α­|Α­|α­|Α­)KJ", true},
+    {R"KJ({'Α '.lower()}|{'Α '.capitalize()}|{'Α '.title()}|{'Α '.swapcase()}|{'Α '|title}|{'Α '|capitalize}|{'Α '|lower}|{'Α '|upper})KJ", R"KJ(α |Α |Α |α |Α |Α |α |Α )KJ", true},
+    {R"KJ({'Α-'.lower()}|{'Α-'.capitalize()}|{'Α-'.title()}|{'Α-'.swapcase()}|{'Α-'|title}|{'Α-'|capitalize}|{'Α-'|lower}|{'Α-'|upper})KJ", R"KJ(α-|Α-|Α-|α-|Α-|Α-|α-|Α-)KJ", true},
+    {R"KJ({'ΣΑ'.lower()}|{'ΣΑ'.capitalize()}|{'ΣΑ'.title()}|{'ΣΑ'.swapcase()}|{'ΣΑ'|title}|{'ΣΑ'|capitalize}|{'ΣΑ'|lower}|{'ΣΑ'|upper})KJ", R"KJ(σα|Σα|Σα|σα|Σα|Σα|σα|ΣΑ)KJ", true},
+    {R"KJ({'ΣΣ'.lower()}|{'ΣΣ'.capitalize()}|{'ΣΣ'.title()}|{'ΣΣ'.swapcase()}|{'ΣΣ'|title}|{'ΣΣ'|capitalize}|{'ΣΣ'|lower}|{'ΣΣ'|upper})KJ", R"KJ(σς|Σς|Σς|σς|Σσ|Σς|σς|ΣΣ)KJ", true},
+    {R"KJ({'Σσ'.lower()}|{'Σσ'.capitalize()}|{'Σσ'.title()}|{'Σσ'.swapcase()}|{'Σσ'|title}|{'Σσ'|capitalize}|{'Σσ'|lower}|{'Σσ'|upper})KJ", R"KJ(σσ|Σσ|Σσ|σΣ|Σσ|Σσ|σσ|ΣΣ)KJ", true},
+    {R"KJ({'Σ.'.lower()}|{'Σ.'.capitalize()}|{'Σ.'.title()}|{'Σ.'.swapcase()}|{'Σ.'|title}|{'Σ.'|capitalize}|{'Σ.'|lower}|{'Σ.'|upper})KJ", R"KJ(σ.|Σ.|Σ.|σ.|Σ.|Σ.|σ.|Σ.)KJ", true},
+    {R"KJ({'Σ­'.lower()}|{'Σ­'.capitalize()}|{'Σ­'.title()}|{'Σ­'.swapcase()}|{'Σ­'|title}|{'Σ­'|capitalize}|{'Σ­'|lower}|{'Σ­'|upper})KJ", R"KJ(σ­|Σ­|Σ­|σ­|Σ­|Σ­|σ­|Σ­)KJ", true},
+    {R"KJ({'Σ '.lower()}|{'Σ '.capitalize()}|{'Σ '.title()}|{'Σ '.swapcase()}|{'Σ '|title}|{'Σ '|capitalize}|{'Σ '|lower}|{'Σ '|upper})KJ", R"KJ(σ |Σ |Σ |σ |Σ |Σ |σ |Σ )KJ", true},
+    {R"KJ({'Σ-'.lower()}|{'Σ-'.capitalize()}|{'Σ-'.title()}|{'Σ-'.swapcase()}|{'Σ-'|title}|{'Σ-'|capitalize}|{'Σ-'|lower}|{'Σ-'|upper})KJ", R"KJ(σ-|Σ-|Σ-|σ-|Σ-|Σ-|σ-|Σ-)KJ", true},
+    {R"KJ({'σΑ'.lower()}|{'σΑ'.capitalize()}|{'σΑ'.title()}|{'σΑ'.swapcase()}|{'σΑ'|title}|{'σΑ'|capitalize}|{'σΑ'|lower}|{'σΑ'|upper})KJ", R"KJ(σα|Σα|Σα|Σα|Σα|Σα|σα|ΣΑ)KJ", true},
+    {R"KJ({'σΣ'.lower()}|{'σΣ'.capitalize()}|{'σΣ'.title()}|{'σΣ'.swapcase()}|{'σΣ'|title}|{'σΣ'|capitalize}|{'σΣ'|lower}|{'σΣ'|upper})KJ", R"KJ(σς|Σς|Σς|Σς|Σσ|Σς|σς|ΣΣ)KJ", true},
+    {R"KJ({'σσ'.lower()}|{'σσ'.capitalize()}|{'σσ'.title()}|{'σσ'.swapcase()}|{'σσ'|title}|{'σσ'|capitalize}|{'σσ'|lower}|{'σσ'|upper})KJ", R"KJ(σσ|Σσ|Σσ|ΣΣ|Σσ|Σσ|σσ|ΣΣ)KJ", true},
+    {R"KJ({'σ.'.lower()}|{'σ.'.capitalize()}|{'σ.'.title()}|{'σ.'.swapcase()}|{'σ.'|title}|{'σ.'|capitalize}|{'σ.'|lower}|{'σ.'|upper})KJ", R"KJ(σ.|Σ.|Σ.|Σ.|Σ.|Σ.|σ.|Σ.)KJ", true},
+    {R"KJ({'σ­'.lower()}|{'σ­'.capitalize()}|{'σ­'.title()}|{'σ­'.swapcase()}|{'σ­'|title}|{'σ­'|capitalize}|{'σ­'|lower}|{'σ­'|upper})KJ", R"KJ(σ­|Σ­|Σ­|Σ­|Σ­|Σ­|σ­|Σ­)KJ", true},
+    {R"KJ({'σ '.lower()}|{'σ '.capitalize()}|{'σ '.title()}|{'σ '.swapcase()}|{'σ '|title}|{'σ '|capitalize}|{'σ '|lower}|{'σ '|upper})KJ", R"KJ(σ |Σ |Σ |Σ |Σ |Σ |σ |Σ )KJ", true},
+    {R"KJ({'σ-'.lower()}|{'σ-'.capitalize()}|{'σ-'.title()}|{'σ-'.swapcase()}|{'σ-'|title}|{'σ-'|capitalize}|{'σ-'|lower}|{'σ-'|upper})KJ", R"KJ(σ-|Σ-|Σ-|Σ-|Σ-|Σ-|σ-|Σ-)KJ", true},
+    {R"KJ({'.Α'.lower()}|{'.Α'.capitalize()}|{'.Α'.title()}|{'.Α'.swapcase()}|{'.Α'|title}|{'.Α'|capitalize}|{'.Α'|lower}|{'.Α'|upper})KJ", R"KJ(.α|.α|.Α|.α|.α|.α|.α|.Α)KJ", true},
+    {R"KJ({'.Σ'.lower()}|{'.Σ'.capitalize()}|{'.Σ'.title()}|{'.Σ'.swapcase()}|{'.Σ'|title}|{'.Σ'|capitalize}|{'.Σ'|lower}|{'.Σ'|upper})KJ", R"KJ(.σ|.σ|.Σ|.σ|.σ|.σ|.σ|.Σ)KJ", true},
+    {R"KJ({'.σ'.lower()}|{'.σ'.capitalize()}|{'.σ'.title()}|{'.σ'.swapcase()}|{'.σ'|title}|{'.σ'|capitalize}|{'.σ'|lower}|{'.σ'|upper})KJ", R"KJ(.σ|.σ|.Σ|.Σ|.σ|.σ|.σ|.Σ)KJ", true},
+    {R"KJ({'..'.lower()}|{'..'.capitalize()}|{'..'.title()}|{'..'.swapcase()}|{'..'|title}|{'..'|capitalize}|{'..'|lower}|{'..'|upper})KJ", R"KJ(..|..|..|..|..|..|..|..)KJ", true},
+    {R"KJ({'.­'.lower()}|{'.­'.capitalize()}|{'.­'.title()}|{'.­'.swapcase()}|{'.­'|title}|{'.­'|capitalize}|{'.­'|lower}|{'.­'|upper})KJ", R"KJ(.­|.­|.­|.­|.­|.­|.­|.­)KJ", true},
+    {R"KJ({'. '.lower()}|{'. '.capitalize()}|{'. '.title()}|{'. '.swapcase()}|{'. '|title}|{'. '|capitalize}|{'. '|lower}|{'. '|upper})KJ", R"KJ(. |. |. |. |. |. |. |. )KJ", true},
+    {R"KJ({'.-'.lower()}|{'.-'.capitalize()}|{'.-'.title()}|{'.-'.swapcase()}|{'.-'|title}|{'.-'|capitalize}|{'.-'|lower}|{'.-'|upper})KJ", R"KJ(.-|.-|.-|.-|.-|.-|.-|.-)KJ", true},
+    {R"KJ({'­Α'.lower()}|{'­Α'.capitalize()}|{'­Α'.title()}|{'­Α'.swapcase()}|{'­Α'|title}|{'­Α'|capitalize}|{'­Α'|lower}|{'­Α'|upper})KJ", R"KJ(­α|­α|­Α|­α|­α|­α|­α|­Α)KJ", true},
+    {R"KJ({'­Σ'.lower()}|{'­Σ'.capitalize()}|{'­Σ'.title()}|{'­Σ'.swapcase()}|{'­Σ'|title}|{'­Σ'|capitalize}|{'­Σ'|lower}|{'­Σ'|upper})KJ", R"KJ(­σ|­σ|­Σ|­σ|­σ|­σ|­σ|­Σ)KJ", true},
+    {R"KJ({'­σ'.lower()}|{'­σ'.capitalize()}|{'­σ'.title()}|{'­σ'.swapcase()}|{'­σ'|title}|{'­σ'|capitalize}|{'­σ'|lower}|{'­σ'|upper})KJ", R"KJ(­σ|­σ|­Σ|­Σ|­σ|­σ|­σ|­Σ)KJ", true},
+    {R"KJ({'­.'.lower()}|{'­.'.capitalize()}|{'­.'.title()}|{'­.'.swapcase()}|{'­.'|title}|{'­.'|capitalize}|{'­.'|lower}|{'­.'|upper})KJ", R"KJ(­.|­.|­.|­.|­.|­.|­.|­.)KJ", true},
+    {R"KJ({'­­'.lower()}|{'­­'.capitalize()}|{'­­'.title()}|{'­­'.swapcase()}|{'­­'|title}|{'­­'|capitalize}|{'­­'|lower}|{'­­'|upper})KJ", R"KJ(­­|­­|­­|­­|­­|­­|­­|­­)KJ", true},
+    {R"KJ({'­ '.lower()}|{'­ '.capitalize()}|{'­ '.title()}|{'­ '.swapcase()}|{'­ '|title}|{'­ '|capitalize}|{'­ '|lower}|{'­ '|upper})KJ", R"KJ(­ |­ |­ |­ |­ |­ |­ |­ )KJ", true},
+    {R"KJ({'­-'.lower()}|{'­-'.capitalize()}|{'­-'.title()}|{'­-'.swapcase()}|{'­-'|title}|{'­-'|capitalize}|{'­-'|lower}|{'­-'|upper})KJ", R"KJ(­-|­-|­-|­-|­-|­-|­-|­-)KJ", true},
+    {R"KJ({' Α'.lower()}|{' Α'.capitalize()}|{' Α'.title()}|{' Α'.swapcase()}|{' Α'|title}|{' Α'|capitalize}|{' Α'|lower}|{' Α'|upper})KJ", R"KJ( α| α| Α| α| Α| α| α| Α)KJ", true},
+    {R"KJ({' Σ'.lower()}|{' Σ'.capitalize()}|{' Σ'.title()}|{' Σ'.swapcase()}|{' Σ'|title}|{' Σ'|capitalize}|{' Σ'|lower}|{' Σ'|upper})KJ", R"KJ( σ| σ| Σ| σ| Σ| σ| σ| Σ)KJ", true},
+    {R"KJ({' σ'.lower()}|{' σ'.capitalize()}|{' σ'.title()}|{' σ'.swapcase()}|{' σ'|title}|{' σ'|capitalize}|{' σ'|lower}|{' σ'|upper})KJ", R"KJ( σ| σ| Σ| Σ| Σ| σ| σ| Σ)KJ", true},
+    {R"KJ({' .'.lower()}|{' .'.capitalize()}|{' .'.title()}|{' .'.swapcase()}|{' .'|title}|{' .'|capitalize}|{' .'|lower}|{' .'|upper})KJ", R"KJ( .| .| .| .| .| .| .| .)KJ", true},
+    {R"KJ({' ­'.lower()}|{' ­'.capitalize()}|{' ­'.title()}|{' ­'.swapcase()}|{' ­'|title}|{' ­'|capitalize}|{' ­'|lower}|{' ­'|upper})KJ", R"KJ( ­| ­| ­| ­| ­| ­| ­| ­)KJ", true},
+    {R"KJ({'  '.lower()}|{'  '.capitalize()}|{'  '.title()}|{'  '.swapcase()}|{'  '|title}|{'  '|capitalize}|{'  '|lower}|{'  '|upper})KJ", R"KJ(  |  |  |  |  |  |  |  )KJ", true},
+    {R"KJ({' -'.lower()}|{' -'.capitalize()}|{' -'.title()}|{' -'.swapcase()}|{' -'|title}|{' -'|capitalize}|{' -'|lower}|{' -'|upper})KJ", R"KJ( -| -| -| -| -| -| -| -)KJ", true},
+    {R"KJ({'-Α'.lower()}|{'-Α'.capitalize()}|{'-Α'.title()}|{'-Α'.swapcase()}|{'-Α'|title}|{'-Α'|capitalize}|{'-Α'|lower}|{'-Α'|upper})KJ", R"KJ(-α|-α|-Α|-α|-Α|-α|-α|-Α)KJ", true},
+    {R"KJ({'-Σ'.lower()}|{'-Σ'.capitalize()}|{'-Σ'.title()}|{'-Σ'.swapcase()}|{'-Σ'|title}|{'-Σ'|capitalize}|{'-Σ'|lower}|{'-Σ'|upper})KJ", R"KJ(-σ|-σ|-Σ|-σ|-Σ|-σ|-σ|-Σ)KJ", true},
+    {R"KJ({'-σ'.lower()}|{'-σ'.capitalize()}|{'-σ'.title()}|{'-σ'.swapcase()}|{'-σ'|title}|{'-σ'|capitalize}|{'-σ'|lower}|{'-σ'|upper})KJ", R"KJ(-σ|-σ|-Σ|-Σ|-Σ|-σ|-σ|-Σ)KJ", true},
+    {R"KJ({'-.'.lower()}|{'-.'.capitalize()}|{'-.'.title()}|{'-.'.swapcase()}|{'-.'|title}|{'-.'|capitalize}|{'-.'|lower}|{'-.'|upper})KJ", R"KJ(-.|-.|-.|-.|-.|-.|-.|-.)KJ", true},
+    {R"KJ({'-­'.lower()}|{'-­'.capitalize()}|{'-­'.title()}|{'-­'.swapcase()}|{'-­'|title}|{'-­'|capitalize}|{'-­'|lower}|{'-­'|upper})KJ", R"KJ(-­|-­|-­|-­|-­|-­|-­|-­)KJ", true},
+    {R"KJ({'- '.lower()}|{'- '.capitalize()}|{'- '.title()}|{'- '.swapcase()}|{'- '|title}|{'- '|capitalize}|{'- '|lower}|{'- '|upper})KJ", R"KJ(- |- |- |- |- |- |- |- )KJ", true},
+    {R"KJ({'--'.lower()}|{'--'.capitalize()}|{'--'.title()}|{'--'.swapcase()}|{'--'|title}|{'--'|capitalize}|{'--'|lower}|{'--'|upper})KJ", R"KJ(--|--|--|--|--|--|--|--)KJ", true},
+    {R"KJ({'ΑΑΑ'.lower()}|{'ΑΑΑ'.capitalize()}|{'ΑΑΑ'.title()}|{'ΑΑΑ'.swapcase()}|{'ΑΑΑ'|title}|{'ΑΑΑ'|capitalize}|{'ΑΑΑ'|lower}|{'ΑΑΑ'|upper})KJ", R"KJ(ααα|Ααα|Ααα|ααα|Ααα|Ααα|ααα|ΑΑΑ)KJ", true},
+    {R"KJ({'ΑΑΣ'.lower()}|{'ΑΑΣ'.capitalize()}|{'ΑΑΣ'.title()}|{'ΑΑΣ'.swapcase()}|{'ΑΑΣ'|title}|{'ΑΑΣ'|capitalize}|{'ΑΑΣ'|lower}|{'ΑΑΣ'|upper})KJ", R"KJ(αας|Αας|Αας|αας|Αας|Αας|αας|ΑΑΣ)KJ", true},
+    {R"KJ({'ΑΑσ'.lower()}|{'ΑΑσ'.capitalize()}|{'ΑΑσ'.title()}|{'ΑΑσ'.swapcase()}|{'ΑΑσ'|title}|{'ΑΑσ'|capitalize}|{'ΑΑσ'|lower}|{'ΑΑσ'|upper})KJ", R"KJ(αασ|Αασ|Αασ|ααΣ|Αασ|Αασ|αασ|ΑΑΣ)KJ", true},
+    {R"KJ({'ΑΑ.'.lower()}|{'ΑΑ.'.capitalize()}|{'ΑΑ.'.title()}|{'ΑΑ.'.swapcase()}|{'ΑΑ.'|title}|{'ΑΑ.'|capitalize}|{'ΑΑ.'|lower}|{'ΑΑ.'|upper})KJ", R"KJ(αα.|Αα.|Αα.|αα.|Αα.|Αα.|αα.|ΑΑ.)KJ", true},
+    {R"KJ({'ΑΑ­'.lower()}|{'ΑΑ­'.capitalize()}|{'ΑΑ­'.title()}|{'ΑΑ­'.swapcase()}|{'ΑΑ­'|title}|{'ΑΑ­'|capitalize}|{'ΑΑ­'|lower}|{'ΑΑ­'|upper})KJ", R"KJ(αα­|Αα­|Αα­|αα­|Αα­|Αα­|αα­|ΑΑ­)KJ", true},
+    {R"KJ({'ΑΑ '.lower()}|{'ΑΑ '.capitalize()}|{'ΑΑ '.title()}|{'ΑΑ '.swapcase()}|{'ΑΑ '|title}|{'ΑΑ '|capitalize}|{'ΑΑ '|lower}|{'ΑΑ '|upper})KJ", R"KJ(αα |Αα |Αα |αα |Αα |Αα |αα |ΑΑ )KJ", true},
+    {R"KJ({'ΑΑ-'.lower()}|{'ΑΑ-'.capitalize()}|{'ΑΑ-'.title()}|{'ΑΑ-'.swapcase()}|{'ΑΑ-'|title}|{'ΑΑ-'|capitalize}|{'ΑΑ-'|lower}|{'ΑΑ-'|upper})KJ", R"KJ(αα-|Αα-|Αα-|αα-|Αα-|Αα-|αα-|ΑΑ-)KJ", true},
+    {R"KJ({'ΑΣΑ'.lower()}|{'ΑΣΑ'.capitalize()}|{'ΑΣΑ'.title()}|{'ΑΣΑ'.swapcase()}|{'ΑΣΑ'|title}|{'ΑΣΑ'|capitalize}|{'ΑΣΑ'|lower}|{'ΑΣΑ'|upper})KJ", R"KJ(ασα|Ασα|Ασα|ασα|Ασα|Ασα|ασα|ΑΣΑ)KJ", true},
+    {R"KJ({'ΑΣΣ'.lower()}|{'ΑΣΣ'.capitalize()}|{'ΑΣΣ'.title()}|{'ΑΣΣ'.swapcase()}|{'ΑΣΣ'|title}|{'ΑΣΣ'|capitalize}|{'ΑΣΣ'|lower}|{'ΑΣΣ'|upper})KJ", R"KJ(ασς|Ασς|Ασς|ασς|Ασς|Ασς|ασς|ΑΣΣ)KJ", true},
+    {R"KJ({'ΑΣσ'.lower()}|{'ΑΣσ'.capitalize()}|{'ΑΣσ'.title()}|{'ΑΣσ'.swapcase()}|{'ΑΣσ'|title}|{'ΑΣσ'|capitalize}|{'ΑΣσ'|lower}|{'ΑΣσ'|upper})KJ", R"KJ(ασσ|Ασσ|Ασσ|ασΣ|Ασσ|Ασσ|ασσ|ΑΣΣ)KJ", true},
+    {R"KJ({'ΑΣ.'.lower()}|{'ΑΣ.'.capitalize()}|{'ΑΣ.'.title()}|{'ΑΣ.'.swapcase()}|{'ΑΣ.'|title}|{'ΑΣ.'|capitalize}|{'ΑΣ.'|lower}|{'ΑΣ.'|upper})KJ", R"KJ(ας.|Ας.|Ας.|ας.|Ασ.|Ας.|ας.|ΑΣ.)KJ", true},
+    {R"KJ({'ΑΣ­'.lower()}|{'ΑΣ­'.capitalize()}|{'ΑΣ­'.title()}|{'ΑΣ­'.swapcase()}|{'ΑΣ­'|title}|{'ΑΣ­'|capitalize}|{'ΑΣ­'|lower}|{'ΑΣ­'|upper})KJ", R"KJ(ας­|Ας­|Ας­|ας­|Ασ­|Ας­|ας­|ΑΣ­)KJ", true},
+    {R"KJ({'ΑΣ '.lower()}|{'ΑΣ '.capitalize()}|{'ΑΣ '.title()}|{'ΑΣ '.swapcase()}|{'ΑΣ '|title}|{'ΑΣ '|capitalize}|{'ΑΣ '|lower}|{'ΑΣ '|upper})KJ", R"KJ(ας |Ας |Ας |ας |Ασ |Ας |ας |ΑΣ )KJ", true},
+    {R"KJ({'ΑΣ-'.lower()}|{'ΑΣ-'.capitalize()}|{'ΑΣ-'.title()}|{'ΑΣ-'.swapcase()}|{'ΑΣ-'|title}|{'ΑΣ-'|capitalize}|{'ΑΣ-'|lower}|{'ΑΣ-'|upper})KJ", R"KJ(ας-|Ας-|Ας-|ας-|Ασ-|Ας-|ας-|ΑΣ-)KJ", true},
+    {R"KJ({'ΑσΑ'.lower()}|{'ΑσΑ'.capitalize()}|{'ΑσΑ'.title()}|{'ΑσΑ'.swapcase()}|{'ΑσΑ'|title}|{'ΑσΑ'|capitalize}|{'ΑσΑ'|lower}|{'ΑσΑ'|upper})KJ", R"KJ(ασα|Ασα|Ασα|αΣα|Ασα|Ασα|ασα|ΑΣΑ)KJ", true},
+    {R"KJ({'ΑσΣ'.lower()}|{'ΑσΣ'.capitalize()}|{'ΑσΣ'.title()}|{'ΑσΣ'.swapcase()}|{'ΑσΣ'|title}|{'ΑσΣ'|capitalize}|{'ΑσΣ'|lower}|{'ΑσΣ'|upper})KJ", R"KJ(ασς|Ασς|Ασς|αΣς|Ασς|Ασς|ασς|ΑΣΣ)KJ", true},
+    {R"KJ({'Ασσ'.lower()}|{'Ασσ'.capitalize()}|{'Ασσ'.title()}|{'Ασσ'.swapcase()}|{'Ασσ'|title}|{'Ασσ'|capitalize}|{'Ασσ'|lower}|{'Ασσ'|upper})KJ", R"KJ(ασσ|Ασσ|Ασσ|αΣΣ|Ασσ|Ασσ|ασσ|ΑΣΣ)KJ", true},
+    {R"KJ({'Ασ.'.lower()}|{'Ασ.'.capitalize()}|{'Ασ.'.title()}|{'Ασ.'.swapcase()}|{'Ασ.'|title}|{'Ασ.'|capitalize}|{'Ασ.'|lower}|{'Ασ.'|upper})KJ", R"KJ(ασ.|Ασ.|Ασ.|αΣ.|Ασ.|Ασ.|ασ.|ΑΣ.)KJ", true},
+    {R"KJ({'Ασ­'.lower()}|{'Ασ­'.capitalize()}|{'Ασ­'.title()}|{'Ασ­'.swapcase()}|{'Ασ­'|title}|{'Ασ­'|capitalize}|{'Ασ­'|lower}|{'Ασ­'|upper})KJ", R"KJ(ασ­|Ασ­|Ασ­|αΣ­|Ασ­|Ασ­|ασ­|ΑΣ­)KJ", true},
+    {R"KJ({'Ασ '.lower()}|{'Ασ '.capitalize()}|{'Ασ '.title()}|{'Ασ '.swapcase()}|{'Ασ '|title}|{'Ασ '|capitalize}|{'Ασ '|lower}|{'Ασ '|upper})KJ", R"KJ(ασ |Ασ |Ασ |αΣ |Ασ |Ασ |ασ |ΑΣ )KJ", true},
+    {R"KJ({'Ασ-'.lower()}|{'Ασ-'.capitalize()}|{'Ασ-'.title()}|{'Ασ-'.swapcase()}|{'Ασ-'|title}|{'Ασ-'|capitalize}|{'Ασ-'|lower}|{'Ασ-'|upper})KJ", R"KJ(ασ-|Ασ-|Ασ-|αΣ-|Ασ-|Ασ-|ασ-|ΑΣ-)KJ", true},
+    {R"KJ({'Α.Α'.lower()}|{'Α.Α'.capitalize()}|{'Α.Α'.title()}|{'Α.Α'.swapcase()}|{'Α.Α'|title}|{'Α.Α'|capitalize}|{'Α.Α'|lower}|{'Α.Α'|upper})KJ", R"KJ(α.α|Α.α|Α.Α|α.α|Α.α|Α.α|α.α|Α.Α)KJ", true},
+    {R"KJ({'Α.Σ'.lower()}|{'Α.Σ'.capitalize()}|{'Α.Σ'.title()}|{'Α.Σ'.swapcase()}|{'Α.Σ'|title}|{'Α.Σ'|capitalize}|{'Α.Σ'|lower}|{'Α.Σ'|upper})KJ", R"KJ(α.ς|Α.ς|Α.Σ|α.ς|Α.σ|Α.ς|α.ς|Α.Σ)KJ", true},
+    {R"KJ({'Α.σ'.lower()}|{'Α.σ'.capitalize()}|{'Α.σ'.title()}|{'Α.σ'.swapcase()}|{'Α.σ'|title}|{'Α.σ'|capitalize}|{'Α.σ'|lower}|{'Α.σ'|upper})KJ", R"KJ(α.σ|Α.σ|Α.Σ|α.Σ|Α.σ|Α.σ|α.σ|Α.Σ)KJ", true},
+    {R"KJ({'Α..'.lower()}|{'Α..'.capitalize()}|{'Α..'.title()}|{'Α..'.swapcase()}|{'Α..'|title}|{'Α..'|capitalize}|{'Α..'|lower}|{'Α..'|upper})KJ", R"KJ(α..|Α..|Α..|α..|Α..|Α..|α..|Α..)KJ", true},
+    {R"KJ({'Α.­'.lower()}|{'Α.­'.capitalize()}|{'Α.­'.title()}|{'Α.­'.swapcase()}|{'Α.­'|title}|{'Α.­'|capitalize}|{'Α.­'|lower}|{'Α.­'|upper})KJ", R"KJ(α.­|Α.­|Α.­|α.­|Α.­|Α.­|α.­|Α.­)KJ", true},
+    {R"KJ({'Α. '.lower()}|{'Α. '.capitalize()}|{'Α. '.title()}|{'Α. '.swapcase()}|{'Α. '|title}|{'Α. '|capitalize}|{'Α. '|lower}|{'Α. '|upper})KJ", R"KJ(α. |Α. |Α. |α. |Α. |Α. |α. |Α. )KJ", true},
+    {R"KJ({'Α.-'.lower()}|{'Α.-'.capitalize()}|{'Α.-'.title()}|{'Α.-'.swapcase()}|{'Α.-'|title}|{'Α.-'|capitalize}|{'Α.-'|lower}|{'Α.-'|upper})KJ", R"KJ(α.-|Α.-|Α.-|α.-|Α.-|Α.-|α.-|Α.-)KJ", true},
+    {R"KJ({'Α­Α'.lower()}|{'Α­Α'.capitalize()}|{'Α­Α'.title()}|{'Α­Α'.swapcase()}|{'Α­Α'|title}|{'Α­Α'|capitalize}|{'Α­Α'|lower}|{'Α­Α'|upper})KJ", R"KJ(α­α|Α­α|Α­Α|α­α|Α­α|Α­α|α­α|Α­Α)KJ", true},
+    {R"KJ({'Α­Σ'.lower()}|{'Α­Σ'.capitalize()}|{'Α­Σ'.title()}|{'Α­Σ'.swapcase()}|{'Α­Σ'|title}|{'Α­Σ'|capitalize}|{'Α­Σ'|lower}|{'Α­Σ'|upper})KJ", R"KJ(α­ς|Α­ς|Α­Σ|α­ς|Α­σ|Α­ς|α­ς|Α­Σ)KJ", true},
+    {R"KJ({'Α­σ'.lower()}|{'Α­σ'.capitalize()}|{'Α­σ'.title()}|{'Α­σ'.swapcase()}|{'Α­σ'|title}|{'Α­σ'|capitalize}|{'Α­σ'|lower}|{'Α­σ'|upper})KJ", R"KJ(α­σ|Α­σ|Α­Σ|α­Σ|Α­σ|Α­σ|α­σ|Α­Σ)KJ", true},
+    {R"KJ({'Α­.'.lower()}|{'Α­.'.capitalize()}|{'Α­.'.title()}|{'Α­.'.swapcase()}|{'Α­.'|title}|{'Α­.'|capitalize}|{'Α­.'|lower}|{'Α­.'|upper})KJ", R"KJ(α­.|Α­.|Α­.|α­.|Α­.|Α­.|α­.|Α­.)KJ", true},
+    {R"KJ({'Α­­'.lower()}|{'Α­­'.capitalize()}|{'Α­­'.title()}|{'Α­­'.swapcase()}|{'Α­­'|title}|{'Α­­'|capitalize}|{'Α­­'|lower}|{'Α­­'|upper})KJ", R"KJ(α­­|Α­­|Α­­|α­­|Α­­|Α­­|α­­|Α­­)KJ", true},
+    {R"KJ({'Α­ '.lower()}|{'Α­ '.capitalize()}|{'Α­ '.title()}|{'Α­ '.swapcase()}|{'Α­ '|title}|{'Α­ '|capitalize}|{'Α­ '|lower}|{'Α­ '|upper})KJ", R"KJ(α­ |Α­ |Α­ |α­ |Α­ |Α­ |α­ |Α­ )KJ", true},
+    {R"KJ({'Α­-'.lower()}|{'Α­-'.capitalize()}|{'Α­-'.title()}|{'Α­-'.swapcase()}|{'Α­-'|title}|{'Α­-'|capitalize}|{'Α­-'|lower}|{'Α­-'|upper})KJ", R"KJ(α­-|Α­-|Α­-|α­-|Α­-|Α­-|α­-|Α­-)KJ", true},
+    {R"KJ({'Α Α'.lower()}|{'Α Α'.capitalize()}|{'Α Α'.title()}|{'Α Α'.swapcase()}|{'Α Α'|title}|{'Α Α'|capitalize}|{'Α Α'|lower}|{'Α Α'|upper})KJ", R"KJ(α α|Α α|Α Α|α α|Α Α|Α α|α α|Α Α)KJ", true},
+    {R"KJ({'Α Σ'.lower()}|{'Α Σ'.capitalize()}|{'Α Σ'.title()}|{'Α Σ'.swapcase()}|{'Α Σ'|title}|{'Α Σ'|capitalize}|{'Α Σ'|lower}|{'Α Σ'|upper})KJ", R"KJ(α σ|Α σ|Α Σ|α σ|Α Σ|Α σ|α σ|Α Σ)KJ", true},
+    {R"KJ({'Α σ'.lower()}|{'Α σ'.capitalize()}|{'Α σ'.title()}|{'Α σ'.swapcase()}|{'Α σ'|title}|{'Α σ'|capitalize}|{'Α σ'|lower}|{'Α σ'|upper})KJ", R"KJ(α σ|Α σ|Α Σ|α Σ|Α Σ|Α σ|α σ|Α Σ)KJ", true},
+    {R"KJ({'Α .'.lower()}|{'Α .'.capitalize()}|{'Α .'.title()}|{'Α .'.swapcase()}|{'Α .'|title}|{'Α .'|capitalize}|{'Α .'|lower}|{'Α .'|upper})KJ", R"KJ(α .|Α .|Α .|α .|Α .|Α .|α .|Α .)KJ", true},
+    {R"KJ({'Α ­'.lower()}|{'Α ­'.capitalize()}|{'Α ­'.title()}|{'Α ­'.swapcase()}|{'Α ­'|title}|{'Α ­'|capitalize}|{'Α ­'|lower}|{'Α ­'|upper})KJ", R"KJ(α ­|Α ­|Α ­|α ­|Α ­|Α ­|α ­|Α ­)KJ", true},
+    {R"KJ({'Α  '.lower()}|{'Α  '.capitalize()}|{'Α  '.title()}|{'Α  '.swapcase()}|{'Α  '|title}|{'Α  '|capitalize}|{'Α  '|lower}|{'Α  '|upper})KJ", R"KJ(α  |Α  |Α  |α  |Α  |Α  |α  |Α  )KJ", true},
+    {R"KJ({'Α -'.lower()}|{'Α -'.capitalize()}|{'Α -'.title()}|{'Α -'.swapcase()}|{'Α -'|title}|{'Α -'|capitalize}|{'Α -'|lower}|{'Α -'|upper})KJ", R"KJ(α -|Α -|Α -|α -|Α -|Α -|α -|Α -)KJ", true},
+    {R"KJ({'Α-Α'.lower()}|{'Α-Α'.capitalize()}|{'Α-Α'.title()}|{'Α-Α'.swapcase()}|{'Α-Α'|title}|{'Α-Α'|capitalize}|{'Α-Α'|lower}|{'Α-Α'|upper})KJ", R"KJ(α-α|Α-α|Α-Α|α-α|Α-Α|Α-α|α-α|Α-Α)KJ", true},
+    {R"KJ({'Α-Σ'.lower()}|{'Α-Σ'.capitalize()}|{'Α-Σ'.title()}|{'Α-Σ'.swapcase()}|{'Α-Σ'|title}|{'Α-Σ'|capitalize}|{'Α-Σ'|lower}|{'Α-Σ'|upper})KJ", R"KJ(α-σ|Α-σ|Α-Σ|α-σ|Α-Σ|Α-σ|α-σ|Α-Σ)KJ", true},
+    {R"KJ({'Α-σ'.lower()}|{'Α-σ'.capitalize()}|{'Α-σ'.title()}|{'Α-σ'.swapcase()}|{'Α-σ'|title}|{'Α-σ'|capitalize}|{'Α-σ'|lower}|{'Α-σ'|upper})KJ", R"KJ(α-σ|Α-σ|Α-Σ|α-Σ|Α-Σ|Α-σ|α-σ|Α-Σ)KJ", true},
+    {R"KJ({'Α-.'.lower()}|{'Α-.'.capitalize()}|{'Α-.'.title()}|{'Α-.'.swapcase()}|{'Α-.'|title}|{'Α-.'|capitalize}|{'Α-.'|lower}|{'Α-.'|upper})KJ", R"KJ(α-.|Α-.|Α-.|α-.|Α-.|Α-.|α-.|Α-.)KJ", true},
+    {R"KJ({'Α-­'.lower()}|{'Α-­'.capitalize()}|{'Α-­'.title()}|{'Α-­'.swapcase()}|{'Α-­'|title}|{'Α-­'|capitalize}|{'Α-­'|lower}|{'Α-­'|upper})KJ", R"KJ(α-­|Α-­|Α-­|α-­|Α-­|Α-­|α-­|Α-­)KJ", true},
+    {R"KJ({'Α- '.lower()}|{'Α- '.capitalize()}|{'Α- '.title()}|{'Α- '.swapcase()}|{'Α- '|title}|{'Α- '|capitalize}|{'Α- '|lower}|{'Α- '|upper})KJ", R"KJ(α- |Α- |Α- |α- |Α- |Α- |α- |Α- )KJ", true},
+    {R"KJ({'Α--'.lower()}|{'Α--'.capitalize()}|{'Α--'.title()}|{'Α--'.swapcase()}|{'Α--'|title}|{'Α--'|capitalize}|{'Α--'|lower}|{'Α--'|upper})KJ", R"KJ(α--|Α--|Α--|α--|Α--|Α--|α--|Α--)KJ", true},
+    {R"KJ({'ΣΑΑ'.lower()}|{'ΣΑΑ'.capitalize()}|{'ΣΑΑ'.title()}|{'ΣΑΑ'.swapcase()}|{'ΣΑΑ'|title}|{'ΣΑΑ'|capitalize}|{'ΣΑΑ'|lower}|{'ΣΑΑ'|upper})KJ", R"KJ(σαα|Σαα|Σαα|σαα|Σαα|Σαα|σαα|ΣΑΑ)KJ", true},
+    {R"KJ({'ΣΑΣ'.lower()}|{'ΣΑΣ'.capitalize()}|{'ΣΑΣ'.title()}|{'ΣΑΣ'.swapcase()}|{'ΣΑΣ'|title}|{'ΣΑΣ'|capitalize}|{'ΣΑΣ'|lower}|{'ΣΑΣ'|upper})KJ", R"KJ(σας|Σας|Σας|σας|Σας|Σας|σας|ΣΑΣ)KJ", true},
+    {R"KJ({'ΣΑσ'.lower()}|{'ΣΑσ'.capitalize()}|{'ΣΑσ'.title()}|{'ΣΑσ'.swapcase()}|{'ΣΑσ'|title}|{'ΣΑσ'|capitalize}|{'ΣΑσ'|lower}|{'ΣΑσ'|upper})KJ", R"KJ(σασ|Σασ|Σασ|σαΣ|Σασ|Σασ|σασ|ΣΑΣ)KJ", true},
+    {R"KJ({'ΣΑ.'.lower()}|{'ΣΑ.'.capitalize()}|{'ΣΑ.'.title()}|{'ΣΑ.'.swapcase()}|{'ΣΑ.'|title}|{'ΣΑ.'|capitalize}|{'ΣΑ.'|lower}|{'ΣΑ.'|upper})KJ", R"KJ(σα.|Σα.|Σα.|σα.|Σα.|Σα.|σα.|ΣΑ.)KJ", true},
+    {R"KJ({'ΣΑ­'.lower()}|{'ΣΑ­'.capitalize()}|{'ΣΑ­'.title()}|{'ΣΑ­'.swapcase()}|{'ΣΑ­'|title}|{'ΣΑ­'|capitalize}|{'ΣΑ­'|lower}|{'ΣΑ­'|upper})KJ", R"KJ(σα­|Σα­|Σα­|σα­|Σα­|Σα­|σα­|ΣΑ­)KJ", true},
+    {R"KJ({'ΣΑ '.lower()}|{'ΣΑ '.capitalize()}|{'ΣΑ '.title()}|{'ΣΑ '.swapcase()}|{'ΣΑ '|title}|{'ΣΑ '|capitalize}|{'ΣΑ '|lower}|{'ΣΑ '|upper})KJ", R"KJ(σα |Σα |Σα |σα |Σα |Σα |σα |ΣΑ )KJ", true},
+    {R"KJ({'ΣΑ-'.lower()}|{'ΣΑ-'.capitalize()}|{'ΣΑ-'.title()}|{'ΣΑ-'.swapcase()}|{'ΣΑ-'|title}|{'ΣΑ-'|capitalize}|{'ΣΑ-'|lower}|{'ΣΑ-'|upper})KJ", R"KJ(σα-|Σα-|Σα-|σα-|Σα-|Σα-|σα-|ΣΑ-)KJ", true},
+    {R"KJ({'ΣΣΑ'.lower()}|{'ΣΣΑ'.capitalize()}|{'ΣΣΑ'.title()}|{'ΣΣΑ'.swapcase()}|{'ΣΣΑ'|title}|{'ΣΣΑ'|capitalize}|{'ΣΣΑ'|lower}|{'ΣΣΑ'|upper})KJ", R"KJ(σσα|Σσα|Σσα|σσα|Σσα|Σσα|σσα|ΣΣΑ)KJ", true},
+    {R"KJ({'ΣΣΣ'.lower()}|{'ΣΣΣ'.capitalize()}|{'ΣΣΣ'.title()}|{'ΣΣΣ'.swapcase()}|{'ΣΣΣ'|title}|{'ΣΣΣ'|capitalize}|{'ΣΣΣ'|lower}|{'ΣΣΣ'|upper})KJ", R"KJ(σσς|Σσς|Σσς|σσς|Σσς|Σσς|σσς|ΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣσ'.lower()}|{'ΣΣσ'.capitalize()}|{'ΣΣσ'.title()}|{'ΣΣσ'.swapcase()}|{'ΣΣσ'|title}|{'ΣΣσ'|capitalize}|{'ΣΣσ'|lower}|{'ΣΣσ'|upper})KJ", R"KJ(σσσ|Σσσ|Σσσ|σσΣ|Σσσ|Σσσ|σσσ|ΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣ.'.lower()}|{'ΣΣ.'.capitalize()}|{'ΣΣ.'.title()}|{'ΣΣ.'.swapcase()}|{'ΣΣ.'|title}|{'ΣΣ.'|capitalize}|{'ΣΣ.'|lower}|{'ΣΣ.'|upper})KJ", R"KJ(σς.|Σς.|Σς.|σς.|Σσ.|Σς.|σς.|ΣΣ.)KJ", true},
+    {R"KJ({'ΣΣ­'.lower()}|{'ΣΣ­'.capitalize()}|{'ΣΣ­'.title()}|{'ΣΣ­'.swapcase()}|{'ΣΣ­'|title}|{'ΣΣ­'|capitalize}|{'ΣΣ­'|lower}|{'ΣΣ­'|upper})KJ", R"KJ(σς­|Σς­|Σς­|σς­|Σσ­|Σς­|σς­|ΣΣ­)KJ", true},
+    {R"KJ({'ΣΣ '.lower()}|{'ΣΣ '.capitalize()}|{'ΣΣ '.title()}|{'ΣΣ '.swapcase()}|{'ΣΣ '|title}|{'ΣΣ '|capitalize}|{'ΣΣ '|lower}|{'ΣΣ '|upper})KJ", R"KJ(σς |Σς |Σς |σς |Σσ |Σς |σς |ΣΣ )KJ", true},
+    {R"KJ({'ΣΣ-'.lower()}|{'ΣΣ-'.capitalize()}|{'ΣΣ-'.title()}|{'ΣΣ-'.swapcase()}|{'ΣΣ-'|title}|{'ΣΣ-'|capitalize}|{'ΣΣ-'|lower}|{'ΣΣ-'|upper})KJ", R"KJ(σς-|Σς-|Σς-|σς-|Σσ-|Σς-|σς-|ΣΣ-)KJ", true},
+    {R"KJ({'ΣσΑ'.lower()}|{'ΣσΑ'.capitalize()}|{'ΣσΑ'.title()}|{'ΣσΑ'.swapcase()}|{'ΣσΑ'|title}|{'ΣσΑ'|capitalize}|{'ΣσΑ'|lower}|{'ΣσΑ'|upper})KJ", R"KJ(σσα|Σσα|Σσα|σΣα|Σσα|Σσα|σσα|ΣΣΑ)KJ", true},
+    {R"KJ({'ΣσΣ'.lower()}|{'ΣσΣ'.capitalize()}|{'ΣσΣ'.title()}|{'ΣσΣ'.swapcase()}|{'ΣσΣ'|title}|{'ΣσΣ'|capitalize}|{'ΣσΣ'|lower}|{'ΣσΣ'|upper})KJ", R"KJ(σσς|Σσς|Σσς|σΣς|Σσς|Σσς|σσς|ΣΣΣ)KJ", true},
+    {R"KJ({'Σσσ'.lower()}|{'Σσσ'.capitalize()}|{'Σσσ'.title()}|{'Σσσ'.swapcase()}|{'Σσσ'|title}|{'Σσσ'|capitalize}|{'Σσσ'|lower}|{'Σσσ'|upper})KJ", R"KJ(σσσ|Σσσ|Σσσ|σΣΣ|Σσσ|Σσσ|σσσ|ΣΣΣ)KJ", true},
+    {R"KJ({'Σσ.'.lower()}|{'Σσ.'.capitalize()}|{'Σσ.'.title()}|{'Σσ.'.swapcase()}|{'Σσ.'|title}|{'Σσ.'|capitalize}|{'Σσ.'|lower}|{'Σσ.'|upper})KJ", R"KJ(σσ.|Σσ.|Σσ.|σΣ.|Σσ.|Σσ.|σσ.|ΣΣ.)KJ", true},
+    {R"KJ({'Σσ­'.lower()}|{'Σσ­'.capitalize()}|{'Σσ­'.title()}|{'Σσ­'.swapcase()}|{'Σσ­'|title}|{'Σσ­'|capitalize}|{'Σσ­'|lower}|{'Σσ­'|upper})KJ", R"KJ(σσ­|Σσ­|Σσ­|σΣ­|Σσ­|Σσ­|σσ­|ΣΣ­)KJ", true},
+    {R"KJ({'Σσ '.lower()}|{'Σσ '.capitalize()}|{'Σσ '.title()}|{'Σσ '.swapcase()}|{'Σσ '|title}|{'Σσ '|capitalize}|{'Σσ '|lower}|{'Σσ '|upper})KJ", R"KJ(σσ |Σσ |Σσ |σΣ |Σσ |Σσ |σσ |ΣΣ )KJ", true},
+    {R"KJ({'Σσ-'.lower()}|{'Σσ-'.capitalize()}|{'Σσ-'.title()}|{'Σσ-'.swapcase()}|{'Σσ-'|title}|{'Σσ-'|capitalize}|{'Σσ-'|lower}|{'Σσ-'|upper})KJ", R"KJ(σσ-|Σσ-|Σσ-|σΣ-|Σσ-|Σσ-|σσ-|ΣΣ-)KJ", true},
+    {R"KJ({'Σ.Α'.lower()}|{'Σ.Α'.capitalize()}|{'Σ.Α'.title()}|{'Σ.Α'.swapcase()}|{'Σ.Α'|title}|{'Σ.Α'|capitalize}|{'Σ.Α'|lower}|{'Σ.Α'|upper})KJ", R"KJ(σ.α|Σ.α|Σ.Α|σ.α|Σ.α|Σ.α|σ.α|Σ.Α)KJ", true},
+    {R"KJ({'Σ.Σ'.lower()}|{'Σ.Σ'.capitalize()}|{'Σ.Σ'.title()}|{'Σ.Σ'.swapcase()}|{'Σ.Σ'|title}|{'Σ.Σ'|capitalize}|{'Σ.Σ'|lower}|{'Σ.Σ'|upper})KJ", R"KJ(σ.ς|Σ.ς|Σ.Σ|σ.ς|Σ.σ|Σ.ς|σ.ς|Σ.Σ)KJ", true},
+    {R"KJ({'Σ.σ'.lower()}|{'Σ.σ'.capitalize()}|{'Σ.σ'.title()}|{'Σ.σ'.swapcase()}|{'Σ.σ'|title}|{'Σ.σ'|capitalize}|{'Σ.σ'|lower}|{'Σ.σ'|upper})KJ", R"KJ(σ.σ|Σ.σ|Σ.Σ|σ.Σ|Σ.σ|Σ.σ|σ.σ|Σ.Σ)KJ", true},
+    {R"KJ({'Σ..'.lower()}|{'Σ..'.capitalize()}|{'Σ..'.title()}|{'Σ..'.swapcase()}|{'Σ..'|title}|{'Σ..'|capitalize}|{'Σ..'|lower}|{'Σ..'|upper})KJ", R"KJ(σ..|Σ..|Σ..|σ..|Σ..|Σ..|σ..|Σ..)KJ", true},
+    {R"KJ({'Σ.­'.lower()}|{'Σ.­'.capitalize()}|{'Σ.­'.title()}|{'Σ.­'.swapcase()}|{'Σ.­'|title}|{'Σ.­'|capitalize}|{'Σ.­'|lower}|{'Σ.­'|upper})KJ", R"KJ(σ.­|Σ.­|Σ.­|σ.­|Σ.­|Σ.­|σ.­|Σ.­)KJ", true},
+    {R"KJ({'Σ. '.lower()}|{'Σ. '.capitalize()}|{'Σ. '.title()}|{'Σ. '.swapcase()}|{'Σ. '|title}|{'Σ. '|capitalize}|{'Σ. '|lower}|{'Σ. '|upper})KJ", R"KJ(σ. |Σ. |Σ. |σ. |Σ. |Σ. |σ. |Σ. )KJ", true},
+    {R"KJ({'Σ.-'.lower()}|{'Σ.-'.capitalize()}|{'Σ.-'.title()}|{'Σ.-'.swapcase()}|{'Σ.-'|title}|{'Σ.-'|capitalize}|{'Σ.-'|lower}|{'Σ.-'|upper})KJ", R"KJ(σ.-|Σ.-|Σ.-|σ.-|Σ.-|Σ.-|σ.-|Σ.-)KJ", true},
+    {R"KJ({'Σ­Α'.lower()}|{'Σ­Α'.capitalize()}|{'Σ­Α'.title()}|{'Σ­Α'.swapcase()}|{'Σ­Α'|title}|{'Σ­Α'|capitalize}|{'Σ­Α'|lower}|{'Σ­Α'|upper})KJ", R"KJ(σ­α|Σ­α|Σ­Α|σ­α|Σ­α|Σ­α|σ­α|Σ­Α)KJ", true},
+    {R"KJ({'Σ­Σ'.lower()}|{'Σ­Σ'.capitalize()}|{'Σ­Σ'.title()}|{'Σ­Σ'.swapcase()}|{'Σ­Σ'|title}|{'Σ­Σ'|capitalize}|{'Σ­Σ'|lower}|{'Σ­Σ'|upper})KJ", R"KJ(σ­ς|Σ­ς|Σ­Σ|σ­ς|Σ­σ|Σ­ς|σ­ς|Σ­Σ)KJ", true},
+    {R"KJ({'Σ­σ'.lower()}|{'Σ­σ'.capitalize()}|{'Σ­σ'.title()}|{'Σ­σ'.swapcase()}|{'Σ­σ'|title}|{'Σ­σ'|capitalize}|{'Σ­σ'|lower}|{'Σ­σ'|upper})KJ", R"KJ(σ­σ|Σ­σ|Σ­Σ|σ­Σ|Σ­σ|Σ­σ|σ­σ|Σ­Σ)KJ", true},
+    {R"KJ({'Σ­.'.lower()}|{'Σ­.'.capitalize()}|{'Σ­.'.title()}|{'Σ­.'.swapcase()}|{'Σ­.'|title}|{'Σ­.'|capitalize}|{'Σ­.'|lower}|{'Σ­.'|upper})KJ", R"KJ(σ­.|Σ­.|Σ­.|σ­.|Σ­.|Σ­.|σ­.|Σ­.)KJ", true},
+    {R"KJ({'Σ­­'.lower()}|{'Σ­­'.capitalize()}|{'Σ­­'.title()}|{'Σ­­'.swapcase()}|{'Σ­­'|title}|{'Σ­­'|capitalize}|{'Σ­­'|lower}|{'Σ­­'|upper})KJ", R"KJ(σ­­|Σ­­|Σ­­|σ­­|Σ­­|Σ­­|σ­­|Σ­­)KJ", true},
+    {R"KJ({'Σ­ '.lower()}|{'Σ­ '.capitalize()}|{'Σ­ '.title()}|{'Σ­ '.swapcase()}|{'Σ­ '|title}|{'Σ­ '|capitalize}|{'Σ­ '|lower}|{'Σ­ '|upper})KJ", R"KJ(σ­ |Σ­ |Σ­ |σ­ |Σ­ |Σ­ |σ­ |Σ­ )KJ", true},
+    {R"KJ({'Σ­-'.lower()}|{'Σ­-'.capitalize()}|{'Σ­-'.title()}|{'Σ­-'.swapcase()}|{'Σ­-'|title}|{'Σ­-'|capitalize}|{'Σ­-'|lower}|{'Σ­-'|upper})KJ", R"KJ(σ­-|Σ­-|Σ­-|σ­-|Σ­-|Σ­-|σ­-|Σ­-)KJ", true},
+    {R"KJ({'Σ Α'.lower()}|{'Σ Α'.capitalize()}|{'Σ Α'.title()}|{'Σ Α'.swapcase()}|{'Σ Α'|title}|{'Σ Α'|capitalize}|{'Σ Α'|lower}|{'Σ Α'|upper})KJ", R"KJ(σ α|Σ α|Σ Α|σ α|Σ Α|Σ α|σ α|Σ Α)KJ", true},
+    {R"KJ({'Σ Σ'.lower()}|{'Σ Σ'.capitalize()}|{'Σ Σ'.title()}|{'Σ Σ'.swapcase()}|{'Σ Σ'|title}|{'Σ Σ'|capitalize}|{'Σ Σ'|lower}|{'Σ Σ'|upper})KJ", R"KJ(σ σ|Σ σ|Σ Σ|σ σ|Σ Σ|Σ σ|σ σ|Σ Σ)KJ", true},
+    {R"KJ({'Σ σ'.lower()}|{'Σ σ'.capitalize()}|{'Σ σ'.title()}|{'Σ σ'.swapcase()}|{'Σ σ'|title}|{'Σ σ'|capitalize}|{'Σ σ'|lower}|{'Σ σ'|upper})KJ", R"KJ(σ σ|Σ σ|Σ Σ|σ Σ|Σ Σ|Σ σ|σ σ|Σ Σ)KJ", true},
+    {R"KJ({'Σ .'.lower()}|{'Σ .'.capitalize()}|{'Σ .'.title()}|{'Σ .'.swapcase()}|{'Σ .'|title}|{'Σ .'|capitalize}|{'Σ .'|lower}|{'Σ .'|upper})KJ", R"KJ(σ .|Σ .|Σ .|σ .|Σ .|Σ .|σ .|Σ .)KJ", true},
+    {R"KJ({'Σ ­'.lower()}|{'Σ ­'.capitalize()}|{'Σ ­'.title()}|{'Σ ­'.swapcase()}|{'Σ ­'|title}|{'Σ ­'|capitalize}|{'Σ ­'|lower}|{'Σ ­'|upper})KJ", R"KJ(σ ­|Σ ­|Σ ­|σ ­|Σ ­|Σ ­|σ ­|Σ ­)KJ", true},
+    {R"KJ({'Σ  '.lower()}|{'Σ  '.capitalize()}|{'Σ  '.title()}|{'Σ  '.swapcase()}|{'Σ  '|title}|{'Σ  '|capitalize}|{'Σ  '|lower}|{'Σ  '|upper})KJ", R"KJ(σ  |Σ  |Σ  |σ  |Σ  |Σ  |σ  |Σ  )KJ", true},
+    {R"KJ({'Σ -'.lower()}|{'Σ -'.capitalize()}|{'Σ -'.title()}|{'Σ -'.swapcase()}|{'Σ -'|title}|{'Σ -'|capitalize}|{'Σ -'|lower}|{'Σ -'|upper})KJ", R"KJ(σ -|Σ -|Σ -|σ -|Σ -|Σ -|σ -|Σ -)KJ", true},
+    {R"KJ({'Σ-Α'.lower()}|{'Σ-Α'.capitalize()}|{'Σ-Α'.title()}|{'Σ-Α'.swapcase()}|{'Σ-Α'|title}|{'Σ-Α'|capitalize}|{'Σ-Α'|lower}|{'Σ-Α'|upper})KJ", R"KJ(σ-α|Σ-α|Σ-Α|σ-α|Σ-Α|Σ-α|σ-α|Σ-Α)KJ", true},
+    {R"KJ({'Σ-Σ'.lower()}|{'Σ-Σ'.capitalize()}|{'Σ-Σ'.title()}|{'Σ-Σ'.swapcase()}|{'Σ-Σ'|title}|{'Σ-Σ'|capitalize}|{'Σ-Σ'|lower}|{'Σ-Σ'|upper})KJ", R"KJ(σ-σ|Σ-σ|Σ-Σ|σ-σ|Σ-Σ|Σ-σ|σ-σ|Σ-Σ)KJ", true},
+    {R"KJ({'Σ-σ'.lower()}|{'Σ-σ'.capitalize()}|{'Σ-σ'.title()}|{'Σ-σ'.swapcase()}|{'Σ-σ'|title}|{'Σ-σ'|capitalize}|{'Σ-σ'|lower}|{'Σ-σ'|upper})KJ", R"KJ(σ-σ|Σ-σ|Σ-Σ|σ-Σ|Σ-Σ|Σ-σ|σ-σ|Σ-Σ)KJ", true},
+    {R"KJ({'Σ-.'.lower()}|{'Σ-.'.capitalize()}|{'Σ-.'.title()}|{'Σ-.'.swapcase()}|{'Σ-.'|title}|{'Σ-.'|capitalize}|{'Σ-.'|lower}|{'Σ-.'|upper})KJ", R"KJ(σ-.|Σ-.|Σ-.|σ-.|Σ-.|Σ-.|σ-.|Σ-.)KJ", true},
+    {R"KJ({'Σ-­'.lower()}|{'Σ-­'.capitalize()}|{'Σ-­'.title()}|{'Σ-­'.swapcase()}|{'Σ-­'|title}|{'Σ-­'|capitalize}|{'Σ-­'|lower}|{'Σ-­'|upper})KJ", R"KJ(σ-­|Σ-­|Σ-­|σ-­|Σ-­|Σ-­|σ-­|Σ-­)KJ", true},
+    {R"KJ({'Σ- '.lower()}|{'Σ- '.capitalize()}|{'Σ- '.title()}|{'Σ- '.swapcase()}|{'Σ- '|title}|{'Σ- '|capitalize}|{'Σ- '|lower}|{'Σ- '|upper})KJ", R"KJ(σ- |Σ- |Σ- |σ- |Σ- |Σ- |σ- |Σ- )KJ", true},
+    {R"KJ({'Σ--'.lower()}|{'Σ--'.capitalize()}|{'Σ--'.title()}|{'Σ--'.swapcase()}|{'Σ--'|title}|{'Σ--'|capitalize}|{'Σ--'|lower}|{'Σ--'|upper})KJ", R"KJ(σ--|Σ--|Σ--|σ--|Σ--|Σ--|σ--|Σ--)KJ", true},
+    {R"KJ({'σΑΑ'.lower()}|{'σΑΑ'.capitalize()}|{'σΑΑ'.title()}|{'σΑΑ'.swapcase()}|{'σΑΑ'|title}|{'σΑΑ'|capitalize}|{'σΑΑ'|lower}|{'σΑΑ'|upper})KJ", R"KJ(σαα|Σαα|Σαα|Σαα|Σαα|Σαα|σαα|ΣΑΑ)KJ", true},
+    {R"KJ({'σΑΣ'.lower()}|{'σΑΣ'.capitalize()}|{'σΑΣ'.title()}|{'σΑΣ'.swapcase()}|{'σΑΣ'|title}|{'σΑΣ'|capitalize}|{'σΑΣ'|lower}|{'σΑΣ'|upper})KJ", R"KJ(σας|Σας|Σας|Σας|Σας|Σας|σας|ΣΑΣ)KJ", true},
+    {R"KJ({'σΑσ'.lower()}|{'σΑσ'.capitalize()}|{'σΑσ'.title()}|{'σΑσ'.swapcase()}|{'σΑσ'|title}|{'σΑσ'|capitalize}|{'σΑσ'|lower}|{'σΑσ'|upper})KJ", R"KJ(σασ|Σασ|Σασ|ΣαΣ|Σασ|Σασ|σασ|ΣΑΣ)KJ", true},
+    {R"KJ({'σΑ.'.lower()}|{'σΑ.'.capitalize()}|{'σΑ.'.title()}|{'σΑ.'.swapcase()}|{'σΑ.'|title}|{'σΑ.'|capitalize}|{'σΑ.'|lower}|{'σΑ.'|upper})KJ", R"KJ(σα.|Σα.|Σα.|Σα.|Σα.|Σα.|σα.|ΣΑ.)KJ", true},
+    {R"KJ({'σΑ­'.lower()}|{'σΑ­'.capitalize()}|{'σΑ­'.title()}|{'σΑ­'.swapcase()}|{'σΑ­'|title}|{'σΑ­'|capitalize}|{'σΑ­'|lower}|{'σΑ­'|upper})KJ", R"KJ(σα­|Σα­|Σα­|Σα­|Σα­|Σα­|σα­|ΣΑ­)KJ", true},
+    {R"KJ({'σΑ '.lower()}|{'σΑ '.capitalize()}|{'σΑ '.title()}|{'σΑ '.swapcase()}|{'σΑ '|title}|{'σΑ '|capitalize}|{'σΑ '|lower}|{'σΑ '|upper})KJ", R"KJ(σα |Σα |Σα |Σα |Σα |Σα |σα |ΣΑ )KJ", true},
+    {R"KJ({'σΑ-'.lower()}|{'σΑ-'.capitalize()}|{'σΑ-'.title()}|{'σΑ-'.swapcase()}|{'σΑ-'|title}|{'σΑ-'|capitalize}|{'σΑ-'|lower}|{'σΑ-'|upper})KJ", R"KJ(σα-|Σα-|Σα-|Σα-|Σα-|Σα-|σα-|ΣΑ-)KJ", true},
+    {R"KJ({'σΣΑ'.lower()}|{'σΣΑ'.capitalize()}|{'σΣΑ'.title()}|{'σΣΑ'.swapcase()}|{'σΣΑ'|title}|{'σΣΑ'|capitalize}|{'σΣΑ'|lower}|{'σΣΑ'|upper})KJ", R"KJ(σσα|Σσα|Σσα|Σσα|Σσα|Σσα|σσα|ΣΣΑ)KJ", true},
+    {R"KJ({'σΣΣ'.lower()}|{'σΣΣ'.capitalize()}|{'σΣΣ'.title()}|{'σΣΣ'.swapcase()}|{'σΣΣ'|title}|{'σΣΣ'|capitalize}|{'σΣΣ'|lower}|{'σΣΣ'|upper})KJ", R"KJ(σσς|Σσς|Σσς|Σσς|Σσς|Σσς|σσς|ΣΣΣ)KJ", true},
+    {R"KJ({'σΣσ'.lower()}|{'σΣσ'.capitalize()}|{'σΣσ'.title()}|{'σΣσ'.swapcase()}|{'σΣσ'|title}|{'σΣσ'|capitalize}|{'σΣσ'|lower}|{'σΣσ'|upper})KJ", R"KJ(σσσ|Σσσ|Σσσ|ΣσΣ|Σσσ|Σσσ|σσσ|ΣΣΣ)KJ", true},
+    {R"KJ({'σΣ.'.lower()}|{'σΣ.'.capitalize()}|{'σΣ.'.title()}|{'σΣ.'.swapcase()}|{'σΣ.'|title}|{'σΣ.'|capitalize}|{'σΣ.'|lower}|{'σΣ.'|upper})KJ", R"KJ(σς.|Σς.|Σς.|Σς.|Σσ.|Σς.|σς.|ΣΣ.)KJ", true},
+    {R"KJ({'σΣ­'.lower()}|{'σΣ­'.capitalize()}|{'σΣ­'.title()}|{'σΣ­'.swapcase()}|{'σΣ­'|title}|{'σΣ­'|capitalize}|{'σΣ­'|lower}|{'σΣ­'|upper})KJ", R"KJ(σς­|Σς­|Σς­|Σς­|Σσ­|Σς­|σς­|ΣΣ­)KJ", true},
+    {R"KJ({'σΣ '.lower()}|{'σΣ '.capitalize()}|{'σΣ '.title()}|{'σΣ '.swapcase()}|{'σΣ '|title}|{'σΣ '|capitalize}|{'σΣ '|lower}|{'σΣ '|upper})KJ", R"KJ(σς |Σς |Σς |Σς |Σσ |Σς |σς |ΣΣ )KJ", true},
+    {R"KJ({'σΣ-'.lower()}|{'σΣ-'.capitalize()}|{'σΣ-'.title()}|{'σΣ-'.swapcase()}|{'σΣ-'|title}|{'σΣ-'|capitalize}|{'σΣ-'|lower}|{'σΣ-'|upper})KJ", R"KJ(σς-|Σς-|Σς-|Σς-|Σσ-|Σς-|σς-|ΣΣ-)KJ", true},
+    {R"KJ({'σσΑ'.lower()}|{'σσΑ'.capitalize()}|{'σσΑ'.title()}|{'σσΑ'.swapcase()}|{'σσΑ'|title}|{'σσΑ'|capitalize}|{'σσΑ'|lower}|{'σσΑ'|upper})KJ", R"KJ(σσα|Σσα|Σσα|ΣΣα|Σσα|Σσα|σσα|ΣΣΑ)KJ", true},
+    {R"KJ({'σσΣ'.lower()}|{'σσΣ'.capitalize()}|{'σσΣ'.title()}|{'σσΣ'.swapcase()}|{'σσΣ'|title}|{'σσΣ'|capitalize}|{'σσΣ'|lower}|{'σσΣ'|upper})KJ", R"KJ(σσς|Σσς|Σσς|ΣΣς|Σσς|Σσς|σσς|ΣΣΣ)KJ", true},
+    {R"KJ({'σσσ'.lower()}|{'σσσ'.capitalize()}|{'σσσ'.title()}|{'σσσ'.swapcase()}|{'σσσ'|title}|{'σσσ'|capitalize}|{'σσσ'|lower}|{'σσσ'|upper})KJ", R"KJ(σσσ|Σσσ|Σσσ|ΣΣΣ|Σσσ|Σσσ|σσσ|ΣΣΣ)KJ", true},
+    {R"KJ({'σσ.'.lower()}|{'σσ.'.capitalize()}|{'σσ.'.title()}|{'σσ.'.swapcase()}|{'σσ.'|title}|{'σσ.'|capitalize}|{'σσ.'|lower}|{'σσ.'|upper})KJ", R"KJ(σσ.|Σσ.|Σσ.|ΣΣ.|Σσ.|Σσ.|σσ.|ΣΣ.)KJ", true},
+    {R"KJ({'σσ­'.lower()}|{'σσ­'.capitalize()}|{'σσ­'.title()}|{'σσ­'.swapcase()}|{'σσ­'|title}|{'σσ­'|capitalize}|{'σσ­'|lower}|{'σσ­'|upper})KJ", R"KJ(σσ­|Σσ­|Σσ­|ΣΣ­|Σσ­|Σσ­|σσ­|ΣΣ­)KJ", true},
+    {R"KJ({'σσ '.lower()}|{'σσ '.capitalize()}|{'σσ '.title()}|{'σσ '.swapcase()}|{'σσ '|title}|{'σσ '|capitalize}|{'σσ '|lower}|{'σσ '|upper})KJ", R"KJ(σσ |Σσ |Σσ |ΣΣ |Σσ |Σσ |σσ |ΣΣ )KJ", true},
+    {R"KJ({'σσ-'.lower()}|{'σσ-'.capitalize()}|{'σσ-'.title()}|{'σσ-'.swapcase()}|{'σσ-'|title}|{'σσ-'|capitalize}|{'σσ-'|lower}|{'σσ-'|upper})KJ", R"KJ(σσ-|Σσ-|Σσ-|ΣΣ-|Σσ-|Σσ-|σσ-|ΣΣ-)KJ", true},
+    {R"KJ({'σ.Α'.lower()}|{'σ.Α'.capitalize()}|{'σ.Α'.title()}|{'σ.Α'.swapcase()}|{'σ.Α'|title}|{'σ.Α'|capitalize}|{'σ.Α'|lower}|{'σ.Α'|upper})KJ", R"KJ(σ.α|Σ.α|Σ.Α|Σ.α|Σ.α|Σ.α|σ.α|Σ.Α)KJ", true},
+    {R"KJ({'σ.Σ'.lower()}|{'σ.Σ'.capitalize()}|{'σ.Σ'.title()}|{'σ.Σ'.swapcase()}|{'σ.Σ'|title}|{'σ.Σ'|capitalize}|{'σ.Σ'|lower}|{'σ.Σ'|upper})KJ", R"KJ(σ.ς|Σ.ς|Σ.Σ|Σ.ς|Σ.σ|Σ.ς|σ.ς|Σ.Σ)KJ", true},
+    {R"KJ({'σ.σ'.lower()}|{'σ.σ'.capitalize()}|{'σ.σ'.title()}|{'σ.σ'.swapcase()}|{'σ.σ'|title}|{'σ.σ'|capitalize}|{'σ.σ'|lower}|{'σ.σ'|upper})KJ", R"KJ(σ.σ|Σ.σ|Σ.Σ|Σ.Σ|Σ.σ|Σ.σ|σ.σ|Σ.Σ)KJ", true},
+    {R"KJ({'σ..'.lower()}|{'σ..'.capitalize()}|{'σ..'.title()}|{'σ..'.swapcase()}|{'σ..'|title}|{'σ..'|capitalize}|{'σ..'|lower}|{'σ..'|upper})KJ", R"KJ(σ..|Σ..|Σ..|Σ..|Σ..|Σ..|σ..|Σ..)KJ", true},
+    {R"KJ({'σ.­'.lower()}|{'σ.­'.capitalize()}|{'σ.­'.title()}|{'σ.­'.swapcase()}|{'σ.­'|title}|{'σ.­'|capitalize}|{'σ.­'|lower}|{'σ.­'|upper})KJ", R"KJ(σ.­|Σ.­|Σ.­|Σ.­|Σ.­|Σ.­|σ.­|Σ.­)KJ", true},
+    {R"KJ({'σ. '.lower()}|{'σ. '.capitalize()}|{'σ. '.title()}|{'σ. '.swapcase()}|{'σ. '|title}|{'σ. '|capitalize}|{'σ. '|lower}|{'σ. '|upper})KJ", R"KJ(σ. |Σ. |Σ. |Σ. |Σ. |Σ. |σ. |Σ. )KJ", true},
+    {R"KJ({'σ.-'.lower()}|{'σ.-'.capitalize()}|{'σ.-'.title()}|{'σ.-'.swapcase()}|{'σ.-'|title}|{'σ.-'|capitalize}|{'σ.-'|lower}|{'σ.-'|upper})KJ", R"KJ(σ.-|Σ.-|Σ.-|Σ.-|Σ.-|Σ.-|σ.-|Σ.-)KJ", true},
+    {R"KJ({'σ­Α'.lower()}|{'σ­Α'.capitalize()}|{'σ­Α'.title()}|{'σ­Α'.swapcase()}|{'σ­Α'|title}|{'σ­Α'|capitalize}|{'σ­Α'|lower}|{'σ­Α'|upper})KJ", R"KJ(σ­α|Σ­α|Σ­Α|Σ­α|Σ­α|Σ­α|σ­α|Σ­Α)KJ", true},
+    {R"KJ({'σ­Σ'.lower()}|{'σ­Σ'.capitalize()}|{'σ­Σ'.title()}|{'σ­Σ'.swapcase()}|{'σ­Σ'|title}|{'σ­Σ'|capitalize}|{'σ­Σ'|lower}|{'σ­Σ'|upper})KJ", R"KJ(σ­ς|Σ­ς|Σ­Σ|Σ­ς|Σ­σ|Σ­ς|σ­ς|Σ­Σ)KJ", true},
+    {R"KJ({'σ­σ'.lower()}|{'σ­σ'.capitalize()}|{'σ­σ'.title()}|{'σ­σ'.swapcase()}|{'σ­σ'|title}|{'σ­σ'|capitalize}|{'σ­σ'|lower}|{'σ­σ'|upper})KJ", R"KJ(σ­σ|Σ­σ|Σ­Σ|Σ­Σ|Σ­σ|Σ­σ|σ­σ|Σ­Σ)KJ", true},
+    {R"KJ({'σ­.'.lower()}|{'σ­.'.capitalize()}|{'σ­.'.title()}|{'σ­.'.swapcase()}|{'σ­.'|title}|{'σ­.'|capitalize}|{'σ­.'|lower}|{'σ­.'|upper})KJ", R"KJ(σ­.|Σ­.|Σ­.|Σ­.|Σ­.|Σ­.|σ­.|Σ­.)KJ", true},
+    {R"KJ({'σ­­'.lower()}|{'σ­­'.capitalize()}|{'σ­­'.title()}|{'σ­­'.swapcase()}|{'σ­­'|title}|{'σ­­'|capitalize}|{'σ­­'|lower}|{'σ­­'|upper})KJ", R"KJ(σ­­|Σ­­|Σ­­|Σ­­|Σ­­|Σ­­|σ­­|Σ­­)KJ", true},
+    {R"KJ({'σ­ '.lower()}|{'σ­ '.capitalize()}|{'σ­ '.title()}|{'σ­ '.swapcase()}|{'σ­ '|title}|{'σ­ '|capitalize}|{'σ­ '|lower}|{'σ­ '|upper})KJ", R"KJ(σ­ |Σ­ |Σ­ |Σ­ |Σ­ |Σ­ |σ­ |Σ­ )KJ", true},
+    {R"KJ({'σ­-'.lower()}|{'σ­-'.capitalize()}|{'σ­-'.title()}|{'σ­-'.swapcase()}|{'σ­-'|title}|{'σ­-'|capitalize}|{'σ­-'|lower}|{'σ­-'|upper})KJ", R"KJ(σ­-|Σ­-|Σ­-|Σ­-|Σ­-|Σ­-|σ­-|Σ­-)KJ", true},
+    {R"KJ({'σ Α'.lower()}|{'σ Α'.capitalize()}|{'σ Α'.title()}|{'σ Α'.swapcase()}|{'σ Α'|title}|{'σ Α'|capitalize}|{'σ Α'|lower}|{'σ Α'|upper})KJ", R"KJ(σ α|Σ α|Σ Α|Σ α|Σ Α|Σ α|σ α|Σ Α)KJ", true},
+    {R"KJ({'σ Σ'.lower()}|{'σ Σ'.capitalize()}|{'σ Σ'.title()}|{'σ Σ'.swapcase()}|{'σ Σ'|title}|{'σ Σ'|capitalize}|{'σ Σ'|lower}|{'σ Σ'|upper})KJ", R"KJ(σ σ|Σ σ|Σ Σ|Σ σ|Σ Σ|Σ σ|σ σ|Σ Σ)KJ", true},
+    {R"KJ({'σ σ'.lower()}|{'σ σ'.capitalize()}|{'σ σ'.title()}|{'σ σ'.swapcase()}|{'σ σ'|title}|{'σ σ'|capitalize}|{'σ σ'|lower}|{'σ σ'|upper})KJ", R"KJ(σ σ|Σ σ|Σ Σ|Σ Σ|Σ Σ|Σ σ|σ σ|Σ Σ)KJ", true},
+    {R"KJ({'σ .'.lower()}|{'σ .'.capitalize()}|{'σ .'.title()}|{'σ .'.swapcase()}|{'σ .'|title}|{'σ .'|capitalize}|{'σ .'|lower}|{'σ .'|upper})KJ", R"KJ(σ .|Σ .|Σ .|Σ .|Σ .|Σ .|σ .|Σ .)KJ", true},
+    {R"KJ({'σ ­'.lower()}|{'σ ­'.capitalize()}|{'σ ­'.title()}|{'σ ­'.swapcase()}|{'σ ­'|title}|{'σ ­'|capitalize}|{'σ ­'|lower}|{'σ ­'|upper})KJ", R"KJ(σ ­|Σ ­|Σ ­|Σ ­|Σ ­|Σ ­|σ ­|Σ ­)KJ", true},
+    {R"KJ({'σ  '.lower()}|{'σ  '.capitalize()}|{'σ  '.title()}|{'σ  '.swapcase()}|{'σ  '|title}|{'σ  '|capitalize}|{'σ  '|lower}|{'σ  '|upper})KJ", R"KJ(σ  |Σ  |Σ  |Σ  |Σ  |Σ  |σ  |Σ  )KJ", true},
+    {R"KJ({'σ -'.lower()}|{'σ -'.capitalize()}|{'σ -'.title()}|{'σ -'.swapcase()}|{'σ -'|title}|{'σ -'|capitalize}|{'σ -'|lower}|{'σ -'|upper})KJ", R"KJ(σ -|Σ -|Σ -|Σ -|Σ -|Σ -|σ -|Σ -)KJ", true},
+    {R"KJ({'σ-Α'.lower()}|{'σ-Α'.capitalize()}|{'σ-Α'.title()}|{'σ-Α'.swapcase()}|{'σ-Α'|title}|{'σ-Α'|capitalize}|{'σ-Α'|lower}|{'σ-Α'|upper})KJ", R"KJ(σ-α|Σ-α|Σ-Α|Σ-α|Σ-Α|Σ-α|σ-α|Σ-Α)KJ", true},
+    {R"KJ({'σ-Σ'.lower()}|{'σ-Σ'.capitalize()}|{'σ-Σ'.title()}|{'σ-Σ'.swapcase()}|{'σ-Σ'|title}|{'σ-Σ'|capitalize}|{'σ-Σ'|lower}|{'σ-Σ'|upper})KJ", R"KJ(σ-σ|Σ-σ|Σ-Σ|Σ-σ|Σ-Σ|Σ-σ|σ-σ|Σ-Σ)KJ", true},
+    {R"KJ({'σ-σ'.lower()}|{'σ-σ'.capitalize()}|{'σ-σ'.title()}|{'σ-σ'.swapcase()}|{'σ-σ'|title}|{'σ-σ'|capitalize}|{'σ-σ'|lower}|{'σ-σ'|upper})KJ", R"KJ(σ-σ|Σ-σ|Σ-Σ|Σ-Σ|Σ-Σ|Σ-σ|σ-σ|Σ-Σ)KJ", true},
+    {R"KJ({'σ-.'.lower()}|{'σ-.'.capitalize()}|{'σ-.'.title()}|{'σ-.'.swapcase()}|{'σ-.'|title}|{'σ-.'|capitalize}|{'σ-.'|lower}|{'σ-.'|upper})KJ", R"KJ(σ-.|Σ-.|Σ-.|Σ-.|Σ-.|Σ-.|σ-.|Σ-.)KJ", true},
+    {R"KJ({'σ-­'.lower()}|{'σ-­'.capitalize()}|{'σ-­'.title()}|{'σ-­'.swapcase()}|{'σ-­'|title}|{'σ-­'|capitalize}|{'σ-­'|lower}|{'σ-­'|upper})KJ", R"KJ(σ-­|Σ-­|Σ-­|Σ-­|Σ-­|Σ-­|σ-­|Σ-­)KJ", true},
+    {R"KJ({'σ- '.lower()}|{'σ- '.capitalize()}|{'σ- '.title()}|{'σ- '.swapcase()}|{'σ- '|title}|{'σ- '|capitalize}|{'σ- '|lower}|{'σ- '|upper})KJ", R"KJ(σ- |Σ- |Σ- |Σ- |Σ- |Σ- |σ- |Σ- )KJ", true},
+    {R"KJ({'σ--'.lower()}|{'σ--'.capitalize()}|{'σ--'.title()}|{'σ--'.swapcase()}|{'σ--'|title}|{'σ--'|capitalize}|{'σ--'|lower}|{'σ--'|upper})KJ", R"KJ(σ--|Σ--|Σ--|Σ--|Σ--|Σ--|σ--|Σ--)KJ", true},
+    {R"KJ({'.ΑΑ'.lower()}|{'.ΑΑ'.capitalize()}|{'.ΑΑ'.title()}|{'.ΑΑ'.swapcase()}|{'.ΑΑ'|title}|{'.ΑΑ'|capitalize}|{'.ΑΑ'|lower}|{'.ΑΑ'|upper})KJ", R"KJ(.αα|.αα|.Αα|.αα|.αα|.αα|.αα|.ΑΑ)KJ", true},
+    {R"KJ({'.ΑΣ'.lower()}|{'.ΑΣ'.capitalize()}|{'.ΑΣ'.title()}|{'.ΑΣ'.swapcase()}|{'.ΑΣ'|title}|{'.ΑΣ'|capitalize}|{'.ΑΣ'|lower}|{'.ΑΣ'|upper})KJ", R"KJ(.ας|.ας|.Ας|.ας|.ας|.ας|.ας|.ΑΣ)KJ", true},
+    {R"KJ({'.Ασ'.lower()}|{'.Ασ'.capitalize()}|{'.Ασ'.title()}|{'.Ασ'.swapcase()}|{'.Ασ'|title}|{'.Ασ'|capitalize}|{'.Ασ'|lower}|{'.Ασ'|upper})KJ", R"KJ(.ασ|.ασ|.Ασ|.αΣ|.ασ|.ασ|.ασ|.ΑΣ)KJ", true},
+    {R"KJ({'.Α.'.lower()}|{'.Α.'.capitalize()}|{'.Α.'.title()}|{'.Α.'.swapcase()}|{'.Α.'|title}|{'.Α.'|capitalize}|{'.Α.'|lower}|{'.Α.'|upper})KJ", R"KJ(.α.|.α.|.Α.|.α.|.α.|.α.|.α.|.Α.)KJ", true},
+    {R"KJ({'.Α­'.lower()}|{'.Α­'.capitalize()}|{'.Α­'.title()}|{'.Α­'.swapcase()}|{'.Α­'|title}|{'.Α­'|capitalize}|{'.Α­'|lower}|{'.Α­'|upper})KJ", R"KJ(.α­|.α­|.Α­|.α­|.α­|.α­|.α­|.Α­)KJ", true},
+    {R"KJ({'.Α '.lower()}|{'.Α '.capitalize()}|{'.Α '.title()}|{'.Α '.swapcase()}|{'.Α '|title}|{'.Α '|capitalize}|{'.Α '|lower}|{'.Α '|upper})KJ", R"KJ(.α |.α |.Α |.α |.α |.α |.α |.Α )KJ", true},
+    {R"KJ({'.Α-'.lower()}|{'.Α-'.capitalize()}|{'.Α-'.title()}|{'.Α-'.swapcase()}|{'.Α-'|title}|{'.Α-'|capitalize}|{'.Α-'|lower}|{'.Α-'|upper})KJ", R"KJ(.α-|.α-|.Α-|.α-|.α-|.α-|.α-|.Α-)KJ", true},
+    {R"KJ({'.ΣΑ'.lower()}|{'.ΣΑ'.capitalize()}|{'.ΣΑ'.title()}|{'.ΣΑ'.swapcase()}|{'.ΣΑ'|title}|{'.ΣΑ'|capitalize}|{'.ΣΑ'|lower}|{'.ΣΑ'|upper})KJ", R"KJ(.σα|.σα|.Σα|.σα|.σα|.σα|.σα|.ΣΑ)KJ", true},
+    {R"KJ({'.ΣΣ'.lower()}|{'.ΣΣ'.capitalize()}|{'.ΣΣ'.title()}|{'.ΣΣ'.swapcase()}|{'.ΣΣ'|title}|{'.ΣΣ'|capitalize}|{'.ΣΣ'|lower}|{'.ΣΣ'|upper})KJ", R"KJ(.σς|.σς|.Σς|.σς|.σς|.σς|.σς|.ΣΣ)KJ", true},
+    {R"KJ({'.Σσ'.lower()}|{'.Σσ'.capitalize()}|{'.Σσ'.title()}|{'.Σσ'.swapcase()}|{'.Σσ'|title}|{'.Σσ'|capitalize}|{'.Σσ'|lower}|{'.Σσ'|upper})KJ", R"KJ(.σσ|.σσ|.Σσ|.σΣ|.σσ|.σσ|.σσ|.ΣΣ)KJ", true},
+    {R"KJ({'.Σ.'.lower()}|{'.Σ.'.capitalize()}|{'.Σ.'.title()}|{'.Σ.'.swapcase()}|{'.Σ.'|title}|{'.Σ.'|capitalize}|{'.Σ.'|lower}|{'.Σ.'|upper})KJ", R"KJ(.σ.|.σ.|.Σ.|.σ.|.σ.|.σ.|.σ.|.Σ.)KJ", true},
+    {R"KJ({'.Σ­'.lower()}|{'.Σ­'.capitalize()}|{'.Σ­'.title()}|{'.Σ­'.swapcase()}|{'.Σ­'|title}|{'.Σ­'|capitalize}|{'.Σ­'|lower}|{'.Σ­'|upper})KJ", R"KJ(.σ­|.σ­|.Σ­|.σ­|.σ­|.σ­|.σ­|.Σ­)KJ", true},
+    {R"KJ({'.Σ '.lower()}|{'.Σ '.capitalize()}|{'.Σ '.title()}|{'.Σ '.swapcase()}|{'.Σ '|title}|{'.Σ '|capitalize}|{'.Σ '|lower}|{'.Σ '|upper})KJ", R"KJ(.σ |.σ |.Σ |.σ |.σ |.σ |.σ |.Σ )KJ", true},
+    {R"KJ({'.Σ-'.lower()}|{'.Σ-'.capitalize()}|{'.Σ-'.title()}|{'.Σ-'.swapcase()}|{'.Σ-'|title}|{'.Σ-'|capitalize}|{'.Σ-'|lower}|{'.Σ-'|upper})KJ", R"KJ(.σ-|.σ-|.Σ-|.σ-|.σ-|.σ-|.σ-|.Σ-)KJ", true},
+    {R"KJ({'.σΑ'.lower()}|{'.σΑ'.capitalize()}|{'.σΑ'.title()}|{'.σΑ'.swapcase()}|{'.σΑ'|title}|{'.σΑ'|capitalize}|{'.σΑ'|lower}|{'.σΑ'|upper})KJ", R"KJ(.σα|.σα|.Σα|.Σα|.σα|.σα|.σα|.ΣΑ)KJ", true},
+    {R"KJ({'.σΣ'.lower()}|{'.σΣ'.capitalize()}|{'.σΣ'.title()}|{'.σΣ'.swapcase()}|{'.σΣ'|title}|{'.σΣ'|capitalize}|{'.σΣ'|lower}|{'.σΣ'|upper})KJ", R"KJ(.σς|.σς|.Σς|.Σς|.σς|.σς|.σς|.ΣΣ)KJ", true},
+    {R"KJ({'.σσ'.lower()}|{'.σσ'.capitalize()}|{'.σσ'.title()}|{'.σσ'.swapcase()}|{'.σσ'|title}|{'.σσ'|capitalize}|{'.σσ'|lower}|{'.σσ'|upper})KJ", R"KJ(.σσ|.σσ|.Σσ|.ΣΣ|.σσ|.σσ|.σσ|.ΣΣ)KJ", true},
+    {R"KJ({'.σ.'.lower()}|{'.σ.'.capitalize()}|{'.σ.'.title()}|{'.σ.'.swapcase()}|{'.σ.'|title}|{'.σ.'|capitalize}|{'.σ.'|lower}|{'.σ.'|upper})KJ", R"KJ(.σ.|.σ.|.Σ.|.Σ.|.σ.|.σ.|.σ.|.Σ.)KJ", true},
+    {R"KJ({'.σ­'.lower()}|{'.σ­'.capitalize()}|{'.σ­'.title()}|{'.σ­'.swapcase()}|{'.σ­'|title}|{'.σ­'|capitalize}|{'.σ­'|lower}|{'.σ­'|upper})KJ", R"KJ(.σ­|.σ­|.Σ­|.Σ­|.σ­|.σ­|.σ­|.Σ­)KJ", true},
+    {R"KJ({'.σ '.lower()}|{'.σ '.capitalize()}|{'.σ '.title()}|{'.σ '.swapcase()}|{'.σ '|title}|{'.σ '|capitalize}|{'.σ '|lower}|{'.σ '|upper})KJ", R"KJ(.σ |.σ |.Σ |.Σ |.σ |.σ |.σ |.Σ )KJ", true},
+    {R"KJ({'.σ-'.lower()}|{'.σ-'.capitalize()}|{'.σ-'.title()}|{'.σ-'.swapcase()}|{'.σ-'|title}|{'.σ-'|capitalize}|{'.σ-'|lower}|{'.σ-'|upper})KJ", R"KJ(.σ-|.σ-|.Σ-|.Σ-|.σ-|.σ-|.σ-|.Σ-)KJ", true},
+    {R"KJ({'..Α'.lower()}|{'..Α'.capitalize()}|{'..Α'.title()}|{'..Α'.swapcase()}|{'..Α'|title}|{'..Α'|capitalize}|{'..Α'|lower}|{'..Α'|upper})KJ", R"KJ(..α|..α|..Α|..α|..α|..α|..α|..Α)KJ", true},
+    {R"KJ({'..Σ'.lower()}|{'..Σ'.capitalize()}|{'..Σ'.title()}|{'..Σ'.swapcase()}|{'..Σ'|title}|{'..Σ'|capitalize}|{'..Σ'|lower}|{'..Σ'|upper})KJ", R"KJ(..σ|..σ|..Σ|..σ|..σ|..σ|..σ|..Σ)KJ", true},
+    {R"KJ({'..σ'.lower()}|{'..σ'.capitalize()}|{'..σ'.title()}|{'..σ'.swapcase()}|{'..σ'|title}|{'..σ'|capitalize}|{'..σ'|lower}|{'..σ'|upper})KJ", R"KJ(..σ|..σ|..Σ|..Σ|..σ|..σ|..σ|..Σ)KJ", true},
+    {R"KJ({'...'.lower()}|{'...'.capitalize()}|{'...'.title()}|{'...'.swapcase()}|{'...'|title}|{'...'|capitalize}|{'...'|lower}|{'...'|upper})KJ", R"KJ(...|...|...|...|...|...|...|...)KJ", true},
+    {R"KJ({'..­'.lower()}|{'..­'.capitalize()}|{'..­'.title()}|{'..­'.swapcase()}|{'..­'|title}|{'..­'|capitalize}|{'..­'|lower}|{'..­'|upper})KJ", R"KJ(..­|..­|..­|..­|..­|..­|..­|..­)KJ", true},
+    {R"KJ({'.. '.lower()}|{'.. '.capitalize()}|{'.. '.title()}|{'.. '.swapcase()}|{'.. '|title}|{'.. '|capitalize}|{'.. '|lower}|{'.. '|upper})KJ", R"KJ(.. |.. |.. |.. |.. |.. |.. |.. )KJ", true},
+    {R"KJ({'..-'.lower()}|{'..-'.capitalize()}|{'..-'.title()}|{'..-'.swapcase()}|{'..-'|title}|{'..-'|capitalize}|{'..-'|lower}|{'..-'|upper})KJ", R"KJ(..-|..-|..-|..-|..-|..-|..-|..-)KJ", true},
+    {R"KJ({'.­Α'.lower()}|{'.­Α'.capitalize()}|{'.­Α'.title()}|{'.­Α'.swapcase()}|{'.­Α'|title}|{'.­Α'|capitalize}|{'.­Α'|lower}|{'.­Α'|upper})KJ", R"KJ(.­α|.­α|.­Α|.­α|.­α|.­α|.­α|.­Α)KJ", true},
+    {R"KJ({'.­Σ'.lower()}|{'.­Σ'.capitalize()}|{'.­Σ'.title()}|{'.­Σ'.swapcase()}|{'.­Σ'|title}|{'.­Σ'|capitalize}|{'.­Σ'|lower}|{'.­Σ'|upper})KJ", R"KJ(.­σ|.­σ|.­Σ|.­σ|.­σ|.­σ|.­σ|.­Σ)KJ", true},
+    {R"KJ({'.­σ'.lower()}|{'.­σ'.capitalize()}|{'.­σ'.title()}|{'.­σ'.swapcase()}|{'.­σ'|title}|{'.­σ'|capitalize}|{'.­σ'|lower}|{'.­σ'|upper})KJ", R"KJ(.­σ|.­σ|.­Σ|.­Σ|.­σ|.­σ|.­σ|.­Σ)KJ", true},
+    {R"KJ({'.­.'.lower()}|{'.­.'.capitalize()}|{'.­.'.title()}|{'.­.'.swapcase()}|{'.­.'|title}|{'.­.'|capitalize}|{'.­.'|lower}|{'.­.'|upper})KJ", R"KJ(.­.|.­.|.­.|.­.|.­.|.­.|.­.|.­.)KJ", true},
+    {R"KJ({'.­­'.lower()}|{'.­­'.capitalize()}|{'.­­'.title()}|{'.­­'.swapcase()}|{'.­­'|title}|{'.­­'|capitalize}|{'.­­'|lower}|{'.­­'|upper})KJ", R"KJ(.­­|.­­|.­­|.­­|.­­|.­­|.­­|.­­)KJ", true},
+    {R"KJ({'.­ '.lower()}|{'.­ '.capitalize()}|{'.­ '.title()}|{'.­ '.swapcase()}|{'.­ '|title}|{'.­ '|capitalize}|{'.­ '|lower}|{'.­ '|upper})KJ", R"KJ(.­ |.­ |.­ |.­ |.­ |.­ |.­ |.­ )KJ", true},
+    {R"KJ({'.­-'.lower()}|{'.­-'.capitalize()}|{'.­-'.title()}|{'.­-'.swapcase()}|{'.­-'|title}|{'.­-'|capitalize}|{'.­-'|lower}|{'.­-'|upper})KJ", R"KJ(.­-|.­-|.­-|.­-|.­-|.­-|.­-|.­-)KJ", true},
+    {R"KJ({'. Α'.lower()}|{'. Α'.capitalize()}|{'. Α'.title()}|{'. Α'.swapcase()}|{'. Α'|title}|{'. Α'|capitalize}|{'. Α'|lower}|{'. Α'|upper})KJ", R"KJ(. α|. α|. Α|. α|. Α|. α|. α|. Α)KJ", true},
+    {R"KJ({'. Σ'.lower()}|{'. Σ'.capitalize()}|{'. Σ'.title()}|{'. Σ'.swapcase()}|{'. Σ'|title}|{'. Σ'|capitalize}|{'. Σ'|lower}|{'. Σ'|upper})KJ", R"KJ(. σ|. σ|. Σ|. σ|. Σ|. σ|. σ|. Σ)KJ", true},
+    {R"KJ({'. σ'.lower()}|{'. σ'.capitalize()}|{'. σ'.title()}|{'. σ'.swapcase()}|{'. σ'|title}|{'. σ'|capitalize}|{'. σ'|lower}|{'. σ'|upper})KJ", R"KJ(. σ|. σ|. Σ|. Σ|. Σ|. σ|. σ|. Σ)KJ", true},
+    {R"KJ({'. .'.lower()}|{'. .'.capitalize()}|{'. .'.title()}|{'. .'.swapcase()}|{'. .'|title}|{'. .'|capitalize}|{'. .'|lower}|{'. .'|upper})KJ", R"KJ(. .|. .|. .|. .|. .|. .|. .|. .)KJ", true},
+    {R"KJ({'. ­'.lower()}|{'. ­'.capitalize()}|{'. ­'.title()}|{'. ­'.swapcase()}|{'. ­'|title}|{'. ­'|capitalize}|{'. ­'|lower}|{'. ­'|upper})KJ", R"KJ(. ­|. ­|. ­|. ­|. ­|. ­|. ­|. ­)KJ", true},
+    {R"KJ({'.  '.lower()}|{'.  '.capitalize()}|{'.  '.title()}|{'.  '.swapcase()}|{'.  '|title}|{'.  '|capitalize}|{'.  '|lower}|{'.  '|upper})KJ", R"KJ(.  |.  |.  |.  |.  |.  |.  |.  )KJ", true},
+    {R"KJ({'. -'.lower()}|{'. -'.capitalize()}|{'. -'.title()}|{'. -'.swapcase()}|{'. -'|title}|{'. -'|capitalize}|{'. -'|lower}|{'. -'|upper})KJ", R"KJ(. -|. -|. -|. -|. -|. -|. -|. -)KJ", true},
+    {R"KJ({'.-Α'.lower()}|{'.-Α'.capitalize()}|{'.-Α'.title()}|{'.-Α'.swapcase()}|{'.-Α'|title}|{'.-Α'|capitalize}|{'.-Α'|lower}|{'.-Α'|upper})KJ", R"KJ(.-α|.-α|.-Α|.-α|.-Α|.-α|.-α|.-Α)KJ", true},
+    {R"KJ({'.-Σ'.lower()}|{'.-Σ'.capitalize()}|{'.-Σ'.title()}|{'.-Σ'.swapcase()}|{'.-Σ'|title}|{'.-Σ'|capitalize}|{'.-Σ'|lower}|{'.-Σ'|upper})KJ", R"KJ(.-σ|.-σ|.-Σ|.-σ|.-Σ|.-σ|.-σ|.-Σ)KJ", true},
+    {R"KJ({'.-σ'.lower()}|{'.-σ'.capitalize()}|{'.-σ'.title()}|{'.-σ'.swapcase()}|{'.-σ'|title}|{'.-σ'|capitalize}|{'.-σ'|lower}|{'.-σ'|upper})KJ", R"KJ(.-σ|.-σ|.-Σ|.-Σ|.-Σ|.-σ|.-σ|.-Σ)KJ", true},
+    {R"KJ({'.-.'.lower()}|{'.-.'.capitalize()}|{'.-.'.title()}|{'.-.'.swapcase()}|{'.-.'|title}|{'.-.'|capitalize}|{'.-.'|lower}|{'.-.'|upper})KJ", R"KJ(.-.|.-.|.-.|.-.|.-.|.-.|.-.|.-.)KJ", true},
+    {R"KJ({'.-­'.lower()}|{'.-­'.capitalize()}|{'.-­'.title()}|{'.-­'.swapcase()}|{'.-­'|title}|{'.-­'|capitalize}|{'.-­'|lower}|{'.-­'|upper})KJ", R"KJ(.-­|.-­|.-­|.-­|.-­|.-­|.-­|.-­)KJ", true},
+    {R"KJ({'.- '.lower()}|{'.- '.capitalize()}|{'.- '.title()}|{'.- '.swapcase()}|{'.- '|title}|{'.- '|capitalize}|{'.- '|lower}|{'.- '|upper})KJ", R"KJ(.- |.- |.- |.- |.- |.- |.- |.- )KJ", true},
+    {R"KJ({'.--'.lower()}|{'.--'.capitalize()}|{'.--'.title()}|{'.--'.swapcase()}|{'.--'|title}|{'.--'|capitalize}|{'.--'|lower}|{'.--'|upper})KJ", R"KJ(.--|.--|.--|.--|.--|.--|.--|.--)KJ", true},
+    {R"KJ({'­ΑΑ'.lower()}|{'­ΑΑ'.capitalize()}|{'­ΑΑ'.title()}|{'­ΑΑ'.swapcase()}|{'­ΑΑ'|title}|{'­ΑΑ'|capitalize}|{'­ΑΑ'|lower}|{'­ΑΑ'|upper})KJ", R"KJ(­αα|­αα|­Αα|­αα|­αα|­αα|­αα|­ΑΑ)KJ", true},
+    {R"KJ({'­ΑΣ'.lower()}|{'­ΑΣ'.capitalize()}|{'­ΑΣ'.title()}|{'­ΑΣ'.swapcase()}|{'­ΑΣ'|title}|{'­ΑΣ'|capitalize}|{'­ΑΣ'|lower}|{'­ΑΣ'|upper})KJ", R"KJ(­ας|­ας|­Ας|­ας|­ας|­ας|­ας|­ΑΣ)KJ", true},
+    {R"KJ({'­Ασ'.lower()}|{'­Ασ'.capitalize()}|{'­Ασ'.title()}|{'­Ασ'.swapcase()}|{'­Ασ'|title}|{'­Ασ'|capitalize}|{'­Ασ'|lower}|{'­Ασ'|upper})KJ", R"KJ(­ασ|­ασ|­Ασ|­αΣ|­ασ|­ασ|­ασ|­ΑΣ)KJ", true},
+    {R"KJ({'­Α.'.lower()}|{'­Α.'.capitalize()}|{'­Α.'.title()}|{'­Α.'.swapcase()}|{'­Α.'|title}|{'­Α.'|capitalize}|{'­Α.'|lower}|{'­Α.'|upper})KJ", R"KJ(­α.|­α.|­Α.|­α.|­α.|­α.|­α.|­Α.)KJ", true},
+    {R"KJ({'­Α­'.lower()}|{'­Α­'.capitalize()}|{'­Α­'.title()}|{'­Α­'.swapcase()}|{'­Α­'|title}|{'­Α­'|capitalize}|{'­Α­'|lower}|{'­Α­'|upper})KJ", R"KJ(­α­|­α­|­Α­|­α­|­α­|­α­|­α­|­Α­)KJ", true},
+    {R"KJ({'­Α '.lower()}|{'­Α '.capitalize()}|{'­Α '.title()}|{'­Α '.swapcase()}|{'­Α '|title}|{'­Α '|capitalize}|{'­Α '|lower}|{'­Α '|upper})KJ", R"KJ(­α |­α |­Α |­α |­α |­α |­α |­Α )KJ", true},
+    {R"KJ({'­Α-'.lower()}|{'­Α-'.capitalize()}|{'­Α-'.title()}|{'­Α-'.swapcase()}|{'­Α-'|title}|{'­Α-'|capitalize}|{'­Α-'|lower}|{'­Α-'|upper})KJ", R"KJ(­α-|­α-|­Α-|­α-|­α-|­α-|­α-|­Α-)KJ", true},
+    {R"KJ({'­ΣΑ'.lower()}|{'­ΣΑ'.capitalize()}|{'­ΣΑ'.title()}|{'­ΣΑ'.swapcase()}|{'­ΣΑ'|title}|{'­ΣΑ'|capitalize}|{'­ΣΑ'|lower}|{'­ΣΑ'|upper})KJ", R"KJ(­σα|­σα|­Σα|­σα|­σα|­σα|­σα|­ΣΑ)KJ", true},
+    {R"KJ({'­ΣΣ'.lower()}|{'­ΣΣ'.capitalize()}|{'­ΣΣ'.title()}|{'­ΣΣ'.swapcase()}|{'­ΣΣ'|title}|{'­ΣΣ'|capitalize}|{'­ΣΣ'|lower}|{'­ΣΣ'|upper})KJ", R"KJ(­σς|­σς|­Σς|­σς|­σς|­σς|­σς|­ΣΣ)KJ", true},
+    {R"KJ({'­Σσ'.lower()}|{'­Σσ'.capitalize()}|{'­Σσ'.title()}|{'­Σσ'.swapcase()}|{'­Σσ'|title}|{'­Σσ'|capitalize}|{'­Σσ'|lower}|{'­Σσ'|upper})KJ", R"KJ(­σσ|­σσ|­Σσ|­σΣ|­σσ|­σσ|­σσ|­ΣΣ)KJ", true},
+    {R"KJ({'­Σ.'.lower()}|{'­Σ.'.capitalize()}|{'­Σ.'.title()}|{'­Σ.'.swapcase()}|{'­Σ.'|title}|{'­Σ.'|capitalize}|{'­Σ.'|lower}|{'­Σ.'|upper})KJ", R"KJ(­σ.|­σ.|­Σ.|­σ.|­σ.|­σ.|­σ.|­Σ.)KJ", true},
+    {R"KJ({'­Σ­'.lower()}|{'­Σ­'.capitalize()}|{'­Σ­'.title()}|{'­Σ­'.swapcase()}|{'­Σ­'|title}|{'­Σ­'|capitalize}|{'­Σ­'|lower}|{'­Σ­'|upper})KJ", R"KJ(­σ­|­σ­|­Σ­|­σ­|­σ­|­σ­|­σ­|­Σ­)KJ", true},
+    {R"KJ({'­Σ '.lower()}|{'­Σ '.capitalize()}|{'­Σ '.title()}|{'­Σ '.swapcase()}|{'­Σ '|title}|{'­Σ '|capitalize}|{'­Σ '|lower}|{'­Σ '|upper})KJ", R"KJ(­σ |­σ |­Σ |­σ |­σ |­σ |­σ |­Σ )KJ", true},
+    {R"KJ({'­Σ-'.lower()}|{'­Σ-'.capitalize()}|{'­Σ-'.title()}|{'­Σ-'.swapcase()}|{'­Σ-'|title}|{'­Σ-'|capitalize}|{'­Σ-'|lower}|{'­Σ-'|upper})KJ", R"KJ(­σ-|­σ-|­Σ-|­σ-|­σ-|­σ-|­σ-|­Σ-)KJ", true},
+    {R"KJ({'­σΑ'.lower()}|{'­σΑ'.capitalize()}|{'­σΑ'.title()}|{'­σΑ'.swapcase()}|{'­σΑ'|title}|{'­σΑ'|capitalize}|{'­σΑ'|lower}|{'­σΑ'|upper})KJ", R"KJ(­σα|­σα|­Σα|­Σα|­σα|­σα|­σα|­ΣΑ)KJ", true},
+    {R"KJ({'­σΣ'.lower()}|{'­σΣ'.capitalize()}|{'­σΣ'.title()}|{'­σΣ'.swapcase()}|{'­σΣ'|title}|{'­σΣ'|capitalize}|{'­σΣ'|lower}|{'­σΣ'|upper})KJ", R"KJ(­σς|­σς|­Σς|­Σς|­σς|­σς|­σς|­ΣΣ)KJ", true},
+    {R"KJ({'­σσ'.lower()}|{'­σσ'.capitalize()}|{'­σσ'.title()}|{'­σσ'.swapcase()}|{'­σσ'|title}|{'­σσ'|capitalize}|{'­σσ'|lower}|{'­σσ'|upper})KJ", R"KJ(­σσ|­σσ|­Σσ|­ΣΣ|­σσ|­σσ|­σσ|­ΣΣ)KJ", true},
+    {R"KJ({'­σ.'.lower()}|{'­σ.'.capitalize()}|{'­σ.'.title()}|{'­σ.'.swapcase()}|{'­σ.'|title}|{'­σ.'|capitalize}|{'­σ.'|lower}|{'­σ.'|upper})KJ", R"KJ(­σ.|­σ.|­Σ.|­Σ.|­σ.|­σ.|­σ.|­Σ.)KJ", true},
+    {R"KJ({'­σ­'.lower()}|{'­σ­'.capitalize()}|{'­σ­'.title()}|{'­σ­'.swapcase()}|{'­σ­'|title}|{'­σ­'|capitalize}|{'­σ­'|lower}|{'­σ­'|upper})KJ", R"KJ(­σ­|­σ­|­Σ­|­Σ­|­σ­|­σ­|­σ­|­Σ­)KJ", true},
+    {R"KJ({'­σ '.lower()}|{'­σ '.capitalize()}|{'­σ '.title()}|{'­σ '.swapcase()}|{'­σ '|title}|{'­σ '|capitalize}|{'­σ '|lower}|{'­σ '|upper})KJ", R"KJ(­σ |­σ |­Σ |­Σ |­σ |­σ |­σ |­Σ )KJ", true},
+    {R"KJ({'­σ-'.lower()}|{'­σ-'.capitalize()}|{'­σ-'.title()}|{'­σ-'.swapcase()}|{'­σ-'|title}|{'­σ-'|capitalize}|{'­σ-'|lower}|{'­σ-'|upper})KJ", R"KJ(­σ-|­σ-|­Σ-|­Σ-|­σ-|­σ-|­σ-|­Σ-)KJ", true},
+    {R"KJ({'­.Α'.lower()}|{'­.Α'.capitalize()}|{'­.Α'.title()}|{'­.Α'.swapcase()}|{'­.Α'|title}|{'­.Α'|capitalize}|{'­.Α'|lower}|{'­.Α'|upper})KJ", R"KJ(­.α|­.α|­.Α|­.α|­.α|­.α|­.α|­.Α)KJ", true},
+    {R"KJ({'­.Σ'.lower()}|{'­.Σ'.capitalize()}|{'­.Σ'.title()}|{'­.Σ'.swapcase()}|{'­.Σ'|title}|{'­.Σ'|capitalize}|{'­.Σ'|lower}|{'­.Σ'|upper})KJ", R"KJ(­.σ|­.σ|­.Σ|­.σ|­.σ|­.σ|­.σ|­.Σ)KJ", true},
+    {R"KJ({'­.σ'.lower()}|{'­.σ'.capitalize()}|{'­.σ'.title()}|{'­.σ'.swapcase()}|{'­.σ'|title}|{'­.σ'|capitalize}|{'­.σ'|lower}|{'­.σ'|upper})KJ", R"KJ(­.σ|­.σ|­.Σ|­.Σ|­.σ|­.σ|­.σ|­.Σ)KJ", true},
+    {R"KJ({'­..'.lower()}|{'­..'.capitalize()}|{'­..'.title()}|{'­..'.swapcase()}|{'­..'|title}|{'­..'|capitalize}|{'­..'|lower}|{'­..'|upper})KJ", R"KJ(­..|­..|­..|­..|­..|­..|­..|­..)KJ", true},
+    {R"KJ({'­.­'.lower()}|{'­.­'.capitalize()}|{'­.­'.title()}|{'­.­'.swapcase()}|{'­.­'|title}|{'­.­'|capitalize}|{'­.­'|lower}|{'­.­'|upper})KJ", R"KJ(­.­|­.­|­.­|­.­|­.­|­.­|­.­|­.­)KJ", true},
+    {R"KJ({'­. '.lower()}|{'­. '.capitalize()}|{'­. '.title()}|{'­. '.swapcase()}|{'­. '|title}|{'­. '|capitalize}|{'­. '|lower}|{'­. '|upper})KJ", R"KJ(­. |­. |­. |­. |­. |­. |­. |­. )KJ", true},
+    {R"KJ({'­.-'.lower()}|{'­.-'.capitalize()}|{'­.-'.title()}|{'­.-'.swapcase()}|{'­.-'|title}|{'­.-'|capitalize}|{'­.-'|lower}|{'­.-'|upper})KJ", R"KJ(­.-|­.-|­.-|­.-|­.-|­.-|­.-|­.-)KJ", true},
+    {R"KJ({'­­Α'.lower()}|{'­­Α'.capitalize()}|{'­­Α'.title()}|{'­­Α'.swapcase()}|{'­­Α'|title}|{'­­Α'|capitalize}|{'­­Α'|lower}|{'­­Α'|upper})KJ", R"KJ(­­α|­­α|­­Α|­­α|­­α|­­α|­­α|­­Α)KJ", true},
+    {R"KJ({'­­Σ'.lower()}|{'­­Σ'.capitalize()}|{'­­Σ'.title()}|{'­­Σ'.swapcase()}|{'­­Σ'|title}|{'­­Σ'|capitalize}|{'­­Σ'|lower}|{'­­Σ'|upper})KJ", R"KJ(­­σ|­­σ|­­Σ|­­σ|­­σ|­­σ|­­σ|­­Σ)KJ", true},
+    {R"KJ({'­­σ'.lower()}|{'­­σ'.capitalize()}|{'­­σ'.title()}|{'­­σ'.swapcase()}|{'­­σ'|title}|{'­­σ'|capitalize}|{'­­σ'|lower}|{'­­σ'|upper})KJ", R"KJ(­­σ|­­σ|­­Σ|­­Σ|­­σ|­­σ|­­σ|­­Σ)KJ", true},
+    {R"KJ({'­­.'.lower()}|{'­­.'.capitalize()}|{'­­.'.title()}|{'­­.'.swapcase()}|{'­­.'|title}|{'­­.'|capitalize}|{'­­.'|lower}|{'­­.'|upper})KJ", R"KJ(­­.|­­.|­­.|­­.|­­.|­­.|­­.|­­.)KJ", true},
+    {R"KJ({'­­­'.lower()}|{'­­­'.capitalize()}|{'­­­'.title()}|{'­­­'.swapcase()}|{'­­­'|title}|{'­­­'|capitalize}|{'­­­'|lower}|{'­­­'|upper})KJ", R"KJ(­­­|­­­|­­­|­­­|­­­|­­­|­­­|­­­)KJ", true},
+    {R"KJ({'­­ '.lower()}|{'­­ '.capitalize()}|{'­­ '.title()}|{'­­ '.swapcase()}|{'­­ '|title}|{'­­ '|capitalize}|{'­­ '|lower}|{'­­ '|upper})KJ", R"KJ(­­ |­­ |­­ |­­ |­­ |­­ |­­ |­­ )KJ", true},
+    {R"KJ({'­­-'.lower()}|{'­­-'.capitalize()}|{'­­-'.title()}|{'­­-'.swapcase()}|{'­­-'|title}|{'­­-'|capitalize}|{'­­-'|lower}|{'­­-'|upper})KJ", R"KJ(­­-|­­-|­­-|­­-|­­-|­­-|­­-|­­-)KJ", true},
+    {R"KJ({'­ Α'.lower()}|{'­ Α'.capitalize()}|{'­ Α'.title()}|{'­ Α'.swapcase()}|{'­ Α'|title}|{'­ Α'|capitalize}|{'­ Α'|lower}|{'­ Α'|upper})KJ", R"KJ(­ α|­ α|­ Α|­ α|­ Α|­ α|­ α|­ Α)KJ", true},
+    {R"KJ({'­ Σ'.lower()}|{'­ Σ'.capitalize()}|{'­ Σ'.title()}|{'­ Σ'.swapcase()}|{'­ Σ'|title}|{'­ Σ'|capitalize}|{'­ Σ'|lower}|{'­ Σ'|upper})KJ", R"KJ(­ σ|­ σ|­ Σ|­ σ|­ Σ|­ σ|­ σ|­ Σ)KJ", true},
+    {R"KJ({'­ σ'.lower()}|{'­ σ'.capitalize()}|{'­ σ'.title()}|{'­ σ'.swapcase()}|{'­ σ'|title}|{'­ σ'|capitalize}|{'­ σ'|lower}|{'­ σ'|upper})KJ", R"KJ(­ σ|­ σ|­ Σ|­ Σ|­ Σ|­ σ|­ σ|­ Σ)KJ", true},
+    {R"KJ({'­ .'.lower()}|{'­ .'.capitalize()}|{'­ .'.title()}|{'­ .'.swapcase()}|{'­ .'|title}|{'­ .'|capitalize}|{'­ .'|lower}|{'­ .'|upper})KJ", R"KJ(­ .|­ .|­ .|­ .|­ .|­ .|­ .|­ .)KJ", true},
+    {R"KJ({'­ ­'.lower()}|{'­ ­'.capitalize()}|{'­ ­'.title()}|{'­ ­'.swapcase()}|{'­ ­'|title}|{'­ ­'|capitalize}|{'­ ­'|lower}|{'­ ­'|upper})KJ", R"KJ(­ ­|­ ­|­ ­|­ ­|­ ­|­ ­|­ ­|­ ­)KJ", true},
+    {R"KJ({'­  '.lower()}|{'­  '.capitalize()}|{'­  '.title()}|{'­  '.swapcase()}|{'­  '|title}|{'­  '|capitalize}|{'­  '|lower}|{'­  '|upper})KJ", R"KJ(­  |­  |­  |­  |­  |­  |­  |­  )KJ", true},
+    {R"KJ({'­ -'.lower()}|{'­ -'.capitalize()}|{'­ -'.title()}|{'­ -'.swapcase()}|{'­ -'|title}|{'­ -'|capitalize}|{'­ -'|lower}|{'­ -'|upper})KJ", R"KJ(­ -|­ -|­ -|­ -|­ -|­ -|­ -|­ -)KJ", true},
+    {R"KJ({'­-Α'.lower()}|{'­-Α'.capitalize()}|{'­-Α'.title()}|{'­-Α'.swapcase()}|{'­-Α'|title}|{'­-Α'|capitalize}|{'­-Α'|lower}|{'­-Α'|upper})KJ", R"KJ(­-α|­-α|­-Α|­-α|­-Α|­-α|­-α|­-Α)KJ", true},
+    {R"KJ({'­-Σ'.lower()}|{'­-Σ'.capitalize()}|{'­-Σ'.title()}|{'­-Σ'.swapcase()}|{'­-Σ'|title}|{'­-Σ'|capitalize}|{'­-Σ'|lower}|{'­-Σ'|upper})KJ", R"KJ(­-σ|­-σ|­-Σ|­-σ|­-Σ|­-σ|­-σ|­-Σ)KJ", true},
+    {R"KJ({'­-σ'.lower()}|{'­-σ'.capitalize()}|{'­-σ'.title()}|{'­-σ'.swapcase()}|{'­-σ'|title}|{'­-σ'|capitalize}|{'­-σ'|lower}|{'­-σ'|upper})KJ", R"KJ(­-σ|­-σ|­-Σ|­-Σ|­-Σ|­-σ|­-σ|­-Σ)KJ", true},
+    {R"KJ({'­-.'.lower()}|{'­-.'.capitalize()}|{'­-.'.title()}|{'­-.'.swapcase()}|{'­-.'|title}|{'­-.'|capitalize}|{'­-.'|lower}|{'­-.'|upper})KJ", R"KJ(­-.|­-.|­-.|­-.|­-.|­-.|­-.|­-.)KJ", true},
+    {R"KJ({'­-­'.lower()}|{'­-­'.capitalize()}|{'­-­'.title()}|{'­-­'.swapcase()}|{'­-­'|title}|{'­-­'|capitalize}|{'­-­'|lower}|{'­-­'|upper})KJ", R"KJ(­-­|­-­|­-­|­-­|­-­|­-­|­-­|­-­)KJ", true},
+    {R"KJ({'­- '.lower()}|{'­- '.capitalize()}|{'­- '.title()}|{'­- '.swapcase()}|{'­- '|title}|{'­- '|capitalize}|{'­- '|lower}|{'­- '|upper})KJ", R"KJ(­- |­- |­- |­- |­- |­- |­- |­- )KJ", true},
+    {R"KJ({'­--'.lower()}|{'­--'.capitalize()}|{'­--'.title()}|{'­--'.swapcase()}|{'­--'|title}|{'­--'|capitalize}|{'­--'|lower}|{'­--'|upper})KJ", R"KJ(­--|­--|­--|­--|­--|­--|­--|­--)KJ", true},
+    {R"KJ({' ΑΑ'.lower()}|{' ΑΑ'.capitalize()}|{' ΑΑ'.title()}|{' ΑΑ'.swapcase()}|{' ΑΑ'|title}|{' ΑΑ'|capitalize}|{' ΑΑ'|lower}|{' ΑΑ'|upper})KJ", R"KJ( αα| αα| Αα| αα| Αα| αα| αα| ΑΑ)KJ", true},
+    {R"KJ({' ΑΣ'.lower()}|{' ΑΣ'.capitalize()}|{' ΑΣ'.title()}|{' ΑΣ'.swapcase()}|{' ΑΣ'|title}|{' ΑΣ'|capitalize}|{' ΑΣ'|lower}|{' ΑΣ'|upper})KJ", R"KJ( ας| ας| Ας| ας| Ασ| ας| ας| ΑΣ)KJ", true},
+    {R"KJ({' Ασ'.lower()}|{' Ασ'.capitalize()}|{' Ασ'.title()}|{' Ασ'.swapcase()}|{' Ασ'|title}|{' Ασ'|capitalize}|{' Ασ'|lower}|{' Ασ'|upper})KJ", R"KJ( ασ| ασ| Ασ| αΣ| Ασ| ασ| ασ| ΑΣ)KJ", true},
+    {R"KJ({' Α.'.lower()}|{' Α.'.capitalize()}|{' Α.'.title()}|{' Α.'.swapcase()}|{' Α.'|title}|{' Α.'|capitalize}|{' Α.'|lower}|{' Α.'|upper})KJ", R"KJ( α.| α.| Α.| α.| Α.| α.| α.| Α.)KJ", true},
+    {R"KJ({' Α­'.lower()}|{' Α­'.capitalize()}|{' Α­'.title()}|{' Α­'.swapcase()}|{' Α­'|title}|{' Α­'|capitalize}|{' Α­'|lower}|{' Α­'|upper})KJ", R"KJ( α­| α­| Α­| α­| Α­| α­| α­| Α­)KJ", true},
+    {R"KJ({' Α '.lower()}|{' Α '.capitalize()}|{' Α '.title()}|{' Α '.swapcase()}|{' Α '|title}|{' Α '|capitalize}|{' Α '|lower}|{' Α '|upper})KJ", R"KJ( α | α | Α | α | Α | α | α | Α )KJ", true},
+    {R"KJ({' Α-'.lower()}|{' Α-'.capitalize()}|{' Α-'.title()}|{' Α-'.swapcase()}|{' Α-'|title}|{' Α-'|capitalize}|{' Α-'|lower}|{' Α-'|upper})KJ", R"KJ( α-| α-| Α-| α-| Α-| α-| α-| Α-)KJ", true},
+    {R"KJ({' ΣΑ'.lower()}|{' ΣΑ'.capitalize()}|{' ΣΑ'.title()}|{' ΣΑ'.swapcase()}|{' ΣΑ'|title}|{' ΣΑ'|capitalize}|{' ΣΑ'|lower}|{' ΣΑ'|upper})KJ", R"KJ( σα| σα| Σα| σα| Σα| σα| σα| ΣΑ)KJ", true},
+    {R"KJ({' ΣΣ'.lower()}|{' ΣΣ'.capitalize()}|{' ΣΣ'.title()}|{' ΣΣ'.swapcase()}|{' ΣΣ'|title}|{' ΣΣ'|capitalize}|{' ΣΣ'|lower}|{' ΣΣ'|upper})KJ", R"KJ( σς| σς| Σς| σς| Σσ| σς| σς| ΣΣ)KJ", true},
+    {R"KJ({' Σσ'.lower()}|{' Σσ'.capitalize()}|{' Σσ'.title()}|{' Σσ'.swapcase()}|{' Σσ'|title}|{' Σσ'|capitalize}|{' Σσ'|lower}|{' Σσ'|upper})KJ", R"KJ( σσ| σσ| Σσ| σΣ| Σσ| σσ| σσ| ΣΣ)KJ", true},
+    {R"KJ({' Σ.'.lower()}|{' Σ.'.capitalize()}|{' Σ.'.title()}|{' Σ.'.swapcase()}|{' Σ.'|title}|{' Σ.'|capitalize}|{' Σ.'|lower}|{' Σ.'|upper})KJ", R"KJ( σ.| σ.| Σ.| σ.| Σ.| σ.| σ.| Σ.)KJ", true},
+    {R"KJ({' Σ­'.lower()}|{' Σ­'.capitalize()}|{' Σ­'.title()}|{' Σ­'.swapcase()}|{' Σ­'|title}|{' Σ­'|capitalize}|{' Σ­'|lower}|{' Σ­'|upper})KJ", R"KJ( σ­| σ­| Σ­| σ­| Σ­| σ­| σ­| Σ­)KJ", true},
+    {R"KJ({' Σ '.lower()}|{' Σ '.capitalize()}|{' Σ '.title()}|{' Σ '.swapcase()}|{' Σ '|title}|{' Σ '|capitalize}|{' Σ '|lower}|{' Σ '|upper})KJ", R"KJ( σ | σ | Σ | σ | Σ | σ | σ | Σ )KJ", true},
+    {R"KJ({' Σ-'.lower()}|{' Σ-'.capitalize()}|{' Σ-'.title()}|{' Σ-'.swapcase()}|{' Σ-'|title}|{' Σ-'|capitalize}|{' Σ-'|lower}|{' Σ-'|upper})KJ", R"KJ( σ-| σ-| Σ-| σ-| Σ-| σ-| σ-| Σ-)KJ", true},
+    {R"KJ({' σΑ'.lower()}|{' σΑ'.capitalize()}|{' σΑ'.title()}|{' σΑ'.swapcase()}|{' σΑ'|title}|{' σΑ'|capitalize}|{' σΑ'|lower}|{' σΑ'|upper})KJ", R"KJ( σα| σα| Σα| Σα| Σα| σα| σα| ΣΑ)KJ", true},
+    {R"KJ({' σΣ'.lower()}|{' σΣ'.capitalize()}|{' σΣ'.title()}|{' σΣ'.swapcase()}|{' σΣ'|title}|{' σΣ'|capitalize}|{' σΣ'|lower}|{' σΣ'|upper})KJ", R"KJ( σς| σς| Σς| Σς| Σσ| σς| σς| ΣΣ)KJ", true},
+    {R"KJ({' σσ'.lower()}|{' σσ'.capitalize()}|{' σσ'.title()}|{' σσ'.swapcase()}|{' σσ'|title}|{' σσ'|capitalize}|{' σσ'|lower}|{' σσ'|upper})KJ", R"KJ( σσ| σσ| Σσ| ΣΣ| Σσ| σσ| σσ| ΣΣ)KJ", true},
+    {R"KJ({' σ.'.lower()}|{' σ.'.capitalize()}|{' σ.'.title()}|{' σ.'.swapcase()}|{' σ.'|title}|{' σ.'|capitalize}|{' σ.'|lower}|{' σ.'|upper})KJ", R"KJ( σ.| σ.| Σ.| Σ.| Σ.| σ.| σ.| Σ.)KJ", true},
+    {R"KJ({' σ­'.lower()}|{' σ­'.capitalize()}|{' σ­'.title()}|{' σ­'.swapcase()}|{' σ­'|title}|{' σ­'|capitalize}|{' σ­'|lower}|{' σ­'|upper})KJ", R"KJ( σ­| σ­| Σ­| Σ­| Σ­| σ­| σ­| Σ­)KJ", true},
+    {R"KJ({' σ '.lower()}|{' σ '.capitalize()}|{' σ '.title()}|{' σ '.swapcase()}|{' σ '|title}|{' σ '|capitalize}|{' σ '|lower}|{' σ '|upper})KJ", R"KJ( σ | σ | Σ | Σ | Σ | σ | σ | Σ )KJ", true},
+    {R"KJ({' σ-'.lower()}|{' σ-'.capitalize()}|{' σ-'.title()}|{' σ-'.swapcase()}|{' σ-'|title}|{' σ-'|capitalize}|{' σ-'|lower}|{' σ-'|upper})KJ", R"KJ( σ-| σ-| Σ-| Σ-| Σ-| σ-| σ-| Σ-)KJ", true},
+    {R"KJ({' .Α'.lower()}|{' .Α'.capitalize()}|{' .Α'.title()}|{' .Α'.swapcase()}|{' .Α'|title}|{' .Α'|capitalize}|{' .Α'|lower}|{' .Α'|upper})KJ", R"KJ( .α| .α| .Α| .α| .α| .α| .α| .Α)KJ", true},
+    {R"KJ({' .Σ'.lower()}|{' .Σ'.capitalize()}|{' .Σ'.title()}|{' .Σ'.swapcase()}|{' .Σ'|title}|{' .Σ'|capitalize}|{' .Σ'|lower}|{' .Σ'|upper})KJ", R"KJ( .σ| .σ| .Σ| .σ| .σ| .σ| .σ| .Σ)KJ", true},
+    {R"KJ({' .σ'.lower()}|{' .σ'.capitalize()}|{' .σ'.title()}|{' .σ'.swapcase()}|{' .σ'|title}|{' .σ'|capitalize}|{' .σ'|lower}|{' .σ'|upper})KJ", R"KJ( .σ| .σ| .Σ| .Σ| .σ| .σ| .σ| .Σ)KJ", true},
+    {R"KJ({' ..'.lower()}|{' ..'.capitalize()}|{' ..'.title()}|{' ..'.swapcase()}|{' ..'|title}|{' ..'|capitalize}|{' ..'|lower}|{' ..'|upper})KJ", R"KJ( ..| ..| ..| ..| ..| ..| ..| ..)KJ", true},
+    {R"KJ({' .­'.lower()}|{' .­'.capitalize()}|{' .­'.title()}|{' .­'.swapcase()}|{' .­'|title}|{' .­'|capitalize}|{' .­'|lower}|{' .­'|upper})KJ", R"KJ( .­| .­| .­| .­| .­| .­| .­| .­)KJ", true},
+    {R"KJ({' . '.lower()}|{' . '.capitalize()}|{' . '.title()}|{' . '.swapcase()}|{' . '|title}|{' . '|capitalize}|{' . '|lower}|{' . '|upper})KJ", R"KJ( . | . | . | . | . | . | . | . )KJ", true},
+    {R"KJ({' .-'.lower()}|{' .-'.capitalize()}|{' .-'.title()}|{' .-'.swapcase()}|{' .-'|title}|{' .-'|capitalize}|{' .-'|lower}|{' .-'|upper})KJ", R"KJ( .-| .-| .-| .-| .-| .-| .-| .-)KJ", true},
+    {R"KJ({' ­Α'.lower()}|{' ­Α'.capitalize()}|{' ­Α'.title()}|{' ­Α'.swapcase()}|{' ­Α'|title}|{' ­Α'|capitalize}|{' ­Α'|lower}|{' ­Α'|upper})KJ", R"KJ( ­α| ­α| ­Α| ­α| ­α| ­α| ­α| ­Α)KJ", true},
+    {R"KJ({' ­Σ'.lower()}|{' ­Σ'.capitalize()}|{' ­Σ'.title()}|{' ­Σ'.swapcase()}|{' ­Σ'|title}|{' ­Σ'|capitalize}|{' ­Σ'|lower}|{' ­Σ'|upper})KJ", R"KJ( ­σ| ­σ| ­Σ| ­σ| ­σ| ­σ| ­σ| ­Σ)KJ", true},
+    {R"KJ({' ­σ'.lower()}|{' ­σ'.capitalize()}|{' ­σ'.title()}|{' ­σ'.swapcase()}|{' ­σ'|title}|{' ­σ'|capitalize}|{' ­σ'|lower}|{' ­σ'|upper})KJ", R"KJ( ­σ| ­σ| ­Σ| ­Σ| ­σ| ­σ| ­σ| ­Σ)KJ", true},
+    {R"KJ({' ­.'.lower()}|{' ­.'.capitalize()}|{' ­.'.title()}|{' ­.'.swapcase()}|{' ­.'|title}|{' ­.'|capitalize}|{' ­.'|lower}|{' ­.'|upper})KJ", R"KJ( ­.| ­.| ­.| ­.| ­.| ­.| ­.| ­.)KJ", true},
+    {R"KJ({' ­­'.lower()}|{' ­­'.capitalize()}|{' ­­'.title()}|{' ­­'.swapcase()}|{' ­­'|title}|{' ­­'|capitalize}|{' ­­'|lower}|{' ­­'|upper})KJ", R"KJ( ­­| ­­| ­­| ­­| ­­| ­­| ­­| ­­)KJ", true},
+    {R"KJ({' ­ '.lower()}|{' ­ '.capitalize()}|{' ­ '.title()}|{' ­ '.swapcase()}|{' ­ '|title}|{' ­ '|capitalize}|{' ­ '|lower}|{' ­ '|upper})KJ", R"KJ( ­ | ­ | ­ | ­ | ­ | ­ | ­ | ­ )KJ", true},
+    {R"KJ({' ­-'.lower()}|{' ­-'.capitalize()}|{' ­-'.title()}|{' ­-'.swapcase()}|{' ­-'|title}|{' ­-'|capitalize}|{' ­-'|lower}|{' ­-'|upper})KJ", R"KJ( ­-| ­-| ­-| ­-| ­-| ­-| ­-| ­-)KJ", true},
+    {R"KJ({'  Α'.lower()}|{'  Α'.capitalize()}|{'  Α'.title()}|{'  Α'.swapcase()}|{'  Α'|title}|{'  Α'|capitalize}|{'  Α'|lower}|{'  Α'|upper})KJ", R"KJ(  α|  α|  Α|  α|  Α|  α|  α|  Α)KJ", true},
+    {R"KJ({'  Σ'.lower()}|{'  Σ'.capitalize()}|{'  Σ'.title()}|{'  Σ'.swapcase()}|{'  Σ'|title}|{'  Σ'|capitalize}|{'  Σ'|lower}|{'  Σ'|upper})KJ", R"KJ(  σ|  σ|  Σ|  σ|  Σ|  σ|  σ|  Σ)KJ", true},
+    {R"KJ({'  σ'.lower()}|{'  σ'.capitalize()}|{'  σ'.title()}|{'  σ'.swapcase()}|{'  σ'|title}|{'  σ'|capitalize}|{'  σ'|lower}|{'  σ'|upper})KJ", R"KJ(  σ|  σ|  Σ|  Σ|  Σ|  σ|  σ|  Σ)KJ", true},
+    {R"KJ({'  .'.lower()}|{'  .'.capitalize()}|{'  .'.title()}|{'  .'.swapcase()}|{'  .'|title}|{'  .'|capitalize}|{'  .'|lower}|{'  .'|upper})KJ", R"KJ(  .|  .|  .|  .|  .|  .|  .|  .)KJ", true},
+    {R"KJ({'  ­'.lower()}|{'  ­'.capitalize()}|{'  ­'.title()}|{'  ­'.swapcase()}|{'  ­'|title}|{'  ­'|capitalize}|{'  ­'|lower}|{'  ­'|upper})KJ", R"KJ(  ­|  ­|  ­|  ­|  ­|  ­|  ­|  ­)KJ", true},
+    {R"KJ({'   '.lower()}|{'   '.capitalize()}|{'   '.title()}|{'   '.swapcase()}|{'   '|title}|{'   '|capitalize}|{'   '|lower}|{'   '|upper})KJ", R"KJ(   |   |   |   |   |   |   |   )KJ", true},
+    {R"KJ({'  -'.lower()}|{'  -'.capitalize()}|{'  -'.title()}|{'  -'.swapcase()}|{'  -'|title}|{'  -'|capitalize}|{'  -'|lower}|{'  -'|upper})KJ", R"KJ(  -|  -|  -|  -|  -|  -|  -|  -)KJ", true},
+    {R"KJ({' -Α'.lower()}|{' -Α'.capitalize()}|{' -Α'.title()}|{' -Α'.swapcase()}|{' -Α'|title}|{' -Α'|capitalize}|{' -Α'|lower}|{' -Α'|upper})KJ", R"KJ( -α| -α| -Α| -α| -Α| -α| -α| -Α)KJ", true},
+    {R"KJ({' -Σ'.lower()}|{' -Σ'.capitalize()}|{' -Σ'.title()}|{' -Σ'.swapcase()}|{' -Σ'|title}|{' -Σ'|capitalize}|{' -Σ'|lower}|{' -Σ'|upper})KJ", R"KJ( -σ| -σ| -Σ| -σ| -Σ| -σ| -σ| -Σ)KJ", true},
+    {R"KJ({' -σ'.lower()}|{' -σ'.capitalize()}|{' -σ'.title()}|{' -σ'.swapcase()}|{' -σ'|title}|{' -σ'|capitalize}|{' -σ'|lower}|{' -σ'|upper})KJ", R"KJ( -σ| -σ| -Σ| -Σ| -Σ| -σ| -σ| -Σ)KJ", true},
+    {R"KJ({' -.'.lower()}|{' -.'.capitalize()}|{' -.'.title()}|{' -.'.swapcase()}|{' -.'|title}|{' -.'|capitalize}|{' -.'|lower}|{' -.'|upper})KJ", R"KJ( -.| -.| -.| -.| -.| -.| -.| -.)KJ", true},
+    {R"KJ({' -­'.lower()}|{' -­'.capitalize()}|{' -­'.title()}|{' -­'.swapcase()}|{' -­'|title}|{' -­'|capitalize}|{' -­'|lower}|{' -­'|upper})KJ", R"KJ( -­| -­| -­| -­| -­| -­| -­| -­)KJ", true},
+    {R"KJ({' - '.lower()}|{' - '.capitalize()}|{' - '.title()}|{' - '.swapcase()}|{' - '|title}|{' - '|capitalize}|{' - '|lower}|{' - '|upper})KJ", R"KJ( - | - | - | - | - | - | - | - )KJ", true},
+    {R"KJ({' --'.lower()}|{' --'.capitalize()}|{' --'.title()}|{' --'.swapcase()}|{' --'|title}|{' --'|capitalize}|{' --'|lower}|{' --'|upper})KJ", R"KJ( --| --| --| --| --| --| --| --)KJ", true},
+    {R"KJ({'-ΑΑ'.lower()}|{'-ΑΑ'.capitalize()}|{'-ΑΑ'.title()}|{'-ΑΑ'.swapcase()}|{'-ΑΑ'|title}|{'-ΑΑ'|capitalize}|{'-ΑΑ'|lower}|{'-ΑΑ'|upper})KJ", R"KJ(-αα|-αα|-Αα|-αα|-Αα|-αα|-αα|-ΑΑ)KJ", true},
+    {R"KJ({'-ΑΣ'.lower()}|{'-ΑΣ'.capitalize()}|{'-ΑΣ'.title()}|{'-ΑΣ'.swapcase()}|{'-ΑΣ'|title}|{'-ΑΣ'|capitalize}|{'-ΑΣ'|lower}|{'-ΑΣ'|upper})KJ", R"KJ(-ας|-ας|-Ας|-ας|-Ασ|-ας|-ας|-ΑΣ)KJ", true},
+    {R"KJ({'-Ασ'.lower()}|{'-Ασ'.capitalize()}|{'-Ασ'.title()}|{'-Ασ'.swapcase()}|{'-Ασ'|title}|{'-Ασ'|capitalize}|{'-Ασ'|lower}|{'-Ασ'|upper})KJ", R"KJ(-ασ|-ασ|-Ασ|-αΣ|-Ασ|-ασ|-ασ|-ΑΣ)KJ", true},
+    {R"KJ({'-Α.'.lower()}|{'-Α.'.capitalize()}|{'-Α.'.title()}|{'-Α.'.swapcase()}|{'-Α.'|title}|{'-Α.'|capitalize}|{'-Α.'|lower}|{'-Α.'|upper})KJ", R"KJ(-α.|-α.|-Α.|-α.|-Α.|-α.|-α.|-Α.)KJ", true},
+    {R"KJ({'-Α­'.lower()}|{'-Α­'.capitalize()}|{'-Α­'.title()}|{'-Α­'.swapcase()}|{'-Α­'|title}|{'-Α­'|capitalize}|{'-Α­'|lower}|{'-Α­'|upper})KJ", R"KJ(-α­|-α­|-Α­|-α­|-Α­|-α­|-α­|-Α­)KJ", true},
+    {R"KJ({'-Α '.lower()}|{'-Α '.capitalize()}|{'-Α '.title()}|{'-Α '.swapcase()}|{'-Α '|title}|{'-Α '|capitalize}|{'-Α '|lower}|{'-Α '|upper})KJ", R"KJ(-α |-α |-Α |-α |-Α |-α |-α |-Α )KJ", true},
+    {R"KJ({'-Α-'.lower()}|{'-Α-'.capitalize()}|{'-Α-'.title()}|{'-Α-'.swapcase()}|{'-Α-'|title}|{'-Α-'|capitalize}|{'-Α-'|lower}|{'-Α-'|upper})KJ", R"KJ(-α-|-α-|-Α-|-α-|-Α-|-α-|-α-|-Α-)KJ", true},
+    {R"KJ({'-ΣΑ'.lower()}|{'-ΣΑ'.capitalize()}|{'-ΣΑ'.title()}|{'-ΣΑ'.swapcase()}|{'-ΣΑ'|title}|{'-ΣΑ'|capitalize}|{'-ΣΑ'|lower}|{'-ΣΑ'|upper})KJ", R"KJ(-σα|-σα|-Σα|-σα|-Σα|-σα|-σα|-ΣΑ)KJ", true},
+    {R"KJ({'-ΣΣ'.lower()}|{'-ΣΣ'.capitalize()}|{'-ΣΣ'.title()}|{'-ΣΣ'.swapcase()}|{'-ΣΣ'|title}|{'-ΣΣ'|capitalize}|{'-ΣΣ'|lower}|{'-ΣΣ'|upper})KJ", R"KJ(-σς|-σς|-Σς|-σς|-Σσ|-σς|-σς|-ΣΣ)KJ", true},
+    {R"KJ({'-Σσ'.lower()}|{'-Σσ'.capitalize()}|{'-Σσ'.title()}|{'-Σσ'.swapcase()}|{'-Σσ'|title}|{'-Σσ'|capitalize}|{'-Σσ'|lower}|{'-Σσ'|upper})KJ", R"KJ(-σσ|-σσ|-Σσ|-σΣ|-Σσ|-σσ|-σσ|-ΣΣ)KJ", true},
+    {R"KJ({'-Σ.'.lower()}|{'-Σ.'.capitalize()}|{'-Σ.'.title()}|{'-Σ.'.swapcase()}|{'-Σ.'|title}|{'-Σ.'|capitalize}|{'-Σ.'|lower}|{'-Σ.'|upper})KJ", R"KJ(-σ.|-σ.|-Σ.|-σ.|-Σ.|-σ.|-σ.|-Σ.)KJ", true},
+    {R"KJ({'-Σ­'.lower()}|{'-Σ­'.capitalize()}|{'-Σ­'.title()}|{'-Σ­'.swapcase()}|{'-Σ­'|title}|{'-Σ­'|capitalize}|{'-Σ­'|lower}|{'-Σ­'|upper})KJ", R"KJ(-σ­|-σ­|-Σ­|-σ­|-Σ­|-σ­|-σ­|-Σ­)KJ", true},
+    {R"KJ({'-Σ '.lower()}|{'-Σ '.capitalize()}|{'-Σ '.title()}|{'-Σ '.swapcase()}|{'-Σ '|title}|{'-Σ '|capitalize}|{'-Σ '|lower}|{'-Σ '|upper})KJ", R"KJ(-σ |-σ |-Σ |-σ |-Σ |-σ |-σ |-Σ )KJ", true},
+    {R"KJ({'-Σ-'.lower()}|{'-Σ-'.capitalize()}|{'-Σ-'.title()}|{'-Σ-'.swapcase()}|{'-Σ-'|title}|{'-Σ-'|capitalize}|{'-Σ-'|lower}|{'-Σ-'|upper})KJ", R"KJ(-σ-|-σ-|-Σ-|-σ-|-Σ-|-σ-|-σ-|-Σ-)KJ", true},
+    {R"KJ({'-σΑ'.lower()}|{'-σΑ'.capitalize()}|{'-σΑ'.title()}|{'-σΑ'.swapcase()}|{'-σΑ'|title}|{'-σΑ'|capitalize}|{'-σΑ'|lower}|{'-σΑ'|upper})KJ", R"KJ(-σα|-σα|-Σα|-Σα|-Σα|-σα|-σα|-ΣΑ)KJ", true},
+    {R"KJ({'-σΣ'.lower()}|{'-σΣ'.capitalize()}|{'-σΣ'.title()}|{'-σΣ'.swapcase()}|{'-σΣ'|title}|{'-σΣ'|capitalize}|{'-σΣ'|lower}|{'-σΣ'|upper})KJ", R"KJ(-σς|-σς|-Σς|-Σς|-Σσ|-σς|-σς|-ΣΣ)KJ", true},
+    {R"KJ({'-σσ'.lower()}|{'-σσ'.capitalize()}|{'-σσ'.title()}|{'-σσ'.swapcase()}|{'-σσ'|title}|{'-σσ'|capitalize}|{'-σσ'|lower}|{'-σσ'|upper})KJ", R"KJ(-σσ|-σσ|-Σσ|-ΣΣ|-Σσ|-σσ|-σσ|-ΣΣ)KJ", true},
+    {R"KJ({'-σ.'.lower()}|{'-σ.'.capitalize()}|{'-σ.'.title()}|{'-σ.'.swapcase()}|{'-σ.'|title}|{'-σ.'|capitalize}|{'-σ.'|lower}|{'-σ.'|upper})KJ", R"KJ(-σ.|-σ.|-Σ.|-Σ.|-Σ.|-σ.|-σ.|-Σ.)KJ", true},
+    {R"KJ({'-σ­'.lower()}|{'-σ­'.capitalize()}|{'-σ­'.title()}|{'-σ­'.swapcase()}|{'-σ­'|title}|{'-σ­'|capitalize}|{'-σ­'|lower}|{'-σ­'|upper})KJ", R"KJ(-σ­|-σ­|-Σ­|-Σ­|-Σ­|-σ­|-σ­|-Σ­)KJ", true},
+    {R"KJ({'-σ '.lower()}|{'-σ '.capitalize()}|{'-σ '.title()}|{'-σ '.swapcase()}|{'-σ '|title}|{'-σ '|capitalize}|{'-σ '|lower}|{'-σ '|upper})KJ", R"KJ(-σ |-σ |-Σ |-Σ |-Σ |-σ |-σ |-Σ )KJ", true},
+    {R"KJ({'-σ-'.lower()}|{'-σ-'.capitalize()}|{'-σ-'.title()}|{'-σ-'.swapcase()}|{'-σ-'|title}|{'-σ-'|capitalize}|{'-σ-'|lower}|{'-σ-'|upper})KJ", R"KJ(-σ-|-σ-|-Σ-|-Σ-|-Σ-|-σ-|-σ-|-Σ-)KJ", true},
+    {R"KJ({'-.Α'.lower()}|{'-.Α'.capitalize()}|{'-.Α'.title()}|{'-.Α'.swapcase()}|{'-.Α'|title}|{'-.Α'|capitalize}|{'-.Α'|lower}|{'-.Α'|upper})KJ", R"KJ(-.α|-.α|-.Α|-.α|-.α|-.α|-.α|-.Α)KJ", true},
+    {R"KJ({'-.Σ'.lower()}|{'-.Σ'.capitalize()}|{'-.Σ'.title()}|{'-.Σ'.swapcase()}|{'-.Σ'|title}|{'-.Σ'|capitalize}|{'-.Σ'|lower}|{'-.Σ'|upper})KJ", R"KJ(-.σ|-.σ|-.Σ|-.σ|-.σ|-.σ|-.σ|-.Σ)KJ", true},
+    {R"KJ({'-.σ'.lower()}|{'-.σ'.capitalize()}|{'-.σ'.title()}|{'-.σ'.swapcase()}|{'-.σ'|title}|{'-.σ'|capitalize}|{'-.σ'|lower}|{'-.σ'|upper})KJ", R"KJ(-.σ|-.σ|-.Σ|-.Σ|-.σ|-.σ|-.σ|-.Σ)KJ", true},
+    {R"KJ({'-..'.lower()}|{'-..'.capitalize()}|{'-..'.title()}|{'-..'.swapcase()}|{'-..'|title}|{'-..'|capitalize}|{'-..'|lower}|{'-..'|upper})KJ", R"KJ(-..|-..|-..|-..|-..|-..|-..|-..)KJ", true},
+    {R"KJ({'-.­'.lower()}|{'-.­'.capitalize()}|{'-.­'.title()}|{'-.­'.swapcase()}|{'-.­'|title}|{'-.­'|capitalize}|{'-.­'|lower}|{'-.­'|upper})KJ", R"KJ(-.­|-.­|-.­|-.­|-.­|-.­|-.­|-.­)KJ", true},
+    {R"KJ({'-. '.lower()}|{'-. '.capitalize()}|{'-. '.title()}|{'-. '.swapcase()}|{'-. '|title}|{'-. '|capitalize}|{'-. '|lower}|{'-. '|upper})KJ", R"KJ(-. |-. |-. |-. |-. |-. |-. |-. )KJ", true},
+    {R"KJ({'-.-'.lower()}|{'-.-'.capitalize()}|{'-.-'.title()}|{'-.-'.swapcase()}|{'-.-'|title}|{'-.-'|capitalize}|{'-.-'|lower}|{'-.-'|upper})KJ", R"KJ(-.-|-.-|-.-|-.-|-.-|-.-|-.-|-.-)KJ", true},
+    {R"KJ({'-­Α'.lower()}|{'-­Α'.capitalize()}|{'-­Α'.title()}|{'-­Α'.swapcase()}|{'-­Α'|title}|{'-­Α'|capitalize}|{'-­Α'|lower}|{'-­Α'|upper})KJ", R"KJ(-­α|-­α|-­Α|-­α|-­α|-­α|-­α|-­Α)KJ", true},
+    {R"KJ({'-­Σ'.lower()}|{'-­Σ'.capitalize()}|{'-­Σ'.title()}|{'-­Σ'.swapcase()}|{'-­Σ'|title}|{'-­Σ'|capitalize}|{'-­Σ'|lower}|{'-­Σ'|upper})KJ", R"KJ(-­σ|-­σ|-­Σ|-­σ|-­σ|-­σ|-­σ|-­Σ)KJ", true},
+    {R"KJ({'-­σ'.lower()}|{'-­σ'.capitalize()}|{'-­σ'.title()}|{'-­σ'.swapcase()}|{'-­σ'|title}|{'-­σ'|capitalize}|{'-­σ'|lower}|{'-­σ'|upper})KJ", R"KJ(-­σ|-­σ|-­Σ|-­Σ|-­σ|-­σ|-­σ|-­Σ)KJ", true},
+    {R"KJ({'-­.'.lower()}|{'-­.'.capitalize()}|{'-­.'.title()}|{'-­.'.swapcase()}|{'-­.'|title}|{'-­.'|capitalize}|{'-­.'|lower}|{'-­.'|upper})KJ", R"KJ(-­.|-­.|-­.|-­.|-­.|-­.|-­.|-­.)KJ", true},
+    {R"KJ({'-­­'.lower()}|{'-­­'.capitalize()}|{'-­­'.title()}|{'-­­'.swapcase()}|{'-­­'|title}|{'-­­'|capitalize}|{'-­­'|lower}|{'-­­'|upper})KJ", R"KJ(-­­|-­­|-­­|-­­|-­­|-­­|-­­|-­­)KJ", true},
+    {R"KJ({'-­ '.lower()}|{'-­ '.capitalize()}|{'-­ '.title()}|{'-­ '.swapcase()}|{'-­ '|title}|{'-­ '|capitalize}|{'-­ '|lower}|{'-­ '|upper})KJ", R"KJ(-­ |-­ |-­ |-­ |-­ |-­ |-­ |-­ )KJ", true},
+    {R"KJ({'-­-'.lower()}|{'-­-'.capitalize()}|{'-­-'.title()}|{'-­-'.swapcase()}|{'-­-'|title}|{'-­-'|capitalize}|{'-­-'|lower}|{'-­-'|upper})KJ", R"KJ(-­-|-­-|-­-|-­-|-­-|-­-|-­-|-­-)KJ", true},
+    {R"KJ({'- Α'.lower()}|{'- Α'.capitalize()}|{'- Α'.title()}|{'- Α'.swapcase()}|{'- Α'|title}|{'- Α'|capitalize}|{'- Α'|lower}|{'- Α'|upper})KJ", R"KJ(- α|- α|- Α|- α|- Α|- α|- α|- Α)KJ", true},
+    {R"KJ({'- Σ'.lower()}|{'- Σ'.capitalize()}|{'- Σ'.title()}|{'- Σ'.swapcase()}|{'- Σ'|title}|{'- Σ'|capitalize}|{'- Σ'|lower}|{'- Σ'|upper})KJ", R"KJ(- σ|- σ|- Σ|- σ|- Σ|- σ|- σ|- Σ)KJ", true},
+    {R"KJ({'- σ'.lower()}|{'- σ'.capitalize()}|{'- σ'.title()}|{'- σ'.swapcase()}|{'- σ'|title}|{'- σ'|capitalize}|{'- σ'|lower}|{'- σ'|upper})KJ", R"KJ(- σ|- σ|- Σ|- Σ|- Σ|- σ|- σ|- Σ)KJ", true},
+    {R"KJ({'- .'.lower()}|{'- .'.capitalize()}|{'- .'.title()}|{'- .'.swapcase()}|{'- .'|title}|{'- .'|capitalize}|{'- .'|lower}|{'- .'|upper})KJ", R"KJ(- .|- .|- .|- .|- .|- .|- .|- .)KJ", true},
+    {R"KJ({'- ­'.lower()}|{'- ­'.capitalize()}|{'- ­'.title()}|{'- ­'.swapcase()}|{'- ­'|title}|{'- ­'|capitalize}|{'- ­'|lower}|{'- ­'|upper})KJ", R"KJ(- ­|- ­|- ­|- ­|- ­|- ­|- ­|- ­)KJ", true},
+    {R"KJ({'-  '.lower()}|{'-  '.capitalize()}|{'-  '.title()}|{'-  '.swapcase()}|{'-  '|title}|{'-  '|capitalize}|{'-  '|lower}|{'-  '|upper})KJ", R"KJ(-  |-  |-  |-  |-  |-  |-  |-  )KJ", true},
+    {R"KJ({'- -'.lower()}|{'- -'.capitalize()}|{'- -'.title()}|{'- -'.swapcase()}|{'- -'|title}|{'- -'|capitalize}|{'- -'|lower}|{'- -'|upper})KJ", R"KJ(- -|- -|- -|- -|- -|- -|- -|- -)KJ", true},
+    {R"KJ({'--Α'.lower()}|{'--Α'.capitalize()}|{'--Α'.title()}|{'--Α'.swapcase()}|{'--Α'|title}|{'--Α'|capitalize}|{'--Α'|lower}|{'--Α'|upper})KJ", R"KJ(--α|--α|--Α|--α|--Α|--α|--α|--Α)KJ", true},
+    {R"KJ({'--Σ'.lower()}|{'--Σ'.capitalize()}|{'--Σ'.title()}|{'--Σ'.swapcase()}|{'--Σ'|title}|{'--Σ'|capitalize}|{'--Σ'|lower}|{'--Σ'|upper})KJ", R"KJ(--σ|--σ|--Σ|--σ|--Σ|--σ|--σ|--Σ)KJ", true},
+    {R"KJ({'--σ'.lower()}|{'--σ'.capitalize()}|{'--σ'.title()}|{'--σ'.swapcase()}|{'--σ'|title}|{'--σ'|capitalize}|{'--σ'|lower}|{'--σ'|upper})KJ", R"KJ(--σ|--σ|--Σ|--Σ|--Σ|--σ|--σ|--Σ)KJ", true},
+    {R"KJ({'--.'.lower()}|{'--.'.capitalize()}|{'--.'.title()}|{'--.'.swapcase()}|{'--.'|title}|{'--.'|capitalize}|{'--.'|lower}|{'--.'|upper})KJ", R"KJ(--.|--.|--.|--.|--.|--.|--.|--.)KJ", true},
+    {R"KJ({'--­'.lower()}|{'--­'.capitalize()}|{'--­'.title()}|{'--­'.swapcase()}|{'--­'|title}|{'--­'|capitalize}|{'--­'|lower}|{'--­'|upper})KJ", R"KJ(--­|--­|--­|--­|--­|--­|--­|--­)KJ", true},
+    {R"KJ({'-- '.lower()}|{'-- '.capitalize()}|{'-- '.title()}|{'-- '.swapcase()}|{'-- '|title}|{'-- '|capitalize}|{'-- '|lower}|{'-- '|upper})KJ", R"KJ(-- |-- |-- |-- |-- |-- |-- |-- )KJ", true},
+    {R"KJ({'---'.lower()}|{'---'.capitalize()}|{'---'.title()}|{'---'.swapcase()}|{'---'|title}|{'---'|capitalize}|{'---'|lower}|{'---'|upper})KJ", R"KJ(---|---|---|---|---|---|---|---)KJ", true},
+    {R"KJ({'ΑΑΑΑ'.lower()}|{'ΑΑΑΑ'.capitalize()}|{'ΑΑΑΑ'.title()}|{'ΑΑΑΑ'.swapcase()}|{'ΑΑΑΑ'|title}|{'ΑΑΑΑ'|capitalize}|{'ΑΑΑΑ'|lower}|{'ΑΑΑΑ'|upper})KJ", R"KJ(αααα|Αααα|Αααα|αααα|Αααα|Αααα|αααα|ΑΑΑΑ)KJ", true},
+    {R"KJ({'ΑΑΑΣ'.lower()}|{'ΑΑΑΣ'.capitalize()}|{'ΑΑΑΣ'.title()}|{'ΑΑΑΣ'.swapcase()}|{'ΑΑΑΣ'|title}|{'ΑΑΑΣ'|capitalize}|{'ΑΑΑΣ'|lower}|{'ΑΑΑΣ'|upper})KJ", R"KJ(ααας|Ααας|Ααας|ααας|Ααας|Ααας|ααας|ΑΑΑΣ)KJ", true},
+    {R"KJ({'ΑΑΑσ'.lower()}|{'ΑΑΑσ'.capitalize()}|{'ΑΑΑσ'.title()}|{'ΑΑΑσ'.swapcase()}|{'ΑΑΑσ'|title}|{'ΑΑΑσ'|capitalize}|{'ΑΑΑσ'|lower}|{'ΑΑΑσ'|upper})KJ", R"KJ(ααασ|Ααασ|Ααασ|αααΣ|Ααασ|Ααασ|ααασ|ΑΑΑΣ)KJ", true},
+    {R"KJ({'ΑΑΑ.'.lower()}|{'ΑΑΑ.'.capitalize()}|{'ΑΑΑ.'.title()}|{'ΑΑΑ.'.swapcase()}|{'ΑΑΑ.'|title}|{'ΑΑΑ.'|capitalize}|{'ΑΑΑ.'|lower}|{'ΑΑΑ.'|upper})KJ", R"KJ(ααα.|Ααα.|Ααα.|ααα.|Ααα.|Ααα.|ααα.|ΑΑΑ.)KJ", true},
+    {R"KJ({'ΑΑΑ­'.lower()}|{'ΑΑΑ­'.capitalize()}|{'ΑΑΑ­'.title()}|{'ΑΑΑ­'.swapcase()}|{'ΑΑΑ­'|title}|{'ΑΑΑ­'|capitalize}|{'ΑΑΑ­'|lower}|{'ΑΑΑ­'|upper})KJ", R"KJ(ααα­|Ααα­|Ααα­|ααα­|Ααα­|Ααα­|ααα­|ΑΑΑ­)KJ", true},
+    {R"KJ({'ΑΑΑ '.lower()}|{'ΑΑΑ '.capitalize()}|{'ΑΑΑ '.title()}|{'ΑΑΑ '.swapcase()}|{'ΑΑΑ '|title}|{'ΑΑΑ '|capitalize}|{'ΑΑΑ '|lower}|{'ΑΑΑ '|upper})KJ", R"KJ(ααα |Ααα |Ααα |ααα |Ααα |Ααα |ααα |ΑΑΑ )KJ", true},
+    {R"KJ({'ΑΑΑ-'.lower()}|{'ΑΑΑ-'.capitalize()}|{'ΑΑΑ-'.title()}|{'ΑΑΑ-'.swapcase()}|{'ΑΑΑ-'|title}|{'ΑΑΑ-'|capitalize}|{'ΑΑΑ-'|lower}|{'ΑΑΑ-'|upper})KJ", R"KJ(ααα-|Ααα-|Ααα-|ααα-|Ααα-|Ααα-|ααα-|ΑΑΑ-)KJ", true},
+    {R"KJ({'ΑΑΣΑ'.lower()}|{'ΑΑΣΑ'.capitalize()}|{'ΑΑΣΑ'.title()}|{'ΑΑΣΑ'.swapcase()}|{'ΑΑΣΑ'|title}|{'ΑΑΣΑ'|capitalize}|{'ΑΑΣΑ'|lower}|{'ΑΑΣΑ'|upper})KJ", R"KJ(αασα|Αασα|Αασα|αασα|Αασα|Αασα|αασα|ΑΑΣΑ)KJ", true},
+    {R"KJ({'ΑΑΣΣ'.lower()}|{'ΑΑΣΣ'.capitalize()}|{'ΑΑΣΣ'.title()}|{'ΑΑΣΣ'.swapcase()}|{'ΑΑΣΣ'|title}|{'ΑΑΣΣ'|capitalize}|{'ΑΑΣΣ'|lower}|{'ΑΑΣΣ'|upper})KJ", R"KJ(αασς|Αασς|Αασς|αασς|Αασς|Αασς|αασς|ΑΑΣΣ)KJ", true},
+    {R"KJ({'ΑΑΣσ'.lower()}|{'ΑΑΣσ'.capitalize()}|{'ΑΑΣσ'.title()}|{'ΑΑΣσ'.swapcase()}|{'ΑΑΣσ'|title}|{'ΑΑΣσ'|capitalize}|{'ΑΑΣσ'|lower}|{'ΑΑΣσ'|upper})KJ", R"KJ(αασσ|Αασσ|Αασσ|αασΣ|Αασσ|Αασσ|αασσ|ΑΑΣΣ)KJ", true},
+    {R"KJ({'ΑΑΣ.'.lower()}|{'ΑΑΣ.'.capitalize()}|{'ΑΑΣ.'.title()}|{'ΑΑΣ.'.swapcase()}|{'ΑΑΣ.'|title}|{'ΑΑΣ.'|capitalize}|{'ΑΑΣ.'|lower}|{'ΑΑΣ.'|upper})KJ", R"KJ(αας.|Αας.|Αας.|αας.|Αας.|Αας.|αας.|ΑΑΣ.)KJ", true},
+    {R"KJ({'ΑΑΣ­'.lower()}|{'ΑΑΣ­'.capitalize()}|{'ΑΑΣ­'.title()}|{'ΑΑΣ­'.swapcase()}|{'ΑΑΣ­'|title}|{'ΑΑΣ­'|capitalize}|{'ΑΑΣ­'|lower}|{'ΑΑΣ­'|upper})KJ", R"KJ(αας­|Αας­|Αας­|αας­|Αας­|Αας­|αας­|ΑΑΣ­)KJ", true},
+    {R"KJ({'ΑΑΣ '.lower()}|{'ΑΑΣ '.capitalize()}|{'ΑΑΣ '.title()}|{'ΑΑΣ '.swapcase()}|{'ΑΑΣ '|title}|{'ΑΑΣ '|capitalize}|{'ΑΑΣ '|lower}|{'ΑΑΣ '|upper})KJ", R"KJ(αας |Αας |Αας |αας |Αας |Αας |αας |ΑΑΣ )KJ", true},
+    {R"KJ({'ΑΑΣ-'.lower()}|{'ΑΑΣ-'.capitalize()}|{'ΑΑΣ-'.title()}|{'ΑΑΣ-'.swapcase()}|{'ΑΑΣ-'|title}|{'ΑΑΣ-'|capitalize}|{'ΑΑΣ-'|lower}|{'ΑΑΣ-'|upper})KJ", R"KJ(αας-|Αας-|Αας-|αας-|Αας-|Αας-|αας-|ΑΑΣ-)KJ", true},
+    {R"KJ({'ΑΑσΑ'.lower()}|{'ΑΑσΑ'.capitalize()}|{'ΑΑσΑ'.title()}|{'ΑΑσΑ'.swapcase()}|{'ΑΑσΑ'|title}|{'ΑΑσΑ'|capitalize}|{'ΑΑσΑ'|lower}|{'ΑΑσΑ'|upper})KJ", R"KJ(αασα|Αασα|Αασα|ααΣα|Αασα|Αασα|αασα|ΑΑΣΑ)KJ", true},
+    {R"KJ({'ΑΑσΣ'.lower()}|{'ΑΑσΣ'.capitalize()}|{'ΑΑσΣ'.title()}|{'ΑΑσΣ'.swapcase()}|{'ΑΑσΣ'|title}|{'ΑΑσΣ'|capitalize}|{'ΑΑσΣ'|lower}|{'ΑΑσΣ'|upper})KJ", R"KJ(αασς|Αασς|Αασς|ααΣς|Αασς|Αασς|αασς|ΑΑΣΣ)KJ", true},
+    {R"KJ({'ΑΑσσ'.lower()}|{'ΑΑσσ'.capitalize()}|{'ΑΑσσ'.title()}|{'ΑΑσσ'.swapcase()}|{'ΑΑσσ'|title}|{'ΑΑσσ'|capitalize}|{'ΑΑσσ'|lower}|{'ΑΑσσ'|upper})KJ", R"KJ(αασσ|Αασσ|Αασσ|ααΣΣ|Αασσ|Αασσ|αασσ|ΑΑΣΣ)KJ", true},
+    {R"KJ({'ΑΑσ.'.lower()}|{'ΑΑσ.'.capitalize()}|{'ΑΑσ.'.title()}|{'ΑΑσ.'.swapcase()}|{'ΑΑσ.'|title}|{'ΑΑσ.'|capitalize}|{'ΑΑσ.'|lower}|{'ΑΑσ.'|upper})KJ", R"KJ(αασ.|Αασ.|Αασ.|ααΣ.|Αασ.|Αασ.|αασ.|ΑΑΣ.)KJ", true},
+    {R"KJ({'ΑΑσ­'.lower()}|{'ΑΑσ­'.capitalize()}|{'ΑΑσ­'.title()}|{'ΑΑσ­'.swapcase()}|{'ΑΑσ­'|title}|{'ΑΑσ­'|capitalize}|{'ΑΑσ­'|lower}|{'ΑΑσ­'|upper})KJ", R"KJ(αασ­|Αασ­|Αασ­|ααΣ­|Αασ­|Αασ­|αασ­|ΑΑΣ­)KJ", true},
+    {R"KJ({'ΑΑσ '.lower()}|{'ΑΑσ '.capitalize()}|{'ΑΑσ '.title()}|{'ΑΑσ '.swapcase()}|{'ΑΑσ '|title}|{'ΑΑσ '|capitalize}|{'ΑΑσ '|lower}|{'ΑΑσ '|upper})KJ", R"KJ(αασ |Αασ |Αασ |ααΣ |Αασ |Αασ |αασ |ΑΑΣ )KJ", true},
+    {R"KJ({'ΑΑσ-'.lower()}|{'ΑΑσ-'.capitalize()}|{'ΑΑσ-'.title()}|{'ΑΑσ-'.swapcase()}|{'ΑΑσ-'|title}|{'ΑΑσ-'|capitalize}|{'ΑΑσ-'|lower}|{'ΑΑσ-'|upper})KJ", R"KJ(αασ-|Αασ-|Αασ-|ααΣ-|Αασ-|Αασ-|αασ-|ΑΑΣ-)KJ", true},
+    {R"KJ({'ΑΑ.Α'.lower()}|{'ΑΑ.Α'.capitalize()}|{'ΑΑ.Α'.title()}|{'ΑΑ.Α'.swapcase()}|{'ΑΑ.Α'|title}|{'ΑΑ.Α'|capitalize}|{'ΑΑ.Α'|lower}|{'ΑΑ.Α'|upper})KJ", R"KJ(αα.α|Αα.α|Αα.Α|αα.α|Αα.α|Αα.α|αα.α|ΑΑ.Α)KJ", true},
+    {R"KJ({'ΑΑ.Σ'.lower()}|{'ΑΑ.Σ'.capitalize()}|{'ΑΑ.Σ'.title()}|{'ΑΑ.Σ'.swapcase()}|{'ΑΑ.Σ'|title}|{'ΑΑ.Σ'|capitalize}|{'ΑΑ.Σ'|lower}|{'ΑΑ.Σ'|upper})KJ", R"KJ(αα.ς|Αα.ς|Αα.Σ|αα.ς|Αα.ς|Αα.ς|αα.ς|ΑΑ.Σ)KJ", true},
+    {R"KJ({'ΑΑ.σ'.lower()}|{'ΑΑ.σ'.capitalize()}|{'ΑΑ.σ'.title()}|{'ΑΑ.σ'.swapcase()}|{'ΑΑ.σ'|title}|{'ΑΑ.σ'|capitalize}|{'ΑΑ.σ'|lower}|{'ΑΑ.σ'|upper})KJ", R"KJ(αα.σ|Αα.σ|Αα.Σ|αα.Σ|Αα.σ|Αα.σ|αα.σ|ΑΑ.Σ)KJ", true},
+    {R"KJ({'ΑΑ..'.lower()}|{'ΑΑ..'.capitalize()}|{'ΑΑ..'.title()}|{'ΑΑ..'.swapcase()}|{'ΑΑ..'|title}|{'ΑΑ..'|capitalize}|{'ΑΑ..'|lower}|{'ΑΑ..'|upper})KJ", R"KJ(αα..|Αα..|Αα..|αα..|Αα..|Αα..|αα..|ΑΑ..)KJ", true},
+    {R"KJ({'ΑΑ.­'.lower()}|{'ΑΑ.­'.capitalize()}|{'ΑΑ.­'.title()}|{'ΑΑ.­'.swapcase()}|{'ΑΑ.­'|title}|{'ΑΑ.­'|capitalize}|{'ΑΑ.­'|lower}|{'ΑΑ.­'|upper})KJ", R"KJ(αα.­|Αα.­|Αα.­|αα.­|Αα.­|Αα.­|αα.­|ΑΑ.­)KJ", true},
+    {R"KJ({'ΑΑ. '.lower()}|{'ΑΑ. '.capitalize()}|{'ΑΑ. '.title()}|{'ΑΑ. '.swapcase()}|{'ΑΑ. '|title}|{'ΑΑ. '|capitalize}|{'ΑΑ. '|lower}|{'ΑΑ. '|upper})KJ", R"KJ(αα. |Αα. |Αα. |αα. |Αα. |Αα. |αα. |ΑΑ. )KJ", true},
+    {R"KJ({'ΑΑ.-'.lower()}|{'ΑΑ.-'.capitalize()}|{'ΑΑ.-'.title()}|{'ΑΑ.-'.swapcase()}|{'ΑΑ.-'|title}|{'ΑΑ.-'|capitalize}|{'ΑΑ.-'|lower}|{'ΑΑ.-'|upper})KJ", R"KJ(αα.-|Αα.-|Αα.-|αα.-|Αα.-|Αα.-|αα.-|ΑΑ.-)KJ", true},
+    {R"KJ({'ΑΑ­Α'.lower()}|{'ΑΑ­Α'.capitalize()}|{'ΑΑ­Α'.title()}|{'ΑΑ­Α'.swapcase()}|{'ΑΑ­Α'|title}|{'ΑΑ­Α'|capitalize}|{'ΑΑ­Α'|lower}|{'ΑΑ­Α'|upper})KJ", R"KJ(αα­α|Αα­α|Αα­Α|αα­α|Αα­α|Αα­α|αα­α|ΑΑ­Α)KJ", true},
+    {R"KJ({'ΑΑ­Σ'.lower()}|{'ΑΑ­Σ'.capitalize()}|{'ΑΑ­Σ'.title()}|{'ΑΑ­Σ'.swapcase()}|{'ΑΑ­Σ'|title}|{'ΑΑ­Σ'|capitalize}|{'ΑΑ­Σ'|lower}|{'ΑΑ­Σ'|upper})KJ", R"KJ(αα­ς|Αα­ς|Αα­Σ|αα­ς|Αα­ς|Αα­ς|αα­ς|ΑΑ­Σ)KJ", true},
+    {R"KJ({'ΑΑ­σ'.lower()}|{'ΑΑ­σ'.capitalize()}|{'ΑΑ­σ'.title()}|{'ΑΑ­σ'.swapcase()}|{'ΑΑ­σ'|title}|{'ΑΑ­σ'|capitalize}|{'ΑΑ­σ'|lower}|{'ΑΑ­σ'|upper})KJ", R"KJ(αα­σ|Αα­σ|Αα­Σ|αα­Σ|Αα­σ|Αα­σ|αα­σ|ΑΑ­Σ)KJ", true},
+    {R"KJ({'ΑΑ­.'.lower()}|{'ΑΑ­.'.capitalize()}|{'ΑΑ­.'.title()}|{'ΑΑ­.'.swapcase()}|{'ΑΑ­.'|title}|{'ΑΑ­.'|capitalize}|{'ΑΑ­.'|lower}|{'ΑΑ­.'|upper})KJ", R"KJ(αα­.|Αα­.|Αα­.|αα­.|Αα­.|Αα­.|αα­.|ΑΑ­.)KJ", true},
+    {R"KJ({'ΑΑ­­'.lower()}|{'ΑΑ­­'.capitalize()}|{'ΑΑ­­'.title()}|{'ΑΑ­­'.swapcase()}|{'ΑΑ­­'|title}|{'ΑΑ­­'|capitalize}|{'ΑΑ­­'|lower}|{'ΑΑ­­'|upper})KJ", R"KJ(αα­­|Αα­­|Αα­­|αα­­|Αα­­|Αα­­|αα­­|ΑΑ­­)KJ", true},
+    {R"KJ({'ΑΑ­ '.lower()}|{'ΑΑ­ '.capitalize()}|{'ΑΑ­ '.title()}|{'ΑΑ­ '.swapcase()}|{'ΑΑ­ '|title}|{'ΑΑ­ '|capitalize}|{'ΑΑ­ '|lower}|{'ΑΑ­ '|upper})KJ", R"KJ(αα­ |Αα­ |Αα­ |αα­ |Αα­ |Αα­ |αα­ |ΑΑ­ )KJ", true},
+    {R"KJ({'ΑΑ­-'.lower()}|{'ΑΑ­-'.capitalize()}|{'ΑΑ­-'.title()}|{'ΑΑ­-'.swapcase()}|{'ΑΑ­-'|title}|{'ΑΑ­-'|capitalize}|{'ΑΑ­-'|lower}|{'ΑΑ­-'|upper})KJ", R"KJ(αα­-|Αα­-|Αα­-|αα­-|Αα­-|Αα­-|αα­-|ΑΑ­-)KJ", true},
+    {R"KJ({'ΑΑ Α'.lower()}|{'ΑΑ Α'.capitalize()}|{'ΑΑ Α'.title()}|{'ΑΑ Α'.swapcase()}|{'ΑΑ Α'|title}|{'ΑΑ Α'|capitalize}|{'ΑΑ Α'|lower}|{'ΑΑ Α'|upper})KJ", R"KJ(αα α|Αα α|Αα Α|αα α|Αα Α|Αα α|αα α|ΑΑ Α)KJ", true},
+    {R"KJ({'ΑΑ Σ'.lower()}|{'ΑΑ Σ'.capitalize()}|{'ΑΑ Σ'.title()}|{'ΑΑ Σ'.swapcase()}|{'ΑΑ Σ'|title}|{'ΑΑ Σ'|capitalize}|{'ΑΑ Σ'|lower}|{'ΑΑ Σ'|upper})KJ", R"KJ(αα σ|Αα σ|Αα Σ|αα σ|Αα Σ|Αα σ|αα σ|ΑΑ Σ)KJ", true},
+    {R"KJ({'ΑΑ σ'.lower()}|{'ΑΑ σ'.capitalize()}|{'ΑΑ σ'.title()}|{'ΑΑ σ'.swapcase()}|{'ΑΑ σ'|title}|{'ΑΑ σ'|capitalize}|{'ΑΑ σ'|lower}|{'ΑΑ σ'|upper})KJ", R"KJ(αα σ|Αα σ|Αα Σ|αα Σ|Αα Σ|Αα σ|αα σ|ΑΑ Σ)KJ", true},
+    {R"KJ({'ΑΑ .'.lower()}|{'ΑΑ .'.capitalize()}|{'ΑΑ .'.title()}|{'ΑΑ .'.swapcase()}|{'ΑΑ .'|title}|{'ΑΑ .'|capitalize}|{'ΑΑ .'|lower}|{'ΑΑ .'|upper})KJ", R"KJ(αα .|Αα .|Αα .|αα .|Αα .|Αα .|αα .|ΑΑ .)KJ", true},
+    {R"KJ({'ΑΑ ­'.lower()}|{'ΑΑ ­'.capitalize()}|{'ΑΑ ­'.title()}|{'ΑΑ ­'.swapcase()}|{'ΑΑ ­'|title}|{'ΑΑ ­'|capitalize}|{'ΑΑ ­'|lower}|{'ΑΑ ­'|upper})KJ", R"KJ(αα ­|Αα ­|Αα ­|αα ­|Αα ­|Αα ­|αα ­|ΑΑ ­)KJ", true},
+    {R"KJ({'ΑΑ  '.lower()}|{'ΑΑ  '.capitalize()}|{'ΑΑ  '.title()}|{'ΑΑ  '.swapcase()}|{'ΑΑ  '|title}|{'ΑΑ  '|capitalize}|{'ΑΑ  '|lower}|{'ΑΑ  '|upper})KJ", R"KJ(αα  |Αα  |Αα  |αα  |Αα  |Αα  |αα  |ΑΑ  )KJ", true},
+    {R"KJ({'ΑΑ -'.lower()}|{'ΑΑ -'.capitalize()}|{'ΑΑ -'.title()}|{'ΑΑ -'.swapcase()}|{'ΑΑ -'|title}|{'ΑΑ -'|capitalize}|{'ΑΑ -'|lower}|{'ΑΑ -'|upper})KJ", R"KJ(αα -|Αα -|Αα -|αα -|Αα -|Αα -|αα -|ΑΑ -)KJ", true},
+    {R"KJ({'ΑΑ-Α'.lower()}|{'ΑΑ-Α'.capitalize()}|{'ΑΑ-Α'.title()}|{'ΑΑ-Α'.swapcase()}|{'ΑΑ-Α'|title}|{'ΑΑ-Α'|capitalize}|{'ΑΑ-Α'|lower}|{'ΑΑ-Α'|upper})KJ", R"KJ(αα-α|Αα-α|Αα-Α|αα-α|Αα-Α|Αα-α|αα-α|ΑΑ-Α)KJ", true},
+    {R"KJ({'ΑΑ-Σ'.lower()}|{'ΑΑ-Σ'.capitalize()}|{'ΑΑ-Σ'.title()}|{'ΑΑ-Σ'.swapcase()}|{'ΑΑ-Σ'|title}|{'ΑΑ-Σ'|capitalize}|{'ΑΑ-Σ'|lower}|{'ΑΑ-Σ'|upper})KJ", R"KJ(αα-σ|Αα-σ|Αα-Σ|αα-σ|Αα-Σ|Αα-σ|αα-σ|ΑΑ-Σ)KJ", true},
+    {R"KJ({'ΑΑ-σ'.lower()}|{'ΑΑ-σ'.capitalize()}|{'ΑΑ-σ'.title()}|{'ΑΑ-σ'.swapcase()}|{'ΑΑ-σ'|title}|{'ΑΑ-σ'|capitalize}|{'ΑΑ-σ'|lower}|{'ΑΑ-σ'|upper})KJ", R"KJ(αα-σ|Αα-σ|Αα-Σ|αα-Σ|Αα-Σ|Αα-σ|αα-σ|ΑΑ-Σ)KJ", true},
+    {R"KJ({'ΑΑ-.'.lower()}|{'ΑΑ-.'.capitalize()}|{'ΑΑ-.'.title()}|{'ΑΑ-.'.swapcase()}|{'ΑΑ-.'|title}|{'ΑΑ-.'|capitalize}|{'ΑΑ-.'|lower}|{'ΑΑ-.'|upper})KJ", R"KJ(αα-.|Αα-.|Αα-.|αα-.|Αα-.|Αα-.|αα-.|ΑΑ-.)KJ", true},
+    {R"KJ({'ΑΑ-­'.lower()}|{'ΑΑ-­'.capitalize()}|{'ΑΑ-­'.title()}|{'ΑΑ-­'.swapcase()}|{'ΑΑ-­'|title}|{'ΑΑ-­'|capitalize}|{'ΑΑ-­'|lower}|{'ΑΑ-­'|upper})KJ", R"KJ(αα-­|Αα-­|Αα-­|αα-­|Αα-­|Αα-­|αα-­|ΑΑ-­)KJ", true},
+    {R"KJ({'ΑΑ- '.lower()}|{'ΑΑ- '.capitalize()}|{'ΑΑ- '.title()}|{'ΑΑ- '.swapcase()}|{'ΑΑ- '|title}|{'ΑΑ- '|capitalize}|{'ΑΑ- '|lower}|{'ΑΑ- '|upper})KJ", R"KJ(αα- |Αα- |Αα- |αα- |Αα- |Αα- |αα- |ΑΑ- )KJ", true},
+    {R"KJ({'ΑΑ--'.lower()}|{'ΑΑ--'.capitalize()}|{'ΑΑ--'.title()}|{'ΑΑ--'.swapcase()}|{'ΑΑ--'|title}|{'ΑΑ--'|capitalize}|{'ΑΑ--'|lower}|{'ΑΑ--'|upper})KJ", R"KJ(αα--|Αα--|Αα--|αα--|Αα--|Αα--|αα--|ΑΑ--)KJ", true},
+    {R"KJ({'ΑΣΑΑ'.lower()}|{'ΑΣΑΑ'.capitalize()}|{'ΑΣΑΑ'.title()}|{'ΑΣΑΑ'.swapcase()}|{'ΑΣΑΑ'|title}|{'ΑΣΑΑ'|capitalize}|{'ΑΣΑΑ'|lower}|{'ΑΣΑΑ'|upper})KJ", R"KJ(ασαα|Ασαα|Ασαα|ασαα|Ασαα|Ασαα|ασαα|ΑΣΑΑ)KJ", true},
+    {R"KJ({'ΑΣΑΣ'.lower()}|{'ΑΣΑΣ'.capitalize()}|{'ΑΣΑΣ'.title()}|{'ΑΣΑΣ'.swapcase()}|{'ΑΣΑΣ'|title}|{'ΑΣΑΣ'|capitalize}|{'ΑΣΑΣ'|lower}|{'ΑΣΑΣ'|upper})KJ", R"KJ(ασας|Ασας|Ασας|ασας|Ασας|Ασας|ασας|ΑΣΑΣ)KJ", true},
+    {R"KJ({'ΑΣΑσ'.lower()}|{'ΑΣΑσ'.capitalize()}|{'ΑΣΑσ'.title()}|{'ΑΣΑσ'.swapcase()}|{'ΑΣΑσ'|title}|{'ΑΣΑσ'|capitalize}|{'ΑΣΑσ'|lower}|{'ΑΣΑσ'|upper})KJ", R"KJ(ασασ|Ασασ|Ασασ|ασαΣ|Ασασ|Ασασ|ασασ|ΑΣΑΣ)KJ", true},
+    {R"KJ({'ΑΣΑ.'.lower()}|{'ΑΣΑ.'.capitalize()}|{'ΑΣΑ.'.title()}|{'ΑΣΑ.'.swapcase()}|{'ΑΣΑ.'|title}|{'ΑΣΑ.'|capitalize}|{'ΑΣΑ.'|lower}|{'ΑΣΑ.'|upper})KJ", R"KJ(ασα.|Ασα.|Ασα.|ασα.|Ασα.|Ασα.|ασα.|ΑΣΑ.)KJ", true},
+    {R"KJ({'ΑΣΑ­'.lower()}|{'ΑΣΑ­'.capitalize()}|{'ΑΣΑ­'.title()}|{'ΑΣΑ­'.swapcase()}|{'ΑΣΑ­'|title}|{'ΑΣΑ­'|capitalize}|{'ΑΣΑ­'|lower}|{'ΑΣΑ­'|upper})KJ", R"KJ(ασα­|Ασα­|Ασα­|ασα­|Ασα­|Ασα­|ασα­|ΑΣΑ­)KJ", true},
+    {R"KJ({'ΑΣΑ '.lower()}|{'ΑΣΑ '.capitalize()}|{'ΑΣΑ '.title()}|{'ΑΣΑ '.swapcase()}|{'ΑΣΑ '|title}|{'ΑΣΑ '|capitalize}|{'ΑΣΑ '|lower}|{'ΑΣΑ '|upper})KJ", R"KJ(ασα |Ασα |Ασα |ασα |Ασα |Ασα |ασα |ΑΣΑ )KJ", true},
+    {R"KJ({'ΑΣΑ-'.lower()}|{'ΑΣΑ-'.capitalize()}|{'ΑΣΑ-'.title()}|{'ΑΣΑ-'.swapcase()}|{'ΑΣΑ-'|title}|{'ΑΣΑ-'|capitalize}|{'ΑΣΑ-'|lower}|{'ΑΣΑ-'|upper})KJ", R"KJ(ασα-|Ασα-|Ασα-|ασα-|Ασα-|Ασα-|ασα-|ΑΣΑ-)KJ", true},
+    {R"KJ({'ΑΣΣΑ'.lower()}|{'ΑΣΣΑ'.capitalize()}|{'ΑΣΣΑ'.title()}|{'ΑΣΣΑ'.swapcase()}|{'ΑΣΣΑ'|title}|{'ΑΣΣΑ'|capitalize}|{'ΑΣΣΑ'|lower}|{'ΑΣΣΑ'|upper})KJ", R"KJ(ασσα|Ασσα|Ασσα|ασσα|Ασσα|Ασσα|ασσα|ΑΣΣΑ)KJ", true},
+    {R"KJ({'ΑΣΣΣ'.lower()}|{'ΑΣΣΣ'.capitalize()}|{'ΑΣΣΣ'.title()}|{'ΑΣΣΣ'.swapcase()}|{'ΑΣΣΣ'|title}|{'ΑΣΣΣ'|capitalize}|{'ΑΣΣΣ'|lower}|{'ΑΣΣΣ'|upper})KJ", R"KJ(ασσς|Ασσς|Ασσς|ασσς|Ασσς|Ασσς|ασσς|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑΣΣσ'.lower()}|{'ΑΣΣσ'.capitalize()}|{'ΑΣΣσ'.title()}|{'ΑΣΣσ'.swapcase()}|{'ΑΣΣσ'|title}|{'ΑΣΣσ'|capitalize}|{'ΑΣΣσ'|lower}|{'ΑΣΣσ'|upper})KJ", R"KJ(ασσσ|Ασσσ|Ασσσ|ασσΣ|Ασσσ|Ασσσ|ασσσ|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑΣΣ.'.lower()}|{'ΑΣΣ.'.capitalize()}|{'ΑΣΣ.'.title()}|{'ΑΣΣ.'.swapcase()}|{'ΑΣΣ.'|title}|{'ΑΣΣ.'|capitalize}|{'ΑΣΣ.'|lower}|{'ΑΣΣ.'|upper})KJ", R"KJ(ασς.|Ασς.|Ασς.|ασς.|Ασς.|Ασς.|ασς.|ΑΣΣ.)KJ", true},
+    {R"KJ({'ΑΣΣ­'.lower()}|{'ΑΣΣ­'.capitalize()}|{'ΑΣΣ­'.title()}|{'ΑΣΣ­'.swapcase()}|{'ΑΣΣ­'|title}|{'ΑΣΣ­'|capitalize}|{'ΑΣΣ­'|lower}|{'ΑΣΣ­'|upper})KJ", R"KJ(ασς­|Ασς­|Ασς­|ασς­|Ασς­|Ασς­|ασς­|ΑΣΣ­)KJ", true},
+    {R"KJ({'ΑΣΣ '.lower()}|{'ΑΣΣ '.capitalize()}|{'ΑΣΣ '.title()}|{'ΑΣΣ '.swapcase()}|{'ΑΣΣ '|title}|{'ΑΣΣ '|capitalize}|{'ΑΣΣ '|lower}|{'ΑΣΣ '|upper})KJ", R"KJ(ασς |Ασς |Ασς |ασς |Ασς |Ασς |ασς |ΑΣΣ )KJ", true},
+    {R"KJ({'ΑΣΣ-'.lower()}|{'ΑΣΣ-'.capitalize()}|{'ΑΣΣ-'.title()}|{'ΑΣΣ-'.swapcase()}|{'ΑΣΣ-'|title}|{'ΑΣΣ-'|capitalize}|{'ΑΣΣ-'|lower}|{'ΑΣΣ-'|upper})KJ", R"KJ(ασς-|Ασς-|Ασς-|ασς-|Ασς-|Ασς-|ασς-|ΑΣΣ-)KJ", true},
+    {R"KJ({'ΑΣσΑ'.lower()}|{'ΑΣσΑ'.capitalize()}|{'ΑΣσΑ'.title()}|{'ΑΣσΑ'.swapcase()}|{'ΑΣσΑ'|title}|{'ΑΣσΑ'|capitalize}|{'ΑΣσΑ'|lower}|{'ΑΣσΑ'|upper})KJ", R"KJ(ασσα|Ασσα|Ασσα|ασΣα|Ασσα|Ασσα|ασσα|ΑΣΣΑ)KJ", true},
+    {R"KJ({'ΑΣσΣ'.lower()}|{'ΑΣσΣ'.capitalize()}|{'ΑΣσΣ'.title()}|{'ΑΣσΣ'.swapcase()}|{'ΑΣσΣ'|title}|{'ΑΣσΣ'|capitalize}|{'ΑΣσΣ'|lower}|{'ΑΣσΣ'|upper})KJ", R"KJ(ασσς|Ασσς|Ασσς|ασΣς|Ασσς|Ασσς|ασσς|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑΣσσ'.lower()}|{'ΑΣσσ'.capitalize()}|{'ΑΣσσ'.title()}|{'ΑΣσσ'.swapcase()}|{'ΑΣσσ'|title}|{'ΑΣσσ'|capitalize}|{'ΑΣσσ'|lower}|{'ΑΣσσ'|upper})KJ", R"KJ(ασσσ|Ασσσ|Ασσσ|ασΣΣ|Ασσσ|Ασσσ|ασσσ|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑΣσ.'.lower()}|{'ΑΣσ.'.capitalize()}|{'ΑΣσ.'.title()}|{'ΑΣσ.'.swapcase()}|{'ΑΣσ.'|title}|{'ΑΣσ.'|capitalize}|{'ΑΣσ.'|lower}|{'ΑΣσ.'|upper})KJ", R"KJ(ασσ.|Ασσ.|Ασσ.|ασΣ.|Ασσ.|Ασσ.|ασσ.|ΑΣΣ.)KJ", true},
+    {R"KJ({'ΑΣσ­'.lower()}|{'ΑΣσ­'.capitalize()}|{'ΑΣσ­'.title()}|{'ΑΣσ­'.swapcase()}|{'ΑΣσ­'|title}|{'ΑΣσ­'|capitalize}|{'ΑΣσ­'|lower}|{'ΑΣσ­'|upper})KJ", R"KJ(ασσ­|Ασσ­|Ασσ­|ασΣ­|Ασσ­|Ασσ­|ασσ­|ΑΣΣ­)KJ", true},
+    {R"KJ({'ΑΣσ '.lower()}|{'ΑΣσ '.capitalize()}|{'ΑΣσ '.title()}|{'ΑΣσ '.swapcase()}|{'ΑΣσ '|title}|{'ΑΣσ '|capitalize}|{'ΑΣσ '|lower}|{'ΑΣσ '|upper})KJ", R"KJ(ασσ |Ασσ |Ασσ |ασΣ |Ασσ |Ασσ |ασσ |ΑΣΣ )KJ", true},
+    {R"KJ({'ΑΣσ-'.lower()}|{'ΑΣσ-'.capitalize()}|{'ΑΣσ-'.title()}|{'ΑΣσ-'.swapcase()}|{'ΑΣσ-'|title}|{'ΑΣσ-'|capitalize}|{'ΑΣσ-'|lower}|{'ΑΣσ-'|upper})KJ", R"KJ(ασσ-|Ασσ-|Ασσ-|ασΣ-|Ασσ-|Ασσ-|ασσ-|ΑΣΣ-)KJ", true},
+    {R"KJ({'ΑΣ.Α'.lower()}|{'ΑΣ.Α'.capitalize()}|{'ΑΣ.Α'.title()}|{'ΑΣ.Α'.swapcase()}|{'ΑΣ.Α'|title}|{'ΑΣ.Α'|capitalize}|{'ΑΣ.Α'|lower}|{'ΑΣ.Α'|upper})KJ", R"KJ(ασ.α|Ασ.α|Ασ.Α|ασ.α|Ασ.α|Ασ.α|ασ.α|ΑΣ.Α)KJ", true},
+    {R"KJ({'ΑΣ.Σ'.lower()}|{'ΑΣ.Σ'.capitalize()}|{'ΑΣ.Σ'.title()}|{'ΑΣ.Σ'.swapcase()}|{'ΑΣ.Σ'|title}|{'ΑΣ.Σ'|capitalize}|{'ΑΣ.Σ'|lower}|{'ΑΣ.Σ'|upper})KJ", R"KJ(ασ.ς|Ασ.ς|Ασ.Σ|ασ.ς|Ασ.ς|Ασ.ς|ασ.ς|ΑΣ.Σ)KJ", true},
+    {R"KJ({'ΑΣ.σ'.lower()}|{'ΑΣ.σ'.capitalize()}|{'ΑΣ.σ'.title()}|{'ΑΣ.σ'.swapcase()}|{'ΑΣ.σ'|title}|{'ΑΣ.σ'|capitalize}|{'ΑΣ.σ'|lower}|{'ΑΣ.σ'|upper})KJ", R"KJ(ασ.σ|Ασ.σ|Ασ.Σ|ασ.Σ|Ασ.σ|Ασ.σ|ασ.σ|ΑΣ.Σ)KJ", true},
+    {R"KJ({'ΑΣ..'.lower()}|{'ΑΣ..'.capitalize()}|{'ΑΣ..'.title()}|{'ΑΣ..'.swapcase()}|{'ΑΣ..'|title}|{'ΑΣ..'|capitalize}|{'ΑΣ..'|lower}|{'ΑΣ..'|upper})KJ", R"KJ(ας..|Ας..|Ας..|ας..|Ασ..|Ας..|ας..|ΑΣ..)KJ", true},
+    {R"KJ({'ΑΣ.­'.lower()}|{'ΑΣ.­'.capitalize()}|{'ΑΣ.­'.title()}|{'ΑΣ.­'.swapcase()}|{'ΑΣ.­'|title}|{'ΑΣ.­'|capitalize}|{'ΑΣ.­'|lower}|{'ΑΣ.­'|upper})KJ", R"KJ(ας.­|Ας.­|Ας.­|ας.­|Ασ.­|Ας.­|ας.­|ΑΣ.­)KJ", true},
+    {R"KJ({'ΑΣ. '.lower()}|{'ΑΣ. '.capitalize()}|{'ΑΣ. '.title()}|{'ΑΣ. '.swapcase()}|{'ΑΣ. '|title}|{'ΑΣ. '|capitalize}|{'ΑΣ. '|lower}|{'ΑΣ. '|upper})KJ", R"KJ(ας. |Ας. |Ας. |ας. |Ασ. |Ας. |ας. |ΑΣ. )KJ", true},
+    {R"KJ({'ΑΣ.-'.lower()}|{'ΑΣ.-'.capitalize()}|{'ΑΣ.-'.title()}|{'ΑΣ.-'.swapcase()}|{'ΑΣ.-'|title}|{'ΑΣ.-'|capitalize}|{'ΑΣ.-'|lower}|{'ΑΣ.-'|upper})KJ", R"KJ(ας.-|Ας.-|Ας.-|ας.-|Ασ.-|Ας.-|ας.-|ΑΣ.-)KJ", true},
+    {R"KJ({'ΑΣ­Α'.lower()}|{'ΑΣ­Α'.capitalize()}|{'ΑΣ­Α'.title()}|{'ΑΣ­Α'.swapcase()}|{'ΑΣ­Α'|title}|{'ΑΣ­Α'|capitalize}|{'ΑΣ­Α'|lower}|{'ΑΣ­Α'|upper})KJ", R"KJ(ασ­α|Ασ­α|Ασ­Α|ασ­α|Ασ­α|Ασ­α|ασ­α|ΑΣ­Α)KJ", true},
+    {R"KJ({'ΑΣ­Σ'.lower()}|{'ΑΣ­Σ'.capitalize()}|{'ΑΣ­Σ'.title()}|{'ΑΣ­Σ'.swapcase()}|{'ΑΣ­Σ'|title}|{'ΑΣ­Σ'|capitalize}|{'ΑΣ­Σ'|lower}|{'ΑΣ­Σ'|upper})KJ", R"KJ(ασ­ς|Ασ­ς|Ασ­Σ|ασ­ς|Ασ­ς|Ασ­ς|ασ­ς|ΑΣ­Σ)KJ", true},
+    {R"KJ({'ΑΣ­σ'.lower()}|{'ΑΣ­σ'.capitalize()}|{'ΑΣ­σ'.title()}|{'ΑΣ­σ'.swapcase()}|{'ΑΣ­σ'|title}|{'ΑΣ­σ'|capitalize}|{'ΑΣ­σ'|lower}|{'ΑΣ­σ'|upper})KJ", R"KJ(ασ­σ|Ασ­σ|Ασ­Σ|ασ­Σ|Ασ­σ|Ασ­σ|ασ­σ|ΑΣ­Σ)KJ", true},
+    {R"KJ({'ΑΣ­.'.lower()}|{'ΑΣ­.'.capitalize()}|{'ΑΣ­.'.title()}|{'ΑΣ­.'.swapcase()}|{'ΑΣ­.'|title}|{'ΑΣ­.'|capitalize}|{'ΑΣ­.'|lower}|{'ΑΣ­.'|upper})KJ", R"KJ(ας­.|Ας­.|Ας­.|ας­.|Ασ­.|Ας­.|ας­.|ΑΣ­.)KJ", true},
+    {R"KJ({'ΑΣ­­'.lower()}|{'ΑΣ­­'.capitalize()}|{'ΑΣ­­'.title()}|{'ΑΣ­­'.swapcase()}|{'ΑΣ­­'|title}|{'ΑΣ­­'|capitalize}|{'ΑΣ­­'|lower}|{'ΑΣ­­'|upper})KJ", R"KJ(ας­­|Ας­­|Ας­­|ας­­|Ασ­­|Ας­­|ας­­|ΑΣ­­)KJ", true},
+    {R"KJ({'ΑΣ­ '.lower()}|{'ΑΣ­ '.capitalize()}|{'ΑΣ­ '.title()}|{'ΑΣ­ '.swapcase()}|{'ΑΣ­ '|title}|{'ΑΣ­ '|capitalize}|{'ΑΣ­ '|lower}|{'ΑΣ­ '|upper})KJ", R"KJ(ας­ |Ας­ |Ας­ |ας­ |Ασ­ |Ας­ |ας­ |ΑΣ­ )KJ", true},
+    {R"KJ({'ΑΣ­-'.lower()}|{'ΑΣ­-'.capitalize()}|{'ΑΣ­-'.title()}|{'ΑΣ­-'.swapcase()}|{'ΑΣ­-'|title}|{'ΑΣ­-'|capitalize}|{'ΑΣ­-'|lower}|{'ΑΣ­-'|upper})KJ", R"KJ(ας­-|Ας­-|Ας­-|ας­-|Ασ­-|Ας­-|ας­-|ΑΣ­-)KJ", true},
+    {R"KJ({'ΑΣ Α'.lower()}|{'ΑΣ Α'.capitalize()}|{'ΑΣ Α'.title()}|{'ΑΣ Α'.swapcase()}|{'ΑΣ Α'|title}|{'ΑΣ Α'|capitalize}|{'ΑΣ Α'|lower}|{'ΑΣ Α'|upper})KJ", R"KJ(ας α|Ας α|Ας Α|ας α|Ασ Α|Ας α|ας α|ΑΣ Α)KJ", true},
+    {R"KJ({'ΑΣ Σ'.lower()}|{'ΑΣ Σ'.capitalize()}|{'ΑΣ Σ'.title()}|{'ΑΣ Σ'.swapcase()}|{'ΑΣ Σ'|title}|{'ΑΣ Σ'|capitalize}|{'ΑΣ Σ'|lower}|{'ΑΣ Σ'|upper})KJ", R"KJ(ας σ|Ας σ|Ας Σ|ας σ|Ασ Σ|Ας σ|ας σ|ΑΣ Σ)KJ", true},
+    {R"KJ({'ΑΣ σ'.lower()}|{'ΑΣ σ'.capitalize()}|{'ΑΣ σ'.title()}|{'ΑΣ σ'.swapcase()}|{'ΑΣ σ'|title}|{'ΑΣ σ'|capitalize}|{'ΑΣ σ'|lower}|{'ΑΣ σ'|upper})KJ", R"KJ(ας σ|Ας σ|Ας Σ|ας Σ|Ασ Σ|Ας σ|ας σ|ΑΣ Σ)KJ", true},
+    {R"KJ({'ΑΣ .'.lower()}|{'ΑΣ .'.capitalize()}|{'ΑΣ .'.title()}|{'ΑΣ .'.swapcase()}|{'ΑΣ .'|title}|{'ΑΣ .'|capitalize}|{'ΑΣ .'|lower}|{'ΑΣ .'|upper})KJ", R"KJ(ας .|Ας .|Ας .|ας .|Ασ .|Ας .|ας .|ΑΣ .)KJ", true},
+    {R"KJ({'ΑΣ ­'.lower()}|{'ΑΣ ­'.capitalize()}|{'ΑΣ ­'.title()}|{'ΑΣ ­'.swapcase()}|{'ΑΣ ­'|title}|{'ΑΣ ­'|capitalize}|{'ΑΣ ­'|lower}|{'ΑΣ ­'|upper})KJ", R"KJ(ας ­|Ας ­|Ας ­|ας ­|Ασ ­|Ας ­|ας ­|ΑΣ ­)KJ", true},
+    {R"KJ({'ΑΣ  '.lower()}|{'ΑΣ  '.capitalize()}|{'ΑΣ  '.title()}|{'ΑΣ  '.swapcase()}|{'ΑΣ  '|title}|{'ΑΣ  '|capitalize}|{'ΑΣ  '|lower}|{'ΑΣ  '|upper})KJ", R"KJ(ας  |Ας  |Ας  |ας  |Ασ  |Ας  |ας  |ΑΣ  )KJ", true},
+    {R"KJ({'ΑΣ -'.lower()}|{'ΑΣ -'.capitalize()}|{'ΑΣ -'.title()}|{'ΑΣ -'.swapcase()}|{'ΑΣ -'|title}|{'ΑΣ -'|capitalize}|{'ΑΣ -'|lower}|{'ΑΣ -'|upper})KJ", R"KJ(ας -|Ας -|Ας -|ας -|Ασ -|Ας -|ας -|ΑΣ -)KJ", true},
+    {R"KJ({'ΑΣ-Α'.lower()}|{'ΑΣ-Α'.capitalize()}|{'ΑΣ-Α'.title()}|{'ΑΣ-Α'.swapcase()}|{'ΑΣ-Α'|title}|{'ΑΣ-Α'|capitalize}|{'ΑΣ-Α'|lower}|{'ΑΣ-Α'|upper})KJ", R"KJ(ας-α|Ας-α|Ας-Α|ας-α|Ασ-Α|Ας-α|ας-α|ΑΣ-Α)KJ", true},
+    {R"KJ({'ΑΣ-Σ'.lower()}|{'ΑΣ-Σ'.capitalize()}|{'ΑΣ-Σ'.title()}|{'ΑΣ-Σ'.swapcase()}|{'ΑΣ-Σ'|title}|{'ΑΣ-Σ'|capitalize}|{'ΑΣ-Σ'|lower}|{'ΑΣ-Σ'|upper})KJ", R"KJ(ας-σ|Ας-σ|Ας-Σ|ας-σ|Ασ-Σ|Ας-σ|ας-σ|ΑΣ-Σ)KJ", true},
+    {R"KJ({'ΑΣ-σ'.lower()}|{'ΑΣ-σ'.capitalize()}|{'ΑΣ-σ'.title()}|{'ΑΣ-σ'.swapcase()}|{'ΑΣ-σ'|title}|{'ΑΣ-σ'|capitalize}|{'ΑΣ-σ'|lower}|{'ΑΣ-σ'|upper})KJ", R"KJ(ας-σ|Ας-σ|Ας-Σ|ας-Σ|Ασ-Σ|Ας-σ|ας-σ|ΑΣ-Σ)KJ", true},
+    {R"KJ({'ΑΣ-.'.lower()}|{'ΑΣ-.'.capitalize()}|{'ΑΣ-.'.title()}|{'ΑΣ-.'.swapcase()}|{'ΑΣ-.'|title}|{'ΑΣ-.'|capitalize}|{'ΑΣ-.'|lower}|{'ΑΣ-.'|upper})KJ", R"KJ(ας-.|Ας-.|Ας-.|ας-.|Ασ-.|Ας-.|ας-.|ΑΣ-.)KJ", true},
+    {R"KJ({'ΑΣ-­'.lower()}|{'ΑΣ-­'.capitalize()}|{'ΑΣ-­'.title()}|{'ΑΣ-­'.swapcase()}|{'ΑΣ-­'|title}|{'ΑΣ-­'|capitalize}|{'ΑΣ-­'|lower}|{'ΑΣ-­'|upper})KJ", R"KJ(ας-­|Ας-­|Ας-­|ας-­|Ασ-­|Ας-­|ας-­|ΑΣ-­)KJ", true},
+    {R"KJ({'ΑΣ- '.lower()}|{'ΑΣ- '.capitalize()}|{'ΑΣ- '.title()}|{'ΑΣ- '.swapcase()}|{'ΑΣ- '|title}|{'ΑΣ- '|capitalize}|{'ΑΣ- '|lower}|{'ΑΣ- '|upper})KJ", R"KJ(ας- |Ας- |Ας- |ας- |Ασ- |Ας- |ας- |ΑΣ- )KJ", true},
+    {R"KJ({'ΑΣ--'.lower()}|{'ΑΣ--'.capitalize()}|{'ΑΣ--'.title()}|{'ΑΣ--'.swapcase()}|{'ΑΣ--'|title}|{'ΑΣ--'|capitalize}|{'ΑΣ--'|lower}|{'ΑΣ--'|upper})KJ", R"KJ(ας--|Ας--|Ας--|ας--|Ασ--|Ας--|ας--|ΑΣ--)KJ", true},
+    {R"KJ({'ΑσΑΑ'.lower()}|{'ΑσΑΑ'.capitalize()}|{'ΑσΑΑ'.title()}|{'ΑσΑΑ'.swapcase()}|{'ΑσΑΑ'|title}|{'ΑσΑΑ'|capitalize}|{'ΑσΑΑ'|lower}|{'ΑσΑΑ'|upper})KJ", R"KJ(ασαα|Ασαα|Ασαα|αΣαα|Ασαα|Ασαα|ασαα|ΑΣΑΑ)KJ", true},
+    {R"KJ({'ΑσΑΣ'.lower()}|{'ΑσΑΣ'.capitalize()}|{'ΑσΑΣ'.title()}|{'ΑσΑΣ'.swapcase()}|{'ΑσΑΣ'|title}|{'ΑσΑΣ'|capitalize}|{'ΑσΑΣ'|lower}|{'ΑσΑΣ'|upper})KJ", R"KJ(ασας|Ασας|Ασας|αΣας|Ασας|Ασας|ασας|ΑΣΑΣ)KJ", true},
+    {R"KJ({'ΑσΑσ'.lower()}|{'ΑσΑσ'.capitalize()}|{'ΑσΑσ'.title()}|{'ΑσΑσ'.swapcase()}|{'ΑσΑσ'|title}|{'ΑσΑσ'|capitalize}|{'ΑσΑσ'|lower}|{'ΑσΑσ'|upper})KJ", R"KJ(ασασ|Ασασ|Ασασ|αΣαΣ|Ασασ|Ασασ|ασασ|ΑΣΑΣ)KJ", true},
+    {R"KJ({'ΑσΑ.'.lower()}|{'ΑσΑ.'.capitalize()}|{'ΑσΑ.'.title()}|{'ΑσΑ.'.swapcase()}|{'ΑσΑ.'|title}|{'ΑσΑ.'|capitalize}|{'ΑσΑ.'|lower}|{'ΑσΑ.'|upper})KJ", R"KJ(ασα.|Ασα.|Ασα.|αΣα.|Ασα.|Ασα.|ασα.|ΑΣΑ.)KJ", true},
+    {R"KJ({'ΑσΑ­'.lower()}|{'ΑσΑ­'.capitalize()}|{'ΑσΑ­'.title()}|{'ΑσΑ­'.swapcase()}|{'ΑσΑ­'|title}|{'ΑσΑ­'|capitalize}|{'ΑσΑ­'|lower}|{'ΑσΑ­'|upper})KJ", R"KJ(ασα­|Ασα­|Ασα­|αΣα­|Ασα­|Ασα­|ασα­|ΑΣΑ­)KJ", true},
+    {R"KJ({'ΑσΑ '.lower()}|{'ΑσΑ '.capitalize()}|{'ΑσΑ '.title()}|{'ΑσΑ '.swapcase()}|{'ΑσΑ '|title}|{'ΑσΑ '|capitalize}|{'ΑσΑ '|lower}|{'ΑσΑ '|upper})KJ", R"KJ(ασα |Ασα |Ασα |αΣα |Ασα |Ασα |ασα |ΑΣΑ )KJ", true},
+    {R"KJ({'ΑσΑ-'.lower()}|{'ΑσΑ-'.capitalize()}|{'ΑσΑ-'.title()}|{'ΑσΑ-'.swapcase()}|{'ΑσΑ-'|title}|{'ΑσΑ-'|capitalize}|{'ΑσΑ-'|lower}|{'ΑσΑ-'|upper})KJ", R"KJ(ασα-|Ασα-|Ασα-|αΣα-|Ασα-|Ασα-|ασα-|ΑΣΑ-)KJ", true},
+    {R"KJ({'ΑσΣΑ'.lower()}|{'ΑσΣΑ'.capitalize()}|{'ΑσΣΑ'.title()}|{'ΑσΣΑ'.swapcase()}|{'ΑσΣΑ'|title}|{'ΑσΣΑ'|capitalize}|{'ΑσΣΑ'|lower}|{'ΑσΣΑ'|upper})KJ", R"KJ(ασσα|Ασσα|Ασσα|αΣσα|Ασσα|Ασσα|ασσα|ΑΣΣΑ)KJ", true},
+    {R"KJ({'ΑσΣΣ'.lower()}|{'ΑσΣΣ'.capitalize()}|{'ΑσΣΣ'.title()}|{'ΑσΣΣ'.swapcase()}|{'ΑσΣΣ'|title}|{'ΑσΣΣ'|capitalize}|{'ΑσΣΣ'|lower}|{'ΑσΣΣ'|upper})KJ", R"KJ(ασσς|Ασσς|Ασσς|αΣσς|Ασσς|Ασσς|ασσς|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑσΣσ'.lower()}|{'ΑσΣσ'.capitalize()}|{'ΑσΣσ'.title()}|{'ΑσΣσ'.swapcase()}|{'ΑσΣσ'|title}|{'ΑσΣσ'|capitalize}|{'ΑσΣσ'|lower}|{'ΑσΣσ'|upper})KJ", R"KJ(ασσσ|Ασσσ|Ασσσ|αΣσΣ|Ασσσ|Ασσσ|ασσσ|ΑΣΣΣ)KJ", true},
+    {R"KJ({'ΑσΣ.'.lower()}|{'ΑσΣ.'.capitalize()}|{'ΑσΣ.'.title()}|{'ΑσΣ.'.swapcase()}|{'ΑσΣ.'|title}|{'ΑσΣ.'|capitalize}|{'ΑσΣ.'|lower}|{'ΑσΣ.'|upper})KJ", R"KJ(ασς.|Ασς.|Ασς.|αΣς.|Ασς.|Ασς.|ασς.|ΑΣΣ.)KJ", true},
+    {R"KJ({'ΑσΣ­'.lower()}|{'ΑσΣ­'.capitalize()}|{'ΑσΣ­'.title()}|{'ΑσΣ­'.swapcase()}|{'ΑσΣ­'|title}|{'ΑσΣ­'|capitalize}|{'ΑσΣ­'|lower}|{'ΑσΣ­'|upper})KJ", R"KJ(ασς­|Ασς­|Ασς­|αΣς­|Ασς­|Ασς­|ασς­|ΑΣΣ­)KJ", true},
+    {R"KJ({'ΑσΣ '.lower()}|{'ΑσΣ '.capitalize()}|{'ΑσΣ '.title()}|{'ΑσΣ '.swapcase()}|{'ΑσΣ '|title}|{'ΑσΣ '|capitalize}|{'ΑσΣ '|lower}|{'ΑσΣ '|upper})KJ", R"KJ(ασς |Ασς |Ασς |αΣς |Ασς |Ασς |ασς |ΑΣΣ )KJ", true},
+    {R"KJ({'ΑσΣ-'.lower()}|{'ΑσΣ-'.capitalize()}|{'ΑσΣ-'.title()}|{'ΑσΣ-'.swapcase()}|{'ΑσΣ-'|title}|{'ΑσΣ-'|capitalize}|{'ΑσΣ-'|lower}|{'ΑσΣ-'|upper})KJ", R"KJ(ασς-|Ασς-|Ασς-|αΣς-|Ασς-|Ασς-|ασς-|ΑΣΣ-)KJ", true},
+    {R"KJ({'ΑσσΑ'.lower()}|{'ΑσσΑ'.capitalize()}|{'ΑσσΑ'.title()}|{'ΑσσΑ'.swapcase()}|{'ΑσσΑ'|title}|{'ΑσσΑ'|capitalize}|{'ΑσσΑ'|lower}|{'ΑσσΑ'|upper})KJ", R"KJ(ασσα|Ασσα|Ασσα|αΣΣα|Ασσα|Ασσα|ασσα|ΑΣΣΑ)KJ", true},
+    {R"KJ({'ΑσσΣ'.lower()}|{'ΑσσΣ'.capitalize()}|{'ΑσσΣ'.title()}|{'ΑσσΣ'.swapcase()}|{'ΑσσΣ'|title}|{'ΑσσΣ'|capitalize}|{'ΑσσΣ'|lower}|{'ΑσσΣ'|upper})KJ", R"KJ(ασσς|Ασσς|Ασσς|αΣΣς|Ασσς|Ασσς|ασσς|ΑΣΣΣ)KJ", true},
+    {R"KJ({'Ασσσ'.lower()}|{'Ασσσ'.capitalize()}|{'Ασσσ'.title()}|{'Ασσσ'.swapcase()}|{'Ασσσ'|title}|{'Ασσσ'|capitalize}|{'Ασσσ'|lower}|{'Ασσσ'|upper})KJ", R"KJ(ασσσ|Ασσσ|Ασσσ|αΣΣΣ|Ασσσ|Ασσσ|ασσσ|ΑΣΣΣ)KJ", true},
+    {R"KJ({'Ασσ.'.lower()}|{'Ασσ.'.capitalize()}|{'Ασσ.'.title()}|{'Ασσ.'.swapcase()}|{'Ασσ.'|title}|{'Ασσ.'|capitalize}|{'Ασσ.'|lower}|{'Ασσ.'|upper})KJ", R"KJ(ασσ.|Ασσ.|Ασσ.|αΣΣ.|Ασσ.|Ασσ.|ασσ.|ΑΣΣ.)KJ", true},
+    {R"KJ({'Ασσ­'.lower()}|{'Ασσ­'.capitalize()}|{'Ασσ­'.title()}|{'Ασσ­'.swapcase()}|{'Ασσ­'|title}|{'Ασσ­'|capitalize}|{'Ασσ­'|lower}|{'Ασσ­'|upper})KJ", R"KJ(ασσ­|Ασσ­|Ασσ­|αΣΣ­|Ασσ­|Ασσ­|ασσ­|ΑΣΣ­)KJ", true},
+    {R"KJ({'Ασσ '.lower()}|{'Ασσ '.capitalize()}|{'Ασσ '.title()}|{'Ασσ '.swapcase()}|{'Ασσ '|title}|{'Ασσ '|capitalize}|{'Ασσ '|lower}|{'Ασσ '|upper})KJ", R"KJ(ασσ |Ασσ |Ασσ |αΣΣ |Ασσ |Ασσ |ασσ |ΑΣΣ )KJ", true},
+    {R"KJ({'Ασσ-'.lower()}|{'Ασσ-'.capitalize()}|{'Ασσ-'.title()}|{'Ασσ-'.swapcase()}|{'Ασσ-'|title}|{'Ασσ-'|capitalize}|{'Ασσ-'|lower}|{'Ασσ-'|upper})KJ", R"KJ(ασσ-|Ασσ-|Ασσ-|αΣΣ-|Ασσ-|Ασσ-|ασσ-|ΑΣΣ-)KJ", true},
+    {R"KJ({'Ασ.Α'.lower()}|{'Ασ.Α'.capitalize()}|{'Ασ.Α'.title()}|{'Ασ.Α'.swapcase()}|{'Ασ.Α'|title}|{'Ασ.Α'|capitalize}|{'Ασ.Α'|lower}|{'Ασ.Α'|upper})KJ", R"KJ(ασ.α|Ασ.α|Ασ.Α|αΣ.α|Ασ.α|Ασ.α|ασ.α|ΑΣ.Α)KJ", true},
+    {R"KJ({'Ασ.Σ'.lower()}|{'Ασ.Σ'.capitalize()}|{'Ασ.Σ'.title()}|{'Ασ.Σ'.swapcase()}|{'Ασ.Σ'|title}|{'Ασ.Σ'|capitalize}|{'Ασ.Σ'|lower}|{'Ασ.Σ'|upper})KJ", R"KJ(ασ.ς|Ασ.ς|Ασ.Σ|αΣ.ς|Ασ.ς|Ασ.ς|ασ.ς|ΑΣ.Σ)KJ", true},
+    {R"KJ({'Ασ.σ'.lower()}|{'Ασ.σ'.capitalize()}|{'Ασ.σ'.title()}|{'Ασ.σ'.swapcase()}|{'Ασ.σ'|title}|{'Ασ.σ'|capitalize}|{'Ασ.σ'|lower}|{'Ασ.σ'|upper})KJ", R"KJ(ασ.σ|Ασ.σ|Ασ.Σ|αΣ.Σ|Ασ.σ|Ασ.σ|ασ.σ|ΑΣ.Σ)KJ", true},
+    {R"KJ({'Ασ..'.lower()}|{'Ασ..'.capitalize()}|{'Ασ..'.title()}|{'Ασ..'.swapcase()}|{'Ασ..'|title}|{'Ασ..'|capitalize}|{'Ασ..'|lower}|{'Ασ..'|upper})KJ", R"KJ(ασ..|Ασ..|Ασ..|αΣ..|Ασ..|Ασ..|ασ..|ΑΣ..)KJ", true},
+    {R"KJ({'Ασ.­'.lower()}|{'Ασ.­'.capitalize()}|{'Ασ.­'.title()}|{'Ασ.­'.swapcase()}|{'Ασ.­'|title}|{'Ασ.­'|capitalize}|{'Ασ.­'|lower}|{'Ασ.­'|upper})KJ", R"KJ(ασ.­|Ασ.­|Ασ.­|αΣ.­|Ασ.­|Ασ.­|ασ.­|ΑΣ.­)KJ", true},
+    {R"KJ({'Ασ. '.lower()}|{'Ασ. '.capitalize()}|{'Ασ. '.title()}|{'Ασ. '.swapcase()}|{'Ασ. '|title}|{'Ασ. '|capitalize}|{'Ασ. '|lower}|{'Ασ. '|upper})KJ", R"KJ(ασ. |Ασ. |Ασ. |αΣ. |Ασ. |Ασ. |ασ. |ΑΣ. )KJ", true},
+    {R"KJ({'Ασ.-'.lower()}|{'Ασ.-'.capitalize()}|{'Ασ.-'.title()}|{'Ασ.-'.swapcase()}|{'Ασ.-'|title}|{'Ασ.-'|capitalize}|{'Ασ.-'|lower}|{'Ασ.-'|upper})KJ", R"KJ(ασ.-|Ασ.-|Ασ.-|αΣ.-|Ασ.-|Ασ.-|ασ.-|ΑΣ.-)KJ", true},
+    {R"KJ({'Ασ­Α'.lower()}|{'Ασ­Α'.capitalize()}|{'Ασ­Α'.title()}|{'Ασ­Α'.swapcase()}|{'Ασ­Α'|title}|{'Ασ­Α'|capitalize}|{'Ασ­Α'|lower}|{'Ασ­Α'|upper})KJ", R"KJ(ασ­α|Ασ­α|Ασ­Α|αΣ­α|Ασ­α|Ασ­α|ασ­α|ΑΣ­Α)KJ", true},
+    {R"KJ({'Ασ­Σ'.lower()}|{'Ασ­Σ'.capitalize()}|{'Ασ­Σ'.title()}|{'Ασ­Σ'.swapcase()}|{'Ασ­Σ'|title}|{'Ασ­Σ'|capitalize}|{'Ασ­Σ'|lower}|{'Ασ­Σ'|upper})KJ", R"KJ(ασ­ς|Ασ­ς|Ασ­Σ|αΣ­ς|Ασ­ς|Ασ­ς|ασ­ς|ΑΣ­Σ)KJ", true},
+    {R"KJ({'Ασ­σ'.lower()}|{'Ασ­σ'.capitalize()}|{'Ασ­σ'.title()}|{'Ασ­σ'.swapcase()}|{'Ασ­σ'|title}|{'Ασ­σ'|capitalize}|{'Ασ­σ'|lower}|{'Ασ­σ'|upper})KJ", R"KJ(ασ­σ|Ασ­σ|Ασ­Σ|αΣ­Σ|Ασ­σ|Ασ­σ|ασ­σ|ΑΣ­Σ)KJ", true},
+    {R"KJ({'Ασ­.'.lower()}|{'Ασ­.'.capitalize()}|{'Ασ­.'.title()}|{'Ασ­.'.swapcase()}|{'Ασ­.'|title}|{'Ασ­.'|capitalize}|{'Ασ­.'|lower}|{'Ασ­.'|upper})KJ", R"KJ(ασ­.|Ασ­.|Ασ­.|αΣ­.|Ασ­.|Ασ­.|ασ­.|ΑΣ­.)KJ", true},
+    {R"KJ({'Ασ­­'.lower()}|{'Ασ­­'.capitalize()}|{'Ασ­­'.title()}|{'Ασ­­'.swapcase()}|{'Ασ­­'|title}|{'Ασ­­'|capitalize}|{'Ασ­­'|lower}|{'Ασ­­'|upper})KJ", R"KJ(ασ­­|Ασ­­|Ασ­­|αΣ­­|Ασ­­|Ασ­­|ασ­­|ΑΣ­­)KJ", true},
+    {R"KJ({'Ασ­ '.lower()}|{'Ασ­ '.capitalize()}|{'Ασ­ '.title()}|{'Ασ­ '.swapcase()}|{'Ασ­ '|title}|{'Ασ­ '|capitalize}|{'Ασ­ '|lower}|{'Ασ­ '|upper})KJ", R"KJ(ασ­ |Ασ­ |Ασ­ |αΣ­ |Ασ­ |Ασ­ |ασ­ |ΑΣ­ )KJ", true},
+    {R"KJ({'Ασ­-'.lower()}|{'Ασ­-'.capitalize()}|{'Ασ­-'.title()}|{'Ασ­-'.swapcase()}|{'Ασ­-'|title}|{'Ασ­-'|capitalize}|{'Ασ­-'|lower}|{'Ασ­-'|upper})KJ", R"KJ(ασ­-|Ασ­-|Ασ­-|αΣ­-|Ασ­-|Ασ­-|ασ­-|ΑΣ­-)KJ", true},
+    {R"KJ({'Ασ Α'.lower()}|{'Ασ Α'.capitalize()}|{'Ασ Α'.title()}|{'Ασ Α'.swapcase()}|{'Ασ Α'|title}|{'Ασ Α'|capitalize}|{'Ασ Α'|lower}|{'Ασ Α'|upper})KJ", R"KJ(ασ α|Ασ α|Ασ Α|αΣ α|Ασ Α|Ασ α|ασ α|ΑΣ Α)KJ", true},
+    {R"KJ({'Ασ Σ'.lower()}|{'Ασ Σ'.capitalize()}|{'Ασ Σ'.title()}|{'Ασ Σ'.swapcase()}|{'Ασ Σ'|title}|{'Ασ Σ'|capitalize}|{'Ασ Σ'|lower}|{'Ασ Σ'|upper})KJ", R"KJ(ασ σ|Ασ σ|Ασ Σ|αΣ σ|Ασ Σ|Ασ σ|ασ σ|ΑΣ Σ)KJ", true},
+    {R"KJ({'Ασ σ'.lower()}|{'Ασ σ'.capitalize()}|{'Ασ σ'.title()}|{'Ασ σ'.swapcase()}|{'Ασ σ'|title}|{'Ασ σ'|capitalize}|{'Ασ σ'|lower}|{'Ασ σ'|upper})KJ", R"KJ(ασ σ|Ασ σ|Ασ Σ|αΣ Σ|Ασ Σ|Ασ σ|ασ σ|ΑΣ Σ)KJ", true},
+    {R"KJ({'Ασ .'.lower()}|{'Ασ .'.capitalize()}|{'Ασ .'.title()}|{'Ασ .'.swapcase()}|{'Ασ .'|title}|{'Ασ .'|capitalize}|{'Ασ .'|lower}|{'Ασ .'|upper})KJ", R"KJ(ασ .|Ασ .|Ασ .|αΣ .|Ασ .|Ασ .|ασ .|ΑΣ .)KJ", true},
+    {R"KJ({'Ασ ­'.lower()}|{'Ασ ­'.capitalize()}|{'Ασ ­'.title()}|{'Ασ ­'.swapcase()}|{'Ασ ­'|title}|{'Ασ ­'|capitalize}|{'Ασ ­'|lower}|{'Ασ ­'|upper})KJ", R"KJ(ασ ­|Ασ ­|Ασ ­|αΣ ­|Ασ ­|Ασ ­|ασ ­|ΑΣ ­)KJ", true},
+    {R"KJ({'Ασ  '.lower()}|{'Ασ  '.capitalize()}|{'Ασ  '.title()}|{'Ασ  '.swapcase()}|{'Ασ  '|title}|{'Ασ  '|capitalize}|{'Ασ  '|lower}|{'Ασ  '|upper})KJ", R"KJ(ασ  |Ασ  |Ασ  |αΣ  |Ασ  |Ασ  |ασ  |ΑΣ  )KJ", true},
+    {R"KJ({'Ασ -'.lower()}|{'Ασ -'.capitalize()}|{'Ασ -'.title()}|{'Ασ -'.swapcase()}|{'Ασ -'|title}|{'Ασ -'|capitalize}|{'Ασ -'|lower}|{'Ασ -'|upper})KJ", R"KJ(ασ -|Ασ -|Ασ -|αΣ -|Ασ -|Ασ -|ασ -|ΑΣ -)KJ", true},
+    {R"KJ({'Ασ-Α'.lower()}|{'Ασ-Α'.capitalize()}|{'Ασ-Α'.title()}|{'Ασ-Α'.swapcase()}|{'Ασ-Α'|title}|{'Ασ-Α'|capitalize}|{'Ασ-Α'|lower}|{'Ασ-Α'|upper})KJ", R"KJ(ασ-α|Ασ-α|Ασ-Α|αΣ-α|Ασ-Α|Ασ-α|ασ-α|ΑΣ-Α)KJ", true},
+    {R"KJ({'Ασ-Σ'.lower()}|{'Ασ-Σ'.capitalize()}|{'Ασ-Σ'.title()}|{'Ασ-Σ'.swapcase()}|{'Ασ-Σ'|title}|{'Ασ-Σ'|capitalize}|{'Ασ-Σ'|lower}|{'Ασ-Σ'|upper})KJ", R"KJ(ασ-σ|Ασ-σ|Ασ-Σ|αΣ-σ|Ασ-Σ|Ασ-σ|ασ-σ|ΑΣ-Σ)KJ", true},
+    {R"KJ({'Ασ-σ'.lower()}|{'Ασ-σ'.capitalize()}|{'Ασ-σ'.title()}|{'Ασ-σ'.swapcase()}|{'Ασ-σ'|title}|{'Ασ-σ'|capitalize}|{'Ασ-σ'|lower}|{'Ασ-σ'|upper})KJ", R"KJ(ασ-σ|Ασ-σ|Ασ-Σ|αΣ-Σ|Ασ-Σ|Ασ-σ|ασ-σ|ΑΣ-Σ)KJ", true},
+    {R"KJ({'Ασ-.'.lower()}|{'Ασ-.'.capitalize()}|{'Ασ-.'.title()}|{'Ασ-.'.swapcase()}|{'Ασ-.'|title}|{'Ασ-.'|capitalize}|{'Ασ-.'|lower}|{'Ασ-.'|upper})KJ", R"KJ(ασ-.|Ασ-.|Ασ-.|αΣ-.|Ασ-.|Ασ-.|ασ-.|ΑΣ-.)KJ", true},
+    {R"KJ({'Ασ-­'.lower()}|{'Ασ-­'.capitalize()}|{'Ασ-­'.title()}|{'Ασ-­'.swapcase()}|{'Ασ-­'|title}|{'Ασ-­'|capitalize}|{'Ασ-­'|lower}|{'Ασ-­'|upper})KJ", R"KJ(ασ-­|Ασ-­|Ασ-­|αΣ-­|Ασ-­|Ασ-­|ασ-­|ΑΣ-­)KJ", true},
+    {R"KJ({'Ασ- '.lower()}|{'Ασ- '.capitalize()}|{'Ασ- '.title()}|{'Ασ- '.swapcase()}|{'Ασ- '|title}|{'Ασ- '|capitalize}|{'Ασ- '|lower}|{'Ασ- '|upper})KJ", R"KJ(ασ- |Ασ- |Ασ- |αΣ- |Ασ- |Ασ- |ασ- |ΑΣ- )KJ", true},
+    {R"KJ({'Ασ--'.lower()}|{'Ασ--'.capitalize()}|{'Ασ--'.title()}|{'Ασ--'.swapcase()}|{'Ασ--'|title}|{'Ασ--'|capitalize}|{'Ασ--'|lower}|{'Ασ--'|upper})KJ", R"KJ(ασ--|Ασ--|Ασ--|αΣ--|Ασ--|Ασ--|ασ--|ΑΣ--)KJ", true},
+    {R"KJ({'Α.ΑΑ'.lower()}|{'Α.ΑΑ'.capitalize()}|{'Α.ΑΑ'.title()}|{'Α.ΑΑ'.swapcase()}|{'Α.ΑΑ'|title}|{'Α.ΑΑ'|capitalize}|{'Α.ΑΑ'|lower}|{'Α.ΑΑ'|upper})KJ", R"KJ(α.αα|Α.αα|Α.Αα|α.αα|Α.αα|Α.αα|α.αα|Α.ΑΑ)KJ", true},
+    {R"KJ({'Α.ΑΣ'.lower()}|{'Α.ΑΣ'.capitalize()}|{'Α.ΑΣ'.title()}|{'Α.ΑΣ'.swapcase()}|{'Α.ΑΣ'|title}|{'Α.ΑΣ'|capitalize}|{'Α.ΑΣ'|lower}|{'Α.ΑΣ'|upper})KJ", R"KJ(α.ας|Α.ας|Α.Ας|α.ας|Α.ας|Α.ας|α.ας|Α.ΑΣ)KJ", true},
+    {R"KJ({'Α.Ασ'.lower()}|{'Α.Ασ'.capitalize()}|{'Α.Ασ'.title()}|{'Α.Ασ'.swapcase()}|{'Α.Ασ'|title}|{'Α.Ασ'|capitalize}|{'Α.Ασ'|lower}|{'Α.Ασ'|upper})KJ", R"KJ(α.ασ|Α.ασ|Α.Ασ|α.αΣ|Α.ασ|Α.ασ|α.ασ|Α.ΑΣ)KJ", true},
+    {R"KJ({'Α.Α.'.lower()}|{'Α.Α.'.capitalize()}|{'Α.Α.'.title()}|{'Α.Α.'.swapcase()}|{'Α.Α.'|title}|{'Α.Α.'|capitalize}|{'Α.Α.'|lower}|{'Α.Α.'|upper})KJ", R"KJ(α.α.|Α.α.|Α.Α.|α.α.|Α.α.|Α.α.|α.α.|Α.Α.)KJ", true},
+    {R"KJ({'Α.Α­'.lower()}|{'Α.Α­'.capitalize()}|{'Α.Α­'.title()}|{'Α.Α­'.swapcase()}|{'Α.Α­'|title}|{'Α.Α­'|capitalize}|{'Α.Α­'|lower}|{'Α.Α­'|upper})KJ", R"KJ(α.α­|Α.α­|Α.Α­|α.α­|Α.α­|Α.α­|α.α­|Α.Α­)KJ", true},
+    {R"KJ({'Α.Α '.lower()}|{'Α.Α '.capitalize()}|{'Α.Α '.title()}|{'Α.Α '.swapcase()}|{'Α.Α '|title}|{'Α.Α '|capitalize}|{'Α.Α '|lower}|{'Α.Α '|upper})KJ", R"KJ(α.α |Α.α |Α.Α |α.α |Α.α |Α.α |α.α |Α.Α )KJ", true},
+    {R"KJ({'Α.Α-'.lower()}|{'Α.Α-'.capitalize()}|{'Α.Α-'.title()}|{'Α.Α-'.swapcase()}|{'Α.Α-'|title}|{'Α.Α-'|capitalize}|{'Α.Α-'|lower}|{'Α.Α-'|upper})KJ", R"KJ(α.α-|Α.α-|Α.Α-|α.α-|Α.α-|Α.α-|α.α-|Α.Α-)KJ", true},
+    {R"KJ({'Α.ΣΑ'.lower()}|{'Α.ΣΑ'.capitalize()}|{'Α.ΣΑ'.title()}|{'Α.ΣΑ'.swapcase()}|{'Α.ΣΑ'|title}|{'Α.ΣΑ'|capitalize}|{'Α.ΣΑ'|lower}|{'Α.ΣΑ'|upper})KJ", R"KJ(α.σα|Α.σα|Α.Σα|α.σα|Α.σα|Α.σα|α.σα|Α.ΣΑ)KJ", true},
+    {R"KJ({'Α.ΣΣ'.lower()}|{'Α.ΣΣ'.capitalize()}|{'Α.ΣΣ'.title()}|{'Α.ΣΣ'.swapcase()}|{'Α.ΣΣ'|title}|{'Α.ΣΣ'|capitalize}|{'Α.ΣΣ'|lower}|{'Α.ΣΣ'|upper})KJ", R"KJ(α.σς|Α.σς|Α.Σς|α.σς|Α.σς|Α.σς|α.σς|Α.ΣΣ)KJ", true},
+    {R"KJ({'Α.Σσ'.lower()}|{'Α.Σσ'.capitalize()}|{'Α.Σσ'.title()}|{'Α.Σσ'.swapcase()}|{'Α.Σσ'|title}|{'Α.Σσ'|capitalize}|{'Α.Σσ'|lower}|{'Α.Σσ'|upper})KJ", R"KJ(α.σσ|Α.σσ|Α.Σσ|α.σΣ|Α.σσ|Α.σσ|α.σσ|Α.ΣΣ)KJ", true},
+    {R"KJ({'Α.Σ.'.lower()}|{'Α.Σ.'.capitalize()}|{'Α.Σ.'.title()}|{'Α.Σ.'.swapcase()}|{'Α.Σ.'|title}|{'Α.Σ.'|capitalize}|{'Α.Σ.'|lower}|{'Α.Σ.'|upper})KJ", R"KJ(α.ς.|Α.ς.|Α.Σ.|α.ς.|Α.σ.|Α.ς.|α.ς.|Α.Σ.)KJ", true},
+    {R"KJ({'Α.Σ­'.lower()}|{'Α.Σ­'.capitalize()}|{'Α.Σ­'.title()}|{'Α.Σ­'.swapcase()}|{'Α.Σ­'|title}|{'Α.Σ­'|capitalize}|{'Α.Σ­'|lower}|{'Α.Σ­'|upper})KJ", R"KJ(α.ς­|Α.ς­|Α.Σ­|α.ς­|Α.σ­|Α.ς­|α.ς­|Α.Σ­)KJ", true},
+    {R"KJ({'Α.Σ '.lower()}|{'Α.Σ '.capitalize()}|{'Α.Σ '.title()}|{'Α.Σ '.swapcase()}|{'Α.Σ '|title}|{'Α.Σ '|capitalize}|{'Α.Σ '|lower}|{'Α.Σ '|upper})KJ", R"KJ(α.ς |Α.ς |Α.Σ |α.ς |Α.σ |Α.ς |α.ς |Α.Σ )KJ", true},
+    {R"KJ({'Α.Σ-'.lower()}|{'Α.Σ-'.capitalize()}|{'Α.Σ-'.title()}|{'Α.Σ-'.swapcase()}|{'Α.Σ-'|title}|{'Α.Σ-'|capitalize}|{'Α.Σ-'|lower}|{'Α.Σ-'|upper})KJ", R"KJ(α.ς-|Α.ς-|Α.Σ-|α.ς-|Α.σ-|Α.ς-|α.ς-|Α.Σ-)KJ", true},
+    {R"KJ({'Α.σΑ'.lower()}|{'Α.σΑ'.capitalize()}|{'Α.σΑ'.title()}|{'Α.σΑ'.swapcase()}|{'Α.σΑ'|title}|{'Α.σΑ'|capitalize}|{'Α.σΑ'|lower}|{'Α.σΑ'|upper})KJ", R"KJ(α.σα|Α.σα|Α.Σα|α.Σα|Α.σα|Α.σα|α.σα|Α.ΣΑ)KJ", true},
+    {R"KJ({'Α.σΣ'.lower()}|{'Α.σΣ'.capitalize()}|{'Α.σΣ'.title()}|{'Α.σΣ'.swapcase()}|{'Α.σΣ'|title}|{'Α.σΣ'|capitalize}|{'Α.σΣ'|lower}|{'Α.σΣ'|upper})KJ", R"KJ(α.σς|Α.σς|Α.Σς|α.Σς|Α.σς|Α.σς|α.σς|Α.ΣΣ)KJ", true},
+    {R"KJ({'Α.σσ'.lower()}|{'Α.σσ'.capitalize()}|{'Α.σσ'.title()}|{'Α.σσ'.swapcase()}|{'Α.σσ'|title}|{'Α.σσ'|capitalize}|{'Α.σσ'|lower}|{'Α.σσ'|upper})KJ", R"KJ(α.σσ|Α.σσ|Α.Σσ|α.ΣΣ|Α.σσ|Α.σσ|α.σσ|Α.ΣΣ)KJ", true},
+    {R"KJ({'Α.σ.'.lower()}|{'Α.σ.'.capitalize()}|{'Α.σ.'.title()}|{'Α.σ.'.swapcase()}|{'Α.σ.'|title}|{'Α.σ.'|capitalize}|{'Α.σ.'|lower}|{'Α.σ.'|upper})KJ", R"KJ(α.σ.|Α.σ.|Α.Σ.|α.Σ.|Α.σ.|Α.σ.|α.σ.|Α.Σ.)KJ", true},
+    {R"KJ({'Α.σ­'.lower()}|{'Α.σ­'.capitalize()}|{'Α.σ­'.title()}|{'Α.σ­'.swapcase()}|{'Α.σ­'|title}|{'Α.σ­'|capitalize}|{'Α.σ­'|lower}|{'Α.σ­'|upper})KJ", R"KJ(α.σ­|Α.σ­|Α.Σ­|α.Σ­|Α.σ­|Α.σ­|α.σ­|Α.Σ­)KJ", true},
+    {R"KJ({'Α.σ '.lower()}|{'Α.σ '.capitalize()}|{'Α.σ '.title()}|{'Α.σ '.swapcase()}|{'Α.σ '|title}|{'Α.σ '|capitalize}|{'Α.σ '|lower}|{'Α.σ '|upper})KJ", R"KJ(α.σ |Α.σ |Α.Σ |α.Σ |Α.σ |Α.σ |α.σ |Α.Σ )KJ", true},
+    {R"KJ({'Α.σ-'.lower()}|{'Α.σ-'.capitalize()}|{'Α.σ-'.title()}|{'Α.σ-'.swapcase()}|{'Α.σ-'|title}|{'Α.σ-'|capitalize}|{'Α.σ-'|lower}|{'Α.σ-'|upper})KJ", R"KJ(α.σ-|Α.σ-|Α.Σ-|α.Σ-|Α.σ-|Α.σ-|α.σ-|Α.Σ-)KJ", true},
+    {R"KJ({'Α..Α'.lower()}|{'Α..Α'.capitalize()}|{'Α..Α'.title()}|{'Α..Α'.swapcase()}|{'Α..Α'|title}|{'Α..Α'|capitalize}|{'Α..Α'|lower}|{'Α..Α'|upper})KJ", R"KJ(α..α|Α..α|Α..Α|α..α|Α..α|Α..α|α..α|Α..Α)KJ", true},
+    {R"KJ({'Α..Σ'.lower()}|{'Α..Σ'.capitalize()}|{'Α..Σ'.title()}|{'Α..Σ'.swapcase()}|{'Α..Σ'|title}|{'Α..Σ'|capitalize}|{'Α..Σ'|lower}|{'Α..Σ'|upper})KJ", R"KJ(α..ς|Α..ς|Α..Σ|α..ς|Α..σ|Α..ς|α..ς|Α..Σ)KJ", true},
+    {R"KJ({'Α..σ'.lower()}|{'Α..σ'.capitalize()}|{'Α..σ'.title()}|{'Α..σ'.swapcase()}|{'Α..σ'|title}|{'Α..σ'|capitalize}|{'Α..σ'|lower}|{'Α..σ'|upper})KJ", R"KJ(α..σ|Α..σ|Α..Σ|α..Σ|Α..σ|Α..σ|α..σ|Α..Σ)KJ", true},
+    {R"KJ({'Α...'.lower()}|{'Α...'.capitalize()}|{'Α...'.title()}|{'Α...'.swapcase()}|{'Α...'|title}|{'Α...'|capitalize}|{'Α...'|lower}|{'Α...'|upper})KJ", R"KJ(α...|Α...|Α...|α...|Α...|Α...|α...|Α...)KJ", true},
+    {R"KJ({'Α..­'.lower()}|{'Α..­'.capitalize()}|{'Α..­'.title()}|{'Α..­'.swapcase()}|{'Α..­'|title}|{'Α..­'|capitalize}|{'Α..­'|lower}|{'Α..­'|upper})KJ", R"KJ(α..­|Α..­|Α..­|α..­|Α..­|Α..­|α..­|Α..­)KJ", true},
+    {R"KJ({'Α.. '.lower()}|{'Α.. '.capitalize()}|{'Α.. '.title()}|{'Α.. '.swapcase()}|{'Α.. '|title}|{'Α.. '|capitalize}|{'Α.. '|lower}|{'Α.. '|upper})KJ", R"KJ(α.. |Α.. |Α.. |α.. |Α.. |Α.. |α.. |Α.. )KJ", true},
+    {R"KJ({'Α..-'.lower()}|{'Α..-'.capitalize()}|{'Α..-'.title()}|{'Α..-'.swapcase()}|{'Α..-'|title}|{'Α..-'|capitalize}|{'Α..-'|lower}|{'Α..-'|upper})KJ", R"KJ(α..-|Α..-|Α..-|α..-|Α..-|Α..-|α..-|Α..-)KJ", true},
+    {R"KJ({'Α.­Α'.lower()}|{'Α.­Α'.capitalize()}|{'Α.­Α'.title()}|{'Α.­Α'.swapcase()}|{'Α.­Α'|title}|{'Α.­Α'|capitalize}|{'Α.­Α'|lower}|{'Α.­Α'|upper})KJ", R"KJ(α.­α|Α.­α|Α.­Α|α.­α|Α.­α|Α.­α|α.­α|Α.­Α)KJ", true},
+    {R"KJ({'Α.­Σ'.lower()}|{'Α.­Σ'.capitalize()}|{'Α.­Σ'.title()}|{'Α.­Σ'.swapcase()}|{'Α.­Σ'|title}|{'Α.­Σ'|capitalize}|{'Α.­Σ'|lower}|{'Α.­Σ'|upper})KJ", R"KJ(α.­ς|Α.­ς|Α.­Σ|α.­ς|Α.­σ|Α.­ς|α.­ς|Α.­Σ)KJ", true},
+    {R"KJ({'Α.­σ'.lower()}|{'Α.­σ'.capitalize()}|{'Α.­σ'.title()}|{'Α.­σ'.swapcase()}|{'Α.­σ'|title}|{'Α.­σ'|capitalize}|{'Α.­σ'|lower}|{'Α.­σ'|upper})KJ", R"KJ(α.­σ|Α.­σ|Α.­Σ|α.­Σ|Α.­σ|Α.­σ|α.­σ|Α.­Σ)KJ", true},
+    {R"KJ({'Α.­.'.lower()}|{'Α.­.'.capitalize()}|{'Α.­.'.title()}|{'Α.­.'.swapcase()}|{'Α.­.'|title}|{'Α.­.'|capitalize}|{'Α.­.'|lower}|{'Α.­.'|upper})KJ", R"KJ(α.­.|Α.­.|Α.­.|α.­.|Α.­.|Α.­.|α.­.|Α.­.)KJ", true},
+    {R"KJ({'Α.­­'.lower()}|{'Α.­­'.capitalize()}|{'Α.­­'.title()}|{'Α.­­'.swapcase()}|{'Α.­­'|title}|{'Α.­­'|capitalize}|{'Α.­­'|lower}|{'Α.­­'|upper})KJ", R"KJ(α.­­|Α.­­|Α.­­|α.­­|Α.­­|Α.­­|α.­­|Α.­­)KJ", true},
+    {R"KJ({'Α.­ '.lower()}|{'Α.­ '.capitalize()}|{'Α.­ '.title()}|{'Α.­ '.swapcase()}|{'Α.­ '|title}|{'Α.­ '|capitalize}|{'Α.­ '|lower}|{'Α.­ '|upper})KJ", R"KJ(α.­ |Α.­ |Α.­ |α.­ |Α.­ |Α.­ |α.­ |Α.­ )KJ", true},
+    {R"KJ({'Α.­-'.lower()}|{'Α.­-'.capitalize()}|{'Α.­-'.title()}|{'Α.­-'.swapcase()}|{'Α.­-'|title}|{'Α.­-'|capitalize}|{'Α.­-'|lower}|{'Α.­-'|upper})KJ", R"KJ(α.­-|Α.­-|Α.­-|α.­-|Α.­-|Α.­-|α.­-|Α.­-)KJ", true},
+    {R"KJ({'Α. Α'.lower()}|{'Α. Α'.capitalize()}|{'Α. Α'.title()}|{'Α. Α'.swapcase()}|{'Α. Α'|title}|{'Α. Α'|capitalize}|{'Α. Α'|lower}|{'Α. Α'|upper})KJ", R"KJ(α. α|Α. α|Α. Α|α. α|Α. Α|Α. α|α. α|Α. Α)KJ", true},
+    {R"KJ({'Α. Σ'.lower()}|{'Α. Σ'.capitalize()}|{'Α. Σ'.title()}|{'Α. Σ'.swapcase()}|{'Α. Σ'|title}|{'Α. Σ'|capitalize}|{'Α. Σ'|lower}|{'Α. Σ'|upper})KJ", R"KJ(α. σ|Α. σ|Α. Σ|α. σ|Α. Σ|Α. σ|α. σ|Α. Σ)KJ", true},
+    {R"KJ({'Α. σ'.lower()}|{'Α. σ'.capitalize()}|{'Α. σ'.title()}|{'Α. σ'.swapcase()}|{'Α. σ'|title}|{'Α. σ'|capitalize}|{'Α. σ'|lower}|{'Α. σ'|upper})KJ", R"KJ(α. σ|Α. σ|Α. Σ|α. Σ|Α. Σ|Α. σ|α. σ|Α. Σ)KJ", true},
+    {R"KJ({'Α. .'.lower()}|{'Α. .'.capitalize()}|{'Α. .'.title()}|{'Α. .'.swapcase()}|{'Α. .'|title}|{'Α. .'|capitalize}|{'Α. .'|lower}|{'Α. .'|upper})KJ", R"KJ(α. .|Α. .|Α. .|α. .|Α. .|Α. .|α. .|Α. .)KJ", true},
+    {R"KJ({'Α. ­'.lower()}|{'Α. ­'.capitalize()}|{'Α. ­'.title()}|{'Α. ­'.swapcase()}|{'Α. ­'|title}|{'Α. ­'|capitalize}|{'Α. ­'|lower}|{'Α. ­'|upper})KJ", R"KJ(α. ­|Α. ­|Α. ­|α. ­|Α. ­|Α. ­|α. ­|Α. ­)KJ", true},
+    {R"KJ({'Α.  '.lower()}|{'Α.  '.capitalize()}|{'Α.  '.title()}|{'Α.  '.swapcase()}|{'Α.  '|title}|{'Α.  '|capitalize}|{'Α.  '|lower}|{'Α.  '|upper})KJ", R"KJ(α.  |Α.  |Α.  |α.  |Α.  |Α.  |α.  |Α.  )KJ", true},
+    {R"KJ({'Α. -'.lower()}|{'Α. -'.capitalize()}|{'Α. -'.title()}|{'Α. -'.swapcase()}|{'Α. -'|title}|{'Α. -'|capitalize}|{'Α. -'|lower}|{'Α. -'|upper})KJ", R"KJ(α. -|Α. -|Α. -|α. -|Α. -|Α. -|α. -|Α. -)KJ", true},
+    {R"KJ({'Α.-Α'.lower()}|{'Α.-Α'.capitalize()}|{'Α.-Α'.title()}|{'Α.-Α'.swapcase()}|{'Α.-Α'|title}|{'Α.-Α'|capitalize}|{'Α.-Α'|lower}|{'Α.-Α'|upper})KJ", R"KJ(α.-α|Α.-α|Α.-Α|α.-α|Α.-Α|Α.-α|α.-α|Α.-Α)KJ", true},
+    {R"KJ({'Α.-Σ'.lower()}|{'Α.-Σ'.capitalize()}|{'Α.-Σ'.title()}|{'Α.-Σ'.swapcase()}|{'Α.-Σ'|title}|{'Α.-Σ'|capitalize}|{'Α.-Σ'|lower}|{'Α.-Σ'|upper})KJ", R"KJ(α.-σ|Α.-σ|Α.-Σ|α.-σ|Α.-Σ|Α.-σ|α.-σ|Α.-Σ)KJ", true},
+    {R"KJ({'Α.-σ'.lower()}|{'Α.-σ'.capitalize()}|{'Α.-σ'.title()}|{'Α.-σ'.swapcase()}|{'Α.-σ'|title}|{'Α.-σ'|capitalize}|{'Α.-σ'|lower}|{'Α.-σ'|upper})KJ", R"KJ(α.-σ|Α.-σ|Α.-Σ|α.-Σ|Α.-Σ|Α.-σ|α.-σ|Α.-Σ)KJ", true},
+    {R"KJ({'Α.-.'.lower()}|{'Α.-.'.capitalize()}|{'Α.-.'.title()}|{'Α.-.'.swapcase()}|{'Α.-.'|title}|{'Α.-.'|capitalize}|{'Α.-.'|lower}|{'Α.-.'|upper})KJ", R"KJ(α.-.|Α.-.|Α.-.|α.-.|Α.-.|Α.-.|α.-.|Α.-.)KJ", true},
+    {R"KJ({'Α.-­'.lower()}|{'Α.-­'.capitalize()}|{'Α.-­'.title()}|{'Α.-­'.swapcase()}|{'Α.-­'|title}|{'Α.-­'|capitalize}|{'Α.-­'|lower}|{'Α.-­'|upper})KJ", R"KJ(α.-­|Α.-­|Α.-­|α.-­|Α.-­|Α.-­|α.-­|Α.-­)KJ", true},
+    {R"KJ({'Α.- '.lower()}|{'Α.- '.capitalize()}|{'Α.- '.title()}|{'Α.- '.swapcase()}|{'Α.- '|title}|{'Α.- '|capitalize}|{'Α.- '|lower}|{'Α.- '|upper})KJ", R"KJ(α.- |Α.- |Α.- |α.- |Α.- |Α.- |α.- |Α.- )KJ", true},
+    {R"KJ({'Α.--'.lower()}|{'Α.--'.capitalize()}|{'Α.--'.title()}|{'Α.--'.swapcase()}|{'Α.--'|title}|{'Α.--'|capitalize}|{'Α.--'|lower}|{'Α.--'|upper})KJ", R"KJ(α.--|Α.--|Α.--|α.--|Α.--|Α.--|α.--|Α.--)KJ", true},
+    {R"KJ({'Α­ΑΑ'.lower()}|{'Α­ΑΑ'.capitalize()}|{'Α­ΑΑ'.title()}|{'Α­ΑΑ'.swapcase()}|{'Α­ΑΑ'|title}|{'Α­ΑΑ'|capitalize}|{'Α­ΑΑ'|lower}|{'Α­ΑΑ'|upper})KJ", R"KJ(α­αα|Α­αα|Α­Αα|α­αα|Α­αα|Α­αα|α­αα|Α­ΑΑ)KJ", true},
+    {R"KJ({'Α­ΑΣ'.lower()}|{'Α­ΑΣ'.capitalize()}|{'Α­ΑΣ'.title()}|{'Α­ΑΣ'.swapcase()}|{'Α­ΑΣ'|title}|{'Α­ΑΣ'|capitalize}|{'Α­ΑΣ'|lower}|{'Α­ΑΣ'|upper})KJ", R"KJ(α­ας|Α­ας|Α­Ας|α­ας|Α­ας|Α­ας|α­ας|Α­ΑΣ)KJ", true},
+    {R"KJ({'Α­Ασ'.lower()}|{'Α­Ασ'.capitalize()}|{'Α­Ασ'.title()}|{'Α­Ασ'.swapcase()}|{'Α­Ασ'|title}|{'Α­Ασ'|capitalize}|{'Α­Ασ'|lower}|{'Α­Ασ'|upper})KJ", R"KJ(α­ασ|Α­ασ|Α­Ασ|α­αΣ|Α­ασ|Α­ασ|α­ασ|Α­ΑΣ)KJ", true},
+    {R"KJ({'Α­Α.'.lower()}|{'Α­Α.'.capitalize()}|{'Α­Α.'.title()}|{'Α­Α.'.swapcase()}|{'Α­Α.'|title}|{'Α­Α.'|capitalize}|{'Α­Α.'|lower}|{'Α­Α.'|upper})KJ", R"KJ(α­α.|Α­α.|Α­Α.|α­α.|Α­α.|Α­α.|α­α.|Α­Α.)KJ", true},
+    {R"KJ({'Α­Α­'.lower()}|{'Α­Α­'.capitalize()}|{'Α­Α­'.title()}|{'Α­Α­'.swapcase()}|{'Α­Α­'|title}|{'Α­Α­'|capitalize}|{'Α­Α­'|lower}|{'Α­Α­'|upper})KJ", R"KJ(α­α­|Α­α­|Α­Α­|α­α­|Α­α­|Α­α­|α­α­|Α­Α­)KJ", true},
+    {R"KJ({'Α­Α '.lower()}|{'Α­Α '.capitalize()}|{'Α­Α '.title()}|{'Α­Α '.swapcase()}|{'Α­Α '|title}|{'Α­Α '|capitalize}|{'Α­Α '|lower}|{'Α­Α '|upper})KJ", R"KJ(α­α |Α­α |Α­Α |α­α |Α­α |Α­α |α­α |Α­Α )KJ", true},
+    {R"KJ({'Α­Α-'.lower()}|{'Α­Α-'.capitalize()}|{'Α­Α-'.title()}|{'Α­Α-'.swapcase()}|{'Α­Α-'|title}|{'Α­Α-'|capitalize}|{'Α­Α-'|lower}|{'Α­Α-'|upper})KJ", R"KJ(α­α-|Α­α-|Α­Α-|α­α-|Α­α-|Α­α-|α­α-|Α­Α-)KJ", true},
+    {R"KJ({'Α­ΣΑ'.lower()}|{'Α­ΣΑ'.capitalize()}|{'Α­ΣΑ'.title()}|{'Α­ΣΑ'.swapcase()}|{'Α­ΣΑ'|title}|{'Α­ΣΑ'|capitalize}|{'Α­ΣΑ'|lower}|{'Α­ΣΑ'|upper})KJ", R"KJ(α­σα|Α­σα|Α­Σα|α­σα|Α­σα|Α­σα|α­σα|Α­ΣΑ)KJ", true},
+    {R"KJ({'Α­ΣΣ'.lower()}|{'Α­ΣΣ'.capitalize()}|{'Α­ΣΣ'.title()}|{'Α­ΣΣ'.swapcase()}|{'Α­ΣΣ'|title}|{'Α­ΣΣ'|capitalize}|{'Α­ΣΣ'|lower}|{'Α­ΣΣ'|upper})KJ", R"KJ(α­σς|Α­σς|Α­Σς|α­σς|Α­σς|Α­σς|α­σς|Α­ΣΣ)KJ", true},
+    {R"KJ({'Α­Σσ'.lower()}|{'Α­Σσ'.capitalize()}|{'Α­Σσ'.title()}|{'Α­Σσ'.swapcase()}|{'Α­Σσ'|title}|{'Α­Σσ'|capitalize}|{'Α­Σσ'|lower}|{'Α­Σσ'|upper})KJ", R"KJ(α­σσ|Α­σσ|Α­Σσ|α­σΣ|Α­σσ|Α­σσ|α­σσ|Α­ΣΣ)KJ", true},
+    {R"KJ({'Α­Σ.'.lower()}|{'Α­Σ.'.capitalize()}|{'Α­Σ.'.title()}|{'Α­Σ.'.swapcase()}|{'Α­Σ.'|title}|{'Α­Σ.'|capitalize}|{'Α­Σ.'|lower}|{'Α­Σ.'|upper})KJ", R"KJ(α­ς.|Α­ς.|Α­Σ.|α­ς.|Α­σ.|Α­ς.|α­ς.|Α­Σ.)KJ", true},
+    {R"KJ({'Α­Σ­'.lower()}|{'Α­Σ­'.capitalize()}|{'Α­Σ­'.title()}|{'Α­Σ­'.swapcase()}|{'Α­Σ­'|title}|{'Α­Σ­'|capitalize}|{'Α­Σ­'|lower}|{'Α­Σ­'|upper})KJ", R"KJ(α­ς­|Α­ς­|Α­Σ­|α­ς­|Α­σ­|Α­ς­|α­ς­|Α­Σ­)KJ", true},
+    {R"KJ({'Α­Σ '.lower()}|{'Α­Σ '.capitalize()}|{'Α­Σ '.title()}|{'Α­Σ '.swapcase()}|{'Α­Σ '|title}|{'Α­Σ '|capitalize}|{'Α­Σ '|lower}|{'Α­Σ '|upper})KJ", R"KJ(α­ς |Α­ς |Α­Σ |α­ς |Α­σ |Α­ς |α­ς |Α­Σ )KJ", true},
+    {R"KJ({'Α­Σ-'.lower()}|{'Α­Σ-'.capitalize()}|{'Α­Σ-'.title()}|{'Α­Σ-'.swapcase()}|{'Α­Σ-'|title}|{'Α­Σ-'|capitalize}|{'Α­Σ-'|lower}|{'Α­Σ-'|upper})KJ", R"KJ(α­ς-|Α­ς-|Α­Σ-|α­ς-|Α­σ-|Α­ς-|α­ς-|Α­Σ-)KJ", true},
+    {R"KJ({'Α­σΑ'.lower()}|{'Α­σΑ'.capitalize()}|{'Α­σΑ'.title()}|{'Α­σΑ'.swapcase()}|{'Α­σΑ'|title}|{'Α­σΑ'|capitalize}|{'Α­σΑ'|lower}|{'Α­σΑ'|upper})KJ", R"KJ(α­σα|Α­σα|Α­Σα|α­Σα|Α­σα|Α­σα|α­σα|Α­ΣΑ)KJ", true},
+    {R"KJ({'Α­σΣ'.lower()}|{'Α­σΣ'.capitalize()}|{'Α­σΣ'.title()}|{'Α­σΣ'.swapcase()}|{'Α­σΣ'|title}|{'Α­σΣ'|capitalize}|{'Α­σΣ'|lower}|{'Α­σΣ'|upper})KJ", R"KJ(α­σς|Α­σς|Α­Σς|α­Σς|Α­σς|Α­σς|α­σς|Α­ΣΣ)KJ", true},
+    {R"KJ({'Α­σσ'.lower()}|{'Α­σσ'.capitalize()}|{'Α­σσ'.title()}|{'Α­σσ'.swapcase()}|{'Α­σσ'|title}|{'Α­σσ'|capitalize}|{'Α­σσ'|lower}|{'Α­σσ'|upper})KJ", R"KJ(α­σσ|Α­σσ|Α­Σσ|α­ΣΣ|Α­σσ|Α­σσ|α­σσ|Α­ΣΣ)KJ", true},
+    {R"KJ({'Α­σ.'.lower()}|{'Α­σ.'.capitalize()}|{'Α­σ.'.title()}|{'Α­σ.'.swapcase()}|{'Α­σ.'|title}|{'Α­σ.'|capitalize}|{'Α­σ.'|lower}|{'Α­σ.'|upper})KJ", R"KJ(α­σ.|Α­σ.|Α­Σ.|α­Σ.|Α­σ.|Α­σ.|α­σ.|Α­Σ.)KJ", true},
+    {R"KJ({'Α­σ­'.lower()}|{'Α­σ­'.capitalize()}|{'Α­σ­'.title()}|{'Α­σ­'.swapcase()}|{'Α­σ­'|title}|{'Α­σ­'|capitalize}|{'Α­σ­'|lower}|{'Α­σ­'|upper})KJ", R"KJ(α­σ­|Α­σ­|Α­Σ­|α­Σ­|Α­σ­|Α­σ­|α­σ­|Α­Σ­)KJ", true},
+    {R"KJ({'Α­σ '.lower()}|{'Α­σ '.capitalize()}|{'Α­σ '.title()}|{'Α­σ '.swapcase()}|{'Α­σ '|title}|{'Α­σ '|capitalize}|{'Α­σ '|lower}|{'Α­σ '|upper})KJ", R"KJ(α­σ |Α­σ |Α­Σ |α­Σ |Α­σ |Α­σ |α­σ |Α­Σ )KJ", true},
+    {R"KJ({'Α­σ-'.lower()}|{'Α­σ-'.capitalize()}|{'Α­σ-'.title()}|{'Α­σ-'.swapcase()}|{'Α­σ-'|title}|{'Α­σ-'|capitalize}|{'Α­σ-'|lower}|{'Α­σ-'|upper})KJ", R"KJ(α­σ-|Α­σ-|Α­Σ-|α­Σ-|Α­σ-|Α­σ-|α­σ-|Α­Σ-)KJ", true},
+    {R"KJ({'Α­.Α'.lower()}|{'Α­.Α'.capitalize()}|{'Α­.Α'.title()}|{'Α­.Α'.swapcase()}|{'Α­.Α'|title}|{'Α­.Α'|capitalize}|{'Α­.Α'|lower}|{'Α­.Α'|upper})KJ", R"KJ(α­.α|Α­.α|Α­.Α|α­.α|Α­.α|Α­.α|α­.α|Α­.Α)KJ", true},
+    {R"KJ({'Α­.Σ'.lower()}|{'Α­.Σ'.capitalize()}|{'Α­.Σ'.title()}|{'Α­.Σ'.swapcase()}|{'Α­.Σ'|title}|{'Α­.Σ'|capitalize}|{'Α­.Σ'|lower}|{'Α­.Σ'|upper})KJ", R"KJ(α­.ς|Α­.ς|Α­.Σ|α­.ς|Α­.σ|Α­.ς|α­.ς|Α­.Σ)KJ", true},
+    {R"KJ({'Α­.σ'.lower()}|{'Α­.σ'.capitalize()}|{'Α­.σ'.title()}|{'Α­.σ'.swapcase()}|{'Α­.σ'|title}|{'Α­.σ'|capitalize}|{'Α­.σ'|lower}|{'Α­.σ'|upper})KJ", R"KJ(α­.σ|Α­.σ|Α­.Σ|α­.Σ|Α­.σ|Α­.σ|α­.σ|Α­.Σ)KJ", true},
+    {R"KJ({'Α­..'.lower()}|{'Α­..'.capitalize()}|{'Α­..'.title()}|{'Α­..'.swapcase()}|{'Α­..'|title}|{'Α­..'|capitalize}|{'Α­..'|lower}|{'Α­..'|upper})KJ", R"KJ(α­..|Α­..|Α­..|α­..|Α­..|Α­..|α­..|Α­..)KJ", true},
+    {R"KJ({'Α­.­'.lower()}|{'Α­.­'.capitalize()}|{'Α­.­'.title()}|{'Α­.­'.swapcase()}|{'Α­.­'|title}|{'Α­.­'|capitalize}|{'Α­.­'|lower}|{'Α­.­'|upper})KJ", R"KJ(α­.­|Α­.­|Α­.­|α­.­|Α­.­|Α­.­|α­.­|Α­.­)KJ", true},
+    {R"KJ({'Α­. '.lower()}|{'Α­. '.capitalize()}|{'Α­. '.title()}|{'Α­. '.swapcase()}|{'Α­. '|title}|{'Α­. '|capitalize}|{'Α­. '|lower}|{'Α­. '|upper})KJ", R"KJ(α­. |Α­. |Α­. |α­. |Α­. |Α­. |α­. |Α­. )KJ", true},
+    {R"KJ({'Α­.-'.lower()}|{'Α­.-'.capitalize()}|{'Α­.-'.title()}|{'Α­.-'.swapcase()}|{'Α­.-'|title}|{'Α­.-'|capitalize}|{'Α­.-'|lower}|{'Α­.-'|upper})KJ", R"KJ(α­.-|Α­.-|Α­.-|α­.-|Α­.-|Α­.-|α­.-|Α­.-)KJ", true},
+    {R"KJ({'Α­­Α'.lower()}|{'Α­­Α'.capitalize()}|{'Α­­Α'.title()}|{'Α­­Α'.swapcase()}|{'Α­­Α'|title}|{'Α­­Α'|capitalize}|{'Α­­Α'|lower}|{'Α­­Α'|upper})KJ", R"KJ(α­­α|Α­­α|Α­­Α|α­­α|Α­­α|Α­­α|α­­α|Α­­Α)KJ", true},
+    {R"KJ({'Α­­Σ'.lower()}|{'Α­­Σ'.capitalize()}|{'Α­­Σ'.title()}|{'Α­­Σ'.swapcase()}|{'Α­­Σ'|title}|{'Α­­Σ'|capitalize}|{'Α­­Σ'|lower}|{'Α­­Σ'|upper})KJ", R"KJ(α­­ς|Α­­ς|Α­­Σ|α­­ς|Α­­σ|Α­­ς|α­­ς|Α­­Σ)KJ", true},
+    {R"KJ({'Α­­σ'.lower()}|{'Α­­σ'.capitalize()}|{'Α­­σ'.title()}|{'Α­­σ'.swapcase()}|{'Α­­σ'|title}|{'Α­­σ'|capitalize}|{'Α­­σ'|lower}|{'Α­­σ'|upper})KJ", R"KJ(α­­σ|Α­­σ|Α­­Σ|α­­Σ|Α­­σ|Α­­σ|α­­σ|Α­­Σ)KJ", true},
+    {R"KJ({'Α­­.'.lower()}|{'Α­­.'.capitalize()}|{'Α­­.'.title()}|{'Α­­.'.swapcase()}|{'Α­­.'|title}|{'Α­­.'|capitalize}|{'Α­­.'|lower}|{'Α­­.'|upper})KJ", R"KJ(α­­.|Α­­.|Α­­.|α­­.|Α­­.|Α­­.|α­­.|Α­­.)KJ", true},
+    {R"KJ({'Α­­­'.lower()}|{'Α­­­'.capitalize()}|{'Α­­­'.title()}|{'Α­­­'.swapcase()}|{'Α­­­'|title}|{'Α­­­'|capitalize}|{'Α­­­'|lower}|{'Α­­­'|upper})KJ", R"KJ(α­­­|Α­­­|Α­­­|α­­­|Α­­­|Α­­­|α­­­|Α­­­)KJ", true},
+    {R"KJ({'Α­­ '.lower()}|{'Α­­ '.capitalize()}|{'Α­­ '.title()}|{'Α­­ '.swapcase()}|{'Α­­ '|title}|{'Α­­ '|capitalize}|{'Α­­ '|lower}|{'Α­­ '|upper})KJ", R"KJ(α­­ |Α­­ |Α­­ |α­­ |Α­­ |Α­­ |α­­ |Α­­ )KJ", true},
+    {R"KJ({'Α­­-'.lower()}|{'Α­­-'.capitalize()}|{'Α­­-'.title()}|{'Α­­-'.swapcase()}|{'Α­­-'|title}|{'Α­­-'|capitalize}|{'Α­­-'|lower}|{'Α­­-'|upper})KJ", R"KJ(α­­-|Α­­-|Α­­-|α­­-|Α­­-|Α­­-|α­­-|Α­­-)KJ", true},
+    {R"KJ({'Α­ Α'.lower()}|{'Α­ Α'.capitalize()}|{'Α­ Α'.title()}|{'Α­ Α'.swapcase()}|{'Α­ Α'|title}|{'Α­ Α'|capitalize}|{'Α­ Α'|lower}|{'Α­ Α'|upper})KJ", R"KJ(α­ α|Α­ α|Α­ Α|α­ α|Α­ Α|Α­ α|α­ α|Α­ Α)KJ", true},
+    {R"KJ({'Α­ Σ'.lower()}|{'Α­ Σ'.capitalize()}|{'Α­ Σ'.title()}|{'Α­ Σ'.swapcase()}|{'Α­ Σ'|title}|{'Α­ Σ'|capitalize}|{'Α­ Σ'|lower}|{'Α­ Σ'|upper})KJ", R"KJ(α­ σ|Α­ σ|Α­ Σ|α­ σ|Α­ Σ|Α­ σ|α­ σ|Α­ Σ)KJ", true},
+    {R"KJ({'Α­ σ'.lower()}|{'Α­ σ'.capitalize()}|{'Α­ σ'.title()}|{'Α­ σ'.swapcase()}|{'Α­ σ'|title}|{'Α­ σ'|capitalize}|{'Α­ σ'|lower}|{'Α­ σ'|upper})KJ", R"KJ(α­ σ|Α­ σ|Α­ Σ|α­ Σ|Α­ Σ|Α­ σ|α­ σ|Α­ Σ)KJ", true},
+    {R"KJ({'Α­ .'.lower()}|{'Α­ .'.capitalize()}|{'Α­ .'.title()}|{'Α­ .'.swapcase()}|{'Α­ .'|title}|{'Α­ .'|capitalize}|{'Α­ .'|lower}|{'Α­ .'|upper})KJ", R"KJ(α­ .|Α­ .|Α­ .|α­ .|Α­ .|Α­ .|α­ .|Α­ .)KJ", true},
+    {R"KJ({'Α­ ­'.lower()}|{'Α­ ­'.capitalize()}|{'Α­ ­'.title()}|{'Α­ ­'.swapcase()}|{'Α­ ­'|title}|{'Α­ ­'|capitalize}|{'Α­ ­'|lower}|{'Α­ ­'|upper})KJ", R"KJ(α­ ­|Α­ ­|Α­ ­|α­ ­|Α­ ­|Α­ ­|α­ ­|Α­ ­)KJ", true},
+    {R"KJ({'Α­  '.lower()}|{'Α­  '.capitalize()}|{'Α­  '.title()}|{'Α­  '.swapcase()}|{'Α­  '|title}|{'Α­  '|capitalize}|{'Α­  '|lower}|{'Α­  '|upper})KJ", R"KJ(α­  |Α­  |Α­  |α­  |Α­  |Α­  |α­  |Α­  )KJ", true},
+    {R"KJ({'Α­ -'.lower()}|{'Α­ -'.capitalize()}|{'Α­ -'.title()}|{'Α­ -'.swapcase()}|{'Α­ -'|title}|{'Α­ -'|capitalize}|{'Α­ -'|lower}|{'Α­ -'|upper})KJ", R"KJ(α­ -|Α­ -|Α­ -|α­ -|Α­ -|Α­ -|α­ -|Α­ -)KJ", true},
+    {R"KJ({'Α­-Α'.lower()}|{'Α­-Α'.capitalize()}|{'Α­-Α'.title()}|{'Α­-Α'.swapcase()}|{'Α­-Α'|title}|{'Α­-Α'|capitalize}|{'Α­-Α'|lower}|{'Α­-Α'|upper})KJ", R"KJ(α­-α|Α­-α|Α­-Α|α­-α|Α­-Α|Α­-α|α­-α|Α­-Α)KJ", true},
+    {R"KJ({'Α­-Σ'.lower()}|{'Α­-Σ'.capitalize()}|{'Α­-Σ'.title()}|{'Α­-Σ'.swapcase()}|{'Α­-Σ'|title}|{'Α­-Σ'|capitalize}|{'Α­-Σ'|lower}|{'Α­-Σ'|upper})KJ", R"KJ(α­-σ|Α­-σ|Α­-Σ|α­-σ|Α­-Σ|Α­-σ|α­-σ|Α­-Σ)KJ", true},
+    {R"KJ({'Α­-σ'.lower()}|{'Α­-σ'.capitalize()}|{'Α­-σ'.title()}|{'Α­-σ'.swapcase()}|{'Α­-σ'|title}|{'Α­-σ'|capitalize}|{'Α­-σ'|lower}|{'Α­-σ'|upper})KJ", R"KJ(α­-σ|Α­-σ|Α­-Σ|α­-Σ|Α­-Σ|Α­-σ|α­-σ|Α­-Σ)KJ", true},
+    {R"KJ({'Α­-.'.lower()}|{'Α­-.'.capitalize()}|{'Α­-.'.title()}|{'Α­-.'.swapcase()}|{'Α­-.'|title}|{'Α­-.'|capitalize}|{'Α­-.'|lower}|{'Α­-.'|upper})KJ", R"KJ(α­-.|Α­-.|Α­-.|α­-.|Α­-.|Α­-.|α­-.|Α­-.)KJ", true},
+    {R"KJ({'Α­-­'.lower()}|{'Α­-­'.capitalize()}|{'Α­-­'.title()}|{'Α­-­'.swapcase()}|{'Α­-­'|title}|{'Α­-­'|capitalize}|{'Α­-­'|lower}|{'Α­-­'|upper})KJ", R"KJ(α­-­|Α­-­|Α­-­|α­-­|Α­-­|Α­-­|α­-­|Α­-­)KJ", true},
+    {R"KJ({'Α­- '.lower()}|{'Α­- '.capitalize()}|{'Α­- '.title()}|{'Α­- '.swapcase()}|{'Α­- '|title}|{'Α­- '|capitalize}|{'Α­- '|lower}|{'Α­- '|upper})KJ", R"KJ(α­- |Α­- |Α­- |α­- |Α­- |Α­- |α­- |Α­- )KJ", true},
+    {R"KJ({'Α­--'.lower()}|{'Α­--'.capitalize()}|{'Α­--'.title()}|{'Α­--'.swapcase()}|{'Α­--'|title}|{'Α­--'|capitalize}|{'Α­--'|lower}|{'Α­--'|upper})KJ", R"KJ(α­--|Α­--|Α­--|α­--|Α­--|Α­--|α­--|Α­--)KJ", true},
+    {R"KJ({'Α ΑΑ'.lower()}|{'Α ΑΑ'.capitalize()}|{'Α ΑΑ'.title()}|{'Α ΑΑ'.swapcase()}|{'Α ΑΑ'|title}|{'Α ΑΑ'|capitalize}|{'Α ΑΑ'|lower}|{'Α ΑΑ'|upper})KJ", R"KJ(α αα|Α αα|Α Αα|α αα|Α Αα|Α αα|α αα|Α ΑΑ)KJ", true},
+    {R"KJ({'Α ΑΣ'.lower()}|{'Α ΑΣ'.capitalize()}|{'Α ΑΣ'.title()}|{'Α ΑΣ'.swapcase()}|{'Α ΑΣ'|title}|{'Α ΑΣ'|capitalize}|{'Α ΑΣ'|lower}|{'Α ΑΣ'|upper})KJ", R"KJ(α ας|Α ας|Α Ας|α ας|Α Ασ|Α ας|α ας|Α ΑΣ)KJ", true},
+    {R"KJ({'Α Ασ'.lower()}|{'Α Ασ'.capitalize()}|{'Α Ασ'.title()}|{'Α Ασ'.swapcase()}|{'Α Ασ'|title}|{'Α Ασ'|capitalize}|{'Α Ασ'|lower}|{'Α Ασ'|upper})KJ", R"KJ(α ασ|Α ασ|Α Ασ|α αΣ|Α Ασ|Α ασ|α ασ|Α ΑΣ)KJ", true},
+    {R"KJ({'Α Α.'.lower()}|{'Α Α.'.capitalize()}|{'Α Α.'.title()}|{'Α Α.'.swapcase()}|{'Α Α.'|title}|{'Α Α.'|capitalize}|{'Α Α.'|lower}|{'Α Α.'|upper})KJ", R"KJ(α α.|Α α.|Α Α.|α α.|Α Α.|Α α.|α α.|Α Α.)KJ", true},
+    {R"KJ({'Α Α­'.lower()}|{'Α Α­'.capitalize()}|{'Α Α­'.title()}|{'Α Α­'.swapcase()}|{'Α Α­'|title}|{'Α Α­'|capitalize}|{'Α Α­'|lower}|{'Α Α­'|upper})KJ", R"KJ(α α­|Α α­|Α Α­|α α­|Α Α­|Α α­|α α­|Α Α­)KJ", true},
+    {R"KJ({'Α Α '.lower()}|{'Α Α '.capitalize()}|{'Α Α '.title()}|{'Α Α '.swapcase()}|{'Α Α '|title}|{'Α Α '|capitalize}|{'Α Α '|lower}|{'Α Α '|upper})KJ", R"KJ(α α |Α α |Α Α |α α |Α Α |Α α |α α |Α Α )KJ", true},
+    {R"KJ({'Α Α-'.lower()}|{'Α Α-'.capitalize()}|{'Α Α-'.title()}|{'Α Α-'.swapcase()}|{'Α Α-'|title}|{'Α Α-'|capitalize}|{'Α Α-'|lower}|{'Α Α-'|upper})KJ", R"KJ(α α-|Α α-|Α Α-|α α-|Α Α-|Α α-|α α-|Α Α-)KJ", true},
+    {R"KJ({'Α ΣΑ'.lower()}|{'Α ΣΑ'.capitalize()}|{'Α ΣΑ'.title()}|{'Α ΣΑ'.swapcase()}|{'Α ΣΑ'|title}|{'Α ΣΑ'|capitalize}|{'Α ΣΑ'|lower}|{'Α ΣΑ'|upper})KJ", R"KJ(α σα|Α σα|Α Σα|α σα|Α Σα|Α σα|α σα|Α ΣΑ)KJ", true},
+    {R"KJ({'Α ΣΣ'.lower()}|{'Α ΣΣ'.capitalize()}|{'Α ΣΣ'.title()}|{'Α ΣΣ'.swapcase()}|{'Α ΣΣ'|title}|{'Α ΣΣ'|capitalize}|{'Α ΣΣ'|lower}|{'Α ΣΣ'|upper})KJ", R"KJ(α σς|Α σς|Α Σς|α σς|Α Σσ|Α σς|α σς|Α ΣΣ)KJ", true},
+    {R"KJ({'Α Σσ'.lower()}|{'Α Σσ'.capitalize()}|{'Α Σσ'.title()}|{'Α Σσ'.swapcase()}|{'Α Σσ'|title}|{'Α Σσ'|capitalize}|{'Α Σσ'|lower}|{'Α Σσ'|upper})KJ", R"KJ(α σσ|Α σσ|Α Σσ|α σΣ|Α Σσ|Α σσ|α σσ|Α ΣΣ)KJ", true},
+    {R"KJ({'Α Σ.'.lower()}|{'Α Σ.'.capitalize()}|{'Α Σ.'.title()}|{'Α Σ.'.swapcase()}|{'Α Σ.'|title}|{'Α Σ.'|capitalize}|{'Α Σ.'|lower}|{'Α Σ.'|upper})KJ", R"KJ(α σ.|Α σ.|Α Σ.|α σ.|Α Σ.|Α σ.|α σ.|Α Σ.)KJ", true},
+    {R"KJ({'Α Σ­'.lower()}|{'Α Σ­'.capitalize()}|{'Α Σ­'.title()}|{'Α Σ­'.swapcase()}|{'Α Σ­'|title}|{'Α Σ­'|capitalize}|{'Α Σ­'|lower}|{'Α Σ­'|upper})KJ", R"KJ(α σ­|Α σ­|Α Σ­|α σ­|Α Σ­|Α σ­|α σ­|Α Σ­)KJ", true},
+    {R"KJ({'Α Σ '.lower()}|{'Α Σ '.capitalize()}|{'Α Σ '.title()}|{'Α Σ '.swapcase()}|{'Α Σ '|title}|{'Α Σ '|capitalize}|{'Α Σ '|lower}|{'Α Σ '|upper})KJ", R"KJ(α σ |Α σ |Α Σ |α σ |Α Σ |Α σ |α σ |Α Σ )KJ", true},
+    {R"KJ({'Α Σ-'.lower()}|{'Α Σ-'.capitalize()}|{'Α Σ-'.title()}|{'Α Σ-'.swapcase()}|{'Α Σ-'|title}|{'Α Σ-'|capitalize}|{'Α Σ-'|lower}|{'Α Σ-'|upper})KJ", R"KJ(α σ-|Α σ-|Α Σ-|α σ-|Α Σ-|Α σ-|α σ-|Α Σ-)KJ", true},
+    {R"KJ({'Α σΑ'.lower()}|{'Α σΑ'.capitalize()}|{'Α σΑ'.title()}|{'Α σΑ'.swapcase()}|{'Α σΑ'|title}|{'Α σΑ'|capitalize}|{'Α σΑ'|lower}|{'Α σΑ'|upper})KJ", R"KJ(α σα|Α σα|Α Σα|α Σα|Α Σα|Α σα|α σα|Α ΣΑ)KJ", true},
+    {R"KJ({'Α σΣ'.lower()}|{'Α σΣ'.capitalize()}|{'Α σΣ'.title()}|{'Α σΣ'.swapcase()}|{'Α σΣ'|title}|{'Α σΣ'|capitalize}|{'Α σΣ'|lower}|{'Α σΣ'|upper})KJ", R"KJ(α σς|Α σς|Α Σς|α Σς|Α Σσ|Α σς|α σς|Α ΣΣ)KJ", true},
+    {R"KJ({'Α σσ'.lower()}|{'Α σσ'.capitalize()}|{'Α σσ'.title()}|{'Α σσ'.swapcase()}|{'Α σσ'|title}|{'Α σσ'|capitalize}|{'Α σσ'|lower}|{'Α σσ'|upper})KJ", R"KJ(α σσ|Α σσ|Α Σσ|α ΣΣ|Α Σσ|Α σσ|α σσ|Α ΣΣ)KJ", true},
+    {R"KJ({'Α σ.'.lower()}|{'Α σ.'.capitalize()}|{'Α σ.'.title()}|{'Α σ.'.swapcase()}|{'Α σ.'|title}|{'Α σ.'|capitalize}|{'Α σ.'|lower}|{'Α σ.'|upper})KJ", R"KJ(α σ.|Α σ.|Α Σ.|α Σ.|Α Σ.|Α σ.|α σ.|Α Σ.)KJ", true},
+    {R"KJ({'Α σ­'.lower()}|{'Α σ­'.capitalize()}|{'Α σ­'.title()}|{'Α σ­'.swapcase()}|{'Α σ­'|title}|{'Α σ­'|capitalize}|{'Α σ­'|lower}|{'Α σ­'|upper})KJ", R"KJ(α σ­|Α σ­|Α Σ­|α Σ­|Α Σ­|Α σ­|α σ­|Α Σ­)KJ", true},
+    {R"KJ({'Α σ '.lower()}|{'Α σ '.capitalize()}|{'Α σ '.title()}|{'Α σ '.swapcase()}|{'Α σ '|title}|{'Α σ '|capitalize}|{'Α σ '|lower}|{'Α σ '|upper})KJ", R"KJ(α σ |Α σ |Α Σ |α Σ |Α Σ |Α σ |α σ |Α Σ )KJ", true},
+    {R"KJ({'Α σ-'.lower()}|{'Α σ-'.capitalize()}|{'Α σ-'.title()}|{'Α σ-'.swapcase()}|{'Α σ-'|title}|{'Α σ-'|capitalize}|{'Α σ-'|lower}|{'Α σ-'|upper})KJ", R"KJ(α σ-|Α σ-|Α Σ-|α Σ-|Α Σ-|Α σ-|α σ-|Α Σ-)KJ", true},
+    {R"KJ({'Α .Α'.lower()}|{'Α .Α'.capitalize()}|{'Α .Α'.title()}|{'Α .Α'.swapcase()}|{'Α .Α'|title}|{'Α .Α'|capitalize}|{'Α .Α'|lower}|{'Α .Α'|upper})KJ", R"KJ(α .α|Α .α|Α .Α|α .α|Α .α|Α .α|α .α|Α .Α)KJ", true},
+    {R"KJ({'Α .Σ'.lower()}|{'Α .Σ'.capitalize()}|{'Α .Σ'.title()}|{'Α .Σ'.swapcase()}|{'Α .Σ'|title}|{'Α .Σ'|capitalize}|{'Α .Σ'|lower}|{'Α .Σ'|upper})KJ", R"KJ(α .σ|Α .σ|Α .Σ|α .σ|Α .σ|Α .σ|α .σ|Α .Σ)KJ", true},
+    {R"KJ({'Α .σ'.lower()}|{'Α .σ'.capitalize()}|{'Α .σ'.title()}|{'Α .σ'.swapcase()}|{'Α .σ'|title}|{'Α .σ'|capitalize}|{'Α .σ'|lower}|{'Α .σ'|upper})KJ", R"KJ(α .σ|Α .σ|Α .Σ|α .Σ|Α .σ|Α .σ|α .σ|Α .Σ)KJ", true},
+    {R"KJ({'Α ..'.lower()}|{'Α ..'.capitalize()}|{'Α ..'.title()}|{'Α ..'.swapcase()}|{'Α ..'|title}|{'Α ..'|capitalize}|{'Α ..'|lower}|{'Α ..'|upper})KJ", R"KJ(α ..|Α ..|Α ..|α ..|Α ..|Α ..|α ..|Α ..)KJ", true},
+    {R"KJ({'Α .­'.lower()}|{'Α .­'.capitalize()}|{'Α .­'.title()}|{'Α .­'.swapcase()}|{'Α .­'|title}|{'Α .­'|capitalize}|{'Α .­'|lower}|{'Α .­'|upper})KJ", R"KJ(α .­|Α .­|Α .­|α .­|Α .­|Α .­|α .­|Α .­)KJ", true},
+    {R"KJ({'Α . '.lower()}|{'Α . '.capitalize()}|{'Α . '.title()}|{'Α . '.swapcase()}|{'Α . '|title}|{'Α . '|capitalize}|{'Α . '|lower}|{'Α . '|upper})KJ", R"KJ(α . |Α . |Α . |α . |Α . |Α . |α . |Α . )KJ", true},
+    {R"KJ({'Α .-'.lower()}|{'Α .-'.capitalize()}|{'Α .-'.title()}|{'Α .-'.swapcase()}|{'Α .-'|title}|{'Α .-'|capitalize}|{'Α .-'|lower}|{'Α .-'|upper})KJ", R"KJ(α .-|Α .-|Α .-|α .-|Α .-|Α .-|α .-|Α .-)KJ", true},
+    {R"KJ({'Α ­Α'.lower()}|{'Α ­Α'.capitalize()}|{'Α ­Α'.title()}|{'Α ­Α'.swapcase()}|{'Α ­Α'|title}|{'Α ­Α'|capitalize}|{'Α ­Α'|lower}|{'Α ­Α'|upper})KJ", R"KJ(α ­α|Α ­α|Α ­Α|α ­α|Α ­α|Α ­α|α ­α|Α ­Α)KJ", true},
+    {R"KJ({'Α ­Σ'.lower()}|{'Α ­Σ'.capitalize()}|{'Α ­Σ'.title()}|{'Α ­Σ'.swapcase()}|{'Α ­Σ'|title}|{'Α ­Σ'|capitalize}|{'Α ­Σ'|lower}|{'Α ­Σ'|upper})KJ", R"KJ(α ­σ|Α ­σ|Α ­Σ|α ­σ|Α ­σ|Α ­σ|α ­σ|Α ­Σ)KJ", true},
+    {R"KJ({'Α ­σ'.lower()}|{'Α ­σ'.capitalize()}|{'Α ­σ'.title()}|{'Α ­σ'.swapcase()}|{'Α ­σ'|title}|{'Α ­σ'|capitalize}|{'Α ­σ'|lower}|{'Α ­σ'|upper})KJ", R"KJ(α ­σ|Α ­σ|Α ­Σ|α ­Σ|Α ­σ|Α ­σ|α ­σ|Α ­Σ)KJ", true},
+    {R"KJ({'Α ­.'.lower()}|{'Α ­.'.capitalize()}|{'Α ­.'.title()}|{'Α ­.'.swapcase()}|{'Α ­.'|title}|{'Α ­.'|capitalize}|{'Α ­.'|lower}|{'Α ­.'|upper})KJ", R"KJ(α ­.|Α ­.|Α ­.|α ­.|Α ­.|Α ­.|α ­.|Α ­.)KJ", true},
+    {R"KJ({'Α ­­'.lower()}|{'Α ­­'.capitalize()}|{'Α ­­'.title()}|{'Α ­­'.swapcase()}|{'Α ­­'|title}|{'Α ­­'|capitalize}|{'Α ­­'|lower}|{'Α ­­'|upper})KJ", R"KJ(α ­­|Α ­­|Α ­­|α ­­|Α ­­|Α ­­|α ­­|Α ­­)KJ", true},
+    {R"KJ({'Α ­ '.lower()}|{'Α ­ '.capitalize()}|{'Α ­ '.title()}|{'Α ­ '.swapcase()}|{'Α ­ '|title}|{'Α ­ '|capitalize}|{'Α ­ '|lower}|{'Α ­ '|upper})KJ", R"KJ(α ­ |Α ­ |Α ­ |α ­ |Α ­ |Α ­ |α ­ |Α ­ )KJ", true},
+    {R"KJ({'Α ­-'.lower()}|{'Α ­-'.capitalize()}|{'Α ­-'.title()}|{'Α ­-'.swapcase()}|{'Α ­-'|title}|{'Α ­-'|capitalize}|{'Α ­-'|lower}|{'Α ­-'|upper})KJ", R"KJ(α ­-|Α ­-|Α ­-|α ­-|Α ­-|Α ­-|α ­-|Α ­-)KJ", true},
+    {R"KJ({'Α  Α'.lower()}|{'Α  Α'.capitalize()}|{'Α  Α'.title()}|{'Α  Α'.swapcase()}|{'Α  Α'|title}|{'Α  Α'|capitalize}|{'Α  Α'|lower}|{'Α  Α'|upper})KJ", R"KJ(α  α|Α  α|Α  Α|α  α|Α  Α|Α  α|α  α|Α  Α)KJ", true},
+    {R"KJ({'Α  Σ'.lower()}|{'Α  Σ'.capitalize()}|{'Α  Σ'.title()}|{'Α  Σ'.swapcase()}|{'Α  Σ'|title}|{'Α  Σ'|capitalize}|{'Α  Σ'|lower}|{'Α  Σ'|upper})KJ", R"KJ(α  σ|Α  σ|Α  Σ|α  σ|Α  Σ|Α  σ|α  σ|Α  Σ)KJ", true},
+    {R"KJ({'Α  σ'.lower()}|{'Α  σ'.capitalize()}|{'Α  σ'.title()}|{'Α  σ'.swapcase()}|{'Α  σ'|title}|{'Α  σ'|capitalize}|{'Α  σ'|lower}|{'Α  σ'|upper})KJ", R"KJ(α  σ|Α  σ|Α  Σ|α  Σ|Α  Σ|Α  σ|α  σ|Α  Σ)KJ", true},
+    {R"KJ({'Α  .'.lower()}|{'Α  .'.capitalize()}|{'Α  .'.title()}|{'Α  .'.swapcase()}|{'Α  .'|title}|{'Α  .'|capitalize}|{'Α  .'|lower}|{'Α  .'|upper})KJ", R"KJ(α  .|Α  .|Α  .|α  .|Α  .|Α  .|α  .|Α  .)KJ", true},
+    {R"KJ({'Α  ­'.lower()}|{'Α  ­'.capitalize()}|{'Α  ­'.title()}|{'Α  ­'.swapcase()}|{'Α  ­'|title}|{'Α  ­'|capitalize}|{'Α  ­'|lower}|{'Α  ­'|upper})KJ", R"KJ(α  ­|Α  ­|Α  ­|α  ­|Α  ­|Α  ­|α  ­|Α  ­)KJ", true},
+    {R"KJ({'Α   '.lower()}|{'Α   '.capitalize()}|{'Α   '.title()}|{'Α   '.swapcase()}|{'Α   '|title}|{'Α   '|capitalize}|{'Α   '|lower}|{'Α   '|upper})KJ", R"KJ(α   |Α   |Α   |α   |Α   |Α   |α   |Α   )KJ", true},
+    {R"KJ({'Α  -'.lower()}|{'Α  -'.capitalize()}|{'Α  -'.title()}|{'Α  -'.swapcase()}|{'Α  -'|title}|{'Α  -'|capitalize}|{'Α  -'|lower}|{'Α  -'|upper})KJ", R"KJ(α  -|Α  -|Α  -|α  -|Α  -|Α  -|α  -|Α  -)KJ", true},
+    {R"KJ({'Α -Α'.lower()}|{'Α -Α'.capitalize()}|{'Α -Α'.title()}|{'Α -Α'.swapcase()}|{'Α -Α'|title}|{'Α -Α'|capitalize}|{'Α -Α'|lower}|{'Α -Α'|upper})KJ", R"KJ(α -α|Α -α|Α -Α|α -α|Α -Α|Α -α|α -α|Α -Α)KJ", true},
+    {R"KJ({'Α -Σ'.lower()}|{'Α -Σ'.capitalize()}|{'Α -Σ'.title()}|{'Α -Σ'.swapcase()}|{'Α -Σ'|title}|{'Α -Σ'|capitalize}|{'Α -Σ'|lower}|{'Α -Σ'|upper})KJ", R"KJ(α -σ|Α -σ|Α -Σ|α -σ|Α -Σ|Α -σ|α -σ|Α -Σ)KJ", true},
+    {R"KJ({'Α -σ'.lower()}|{'Α -σ'.capitalize()}|{'Α -σ'.title()}|{'Α -σ'.swapcase()}|{'Α -σ'|title}|{'Α -σ'|capitalize}|{'Α -σ'|lower}|{'Α -σ'|upper})KJ", R"KJ(α -σ|Α -σ|Α -Σ|α -Σ|Α -Σ|Α -σ|α -σ|Α -Σ)KJ", true},
+    {R"KJ({'Α -.'.lower()}|{'Α -.'.capitalize()}|{'Α -.'.title()}|{'Α -.'.swapcase()}|{'Α -.'|title}|{'Α -.'|capitalize}|{'Α -.'|lower}|{'Α -.'|upper})KJ", R"KJ(α -.|Α -.|Α -.|α -.|Α -.|Α -.|α -.|Α -.)KJ", true},
+    {R"KJ({'Α -­'.lower()}|{'Α -­'.capitalize()}|{'Α -­'.title()}|{'Α -­'.swapcase()}|{'Α -­'|title}|{'Α -­'|capitalize}|{'Α -­'|lower}|{'Α -­'|upper})KJ", R"KJ(α -­|Α -­|Α -­|α -­|Α -­|Α -­|α -­|Α -­)KJ", true},
+    {R"KJ({'Α - '.lower()}|{'Α - '.capitalize()}|{'Α - '.title()}|{'Α - '.swapcase()}|{'Α - '|title}|{'Α - '|capitalize}|{'Α - '|lower}|{'Α - '|upper})KJ", R"KJ(α - |Α - |Α - |α - |Α - |Α - |α - |Α - )KJ", true},
+    {R"KJ({'Α --'.lower()}|{'Α --'.capitalize()}|{'Α --'.title()}|{'Α --'.swapcase()}|{'Α --'|title}|{'Α --'|capitalize}|{'Α --'|lower}|{'Α --'|upper})KJ", R"KJ(α --|Α --|Α --|α --|Α --|Α --|α --|Α --)KJ", true},
+    {R"KJ({'Α-ΑΑ'.lower()}|{'Α-ΑΑ'.capitalize()}|{'Α-ΑΑ'.title()}|{'Α-ΑΑ'.swapcase()}|{'Α-ΑΑ'|title}|{'Α-ΑΑ'|capitalize}|{'Α-ΑΑ'|lower}|{'Α-ΑΑ'|upper})KJ", R"KJ(α-αα|Α-αα|Α-Αα|α-αα|Α-Αα|Α-αα|α-αα|Α-ΑΑ)KJ", true},
+    {R"KJ({'Α-ΑΣ'.lower()}|{'Α-ΑΣ'.capitalize()}|{'Α-ΑΣ'.title()}|{'Α-ΑΣ'.swapcase()}|{'Α-ΑΣ'|title}|{'Α-ΑΣ'|capitalize}|{'Α-ΑΣ'|lower}|{'Α-ΑΣ'|upper})KJ", R"KJ(α-ας|Α-ας|Α-Ας|α-ας|Α-Ασ|Α-ας|α-ας|Α-ΑΣ)KJ", true},
+    {R"KJ({'Α-Ασ'.lower()}|{'Α-Ασ'.capitalize()}|{'Α-Ασ'.title()}|{'Α-Ασ'.swapcase()}|{'Α-Ασ'|title}|{'Α-Ασ'|capitalize}|{'Α-Ασ'|lower}|{'Α-Ασ'|upper})KJ", R"KJ(α-ασ|Α-ασ|Α-Ασ|α-αΣ|Α-Ασ|Α-ασ|α-ασ|Α-ΑΣ)KJ", true},
+    {R"KJ({'Α-Α.'.lower()}|{'Α-Α.'.capitalize()}|{'Α-Α.'.title()}|{'Α-Α.'.swapcase()}|{'Α-Α.'|title}|{'Α-Α.'|capitalize}|{'Α-Α.'|lower}|{'Α-Α.'|upper})KJ", R"KJ(α-α.|Α-α.|Α-Α.|α-α.|Α-Α.|Α-α.|α-α.|Α-Α.)KJ", true},
+    {R"KJ({'Α-Α­'.lower()}|{'Α-Α­'.capitalize()}|{'Α-Α­'.title()}|{'Α-Α­'.swapcase()}|{'Α-Α­'|title}|{'Α-Α­'|capitalize}|{'Α-Α­'|lower}|{'Α-Α­'|upper})KJ", R"KJ(α-α­|Α-α­|Α-Α­|α-α­|Α-Α­|Α-α­|α-α­|Α-Α­)KJ", true},
+    {R"KJ({'Α-Α '.lower()}|{'Α-Α '.capitalize()}|{'Α-Α '.title()}|{'Α-Α '.swapcase()}|{'Α-Α '|title}|{'Α-Α '|capitalize}|{'Α-Α '|lower}|{'Α-Α '|upper})KJ", R"KJ(α-α |Α-α |Α-Α |α-α |Α-Α |Α-α |α-α |Α-Α )KJ", true},
+    {R"KJ({'Α-Α-'.lower()}|{'Α-Α-'.capitalize()}|{'Α-Α-'.title()}|{'Α-Α-'.swapcase()}|{'Α-Α-'|title}|{'Α-Α-'|capitalize}|{'Α-Α-'|lower}|{'Α-Α-'|upper})KJ", R"KJ(α-α-|Α-α-|Α-Α-|α-α-|Α-Α-|Α-α-|α-α-|Α-Α-)KJ", true},
+    {R"KJ({'Α-ΣΑ'.lower()}|{'Α-ΣΑ'.capitalize()}|{'Α-ΣΑ'.title()}|{'Α-ΣΑ'.swapcase()}|{'Α-ΣΑ'|title}|{'Α-ΣΑ'|capitalize}|{'Α-ΣΑ'|lower}|{'Α-ΣΑ'|upper})KJ", R"KJ(α-σα|Α-σα|Α-Σα|α-σα|Α-Σα|Α-σα|α-σα|Α-ΣΑ)KJ", true},
+    {R"KJ({'Α-ΣΣ'.lower()}|{'Α-ΣΣ'.capitalize()}|{'Α-ΣΣ'.title()}|{'Α-ΣΣ'.swapcase()}|{'Α-ΣΣ'|title}|{'Α-ΣΣ'|capitalize}|{'Α-ΣΣ'|lower}|{'Α-ΣΣ'|upper})KJ", R"KJ(α-σς|Α-σς|Α-Σς|α-σς|Α-Σσ|Α-σς|α-σς|Α-ΣΣ)KJ", true},
+    {R"KJ({'Α-Σσ'.lower()}|{'Α-Σσ'.capitalize()}|{'Α-Σσ'.title()}|{'Α-Σσ'.swapcase()}|{'Α-Σσ'|title}|{'Α-Σσ'|capitalize}|{'Α-Σσ'|lower}|{'Α-Σσ'|upper})KJ", R"KJ(α-σσ|Α-σσ|Α-Σσ|α-σΣ|Α-Σσ|Α-σσ|α-σσ|Α-ΣΣ)KJ", true},
+    {R"KJ({'Α-Σ.'.lower()}|{'Α-Σ.'.capitalize()}|{'Α-Σ.'.title()}|{'Α-Σ.'.swapcase()}|{'Α-Σ.'|title}|{'Α-Σ.'|capitalize}|{'Α-Σ.'|lower}|{'Α-Σ.'|upper})KJ", R"KJ(α-σ.|Α-σ.|Α-Σ.|α-σ.|Α-Σ.|Α-σ.|α-σ.|Α-Σ.)KJ", true},
+    {R"KJ({'Α-Σ­'.lower()}|{'Α-Σ­'.capitalize()}|{'Α-Σ­'.title()}|{'Α-Σ­'.swapcase()}|{'Α-Σ­'|title}|{'Α-Σ­'|capitalize}|{'Α-Σ­'|lower}|{'Α-Σ­'|upper})KJ", R"KJ(α-σ­|Α-σ­|Α-Σ­|α-σ­|Α-Σ­|Α-σ­|α-σ­|Α-Σ­)KJ", true},
+    {R"KJ({'Α-Σ '.lower()}|{'Α-Σ '.capitalize()}|{'Α-Σ '.title()}|{'Α-Σ '.swapcase()}|{'Α-Σ '|title}|{'Α-Σ '|capitalize}|{'Α-Σ '|lower}|{'Α-Σ '|upper})KJ", R"KJ(α-σ |Α-σ |Α-Σ |α-σ |Α-Σ |Α-σ |α-σ |Α-Σ )KJ", true},
+    {R"KJ({'Α-Σ-'.lower()}|{'Α-Σ-'.capitalize()}|{'Α-Σ-'.title()}|{'Α-Σ-'.swapcase()}|{'Α-Σ-'|title}|{'Α-Σ-'|capitalize}|{'Α-Σ-'|lower}|{'Α-Σ-'|upper})KJ", R"KJ(α-σ-|Α-σ-|Α-Σ-|α-σ-|Α-Σ-|Α-σ-|α-σ-|Α-Σ-)KJ", true},
+    {R"KJ({'Α-σΑ'.lower()}|{'Α-σΑ'.capitalize()}|{'Α-σΑ'.title()}|{'Α-σΑ'.swapcase()}|{'Α-σΑ'|title}|{'Α-σΑ'|capitalize}|{'Α-σΑ'|lower}|{'Α-σΑ'|upper})KJ", R"KJ(α-σα|Α-σα|Α-Σα|α-Σα|Α-Σα|Α-σα|α-σα|Α-ΣΑ)KJ", true},
+    {R"KJ({'Α-σΣ'.lower()}|{'Α-σΣ'.capitalize()}|{'Α-σΣ'.title()}|{'Α-σΣ'.swapcase()}|{'Α-σΣ'|title}|{'Α-σΣ'|capitalize}|{'Α-σΣ'|lower}|{'Α-σΣ'|upper})KJ", R"KJ(α-σς|Α-σς|Α-Σς|α-Σς|Α-Σσ|Α-σς|α-σς|Α-ΣΣ)KJ", true},
+    {R"KJ({'Α-σσ'.lower()}|{'Α-σσ'.capitalize()}|{'Α-σσ'.title()}|{'Α-σσ'.swapcase()}|{'Α-σσ'|title}|{'Α-σσ'|capitalize}|{'Α-σσ'|lower}|{'Α-σσ'|upper})KJ", R"KJ(α-σσ|Α-σσ|Α-Σσ|α-ΣΣ|Α-Σσ|Α-σσ|α-σσ|Α-ΣΣ)KJ", true},
+    {R"KJ({'Α-σ.'.lower()}|{'Α-σ.'.capitalize()}|{'Α-σ.'.title()}|{'Α-σ.'.swapcase()}|{'Α-σ.'|title}|{'Α-σ.'|capitalize}|{'Α-σ.'|lower}|{'Α-σ.'|upper})KJ", R"KJ(α-σ.|Α-σ.|Α-Σ.|α-Σ.|Α-Σ.|Α-σ.|α-σ.|Α-Σ.)KJ", true},
+    {R"KJ({'Α-σ­'.lower()}|{'Α-σ­'.capitalize()}|{'Α-σ­'.title()}|{'Α-σ­'.swapcase()}|{'Α-σ­'|title}|{'Α-σ­'|capitalize}|{'Α-σ­'|lower}|{'Α-σ­'|upper})KJ", R"KJ(α-σ­|Α-σ­|Α-Σ­|α-Σ­|Α-Σ­|Α-σ­|α-σ­|Α-Σ­)KJ", true},
+    {R"KJ({'Α-σ '.lower()}|{'Α-σ '.capitalize()}|{'Α-σ '.title()}|{'Α-σ '.swapcase()}|{'Α-σ '|title}|{'Α-σ '|capitalize}|{'Α-σ '|lower}|{'Α-σ '|upper})KJ", R"KJ(α-σ |Α-σ |Α-Σ |α-Σ |Α-Σ |Α-σ |α-σ |Α-Σ )KJ", true},
+    {R"KJ({'Α-σ-'.lower()}|{'Α-σ-'.capitalize()}|{'Α-σ-'.title()}|{'Α-σ-'.swapcase()}|{'Α-σ-'|title}|{'Α-σ-'|capitalize}|{'Α-σ-'|lower}|{'Α-σ-'|upper})KJ", R"KJ(α-σ-|Α-σ-|Α-Σ-|α-Σ-|Α-Σ-|Α-σ-|α-σ-|Α-Σ-)KJ", true},
+    {R"KJ({'Α-.Α'.lower()}|{'Α-.Α'.capitalize()}|{'Α-.Α'.title()}|{'Α-.Α'.swapcase()}|{'Α-.Α'|title}|{'Α-.Α'|capitalize}|{'Α-.Α'|lower}|{'Α-.Α'|upper})KJ", R"KJ(α-.α|Α-.α|Α-.Α|α-.α|Α-.α|Α-.α|α-.α|Α-.Α)KJ", true},
+    {R"KJ({'Α-.Σ'.lower()}|{'Α-.Σ'.capitalize()}|{'Α-.Σ'.title()}|{'Α-.Σ'.swapcase()}|{'Α-.Σ'|title}|{'Α-.Σ'|capitalize}|{'Α-.Σ'|lower}|{'Α-.Σ'|upper})KJ", R"KJ(α-.σ|Α-.σ|Α-.Σ|α-.σ|Α-.σ|Α-.σ|α-.σ|Α-.Σ)KJ", true},
+    {R"KJ({'Α-.σ'.lower()}|{'Α-.σ'.capitalize()}|{'Α-.σ'.title()}|{'Α-.σ'.swapcase()}|{'Α-.σ'|title}|{'Α-.σ'|capitalize}|{'Α-.σ'|lower}|{'Α-.σ'|upper})KJ", R"KJ(α-.σ|Α-.σ|Α-.Σ|α-.Σ|Α-.σ|Α-.σ|α-.σ|Α-.Σ)KJ", true},
+    {R"KJ({'Α-..'.lower()}|{'Α-..'.capitalize()}|{'Α-..'.title()}|{'Α-..'.swapcase()}|{'Α-..'|title}|{'Α-..'|capitalize}|{'Α-..'|lower}|{'Α-..'|upper})KJ", R"KJ(α-..|Α-..|Α-..|α-..|Α-..|Α-..|α-..|Α-..)KJ", true},
+    {R"KJ({'Α-.­'.lower()}|{'Α-.­'.capitalize()}|{'Α-.­'.title()}|{'Α-.­'.swapcase()}|{'Α-.­'|title}|{'Α-.­'|capitalize}|{'Α-.­'|lower}|{'Α-.­'|upper})KJ", R"KJ(α-.­|Α-.­|Α-.­|α-.­|Α-.­|Α-.­|α-.­|Α-.­)KJ", true},
+    {R"KJ({'Α-. '.lower()}|{'Α-. '.capitalize()}|{'Α-. '.title()}|{'Α-. '.swapcase()}|{'Α-. '|title}|{'Α-. '|capitalize}|{'Α-. '|lower}|{'Α-. '|upper})KJ", R"KJ(α-. |Α-. |Α-. |α-. |Α-. |Α-. |α-. |Α-. )KJ", true},
+    {R"KJ({'Α-.-'.lower()}|{'Α-.-'.capitalize()}|{'Α-.-'.title()}|{'Α-.-'.swapcase()}|{'Α-.-'|title}|{'Α-.-'|capitalize}|{'Α-.-'|lower}|{'Α-.-'|upper})KJ", R"KJ(α-.-|Α-.-|Α-.-|α-.-|Α-.-|Α-.-|α-.-|Α-.-)KJ", true},
+    {R"KJ({'Α-­Α'.lower()}|{'Α-­Α'.capitalize()}|{'Α-­Α'.title()}|{'Α-­Α'.swapcase()}|{'Α-­Α'|title}|{'Α-­Α'|capitalize}|{'Α-­Α'|lower}|{'Α-­Α'|upper})KJ", R"KJ(α-­α|Α-­α|Α-­Α|α-­α|Α-­α|Α-­α|α-­α|Α-­Α)KJ", true},
+    {R"KJ({'Α-­Σ'.lower()}|{'Α-­Σ'.capitalize()}|{'Α-­Σ'.title()}|{'Α-­Σ'.swapcase()}|{'Α-­Σ'|title}|{'Α-­Σ'|capitalize}|{'Α-­Σ'|lower}|{'Α-­Σ'|upper})KJ", R"KJ(α-­σ|Α-­σ|Α-­Σ|α-­σ|Α-­σ|Α-­σ|α-­σ|Α-­Σ)KJ", true},
+    {R"KJ({'Α-­σ'.lower()}|{'Α-­σ'.capitalize()}|{'Α-­σ'.title()}|{'Α-­σ'.swapcase()}|{'Α-­σ'|title}|{'Α-­σ'|capitalize}|{'Α-­σ'|lower}|{'Α-­σ'|upper})KJ", R"KJ(α-­σ|Α-­σ|Α-­Σ|α-­Σ|Α-­σ|Α-­σ|α-­σ|Α-­Σ)KJ", true},
+    {R"KJ({'Α-­.'.lower()}|{'Α-­.'.capitalize()}|{'Α-­.'.title()}|{'Α-­.'.swapcase()}|{'Α-­.'|title}|{'Α-­.'|capitalize}|{'Α-­.'|lower}|{'Α-­.'|upper})KJ", R"KJ(α-­.|Α-­.|Α-­.|α-­.|Α-­.|Α-­.|α-­.|Α-­.)KJ", true},
+    {R"KJ({'Α-­­'.lower()}|{'Α-­­'.capitalize()}|{'Α-­­'.title()}|{'Α-­­'.swapcase()}|{'Α-­­'|title}|{'Α-­­'|capitalize}|{'Α-­­'|lower}|{'Α-­­'|upper})KJ", R"KJ(α-­­|Α-­­|Α-­­|α-­­|Α-­­|Α-­­|α-­­|Α-­­)KJ", true},
+    {R"KJ({'Α-­ '.lower()}|{'Α-­ '.capitalize()}|{'Α-­ '.title()}|{'Α-­ '.swapcase()}|{'Α-­ '|title}|{'Α-­ '|capitalize}|{'Α-­ '|lower}|{'Α-­ '|upper})KJ", R"KJ(α-­ |Α-­ |Α-­ |α-­ |Α-­ |Α-­ |α-­ |Α-­ )KJ", true},
+    {R"KJ({'Α-­-'.lower()}|{'Α-­-'.capitalize()}|{'Α-­-'.title()}|{'Α-­-'.swapcase()}|{'Α-­-'|title}|{'Α-­-'|capitalize}|{'Α-­-'|lower}|{'Α-­-'|upper})KJ", R"KJ(α-­-|Α-­-|Α-­-|α-­-|Α-­-|Α-­-|α-­-|Α-­-)KJ", true},
+    {R"KJ({'Α- Α'.lower()}|{'Α- Α'.capitalize()}|{'Α- Α'.title()}|{'Α- Α'.swapcase()}|{'Α- Α'|title}|{'Α- Α'|capitalize}|{'Α- Α'|lower}|{'Α- Α'|upper})KJ", R"KJ(α- α|Α- α|Α- Α|α- α|Α- Α|Α- α|α- α|Α- Α)KJ", true},
+    {R"KJ({'Α- Σ'.lower()}|{'Α- Σ'.capitalize()}|{'Α- Σ'.title()}|{'Α- Σ'.swapcase()}|{'Α- Σ'|title}|{'Α- Σ'|capitalize}|{'Α- Σ'|lower}|{'Α- Σ'|upper})KJ", R"KJ(α- σ|Α- σ|Α- Σ|α- σ|Α- Σ|Α- σ|α- σ|Α- Σ)KJ", true},
+    {R"KJ({'Α- σ'.lower()}|{'Α- σ'.capitalize()}|{'Α- σ'.title()}|{'Α- σ'.swapcase()}|{'Α- σ'|title}|{'Α- σ'|capitalize}|{'Α- σ'|lower}|{'Α- σ'|upper})KJ", R"KJ(α- σ|Α- σ|Α- Σ|α- Σ|Α- Σ|Α- σ|α- σ|Α- Σ)KJ", true},
+    {R"KJ({'Α- .'.lower()}|{'Α- .'.capitalize()}|{'Α- .'.title()}|{'Α- .'.swapcase()}|{'Α- .'|title}|{'Α- .'|capitalize}|{'Α- .'|lower}|{'Α- .'|upper})KJ", R"KJ(α- .|Α- .|Α- .|α- .|Α- .|Α- .|α- .|Α- .)KJ", true},
+    {R"KJ({'Α- ­'.lower()}|{'Α- ­'.capitalize()}|{'Α- ­'.title()}|{'Α- ­'.swapcase()}|{'Α- ­'|title}|{'Α- ­'|capitalize}|{'Α- ­'|lower}|{'Α- ­'|upper})KJ", R"KJ(α- ­|Α- ­|Α- ­|α- ­|Α- ­|Α- ­|α- ­|Α- ­)KJ", true},
+    {R"KJ({'Α-  '.lower()}|{'Α-  '.capitalize()}|{'Α-  '.title()}|{'Α-  '.swapcase()}|{'Α-  '|title}|{'Α-  '|capitalize}|{'Α-  '|lower}|{'Α-  '|upper})KJ", R"KJ(α-  |Α-  |Α-  |α-  |Α-  |Α-  |α-  |Α-  )KJ", true},
+    {R"KJ({'Α- -'.lower()}|{'Α- -'.capitalize()}|{'Α- -'.title()}|{'Α- -'.swapcase()}|{'Α- -'|title}|{'Α- -'|capitalize}|{'Α- -'|lower}|{'Α- -'|upper})KJ", R"KJ(α- -|Α- -|Α- -|α- -|Α- -|Α- -|α- -|Α- -)KJ", true},
+    {R"KJ({'Α--Α'.lower()}|{'Α--Α'.capitalize()}|{'Α--Α'.title()}|{'Α--Α'.swapcase()}|{'Α--Α'|title}|{'Α--Α'|capitalize}|{'Α--Α'|lower}|{'Α--Α'|upper})KJ", R"KJ(α--α|Α--α|Α--Α|α--α|Α--Α|Α--α|α--α|Α--Α)KJ", true},
+    {R"KJ({'Α--Σ'.lower()}|{'Α--Σ'.capitalize()}|{'Α--Σ'.title()}|{'Α--Σ'.swapcase()}|{'Α--Σ'|title}|{'Α--Σ'|capitalize}|{'Α--Σ'|lower}|{'Α--Σ'|upper})KJ", R"KJ(α--σ|Α--σ|Α--Σ|α--σ|Α--Σ|Α--σ|α--σ|Α--Σ)KJ", true},
+    {R"KJ({'Α--σ'.lower()}|{'Α--σ'.capitalize()}|{'Α--σ'.title()}|{'Α--σ'.swapcase()}|{'Α--σ'|title}|{'Α--σ'|capitalize}|{'Α--σ'|lower}|{'Α--σ'|upper})KJ", R"KJ(α--σ|Α--σ|Α--Σ|α--Σ|Α--Σ|Α--σ|α--σ|Α--Σ)KJ", true},
+    {R"KJ({'Α--.'.lower()}|{'Α--.'.capitalize()}|{'Α--.'.title()}|{'Α--.'.swapcase()}|{'Α--.'|title}|{'Α--.'|capitalize}|{'Α--.'|lower}|{'Α--.'|upper})KJ", R"KJ(α--.|Α--.|Α--.|α--.|Α--.|Α--.|α--.|Α--.)KJ", true},
+    {R"KJ({'Α--­'.lower()}|{'Α--­'.capitalize()}|{'Α--­'.title()}|{'Α--­'.swapcase()}|{'Α--­'|title}|{'Α--­'|capitalize}|{'Α--­'|lower}|{'Α--­'|upper})KJ", R"KJ(α--­|Α--­|Α--­|α--­|Α--­|Α--­|α--­|Α--­)KJ", true},
+    {R"KJ({'Α-- '.lower()}|{'Α-- '.capitalize()}|{'Α-- '.title()}|{'Α-- '.swapcase()}|{'Α-- '|title}|{'Α-- '|capitalize}|{'Α-- '|lower}|{'Α-- '|upper})KJ", R"KJ(α-- |Α-- |Α-- |α-- |Α-- |Α-- |α-- |Α-- )KJ", true},
+    {R"KJ({'Α---'.lower()}|{'Α---'.capitalize()}|{'Α---'.title()}|{'Α---'.swapcase()}|{'Α---'|title}|{'Α---'|capitalize}|{'Α---'|lower}|{'Α---'|upper})KJ", R"KJ(α---|Α---|Α---|α---|Α---|Α---|α---|Α---)KJ", true},
+    {R"KJ({'ΣΑΑΑ'.lower()}|{'ΣΑΑΑ'.capitalize()}|{'ΣΑΑΑ'.title()}|{'ΣΑΑΑ'.swapcase()}|{'ΣΑΑΑ'|title}|{'ΣΑΑΑ'|capitalize}|{'ΣΑΑΑ'|lower}|{'ΣΑΑΑ'|upper})KJ", R"KJ(σααα|Σααα|Σααα|σααα|Σααα|Σααα|σααα|ΣΑΑΑ)KJ", true},
+    {R"KJ({'ΣΑΑΣ'.lower()}|{'ΣΑΑΣ'.capitalize()}|{'ΣΑΑΣ'.title()}|{'ΣΑΑΣ'.swapcase()}|{'ΣΑΑΣ'|title}|{'ΣΑΑΣ'|capitalize}|{'ΣΑΑΣ'|lower}|{'ΣΑΑΣ'|upper})KJ", R"KJ(σαας|Σαας|Σαας|σαας|Σαας|Σαας|σαας|ΣΑΑΣ)KJ", true},
+    {R"KJ({'ΣΑΑσ'.lower()}|{'ΣΑΑσ'.capitalize()}|{'ΣΑΑσ'.title()}|{'ΣΑΑσ'.swapcase()}|{'ΣΑΑσ'|title}|{'ΣΑΑσ'|capitalize}|{'ΣΑΑσ'|lower}|{'ΣΑΑσ'|upper})KJ", R"KJ(σαασ|Σαασ|Σαασ|σααΣ|Σαασ|Σαασ|σαασ|ΣΑΑΣ)KJ", true},
+    {R"KJ({'ΣΑΑ.'.lower()}|{'ΣΑΑ.'.capitalize()}|{'ΣΑΑ.'.title()}|{'ΣΑΑ.'.swapcase()}|{'ΣΑΑ.'|title}|{'ΣΑΑ.'|capitalize}|{'ΣΑΑ.'|lower}|{'ΣΑΑ.'|upper})KJ", R"KJ(σαα.|Σαα.|Σαα.|σαα.|Σαα.|Σαα.|σαα.|ΣΑΑ.)KJ", true},
+    {R"KJ({'ΣΑΑ­'.lower()}|{'ΣΑΑ­'.capitalize()}|{'ΣΑΑ­'.title()}|{'ΣΑΑ­'.swapcase()}|{'ΣΑΑ­'|title}|{'ΣΑΑ­'|capitalize}|{'ΣΑΑ­'|lower}|{'ΣΑΑ­'|upper})KJ", R"KJ(σαα­|Σαα­|Σαα­|σαα­|Σαα­|Σαα­|σαα­|ΣΑΑ­)KJ", true},
+    {R"KJ({'ΣΑΑ '.lower()}|{'ΣΑΑ '.capitalize()}|{'ΣΑΑ '.title()}|{'ΣΑΑ '.swapcase()}|{'ΣΑΑ '|title}|{'ΣΑΑ '|capitalize}|{'ΣΑΑ '|lower}|{'ΣΑΑ '|upper})KJ", R"KJ(σαα |Σαα |Σαα |σαα |Σαα |Σαα |σαα |ΣΑΑ )KJ", true},
+    {R"KJ({'ΣΑΑ-'.lower()}|{'ΣΑΑ-'.capitalize()}|{'ΣΑΑ-'.title()}|{'ΣΑΑ-'.swapcase()}|{'ΣΑΑ-'|title}|{'ΣΑΑ-'|capitalize}|{'ΣΑΑ-'|lower}|{'ΣΑΑ-'|upper})KJ", R"KJ(σαα-|Σαα-|Σαα-|σαα-|Σαα-|Σαα-|σαα-|ΣΑΑ-)KJ", true},
+    {R"KJ({'ΣΑΣΑ'.lower()}|{'ΣΑΣΑ'.capitalize()}|{'ΣΑΣΑ'.title()}|{'ΣΑΣΑ'.swapcase()}|{'ΣΑΣΑ'|title}|{'ΣΑΣΑ'|capitalize}|{'ΣΑΣΑ'|lower}|{'ΣΑΣΑ'|upper})KJ", R"KJ(σασα|Σασα|Σασα|σασα|Σασα|Σασα|σασα|ΣΑΣΑ)KJ", true},
+    {R"KJ({'ΣΑΣΣ'.lower()}|{'ΣΑΣΣ'.capitalize()}|{'ΣΑΣΣ'.title()}|{'ΣΑΣΣ'.swapcase()}|{'ΣΑΣΣ'|title}|{'ΣΑΣΣ'|capitalize}|{'ΣΑΣΣ'|lower}|{'ΣΑΣΣ'|upper})KJ", R"KJ(σασς|Σασς|Σασς|σασς|Σασς|Σασς|σασς|ΣΑΣΣ)KJ", true},
+    {R"KJ({'ΣΑΣσ'.lower()}|{'ΣΑΣσ'.capitalize()}|{'ΣΑΣσ'.title()}|{'ΣΑΣσ'.swapcase()}|{'ΣΑΣσ'|title}|{'ΣΑΣσ'|capitalize}|{'ΣΑΣσ'|lower}|{'ΣΑΣσ'|upper})KJ", R"KJ(σασσ|Σασσ|Σασσ|σασΣ|Σασσ|Σασσ|σασσ|ΣΑΣΣ)KJ", true},
+    {R"KJ({'ΣΑΣ.'.lower()}|{'ΣΑΣ.'.capitalize()}|{'ΣΑΣ.'.title()}|{'ΣΑΣ.'.swapcase()}|{'ΣΑΣ.'|title}|{'ΣΑΣ.'|capitalize}|{'ΣΑΣ.'|lower}|{'ΣΑΣ.'|upper})KJ", R"KJ(σας.|Σας.|Σας.|σας.|Σας.|Σας.|σας.|ΣΑΣ.)KJ", true},
+    {R"KJ({'ΣΑΣ­'.lower()}|{'ΣΑΣ­'.capitalize()}|{'ΣΑΣ­'.title()}|{'ΣΑΣ­'.swapcase()}|{'ΣΑΣ­'|title}|{'ΣΑΣ­'|capitalize}|{'ΣΑΣ­'|lower}|{'ΣΑΣ­'|upper})KJ", R"KJ(σας­|Σας­|Σας­|σας­|Σας­|Σας­|σας­|ΣΑΣ­)KJ", true},
+    {R"KJ({'ΣΑΣ '.lower()}|{'ΣΑΣ '.capitalize()}|{'ΣΑΣ '.title()}|{'ΣΑΣ '.swapcase()}|{'ΣΑΣ '|title}|{'ΣΑΣ '|capitalize}|{'ΣΑΣ '|lower}|{'ΣΑΣ '|upper})KJ", R"KJ(σας |Σας |Σας |σας |Σας |Σας |σας |ΣΑΣ )KJ", true},
+    {R"KJ({'ΣΑΣ-'.lower()}|{'ΣΑΣ-'.capitalize()}|{'ΣΑΣ-'.title()}|{'ΣΑΣ-'.swapcase()}|{'ΣΑΣ-'|title}|{'ΣΑΣ-'|capitalize}|{'ΣΑΣ-'|lower}|{'ΣΑΣ-'|upper})KJ", R"KJ(σας-|Σας-|Σας-|σας-|Σας-|Σας-|σας-|ΣΑΣ-)KJ", true},
+    {R"KJ({'ΣΑσΑ'.lower()}|{'ΣΑσΑ'.capitalize()}|{'ΣΑσΑ'.title()}|{'ΣΑσΑ'.swapcase()}|{'ΣΑσΑ'|title}|{'ΣΑσΑ'|capitalize}|{'ΣΑσΑ'|lower}|{'ΣΑσΑ'|upper})KJ", R"KJ(σασα|Σασα|Σασα|σαΣα|Σασα|Σασα|σασα|ΣΑΣΑ)KJ", true},
+    {R"KJ({'ΣΑσΣ'.lower()}|{'ΣΑσΣ'.capitalize()}|{'ΣΑσΣ'.title()}|{'ΣΑσΣ'.swapcase()}|{'ΣΑσΣ'|title}|{'ΣΑσΣ'|capitalize}|{'ΣΑσΣ'|lower}|{'ΣΑσΣ'|upper})KJ", R"KJ(σασς|Σασς|Σασς|σαΣς|Σασς|Σασς|σασς|ΣΑΣΣ)KJ", true},
+    {R"KJ({'ΣΑσσ'.lower()}|{'ΣΑσσ'.capitalize()}|{'ΣΑσσ'.title()}|{'ΣΑσσ'.swapcase()}|{'ΣΑσσ'|title}|{'ΣΑσσ'|capitalize}|{'ΣΑσσ'|lower}|{'ΣΑσσ'|upper})KJ", R"KJ(σασσ|Σασσ|Σασσ|σαΣΣ|Σασσ|Σασσ|σασσ|ΣΑΣΣ)KJ", true},
+    {R"KJ({'ΣΑσ.'.lower()}|{'ΣΑσ.'.capitalize()}|{'ΣΑσ.'.title()}|{'ΣΑσ.'.swapcase()}|{'ΣΑσ.'|title}|{'ΣΑσ.'|capitalize}|{'ΣΑσ.'|lower}|{'ΣΑσ.'|upper})KJ", R"KJ(σασ.|Σασ.|Σασ.|σαΣ.|Σασ.|Σασ.|σασ.|ΣΑΣ.)KJ", true},
+    {R"KJ({'ΣΑσ­'.lower()}|{'ΣΑσ­'.capitalize()}|{'ΣΑσ­'.title()}|{'ΣΑσ­'.swapcase()}|{'ΣΑσ­'|title}|{'ΣΑσ­'|capitalize}|{'ΣΑσ­'|lower}|{'ΣΑσ­'|upper})KJ", R"KJ(σασ­|Σασ­|Σασ­|σαΣ­|Σασ­|Σασ­|σασ­|ΣΑΣ­)KJ", true},
+    {R"KJ({'ΣΑσ '.lower()}|{'ΣΑσ '.capitalize()}|{'ΣΑσ '.title()}|{'ΣΑσ '.swapcase()}|{'ΣΑσ '|title}|{'ΣΑσ '|capitalize}|{'ΣΑσ '|lower}|{'ΣΑσ '|upper})KJ", R"KJ(σασ |Σασ |Σασ |σαΣ |Σασ |Σασ |σασ |ΣΑΣ )KJ", true},
+    {R"KJ({'ΣΑσ-'.lower()}|{'ΣΑσ-'.capitalize()}|{'ΣΑσ-'.title()}|{'ΣΑσ-'.swapcase()}|{'ΣΑσ-'|title}|{'ΣΑσ-'|capitalize}|{'ΣΑσ-'|lower}|{'ΣΑσ-'|upper})KJ", R"KJ(σασ-|Σασ-|Σασ-|σαΣ-|Σασ-|Σασ-|σασ-|ΣΑΣ-)KJ", true},
+    {R"KJ({'ΣΑ.Α'.lower()}|{'ΣΑ.Α'.capitalize()}|{'ΣΑ.Α'.title()}|{'ΣΑ.Α'.swapcase()}|{'ΣΑ.Α'|title}|{'ΣΑ.Α'|capitalize}|{'ΣΑ.Α'|lower}|{'ΣΑ.Α'|upper})KJ", R"KJ(σα.α|Σα.α|Σα.Α|σα.α|Σα.α|Σα.α|σα.α|ΣΑ.Α)KJ", true},
+    {R"KJ({'ΣΑ.Σ'.lower()}|{'ΣΑ.Σ'.capitalize()}|{'ΣΑ.Σ'.title()}|{'ΣΑ.Σ'.swapcase()}|{'ΣΑ.Σ'|title}|{'ΣΑ.Σ'|capitalize}|{'ΣΑ.Σ'|lower}|{'ΣΑ.Σ'|upper})KJ", R"KJ(σα.ς|Σα.ς|Σα.Σ|σα.ς|Σα.ς|Σα.ς|σα.ς|ΣΑ.Σ)KJ", true},
+    {R"KJ({'ΣΑ.σ'.lower()}|{'ΣΑ.σ'.capitalize()}|{'ΣΑ.σ'.title()}|{'ΣΑ.σ'.swapcase()}|{'ΣΑ.σ'|title}|{'ΣΑ.σ'|capitalize}|{'ΣΑ.σ'|lower}|{'ΣΑ.σ'|upper})KJ", R"KJ(σα.σ|Σα.σ|Σα.Σ|σα.Σ|Σα.σ|Σα.σ|σα.σ|ΣΑ.Σ)KJ", true},
+    {R"KJ({'ΣΑ..'.lower()}|{'ΣΑ..'.capitalize()}|{'ΣΑ..'.title()}|{'ΣΑ..'.swapcase()}|{'ΣΑ..'|title}|{'ΣΑ..'|capitalize}|{'ΣΑ..'|lower}|{'ΣΑ..'|upper})KJ", R"KJ(σα..|Σα..|Σα..|σα..|Σα..|Σα..|σα..|ΣΑ..)KJ", true},
+    {R"KJ({'ΣΑ.­'.lower()}|{'ΣΑ.­'.capitalize()}|{'ΣΑ.­'.title()}|{'ΣΑ.­'.swapcase()}|{'ΣΑ.­'|title}|{'ΣΑ.­'|capitalize}|{'ΣΑ.­'|lower}|{'ΣΑ.­'|upper})KJ", R"KJ(σα.­|Σα.­|Σα.­|σα.­|Σα.­|Σα.­|σα.­|ΣΑ.­)KJ", true},
+    {R"KJ({'ΣΑ. '.lower()}|{'ΣΑ. '.capitalize()}|{'ΣΑ. '.title()}|{'ΣΑ. '.swapcase()}|{'ΣΑ. '|title}|{'ΣΑ. '|capitalize}|{'ΣΑ. '|lower}|{'ΣΑ. '|upper})KJ", R"KJ(σα. |Σα. |Σα. |σα. |Σα. |Σα. |σα. |ΣΑ. )KJ", true},
+    {R"KJ({'ΣΑ.-'.lower()}|{'ΣΑ.-'.capitalize()}|{'ΣΑ.-'.title()}|{'ΣΑ.-'.swapcase()}|{'ΣΑ.-'|title}|{'ΣΑ.-'|capitalize}|{'ΣΑ.-'|lower}|{'ΣΑ.-'|upper})KJ", R"KJ(σα.-|Σα.-|Σα.-|σα.-|Σα.-|Σα.-|σα.-|ΣΑ.-)KJ", true},
+    {R"KJ({'ΣΑ­Α'.lower()}|{'ΣΑ­Α'.capitalize()}|{'ΣΑ­Α'.title()}|{'ΣΑ­Α'.swapcase()}|{'ΣΑ­Α'|title}|{'ΣΑ­Α'|capitalize}|{'ΣΑ­Α'|lower}|{'ΣΑ­Α'|upper})KJ", R"KJ(σα­α|Σα­α|Σα­Α|σα­α|Σα­α|Σα­α|σα­α|ΣΑ­Α)KJ", true},
+    {R"KJ({'ΣΑ­Σ'.lower()}|{'ΣΑ­Σ'.capitalize()}|{'ΣΑ­Σ'.title()}|{'ΣΑ­Σ'.swapcase()}|{'ΣΑ­Σ'|title}|{'ΣΑ­Σ'|capitalize}|{'ΣΑ­Σ'|lower}|{'ΣΑ­Σ'|upper})KJ", R"KJ(σα­ς|Σα­ς|Σα­Σ|σα­ς|Σα­ς|Σα­ς|σα­ς|ΣΑ­Σ)KJ", true},
+    {R"KJ({'ΣΑ­σ'.lower()}|{'ΣΑ­σ'.capitalize()}|{'ΣΑ­σ'.title()}|{'ΣΑ­σ'.swapcase()}|{'ΣΑ­σ'|title}|{'ΣΑ­σ'|capitalize}|{'ΣΑ­σ'|lower}|{'ΣΑ­σ'|upper})KJ", R"KJ(σα­σ|Σα­σ|Σα­Σ|σα­Σ|Σα­σ|Σα­σ|σα­σ|ΣΑ­Σ)KJ", true},
+    {R"KJ({'ΣΑ­.'.lower()}|{'ΣΑ­.'.capitalize()}|{'ΣΑ­.'.title()}|{'ΣΑ­.'.swapcase()}|{'ΣΑ­.'|title}|{'ΣΑ­.'|capitalize}|{'ΣΑ­.'|lower}|{'ΣΑ­.'|upper})KJ", R"KJ(σα­.|Σα­.|Σα­.|σα­.|Σα­.|Σα­.|σα­.|ΣΑ­.)KJ", true},
+    {R"KJ({'ΣΑ­­'.lower()}|{'ΣΑ­­'.capitalize()}|{'ΣΑ­­'.title()}|{'ΣΑ­­'.swapcase()}|{'ΣΑ­­'|title}|{'ΣΑ­­'|capitalize}|{'ΣΑ­­'|lower}|{'ΣΑ­­'|upper})KJ", R"KJ(σα­­|Σα­­|Σα­­|σα­­|Σα­­|Σα­­|σα­­|ΣΑ­­)KJ", true},
+    {R"KJ({'ΣΑ­ '.lower()}|{'ΣΑ­ '.capitalize()}|{'ΣΑ­ '.title()}|{'ΣΑ­ '.swapcase()}|{'ΣΑ­ '|title}|{'ΣΑ­ '|capitalize}|{'ΣΑ­ '|lower}|{'ΣΑ­ '|upper})KJ", R"KJ(σα­ |Σα­ |Σα­ |σα­ |Σα­ |Σα­ |σα­ |ΣΑ­ )KJ", true},
+    {R"KJ({'ΣΑ­-'.lower()}|{'ΣΑ­-'.capitalize()}|{'ΣΑ­-'.title()}|{'ΣΑ­-'.swapcase()}|{'ΣΑ­-'|title}|{'ΣΑ­-'|capitalize}|{'ΣΑ­-'|lower}|{'ΣΑ­-'|upper})KJ", R"KJ(σα­-|Σα­-|Σα­-|σα­-|Σα­-|Σα­-|σα­-|ΣΑ­-)KJ", true},
+    {R"KJ({'ΣΑ Α'.lower()}|{'ΣΑ Α'.capitalize()}|{'ΣΑ Α'.title()}|{'ΣΑ Α'.swapcase()}|{'ΣΑ Α'|title}|{'ΣΑ Α'|capitalize}|{'ΣΑ Α'|lower}|{'ΣΑ Α'|upper})KJ", R"KJ(σα α|Σα α|Σα Α|σα α|Σα Α|Σα α|σα α|ΣΑ Α)KJ", true},
+    {R"KJ({'ΣΑ Σ'.lower()}|{'ΣΑ Σ'.capitalize()}|{'ΣΑ Σ'.title()}|{'ΣΑ Σ'.swapcase()}|{'ΣΑ Σ'|title}|{'ΣΑ Σ'|capitalize}|{'ΣΑ Σ'|lower}|{'ΣΑ Σ'|upper})KJ", R"KJ(σα σ|Σα σ|Σα Σ|σα σ|Σα Σ|Σα σ|σα σ|ΣΑ Σ)KJ", true},
+    {R"KJ({'ΣΑ σ'.lower()}|{'ΣΑ σ'.capitalize()}|{'ΣΑ σ'.title()}|{'ΣΑ σ'.swapcase()}|{'ΣΑ σ'|title}|{'ΣΑ σ'|capitalize}|{'ΣΑ σ'|lower}|{'ΣΑ σ'|upper})KJ", R"KJ(σα σ|Σα σ|Σα Σ|σα Σ|Σα Σ|Σα σ|σα σ|ΣΑ Σ)KJ", true},
+    {R"KJ({'ΣΑ .'.lower()}|{'ΣΑ .'.capitalize()}|{'ΣΑ .'.title()}|{'ΣΑ .'.swapcase()}|{'ΣΑ .'|title}|{'ΣΑ .'|capitalize}|{'ΣΑ .'|lower}|{'ΣΑ .'|upper})KJ", R"KJ(σα .|Σα .|Σα .|σα .|Σα .|Σα .|σα .|ΣΑ .)KJ", true},
+    {R"KJ({'ΣΑ ­'.lower()}|{'ΣΑ ­'.capitalize()}|{'ΣΑ ­'.title()}|{'ΣΑ ­'.swapcase()}|{'ΣΑ ­'|title}|{'ΣΑ ­'|capitalize}|{'ΣΑ ­'|lower}|{'ΣΑ ­'|upper})KJ", R"KJ(σα ­|Σα ­|Σα ­|σα ­|Σα ­|Σα ­|σα ­|ΣΑ ­)KJ", true},
+    {R"KJ({'ΣΑ  '.lower()}|{'ΣΑ  '.capitalize()}|{'ΣΑ  '.title()}|{'ΣΑ  '.swapcase()}|{'ΣΑ  '|title}|{'ΣΑ  '|capitalize}|{'ΣΑ  '|lower}|{'ΣΑ  '|upper})KJ", R"KJ(σα  |Σα  |Σα  |σα  |Σα  |Σα  |σα  |ΣΑ  )KJ", true},
+    {R"KJ({'ΣΑ -'.lower()}|{'ΣΑ -'.capitalize()}|{'ΣΑ -'.title()}|{'ΣΑ -'.swapcase()}|{'ΣΑ -'|title}|{'ΣΑ -'|capitalize}|{'ΣΑ -'|lower}|{'ΣΑ -'|upper})KJ", R"KJ(σα -|Σα -|Σα -|σα -|Σα -|Σα -|σα -|ΣΑ -)KJ", true},
+    {R"KJ({'ΣΑ-Α'.lower()}|{'ΣΑ-Α'.capitalize()}|{'ΣΑ-Α'.title()}|{'ΣΑ-Α'.swapcase()}|{'ΣΑ-Α'|title}|{'ΣΑ-Α'|capitalize}|{'ΣΑ-Α'|lower}|{'ΣΑ-Α'|upper})KJ", R"KJ(σα-α|Σα-α|Σα-Α|σα-α|Σα-Α|Σα-α|σα-α|ΣΑ-Α)KJ", true},
+    {R"KJ({'ΣΑ-Σ'.lower()}|{'ΣΑ-Σ'.capitalize()}|{'ΣΑ-Σ'.title()}|{'ΣΑ-Σ'.swapcase()}|{'ΣΑ-Σ'|title}|{'ΣΑ-Σ'|capitalize}|{'ΣΑ-Σ'|lower}|{'ΣΑ-Σ'|upper})KJ", R"KJ(σα-σ|Σα-σ|Σα-Σ|σα-σ|Σα-Σ|Σα-σ|σα-σ|ΣΑ-Σ)KJ", true},
+    {R"KJ({'ΣΑ-σ'.lower()}|{'ΣΑ-σ'.capitalize()}|{'ΣΑ-σ'.title()}|{'ΣΑ-σ'.swapcase()}|{'ΣΑ-σ'|title}|{'ΣΑ-σ'|capitalize}|{'ΣΑ-σ'|lower}|{'ΣΑ-σ'|upper})KJ", R"KJ(σα-σ|Σα-σ|Σα-Σ|σα-Σ|Σα-Σ|Σα-σ|σα-σ|ΣΑ-Σ)KJ", true},
+    {R"KJ({'ΣΑ-.'.lower()}|{'ΣΑ-.'.capitalize()}|{'ΣΑ-.'.title()}|{'ΣΑ-.'.swapcase()}|{'ΣΑ-.'|title}|{'ΣΑ-.'|capitalize}|{'ΣΑ-.'|lower}|{'ΣΑ-.'|upper})KJ", R"KJ(σα-.|Σα-.|Σα-.|σα-.|Σα-.|Σα-.|σα-.|ΣΑ-.)KJ", true},
+    {R"KJ({'ΣΑ-­'.lower()}|{'ΣΑ-­'.capitalize()}|{'ΣΑ-­'.title()}|{'ΣΑ-­'.swapcase()}|{'ΣΑ-­'|title}|{'ΣΑ-­'|capitalize}|{'ΣΑ-­'|lower}|{'ΣΑ-­'|upper})KJ", R"KJ(σα-­|Σα-­|Σα-­|σα-­|Σα-­|Σα-­|σα-­|ΣΑ-­)KJ", true},
+    {R"KJ({'ΣΑ- '.lower()}|{'ΣΑ- '.capitalize()}|{'ΣΑ- '.title()}|{'ΣΑ- '.swapcase()}|{'ΣΑ- '|title}|{'ΣΑ- '|capitalize}|{'ΣΑ- '|lower}|{'ΣΑ- '|upper})KJ", R"KJ(σα- |Σα- |Σα- |σα- |Σα- |Σα- |σα- |ΣΑ- )KJ", true},
+    {R"KJ({'ΣΑ--'.lower()}|{'ΣΑ--'.capitalize()}|{'ΣΑ--'.title()}|{'ΣΑ--'.swapcase()}|{'ΣΑ--'|title}|{'ΣΑ--'|capitalize}|{'ΣΑ--'|lower}|{'ΣΑ--'|upper})KJ", R"KJ(σα--|Σα--|Σα--|σα--|Σα--|Σα--|σα--|ΣΑ--)KJ", true},
+    {R"KJ({'ΣΣΑΑ'.lower()}|{'ΣΣΑΑ'.capitalize()}|{'ΣΣΑΑ'.title()}|{'ΣΣΑΑ'.swapcase()}|{'ΣΣΑΑ'|title}|{'ΣΣΑΑ'|capitalize}|{'ΣΣΑΑ'|lower}|{'ΣΣΑΑ'|upper})KJ", R"KJ(σσαα|Σσαα|Σσαα|σσαα|Σσαα|Σσαα|σσαα|ΣΣΑΑ)KJ", true},
+    {R"KJ({'ΣΣΑΣ'.lower()}|{'ΣΣΑΣ'.capitalize()}|{'ΣΣΑΣ'.title()}|{'ΣΣΑΣ'.swapcase()}|{'ΣΣΑΣ'|title}|{'ΣΣΑΣ'|capitalize}|{'ΣΣΑΣ'|lower}|{'ΣΣΑΣ'|upper})KJ", R"KJ(σσας|Σσας|Σσας|σσας|Σσας|Σσας|σσας|ΣΣΑΣ)KJ", true},
+    {R"KJ({'ΣΣΑσ'.lower()}|{'ΣΣΑσ'.capitalize()}|{'ΣΣΑσ'.title()}|{'ΣΣΑσ'.swapcase()}|{'ΣΣΑσ'|title}|{'ΣΣΑσ'|capitalize}|{'ΣΣΑσ'|lower}|{'ΣΣΑσ'|upper})KJ", R"KJ(σσασ|Σσασ|Σσασ|σσαΣ|Σσασ|Σσασ|σσασ|ΣΣΑΣ)KJ", true},
+    {R"KJ({'ΣΣΑ.'.lower()}|{'ΣΣΑ.'.capitalize()}|{'ΣΣΑ.'.title()}|{'ΣΣΑ.'.swapcase()}|{'ΣΣΑ.'|title}|{'ΣΣΑ.'|capitalize}|{'ΣΣΑ.'|lower}|{'ΣΣΑ.'|upper})KJ", R"KJ(σσα.|Σσα.|Σσα.|σσα.|Σσα.|Σσα.|σσα.|ΣΣΑ.)KJ", true},
+    {R"KJ({'ΣΣΑ­'.lower()}|{'ΣΣΑ­'.capitalize()}|{'ΣΣΑ­'.title()}|{'ΣΣΑ­'.swapcase()}|{'ΣΣΑ­'|title}|{'ΣΣΑ­'|capitalize}|{'ΣΣΑ­'|lower}|{'ΣΣΑ­'|upper})KJ", R"KJ(σσα­|Σσα­|Σσα­|σσα­|Σσα­|Σσα­|σσα­|ΣΣΑ­)KJ", true},
+    {R"KJ({'ΣΣΑ '.lower()}|{'ΣΣΑ '.capitalize()}|{'ΣΣΑ '.title()}|{'ΣΣΑ '.swapcase()}|{'ΣΣΑ '|title}|{'ΣΣΑ '|capitalize}|{'ΣΣΑ '|lower}|{'ΣΣΑ '|upper})KJ", R"KJ(σσα |Σσα |Σσα |σσα |Σσα |Σσα |σσα |ΣΣΑ )KJ", true},
+    {R"KJ({'ΣΣΑ-'.lower()}|{'ΣΣΑ-'.capitalize()}|{'ΣΣΑ-'.title()}|{'ΣΣΑ-'.swapcase()}|{'ΣΣΑ-'|title}|{'ΣΣΑ-'|capitalize}|{'ΣΣΑ-'|lower}|{'ΣΣΑ-'|upper})KJ", R"KJ(σσα-|Σσα-|Σσα-|σσα-|Σσα-|Σσα-|σσα-|ΣΣΑ-)KJ", true},
+    {R"KJ({'ΣΣΣΑ'.lower()}|{'ΣΣΣΑ'.capitalize()}|{'ΣΣΣΑ'.title()}|{'ΣΣΣΑ'.swapcase()}|{'ΣΣΣΑ'|title}|{'ΣΣΣΑ'|capitalize}|{'ΣΣΣΑ'|lower}|{'ΣΣΣΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|σσσα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'ΣΣΣΣ'.lower()}|{'ΣΣΣΣ'.capitalize()}|{'ΣΣΣΣ'.title()}|{'ΣΣΣΣ'.swapcase()}|{'ΣΣΣΣ'|title}|{'ΣΣΣΣ'|capitalize}|{'ΣΣΣΣ'|lower}|{'ΣΣΣΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|σσσς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣΣσ'.lower()}|{'ΣΣΣσ'.capitalize()}|{'ΣΣΣσ'.title()}|{'ΣΣΣσ'.swapcase()}|{'ΣΣΣσ'|title}|{'ΣΣΣσ'|capitalize}|{'ΣΣΣσ'|lower}|{'ΣΣΣσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|σσσΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣΣ.'.lower()}|{'ΣΣΣ.'.capitalize()}|{'ΣΣΣ.'.title()}|{'ΣΣΣ.'.swapcase()}|{'ΣΣΣ.'|title}|{'ΣΣΣ.'|capitalize}|{'ΣΣΣ.'|lower}|{'ΣΣΣ.'|upper})KJ", R"KJ(σσς.|Σσς.|Σσς.|σσς.|Σσς.|Σσς.|σσς.|ΣΣΣ.)KJ", true},
+    {R"KJ({'ΣΣΣ­'.lower()}|{'ΣΣΣ­'.capitalize()}|{'ΣΣΣ­'.title()}|{'ΣΣΣ­'.swapcase()}|{'ΣΣΣ­'|title}|{'ΣΣΣ­'|capitalize}|{'ΣΣΣ­'|lower}|{'ΣΣΣ­'|upper})KJ", R"KJ(σσς­|Σσς­|Σσς­|σσς­|Σσς­|Σσς­|σσς­|ΣΣΣ­)KJ", true},
+    {R"KJ({'ΣΣΣ '.lower()}|{'ΣΣΣ '.capitalize()}|{'ΣΣΣ '.title()}|{'ΣΣΣ '.swapcase()}|{'ΣΣΣ '|title}|{'ΣΣΣ '|capitalize}|{'ΣΣΣ '|lower}|{'ΣΣΣ '|upper})KJ", R"KJ(σσς |Σσς |Σσς |σσς |Σσς |Σσς |σσς |ΣΣΣ )KJ", true},
+    {R"KJ({'ΣΣΣ-'.lower()}|{'ΣΣΣ-'.capitalize()}|{'ΣΣΣ-'.title()}|{'ΣΣΣ-'.swapcase()}|{'ΣΣΣ-'|title}|{'ΣΣΣ-'|capitalize}|{'ΣΣΣ-'|lower}|{'ΣΣΣ-'|upper})KJ", R"KJ(σσς-|Σσς-|Σσς-|σσς-|Σσς-|Σσς-|σσς-|ΣΣΣ-)KJ", true},
+    {R"KJ({'ΣΣσΑ'.lower()}|{'ΣΣσΑ'.capitalize()}|{'ΣΣσΑ'.title()}|{'ΣΣσΑ'.swapcase()}|{'ΣΣσΑ'|title}|{'ΣΣσΑ'|capitalize}|{'ΣΣσΑ'|lower}|{'ΣΣσΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|σσΣα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'ΣΣσΣ'.lower()}|{'ΣΣσΣ'.capitalize()}|{'ΣΣσΣ'.title()}|{'ΣΣσΣ'.swapcase()}|{'ΣΣσΣ'|title}|{'ΣΣσΣ'|capitalize}|{'ΣΣσΣ'|lower}|{'ΣΣσΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|σσΣς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣσσ'.lower()}|{'ΣΣσσ'.capitalize()}|{'ΣΣσσ'.title()}|{'ΣΣσσ'.swapcase()}|{'ΣΣσσ'|title}|{'ΣΣσσ'|capitalize}|{'ΣΣσσ'|lower}|{'ΣΣσσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|σσΣΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣΣσ.'.lower()}|{'ΣΣσ.'.capitalize()}|{'ΣΣσ.'.title()}|{'ΣΣσ.'.swapcase()}|{'ΣΣσ.'|title}|{'ΣΣσ.'|capitalize}|{'ΣΣσ.'|lower}|{'ΣΣσ.'|upper})KJ", R"KJ(σσσ.|Σσσ.|Σσσ.|σσΣ.|Σσσ.|Σσσ.|σσσ.|ΣΣΣ.)KJ", true},
+    {R"KJ({'ΣΣσ­'.lower()}|{'ΣΣσ­'.capitalize()}|{'ΣΣσ­'.title()}|{'ΣΣσ­'.swapcase()}|{'ΣΣσ­'|title}|{'ΣΣσ­'|capitalize}|{'ΣΣσ­'|lower}|{'ΣΣσ­'|upper})KJ", R"KJ(σσσ­|Σσσ­|Σσσ­|σσΣ­|Σσσ­|Σσσ­|σσσ­|ΣΣΣ­)KJ", true},
+    {R"KJ({'ΣΣσ '.lower()}|{'ΣΣσ '.capitalize()}|{'ΣΣσ '.title()}|{'ΣΣσ '.swapcase()}|{'ΣΣσ '|title}|{'ΣΣσ '|capitalize}|{'ΣΣσ '|lower}|{'ΣΣσ '|upper})KJ", R"KJ(σσσ |Σσσ |Σσσ |σσΣ |Σσσ |Σσσ |σσσ |ΣΣΣ )KJ", true},
+    {R"KJ({'ΣΣσ-'.lower()}|{'ΣΣσ-'.capitalize()}|{'ΣΣσ-'.title()}|{'ΣΣσ-'.swapcase()}|{'ΣΣσ-'|title}|{'ΣΣσ-'|capitalize}|{'ΣΣσ-'|lower}|{'ΣΣσ-'|upper})KJ", R"KJ(σσσ-|Σσσ-|Σσσ-|σσΣ-|Σσσ-|Σσσ-|σσσ-|ΣΣΣ-)KJ", true},
+    {R"KJ({'ΣΣ.Α'.lower()}|{'ΣΣ.Α'.capitalize()}|{'ΣΣ.Α'.title()}|{'ΣΣ.Α'.swapcase()}|{'ΣΣ.Α'|title}|{'ΣΣ.Α'|capitalize}|{'ΣΣ.Α'|lower}|{'ΣΣ.Α'|upper})KJ", R"KJ(σσ.α|Σσ.α|Σσ.Α|σσ.α|Σσ.α|Σσ.α|σσ.α|ΣΣ.Α)KJ", true},
+    {R"KJ({'ΣΣ.Σ'.lower()}|{'ΣΣ.Σ'.capitalize()}|{'ΣΣ.Σ'.title()}|{'ΣΣ.Σ'.swapcase()}|{'ΣΣ.Σ'|title}|{'ΣΣ.Σ'|capitalize}|{'ΣΣ.Σ'|lower}|{'ΣΣ.Σ'|upper})KJ", R"KJ(σσ.ς|Σσ.ς|Σσ.Σ|σσ.ς|Σσ.ς|Σσ.ς|σσ.ς|ΣΣ.Σ)KJ", true},
+    {R"KJ({'ΣΣ.σ'.lower()}|{'ΣΣ.σ'.capitalize()}|{'ΣΣ.σ'.title()}|{'ΣΣ.σ'.swapcase()}|{'ΣΣ.σ'|title}|{'ΣΣ.σ'|capitalize}|{'ΣΣ.σ'|lower}|{'ΣΣ.σ'|upper})KJ", R"KJ(σσ.σ|Σσ.σ|Σσ.Σ|σσ.Σ|Σσ.σ|Σσ.σ|σσ.σ|ΣΣ.Σ)KJ", true},
+    {R"KJ({'ΣΣ..'.lower()}|{'ΣΣ..'.capitalize()}|{'ΣΣ..'.title()}|{'ΣΣ..'.swapcase()}|{'ΣΣ..'|title}|{'ΣΣ..'|capitalize}|{'ΣΣ..'|lower}|{'ΣΣ..'|upper})KJ", R"KJ(σς..|Σς..|Σς..|σς..|Σσ..|Σς..|σς..|ΣΣ..)KJ", true},
+    {R"KJ({'ΣΣ.­'.lower()}|{'ΣΣ.­'.capitalize()}|{'ΣΣ.­'.title()}|{'ΣΣ.­'.swapcase()}|{'ΣΣ.­'|title}|{'ΣΣ.­'|capitalize}|{'ΣΣ.­'|lower}|{'ΣΣ.­'|upper})KJ", R"KJ(σς.­|Σς.­|Σς.­|σς.­|Σσ.­|Σς.­|σς.­|ΣΣ.­)KJ", true},
+    {R"KJ({'ΣΣ. '.lower()}|{'ΣΣ. '.capitalize()}|{'ΣΣ. '.title()}|{'ΣΣ. '.swapcase()}|{'ΣΣ. '|title}|{'ΣΣ. '|capitalize}|{'ΣΣ. '|lower}|{'ΣΣ. '|upper})KJ", R"KJ(σς. |Σς. |Σς. |σς. |Σσ. |Σς. |σς. |ΣΣ. )KJ", true},
+    {R"KJ({'ΣΣ.-'.lower()}|{'ΣΣ.-'.capitalize()}|{'ΣΣ.-'.title()}|{'ΣΣ.-'.swapcase()}|{'ΣΣ.-'|title}|{'ΣΣ.-'|capitalize}|{'ΣΣ.-'|lower}|{'ΣΣ.-'|upper})KJ", R"KJ(σς.-|Σς.-|Σς.-|σς.-|Σσ.-|Σς.-|σς.-|ΣΣ.-)KJ", true},
+    {R"KJ({'ΣΣ­Α'.lower()}|{'ΣΣ­Α'.capitalize()}|{'ΣΣ­Α'.title()}|{'ΣΣ­Α'.swapcase()}|{'ΣΣ­Α'|title}|{'ΣΣ­Α'|capitalize}|{'ΣΣ­Α'|lower}|{'ΣΣ­Α'|upper})KJ", R"KJ(σσ­α|Σσ­α|Σσ­Α|σσ­α|Σσ­α|Σσ­α|σσ­α|ΣΣ­Α)KJ", true},
+    {R"KJ({'ΣΣ­Σ'.lower()}|{'ΣΣ­Σ'.capitalize()}|{'ΣΣ­Σ'.title()}|{'ΣΣ­Σ'.swapcase()}|{'ΣΣ­Σ'|title}|{'ΣΣ­Σ'|capitalize}|{'ΣΣ­Σ'|lower}|{'ΣΣ­Σ'|upper})KJ", R"KJ(σσ­ς|Σσ­ς|Σσ­Σ|σσ­ς|Σσ­ς|Σσ­ς|σσ­ς|ΣΣ­Σ)KJ", true},
+    {R"KJ({'ΣΣ­σ'.lower()}|{'ΣΣ­σ'.capitalize()}|{'ΣΣ­σ'.title()}|{'ΣΣ­σ'.swapcase()}|{'ΣΣ­σ'|title}|{'ΣΣ­σ'|capitalize}|{'ΣΣ­σ'|lower}|{'ΣΣ­σ'|upper})KJ", R"KJ(σσ­σ|Σσ­σ|Σσ­Σ|σσ­Σ|Σσ­σ|Σσ­σ|σσ­σ|ΣΣ­Σ)KJ", true},
+    {R"KJ({'ΣΣ­.'.lower()}|{'ΣΣ­.'.capitalize()}|{'ΣΣ­.'.title()}|{'ΣΣ­.'.swapcase()}|{'ΣΣ­.'|title}|{'ΣΣ­.'|capitalize}|{'ΣΣ­.'|lower}|{'ΣΣ­.'|upper})KJ", R"KJ(σς­.|Σς­.|Σς­.|σς­.|Σσ­.|Σς­.|σς­.|ΣΣ­.)KJ", true},
+    {R"KJ({'ΣΣ­­'.lower()}|{'ΣΣ­­'.capitalize()}|{'ΣΣ­­'.title()}|{'ΣΣ­­'.swapcase()}|{'ΣΣ­­'|title}|{'ΣΣ­­'|capitalize}|{'ΣΣ­­'|lower}|{'ΣΣ­­'|upper})KJ", R"KJ(σς­­|Σς­­|Σς­­|σς­­|Σσ­­|Σς­­|σς­­|ΣΣ­­)KJ", true},
+    {R"KJ({'ΣΣ­ '.lower()}|{'ΣΣ­ '.capitalize()}|{'ΣΣ­ '.title()}|{'ΣΣ­ '.swapcase()}|{'ΣΣ­ '|title}|{'ΣΣ­ '|capitalize}|{'ΣΣ­ '|lower}|{'ΣΣ­ '|upper})KJ", R"KJ(σς­ |Σς­ |Σς­ |σς­ |Σσ­ |Σς­ |σς­ |ΣΣ­ )KJ", true},
+    {R"KJ({'ΣΣ­-'.lower()}|{'ΣΣ­-'.capitalize()}|{'ΣΣ­-'.title()}|{'ΣΣ­-'.swapcase()}|{'ΣΣ­-'|title}|{'ΣΣ­-'|capitalize}|{'ΣΣ­-'|lower}|{'ΣΣ­-'|upper})KJ", R"KJ(σς­-|Σς­-|Σς­-|σς­-|Σσ­-|Σς­-|σς­-|ΣΣ­-)KJ", true},
+    {R"KJ({'ΣΣ Α'.lower()}|{'ΣΣ Α'.capitalize()}|{'ΣΣ Α'.title()}|{'ΣΣ Α'.swapcase()}|{'ΣΣ Α'|title}|{'ΣΣ Α'|capitalize}|{'ΣΣ Α'|lower}|{'ΣΣ Α'|upper})KJ", R"KJ(σς α|Σς α|Σς Α|σς α|Σσ Α|Σς α|σς α|ΣΣ Α)KJ", true},
+    {R"KJ({'ΣΣ Σ'.lower()}|{'ΣΣ Σ'.capitalize()}|{'ΣΣ Σ'.title()}|{'ΣΣ Σ'.swapcase()}|{'ΣΣ Σ'|title}|{'ΣΣ Σ'|capitalize}|{'ΣΣ Σ'|lower}|{'ΣΣ Σ'|upper})KJ", R"KJ(σς σ|Σς σ|Σς Σ|σς σ|Σσ Σ|Σς σ|σς σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'ΣΣ σ'.lower()}|{'ΣΣ σ'.capitalize()}|{'ΣΣ σ'.title()}|{'ΣΣ σ'.swapcase()}|{'ΣΣ σ'|title}|{'ΣΣ σ'|capitalize}|{'ΣΣ σ'|lower}|{'ΣΣ σ'|upper})KJ", R"KJ(σς σ|Σς σ|Σς Σ|σς Σ|Σσ Σ|Σς σ|σς σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'ΣΣ .'.lower()}|{'ΣΣ .'.capitalize()}|{'ΣΣ .'.title()}|{'ΣΣ .'.swapcase()}|{'ΣΣ .'|title}|{'ΣΣ .'|capitalize}|{'ΣΣ .'|lower}|{'ΣΣ .'|upper})KJ", R"KJ(σς .|Σς .|Σς .|σς .|Σσ .|Σς .|σς .|ΣΣ .)KJ", true},
+    {R"KJ({'ΣΣ ­'.lower()}|{'ΣΣ ­'.capitalize()}|{'ΣΣ ­'.title()}|{'ΣΣ ­'.swapcase()}|{'ΣΣ ­'|title}|{'ΣΣ ­'|capitalize}|{'ΣΣ ­'|lower}|{'ΣΣ ­'|upper})KJ", R"KJ(σς ­|Σς ­|Σς ­|σς ­|Σσ ­|Σς ­|σς ­|ΣΣ ­)KJ", true},
+    {R"KJ({'ΣΣ  '.lower()}|{'ΣΣ  '.capitalize()}|{'ΣΣ  '.title()}|{'ΣΣ  '.swapcase()}|{'ΣΣ  '|title}|{'ΣΣ  '|capitalize}|{'ΣΣ  '|lower}|{'ΣΣ  '|upper})KJ", R"KJ(σς  |Σς  |Σς  |σς  |Σσ  |Σς  |σς  |ΣΣ  )KJ", true},
+    {R"KJ({'ΣΣ -'.lower()}|{'ΣΣ -'.capitalize()}|{'ΣΣ -'.title()}|{'ΣΣ -'.swapcase()}|{'ΣΣ -'|title}|{'ΣΣ -'|capitalize}|{'ΣΣ -'|lower}|{'ΣΣ -'|upper})KJ", R"KJ(σς -|Σς -|Σς -|σς -|Σσ -|Σς -|σς -|ΣΣ -)KJ", true},
+    {R"KJ({'ΣΣ-Α'.lower()}|{'ΣΣ-Α'.capitalize()}|{'ΣΣ-Α'.title()}|{'ΣΣ-Α'.swapcase()}|{'ΣΣ-Α'|title}|{'ΣΣ-Α'|capitalize}|{'ΣΣ-Α'|lower}|{'ΣΣ-Α'|upper})KJ", R"KJ(σς-α|Σς-α|Σς-Α|σς-α|Σσ-Α|Σς-α|σς-α|ΣΣ-Α)KJ", true},
+    {R"KJ({'ΣΣ-Σ'.lower()}|{'ΣΣ-Σ'.capitalize()}|{'ΣΣ-Σ'.title()}|{'ΣΣ-Σ'.swapcase()}|{'ΣΣ-Σ'|title}|{'ΣΣ-Σ'|capitalize}|{'ΣΣ-Σ'|lower}|{'ΣΣ-Σ'|upper})KJ", R"KJ(σς-σ|Σς-σ|Σς-Σ|σς-σ|Σσ-Σ|Σς-σ|σς-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'ΣΣ-σ'.lower()}|{'ΣΣ-σ'.capitalize()}|{'ΣΣ-σ'.title()}|{'ΣΣ-σ'.swapcase()}|{'ΣΣ-σ'|title}|{'ΣΣ-σ'|capitalize}|{'ΣΣ-σ'|lower}|{'ΣΣ-σ'|upper})KJ", R"KJ(σς-σ|Σς-σ|Σς-Σ|σς-Σ|Σσ-Σ|Σς-σ|σς-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'ΣΣ-.'.lower()}|{'ΣΣ-.'.capitalize()}|{'ΣΣ-.'.title()}|{'ΣΣ-.'.swapcase()}|{'ΣΣ-.'|title}|{'ΣΣ-.'|capitalize}|{'ΣΣ-.'|lower}|{'ΣΣ-.'|upper})KJ", R"KJ(σς-.|Σς-.|Σς-.|σς-.|Σσ-.|Σς-.|σς-.|ΣΣ-.)KJ", true},
+    {R"KJ({'ΣΣ-­'.lower()}|{'ΣΣ-­'.capitalize()}|{'ΣΣ-­'.title()}|{'ΣΣ-­'.swapcase()}|{'ΣΣ-­'|title}|{'ΣΣ-­'|capitalize}|{'ΣΣ-­'|lower}|{'ΣΣ-­'|upper})KJ", R"KJ(σς-­|Σς-­|Σς-­|σς-­|Σσ-­|Σς-­|σς-­|ΣΣ-­)KJ", true},
+    {R"KJ({'ΣΣ- '.lower()}|{'ΣΣ- '.capitalize()}|{'ΣΣ- '.title()}|{'ΣΣ- '.swapcase()}|{'ΣΣ- '|title}|{'ΣΣ- '|capitalize}|{'ΣΣ- '|lower}|{'ΣΣ- '|upper})KJ", R"KJ(σς- |Σς- |Σς- |σς- |Σσ- |Σς- |σς- |ΣΣ- )KJ", true},
+    {R"KJ({'ΣΣ--'.lower()}|{'ΣΣ--'.capitalize()}|{'ΣΣ--'.title()}|{'ΣΣ--'.swapcase()}|{'ΣΣ--'|title}|{'ΣΣ--'|capitalize}|{'ΣΣ--'|lower}|{'ΣΣ--'|upper})KJ", R"KJ(σς--|Σς--|Σς--|σς--|Σσ--|Σς--|σς--|ΣΣ--)KJ", true},
+    {R"KJ({'ΣσΑΑ'.lower()}|{'ΣσΑΑ'.capitalize()}|{'ΣσΑΑ'.title()}|{'ΣσΑΑ'.swapcase()}|{'ΣσΑΑ'|title}|{'ΣσΑΑ'|capitalize}|{'ΣσΑΑ'|lower}|{'ΣσΑΑ'|upper})KJ", R"KJ(σσαα|Σσαα|Σσαα|σΣαα|Σσαα|Σσαα|σσαα|ΣΣΑΑ)KJ", true},
+    {R"KJ({'ΣσΑΣ'.lower()}|{'ΣσΑΣ'.capitalize()}|{'ΣσΑΣ'.title()}|{'ΣσΑΣ'.swapcase()}|{'ΣσΑΣ'|title}|{'ΣσΑΣ'|capitalize}|{'ΣσΑΣ'|lower}|{'ΣσΑΣ'|upper})KJ", R"KJ(σσας|Σσας|Σσας|σΣας|Σσας|Σσας|σσας|ΣΣΑΣ)KJ", true},
+    {R"KJ({'ΣσΑσ'.lower()}|{'ΣσΑσ'.capitalize()}|{'ΣσΑσ'.title()}|{'ΣσΑσ'.swapcase()}|{'ΣσΑσ'|title}|{'ΣσΑσ'|capitalize}|{'ΣσΑσ'|lower}|{'ΣσΑσ'|upper})KJ", R"KJ(σσασ|Σσασ|Σσασ|σΣαΣ|Σσασ|Σσασ|σσασ|ΣΣΑΣ)KJ", true},
+    {R"KJ({'ΣσΑ.'.lower()}|{'ΣσΑ.'.capitalize()}|{'ΣσΑ.'.title()}|{'ΣσΑ.'.swapcase()}|{'ΣσΑ.'|title}|{'ΣσΑ.'|capitalize}|{'ΣσΑ.'|lower}|{'ΣσΑ.'|upper})KJ", R"KJ(σσα.|Σσα.|Σσα.|σΣα.|Σσα.|Σσα.|σσα.|ΣΣΑ.)KJ", true},
+    {R"KJ({'ΣσΑ­'.lower()}|{'ΣσΑ­'.capitalize()}|{'ΣσΑ­'.title()}|{'ΣσΑ­'.swapcase()}|{'ΣσΑ­'|title}|{'ΣσΑ­'|capitalize}|{'ΣσΑ­'|lower}|{'ΣσΑ­'|upper})KJ", R"KJ(σσα­|Σσα­|Σσα­|σΣα­|Σσα­|Σσα­|σσα­|ΣΣΑ­)KJ", true},
+    {R"KJ({'ΣσΑ '.lower()}|{'ΣσΑ '.capitalize()}|{'ΣσΑ '.title()}|{'ΣσΑ '.swapcase()}|{'ΣσΑ '|title}|{'ΣσΑ '|capitalize}|{'ΣσΑ '|lower}|{'ΣσΑ '|upper})KJ", R"KJ(σσα |Σσα |Σσα |σΣα |Σσα |Σσα |σσα |ΣΣΑ )KJ", true},
+    {R"KJ({'ΣσΑ-'.lower()}|{'ΣσΑ-'.capitalize()}|{'ΣσΑ-'.title()}|{'ΣσΑ-'.swapcase()}|{'ΣσΑ-'|title}|{'ΣσΑ-'|capitalize}|{'ΣσΑ-'|lower}|{'ΣσΑ-'|upper})KJ", R"KJ(σσα-|Σσα-|Σσα-|σΣα-|Σσα-|Σσα-|σσα-|ΣΣΑ-)KJ", true},
+    {R"KJ({'ΣσΣΑ'.lower()}|{'ΣσΣΑ'.capitalize()}|{'ΣσΣΑ'.title()}|{'ΣσΣΑ'.swapcase()}|{'ΣσΣΑ'|title}|{'ΣσΣΑ'|capitalize}|{'ΣσΣΑ'|lower}|{'ΣσΣΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|σΣσα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'ΣσΣΣ'.lower()}|{'ΣσΣΣ'.capitalize()}|{'ΣσΣΣ'.title()}|{'ΣσΣΣ'.swapcase()}|{'ΣσΣΣ'|title}|{'ΣσΣΣ'|capitalize}|{'ΣσΣΣ'|lower}|{'ΣσΣΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|σΣσς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣσΣσ'.lower()}|{'ΣσΣσ'.capitalize()}|{'ΣσΣσ'.title()}|{'ΣσΣσ'.swapcase()}|{'ΣσΣσ'|title}|{'ΣσΣσ'|capitalize}|{'ΣσΣσ'|lower}|{'ΣσΣσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|σΣσΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'ΣσΣ.'.lower()}|{'ΣσΣ.'.capitalize()}|{'ΣσΣ.'.title()}|{'ΣσΣ.'.swapcase()}|{'ΣσΣ.'|title}|{'ΣσΣ.'|capitalize}|{'ΣσΣ.'|lower}|{'ΣσΣ.'|upper})KJ", R"KJ(σσς.|Σσς.|Σσς.|σΣς.|Σσς.|Σσς.|σσς.|ΣΣΣ.)KJ", true},
+    {R"KJ({'ΣσΣ­'.lower()}|{'ΣσΣ­'.capitalize()}|{'ΣσΣ­'.title()}|{'ΣσΣ­'.swapcase()}|{'ΣσΣ­'|title}|{'ΣσΣ­'|capitalize}|{'ΣσΣ­'|lower}|{'ΣσΣ­'|upper})KJ", R"KJ(σσς­|Σσς­|Σσς­|σΣς­|Σσς­|Σσς­|σσς­|ΣΣΣ­)KJ", true},
+    {R"KJ({'ΣσΣ '.lower()}|{'ΣσΣ '.capitalize()}|{'ΣσΣ '.title()}|{'ΣσΣ '.swapcase()}|{'ΣσΣ '|title}|{'ΣσΣ '|capitalize}|{'ΣσΣ '|lower}|{'ΣσΣ '|upper})KJ", R"KJ(σσς |Σσς |Σσς |σΣς |Σσς |Σσς |σσς |ΣΣΣ )KJ", true},
+    {R"KJ({'ΣσΣ-'.lower()}|{'ΣσΣ-'.capitalize()}|{'ΣσΣ-'.title()}|{'ΣσΣ-'.swapcase()}|{'ΣσΣ-'|title}|{'ΣσΣ-'|capitalize}|{'ΣσΣ-'|lower}|{'ΣσΣ-'|upper})KJ", R"KJ(σσς-|Σσς-|Σσς-|σΣς-|Σσς-|Σσς-|σσς-|ΣΣΣ-)KJ", true},
+    {R"KJ({'ΣσσΑ'.lower()}|{'ΣσσΑ'.capitalize()}|{'ΣσσΑ'.title()}|{'ΣσσΑ'.swapcase()}|{'ΣσσΑ'|title}|{'ΣσσΑ'|capitalize}|{'ΣσσΑ'|lower}|{'ΣσσΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|σΣΣα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'ΣσσΣ'.lower()}|{'ΣσσΣ'.capitalize()}|{'ΣσσΣ'.title()}|{'ΣσσΣ'.swapcase()}|{'ΣσσΣ'|title}|{'ΣσσΣ'|capitalize}|{'ΣσσΣ'|lower}|{'ΣσσΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|σΣΣς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'Σσσσ'.lower()}|{'Σσσσ'.capitalize()}|{'Σσσσ'.title()}|{'Σσσσ'.swapcase()}|{'Σσσσ'|title}|{'Σσσσ'|capitalize}|{'Σσσσ'|lower}|{'Σσσσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|σΣΣΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'Σσσ.'.lower()}|{'Σσσ.'.capitalize()}|{'Σσσ.'.title()}|{'Σσσ.'.swapcase()}|{'Σσσ.'|title}|{'Σσσ.'|capitalize}|{'Σσσ.'|lower}|{'Σσσ.'|upper})KJ", R"KJ(σσσ.|Σσσ.|Σσσ.|σΣΣ.|Σσσ.|Σσσ.|σσσ.|ΣΣΣ.)KJ", true},
+    {R"KJ({'Σσσ­'.lower()}|{'Σσσ­'.capitalize()}|{'Σσσ­'.title()}|{'Σσσ­'.swapcase()}|{'Σσσ­'|title}|{'Σσσ­'|capitalize}|{'Σσσ­'|lower}|{'Σσσ­'|upper})KJ", R"KJ(σσσ­|Σσσ­|Σσσ­|σΣΣ­|Σσσ­|Σσσ­|σσσ­|ΣΣΣ­)KJ", true},
+    {R"KJ({'Σσσ '.lower()}|{'Σσσ '.capitalize()}|{'Σσσ '.title()}|{'Σσσ '.swapcase()}|{'Σσσ '|title}|{'Σσσ '|capitalize}|{'Σσσ '|lower}|{'Σσσ '|upper})KJ", R"KJ(σσσ |Σσσ |Σσσ |σΣΣ |Σσσ |Σσσ |σσσ |ΣΣΣ )KJ", true},
+    {R"KJ({'Σσσ-'.lower()}|{'Σσσ-'.capitalize()}|{'Σσσ-'.title()}|{'Σσσ-'.swapcase()}|{'Σσσ-'|title}|{'Σσσ-'|capitalize}|{'Σσσ-'|lower}|{'Σσσ-'|upper})KJ", R"KJ(σσσ-|Σσσ-|Σσσ-|σΣΣ-|Σσσ-|Σσσ-|σσσ-|ΣΣΣ-)KJ", true},
+    {R"KJ({'Σσ.Α'.lower()}|{'Σσ.Α'.capitalize()}|{'Σσ.Α'.title()}|{'Σσ.Α'.swapcase()}|{'Σσ.Α'|title}|{'Σσ.Α'|capitalize}|{'Σσ.Α'|lower}|{'Σσ.Α'|upper})KJ", R"KJ(σσ.α|Σσ.α|Σσ.Α|σΣ.α|Σσ.α|Σσ.α|σσ.α|ΣΣ.Α)KJ", true},
+    {R"KJ({'Σσ.Σ'.lower()}|{'Σσ.Σ'.capitalize()}|{'Σσ.Σ'.title()}|{'Σσ.Σ'.swapcase()}|{'Σσ.Σ'|title}|{'Σσ.Σ'|capitalize}|{'Σσ.Σ'|lower}|{'Σσ.Σ'|upper})KJ", R"KJ(σσ.ς|Σσ.ς|Σσ.Σ|σΣ.ς|Σσ.ς|Σσ.ς|σσ.ς|ΣΣ.Σ)KJ", true},
+    {R"KJ({'Σσ.σ'.lower()}|{'Σσ.σ'.capitalize()}|{'Σσ.σ'.title()}|{'Σσ.σ'.swapcase()}|{'Σσ.σ'|title}|{'Σσ.σ'|capitalize}|{'Σσ.σ'|lower}|{'Σσ.σ'|upper})KJ", R"KJ(σσ.σ|Σσ.σ|Σσ.Σ|σΣ.Σ|Σσ.σ|Σσ.σ|σσ.σ|ΣΣ.Σ)KJ", true},
+    {R"KJ({'Σσ..'.lower()}|{'Σσ..'.capitalize()}|{'Σσ..'.title()}|{'Σσ..'.swapcase()}|{'Σσ..'|title}|{'Σσ..'|capitalize}|{'Σσ..'|lower}|{'Σσ..'|upper})KJ", R"KJ(σσ..|Σσ..|Σσ..|σΣ..|Σσ..|Σσ..|σσ..|ΣΣ..)KJ", true},
+    {R"KJ({'Σσ.­'.lower()}|{'Σσ.­'.capitalize()}|{'Σσ.­'.title()}|{'Σσ.­'.swapcase()}|{'Σσ.­'|title}|{'Σσ.­'|capitalize}|{'Σσ.­'|lower}|{'Σσ.­'|upper})KJ", R"KJ(σσ.­|Σσ.­|Σσ.­|σΣ.­|Σσ.­|Σσ.­|σσ.­|ΣΣ.­)KJ", true},
+    {R"KJ({'Σσ. '.lower()}|{'Σσ. '.capitalize()}|{'Σσ. '.title()}|{'Σσ. '.swapcase()}|{'Σσ. '|title}|{'Σσ. '|capitalize}|{'Σσ. '|lower}|{'Σσ. '|upper})KJ", R"KJ(σσ. |Σσ. |Σσ. |σΣ. |Σσ. |Σσ. |σσ. |ΣΣ. )KJ", true},
+    {R"KJ({'Σσ.-'.lower()}|{'Σσ.-'.capitalize()}|{'Σσ.-'.title()}|{'Σσ.-'.swapcase()}|{'Σσ.-'|title}|{'Σσ.-'|capitalize}|{'Σσ.-'|lower}|{'Σσ.-'|upper})KJ", R"KJ(σσ.-|Σσ.-|Σσ.-|σΣ.-|Σσ.-|Σσ.-|σσ.-|ΣΣ.-)KJ", true},
+    {R"KJ({'Σσ­Α'.lower()}|{'Σσ­Α'.capitalize()}|{'Σσ­Α'.title()}|{'Σσ­Α'.swapcase()}|{'Σσ­Α'|title}|{'Σσ­Α'|capitalize}|{'Σσ­Α'|lower}|{'Σσ­Α'|upper})KJ", R"KJ(σσ­α|Σσ­α|Σσ­Α|σΣ­α|Σσ­α|Σσ­α|σσ­α|ΣΣ­Α)KJ", true},
+    {R"KJ({'Σσ­Σ'.lower()}|{'Σσ­Σ'.capitalize()}|{'Σσ­Σ'.title()}|{'Σσ­Σ'.swapcase()}|{'Σσ­Σ'|title}|{'Σσ­Σ'|capitalize}|{'Σσ­Σ'|lower}|{'Σσ­Σ'|upper})KJ", R"KJ(σσ­ς|Σσ­ς|Σσ­Σ|σΣ­ς|Σσ­ς|Σσ­ς|σσ­ς|ΣΣ­Σ)KJ", true},
+    {R"KJ({'Σσ­σ'.lower()}|{'Σσ­σ'.capitalize()}|{'Σσ­σ'.title()}|{'Σσ­σ'.swapcase()}|{'Σσ­σ'|title}|{'Σσ­σ'|capitalize}|{'Σσ­σ'|lower}|{'Σσ­σ'|upper})KJ", R"KJ(σσ­σ|Σσ­σ|Σσ­Σ|σΣ­Σ|Σσ­σ|Σσ­σ|σσ­σ|ΣΣ­Σ)KJ", true},
+    {R"KJ({'Σσ­.'.lower()}|{'Σσ­.'.capitalize()}|{'Σσ­.'.title()}|{'Σσ­.'.swapcase()}|{'Σσ­.'|title}|{'Σσ­.'|capitalize}|{'Σσ­.'|lower}|{'Σσ­.'|upper})KJ", R"KJ(σσ­.|Σσ­.|Σσ­.|σΣ­.|Σσ­.|Σσ­.|σσ­.|ΣΣ­.)KJ", true},
+    {R"KJ({'Σσ­­'.lower()}|{'Σσ­­'.capitalize()}|{'Σσ­­'.title()}|{'Σσ­­'.swapcase()}|{'Σσ­­'|title}|{'Σσ­­'|capitalize}|{'Σσ­­'|lower}|{'Σσ­­'|upper})KJ", R"KJ(σσ­­|Σσ­­|Σσ­­|σΣ­­|Σσ­­|Σσ­­|σσ­­|ΣΣ­­)KJ", true},
+    {R"KJ({'Σσ­ '.lower()}|{'Σσ­ '.capitalize()}|{'Σσ­ '.title()}|{'Σσ­ '.swapcase()}|{'Σσ­ '|title}|{'Σσ­ '|capitalize}|{'Σσ­ '|lower}|{'Σσ­ '|upper})KJ", R"KJ(σσ­ |Σσ­ |Σσ­ |σΣ­ |Σσ­ |Σσ­ |σσ­ |ΣΣ­ )KJ", true},
+    {R"KJ({'Σσ­-'.lower()}|{'Σσ­-'.capitalize()}|{'Σσ­-'.title()}|{'Σσ­-'.swapcase()}|{'Σσ­-'|title}|{'Σσ­-'|capitalize}|{'Σσ­-'|lower}|{'Σσ­-'|upper})KJ", R"KJ(σσ­-|Σσ­-|Σσ­-|σΣ­-|Σσ­-|Σσ­-|σσ­-|ΣΣ­-)KJ", true},
+    {R"KJ({'Σσ Α'.lower()}|{'Σσ Α'.capitalize()}|{'Σσ Α'.title()}|{'Σσ Α'.swapcase()}|{'Σσ Α'|title}|{'Σσ Α'|capitalize}|{'Σσ Α'|lower}|{'Σσ Α'|upper})KJ", R"KJ(σσ α|Σσ α|Σσ Α|σΣ α|Σσ Α|Σσ α|σσ α|ΣΣ Α)KJ", true},
+    {R"KJ({'Σσ Σ'.lower()}|{'Σσ Σ'.capitalize()}|{'Σσ Σ'.title()}|{'Σσ Σ'.swapcase()}|{'Σσ Σ'|title}|{'Σσ Σ'|capitalize}|{'Σσ Σ'|lower}|{'Σσ Σ'|upper})KJ", R"KJ(σσ σ|Σσ σ|Σσ Σ|σΣ σ|Σσ Σ|Σσ σ|σσ σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'Σσ σ'.lower()}|{'Σσ σ'.capitalize()}|{'Σσ σ'.title()}|{'Σσ σ'.swapcase()}|{'Σσ σ'|title}|{'Σσ σ'|capitalize}|{'Σσ σ'|lower}|{'Σσ σ'|upper})KJ", R"KJ(σσ σ|Σσ σ|Σσ Σ|σΣ Σ|Σσ Σ|Σσ σ|σσ σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'Σσ .'.lower()}|{'Σσ .'.capitalize()}|{'Σσ .'.title()}|{'Σσ .'.swapcase()}|{'Σσ .'|title}|{'Σσ .'|capitalize}|{'Σσ .'|lower}|{'Σσ .'|upper})KJ", R"KJ(σσ .|Σσ .|Σσ .|σΣ .|Σσ .|Σσ .|σσ .|ΣΣ .)KJ", true},
+    {R"KJ({'Σσ ­'.lower()}|{'Σσ ­'.capitalize()}|{'Σσ ­'.title()}|{'Σσ ­'.swapcase()}|{'Σσ ­'|title}|{'Σσ ­'|capitalize}|{'Σσ ­'|lower}|{'Σσ ­'|upper})KJ", R"KJ(σσ ­|Σσ ­|Σσ ­|σΣ ­|Σσ ­|Σσ ­|σσ ­|ΣΣ ­)KJ", true},
+    {R"KJ({'Σσ  '.lower()}|{'Σσ  '.capitalize()}|{'Σσ  '.title()}|{'Σσ  '.swapcase()}|{'Σσ  '|title}|{'Σσ  '|capitalize}|{'Σσ  '|lower}|{'Σσ  '|upper})KJ", R"KJ(σσ  |Σσ  |Σσ  |σΣ  |Σσ  |Σσ  |σσ  |ΣΣ  )KJ", true},
+    {R"KJ({'Σσ -'.lower()}|{'Σσ -'.capitalize()}|{'Σσ -'.title()}|{'Σσ -'.swapcase()}|{'Σσ -'|title}|{'Σσ -'|capitalize}|{'Σσ -'|lower}|{'Σσ -'|upper})KJ", R"KJ(σσ -|Σσ -|Σσ -|σΣ -|Σσ -|Σσ -|σσ -|ΣΣ -)KJ", true},
+    {R"KJ({'Σσ-Α'.lower()}|{'Σσ-Α'.capitalize()}|{'Σσ-Α'.title()}|{'Σσ-Α'.swapcase()}|{'Σσ-Α'|title}|{'Σσ-Α'|capitalize}|{'Σσ-Α'|lower}|{'Σσ-Α'|upper})KJ", R"KJ(σσ-α|Σσ-α|Σσ-Α|σΣ-α|Σσ-Α|Σσ-α|σσ-α|ΣΣ-Α)KJ", true},
+    {R"KJ({'Σσ-Σ'.lower()}|{'Σσ-Σ'.capitalize()}|{'Σσ-Σ'.title()}|{'Σσ-Σ'.swapcase()}|{'Σσ-Σ'|title}|{'Σσ-Σ'|capitalize}|{'Σσ-Σ'|lower}|{'Σσ-Σ'|upper})KJ", R"KJ(σσ-σ|Σσ-σ|Σσ-Σ|σΣ-σ|Σσ-Σ|Σσ-σ|σσ-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'Σσ-σ'.lower()}|{'Σσ-σ'.capitalize()}|{'Σσ-σ'.title()}|{'Σσ-σ'.swapcase()}|{'Σσ-σ'|title}|{'Σσ-σ'|capitalize}|{'Σσ-σ'|lower}|{'Σσ-σ'|upper})KJ", R"KJ(σσ-σ|Σσ-σ|Σσ-Σ|σΣ-Σ|Σσ-Σ|Σσ-σ|σσ-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'Σσ-.'.lower()}|{'Σσ-.'.capitalize()}|{'Σσ-.'.title()}|{'Σσ-.'.swapcase()}|{'Σσ-.'|title}|{'Σσ-.'|capitalize}|{'Σσ-.'|lower}|{'Σσ-.'|upper})KJ", R"KJ(σσ-.|Σσ-.|Σσ-.|σΣ-.|Σσ-.|Σσ-.|σσ-.|ΣΣ-.)KJ", true},
+    {R"KJ({'Σσ-­'.lower()}|{'Σσ-­'.capitalize()}|{'Σσ-­'.title()}|{'Σσ-­'.swapcase()}|{'Σσ-­'|title}|{'Σσ-­'|capitalize}|{'Σσ-­'|lower}|{'Σσ-­'|upper})KJ", R"KJ(σσ-­|Σσ-­|Σσ-­|σΣ-­|Σσ-­|Σσ-­|σσ-­|ΣΣ-­)KJ", true},
+    {R"KJ({'Σσ- '.lower()}|{'Σσ- '.capitalize()}|{'Σσ- '.title()}|{'Σσ- '.swapcase()}|{'Σσ- '|title}|{'Σσ- '|capitalize}|{'Σσ- '|lower}|{'Σσ- '|upper})KJ", R"KJ(σσ- |Σσ- |Σσ- |σΣ- |Σσ- |Σσ- |σσ- |ΣΣ- )KJ", true},
+    {R"KJ({'Σσ--'.lower()}|{'Σσ--'.capitalize()}|{'Σσ--'.title()}|{'Σσ--'.swapcase()}|{'Σσ--'|title}|{'Σσ--'|capitalize}|{'Σσ--'|lower}|{'Σσ--'|upper})KJ", R"KJ(σσ--|Σσ--|Σσ--|σΣ--|Σσ--|Σσ--|σσ--|ΣΣ--)KJ", true},
+    {R"KJ({'Σ.ΑΑ'.lower()}|{'Σ.ΑΑ'.capitalize()}|{'Σ.ΑΑ'.title()}|{'Σ.ΑΑ'.swapcase()}|{'Σ.ΑΑ'|title}|{'Σ.ΑΑ'|capitalize}|{'Σ.ΑΑ'|lower}|{'Σ.ΑΑ'|upper})KJ", R"KJ(σ.αα|Σ.αα|Σ.Αα|σ.αα|Σ.αα|Σ.αα|σ.αα|Σ.ΑΑ)KJ", true},
+    {R"KJ({'Σ.ΑΣ'.lower()}|{'Σ.ΑΣ'.capitalize()}|{'Σ.ΑΣ'.title()}|{'Σ.ΑΣ'.swapcase()}|{'Σ.ΑΣ'|title}|{'Σ.ΑΣ'|capitalize}|{'Σ.ΑΣ'|lower}|{'Σ.ΑΣ'|upper})KJ", R"KJ(σ.ας|Σ.ας|Σ.Ας|σ.ας|Σ.ας|Σ.ας|σ.ας|Σ.ΑΣ)KJ", true},
+    {R"KJ({'Σ.Ασ'.lower()}|{'Σ.Ασ'.capitalize()}|{'Σ.Ασ'.title()}|{'Σ.Ασ'.swapcase()}|{'Σ.Ασ'|title}|{'Σ.Ασ'|capitalize}|{'Σ.Ασ'|lower}|{'Σ.Ασ'|upper})KJ", R"KJ(σ.ασ|Σ.ασ|Σ.Ασ|σ.αΣ|Σ.ασ|Σ.ασ|σ.ασ|Σ.ΑΣ)KJ", true},
+    {R"KJ({'Σ.Α.'.lower()}|{'Σ.Α.'.capitalize()}|{'Σ.Α.'.title()}|{'Σ.Α.'.swapcase()}|{'Σ.Α.'|title}|{'Σ.Α.'|capitalize}|{'Σ.Α.'|lower}|{'Σ.Α.'|upper})KJ", R"KJ(σ.α.|Σ.α.|Σ.Α.|σ.α.|Σ.α.|Σ.α.|σ.α.|Σ.Α.)KJ", true},
+    {R"KJ({'Σ.Α­'.lower()}|{'Σ.Α­'.capitalize()}|{'Σ.Α­'.title()}|{'Σ.Α­'.swapcase()}|{'Σ.Α­'|title}|{'Σ.Α­'|capitalize}|{'Σ.Α­'|lower}|{'Σ.Α­'|upper})KJ", R"KJ(σ.α­|Σ.α­|Σ.Α­|σ.α­|Σ.α­|Σ.α­|σ.α­|Σ.Α­)KJ", true},
+    {R"KJ({'Σ.Α '.lower()}|{'Σ.Α '.capitalize()}|{'Σ.Α '.title()}|{'Σ.Α '.swapcase()}|{'Σ.Α '|title}|{'Σ.Α '|capitalize}|{'Σ.Α '|lower}|{'Σ.Α '|upper})KJ", R"KJ(σ.α |Σ.α |Σ.Α |σ.α |Σ.α |Σ.α |σ.α |Σ.Α )KJ", true},
+    {R"KJ({'Σ.Α-'.lower()}|{'Σ.Α-'.capitalize()}|{'Σ.Α-'.title()}|{'Σ.Α-'.swapcase()}|{'Σ.Α-'|title}|{'Σ.Α-'|capitalize}|{'Σ.Α-'|lower}|{'Σ.Α-'|upper})KJ", R"KJ(σ.α-|Σ.α-|Σ.Α-|σ.α-|Σ.α-|Σ.α-|σ.α-|Σ.Α-)KJ", true},
+    {R"KJ({'Σ.ΣΑ'.lower()}|{'Σ.ΣΑ'.capitalize()}|{'Σ.ΣΑ'.title()}|{'Σ.ΣΑ'.swapcase()}|{'Σ.ΣΑ'|title}|{'Σ.ΣΑ'|capitalize}|{'Σ.ΣΑ'|lower}|{'Σ.ΣΑ'|upper})KJ", R"KJ(σ.σα|Σ.σα|Σ.Σα|σ.σα|Σ.σα|Σ.σα|σ.σα|Σ.ΣΑ)KJ", true},
+    {R"KJ({'Σ.ΣΣ'.lower()}|{'Σ.ΣΣ'.capitalize()}|{'Σ.ΣΣ'.title()}|{'Σ.ΣΣ'.swapcase()}|{'Σ.ΣΣ'|title}|{'Σ.ΣΣ'|capitalize}|{'Σ.ΣΣ'|lower}|{'Σ.ΣΣ'|upper})KJ", R"KJ(σ.σς|Σ.σς|Σ.Σς|σ.σς|Σ.σς|Σ.σς|σ.σς|Σ.ΣΣ)KJ", true},
+    {R"KJ({'Σ.Σσ'.lower()}|{'Σ.Σσ'.capitalize()}|{'Σ.Σσ'.title()}|{'Σ.Σσ'.swapcase()}|{'Σ.Σσ'|title}|{'Σ.Σσ'|capitalize}|{'Σ.Σσ'|lower}|{'Σ.Σσ'|upper})KJ", R"KJ(σ.σσ|Σ.σσ|Σ.Σσ|σ.σΣ|Σ.σσ|Σ.σσ|σ.σσ|Σ.ΣΣ)KJ", true},
+    {R"KJ({'Σ.Σ.'.lower()}|{'Σ.Σ.'.capitalize()}|{'Σ.Σ.'.title()}|{'Σ.Σ.'.swapcase()}|{'Σ.Σ.'|title}|{'Σ.Σ.'|capitalize}|{'Σ.Σ.'|lower}|{'Σ.Σ.'|upper})KJ", R"KJ(σ.ς.|Σ.ς.|Σ.Σ.|σ.ς.|Σ.σ.|Σ.ς.|σ.ς.|Σ.Σ.)KJ", true},
+    {R"KJ({'Σ.Σ­'.lower()}|{'Σ.Σ­'.capitalize()}|{'Σ.Σ­'.title()}|{'Σ.Σ­'.swapcase()}|{'Σ.Σ­'|title}|{'Σ.Σ­'|capitalize}|{'Σ.Σ­'|lower}|{'Σ.Σ­'|upper})KJ", R"KJ(σ.ς­|Σ.ς­|Σ.Σ­|σ.ς­|Σ.σ­|Σ.ς­|σ.ς­|Σ.Σ­)KJ", true},
+    {R"KJ({'Σ.Σ '.lower()}|{'Σ.Σ '.capitalize()}|{'Σ.Σ '.title()}|{'Σ.Σ '.swapcase()}|{'Σ.Σ '|title}|{'Σ.Σ '|capitalize}|{'Σ.Σ '|lower}|{'Σ.Σ '|upper})KJ", R"KJ(σ.ς |Σ.ς |Σ.Σ |σ.ς |Σ.σ |Σ.ς |σ.ς |Σ.Σ )KJ", true},
+    {R"KJ({'Σ.Σ-'.lower()}|{'Σ.Σ-'.capitalize()}|{'Σ.Σ-'.title()}|{'Σ.Σ-'.swapcase()}|{'Σ.Σ-'|title}|{'Σ.Σ-'|capitalize}|{'Σ.Σ-'|lower}|{'Σ.Σ-'|upper})KJ", R"KJ(σ.ς-|Σ.ς-|Σ.Σ-|σ.ς-|Σ.σ-|Σ.ς-|σ.ς-|Σ.Σ-)KJ", true},
+    {R"KJ({'Σ.σΑ'.lower()}|{'Σ.σΑ'.capitalize()}|{'Σ.σΑ'.title()}|{'Σ.σΑ'.swapcase()}|{'Σ.σΑ'|title}|{'Σ.σΑ'|capitalize}|{'Σ.σΑ'|lower}|{'Σ.σΑ'|upper})KJ", R"KJ(σ.σα|Σ.σα|Σ.Σα|σ.Σα|Σ.σα|Σ.σα|σ.σα|Σ.ΣΑ)KJ", true},
+    {R"KJ({'Σ.σΣ'.lower()}|{'Σ.σΣ'.capitalize()}|{'Σ.σΣ'.title()}|{'Σ.σΣ'.swapcase()}|{'Σ.σΣ'|title}|{'Σ.σΣ'|capitalize}|{'Σ.σΣ'|lower}|{'Σ.σΣ'|upper})KJ", R"KJ(σ.σς|Σ.σς|Σ.Σς|σ.Σς|Σ.σς|Σ.σς|σ.σς|Σ.ΣΣ)KJ", true},
+    {R"KJ({'Σ.σσ'.lower()}|{'Σ.σσ'.capitalize()}|{'Σ.σσ'.title()}|{'Σ.σσ'.swapcase()}|{'Σ.σσ'|title}|{'Σ.σσ'|capitalize}|{'Σ.σσ'|lower}|{'Σ.σσ'|upper})KJ", R"KJ(σ.σσ|Σ.σσ|Σ.Σσ|σ.ΣΣ|Σ.σσ|Σ.σσ|σ.σσ|Σ.ΣΣ)KJ", true},
+    {R"KJ({'Σ.σ.'.lower()}|{'Σ.σ.'.capitalize()}|{'Σ.σ.'.title()}|{'Σ.σ.'.swapcase()}|{'Σ.σ.'|title}|{'Σ.σ.'|capitalize}|{'Σ.σ.'|lower}|{'Σ.σ.'|upper})KJ", R"KJ(σ.σ.|Σ.σ.|Σ.Σ.|σ.Σ.|Σ.σ.|Σ.σ.|σ.σ.|Σ.Σ.)KJ", true},
+    {R"KJ({'Σ.σ­'.lower()}|{'Σ.σ­'.capitalize()}|{'Σ.σ­'.title()}|{'Σ.σ­'.swapcase()}|{'Σ.σ­'|title}|{'Σ.σ­'|capitalize}|{'Σ.σ­'|lower}|{'Σ.σ­'|upper})KJ", R"KJ(σ.σ­|Σ.σ­|Σ.Σ­|σ.Σ­|Σ.σ­|Σ.σ­|σ.σ­|Σ.Σ­)KJ", true},
+    {R"KJ({'Σ.σ '.lower()}|{'Σ.σ '.capitalize()}|{'Σ.σ '.title()}|{'Σ.σ '.swapcase()}|{'Σ.σ '|title}|{'Σ.σ '|capitalize}|{'Σ.σ '|lower}|{'Σ.σ '|upper})KJ", R"KJ(σ.σ |Σ.σ |Σ.Σ |σ.Σ |Σ.σ |Σ.σ |σ.σ |Σ.Σ )KJ", true},
+    {R"KJ({'Σ.σ-'.lower()}|{'Σ.σ-'.capitalize()}|{'Σ.σ-'.title()}|{'Σ.σ-'.swapcase()}|{'Σ.σ-'|title}|{'Σ.σ-'|capitalize}|{'Σ.σ-'|lower}|{'Σ.σ-'|upper})KJ", R"KJ(σ.σ-|Σ.σ-|Σ.Σ-|σ.Σ-|Σ.σ-|Σ.σ-|σ.σ-|Σ.Σ-)KJ", true},
+    {R"KJ({'Σ..Α'.lower()}|{'Σ..Α'.capitalize()}|{'Σ..Α'.title()}|{'Σ..Α'.swapcase()}|{'Σ..Α'|title}|{'Σ..Α'|capitalize}|{'Σ..Α'|lower}|{'Σ..Α'|upper})KJ", R"KJ(σ..α|Σ..α|Σ..Α|σ..α|Σ..α|Σ..α|σ..α|Σ..Α)KJ", true},
+    {R"KJ({'Σ..Σ'.lower()}|{'Σ..Σ'.capitalize()}|{'Σ..Σ'.title()}|{'Σ..Σ'.swapcase()}|{'Σ..Σ'|title}|{'Σ..Σ'|capitalize}|{'Σ..Σ'|lower}|{'Σ..Σ'|upper})KJ", R"KJ(σ..ς|Σ..ς|Σ..Σ|σ..ς|Σ..σ|Σ..ς|σ..ς|Σ..Σ)KJ", true},
+    {R"KJ({'Σ..σ'.lower()}|{'Σ..σ'.capitalize()}|{'Σ..σ'.title()}|{'Σ..σ'.swapcase()}|{'Σ..σ'|title}|{'Σ..σ'|capitalize}|{'Σ..σ'|lower}|{'Σ..σ'|upper})KJ", R"KJ(σ..σ|Σ..σ|Σ..Σ|σ..Σ|Σ..σ|Σ..σ|σ..σ|Σ..Σ)KJ", true},
+    {R"KJ({'Σ...'.lower()}|{'Σ...'.capitalize()}|{'Σ...'.title()}|{'Σ...'.swapcase()}|{'Σ...'|title}|{'Σ...'|capitalize}|{'Σ...'|lower}|{'Σ...'|upper})KJ", R"KJ(σ...|Σ...|Σ...|σ...|Σ...|Σ...|σ...|Σ...)KJ", true},
+    {R"KJ({'Σ..­'.lower()}|{'Σ..­'.capitalize()}|{'Σ..­'.title()}|{'Σ..­'.swapcase()}|{'Σ..­'|title}|{'Σ..­'|capitalize}|{'Σ..­'|lower}|{'Σ..­'|upper})KJ", R"KJ(σ..­|Σ..­|Σ..­|σ..­|Σ..­|Σ..­|σ..­|Σ..­)KJ", true},
+    {R"KJ({'Σ.. '.lower()}|{'Σ.. '.capitalize()}|{'Σ.. '.title()}|{'Σ.. '.swapcase()}|{'Σ.. '|title}|{'Σ.. '|capitalize}|{'Σ.. '|lower}|{'Σ.. '|upper})KJ", R"KJ(σ.. |Σ.. |Σ.. |σ.. |Σ.. |Σ.. |σ.. |Σ.. )KJ", true},
+    {R"KJ({'Σ..-'.lower()}|{'Σ..-'.capitalize()}|{'Σ..-'.title()}|{'Σ..-'.swapcase()}|{'Σ..-'|title}|{'Σ..-'|capitalize}|{'Σ..-'|lower}|{'Σ..-'|upper})KJ", R"KJ(σ..-|Σ..-|Σ..-|σ..-|Σ..-|Σ..-|σ..-|Σ..-)KJ", true},
+    {R"KJ({'Σ.­Α'.lower()}|{'Σ.­Α'.capitalize()}|{'Σ.­Α'.title()}|{'Σ.­Α'.swapcase()}|{'Σ.­Α'|title}|{'Σ.­Α'|capitalize}|{'Σ.­Α'|lower}|{'Σ.­Α'|upper})KJ", R"KJ(σ.­α|Σ.­α|Σ.­Α|σ.­α|Σ.­α|Σ.­α|σ.­α|Σ.­Α)KJ", true},
+    {R"KJ({'Σ.­Σ'.lower()}|{'Σ.­Σ'.capitalize()}|{'Σ.­Σ'.title()}|{'Σ.­Σ'.swapcase()}|{'Σ.­Σ'|title}|{'Σ.­Σ'|capitalize}|{'Σ.­Σ'|lower}|{'Σ.­Σ'|upper})KJ", R"KJ(σ.­ς|Σ.­ς|Σ.­Σ|σ.­ς|Σ.­σ|Σ.­ς|σ.­ς|Σ.­Σ)KJ", true},
+    {R"KJ({'Σ.­σ'.lower()}|{'Σ.­σ'.capitalize()}|{'Σ.­σ'.title()}|{'Σ.­σ'.swapcase()}|{'Σ.­σ'|title}|{'Σ.­σ'|capitalize}|{'Σ.­σ'|lower}|{'Σ.­σ'|upper})KJ", R"KJ(σ.­σ|Σ.­σ|Σ.­Σ|σ.­Σ|Σ.­σ|Σ.­σ|σ.­σ|Σ.­Σ)KJ", true},
+    {R"KJ({'Σ.­.'.lower()}|{'Σ.­.'.capitalize()}|{'Σ.­.'.title()}|{'Σ.­.'.swapcase()}|{'Σ.­.'|title}|{'Σ.­.'|capitalize}|{'Σ.­.'|lower}|{'Σ.­.'|upper})KJ", R"KJ(σ.­.|Σ.­.|Σ.­.|σ.­.|Σ.­.|Σ.­.|σ.­.|Σ.­.)KJ", true},
+    {R"KJ({'Σ.­­'.lower()}|{'Σ.­­'.capitalize()}|{'Σ.­­'.title()}|{'Σ.­­'.swapcase()}|{'Σ.­­'|title}|{'Σ.­­'|capitalize}|{'Σ.­­'|lower}|{'Σ.­­'|upper})KJ", R"KJ(σ.­­|Σ.­­|Σ.­­|σ.­­|Σ.­­|Σ.­­|σ.­­|Σ.­­)KJ", true},
+    {R"KJ({'Σ.­ '.lower()}|{'Σ.­ '.capitalize()}|{'Σ.­ '.title()}|{'Σ.­ '.swapcase()}|{'Σ.­ '|title}|{'Σ.­ '|capitalize}|{'Σ.­ '|lower}|{'Σ.­ '|upper})KJ", R"KJ(σ.­ |Σ.­ |Σ.­ |σ.­ |Σ.­ |Σ.­ |σ.­ |Σ.­ )KJ", true},
+    {R"KJ({'Σ.­-'.lower()}|{'Σ.­-'.capitalize()}|{'Σ.­-'.title()}|{'Σ.­-'.swapcase()}|{'Σ.­-'|title}|{'Σ.­-'|capitalize}|{'Σ.­-'|lower}|{'Σ.­-'|upper})KJ", R"KJ(σ.­-|Σ.­-|Σ.­-|σ.­-|Σ.­-|Σ.­-|σ.­-|Σ.­-)KJ", true},
+    {R"KJ({'Σ. Α'.lower()}|{'Σ. Α'.capitalize()}|{'Σ. Α'.title()}|{'Σ. Α'.swapcase()}|{'Σ. Α'|title}|{'Σ. Α'|capitalize}|{'Σ. Α'|lower}|{'Σ. Α'|upper})KJ", R"KJ(σ. α|Σ. α|Σ. Α|σ. α|Σ. Α|Σ. α|σ. α|Σ. Α)KJ", true},
+    {R"KJ({'Σ. Σ'.lower()}|{'Σ. Σ'.capitalize()}|{'Σ. Σ'.title()}|{'Σ. Σ'.swapcase()}|{'Σ. Σ'|title}|{'Σ. Σ'|capitalize}|{'Σ. Σ'|lower}|{'Σ. Σ'|upper})KJ", R"KJ(σ. σ|Σ. σ|Σ. Σ|σ. σ|Σ. Σ|Σ. σ|σ. σ|Σ. Σ)KJ", true},
+    {R"KJ({'Σ. σ'.lower()}|{'Σ. σ'.capitalize()}|{'Σ. σ'.title()}|{'Σ. σ'.swapcase()}|{'Σ. σ'|title}|{'Σ. σ'|capitalize}|{'Σ. σ'|lower}|{'Σ. σ'|upper})KJ", R"KJ(σ. σ|Σ. σ|Σ. Σ|σ. Σ|Σ. Σ|Σ. σ|σ. σ|Σ. Σ)KJ", true},
+    {R"KJ({'Σ. .'.lower()}|{'Σ. .'.capitalize()}|{'Σ. .'.title()}|{'Σ. .'.swapcase()}|{'Σ. .'|title}|{'Σ. .'|capitalize}|{'Σ. .'|lower}|{'Σ. .'|upper})KJ", R"KJ(σ. .|Σ. .|Σ. .|σ. .|Σ. .|Σ. .|σ. .|Σ. .)KJ", true},
+    {R"KJ({'Σ. ­'.lower()}|{'Σ. ­'.capitalize()}|{'Σ. ­'.title()}|{'Σ. ­'.swapcase()}|{'Σ. ­'|title}|{'Σ. ­'|capitalize}|{'Σ. ­'|lower}|{'Σ. ­'|upper})KJ", R"KJ(σ. ­|Σ. ­|Σ. ­|σ. ­|Σ. ­|Σ. ­|σ. ­|Σ. ­)KJ", true},
+    {R"KJ({'Σ.  '.lower()}|{'Σ.  '.capitalize()}|{'Σ.  '.title()}|{'Σ.  '.swapcase()}|{'Σ.  '|title}|{'Σ.  '|capitalize}|{'Σ.  '|lower}|{'Σ.  '|upper})KJ", R"KJ(σ.  |Σ.  |Σ.  |σ.  |Σ.  |Σ.  |σ.  |Σ.  )KJ", true},
+    {R"KJ({'Σ. -'.lower()}|{'Σ. -'.capitalize()}|{'Σ. -'.title()}|{'Σ. -'.swapcase()}|{'Σ. -'|title}|{'Σ. -'|capitalize}|{'Σ. -'|lower}|{'Σ. -'|upper})KJ", R"KJ(σ. -|Σ. -|Σ. -|σ. -|Σ. -|Σ. -|σ. -|Σ. -)KJ", true},
+    {R"KJ({'Σ.-Α'.lower()}|{'Σ.-Α'.capitalize()}|{'Σ.-Α'.title()}|{'Σ.-Α'.swapcase()}|{'Σ.-Α'|title}|{'Σ.-Α'|capitalize}|{'Σ.-Α'|lower}|{'Σ.-Α'|upper})KJ", R"KJ(σ.-α|Σ.-α|Σ.-Α|σ.-α|Σ.-Α|Σ.-α|σ.-α|Σ.-Α)KJ", true},
+    {R"KJ({'Σ.-Σ'.lower()}|{'Σ.-Σ'.capitalize()}|{'Σ.-Σ'.title()}|{'Σ.-Σ'.swapcase()}|{'Σ.-Σ'|title}|{'Σ.-Σ'|capitalize}|{'Σ.-Σ'|lower}|{'Σ.-Σ'|upper})KJ", R"KJ(σ.-σ|Σ.-σ|Σ.-Σ|σ.-σ|Σ.-Σ|Σ.-σ|σ.-σ|Σ.-Σ)KJ", true},
+    {R"KJ({'Σ.-σ'.lower()}|{'Σ.-σ'.capitalize()}|{'Σ.-σ'.title()}|{'Σ.-σ'.swapcase()}|{'Σ.-σ'|title}|{'Σ.-σ'|capitalize}|{'Σ.-σ'|lower}|{'Σ.-σ'|upper})KJ", R"KJ(σ.-σ|Σ.-σ|Σ.-Σ|σ.-Σ|Σ.-Σ|Σ.-σ|σ.-σ|Σ.-Σ)KJ", true},
+    {R"KJ({'Σ.-.'.lower()}|{'Σ.-.'.capitalize()}|{'Σ.-.'.title()}|{'Σ.-.'.swapcase()}|{'Σ.-.'|title}|{'Σ.-.'|capitalize}|{'Σ.-.'|lower}|{'Σ.-.'|upper})KJ", R"KJ(σ.-.|Σ.-.|Σ.-.|σ.-.|Σ.-.|Σ.-.|σ.-.|Σ.-.)KJ", true},
+    {R"KJ({'Σ.-­'.lower()}|{'Σ.-­'.capitalize()}|{'Σ.-­'.title()}|{'Σ.-­'.swapcase()}|{'Σ.-­'|title}|{'Σ.-­'|capitalize}|{'Σ.-­'|lower}|{'Σ.-­'|upper})KJ", R"KJ(σ.-­|Σ.-­|Σ.-­|σ.-­|Σ.-­|Σ.-­|σ.-­|Σ.-­)KJ", true},
+    {R"KJ({'Σ.- '.lower()}|{'Σ.- '.capitalize()}|{'Σ.- '.title()}|{'Σ.- '.swapcase()}|{'Σ.- '|title}|{'Σ.- '|capitalize}|{'Σ.- '|lower}|{'Σ.- '|upper})KJ", R"KJ(σ.- |Σ.- |Σ.- |σ.- |Σ.- |Σ.- |σ.- |Σ.- )KJ", true},
+    {R"KJ({'Σ.--'.lower()}|{'Σ.--'.capitalize()}|{'Σ.--'.title()}|{'Σ.--'.swapcase()}|{'Σ.--'|title}|{'Σ.--'|capitalize}|{'Σ.--'|lower}|{'Σ.--'|upper})KJ", R"KJ(σ.--|Σ.--|Σ.--|σ.--|Σ.--|Σ.--|σ.--|Σ.--)KJ", true},
+    {R"KJ({'Σ­ΑΑ'.lower()}|{'Σ­ΑΑ'.capitalize()}|{'Σ­ΑΑ'.title()}|{'Σ­ΑΑ'.swapcase()}|{'Σ­ΑΑ'|title}|{'Σ­ΑΑ'|capitalize}|{'Σ­ΑΑ'|lower}|{'Σ­ΑΑ'|upper})KJ", R"KJ(σ­αα|Σ­αα|Σ­Αα|σ­αα|Σ­αα|Σ­αα|σ­αα|Σ­ΑΑ)KJ", true},
+    {R"KJ({'Σ­ΑΣ'.lower()}|{'Σ­ΑΣ'.capitalize()}|{'Σ­ΑΣ'.title()}|{'Σ­ΑΣ'.swapcase()}|{'Σ­ΑΣ'|title}|{'Σ­ΑΣ'|capitalize}|{'Σ­ΑΣ'|lower}|{'Σ­ΑΣ'|upper})KJ", R"KJ(σ­ας|Σ­ας|Σ­Ας|σ­ας|Σ­ας|Σ­ας|σ­ας|Σ­ΑΣ)KJ", true},
+    {R"KJ({'Σ­Ασ'.lower()}|{'Σ­Ασ'.capitalize()}|{'Σ­Ασ'.title()}|{'Σ­Ασ'.swapcase()}|{'Σ­Ασ'|title}|{'Σ­Ασ'|capitalize}|{'Σ­Ασ'|lower}|{'Σ­Ασ'|upper})KJ", R"KJ(σ­ασ|Σ­ασ|Σ­Ασ|σ­αΣ|Σ­ασ|Σ­ασ|σ­ασ|Σ­ΑΣ)KJ", true},
+    {R"KJ({'Σ­Α.'.lower()}|{'Σ­Α.'.capitalize()}|{'Σ­Α.'.title()}|{'Σ­Α.'.swapcase()}|{'Σ­Α.'|title}|{'Σ­Α.'|capitalize}|{'Σ­Α.'|lower}|{'Σ­Α.'|upper})KJ", R"KJ(σ­α.|Σ­α.|Σ­Α.|σ­α.|Σ­α.|Σ­α.|σ­α.|Σ­Α.)KJ", true},
+    {R"KJ({'Σ­Α­'.lower()}|{'Σ­Α­'.capitalize()}|{'Σ­Α­'.title()}|{'Σ­Α­'.swapcase()}|{'Σ­Α­'|title}|{'Σ­Α­'|capitalize}|{'Σ­Α­'|lower}|{'Σ­Α­'|upper})KJ", R"KJ(σ­α­|Σ­α­|Σ­Α­|σ­α­|Σ­α­|Σ­α­|σ­α­|Σ­Α­)KJ", true},
+    {R"KJ({'Σ­Α '.lower()}|{'Σ­Α '.capitalize()}|{'Σ­Α '.title()}|{'Σ­Α '.swapcase()}|{'Σ­Α '|title}|{'Σ­Α '|capitalize}|{'Σ­Α '|lower}|{'Σ­Α '|upper})KJ", R"KJ(σ­α |Σ­α |Σ­Α |σ­α |Σ­α |Σ­α |σ­α |Σ­Α )KJ", true},
+    {R"KJ({'Σ­Α-'.lower()}|{'Σ­Α-'.capitalize()}|{'Σ­Α-'.title()}|{'Σ­Α-'.swapcase()}|{'Σ­Α-'|title}|{'Σ­Α-'|capitalize}|{'Σ­Α-'|lower}|{'Σ­Α-'|upper})KJ", R"KJ(σ­α-|Σ­α-|Σ­Α-|σ­α-|Σ­α-|Σ­α-|σ­α-|Σ­Α-)KJ", true},
+    {R"KJ({'Σ­ΣΑ'.lower()}|{'Σ­ΣΑ'.capitalize()}|{'Σ­ΣΑ'.title()}|{'Σ­ΣΑ'.swapcase()}|{'Σ­ΣΑ'|title}|{'Σ­ΣΑ'|capitalize}|{'Σ­ΣΑ'|lower}|{'Σ­ΣΑ'|upper})KJ", R"KJ(σ­σα|Σ­σα|Σ­Σα|σ­σα|Σ­σα|Σ­σα|σ­σα|Σ­ΣΑ)KJ", true},
+    {R"KJ({'Σ­ΣΣ'.lower()}|{'Σ­ΣΣ'.capitalize()}|{'Σ­ΣΣ'.title()}|{'Σ­ΣΣ'.swapcase()}|{'Σ­ΣΣ'|title}|{'Σ­ΣΣ'|capitalize}|{'Σ­ΣΣ'|lower}|{'Σ­ΣΣ'|upper})KJ", R"KJ(σ­σς|Σ­σς|Σ­Σς|σ­σς|Σ­σς|Σ­σς|σ­σς|Σ­ΣΣ)KJ", true},
+    {R"KJ({'Σ­Σσ'.lower()}|{'Σ­Σσ'.capitalize()}|{'Σ­Σσ'.title()}|{'Σ­Σσ'.swapcase()}|{'Σ­Σσ'|title}|{'Σ­Σσ'|capitalize}|{'Σ­Σσ'|lower}|{'Σ­Σσ'|upper})KJ", R"KJ(σ­σσ|Σ­σσ|Σ­Σσ|σ­σΣ|Σ­σσ|Σ­σσ|σ­σσ|Σ­ΣΣ)KJ", true},
+    {R"KJ({'Σ­Σ.'.lower()}|{'Σ­Σ.'.capitalize()}|{'Σ­Σ.'.title()}|{'Σ­Σ.'.swapcase()}|{'Σ­Σ.'|title}|{'Σ­Σ.'|capitalize}|{'Σ­Σ.'|lower}|{'Σ­Σ.'|upper})KJ", R"KJ(σ­ς.|Σ­ς.|Σ­Σ.|σ­ς.|Σ­σ.|Σ­ς.|σ­ς.|Σ­Σ.)KJ", true},
+    {R"KJ({'Σ­Σ­'.lower()}|{'Σ­Σ­'.capitalize()}|{'Σ­Σ­'.title()}|{'Σ­Σ­'.swapcase()}|{'Σ­Σ­'|title}|{'Σ­Σ­'|capitalize}|{'Σ­Σ­'|lower}|{'Σ­Σ­'|upper})KJ", R"KJ(σ­ς­|Σ­ς­|Σ­Σ­|σ­ς­|Σ­σ­|Σ­ς­|σ­ς­|Σ­Σ­)KJ", true},
+    {R"KJ({'Σ­Σ '.lower()}|{'Σ­Σ '.capitalize()}|{'Σ­Σ '.title()}|{'Σ­Σ '.swapcase()}|{'Σ­Σ '|title}|{'Σ­Σ '|capitalize}|{'Σ­Σ '|lower}|{'Σ­Σ '|upper})KJ", R"KJ(σ­ς |Σ­ς |Σ­Σ |σ­ς |Σ­σ |Σ­ς |σ­ς |Σ­Σ )KJ", true},
+    {R"KJ({'Σ­Σ-'.lower()}|{'Σ­Σ-'.capitalize()}|{'Σ­Σ-'.title()}|{'Σ­Σ-'.swapcase()}|{'Σ­Σ-'|title}|{'Σ­Σ-'|capitalize}|{'Σ­Σ-'|lower}|{'Σ­Σ-'|upper})KJ", R"KJ(σ­ς-|Σ­ς-|Σ­Σ-|σ­ς-|Σ­σ-|Σ­ς-|σ­ς-|Σ­Σ-)KJ", true},
+    {R"KJ({'Σ­σΑ'.lower()}|{'Σ­σΑ'.capitalize()}|{'Σ­σΑ'.title()}|{'Σ­σΑ'.swapcase()}|{'Σ­σΑ'|title}|{'Σ­σΑ'|capitalize}|{'Σ­σΑ'|lower}|{'Σ­σΑ'|upper})KJ", R"KJ(σ­σα|Σ­σα|Σ­Σα|σ­Σα|Σ­σα|Σ­σα|σ­σα|Σ­ΣΑ)KJ", true},
+    {R"KJ({'Σ­σΣ'.lower()}|{'Σ­σΣ'.capitalize()}|{'Σ­σΣ'.title()}|{'Σ­σΣ'.swapcase()}|{'Σ­σΣ'|title}|{'Σ­σΣ'|capitalize}|{'Σ­σΣ'|lower}|{'Σ­σΣ'|upper})KJ", R"KJ(σ­σς|Σ­σς|Σ­Σς|σ­Σς|Σ­σς|Σ­σς|σ­σς|Σ­ΣΣ)KJ", true},
+    {R"KJ({'Σ­σσ'.lower()}|{'Σ­σσ'.capitalize()}|{'Σ­σσ'.title()}|{'Σ­σσ'.swapcase()}|{'Σ­σσ'|title}|{'Σ­σσ'|capitalize}|{'Σ­σσ'|lower}|{'Σ­σσ'|upper})KJ", R"KJ(σ­σσ|Σ­σσ|Σ­Σσ|σ­ΣΣ|Σ­σσ|Σ­σσ|σ­σσ|Σ­ΣΣ)KJ", true},
+    {R"KJ({'Σ­σ.'.lower()}|{'Σ­σ.'.capitalize()}|{'Σ­σ.'.title()}|{'Σ­σ.'.swapcase()}|{'Σ­σ.'|title}|{'Σ­σ.'|capitalize}|{'Σ­σ.'|lower}|{'Σ­σ.'|upper})KJ", R"KJ(σ­σ.|Σ­σ.|Σ­Σ.|σ­Σ.|Σ­σ.|Σ­σ.|σ­σ.|Σ­Σ.)KJ", true},
+    {R"KJ({'Σ­σ­'.lower()}|{'Σ­σ­'.capitalize()}|{'Σ­σ­'.title()}|{'Σ­σ­'.swapcase()}|{'Σ­σ­'|title}|{'Σ­σ­'|capitalize}|{'Σ­σ­'|lower}|{'Σ­σ­'|upper})KJ", R"KJ(σ­σ­|Σ­σ­|Σ­Σ­|σ­Σ­|Σ­σ­|Σ­σ­|σ­σ­|Σ­Σ­)KJ", true},
+    {R"KJ({'Σ­σ '.lower()}|{'Σ­σ '.capitalize()}|{'Σ­σ '.title()}|{'Σ­σ '.swapcase()}|{'Σ­σ '|title}|{'Σ­σ '|capitalize}|{'Σ­σ '|lower}|{'Σ­σ '|upper})KJ", R"KJ(σ­σ |Σ­σ |Σ­Σ |σ­Σ |Σ­σ |Σ­σ |σ­σ |Σ­Σ )KJ", true},
+    {R"KJ({'Σ­σ-'.lower()}|{'Σ­σ-'.capitalize()}|{'Σ­σ-'.title()}|{'Σ­σ-'.swapcase()}|{'Σ­σ-'|title}|{'Σ­σ-'|capitalize}|{'Σ­σ-'|lower}|{'Σ­σ-'|upper})KJ", R"KJ(σ­σ-|Σ­σ-|Σ­Σ-|σ­Σ-|Σ­σ-|Σ­σ-|σ­σ-|Σ­Σ-)KJ", true},
+    {R"KJ({'Σ­.Α'.lower()}|{'Σ­.Α'.capitalize()}|{'Σ­.Α'.title()}|{'Σ­.Α'.swapcase()}|{'Σ­.Α'|title}|{'Σ­.Α'|capitalize}|{'Σ­.Α'|lower}|{'Σ­.Α'|upper})KJ", R"KJ(σ­.α|Σ­.α|Σ­.Α|σ­.α|Σ­.α|Σ­.α|σ­.α|Σ­.Α)KJ", true},
+    {R"KJ({'Σ­.Σ'.lower()}|{'Σ­.Σ'.capitalize()}|{'Σ­.Σ'.title()}|{'Σ­.Σ'.swapcase()}|{'Σ­.Σ'|title}|{'Σ­.Σ'|capitalize}|{'Σ­.Σ'|lower}|{'Σ­.Σ'|upper})KJ", R"KJ(σ­.ς|Σ­.ς|Σ­.Σ|σ­.ς|Σ­.σ|Σ­.ς|σ­.ς|Σ­.Σ)KJ", true},
+    {R"KJ({'Σ­.σ'.lower()}|{'Σ­.σ'.capitalize()}|{'Σ­.σ'.title()}|{'Σ­.σ'.swapcase()}|{'Σ­.σ'|title}|{'Σ­.σ'|capitalize}|{'Σ­.σ'|lower}|{'Σ­.σ'|upper})KJ", R"KJ(σ­.σ|Σ­.σ|Σ­.Σ|σ­.Σ|Σ­.σ|Σ­.σ|σ­.σ|Σ­.Σ)KJ", true},
+    {R"KJ({'Σ­..'.lower()}|{'Σ­..'.capitalize()}|{'Σ­..'.title()}|{'Σ­..'.swapcase()}|{'Σ­..'|title}|{'Σ­..'|capitalize}|{'Σ­..'|lower}|{'Σ­..'|upper})KJ", R"KJ(σ­..|Σ­..|Σ­..|σ­..|Σ­..|Σ­..|σ­..|Σ­..)KJ", true},
+    {R"KJ({'Σ­.­'.lower()}|{'Σ­.­'.capitalize()}|{'Σ­.­'.title()}|{'Σ­.­'.swapcase()}|{'Σ­.­'|title}|{'Σ­.­'|capitalize}|{'Σ­.­'|lower}|{'Σ­.­'|upper})KJ", R"KJ(σ­.­|Σ­.­|Σ­.­|σ­.­|Σ­.­|Σ­.­|σ­.­|Σ­.­)KJ", true},
+    {R"KJ({'Σ­. '.lower()}|{'Σ­. '.capitalize()}|{'Σ­. '.title()}|{'Σ­. '.swapcase()}|{'Σ­. '|title}|{'Σ­. '|capitalize}|{'Σ­. '|lower}|{'Σ­. '|upper})KJ", R"KJ(σ­. |Σ­. |Σ­. |σ­. |Σ­. |Σ­. |σ­. |Σ­. )KJ", true},
+    {R"KJ({'Σ­.-'.lower()}|{'Σ­.-'.capitalize()}|{'Σ­.-'.title()}|{'Σ­.-'.swapcase()}|{'Σ­.-'|title}|{'Σ­.-'|capitalize}|{'Σ­.-'|lower}|{'Σ­.-'|upper})KJ", R"KJ(σ­.-|Σ­.-|Σ­.-|σ­.-|Σ­.-|Σ­.-|σ­.-|Σ­.-)KJ", true},
+    {R"KJ({'Σ­­Α'.lower()}|{'Σ­­Α'.capitalize()}|{'Σ­­Α'.title()}|{'Σ­­Α'.swapcase()}|{'Σ­­Α'|title}|{'Σ­­Α'|capitalize}|{'Σ­­Α'|lower}|{'Σ­­Α'|upper})KJ", R"KJ(σ­­α|Σ­­α|Σ­­Α|σ­­α|Σ­­α|Σ­­α|σ­­α|Σ­­Α)KJ", true},
+    {R"KJ({'Σ­­Σ'.lower()}|{'Σ­­Σ'.capitalize()}|{'Σ­­Σ'.title()}|{'Σ­­Σ'.swapcase()}|{'Σ­­Σ'|title}|{'Σ­­Σ'|capitalize}|{'Σ­­Σ'|lower}|{'Σ­­Σ'|upper})KJ", R"KJ(σ­­ς|Σ­­ς|Σ­­Σ|σ­­ς|Σ­­σ|Σ­­ς|σ­­ς|Σ­­Σ)KJ", true},
+    {R"KJ({'Σ­­σ'.lower()}|{'Σ­­σ'.capitalize()}|{'Σ­­σ'.title()}|{'Σ­­σ'.swapcase()}|{'Σ­­σ'|title}|{'Σ­­σ'|capitalize}|{'Σ­­σ'|lower}|{'Σ­­σ'|upper})KJ", R"KJ(σ­­σ|Σ­­σ|Σ­­Σ|σ­­Σ|Σ­­σ|Σ­­σ|σ­­σ|Σ­­Σ)KJ", true},
+    {R"KJ({'Σ­­.'.lower()}|{'Σ­­.'.capitalize()}|{'Σ­­.'.title()}|{'Σ­­.'.swapcase()}|{'Σ­­.'|title}|{'Σ­­.'|capitalize}|{'Σ­­.'|lower}|{'Σ­­.'|upper})KJ", R"KJ(σ­­.|Σ­­.|Σ­­.|σ­­.|Σ­­.|Σ­­.|σ­­.|Σ­­.)KJ", true},
+    {R"KJ({'Σ­­­'.lower()}|{'Σ­­­'.capitalize()}|{'Σ­­­'.title()}|{'Σ­­­'.swapcase()}|{'Σ­­­'|title}|{'Σ­­­'|capitalize}|{'Σ­­­'|lower}|{'Σ­­­'|upper})KJ", R"KJ(σ­­­|Σ­­­|Σ­­­|σ­­­|Σ­­­|Σ­­­|σ­­­|Σ­­­)KJ", true},
+    {R"KJ({'Σ­­ '.lower()}|{'Σ­­ '.capitalize()}|{'Σ­­ '.title()}|{'Σ­­ '.swapcase()}|{'Σ­­ '|title}|{'Σ­­ '|capitalize}|{'Σ­­ '|lower}|{'Σ­­ '|upper})KJ", R"KJ(σ­­ |Σ­­ |Σ­­ |σ­­ |Σ­­ |Σ­­ |σ­­ |Σ­­ )KJ", true},
+    {R"KJ({'Σ­­-'.lower()}|{'Σ­­-'.capitalize()}|{'Σ­­-'.title()}|{'Σ­­-'.swapcase()}|{'Σ­­-'|title}|{'Σ­­-'|capitalize}|{'Σ­­-'|lower}|{'Σ­­-'|upper})KJ", R"KJ(σ­­-|Σ­­-|Σ­­-|σ­­-|Σ­­-|Σ­­-|σ­­-|Σ­­-)KJ", true},
+    {R"KJ({'Σ­ Α'.lower()}|{'Σ­ Α'.capitalize()}|{'Σ­ Α'.title()}|{'Σ­ Α'.swapcase()}|{'Σ­ Α'|title}|{'Σ­ Α'|capitalize}|{'Σ­ Α'|lower}|{'Σ­ Α'|upper})KJ", R"KJ(σ­ α|Σ­ α|Σ­ Α|σ­ α|Σ­ Α|Σ­ α|σ­ α|Σ­ Α)KJ", true},
+    {R"KJ({'Σ­ Σ'.lower()}|{'Σ­ Σ'.capitalize()}|{'Σ­ Σ'.title()}|{'Σ­ Σ'.swapcase()}|{'Σ­ Σ'|title}|{'Σ­ Σ'|capitalize}|{'Σ­ Σ'|lower}|{'Σ­ Σ'|upper})KJ", R"KJ(σ­ σ|Σ­ σ|Σ­ Σ|σ­ σ|Σ­ Σ|Σ­ σ|σ­ σ|Σ­ Σ)KJ", true},
+    {R"KJ({'Σ­ σ'.lower()}|{'Σ­ σ'.capitalize()}|{'Σ­ σ'.title()}|{'Σ­ σ'.swapcase()}|{'Σ­ σ'|title}|{'Σ­ σ'|capitalize}|{'Σ­ σ'|lower}|{'Σ­ σ'|upper})KJ", R"KJ(σ­ σ|Σ­ σ|Σ­ Σ|σ­ Σ|Σ­ Σ|Σ­ σ|σ­ σ|Σ­ Σ)KJ", true},
+    {R"KJ({'Σ­ .'.lower()}|{'Σ­ .'.capitalize()}|{'Σ­ .'.title()}|{'Σ­ .'.swapcase()}|{'Σ­ .'|title}|{'Σ­ .'|capitalize}|{'Σ­ .'|lower}|{'Σ­ .'|upper})KJ", R"KJ(σ­ .|Σ­ .|Σ­ .|σ­ .|Σ­ .|Σ­ .|σ­ .|Σ­ .)KJ", true},
+    {R"KJ({'Σ­ ­'.lower()}|{'Σ­ ­'.capitalize()}|{'Σ­ ­'.title()}|{'Σ­ ­'.swapcase()}|{'Σ­ ­'|title}|{'Σ­ ­'|capitalize}|{'Σ­ ­'|lower}|{'Σ­ ­'|upper})KJ", R"KJ(σ­ ­|Σ­ ­|Σ­ ­|σ­ ­|Σ­ ­|Σ­ ­|σ­ ­|Σ­ ­)KJ", true},
+    {R"KJ({'Σ­  '.lower()}|{'Σ­  '.capitalize()}|{'Σ­  '.title()}|{'Σ­  '.swapcase()}|{'Σ­  '|title}|{'Σ­  '|capitalize}|{'Σ­  '|lower}|{'Σ­  '|upper})KJ", R"KJ(σ­  |Σ­  |Σ­  |σ­  |Σ­  |Σ­  |σ­  |Σ­  )KJ", true},
+    {R"KJ({'Σ­ -'.lower()}|{'Σ­ -'.capitalize()}|{'Σ­ -'.title()}|{'Σ­ -'.swapcase()}|{'Σ­ -'|title}|{'Σ­ -'|capitalize}|{'Σ­ -'|lower}|{'Σ­ -'|upper})KJ", R"KJ(σ­ -|Σ­ -|Σ­ -|σ­ -|Σ­ -|Σ­ -|σ­ -|Σ­ -)KJ", true},
+    {R"KJ({'Σ­-Α'.lower()}|{'Σ­-Α'.capitalize()}|{'Σ­-Α'.title()}|{'Σ­-Α'.swapcase()}|{'Σ­-Α'|title}|{'Σ­-Α'|capitalize}|{'Σ­-Α'|lower}|{'Σ­-Α'|upper})KJ", R"KJ(σ­-α|Σ­-α|Σ­-Α|σ­-α|Σ­-Α|Σ­-α|σ­-α|Σ­-Α)KJ", true},
+    {R"KJ({'Σ­-Σ'.lower()}|{'Σ­-Σ'.capitalize()}|{'Σ­-Σ'.title()}|{'Σ­-Σ'.swapcase()}|{'Σ­-Σ'|title}|{'Σ­-Σ'|capitalize}|{'Σ­-Σ'|lower}|{'Σ­-Σ'|upper})KJ", R"KJ(σ­-σ|Σ­-σ|Σ­-Σ|σ­-σ|Σ­-Σ|Σ­-σ|σ­-σ|Σ­-Σ)KJ", true},
+    {R"KJ({'Σ­-σ'.lower()}|{'Σ­-σ'.capitalize()}|{'Σ­-σ'.title()}|{'Σ­-σ'.swapcase()}|{'Σ­-σ'|title}|{'Σ­-σ'|capitalize}|{'Σ­-σ'|lower}|{'Σ­-σ'|upper})KJ", R"KJ(σ­-σ|Σ­-σ|Σ­-Σ|σ­-Σ|Σ­-Σ|Σ­-σ|σ­-σ|Σ­-Σ)KJ", true},
+    {R"KJ({'Σ­-.'.lower()}|{'Σ­-.'.capitalize()}|{'Σ­-.'.title()}|{'Σ­-.'.swapcase()}|{'Σ­-.'|title}|{'Σ­-.'|capitalize}|{'Σ­-.'|lower}|{'Σ­-.'|upper})KJ", R"KJ(σ­-.|Σ­-.|Σ­-.|σ­-.|Σ­-.|Σ­-.|σ­-.|Σ­-.)KJ", true},
+    {R"KJ({'Σ­-­'.lower()}|{'Σ­-­'.capitalize()}|{'Σ­-­'.title()}|{'Σ­-­'.swapcase()}|{'Σ­-­'|title}|{'Σ­-­'|capitalize}|{'Σ­-­'|lower}|{'Σ­-­'|upper})KJ", R"KJ(σ­-­|Σ­-­|Σ­-­|σ­-­|Σ­-­|Σ­-­|σ­-­|Σ­-­)KJ", true},
+    {R"KJ({'Σ­- '.lower()}|{'Σ­- '.capitalize()}|{'Σ­- '.title()}|{'Σ­- '.swapcase()}|{'Σ­- '|title}|{'Σ­- '|capitalize}|{'Σ­- '|lower}|{'Σ­- '|upper})KJ", R"KJ(σ­- |Σ­- |Σ­- |σ­- |Σ­- |Σ­- |σ­- |Σ­- )KJ", true},
+    {R"KJ({'Σ­--'.lower()}|{'Σ­--'.capitalize()}|{'Σ­--'.title()}|{'Σ­--'.swapcase()}|{'Σ­--'|title}|{'Σ­--'|capitalize}|{'Σ­--'|lower}|{'Σ­--'|upper})KJ", R"KJ(σ­--|Σ­--|Σ­--|σ­--|Σ­--|Σ­--|σ­--|Σ­--)KJ", true},
+    {R"KJ({'Σ ΑΑ'.lower()}|{'Σ ΑΑ'.capitalize()}|{'Σ ΑΑ'.title()}|{'Σ ΑΑ'.swapcase()}|{'Σ ΑΑ'|title}|{'Σ ΑΑ'|capitalize}|{'Σ ΑΑ'|lower}|{'Σ ΑΑ'|upper})KJ", R"KJ(σ αα|Σ αα|Σ Αα|σ αα|Σ Αα|Σ αα|σ αα|Σ ΑΑ)KJ", true},
+    {R"KJ({'Σ ΑΣ'.lower()}|{'Σ ΑΣ'.capitalize()}|{'Σ ΑΣ'.title()}|{'Σ ΑΣ'.swapcase()}|{'Σ ΑΣ'|title}|{'Σ ΑΣ'|capitalize}|{'Σ ΑΣ'|lower}|{'Σ ΑΣ'|upper})KJ", R"KJ(σ ας|Σ ας|Σ Ας|σ ας|Σ Ασ|Σ ας|σ ας|Σ ΑΣ)KJ", true},
+    {R"KJ({'Σ Ασ'.lower()}|{'Σ Ασ'.capitalize()}|{'Σ Ασ'.title()}|{'Σ Ασ'.swapcase()}|{'Σ Ασ'|title}|{'Σ Ασ'|capitalize}|{'Σ Ασ'|lower}|{'Σ Ασ'|upper})KJ", R"KJ(σ ασ|Σ ασ|Σ Ασ|σ αΣ|Σ Ασ|Σ ασ|σ ασ|Σ ΑΣ)KJ", true},
+    {R"KJ({'Σ Α.'.lower()}|{'Σ Α.'.capitalize()}|{'Σ Α.'.title()}|{'Σ Α.'.swapcase()}|{'Σ Α.'|title}|{'Σ Α.'|capitalize}|{'Σ Α.'|lower}|{'Σ Α.'|upper})KJ", R"KJ(σ α.|Σ α.|Σ Α.|σ α.|Σ Α.|Σ α.|σ α.|Σ Α.)KJ", true},
+    {R"KJ({'Σ Α­'.lower()}|{'Σ Α­'.capitalize()}|{'Σ Α­'.title()}|{'Σ Α­'.swapcase()}|{'Σ Α­'|title}|{'Σ Α­'|capitalize}|{'Σ Α­'|lower}|{'Σ Α­'|upper})KJ", R"KJ(σ α­|Σ α­|Σ Α­|σ α­|Σ Α­|Σ α­|σ α­|Σ Α­)KJ", true},
+    {R"KJ({'Σ Α '.lower()}|{'Σ Α '.capitalize()}|{'Σ Α '.title()}|{'Σ Α '.swapcase()}|{'Σ Α '|title}|{'Σ Α '|capitalize}|{'Σ Α '|lower}|{'Σ Α '|upper})KJ", R"KJ(σ α |Σ α |Σ Α |σ α |Σ Α |Σ α |σ α |Σ Α )KJ", true},
+    {R"KJ({'Σ Α-'.lower()}|{'Σ Α-'.capitalize()}|{'Σ Α-'.title()}|{'Σ Α-'.swapcase()}|{'Σ Α-'|title}|{'Σ Α-'|capitalize}|{'Σ Α-'|lower}|{'Σ Α-'|upper})KJ", R"KJ(σ α-|Σ α-|Σ Α-|σ α-|Σ Α-|Σ α-|σ α-|Σ Α-)KJ", true},
+    {R"KJ({'Σ ΣΑ'.lower()}|{'Σ ΣΑ'.capitalize()}|{'Σ ΣΑ'.title()}|{'Σ ΣΑ'.swapcase()}|{'Σ ΣΑ'|title}|{'Σ ΣΑ'|capitalize}|{'Σ ΣΑ'|lower}|{'Σ ΣΑ'|upper})KJ", R"KJ(σ σα|Σ σα|Σ Σα|σ σα|Σ Σα|Σ σα|σ σα|Σ ΣΑ)KJ", true},
+    {R"KJ({'Σ ΣΣ'.lower()}|{'Σ ΣΣ'.capitalize()}|{'Σ ΣΣ'.title()}|{'Σ ΣΣ'.swapcase()}|{'Σ ΣΣ'|title}|{'Σ ΣΣ'|capitalize}|{'Σ ΣΣ'|lower}|{'Σ ΣΣ'|upper})KJ", R"KJ(σ σς|Σ σς|Σ Σς|σ σς|Σ Σσ|Σ σς|σ σς|Σ ΣΣ)KJ", true},
+    {R"KJ({'Σ Σσ'.lower()}|{'Σ Σσ'.capitalize()}|{'Σ Σσ'.title()}|{'Σ Σσ'.swapcase()}|{'Σ Σσ'|title}|{'Σ Σσ'|capitalize}|{'Σ Σσ'|lower}|{'Σ Σσ'|upper})KJ", R"KJ(σ σσ|Σ σσ|Σ Σσ|σ σΣ|Σ Σσ|Σ σσ|σ σσ|Σ ΣΣ)KJ", true},
+    {R"KJ({'Σ Σ.'.lower()}|{'Σ Σ.'.capitalize()}|{'Σ Σ.'.title()}|{'Σ Σ.'.swapcase()}|{'Σ Σ.'|title}|{'Σ Σ.'|capitalize}|{'Σ Σ.'|lower}|{'Σ Σ.'|upper})KJ", R"KJ(σ σ.|Σ σ.|Σ Σ.|σ σ.|Σ Σ.|Σ σ.|σ σ.|Σ Σ.)KJ", true},
+    {R"KJ({'Σ Σ­'.lower()}|{'Σ Σ­'.capitalize()}|{'Σ Σ­'.title()}|{'Σ Σ­'.swapcase()}|{'Σ Σ­'|title}|{'Σ Σ­'|capitalize}|{'Σ Σ­'|lower}|{'Σ Σ­'|upper})KJ", R"KJ(σ σ­|Σ σ­|Σ Σ­|σ σ­|Σ Σ­|Σ σ­|σ σ­|Σ Σ­)KJ", true},
+    {R"KJ({'Σ Σ '.lower()}|{'Σ Σ '.capitalize()}|{'Σ Σ '.title()}|{'Σ Σ '.swapcase()}|{'Σ Σ '|title}|{'Σ Σ '|capitalize}|{'Σ Σ '|lower}|{'Σ Σ '|upper})KJ", R"KJ(σ σ |Σ σ |Σ Σ |σ σ |Σ Σ |Σ σ |σ σ |Σ Σ )KJ", true},
+    {R"KJ({'Σ Σ-'.lower()}|{'Σ Σ-'.capitalize()}|{'Σ Σ-'.title()}|{'Σ Σ-'.swapcase()}|{'Σ Σ-'|title}|{'Σ Σ-'|capitalize}|{'Σ Σ-'|lower}|{'Σ Σ-'|upper})KJ", R"KJ(σ σ-|Σ σ-|Σ Σ-|σ σ-|Σ Σ-|Σ σ-|σ σ-|Σ Σ-)KJ", true},
+    {R"KJ({'Σ σΑ'.lower()}|{'Σ σΑ'.capitalize()}|{'Σ σΑ'.title()}|{'Σ σΑ'.swapcase()}|{'Σ σΑ'|title}|{'Σ σΑ'|capitalize}|{'Σ σΑ'|lower}|{'Σ σΑ'|upper})KJ", R"KJ(σ σα|Σ σα|Σ Σα|σ Σα|Σ Σα|Σ σα|σ σα|Σ ΣΑ)KJ", true},
+    {R"KJ({'Σ σΣ'.lower()}|{'Σ σΣ'.capitalize()}|{'Σ σΣ'.title()}|{'Σ σΣ'.swapcase()}|{'Σ σΣ'|title}|{'Σ σΣ'|capitalize}|{'Σ σΣ'|lower}|{'Σ σΣ'|upper})KJ", R"KJ(σ σς|Σ σς|Σ Σς|σ Σς|Σ Σσ|Σ σς|σ σς|Σ ΣΣ)KJ", true},
+    {R"KJ({'Σ σσ'.lower()}|{'Σ σσ'.capitalize()}|{'Σ σσ'.title()}|{'Σ σσ'.swapcase()}|{'Σ σσ'|title}|{'Σ σσ'|capitalize}|{'Σ σσ'|lower}|{'Σ σσ'|upper})KJ", R"KJ(σ σσ|Σ σσ|Σ Σσ|σ ΣΣ|Σ Σσ|Σ σσ|σ σσ|Σ ΣΣ)KJ", true},
+    {R"KJ({'Σ σ.'.lower()}|{'Σ σ.'.capitalize()}|{'Σ σ.'.title()}|{'Σ σ.'.swapcase()}|{'Σ σ.'|title}|{'Σ σ.'|capitalize}|{'Σ σ.'|lower}|{'Σ σ.'|upper})KJ", R"KJ(σ σ.|Σ σ.|Σ Σ.|σ Σ.|Σ Σ.|Σ σ.|σ σ.|Σ Σ.)KJ", true},
+    {R"KJ({'Σ σ­'.lower()}|{'Σ σ­'.capitalize()}|{'Σ σ­'.title()}|{'Σ σ­'.swapcase()}|{'Σ σ­'|title}|{'Σ σ­'|capitalize}|{'Σ σ­'|lower}|{'Σ σ­'|upper})KJ", R"KJ(σ σ­|Σ σ­|Σ Σ­|σ Σ­|Σ Σ­|Σ σ­|σ σ­|Σ Σ­)KJ", true},
+    {R"KJ({'Σ σ '.lower()}|{'Σ σ '.capitalize()}|{'Σ σ '.title()}|{'Σ σ '.swapcase()}|{'Σ σ '|title}|{'Σ σ '|capitalize}|{'Σ σ '|lower}|{'Σ σ '|upper})KJ", R"KJ(σ σ |Σ σ |Σ Σ |σ Σ |Σ Σ |Σ σ |σ σ |Σ Σ )KJ", true},
+    {R"KJ({'Σ σ-'.lower()}|{'Σ σ-'.capitalize()}|{'Σ σ-'.title()}|{'Σ σ-'.swapcase()}|{'Σ σ-'|title}|{'Σ σ-'|capitalize}|{'Σ σ-'|lower}|{'Σ σ-'|upper})KJ", R"KJ(σ σ-|Σ σ-|Σ Σ-|σ Σ-|Σ Σ-|Σ σ-|σ σ-|Σ Σ-)KJ", true},
+    {R"KJ({'Σ .Α'.lower()}|{'Σ .Α'.capitalize()}|{'Σ .Α'.title()}|{'Σ .Α'.swapcase()}|{'Σ .Α'|title}|{'Σ .Α'|capitalize}|{'Σ .Α'|lower}|{'Σ .Α'|upper})KJ", R"KJ(σ .α|Σ .α|Σ .Α|σ .α|Σ .α|Σ .α|σ .α|Σ .Α)KJ", true},
+    {R"KJ({'Σ .Σ'.lower()}|{'Σ .Σ'.capitalize()}|{'Σ .Σ'.title()}|{'Σ .Σ'.swapcase()}|{'Σ .Σ'|title}|{'Σ .Σ'|capitalize}|{'Σ .Σ'|lower}|{'Σ .Σ'|upper})KJ", R"KJ(σ .σ|Σ .σ|Σ .Σ|σ .σ|Σ .σ|Σ .σ|σ .σ|Σ .Σ)KJ", true},
+    {R"KJ({'Σ .σ'.lower()}|{'Σ .σ'.capitalize()}|{'Σ .σ'.title()}|{'Σ .σ'.swapcase()}|{'Σ .σ'|title}|{'Σ .σ'|capitalize}|{'Σ .σ'|lower}|{'Σ .σ'|upper})KJ", R"KJ(σ .σ|Σ .σ|Σ .Σ|σ .Σ|Σ .σ|Σ .σ|σ .σ|Σ .Σ)KJ", true},
+    {R"KJ({'Σ ..'.lower()}|{'Σ ..'.capitalize()}|{'Σ ..'.title()}|{'Σ ..'.swapcase()}|{'Σ ..'|title}|{'Σ ..'|capitalize}|{'Σ ..'|lower}|{'Σ ..'|upper})KJ", R"KJ(σ ..|Σ ..|Σ ..|σ ..|Σ ..|Σ ..|σ ..|Σ ..)KJ", true},
+    {R"KJ({'Σ .­'.lower()}|{'Σ .­'.capitalize()}|{'Σ .­'.title()}|{'Σ .­'.swapcase()}|{'Σ .­'|title}|{'Σ .­'|capitalize}|{'Σ .­'|lower}|{'Σ .­'|upper})KJ", R"KJ(σ .­|Σ .­|Σ .­|σ .­|Σ .­|Σ .­|σ .­|Σ .­)KJ", true},
+    {R"KJ({'Σ . '.lower()}|{'Σ . '.capitalize()}|{'Σ . '.title()}|{'Σ . '.swapcase()}|{'Σ . '|title}|{'Σ . '|capitalize}|{'Σ . '|lower}|{'Σ . '|upper})KJ", R"KJ(σ . |Σ . |Σ . |σ . |Σ . |Σ . |σ . |Σ . )KJ", true},
+    {R"KJ({'Σ .-'.lower()}|{'Σ .-'.capitalize()}|{'Σ .-'.title()}|{'Σ .-'.swapcase()}|{'Σ .-'|title}|{'Σ .-'|capitalize}|{'Σ .-'|lower}|{'Σ .-'|upper})KJ", R"KJ(σ .-|Σ .-|Σ .-|σ .-|Σ .-|Σ .-|σ .-|Σ .-)KJ", true},
+    {R"KJ({'Σ ­Α'.lower()}|{'Σ ­Α'.capitalize()}|{'Σ ­Α'.title()}|{'Σ ­Α'.swapcase()}|{'Σ ­Α'|title}|{'Σ ­Α'|capitalize}|{'Σ ­Α'|lower}|{'Σ ­Α'|upper})KJ", R"KJ(σ ­α|Σ ­α|Σ ­Α|σ ­α|Σ ­α|Σ ­α|σ ­α|Σ ­Α)KJ", true},
+    {R"KJ({'Σ ­Σ'.lower()}|{'Σ ­Σ'.capitalize()}|{'Σ ­Σ'.title()}|{'Σ ­Σ'.swapcase()}|{'Σ ­Σ'|title}|{'Σ ­Σ'|capitalize}|{'Σ ­Σ'|lower}|{'Σ ­Σ'|upper})KJ", R"KJ(σ ­σ|Σ ­σ|Σ ­Σ|σ ­σ|Σ ­σ|Σ ­σ|σ ­σ|Σ ­Σ)KJ", true},
+    {R"KJ({'Σ ­σ'.lower()}|{'Σ ­σ'.capitalize()}|{'Σ ­σ'.title()}|{'Σ ­σ'.swapcase()}|{'Σ ­σ'|title}|{'Σ ­σ'|capitalize}|{'Σ ­σ'|lower}|{'Σ ­σ'|upper})KJ", R"KJ(σ ­σ|Σ ­σ|Σ ­Σ|σ ­Σ|Σ ­σ|Σ ­σ|σ ­σ|Σ ­Σ)KJ", true},
+    {R"KJ({'Σ ­.'.lower()}|{'Σ ­.'.capitalize()}|{'Σ ­.'.title()}|{'Σ ­.'.swapcase()}|{'Σ ­.'|title}|{'Σ ­.'|capitalize}|{'Σ ­.'|lower}|{'Σ ­.'|upper})KJ", R"KJ(σ ­.|Σ ­.|Σ ­.|σ ­.|Σ ­.|Σ ­.|σ ­.|Σ ­.)KJ", true},
+    {R"KJ({'Σ ­­'.lower()}|{'Σ ­­'.capitalize()}|{'Σ ­­'.title()}|{'Σ ­­'.swapcase()}|{'Σ ­­'|title}|{'Σ ­­'|capitalize}|{'Σ ­­'|lower}|{'Σ ­­'|upper})KJ", R"KJ(σ ­­|Σ ­­|Σ ­­|σ ­­|Σ ­­|Σ ­­|σ ­­|Σ ­­)KJ", true},
+    {R"KJ({'Σ ­ '.lower()}|{'Σ ­ '.capitalize()}|{'Σ ­ '.title()}|{'Σ ­ '.swapcase()}|{'Σ ­ '|title}|{'Σ ­ '|capitalize}|{'Σ ­ '|lower}|{'Σ ­ '|upper})KJ", R"KJ(σ ­ |Σ ­ |Σ ­ |σ ­ |Σ ­ |Σ ­ |σ ­ |Σ ­ )KJ", true},
+    {R"KJ({'Σ ­-'.lower()}|{'Σ ­-'.capitalize()}|{'Σ ­-'.title()}|{'Σ ­-'.swapcase()}|{'Σ ­-'|title}|{'Σ ­-'|capitalize}|{'Σ ­-'|lower}|{'Σ ­-'|upper})KJ", R"KJ(σ ­-|Σ ­-|Σ ­-|σ ­-|Σ ­-|Σ ­-|σ ­-|Σ ­-)KJ", true},
+    {R"KJ({'Σ  Α'.lower()}|{'Σ  Α'.capitalize()}|{'Σ  Α'.title()}|{'Σ  Α'.swapcase()}|{'Σ  Α'|title}|{'Σ  Α'|capitalize}|{'Σ  Α'|lower}|{'Σ  Α'|upper})KJ", R"KJ(σ  α|Σ  α|Σ  Α|σ  α|Σ  Α|Σ  α|σ  α|Σ  Α)KJ", true},
+    {R"KJ({'Σ  Σ'.lower()}|{'Σ  Σ'.capitalize()}|{'Σ  Σ'.title()}|{'Σ  Σ'.swapcase()}|{'Σ  Σ'|title}|{'Σ  Σ'|capitalize}|{'Σ  Σ'|lower}|{'Σ  Σ'|upper})KJ", R"KJ(σ  σ|Σ  σ|Σ  Σ|σ  σ|Σ  Σ|Σ  σ|σ  σ|Σ  Σ)KJ", true},
+    {R"KJ({'Σ  σ'.lower()}|{'Σ  σ'.capitalize()}|{'Σ  σ'.title()}|{'Σ  σ'.swapcase()}|{'Σ  σ'|title}|{'Σ  σ'|capitalize}|{'Σ  σ'|lower}|{'Σ  σ'|upper})KJ", R"KJ(σ  σ|Σ  σ|Σ  Σ|σ  Σ|Σ  Σ|Σ  σ|σ  σ|Σ  Σ)KJ", true},
+    {R"KJ({'Σ  .'.lower()}|{'Σ  .'.capitalize()}|{'Σ  .'.title()}|{'Σ  .'.swapcase()}|{'Σ  .'|title}|{'Σ  .'|capitalize}|{'Σ  .'|lower}|{'Σ  .'|upper})KJ", R"KJ(σ  .|Σ  .|Σ  .|σ  .|Σ  .|Σ  .|σ  .|Σ  .)KJ", true},
+    {R"KJ({'Σ  ­'.lower()}|{'Σ  ­'.capitalize()}|{'Σ  ­'.title()}|{'Σ  ­'.swapcase()}|{'Σ  ­'|title}|{'Σ  ­'|capitalize}|{'Σ  ­'|lower}|{'Σ  ­'|upper})KJ", R"KJ(σ  ­|Σ  ­|Σ  ­|σ  ­|Σ  ­|Σ  ­|σ  ­|Σ  ­)KJ", true},
+    {R"KJ({'Σ   '.lower()}|{'Σ   '.capitalize()}|{'Σ   '.title()}|{'Σ   '.swapcase()}|{'Σ   '|title}|{'Σ   '|capitalize}|{'Σ   '|lower}|{'Σ   '|upper})KJ", R"KJ(σ   |Σ   |Σ   |σ   |Σ   |Σ   |σ   |Σ   )KJ", true},
+    {R"KJ({'Σ  -'.lower()}|{'Σ  -'.capitalize()}|{'Σ  -'.title()}|{'Σ  -'.swapcase()}|{'Σ  -'|title}|{'Σ  -'|capitalize}|{'Σ  -'|lower}|{'Σ  -'|upper})KJ", R"KJ(σ  -|Σ  -|Σ  -|σ  -|Σ  -|Σ  -|σ  -|Σ  -)KJ", true},
+    {R"KJ({'Σ -Α'.lower()}|{'Σ -Α'.capitalize()}|{'Σ -Α'.title()}|{'Σ -Α'.swapcase()}|{'Σ -Α'|title}|{'Σ -Α'|capitalize}|{'Σ -Α'|lower}|{'Σ -Α'|upper})KJ", R"KJ(σ -α|Σ -α|Σ -Α|σ -α|Σ -Α|Σ -α|σ -α|Σ -Α)KJ", true},
+    {R"KJ({'Σ -Σ'.lower()}|{'Σ -Σ'.capitalize()}|{'Σ -Σ'.title()}|{'Σ -Σ'.swapcase()}|{'Σ -Σ'|title}|{'Σ -Σ'|capitalize}|{'Σ -Σ'|lower}|{'Σ -Σ'|upper})KJ", R"KJ(σ -σ|Σ -σ|Σ -Σ|σ -σ|Σ -Σ|Σ -σ|σ -σ|Σ -Σ)KJ", true},
+    {R"KJ({'Σ -σ'.lower()}|{'Σ -σ'.capitalize()}|{'Σ -σ'.title()}|{'Σ -σ'.swapcase()}|{'Σ -σ'|title}|{'Σ -σ'|capitalize}|{'Σ -σ'|lower}|{'Σ -σ'|upper})KJ", R"KJ(σ -σ|Σ -σ|Σ -Σ|σ -Σ|Σ -Σ|Σ -σ|σ -σ|Σ -Σ)KJ", true},
+    {R"KJ({'Σ -.'.lower()}|{'Σ -.'.capitalize()}|{'Σ -.'.title()}|{'Σ -.'.swapcase()}|{'Σ -.'|title}|{'Σ -.'|capitalize}|{'Σ -.'|lower}|{'Σ -.'|upper})KJ", R"KJ(σ -.|Σ -.|Σ -.|σ -.|Σ -.|Σ -.|σ -.|Σ -.)KJ", true},
+    {R"KJ({'Σ -­'.lower()}|{'Σ -­'.capitalize()}|{'Σ -­'.title()}|{'Σ -­'.swapcase()}|{'Σ -­'|title}|{'Σ -­'|capitalize}|{'Σ -­'|lower}|{'Σ -­'|upper})KJ", R"KJ(σ -­|Σ -­|Σ -­|σ -­|Σ -­|Σ -­|σ -­|Σ -­)KJ", true},
+    {R"KJ({'Σ - '.lower()}|{'Σ - '.capitalize()}|{'Σ - '.title()}|{'Σ - '.swapcase()}|{'Σ - '|title}|{'Σ - '|capitalize}|{'Σ - '|lower}|{'Σ - '|upper})KJ", R"KJ(σ - |Σ - |Σ - |σ - |Σ - |Σ - |σ - |Σ - )KJ", true},
+    {R"KJ({'Σ --'.lower()}|{'Σ --'.capitalize()}|{'Σ --'.title()}|{'Σ --'.swapcase()}|{'Σ --'|title}|{'Σ --'|capitalize}|{'Σ --'|lower}|{'Σ --'|upper})KJ", R"KJ(σ --|Σ --|Σ --|σ --|Σ --|Σ --|σ --|Σ --)KJ", true},
+    {R"KJ({'Σ-ΑΑ'.lower()}|{'Σ-ΑΑ'.capitalize()}|{'Σ-ΑΑ'.title()}|{'Σ-ΑΑ'.swapcase()}|{'Σ-ΑΑ'|title}|{'Σ-ΑΑ'|capitalize}|{'Σ-ΑΑ'|lower}|{'Σ-ΑΑ'|upper})KJ", R"KJ(σ-αα|Σ-αα|Σ-Αα|σ-αα|Σ-Αα|Σ-αα|σ-αα|Σ-ΑΑ)KJ", true},
+    {R"KJ({'Σ-ΑΣ'.lower()}|{'Σ-ΑΣ'.capitalize()}|{'Σ-ΑΣ'.title()}|{'Σ-ΑΣ'.swapcase()}|{'Σ-ΑΣ'|title}|{'Σ-ΑΣ'|capitalize}|{'Σ-ΑΣ'|lower}|{'Σ-ΑΣ'|upper})KJ", R"KJ(σ-ας|Σ-ας|Σ-Ας|σ-ας|Σ-Ασ|Σ-ας|σ-ας|Σ-ΑΣ)KJ", true},
+    {R"KJ({'Σ-Ασ'.lower()}|{'Σ-Ασ'.capitalize()}|{'Σ-Ασ'.title()}|{'Σ-Ασ'.swapcase()}|{'Σ-Ασ'|title}|{'Σ-Ασ'|capitalize}|{'Σ-Ασ'|lower}|{'Σ-Ασ'|upper})KJ", R"KJ(σ-ασ|Σ-ασ|Σ-Ασ|σ-αΣ|Σ-Ασ|Σ-ασ|σ-ασ|Σ-ΑΣ)KJ", true},
+    {R"KJ({'Σ-Α.'.lower()}|{'Σ-Α.'.capitalize()}|{'Σ-Α.'.title()}|{'Σ-Α.'.swapcase()}|{'Σ-Α.'|title}|{'Σ-Α.'|capitalize}|{'Σ-Α.'|lower}|{'Σ-Α.'|upper})KJ", R"KJ(σ-α.|Σ-α.|Σ-Α.|σ-α.|Σ-Α.|Σ-α.|σ-α.|Σ-Α.)KJ", true},
+    {R"KJ({'Σ-Α­'.lower()}|{'Σ-Α­'.capitalize()}|{'Σ-Α­'.title()}|{'Σ-Α­'.swapcase()}|{'Σ-Α­'|title}|{'Σ-Α­'|capitalize}|{'Σ-Α­'|lower}|{'Σ-Α­'|upper})KJ", R"KJ(σ-α­|Σ-α­|Σ-Α­|σ-α­|Σ-Α­|Σ-α­|σ-α­|Σ-Α­)KJ", true},
+    {R"KJ({'Σ-Α '.lower()}|{'Σ-Α '.capitalize()}|{'Σ-Α '.title()}|{'Σ-Α '.swapcase()}|{'Σ-Α '|title}|{'Σ-Α '|capitalize}|{'Σ-Α '|lower}|{'Σ-Α '|upper})KJ", R"KJ(σ-α |Σ-α |Σ-Α |σ-α |Σ-Α |Σ-α |σ-α |Σ-Α )KJ", true},
+    {R"KJ({'Σ-Α-'.lower()}|{'Σ-Α-'.capitalize()}|{'Σ-Α-'.title()}|{'Σ-Α-'.swapcase()}|{'Σ-Α-'|title}|{'Σ-Α-'|capitalize}|{'Σ-Α-'|lower}|{'Σ-Α-'|upper})KJ", R"KJ(σ-α-|Σ-α-|Σ-Α-|σ-α-|Σ-Α-|Σ-α-|σ-α-|Σ-Α-)KJ", true},
+    {R"KJ({'Σ-ΣΑ'.lower()}|{'Σ-ΣΑ'.capitalize()}|{'Σ-ΣΑ'.title()}|{'Σ-ΣΑ'.swapcase()}|{'Σ-ΣΑ'|title}|{'Σ-ΣΑ'|capitalize}|{'Σ-ΣΑ'|lower}|{'Σ-ΣΑ'|upper})KJ", R"KJ(σ-σα|Σ-σα|Σ-Σα|σ-σα|Σ-Σα|Σ-σα|σ-σα|Σ-ΣΑ)KJ", true},
+    {R"KJ({'Σ-ΣΣ'.lower()}|{'Σ-ΣΣ'.capitalize()}|{'Σ-ΣΣ'.title()}|{'Σ-ΣΣ'.swapcase()}|{'Σ-ΣΣ'|title}|{'Σ-ΣΣ'|capitalize}|{'Σ-ΣΣ'|lower}|{'Σ-ΣΣ'|upper})KJ", R"KJ(σ-σς|Σ-σς|Σ-Σς|σ-σς|Σ-Σσ|Σ-σς|σ-σς|Σ-ΣΣ)KJ", true},
+    {R"KJ({'Σ-Σσ'.lower()}|{'Σ-Σσ'.capitalize()}|{'Σ-Σσ'.title()}|{'Σ-Σσ'.swapcase()}|{'Σ-Σσ'|title}|{'Σ-Σσ'|capitalize}|{'Σ-Σσ'|lower}|{'Σ-Σσ'|upper})KJ", R"KJ(σ-σσ|Σ-σσ|Σ-Σσ|σ-σΣ|Σ-Σσ|Σ-σσ|σ-σσ|Σ-ΣΣ)KJ", true},
+    {R"KJ({'Σ-Σ.'.lower()}|{'Σ-Σ.'.capitalize()}|{'Σ-Σ.'.title()}|{'Σ-Σ.'.swapcase()}|{'Σ-Σ.'|title}|{'Σ-Σ.'|capitalize}|{'Σ-Σ.'|lower}|{'Σ-Σ.'|upper})KJ", R"KJ(σ-σ.|Σ-σ.|Σ-Σ.|σ-σ.|Σ-Σ.|Σ-σ.|σ-σ.|Σ-Σ.)KJ", true},
+    {R"KJ({'Σ-Σ­'.lower()}|{'Σ-Σ­'.capitalize()}|{'Σ-Σ­'.title()}|{'Σ-Σ­'.swapcase()}|{'Σ-Σ­'|title}|{'Σ-Σ­'|capitalize}|{'Σ-Σ­'|lower}|{'Σ-Σ­'|upper})KJ", R"KJ(σ-σ­|Σ-σ­|Σ-Σ­|σ-σ­|Σ-Σ­|Σ-σ­|σ-σ­|Σ-Σ­)KJ", true},
+    {R"KJ({'Σ-Σ '.lower()}|{'Σ-Σ '.capitalize()}|{'Σ-Σ '.title()}|{'Σ-Σ '.swapcase()}|{'Σ-Σ '|title}|{'Σ-Σ '|capitalize}|{'Σ-Σ '|lower}|{'Σ-Σ '|upper})KJ", R"KJ(σ-σ |Σ-σ |Σ-Σ |σ-σ |Σ-Σ |Σ-σ |σ-σ |Σ-Σ )KJ", true},
+    {R"KJ({'Σ-Σ-'.lower()}|{'Σ-Σ-'.capitalize()}|{'Σ-Σ-'.title()}|{'Σ-Σ-'.swapcase()}|{'Σ-Σ-'|title}|{'Σ-Σ-'|capitalize}|{'Σ-Σ-'|lower}|{'Σ-Σ-'|upper})KJ", R"KJ(σ-σ-|Σ-σ-|Σ-Σ-|σ-σ-|Σ-Σ-|Σ-σ-|σ-σ-|Σ-Σ-)KJ", true},
+    {R"KJ({'Σ-σΑ'.lower()}|{'Σ-σΑ'.capitalize()}|{'Σ-σΑ'.title()}|{'Σ-σΑ'.swapcase()}|{'Σ-σΑ'|title}|{'Σ-σΑ'|capitalize}|{'Σ-σΑ'|lower}|{'Σ-σΑ'|upper})KJ", R"KJ(σ-σα|Σ-σα|Σ-Σα|σ-Σα|Σ-Σα|Σ-σα|σ-σα|Σ-ΣΑ)KJ", true},
+    {R"KJ({'Σ-σΣ'.lower()}|{'Σ-σΣ'.capitalize()}|{'Σ-σΣ'.title()}|{'Σ-σΣ'.swapcase()}|{'Σ-σΣ'|title}|{'Σ-σΣ'|capitalize}|{'Σ-σΣ'|lower}|{'Σ-σΣ'|upper})KJ", R"KJ(σ-σς|Σ-σς|Σ-Σς|σ-Σς|Σ-Σσ|Σ-σς|σ-σς|Σ-ΣΣ)KJ", true},
+    {R"KJ({'Σ-σσ'.lower()}|{'Σ-σσ'.capitalize()}|{'Σ-σσ'.title()}|{'Σ-σσ'.swapcase()}|{'Σ-σσ'|title}|{'Σ-σσ'|capitalize}|{'Σ-σσ'|lower}|{'Σ-σσ'|upper})KJ", R"KJ(σ-σσ|Σ-σσ|Σ-Σσ|σ-ΣΣ|Σ-Σσ|Σ-σσ|σ-σσ|Σ-ΣΣ)KJ", true},
+    {R"KJ({'Σ-σ.'.lower()}|{'Σ-σ.'.capitalize()}|{'Σ-σ.'.title()}|{'Σ-σ.'.swapcase()}|{'Σ-σ.'|title}|{'Σ-σ.'|capitalize}|{'Σ-σ.'|lower}|{'Σ-σ.'|upper})KJ", R"KJ(σ-σ.|Σ-σ.|Σ-Σ.|σ-Σ.|Σ-Σ.|Σ-σ.|σ-σ.|Σ-Σ.)KJ", true},
+    {R"KJ({'Σ-σ­'.lower()}|{'Σ-σ­'.capitalize()}|{'Σ-σ­'.title()}|{'Σ-σ­'.swapcase()}|{'Σ-σ­'|title}|{'Σ-σ­'|capitalize}|{'Σ-σ­'|lower}|{'Σ-σ­'|upper})KJ", R"KJ(σ-σ­|Σ-σ­|Σ-Σ­|σ-Σ­|Σ-Σ­|Σ-σ­|σ-σ­|Σ-Σ­)KJ", true},
+    {R"KJ({'Σ-σ '.lower()}|{'Σ-σ '.capitalize()}|{'Σ-σ '.title()}|{'Σ-σ '.swapcase()}|{'Σ-σ '|title}|{'Σ-σ '|capitalize}|{'Σ-σ '|lower}|{'Σ-σ '|upper})KJ", R"KJ(σ-σ |Σ-σ |Σ-Σ |σ-Σ |Σ-Σ |Σ-σ |σ-σ |Σ-Σ )KJ", true},
+    {R"KJ({'Σ-σ-'.lower()}|{'Σ-σ-'.capitalize()}|{'Σ-σ-'.title()}|{'Σ-σ-'.swapcase()}|{'Σ-σ-'|title}|{'Σ-σ-'|capitalize}|{'Σ-σ-'|lower}|{'Σ-σ-'|upper})KJ", R"KJ(σ-σ-|Σ-σ-|Σ-Σ-|σ-Σ-|Σ-Σ-|Σ-σ-|σ-σ-|Σ-Σ-)KJ", true},
+    {R"KJ({'Σ-.Α'.lower()}|{'Σ-.Α'.capitalize()}|{'Σ-.Α'.title()}|{'Σ-.Α'.swapcase()}|{'Σ-.Α'|title}|{'Σ-.Α'|capitalize}|{'Σ-.Α'|lower}|{'Σ-.Α'|upper})KJ", R"KJ(σ-.α|Σ-.α|Σ-.Α|σ-.α|Σ-.α|Σ-.α|σ-.α|Σ-.Α)KJ", true},
+    {R"KJ({'Σ-.Σ'.lower()}|{'Σ-.Σ'.capitalize()}|{'Σ-.Σ'.title()}|{'Σ-.Σ'.swapcase()}|{'Σ-.Σ'|title}|{'Σ-.Σ'|capitalize}|{'Σ-.Σ'|lower}|{'Σ-.Σ'|upper})KJ", R"KJ(σ-.σ|Σ-.σ|Σ-.Σ|σ-.σ|Σ-.σ|Σ-.σ|σ-.σ|Σ-.Σ)KJ", true},
+    {R"KJ({'Σ-.σ'.lower()}|{'Σ-.σ'.capitalize()}|{'Σ-.σ'.title()}|{'Σ-.σ'.swapcase()}|{'Σ-.σ'|title}|{'Σ-.σ'|capitalize}|{'Σ-.σ'|lower}|{'Σ-.σ'|upper})KJ", R"KJ(σ-.σ|Σ-.σ|Σ-.Σ|σ-.Σ|Σ-.σ|Σ-.σ|σ-.σ|Σ-.Σ)KJ", true},
+    {R"KJ({'Σ-..'.lower()}|{'Σ-..'.capitalize()}|{'Σ-..'.title()}|{'Σ-..'.swapcase()}|{'Σ-..'|title}|{'Σ-..'|capitalize}|{'Σ-..'|lower}|{'Σ-..'|upper})KJ", R"KJ(σ-..|Σ-..|Σ-..|σ-..|Σ-..|Σ-..|σ-..|Σ-..)KJ", true},
+    {R"KJ({'Σ-.­'.lower()}|{'Σ-.­'.capitalize()}|{'Σ-.­'.title()}|{'Σ-.­'.swapcase()}|{'Σ-.­'|title}|{'Σ-.­'|capitalize}|{'Σ-.­'|lower}|{'Σ-.­'|upper})KJ", R"KJ(σ-.­|Σ-.­|Σ-.­|σ-.­|Σ-.­|Σ-.­|σ-.­|Σ-.­)KJ", true},
+    {R"KJ({'Σ-. '.lower()}|{'Σ-. '.capitalize()}|{'Σ-. '.title()}|{'Σ-. '.swapcase()}|{'Σ-. '|title}|{'Σ-. '|capitalize}|{'Σ-. '|lower}|{'Σ-. '|upper})KJ", R"KJ(σ-. |Σ-. |Σ-. |σ-. |Σ-. |Σ-. |σ-. |Σ-. )KJ", true},
+    {R"KJ({'Σ-.-'.lower()}|{'Σ-.-'.capitalize()}|{'Σ-.-'.title()}|{'Σ-.-'.swapcase()}|{'Σ-.-'|title}|{'Σ-.-'|capitalize}|{'Σ-.-'|lower}|{'Σ-.-'|upper})KJ", R"KJ(σ-.-|Σ-.-|Σ-.-|σ-.-|Σ-.-|Σ-.-|σ-.-|Σ-.-)KJ", true},
+    {R"KJ({'Σ-­Α'.lower()}|{'Σ-­Α'.capitalize()}|{'Σ-­Α'.title()}|{'Σ-­Α'.swapcase()}|{'Σ-­Α'|title}|{'Σ-­Α'|capitalize}|{'Σ-­Α'|lower}|{'Σ-­Α'|upper})KJ", R"KJ(σ-­α|Σ-­α|Σ-­Α|σ-­α|Σ-­α|Σ-­α|σ-­α|Σ-­Α)KJ", true},
+    {R"KJ({'Σ-­Σ'.lower()}|{'Σ-­Σ'.capitalize()}|{'Σ-­Σ'.title()}|{'Σ-­Σ'.swapcase()}|{'Σ-­Σ'|title}|{'Σ-­Σ'|capitalize}|{'Σ-­Σ'|lower}|{'Σ-­Σ'|upper})KJ", R"KJ(σ-­σ|Σ-­σ|Σ-­Σ|σ-­σ|Σ-­σ|Σ-­σ|σ-­σ|Σ-­Σ)KJ", true},
+    {R"KJ({'Σ-­σ'.lower()}|{'Σ-­σ'.capitalize()}|{'Σ-­σ'.title()}|{'Σ-­σ'.swapcase()}|{'Σ-­σ'|title}|{'Σ-­σ'|capitalize}|{'Σ-­σ'|lower}|{'Σ-­σ'|upper})KJ", R"KJ(σ-­σ|Σ-­σ|Σ-­Σ|σ-­Σ|Σ-­σ|Σ-­σ|σ-­σ|Σ-­Σ)KJ", true},
+    {R"KJ({'Σ-­.'.lower()}|{'Σ-­.'.capitalize()}|{'Σ-­.'.title()}|{'Σ-­.'.swapcase()}|{'Σ-­.'|title}|{'Σ-­.'|capitalize}|{'Σ-­.'|lower}|{'Σ-­.'|upper})KJ", R"KJ(σ-­.|Σ-­.|Σ-­.|σ-­.|Σ-­.|Σ-­.|σ-­.|Σ-­.)KJ", true},
+    {R"KJ({'Σ-­­'.lower()}|{'Σ-­­'.capitalize()}|{'Σ-­­'.title()}|{'Σ-­­'.swapcase()}|{'Σ-­­'|title}|{'Σ-­­'|capitalize}|{'Σ-­­'|lower}|{'Σ-­­'|upper})KJ", R"KJ(σ-­­|Σ-­­|Σ-­­|σ-­­|Σ-­­|Σ-­­|σ-­­|Σ-­­)KJ", true},
+    {R"KJ({'Σ-­ '.lower()}|{'Σ-­ '.capitalize()}|{'Σ-­ '.title()}|{'Σ-­ '.swapcase()}|{'Σ-­ '|title}|{'Σ-­ '|capitalize}|{'Σ-­ '|lower}|{'Σ-­ '|upper})KJ", R"KJ(σ-­ |Σ-­ |Σ-­ |σ-­ |Σ-­ |Σ-­ |σ-­ |Σ-­ )KJ", true},
+    {R"KJ({'Σ-­-'.lower()}|{'Σ-­-'.capitalize()}|{'Σ-­-'.title()}|{'Σ-­-'.swapcase()}|{'Σ-­-'|title}|{'Σ-­-'|capitalize}|{'Σ-­-'|lower}|{'Σ-­-'|upper})KJ", R"KJ(σ-­-|Σ-­-|Σ-­-|σ-­-|Σ-­-|Σ-­-|σ-­-|Σ-­-)KJ", true},
+    {R"KJ({'Σ- Α'.lower()}|{'Σ- Α'.capitalize()}|{'Σ- Α'.title()}|{'Σ- Α'.swapcase()}|{'Σ- Α'|title}|{'Σ- Α'|capitalize}|{'Σ- Α'|lower}|{'Σ- Α'|upper})KJ", R"KJ(σ- α|Σ- α|Σ- Α|σ- α|Σ- Α|Σ- α|σ- α|Σ- Α)KJ", true},
+    {R"KJ({'Σ- Σ'.lower()}|{'Σ- Σ'.capitalize()}|{'Σ- Σ'.title()}|{'Σ- Σ'.swapcase()}|{'Σ- Σ'|title}|{'Σ- Σ'|capitalize}|{'Σ- Σ'|lower}|{'Σ- Σ'|upper})KJ", R"KJ(σ- σ|Σ- σ|Σ- Σ|σ- σ|Σ- Σ|Σ- σ|σ- σ|Σ- Σ)KJ", true},
+    {R"KJ({'Σ- σ'.lower()}|{'Σ- σ'.capitalize()}|{'Σ- σ'.title()}|{'Σ- σ'.swapcase()}|{'Σ- σ'|title}|{'Σ- σ'|capitalize}|{'Σ- σ'|lower}|{'Σ- σ'|upper})KJ", R"KJ(σ- σ|Σ- σ|Σ- Σ|σ- Σ|Σ- Σ|Σ- σ|σ- σ|Σ- Σ)KJ", true},
+    {R"KJ({'Σ- .'.lower()}|{'Σ- .'.capitalize()}|{'Σ- .'.title()}|{'Σ- .'.swapcase()}|{'Σ- .'|title}|{'Σ- .'|capitalize}|{'Σ- .'|lower}|{'Σ- .'|upper})KJ", R"KJ(σ- .|Σ- .|Σ- .|σ- .|Σ- .|Σ- .|σ- .|Σ- .)KJ", true},
+    {R"KJ({'Σ- ­'.lower()}|{'Σ- ­'.capitalize()}|{'Σ- ­'.title()}|{'Σ- ­'.swapcase()}|{'Σ- ­'|title}|{'Σ- ­'|capitalize}|{'Σ- ­'|lower}|{'Σ- ­'|upper})KJ", R"KJ(σ- ­|Σ- ­|Σ- ­|σ- ­|Σ- ­|Σ- ­|σ- ­|Σ- ­)KJ", true},
+    {R"KJ({'Σ-  '.lower()}|{'Σ-  '.capitalize()}|{'Σ-  '.title()}|{'Σ-  '.swapcase()}|{'Σ-  '|title}|{'Σ-  '|capitalize}|{'Σ-  '|lower}|{'Σ-  '|upper})KJ", R"KJ(σ-  |Σ-  |Σ-  |σ-  |Σ-  |Σ-  |σ-  |Σ-  )KJ", true},
+    {R"KJ({'Σ- -'.lower()}|{'Σ- -'.capitalize()}|{'Σ- -'.title()}|{'Σ- -'.swapcase()}|{'Σ- -'|title}|{'Σ- -'|capitalize}|{'Σ- -'|lower}|{'Σ- -'|upper})KJ", R"KJ(σ- -|Σ- -|Σ- -|σ- -|Σ- -|Σ- -|σ- -|Σ- -)KJ", true},
+    {R"KJ({'Σ--Α'.lower()}|{'Σ--Α'.capitalize()}|{'Σ--Α'.title()}|{'Σ--Α'.swapcase()}|{'Σ--Α'|title}|{'Σ--Α'|capitalize}|{'Σ--Α'|lower}|{'Σ--Α'|upper})KJ", R"KJ(σ--α|Σ--α|Σ--Α|σ--α|Σ--Α|Σ--α|σ--α|Σ--Α)KJ", true},
+    {R"KJ({'Σ--Σ'.lower()}|{'Σ--Σ'.capitalize()}|{'Σ--Σ'.title()}|{'Σ--Σ'.swapcase()}|{'Σ--Σ'|title}|{'Σ--Σ'|capitalize}|{'Σ--Σ'|lower}|{'Σ--Σ'|upper})KJ", R"KJ(σ--σ|Σ--σ|Σ--Σ|σ--σ|Σ--Σ|Σ--σ|σ--σ|Σ--Σ)KJ", true},
+    {R"KJ({'Σ--σ'.lower()}|{'Σ--σ'.capitalize()}|{'Σ--σ'.title()}|{'Σ--σ'.swapcase()}|{'Σ--σ'|title}|{'Σ--σ'|capitalize}|{'Σ--σ'|lower}|{'Σ--σ'|upper})KJ", R"KJ(σ--σ|Σ--σ|Σ--Σ|σ--Σ|Σ--Σ|Σ--σ|σ--σ|Σ--Σ)KJ", true},
+    {R"KJ({'Σ--.'.lower()}|{'Σ--.'.capitalize()}|{'Σ--.'.title()}|{'Σ--.'.swapcase()}|{'Σ--.'|title}|{'Σ--.'|capitalize}|{'Σ--.'|lower}|{'Σ--.'|upper})KJ", R"KJ(σ--.|Σ--.|Σ--.|σ--.|Σ--.|Σ--.|σ--.|Σ--.)KJ", true},
+    {R"KJ({'Σ--­'.lower()}|{'Σ--­'.capitalize()}|{'Σ--­'.title()}|{'Σ--­'.swapcase()}|{'Σ--­'|title}|{'Σ--­'|capitalize}|{'Σ--­'|lower}|{'Σ--­'|upper})KJ", R"KJ(σ--­|Σ--­|Σ--­|σ--­|Σ--­|Σ--­|σ--­|Σ--­)KJ", true},
+    {R"KJ({'Σ-- '.lower()}|{'Σ-- '.capitalize()}|{'Σ-- '.title()}|{'Σ-- '.swapcase()}|{'Σ-- '|title}|{'Σ-- '|capitalize}|{'Σ-- '|lower}|{'Σ-- '|upper})KJ", R"KJ(σ-- |Σ-- |Σ-- |σ-- |Σ-- |Σ-- |σ-- |Σ-- )KJ", true},
+    {R"KJ({'Σ---'.lower()}|{'Σ---'.capitalize()}|{'Σ---'.title()}|{'Σ---'.swapcase()}|{'Σ---'|title}|{'Σ---'|capitalize}|{'Σ---'|lower}|{'Σ---'|upper})KJ", R"KJ(σ---|Σ---|Σ---|σ---|Σ---|Σ---|σ---|Σ---)KJ", true},
+    {R"KJ({'σΑΑΑ'.lower()}|{'σΑΑΑ'.capitalize()}|{'σΑΑΑ'.title()}|{'σΑΑΑ'.swapcase()}|{'σΑΑΑ'|title}|{'σΑΑΑ'|capitalize}|{'σΑΑΑ'|lower}|{'σΑΑΑ'|upper})KJ", R"KJ(σααα|Σααα|Σααα|Σααα|Σααα|Σααα|σααα|ΣΑΑΑ)KJ", true},
+    {R"KJ({'σΑΑΣ'.lower()}|{'σΑΑΣ'.capitalize()}|{'σΑΑΣ'.title()}|{'σΑΑΣ'.swapcase()}|{'σΑΑΣ'|title}|{'σΑΑΣ'|capitalize}|{'σΑΑΣ'|lower}|{'σΑΑΣ'|upper})KJ", R"KJ(σαας|Σαας|Σαας|Σαας|Σαας|Σαας|σαας|ΣΑΑΣ)KJ", true},
+    {R"KJ({'σΑΑσ'.lower()}|{'σΑΑσ'.capitalize()}|{'σΑΑσ'.title()}|{'σΑΑσ'.swapcase()}|{'σΑΑσ'|title}|{'σΑΑσ'|capitalize}|{'σΑΑσ'|lower}|{'σΑΑσ'|upper})KJ", R"KJ(σαασ|Σαασ|Σαασ|ΣααΣ|Σαασ|Σαασ|σαασ|ΣΑΑΣ)KJ", true},
+    {R"KJ({'σΑΑ.'.lower()}|{'σΑΑ.'.capitalize()}|{'σΑΑ.'.title()}|{'σΑΑ.'.swapcase()}|{'σΑΑ.'|title}|{'σΑΑ.'|capitalize}|{'σΑΑ.'|lower}|{'σΑΑ.'|upper})KJ", R"KJ(σαα.|Σαα.|Σαα.|Σαα.|Σαα.|Σαα.|σαα.|ΣΑΑ.)KJ", true},
+    {R"KJ({'σΑΑ­'.lower()}|{'σΑΑ­'.capitalize()}|{'σΑΑ­'.title()}|{'σΑΑ­'.swapcase()}|{'σΑΑ­'|title}|{'σΑΑ­'|capitalize}|{'σΑΑ­'|lower}|{'σΑΑ­'|upper})KJ", R"KJ(σαα­|Σαα­|Σαα­|Σαα­|Σαα­|Σαα­|σαα­|ΣΑΑ­)KJ", true},
+    {R"KJ({'σΑΑ '.lower()}|{'σΑΑ '.capitalize()}|{'σΑΑ '.title()}|{'σΑΑ '.swapcase()}|{'σΑΑ '|title}|{'σΑΑ '|capitalize}|{'σΑΑ '|lower}|{'σΑΑ '|upper})KJ", R"KJ(σαα |Σαα |Σαα |Σαα |Σαα |Σαα |σαα |ΣΑΑ )KJ", true},
+    {R"KJ({'σΑΑ-'.lower()}|{'σΑΑ-'.capitalize()}|{'σΑΑ-'.title()}|{'σΑΑ-'.swapcase()}|{'σΑΑ-'|title}|{'σΑΑ-'|capitalize}|{'σΑΑ-'|lower}|{'σΑΑ-'|upper})KJ", R"KJ(σαα-|Σαα-|Σαα-|Σαα-|Σαα-|Σαα-|σαα-|ΣΑΑ-)KJ", true},
+    {R"KJ({'σΑΣΑ'.lower()}|{'σΑΣΑ'.capitalize()}|{'σΑΣΑ'.title()}|{'σΑΣΑ'.swapcase()}|{'σΑΣΑ'|title}|{'σΑΣΑ'|capitalize}|{'σΑΣΑ'|lower}|{'σΑΣΑ'|upper})KJ", R"KJ(σασα|Σασα|Σασα|Σασα|Σασα|Σασα|σασα|ΣΑΣΑ)KJ", true},
+    {R"KJ({'σΑΣΣ'.lower()}|{'σΑΣΣ'.capitalize()}|{'σΑΣΣ'.title()}|{'σΑΣΣ'.swapcase()}|{'σΑΣΣ'|title}|{'σΑΣΣ'|capitalize}|{'σΑΣΣ'|lower}|{'σΑΣΣ'|upper})KJ", R"KJ(σασς|Σασς|Σασς|Σασς|Σασς|Σασς|σασς|ΣΑΣΣ)KJ", true},
+    {R"KJ({'σΑΣσ'.lower()}|{'σΑΣσ'.capitalize()}|{'σΑΣσ'.title()}|{'σΑΣσ'.swapcase()}|{'σΑΣσ'|title}|{'σΑΣσ'|capitalize}|{'σΑΣσ'|lower}|{'σΑΣσ'|upper})KJ", R"KJ(σασσ|Σασσ|Σασσ|ΣασΣ|Σασσ|Σασσ|σασσ|ΣΑΣΣ)KJ", true},
+    {R"KJ({'σΑΣ.'.lower()}|{'σΑΣ.'.capitalize()}|{'σΑΣ.'.title()}|{'σΑΣ.'.swapcase()}|{'σΑΣ.'|title}|{'σΑΣ.'|capitalize}|{'σΑΣ.'|lower}|{'σΑΣ.'|upper})KJ", R"KJ(σας.|Σας.|Σας.|Σας.|Σας.|Σας.|σας.|ΣΑΣ.)KJ", true},
+    {R"KJ({'σΑΣ­'.lower()}|{'σΑΣ­'.capitalize()}|{'σΑΣ­'.title()}|{'σΑΣ­'.swapcase()}|{'σΑΣ­'|title}|{'σΑΣ­'|capitalize}|{'σΑΣ­'|lower}|{'σΑΣ­'|upper})KJ", R"KJ(σας­|Σας­|Σας­|Σας­|Σας­|Σας­|σας­|ΣΑΣ­)KJ", true},
+    {R"KJ({'σΑΣ '.lower()}|{'σΑΣ '.capitalize()}|{'σΑΣ '.title()}|{'σΑΣ '.swapcase()}|{'σΑΣ '|title}|{'σΑΣ '|capitalize}|{'σΑΣ '|lower}|{'σΑΣ '|upper})KJ", R"KJ(σας |Σας |Σας |Σας |Σας |Σας |σας |ΣΑΣ )KJ", true},
+    {R"KJ({'σΑΣ-'.lower()}|{'σΑΣ-'.capitalize()}|{'σΑΣ-'.title()}|{'σΑΣ-'.swapcase()}|{'σΑΣ-'|title}|{'σΑΣ-'|capitalize}|{'σΑΣ-'|lower}|{'σΑΣ-'|upper})KJ", R"KJ(σας-|Σας-|Σας-|Σας-|Σας-|Σας-|σας-|ΣΑΣ-)KJ", true},
+    {R"KJ({'σΑσΑ'.lower()}|{'σΑσΑ'.capitalize()}|{'σΑσΑ'.title()}|{'σΑσΑ'.swapcase()}|{'σΑσΑ'|title}|{'σΑσΑ'|capitalize}|{'σΑσΑ'|lower}|{'σΑσΑ'|upper})KJ", R"KJ(σασα|Σασα|Σασα|ΣαΣα|Σασα|Σασα|σασα|ΣΑΣΑ)KJ", true},
+    {R"KJ({'σΑσΣ'.lower()}|{'σΑσΣ'.capitalize()}|{'σΑσΣ'.title()}|{'σΑσΣ'.swapcase()}|{'σΑσΣ'|title}|{'σΑσΣ'|capitalize}|{'σΑσΣ'|lower}|{'σΑσΣ'|upper})KJ", R"KJ(σασς|Σασς|Σασς|ΣαΣς|Σασς|Σασς|σασς|ΣΑΣΣ)KJ", true},
+    {R"KJ({'σΑσσ'.lower()}|{'σΑσσ'.capitalize()}|{'σΑσσ'.title()}|{'σΑσσ'.swapcase()}|{'σΑσσ'|title}|{'σΑσσ'|capitalize}|{'σΑσσ'|lower}|{'σΑσσ'|upper})KJ", R"KJ(σασσ|Σασσ|Σασσ|ΣαΣΣ|Σασσ|Σασσ|σασσ|ΣΑΣΣ)KJ", true},
+    {R"KJ({'σΑσ.'.lower()}|{'σΑσ.'.capitalize()}|{'σΑσ.'.title()}|{'σΑσ.'.swapcase()}|{'σΑσ.'|title}|{'σΑσ.'|capitalize}|{'σΑσ.'|lower}|{'σΑσ.'|upper})KJ", R"KJ(σασ.|Σασ.|Σασ.|ΣαΣ.|Σασ.|Σασ.|σασ.|ΣΑΣ.)KJ", true},
+    {R"KJ({'σΑσ­'.lower()}|{'σΑσ­'.capitalize()}|{'σΑσ­'.title()}|{'σΑσ­'.swapcase()}|{'σΑσ­'|title}|{'σΑσ­'|capitalize}|{'σΑσ­'|lower}|{'σΑσ­'|upper})KJ", R"KJ(σασ­|Σασ­|Σασ­|ΣαΣ­|Σασ­|Σασ­|σασ­|ΣΑΣ­)KJ", true},
+    {R"KJ({'σΑσ '.lower()}|{'σΑσ '.capitalize()}|{'σΑσ '.title()}|{'σΑσ '.swapcase()}|{'σΑσ '|title}|{'σΑσ '|capitalize}|{'σΑσ '|lower}|{'σΑσ '|upper})KJ", R"KJ(σασ |Σασ |Σασ |ΣαΣ |Σασ |Σασ |σασ |ΣΑΣ )KJ", true},
+    {R"KJ({'σΑσ-'.lower()}|{'σΑσ-'.capitalize()}|{'σΑσ-'.title()}|{'σΑσ-'.swapcase()}|{'σΑσ-'|title}|{'σΑσ-'|capitalize}|{'σΑσ-'|lower}|{'σΑσ-'|upper})KJ", R"KJ(σασ-|Σασ-|Σασ-|ΣαΣ-|Σασ-|Σασ-|σασ-|ΣΑΣ-)KJ", true},
+    {R"KJ({'σΑ.Α'.lower()}|{'σΑ.Α'.capitalize()}|{'σΑ.Α'.title()}|{'σΑ.Α'.swapcase()}|{'σΑ.Α'|title}|{'σΑ.Α'|capitalize}|{'σΑ.Α'|lower}|{'σΑ.Α'|upper})KJ", R"KJ(σα.α|Σα.α|Σα.Α|Σα.α|Σα.α|Σα.α|σα.α|ΣΑ.Α)KJ", true},
+    {R"KJ({'σΑ.Σ'.lower()}|{'σΑ.Σ'.capitalize()}|{'σΑ.Σ'.title()}|{'σΑ.Σ'.swapcase()}|{'σΑ.Σ'|title}|{'σΑ.Σ'|capitalize}|{'σΑ.Σ'|lower}|{'σΑ.Σ'|upper})KJ", R"KJ(σα.ς|Σα.ς|Σα.Σ|Σα.ς|Σα.ς|Σα.ς|σα.ς|ΣΑ.Σ)KJ", true},
+    {R"KJ({'σΑ.σ'.lower()}|{'σΑ.σ'.capitalize()}|{'σΑ.σ'.title()}|{'σΑ.σ'.swapcase()}|{'σΑ.σ'|title}|{'σΑ.σ'|capitalize}|{'σΑ.σ'|lower}|{'σΑ.σ'|upper})KJ", R"KJ(σα.σ|Σα.σ|Σα.Σ|Σα.Σ|Σα.σ|Σα.σ|σα.σ|ΣΑ.Σ)KJ", true},
+    {R"KJ({'σΑ..'.lower()}|{'σΑ..'.capitalize()}|{'σΑ..'.title()}|{'σΑ..'.swapcase()}|{'σΑ..'|title}|{'σΑ..'|capitalize}|{'σΑ..'|lower}|{'σΑ..'|upper})KJ", R"KJ(σα..|Σα..|Σα..|Σα..|Σα..|Σα..|σα..|ΣΑ..)KJ", true},
+    {R"KJ({'σΑ.­'.lower()}|{'σΑ.­'.capitalize()}|{'σΑ.­'.title()}|{'σΑ.­'.swapcase()}|{'σΑ.­'|title}|{'σΑ.­'|capitalize}|{'σΑ.­'|lower}|{'σΑ.­'|upper})KJ", R"KJ(σα.­|Σα.­|Σα.­|Σα.­|Σα.­|Σα.­|σα.­|ΣΑ.­)KJ", true},
+    {R"KJ({'σΑ. '.lower()}|{'σΑ. '.capitalize()}|{'σΑ. '.title()}|{'σΑ. '.swapcase()}|{'σΑ. '|title}|{'σΑ. '|capitalize}|{'σΑ. '|lower}|{'σΑ. '|upper})KJ", R"KJ(σα. |Σα. |Σα. |Σα. |Σα. |Σα. |σα. |ΣΑ. )KJ", true},
+    {R"KJ({'σΑ.-'.lower()}|{'σΑ.-'.capitalize()}|{'σΑ.-'.title()}|{'σΑ.-'.swapcase()}|{'σΑ.-'|title}|{'σΑ.-'|capitalize}|{'σΑ.-'|lower}|{'σΑ.-'|upper})KJ", R"KJ(σα.-|Σα.-|Σα.-|Σα.-|Σα.-|Σα.-|σα.-|ΣΑ.-)KJ", true},
+    {R"KJ({'σΑ­Α'.lower()}|{'σΑ­Α'.capitalize()}|{'σΑ­Α'.title()}|{'σΑ­Α'.swapcase()}|{'σΑ­Α'|title}|{'σΑ­Α'|capitalize}|{'σΑ­Α'|lower}|{'σΑ­Α'|upper})KJ", R"KJ(σα­α|Σα­α|Σα­Α|Σα­α|Σα­α|Σα­α|σα­α|ΣΑ­Α)KJ", true},
+    {R"KJ({'σΑ­Σ'.lower()}|{'σΑ­Σ'.capitalize()}|{'σΑ­Σ'.title()}|{'σΑ­Σ'.swapcase()}|{'σΑ­Σ'|title}|{'σΑ­Σ'|capitalize}|{'σΑ­Σ'|lower}|{'σΑ­Σ'|upper})KJ", R"KJ(σα­ς|Σα­ς|Σα­Σ|Σα­ς|Σα­ς|Σα­ς|σα­ς|ΣΑ­Σ)KJ", true},
+    {R"KJ({'σΑ­σ'.lower()}|{'σΑ­σ'.capitalize()}|{'σΑ­σ'.title()}|{'σΑ­σ'.swapcase()}|{'σΑ­σ'|title}|{'σΑ­σ'|capitalize}|{'σΑ­σ'|lower}|{'σΑ­σ'|upper})KJ", R"KJ(σα­σ|Σα­σ|Σα­Σ|Σα­Σ|Σα­σ|Σα­σ|σα­σ|ΣΑ­Σ)KJ", true},
+    {R"KJ({'σΑ­.'.lower()}|{'σΑ­.'.capitalize()}|{'σΑ­.'.title()}|{'σΑ­.'.swapcase()}|{'σΑ­.'|title}|{'σΑ­.'|capitalize}|{'σΑ­.'|lower}|{'σΑ­.'|upper})KJ", R"KJ(σα­.|Σα­.|Σα­.|Σα­.|Σα­.|Σα­.|σα­.|ΣΑ­.)KJ", true},
+    {R"KJ({'σΑ­­'.lower()}|{'σΑ­­'.capitalize()}|{'σΑ­­'.title()}|{'σΑ­­'.swapcase()}|{'σΑ­­'|title}|{'σΑ­­'|capitalize}|{'σΑ­­'|lower}|{'σΑ­­'|upper})KJ", R"KJ(σα­­|Σα­­|Σα­­|Σα­­|Σα­­|Σα­­|σα­­|ΣΑ­­)KJ", true},
+    {R"KJ({'σΑ­ '.lower()}|{'σΑ­ '.capitalize()}|{'σΑ­ '.title()}|{'σΑ­ '.swapcase()}|{'σΑ­ '|title}|{'σΑ­ '|capitalize}|{'σΑ­ '|lower}|{'σΑ­ '|upper})KJ", R"KJ(σα­ |Σα­ |Σα­ |Σα­ |Σα­ |Σα­ |σα­ |ΣΑ­ )KJ", true},
+    {R"KJ({'σΑ­-'.lower()}|{'σΑ­-'.capitalize()}|{'σΑ­-'.title()}|{'σΑ­-'.swapcase()}|{'σΑ­-'|title}|{'σΑ­-'|capitalize}|{'σΑ­-'|lower}|{'σΑ­-'|upper})KJ", R"KJ(σα­-|Σα­-|Σα­-|Σα­-|Σα­-|Σα­-|σα­-|ΣΑ­-)KJ", true},
+    {R"KJ({'σΑ Α'.lower()}|{'σΑ Α'.capitalize()}|{'σΑ Α'.title()}|{'σΑ Α'.swapcase()}|{'σΑ Α'|title}|{'σΑ Α'|capitalize}|{'σΑ Α'|lower}|{'σΑ Α'|upper})KJ", R"KJ(σα α|Σα α|Σα Α|Σα α|Σα Α|Σα α|σα α|ΣΑ Α)KJ", true},
+    {R"KJ({'σΑ Σ'.lower()}|{'σΑ Σ'.capitalize()}|{'σΑ Σ'.title()}|{'σΑ Σ'.swapcase()}|{'σΑ Σ'|title}|{'σΑ Σ'|capitalize}|{'σΑ Σ'|lower}|{'σΑ Σ'|upper})KJ", R"KJ(σα σ|Σα σ|Σα Σ|Σα σ|Σα Σ|Σα σ|σα σ|ΣΑ Σ)KJ", true},
+    {R"KJ({'σΑ σ'.lower()}|{'σΑ σ'.capitalize()}|{'σΑ σ'.title()}|{'σΑ σ'.swapcase()}|{'σΑ σ'|title}|{'σΑ σ'|capitalize}|{'σΑ σ'|lower}|{'σΑ σ'|upper})KJ", R"KJ(σα σ|Σα σ|Σα Σ|Σα Σ|Σα Σ|Σα σ|σα σ|ΣΑ Σ)KJ", true},
+    {R"KJ({'σΑ .'.lower()}|{'σΑ .'.capitalize()}|{'σΑ .'.title()}|{'σΑ .'.swapcase()}|{'σΑ .'|title}|{'σΑ .'|capitalize}|{'σΑ .'|lower}|{'σΑ .'|upper})KJ", R"KJ(σα .|Σα .|Σα .|Σα .|Σα .|Σα .|σα .|ΣΑ .)KJ", true},
+    {R"KJ({'σΑ ­'.lower()}|{'σΑ ­'.capitalize()}|{'σΑ ­'.title()}|{'σΑ ­'.swapcase()}|{'σΑ ­'|title}|{'σΑ ­'|capitalize}|{'σΑ ­'|lower}|{'σΑ ­'|upper})KJ", R"KJ(σα ­|Σα ­|Σα ­|Σα ­|Σα ­|Σα ­|σα ­|ΣΑ ­)KJ", true},
+    {R"KJ({'σΑ  '.lower()}|{'σΑ  '.capitalize()}|{'σΑ  '.title()}|{'σΑ  '.swapcase()}|{'σΑ  '|title}|{'σΑ  '|capitalize}|{'σΑ  '|lower}|{'σΑ  '|upper})KJ", R"KJ(σα  |Σα  |Σα  |Σα  |Σα  |Σα  |σα  |ΣΑ  )KJ", true},
+    {R"KJ({'σΑ -'.lower()}|{'σΑ -'.capitalize()}|{'σΑ -'.title()}|{'σΑ -'.swapcase()}|{'σΑ -'|title}|{'σΑ -'|capitalize}|{'σΑ -'|lower}|{'σΑ -'|upper})KJ", R"KJ(σα -|Σα -|Σα -|Σα -|Σα -|Σα -|σα -|ΣΑ -)KJ", true},
+    {R"KJ({'σΑ-Α'.lower()}|{'σΑ-Α'.capitalize()}|{'σΑ-Α'.title()}|{'σΑ-Α'.swapcase()}|{'σΑ-Α'|title}|{'σΑ-Α'|capitalize}|{'σΑ-Α'|lower}|{'σΑ-Α'|upper})KJ", R"KJ(σα-α|Σα-α|Σα-Α|Σα-α|Σα-Α|Σα-α|σα-α|ΣΑ-Α)KJ", true},
+    {R"KJ({'σΑ-Σ'.lower()}|{'σΑ-Σ'.capitalize()}|{'σΑ-Σ'.title()}|{'σΑ-Σ'.swapcase()}|{'σΑ-Σ'|title}|{'σΑ-Σ'|capitalize}|{'σΑ-Σ'|lower}|{'σΑ-Σ'|upper})KJ", R"KJ(σα-σ|Σα-σ|Σα-Σ|Σα-σ|Σα-Σ|Σα-σ|σα-σ|ΣΑ-Σ)KJ", true},
+    {R"KJ({'σΑ-σ'.lower()}|{'σΑ-σ'.capitalize()}|{'σΑ-σ'.title()}|{'σΑ-σ'.swapcase()}|{'σΑ-σ'|title}|{'σΑ-σ'|capitalize}|{'σΑ-σ'|lower}|{'σΑ-σ'|upper})KJ", R"KJ(σα-σ|Σα-σ|Σα-Σ|Σα-Σ|Σα-Σ|Σα-σ|σα-σ|ΣΑ-Σ)KJ", true},
+    {R"KJ({'σΑ-.'.lower()}|{'σΑ-.'.capitalize()}|{'σΑ-.'.title()}|{'σΑ-.'.swapcase()}|{'σΑ-.'|title}|{'σΑ-.'|capitalize}|{'σΑ-.'|lower}|{'σΑ-.'|upper})KJ", R"KJ(σα-.|Σα-.|Σα-.|Σα-.|Σα-.|Σα-.|σα-.|ΣΑ-.)KJ", true},
+    {R"KJ({'σΑ-­'.lower()}|{'σΑ-­'.capitalize()}|{'σΑ-­'.title()}|{'σΑ-­'.swapcase()}|{'σΑ-­'|title}|{'σΑ-­'|capitalize}|{'σΑ-­'|lower}|{'σΑ-­'|upper})KJ", R"KJ(σα-­|Σα-­|Σα-­|Σα-­|Σα-­|Σα-­|σα-­|ΣΑ-­)KJ", true},
+    {R"KJ({'σΑ- '.lower()}|{'σΑ- '.capitalize()}|{'σΑ- '.title()}|{'σΑ- '.swapcase()}|{'σΑ- '|title}|{'σΑ- '|capitalize}|{'σΑ- '|lower}|{'σΑ- '|upper})KJ", R"KJ(σα- |Σα- |Σα- |Σα- |Σα- |Σα- |σα- |ΣΑ- )KJ", true},
+    {R"KJ({'σΑ--'.lower()}|{'σΑ--'.capitalize()}|{'σΑ--'.title()}|{'σΑ--'.swapcase()}|{'σΑ--'|title}|{'σΑ--'|capitalize}|{'σΑ--'|lower}|{'σΑ--'|upper})KJ", R"KJ(σα--|Σα--|Σα--|Σα--|Σα--|Σα--|σα--|ΣΑ--)KJ", true},
+    {R"KJ({'σΣΑΑ'.lower()}|{'σΣΑΑ'.capitalize()}|{'σΣΑΑ'.title()}|{'σΣΑΑ'.swapcase()}|{'σΣΑΑ'|title}|{'σΣΑΑ'|capitalize}|{'σΣΑΑ'|lower}|{'σΣΑΑ'|upper})KJ", R"KJ(σσαα|Σσαα|Σσαα|Σσαα|Σσαα|Σσαα|σσαα|ΣΣΑΑ)KJ", true},
+    {R"KJ({'σΣΑΣ'.lower()}|{'σΣΑΣ'.capitalize()}|{'σΣΑΣ'.title()}|{'σΣΑΣ'.swapcase()}|{'σΣΑΣ'|title}|{'σΣΑΣ'|capitalize}|{'σΣΑΣ'|lower}|{'σΣΑΣ'|upper})KJ", R"KJ(σσας|Σσας|Σσας|Σσας|Σσας|Σσας|σσας|ΣΣΑΣ)KJ", true},
+    {R"KJ({'σΣΑσ'.lower()}|{'σΣΑσ'.capitalize()}|{'σΣΑσ'.title()}|{'σΣΑσ'.swapcase()}|{'σΣΑσ'|title}|{'σΣΑσ'|capitalize}|{'σΣΑσ'|lower}|{'σΣΑσ'|upper})KJ", R"KJ(σσασ|Σσασ|Σσασ|ΣσαΣ|Σσασ|Σσασ|σσασ|ΣΣΑΣ)KJ", true},
+    {R"KJ({'σΣΑ.'.lower()}|{'σΣΑ.'.capitalize()}|{'σΣΑ.'.title()}|{'σΣΑ.'.swapcase()}|{'σΣΑ.'|title}|{'σΣΑ.'|capitalize}|{'σΣΑ.'|lower}|{'σΣΑ.'|upper})KJ", R"KJ(σσα.|Σσα.|Σσα.|Σσα.|Σσα.|Σσα.|σσα.|ΣΣΑ.)KJ", true},
+    {R"KJ({'σΣΑ­'.lower()}|{'σΣΑ­'.capitalize()}|{'σΣΑ­'.title()}|{'σΣΑ­'.swapcase()}|{'σΣΑ­'|title}|{'σΣΑ­'|capitalize}|{'σΣΑ­'|lower}|{'σΣΑ­'|upper})KJ", R"KJ(σσα­|Σσα­|Σσα­|Σσα­|Σσα­|Σσα­|σσα­|ΣΣΑ­)KJ", true},
+    {R"KJ({'σΣΑ '.lower()}|{'σΣΑ '.capitalize()}|{'σΣΑ '.title()}|{'σΣΑ '.swapcase()}|{'σΣΑ '|title}|{'σΣΑ '|capitalize}|{'σΣΑ '|lower}|{'σΣΑ '|upper})KJ", R"KJ(σσα |Σσα |Σσα |Σσα |Σσα |Σσα |σσα |ΣΣΑ )KJ", true},
+    {R"KJ({'σΣΑ-'.lower()}|{'σΣΑ-'.capitalize()}|{'σΣΑ-'.title()}|{'σΣΑ-'.swapcase()}|{'σΣΑ-'|title}|{'σΣΑ-'|capitalize}|{'σΣΑ-'|lower}|{'σΣΑ-'|upper})KJ", R"KJ(σσα-|Σσα-|Σσα-|Σσα-|Σσα-|Σσα-|σσα-|ΣΣΑ-)KJ", true},
+    {R"KJ({'σΣΣΑ'.lower()}|{'σΣΣΑ'.capitalize()}|{'σΣΣΑ'.title()}|{'σΣΣΑ'.swapcase()}|{'σΣΣΑ'|title}|{'σΣΣΑ'|capitalize}|{'σΣΣΑ'|lower}|{'σΣΣΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|Σσσα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'σΣΣΣ'.lower()}|{'σΣΣΣ'.capitalize()}|{'σΣΣΣ'.title()}|{'σΣΣΣ'.swapcase()}|{'σΣΣΣ'|title}|{'σΣΣΣ'|capitalize}|{'σΣΣΣ'|lower}|{'σΣΣΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|Σσσς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σΣΣσ'.lower()}|{'σΣΣσ'.capitalize()}|{'σΣΣσ'.title()}|{'σΣΣσ'.swapcase()}|{'σΣΣσ'|title}|{'σΣΣσ'|capitalize}|{'σΣΣσ'|lower}|{'σΣΣσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|ΣσσΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σΣΣ.'.lower()}|{'σΣΣ.'.capitalize()}|{'σΣΣ.'.title()}|{'σΣΣ.'.swapcase()}|{'σΣΣ.'|title}|{'σΣΣ.'|capitalize}|{'σΣΣ.'|lower}|{'σΣΣ.'|upper})KJ", R"KJ(σσς.|Σσς.|Σσς.|Σσς.|Σσς.|Σσς.|σσς.|ΣΣΣ.)KJ", true},
+    {R"KJ({'σΣΣ­'.lower()}|{'σΣΣ­'.capitalize()}|{'σΣΣ­'.title()}|{'σΣΣ­'.swapcase()}|{'σΣΣ­'|title}|{'σΣΣ­'|capitalize}|{'σΣΣ­'|lower}|{'σΣΣ­'|upper})KJ", R"KJ(σσς­|Σσς­|Σσς­|Σσς­|Σσς­|Σσς­|σσς­|ΣΣΣ­)KJ", true},
+    {R"KJ({'σΣΣ '.lower()}|{'σΣΣ '.capitalize()}|{'σΣΣ '.title()}|{'σΣΣ '.swapcase()}|{'σΣΣ '|title}|{'σΣΣ '|capitalize}|{'σΣΣ '|lower}|{'σΣΣ '|upper})KJ", R"KJ(σσς |Σσς |Σσς |Σσς |Σσς |Σσς |σσς |ΣΣΣ )KJ", true},
+    {R"KJ({'σΣΣ-'.lower()}|{'σΣΣ-'.capitalize()}|{'σΣΣ-'.title()}|{'σΣΣ-'.swapcase()}|{'σΣΣ-'|title}|{'σΣΣ-'|capitalize}|{'σΣΣ-'|lower}|{'σΣΣ-'|upper})KJ", R"KJ(σσς-|Σσς-|Σσς-|Σσς-|Σσς-|Σσς-|σσς-|ΣΣΣ-)KJ", true},
+    {R"KJ({'σΣσΑ'.lower()}|{'σΣσΑ'.capitalize()}|{'σΣσΑ'.title()}|{'σΣσΑ'.swapcase()}|{'σΣσΑ'|title}|{'σΣσΑ'|capitalize}|{'σΣσΑ'|lower}|{'σΣσΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|ΣσΣα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'σΣσΣ'.lower()}|{'σΣσΣ'.capitalize()}|{'σΣσΣ'.title()}|{'σΣσΣ'.swapcase()}|{'σΣσΣ'|title}|{'σΣσΣ'|capitalize}|{'σΣσΣ'|lower}|{'σΣσΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|ΣσΣς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σΣσσ'.lower()}|{'σΣσσ'.capitalize()}|{'σΣσσ'.title()}|{'σΣσσ'.swapcase()}|{'σΣσσ'|title}|{'σΣσσ'|capitalize}|{'σΣσσ'|lower}|{'σΣσσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|ΣσΣΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σΣσ.'.lower()}|{'σΣσ.'.capitalize()}|{'σΣσ.'.title()}|{'σΣσ.'.swapcase()}|{'σΣσ.'|title}|{'σΣσ.'|capitalize}|{'σΣσ.'|lower}|{'σΣσ.'|upper})KJ", R"KJ(σσσ.|Σσσ.|Σσσ.|ΣσΣ.|Σσσ.|Σσσ.|σσσ.|ΣΣΣ.)KJ", true},
+    {R"KJ({'σΣσ­'.lower()}|{'σΣσ­'.capitalize()}|{'σΣσ­'.title()}|{'σΣσ­'.swapcase()}|{'σΣσ­'|title}|{'σΣσ­'|capitalize}|{'σΣσ­'|lower}|{'σΣσ­'|upper})KJ", R"KJ(σσσ­|Σσσ­|Σσσ­|ΣσΣ­|Σσσ­|Σσσ­|σσσ­|ΣΣΣ­)KJ", true},
+    {R"KJ({'σΣσ '.lower()}|{'σΣσ '.capitalize()}|{'σΣσ '.title()}|{'σΣσ '.swapcase()}|{'σΣσ '|title}|{'σΣσ '|capitalize}|{'σΣσ '|lower}|{'σΣσ '|upper})KJ", R"KJ(σσσ |Σσσ |Σσσ |ΣσΣ |Σσσ |Σσσ |σσσ |ΣΣΣ )KJ", true},
+    {R"KJ({'σΣσ-'.lower()}|{'σΣσ-'.capitalize()}|{'σΣσ-'.title()}|{'σΣσ-'.swapcase()}|{'σΣσ-'|title}|{'σΣσ-'|capitalize}|{'σΣσ-'|lower}|{'σΣσ-'|upper})KJ", R"KJ(σσσ-|Σσσ-|Σσσ-|ΣσΣ-|Σσσ-|Σσσ-|σσσ-|ΣΣΣ-)KJ", true},
+    {R"KJ({'σΣ.Α'.lower()}|{'σΣ.Α'.capitalize()}|{'σΣ.Α'.title()}|{'σΣ.Α'.swapcase()}|{'σΣ.Α'|title}|{'σΣ.Α'|capitalize}|{'σΣ.Α'|lower}|{'σΣ.Α'|upper})KJ", R"KJ(σσ.α|Σσ.α|Σσ.Α|Σσ.α|Σσ.α|Σσ.α|σσ.α|ΣΣ.Α)KJ", true},
+    {R"KJ({'σΣ.Σ'.lower()}|{'σΣ.Σ'.capitalize()}|{'σΣ.Σ'.title()}|{'σΣ.Σ'.swapcase()}|{'σΣ.Σ'|title}|{'σΣ.Σ'|capitalize}|{'σΣ.Σ'|lower}|{'σΣ.Σ'|upper})KJ", R"KJ(σσ.ς|Σσ.ς|Σσ.Σ|Σσ.ς|Σσ.ς|Σσ.ς|σσ.ς|ΣΣ.Σ)KJ", true},
+    {R"KJ({'σΣ.σ'.lower()}|{'σΣ.σ'.capitalize()}|{'σΣ.σ'.title()}|{'σΣ.σ'.swapcase()}|{'σΣ.σ'|title}|{'σΣ.σ'|capitalize}|{'σΣ.σ'|lower}|{'σΣ.σ'|upper})KJ", R"KJ(σσ.σ|Σσ.σ|Σσ.Σ|Σσ.Σ|Σσ.σ|Σσ.σ|σσ.σ|ΣΣ.Σ)KJ", true},
+    {R"KJ({'σΣ..'.lower()}|{'σΣ..'.capitalize()}|{'σΣ..'.title()}|{'σΣ..'.swapcase()}|{'σΣ..'|title}|{'σΣ..'|capitalize}|{'σΣ..'|lower}|{'σΣ..'|upper})KJ", R"KJ(σς..|Σς..|Σς..|Σς..|Σσ..|Σς..|σς..|ΣΣ..)KJ", true},
+    {R"KJ({'σΣ.­'.lower()}|{'σΣ.­'.capitalize()}|{'σΣ.­'.title()}|{'σΣ.­'.swapcase()}|{'σΣ.­'|title}|{'σΣ.­'|capitalize}|{'σΣ.­'|lower}|{'σΣ.­'|upper})KJ", R"KJ(σς.­|Σς.­|Σς.­|Σς.­|Σσ.­|Σς.­|σς.­|ΣΣ.­)KJ", true},
+    {R"KJ({'σΣ. '.lower()}|{'σΣ. '.capitalize()}|{'σΣ. '.title()}|{'σΣ. '.swapcase()}|{'σΣ. '|title}|{'σΣ. '|capitalize}|{'σΣ. '|lower}|{'σΣ. '|upper})KJ", R"KJ(σς. |Σς. |Σς. |Σς. |Σσ. |Σς. |σς. |ΣΣ. )KJ", true},
+    {R"KJ({'σΣ.-'.lower()}|{'σΣ.-'.capitalize()}|{'σΣ.-'.title()}|{'σΣ.-'.swapcase()}|{'σΣ.-'|title}|{'σΣ.-'|capitalize}|{'σΣ.-'|lower}|{'σΣ.-'|upper})KJ", R"KJ(σς.-|Σς.-|Σς.-|Σς.-|Σσ.-|Σς.-|σς.-|ΣΣ.-)KJ", true},
+    {R"KJ({'σΣ­Α'.lower()}|{'σΣ­Α'.capitalize()}|{'σΣ­Α'.title()}|{'σΣ­Α'.swapcase()}|{'σΣ­Α'|title}|{'σΣ­Α'|capitalize}|{'σΣ­Α'|lower}|{'σΣ­Α'|upper})KJ", R"KJ(σσ­α|Σσ­α|Σσ­Α|Σσ­α|Σσ­α|Σσ­α|σσ­α|ΣΣ­Α)KJ", true},
+    {R"KJ({'σΣ­Σ'.lower()}|{'σΣ­Σ'.capitalize()}|{'σΣ­Σ'.title()}|{'σΣ­Σ'.swapcase()}|{'σΣ­Σ'|title}|{'σΣ­Σ'|capitalize}|{'σΣ­Σ'|lower}|{'σΣ­Σ'|upper})KJ", R"KJ(σσ­ς|Σσ­ς|Σσ­Σ|Σσ­ς|Σσ­ς|Σσ­ς|σσ­ς|ΣΣ­Σ)KJ", true},
+    {R"KJ({'σΣ­σ'.lower()}|{'σΣ­σ'.capitalize()}|{'σΣ­σ'.title()}|{'σΣ­σ'.swapcase()}|{'σΣ­σ'|title}|{'σΣ­σ'|capitalize}|{'σΣ­σ'|lower}|{'σΣ­σ'|upper})KJ", R"KJ(σσ­σ|Σσ­σ|Σσ­Σ|Σσ­Σ|Σσ­σ|Σσ­σ|σσ­σ|ΣΣ­Σ)KJ", true},
+    {R"KJ({'σΣ­.'.lower()}|{'σΣ­.'.capitalize()}|{'σΣ­.'.title()}|{'σΣ­.'.swapcase()}|{'σΣ­.'|title}|{'σΣ­.'|capitalize}|{'σΣ­.'|lower}|{'σΣ­.'|upper})KJ", R"KJ(σς­.|Σς­.|Σς­.|Σς­.|Σσ­.|Σς­.|σς­.|ΣΣ­.)KJ", true},
+    {R"KJ({'σΣ­­'.lower()}|{'σΣ­­'.capitalize()}|{'σΣ­­'.title()}|{'σΣ­­'.swapcase()}|{'σΣ­­'|title}|{'σΣ­­'|capitalize}|{'σΣ­­'|lower}|{'σΣ­­'|upper})KJ", R"KJ(σς­­|Σς­­|Σς­­|Σς­­|Σσ­­|Σς­­|σς­­|ΣΣ­­)KJ", true},
+    {R"KJ({'σΣ­ '.lower()}|{'σΣ­ '.capitalize()}|{'σΣ­ '.title()}|{'σΣ­ '.swapcase()}|{'σΣ­ '|title}|{'σΣ­ '|capitalize}|{'σΣ­ '|lower}|{'σΣ­ '|upper})KJ", R"KJ(σς­ |Σς­ |Σς­ |Σς­ |Σσ­ |Σς­ |σς­ |ΣΣ­ )KJ", true},
+    {R"KJ({'σΣ­-'.lower()}|{'σΣ­-'.capitalize()}|{'σΣ­-'.title()}|{'σΣ­-'.swapcase()}|{'σΣ­-'|title}|{'σΣ­-'|capitalize}|{'σΣ­-'|lower}|{'σΣ­-'|upper})KJ", R"KJ(σς­-|Σς­-|Σς­-|Σς­-|Σσ­-|Σς­-|σς­-|ΣΣ­-)KJ", true},
+    {R"KJ({'σΣ Α'.lower()}|{'σΣ Α'.capitalize()}|{'σΣ Α'.title()}|{'σΣ Α'.swapcase()}|{'σΣ Α'|title}|{'σΣ Α'|capitalize}|{'σΣ Α'|lower}|{'σΣ Α'|upper})KJ", R"KJ(σς α|Σς α|Σς Α|Σς α|Σσ Α|Σς α|σς α|ΣΣ Α)KJ", true},
+    {R"KJ({'σΣ Σ'.lower()}|{'σΣ Σ'.capitalize()}|{'σΣ Σ'.title()}|{'σΣ Σ'.swapcase()}|{'σΣ Σ'|title}|{'σΣ Σ'|capitalize}|{'σΣ Σ'|lower}|{'σΣ Σ'|upper})KJ", R"KJ(σς σ|Σς σ|Σς Σ|Σς σ|Σσ Σ|Σς σ|σς σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'σΣ σ'.lower()}|{'σΣ σ'.capitalize()}|{'σΣ σ'.title()}|{'σΣ σ'.swapcase()}|{'σΣ σ'|title}|{'σΣ σ'|capitalize}|{'σΣ σ'|lower}|{'σΣ σ'|upper})KJ", R"KJ(σς σ|Σς σ|Σς Σ|Σς Σ|Σσ Σ|Σς σ|σς σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'σΣ .'.lower()}|{'σΣ .'.capitalize()}|{'σΣ .'.title()}|{'σΣ .'.swapcase()}|{'σΣ .'|title}|{'σΣ .'|capitalize}|{'σΣ .'|lower}|{'σΣ .'|upper})KJ", R"KJ(σς .|Σς .|Σς .|Σς .|Σσ .|Σς .|σς .|ΣΣ .)KJ", true},
+    {R"KJ({'σΣ ­'.lower()}|{'σΣ ­'.capitalize()}|{'σΣ ­'.title()}|{'σΣ ­'.swapcase()}|{'σΣ ­'|title}|{'σΣ ­'|capitalize}|{'σΣ ­'|lower}|{'σΣ ­'|upper})KJ", R"KJ(σς ­|Σς ­|Σς ­|Σς ­|Σσ ­|Σς ­|σς ­|ΣΣ ­)KJ", true},
+    {R"KJ({'σΣ  '.lower()}|{'σΣ  '.capitalize()}|{'σΣ  '.title()}|{'σΣ  '.swapcase()}|{'σΣ  '|title}|{'σΣ  '|capitalize}|{'σΣ  '|lower}|{'σΣ  '|upper})KJ", R"KJ(σς  |Σς  |Σς  |Σς  |Σσ  |Σς  |σς  |ΣΣ  )KJ", true},
+    {R"KJ({'σΣ -'.lower()}|{'σΣ -'.capitalize()}|{'σΣ -'.title()}|{'σΣ -'.swapcase()}|{'σΣ -'|title}|{'σΣ -'|capitalize}|{'σΣ -'|lower}|{'σΣ -'|upper})KJ", R"KJ(σς -|Σς -|Σς -|Σς -|Σσ -|Σς -|σς -|ΣΣ -)KJ", true},
+    {R"KJ({'σΣ-Α'.lower()}|{'σΣ-Α'.capitalize()}|{'σΣ-Α'.title()}|{'σΣ-Α'.swapcase()}|{'σΣ-Α'|title}|{'σΣ-Α'|capitalize}|{'σΣ-Α'|lower}|{'σΣ-Α'|upper})KJ", R"KJ(σς-α|Σς-α|Σς-Α|Σς-α|Σσ-Α|Σς-α|σς-α|ΣΣ-Α)KJ", true},
+    {R"KJ({'σΣ-Σ'.lower()}|{'σΣ-Σ'.capitalize()}|{'σΣ-Σ'.title()}|{'σΣ-Σ'.swapcase()}|{'σΣ-Σ'|title}|{'σΣ-Σ'|capitalize}|{'σΣ-Σ'|lower}|{'σΣ-Σ'|upper})KJ", R"KJ(σς-σ|Σς-σ|Σς-Σ|Σς-σ|Σσ-Σ|Σς-σ|σς-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'σΣ-σ'.lower()}|{'σΣ-σ'.capitalize()}|{'σΣ-σ'.title()}|{'σΣ-σ'.swapcase()}|{'σΣ-σ'|title}|{'σΣ-σ'|capitalize}|{'σΣ-σ'|lower}|{'σΣ-σ'|upper})KJ", R"KJ(σς-σ|Σς-σ|Σς-Σ|Σς-Σ|Σσ-Σ|Σς-σ|σς-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'σΣ-.'.lower()}|{'σΣ-.'.capitalize()}|{'σΣ-.'.title()}|{'σΣ-.'.swapcase()}|{'σΣ-.'|title}|{'σΣ-.'|capitalize}|{'σΣ-.'|lower}|{'σΣ-.'|upper})KJ", R"KJ(σς-.|Σς-.|Σς-.|Σς-.|Σσ-.|Σς-.|σς-.|ΣΣ-.)KJ", true},
+    {R"KJ({'σΣ-­'.lower()}|{'σΣ-­'.capitalize()}|{'σΣ-­'.title()}|{'σΣ-­'.swapcase()}|{'σΣ-­'|title}|{'σΣ-­'|capitalize}|{'σΣ-­'|lower}|{'σΣ-­'|upper})KJ", R"KJ(σς-­|Σς-­|Σς-­|Σς-­|Σσ-­|Σς-­|σς-­|ΣΣ-­)KJ", true},
+    {R"KJ({'σΣ- '.lower()}|{'σΣ- '.capitalize()}|{'σΣ- '.title()}|{'σΣ- '.swapcase()}|{'σΣ- '|title}|{'σΣ- '|capitalize}|{'σΣ- '|lower}|{'σΣ- '|upper})KJ", R"KJ(σς- |Σς- |Σς- |Σς- |Σσ- |Σς- |σς- |ΣΣ- )KJ", true},
+    {R"KJ({'σΣ--'.lower()}|{'σΣ--'.capitalize()}|{'σΣ--'.title()}|{'σΣ--'.swapcase()}|{'σΣ--'|title}|{'σΣ--'|capitalize}|{'σΣ--'|lower}|{'σΣ--'|upper})KJ", R"KJ(σς--|Σς--|Σς--|Σς--|Σσ--|Σς--|σς--|ΣΣ--)KJ", true},
+    {R"KJ({'σσΑΑ'.lower()}|{'σσΑΑ'.capitalize()}|{'σσΑΑ'.title()}|{'σσΑΑ'.swapcase()}|{'σσΑΑ'|title}|{'σσΑΑ'|capitalize}|{'σσΑΑ'|lower}|{'σσΑΑ'|upper})KJ", R"KJ(σσαα|Σσαα|Σσαα|ΣΣαα|Σσαα|Σσαα|σσαα|ΣΣΑΑ)KJ", true},
+    {R"KJ({'σσΑΣ'.lower()}|{'σσΑΣ'.capitalize()}|{'σσΑΣ'.title()}|{'σσΑΣ'.swapcase()}|{'σσΑΣ'|title}|{'σσΑΣ'|capitalize}|{'σσΑΣ'|lower}|{'σσΑΣ'|upper})KJ", R"KJ(σσας|Σσας|Σσας|ΣΣας|Σσας|Σσας|σσας|ΣΣΑΣ)KJ", true},
+    {R"KJ({'σσΑσ'.lower()}|{'σσΑσ'.capitalize()}|{'σσΑσ'.title()}|{'σσΑσ'.swapcase()}|{'σσΑσ'|title}|{'σσΑσ'|capitalize}|{'σσΑσ'|lower}|{'σσΑσ'|upper})KJ", R"KJ(σσασ|Σσασ|Σσασ|ΣΣαΣ|Σσασ|Σσασ|σσασ|ΣΣΑΣ)KJ", true},
+    {R"KJ({'σσΑ.'.lower()}|{'σσΑ.'.capitalize()}|{'σσΑ.'.title()}|{'σσΑ.'.swapcase()}|{'σσΑ.'|title}|{'σσΑ.'|capitalize}|{'σσΑ.'|lower}|{'σσΑ.'|upper})KJ", R"KJ(σσα.|Σσα.|Σσα.|ΣΣα.|Σσα.|Σσα.|σσα.|ΣΣΑ.)KJ", true},
+    {R"KJ({'σσΑ­'.lower()}|{'σσΑ­'.capitalize()}|{'σσΑ­'.title()}|{'σσΑ­'.swapcase()}|{'σσΑ­'|title}|{'σσΑ­'|capitalize}|{'σσΑ­'|lower}|{'σσΑ­'|upper})KJ", R"KJ(σσα­|Σσα­|Σσα­|ΣΣα­|Σσα­|Σσα­|σσα­|ΣΣΑ­)KJ", true},
+    {R"KJ({'σσΑ '.lower()}|{'σσΑ '.capitalize()}|{'σσΑ '.title()}|{'σσΑ '.swapcase()}|{'σσΑ '|title}|{'σσΑ '|capitalize}|{'σσΑ '|lower}|{'σσΑ '|upper})KJ", R"KJ(σσα |Σσα |Σσα |ΣΣα |Σσα |Σσα |σσα |ΣΣΑ )KJ", true},
+    {R"KJ({'σσΑ-'.lower()}|{'σσΑ-'.capitalize()}|{'σσΑ-'.title()}|{'σσΑ-'.swapcase()}|{'σσΑ-'|title}|{'σσΑ-'|capitalize}|{'σσΑ-'|lower}|{'σσΑ-'|upper})KJ", R"KJ(σσα-|Σσα-|Σσα-|ΣΣα-|Σσα-|Σσα-|σσα-|ΣΣΑ-)KJ", true},
+    {R"KJ({'σσΣΑ'.lower()}|{'σσΣΑ'.capitalize()}|{'σσΣΑ'.title()}|{'σσΣΑ'.swapcase()}|{'σσΣΑ'|title}|{'σσΣΑ'|capitalize}|{'σσΣΑ'|lower}|{'σσΣΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|ΣΣσα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'σσΣΣ'.lower()}|{'σσΣΣ'.capitalize()}|{'σσΣΣ'.title()}|{'σσΣΣ'.swapcase()}|{'σσΣΣ'|title}|{'σσΣΣ'|capitalize}|{'σσΣΣ'|lower}|{'σσΣΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|ΣΣσς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σσΣσ'.lower()}|{'σσΣσ'.capitalize()}|{'σσΣσ'.title()}|{'σσΣσ'.swapcase()}|{'σσΣσ'|title}|{'σσΣσ'|capitalize}|{'σσΣσ'|lower}|{'σσΣσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|ΣΣσΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σσΣ.'.lower()}|{'σσΣ.'.capitalize()}|{'σσΣ.'.title()}|{'σσΣ.'.swapcase()}|{'σσΣ.'|title}|{'σσΣ.'|capitalize}|{'σσΣ.'|lower}|{'σσΣ.'|upper})KJ", R"KJ(σσς.|Σσς.|Σσς.|ΣΣς.|Σσς.|Σσς.|σσς.|ΣΣΣ.)KJ", true},
+    {R"KJ({'σσΣ­'.lower()}|{'σσΣ­'.capitalize()}|{'σσΣ­'.title()}|{'σσΣ­'.swapcase()}|{'σσΣ­'|title}|{'σσΣ­'|capitalize}|{'σσΣ­'|lower}|{'σσΣ­'|upper})KJ", R"KJ(σσς­|Σσς­|Σσς­|ΣΣς­|Σσς­|Σσς­|σσς­|ΣΣΣ­)KJ", true},
+    {R"KJ({'σσΣ '.lower()}|{'σσΣ '.capitalize()}|{'σσΣ '.title()}|{'σσΣ '.swapcase()}|{'σσΣ '|title}|{'σσΣ '|capitalize}|{'σσΣ '|lower}|{'σσΣ '|upper})KJ", R"KJ(σσς |Σσς |Σσς |ΣΣς |Σσς |Σσς |σσς |ΣΣΣ )KJ", true},
+    {R"KJ({'σσΣ-'.lower()}|{'σσΣ-'.capitalize()}|{'σσΣ-'.title()}|{'σσΣ-'.swapcase()}|{'σσΣ-'|title}|{'σσΣ-'|capitalize}|{'σσΣ-'|lower}|{'σσΣ-'|upper})KJ", R"KJ(σσς-|Σσς-|Σσς-|ΣΣς-|Σσς-|Σσς-|σσς-|ΣΣΣ-)KJ", true},
+    {R"KJ({'σσσΑ'.lower()}|{'σσσΑ'.capitalize()}|{'σσσΑ'.title()}|{'σσσΑ'.swapcase()}|{'σσσΑ'|title}|{'σσσΑ'|capitalize}|{'σσσΑ'|lower}|{'σσσΑ'|upper})KJ", R"KJ(σσσα|Σσσα|Σσσα|ΣΣΣα|Σσσα|Σσσα|σσσα|ΣΣΣΑ)KJ", true},
+    {R"KJ({'σσσΣ'.lower()}|{'σσσΣ'.capitalize()}|{'σσσΣ'.title()}|{'σσσΣ'.swapcase()}|{'σσσΣ'|title}|{'σσσΣ'|capitalize}|{'σσσΣ'|lower}|{'σσσΣ'|upper})KJ", R"KJ(σσσς|Σσσς|Σσσς|ΣΣΣς|Σσσς|Σσσς|σσσς|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σσσσ'.lower()}|{'σσσσ'.capitalize()}|{'σσσσ'.title()}|{'σσσσ'.swapcase()}|{'σσσσ'|title}|{'σσσσ'|capitalize}|{'σσσσ'|lower}|{'σσσσ'|upper})KJ", R"KJ(σσσσ|Σσσσ|Σσσσ|ΣΣΣΣ|Σσσσ|Σσσσ|σσσσ|ΣΣΣΣ)KJ", true},
+    {R"KJ({'σσσ.'.lower()}|{'σσσ.'.capitalize()}|{'σσσ.'.title()}|{'σσσ.'.swapcase()}|{'σσσ.'|title}|{'σσσ.'|capitalize}|{'σσσ.'|lower}|{'σσσ.'|upper})KJ", R"KJ(σσσ.|Σσσ.|Σσσ.|ΣΣΣ.|Σσσ.|Σσσ.|σσσ.|ΣΣΣ.)KJ", true},
+    {R"KJ({'σσσ­'.lower()}|{'σσσ­'.capitalize()}|{'σσσ­'.title()}|{'σσσ­'.swapcase()}|{'σσσ­'|title}|{'σσσ­'|capitalize}|{'σσσ­'|lower}|{'σσσ­'|upper})KJ", R"KJ(σσσ­|Σσσ­|Σσσ­|ΣΣΣ­|Σσσ­|Σσσ­|σσσ­|ΣΣΣ­)KJ", true},
+    {R"KJ({'σσσ '.lower()}|{'σσσ '.capitalize()}|{'σσσ '.title()}|{'σσσ '.swapcase()}|{'σσσ '|title}|{'σσσ '|capitalize}|{'σσσ '|lower}|{'σσσ '|upper})KJ", R"KJ(σσσ |Σσσ |Σσσ |ΣΣΣ |Σσσ |Σσσ |σσσ |ΣΣΣ )KJ", true},
+    {R"KJ({'σσσ-'.lower()}|{'σσσ-'.capitalize()}|{'σσσ-'.title()}|{'σσσ-'.swapcase()}|{'σσσ-'|title}|{'σσσ-'|capitalize}|{'σσσ-'|lower}|{'σσσ-'|upper})KJ", R"KJ(σσσ-|Σσσ-|Σσσ-|ΣΣΣ-|Σσσ-|Σσσ-|σσσ-|ΣΣΣ-)KJ", true},
+    {R"KJ({'σσ.Α'.lower()}|{'σσ.Α'.capitalize()}|{'σσ.Α'.title()}|{'σσ.Α'.swapcase()}|{'σσ.Α'|title}|{'σσ.Α'|capitalize}|{'σσ.Α'|lower}|{'σσ.Α'|upper})KJ", R"KJ(σσ.α|Σσ.α|Σσ.Α|ΣΣ.α|Σσ.α|Σσ.α|σσ.α|ΣΣ.Α)KJ", true},
+    {R"KJ({'σσ.Σ'.lower()}|{'σσ.Σ'.capitalize()}|{'σσ.Σ'.title()}|{'σσ.Σ'.swapcase()}|{'σσ.Σ'|title}|{'σσ.Σ'|capitalize}|{'σσ.Σ'|lower}|{'σσ.Σ'|upper})KJ", R"KJ(σσ.ς|Σσ.ς|Σσ.Σ|ΣΣ.ς|Σσ.ς|Σσ.ς|σσ.ς|ΣΣ.Σ)KJ", true},
+    {R"KJ({'σσ.σ'.lower()}|{'σσ.σ'.capitalize()}|{'σσ.σ'.title()}|{'σσ.σ'.swapcase()}|{'σσ.σ'|title}|{'σσ.σ'|capitalize}|{'σσ.σ'|lower}|{'σσ.σ'|upper})KJ", R"KJ(σσ.σ|Σσ.σ|Σσ.Σ|ΣΣ.Σ|Σσ.σ|Σσ.σ|σσ.σ|ΣΣ.Σ)KJ", true},
+    {R"KJ({'σσ..'.lower()}|{'σσ..'.capitalize()}|{'σσ..'.title()}|{'σσ..'.swapcase()}|{'σσ..'|title}|{'σσ..'|capitalize}|{'σσ..'|lower}|{'σσ..'|upper})KJ", R"KJ(σσ..|Σσ..|Σσ..|ΣΣ..|Σσ..|Σσ..|σσ..|ΣΣ..)KJ", true},
+    {R"KJ({'σσ.­'.lower()}|{'σσ.­'.capitalize()}|{'σσ.­'.title()}|{'σσ.­'.swapcase()}|{'σσ.­'|title}|{'σσ.­'|capitalize}|{'σσ.­'|lower}|{'σσ.­'|upper})KJ", R"KJ(σσ.­|Σσ.­|Σσ.­|ΣΣ.­|Σσ.­|Σσ.­|σσ.­|ΣΣ.­)KJ", true},
+    {R"KJ({'σσ. '.lower()}|{'σσ. '.capitalize()}|{'σσ. '.title()}|{'σσ. '.swapcase()}|{'σσ. '|title}|{'σσ. '|capitalize}|{'σσ. '|lower}|{'σσ. '|upper})KJ", R"KJ(σσ. |Σσ. |Σσ. |ΣΣ. |Σσ. |Σσ. |σσ. |ΣΣ. )KJ", true},
+    {R"KJ({'σσ.-'.lower()}|{'σσ.-'.capitalize()}|{'σσ.-'.title()}|{'σσ.-'.swapcase()}|{'σσ.-'|title}|{'σσ.-'|capitalize}|{'σσ.-'|lower}|{'σσ.-'|upper})KJ", R"KJ(σσ.-|Σσ.-|Σσ.-|ΣΣ.-|Σσ.-|Σσ.-|σσ.-|ΣΣ.-)KJ", true},
+    {R"KJ({'σσ­Α'.lower()}|{'σσ­Α'.capitalize()}|{'σσ­Α'.title()}|{'σσ­Α'.swapcase()}|{'σσ­Α'|title}|{'σσ­Α'|capitalize}|{'σσ­Α'|lower}|{'σσ­Α'|upper})KJ", R"KJ(σσ­α|Σσ­α|Σσ­Α|ΣΣ­α|Σσ­α|Σσ­α|σσ­α|ΣΣ­Α)KJ", true},
+    {R"KJ({'σσ­Σ'.lower()}|{'σσ­Σ'.capitalize()}|{'σσ­Σ'.title()}|{'σσ­Σ'.swapcase()}|{'σσ­Σ'|title}|{'σσ­Σ'|capitalize}|{'σσ­Σ'|lower}|{'σσ­Σ'|upper})KJ", R"KJ(σσ­ς|Σσ­ς|Σσ­Σ|ΣΣ­ς|Σσ­ς|Σσ­ς|σσ­ς|ΣΣ­Σ)KJ", true},
+    {R"KJ({'σσ­σ'.lower()}|{'σσ­σ'.capitalize()}|{'σσ­σ'.title()}|{'σσ­σ'.swapcase()}|{'σσ­σ'|title}|{'σσ­σ'|capitalize}|{'σσ­σ'|lower}|{'σσ­σ'|upper})KJ", R"KJ(σσ­σ|Σσ­σ|Σσ­Σ|ΣΣ­Σ|Σσ­σ|Σσ­σ|σσ­σ|ΣΣ­Σ)KJ", true},
+    {R"KJ({'σσ­.'.lower()}|{'σσ­.'.capitalize()}|{'σσ­.'.title()}|{'σσ­.'.swapcase()}|{'σσ­.'|title}|{'σσ­.'|capitalize}|{'σσ­.'|lower}|{'σσ­.'|upper})KJ", R"KJ(σσ­.|Σσ­.|Σσ­.|ΣΣ­.|Σσ­.|Σσ­.|σσ­.|ΣΣ­.)KJ", true},
+    {R"KJ({'σσ­­'.lower()}|{'σσ­­'.capitalize()}|{'σσ­­'.title()}|{'σσ­­'.swapcase()}|{'σσ­­'|title}|{'σσ­­'|capitalize}|{'σσ­­'|lower}|{'σσ­­'|upper})KJ", R"KJ(σσ­­|Σσ­­|Σσ­­|ΣΣ­­|Σσ­­|Σσ­­|σσ­­|ΣΣ­­)KJ", true},
+    {R"KJ({'σσ­ '.lower()}|{'σσ­ '.capitalize()}|{'σσ­ '.title()}|{'σσ­ '.swapcase()}|{'σσ­ '|title}|{'σσ­ '|capitalize}|{'σσ­ '|lower}|{'σσ­ '|upper})KJ", R"KJ(σσ­ |Σσ­ |Σσ­ |ΣΣ­ |Σσ­ |Σσ­ |σσ­ |ΣΣ­ )KJ", true},
+    {R"KJ({'σσ­-'.lower()}|{'σσ­-'.capitalize()}|{'σσ­-'.title()}|{'σσ­-'.swapcase()}|{'σσ­-'|title}|{'σσ­-'|capitalize}|{'σσ­-'|lower}|{'σσ­-'|upper})KJ", R"KJ(σσ­-|Σσ­-|Σσ­-|ΣΣ­-|Σσ­-|Σσ­-|σσ­-|ΣΣ­-)KJ", true},
+    {R"KJ({'σσ Α'.lower()}|{'σσ Α'.capitalize()}|{'σσ Α'.title()}|{'σσ Α'.swapcase()}|{'σσ Α'|title}|{'σσ Α'|capitalize}|{'σσ Α'|lower}|{'σσ Α'|upper})KJ", R"KJ(σσ α|Σσ α|Σσ Α|ΣΣ α|Σσ Α|Σσ α|σσ α|ΣΣ Α)KJ", true},
+    {R"KJ({'σσ Σ'.lower()}|{'σσ Σ'.capitalize()}|{'σσ Σ'.title()}|{'σσ Σ'.swapcase()}|{'σσ Σ'|title}|{'σσ Σ'|capitalize}|{'σσ Σ'|lower}|{'σσ Σ'|upper})KJ", R"KJ(σσ σ|Σσ σ|Σσ Σ|ΣΣ σ|Σσ Σ|Σσ σ|σσ σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'σσ σ'.lower()}|{'σσ σ'.capitalize()}|{'σσ σ'.title()}|{'σσ σ'.swapcase()}|{'σσ σ'|title}|{'σσ σ'|capitalize}|{'σσ σ'|lower}|{'σσ σ'|upper})KJ", R"KJ(σσ σ|Σσ σ|Σσ Σ|ΣΣ Σ|Σσ Σ|Σσ σ|σσ σ|ΣΣ Σ)KJ", true},
+    {R"KJ({'σσ .'.lower()}|{'σσ .'.capitalize()}|{'σσ .'.title()}|{'σσ .'.swapcase()}|{'σσ .'|title}|{'σσ .'|capitalize}|{'σσ .'|lower}|{'σσ .'|upper})KJ", R"KJ(σσ .|Σσ .|Σσ .|ΣΣ .|Σσ .|Σσ .|σσ .|ΣΣ .)KJ", true},
+    {R"KJ({'σσ ­'.lower()}|{'σσ ­'.capitalize()}|{'σσ ­'.title()}|{'σσ ­'.swapcase()}|{'σσ ­'|title}|{'σσ ­'|capitalize}|{'σσ ­'|lower}|{'σσ ­'|upper})KJ", R"KJ(σσ ­|Σσ ­|Σσ ­|ΣΣ ­|Σσ ­|Σσ ­|σσ ­|ΣΣ ­)KJ", true},
+    {R"KJ({'σσ  '.lower()}|{'σσ  '.capitalize()}|{'σσ  '.title()}|{'σσ  '.swapcase()}|{'σσ  '|title}|{'σσ  '|capitalize}|{'σσ  '|lower}|{'σσ  '|upper})KJ", R"KJ(σσ  |Σσ  |Σσ  |ΣΣ  |Σσ  |Σσ  |σσ  |ΣΣ  )KJ", true},
+    {R"KJ({'σσ -'.lower()}|{'σσ -'.capitalize()}|{'σσ -'.title()}|{'σσ -'.swapcase()}|{'σσ -'|title}|{'σσ -'|capitalize}|{'σσ -'|lower}|{'σσ -'|upper})KJ", R"KJ(σσ -|Σσ -|Σσ -|ΣΣ -|Σσ -|Σσ -|σσ -|ΣΣ -)KJ", true},
+    {R"KJ({'σσ-Α'.lower()}|{'σσ-Α'.capitalize()}|{'σσ-Α'.title()}|{'σσ-Α'.swapcase()}|{'σσ-Α'|title}|{'σσ-Α'|capitalize}|{'σσ-Α'|lower}|{'σσ-Α'|upper})KJ", R"KJ(σσ-α|Σσ-α|Σσ-Α|ΣΣ-α|Σσ-Α|Σσ-α|σσ-α|ΣΣ-Α)KJ", true},
+    {R"KJ({'σσ-Σ'.lower()}|{'σσ-Σ'.capitalize()}|{'σσ-Σ'.title()}|{'σσ-Σ'.swapcase()}|{'σσ-Σ'|title}|{'σσ-Σ'|capitalize}|{'σσ-Σ'|lower}|{'σσ-Σ'|upper})KJ", R"KJ(σσ-σ|Σσ-σ|Σσ-Σ|ΣΣ-σ|Σσ-Σ|Σσ-σ|σσ-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'σσ-σ'.lower()}|{'σσ-σ'.capitalize()}|{'σσ-σ'.title()}|{'σσ-σ'.swapcase()}|{'σσ-σ'|title}|{'σσ-σ'|capitalize}|{'σσ-σ'|lower}|{'σσ-σ'|upper})KJ", R"KJ(σσ-σ|Σσ-σ|Σσ-Σ|ΣΣ-Σ|Σσ-Σ|Σσ-σ|σσ-σ|ΣΣ-Σ)KJ", true},
+    {R"KJ({'σσ-.'.lower()}|{'σσ-.'.capitalize()}|{'σσ-.'.title()}|{'σσ-.'.swapcase()}|{'σσ-.'|title}|{'σσ-.'|capitalize}|{'σσ-.'|lower}|{'σσ-.'|upper})KJ", R"KJ(σσ-.|Σσ-.|Σσ-.|ΣΣ-.|Σσ-.|Σσ-.|σσ-.|ΣΣ-.)KJ", true},
+    {R"KJ({'σσ-­'.lower()}|{'σσ-­'.capitalize()}|{'σσ-­'.title()}|{'σσ-­'.swapcase()}|{'σσ-­'|title}|{'σσ-­'|capitalize}|{'σσ-­'|lower}|{'σσ-­'|upper})KJ", R"KJ(σσ-­|Σσ-­|Σσ-­|ΣΣ-­|Σσ-­|Σσ-­|σσ-­|ΣΣ-­)KJ", true},
+    {R"KJ({'σσ- '.lower()}|{'σσ- '.capitalize()}|{'σσ- '.title()}|{'σσ- '.swapcase()}|{'σσ- '|title}|{'σσ- '|capitalize}|{'σσ- '|lower}|{'σσ- '|upper})KJ", R"KJ(σσ- |Σσ- |Σσ- |ΣΣ- |Σσ- |Σσ- |σσ- |ΣΣ- )KJ", true},
+    {R"KJ({'σσ--'.lower()}|{'σσ--'.capitalize()}|{'σσ--'.title()}|{'σσ--'.swapcase()}|{'σσ--'|title}|{'σσ--'|capitalize}|{'σσ--'|lower}|{'σσ--'|upper})KJ", R"KJ(σσ--|Σσ--|Σσ--|ΣΣ--|Σσ--|Σσ--|σσ--|ΣΣ--)KJ", true},
+    {R"KJ({'σ.ΑΑ'.lower()}|{'σ.ΑΑ'.capitalize()}|{'σ.ΑΑ'.title()}|{'σ.ΑΑ'.swapcase()}|{'σ.ΑΑ'|title}|{'σ.ΑΑ'|capitalize}|{'σ.ΑΑ'|lower}|{'σ.ΑΑ'|upper})KJ", R"KJ(σ.αα|Σ.αα|Σ.Αα|Σ.αα|Σ.αα|Σ.αα|σ.αα|Σ.ΑΑ)KJ", true},
+    {R"KJ({'σ.ΑΣ'.lower()}|{'σ.ΑΣ'.capitalize()}|{'σ.ΑΣ'.title()}|{'σ.ΑΣ'.swapcase()}|{'σ.ΑΣ'|title}|{'σ.ΑΣ'|capitalize}|{'σ.ΑΣ'|lower}|{'σ.ΑΣ'|upper})KJ", R"KJ(σ.ας|Σ.ας|Σ.Ας|Σ.ας|Σ.ας|Σ.ας|σ.ας|Σ.ΑΣ)KJ", true},
+    {R"KJ({'σ.Ασ'.lower()}|{'σ.Ασ'.capitalize()}|{'σ.Ασ'.title()}|{'σ.Ασ'.swapcase()}|{'σ.Ασ'|title}|{'σ.Ασ'|capitalize}|{'σ.Ασ'|lower}|{'σ.Ασ'|upper})KJ", R"KJ(σ.ασ|Σ.ασ|Σ.Ασ|Σ.αΣ|Σ.ασ|Σ.ασ|σ.ασ|Σ.ΑΣ)KJ", true},
+    {R"KJ({'σ.Α.'.lower()}|{'σ.Α.'.capitalize()}|{'σ.Α.'.title()}|{'σ.Α.'.swapcase()}|{'σ.Α.'|title}|{'σ.Α.'|capitalize}|{'σ.Α.'|lower}|{'σ.Α.'|upper})KJ", R"KJ(σ.α.|Σ.α.|Σ.Α.|Σ.α.|Σ.α.|Σ.α.|σ.α.|Σ.Α.)KJ", true},
+    {R"KJ({'σ.Α­'.lower()}|{'σ.Α­'.capitalize()}|{'σ.Α­'.title()}|{'σ.Α­'.swapcase()}|{'σ.Α­'|title}|{'σ.Α­'|capitalize}|{'σ.Α­'|lower}|{'σ.Α­'|upper})KJ", R"KJ(σ.α­|Σ.α­|Σ.Α­|Σ.α­|Σ.α­|Σ.α­|σ.α­|Σ.Α­)KJ", true},
+    {R"KJ({'σ.Α '.lower()}|{'σ.Α '.capitalize()}|{'σ.Α '.title()}|{'σ.Α '.swapcase()}|{'σ.Α '|title}|{'σ.Α '|capitalize}|{'σ.Α '|lower}|{'σ.Α '|upper})KJ", R"KJ(σ.α |Σ.α |Σ.Α |Σ.α |Σ.α |Σ.α |σ.α |Σ.Α )KJ", true},
+    {R"KJ({'σ.Α-'.lower()}|{'σ.Α-'.capitalize()}|{'σ.Α-'.title()}|{'σ.Α-'.swapcase()}|{'σ.Α-'|title}|{'σ.Α-'|capitalize}|{'σ.Α-'|lower}|{'σ.Α-'|upper})KJ", R"KJ(σ.α-|Σ.α-|Σ.Α-|Σ.α-|Σ.α-|Σ.α-|σ.α-|Σ.Α-)KJ", true},
+    {R"KJ({'σ.ΣΑ'.lower()}|{'σ.ΣΑ'.capitalize()}|{'σ.ΣΑ'.title()}|{'σ.ΣΑ'.swapcase()}|{'σ.ΣΑ'|title}|{'σ.ΣΑ'|capitalize}|{'σ.ΣΑ'|lower}|{'σ.ΣΑ'|upper})KJ", R"KJ(σ.σα|Σ.σα|Σ.Σα|Σ.σα|Σ.σα|Σ.σα|σ.σα|Σ.ΣΑ)KJ", true},
+    {R"KJ({'σ.ΣΣ'.lower()}|{'σ.ΣΣ'.capitalize()}|{'σ.ΣΣ'.title()}|{'σ.ΣΣ'.swapcase()}|{'σ.ΣΣ'|title}|{'σ.ΣΣ'|capitalize}|{'σ.ΣΣ'|lower}|{'σ.ΣΣ'|upper})KJ", R"KJ(σ.σς|Σ.σς|Σ.Σς|Σ.σς|Σ.σς|Σ.σς|σ.σς|Σ.ΣΣ)KJ", true},
+    {R"KJ({'σ.Σσ'.lower()}|{'σ.Σσ'.capitalize()}|{'σ.Σσ'.title()}|{'σ.Σσ'.swapcase()}|{'σ.Σσ'|title}|{'σ.Σσ'|capitalize}|{'σ.Σσ'|lower}|{'σ.Σσ'|upper})KJ", R"KJ(σ.σσ|Σ.σσ|Σ.Σσ|Σ.σΣ|Σ.σσ|Σ.σσ|σ.σσ|Σ.ΣΣ)KJ", true},
+    {R"KJ({'σ.Σ.'.lower()}|{'σ.Σ.'.capitalize()}|{'σ.Σ.'.title()}|{'σ.Σ.'.swapcase()}|{'σ.Σ.'|title}|{'σ.Σ.'|capitalize}|{'σ.Σ.'|lower}|{'σ.Σ.'|upper})KJ", R"KJ(σ.ς.|Σ.ς.|Σ.Σ.|Σ.ς.|Σ.σ.|Σ.ς.|σ.ς.|Σ.Σ.)KJ", true},
+    {R"KJ({'σ.Σ­'.lower()}|{'σ.Σ­'.capitalize()}|{'σ.Σ­'.title()}|{'σ.Σ­'.swapcase()}|{'σ.Σ­'|title}|{'σ.Σ­'|capitalize}|{'σ.Σ­'|lower}|{'σ.Σ­'|upper})KJ", R"KJ(σ.ς­|Σ.ς­|Σ.Σ­|Σ.ς­|Σ.σ­|Σ.ς­|σ.ς­|Σ.Σ­)KJ", true},
+    {R"KJ({'σ.Σ '.lower()}|{'σ.Σ '.capitalize()}|{'σ.Σ '.title()}|{'σ.Σ '.swapcase()}|{'σ.Σ '|title}|{'σ.Σ '|capitalize}|{'σ.Σ '|lower}|{'σ.Σ '|upper})KJ", R"KJ(σ.ς |Σ.ς |Σ.Σ |Σ.ς |Σ.σ |Σ.ς |σ.ς |Σ.Σ )KJ", true},
+    {R"KJ({'σ.Σ-'.lower()}|{'σ.Σ-'.capitalize()}|{'σ.Σ-'.title()}|{'σ.Σ-'.swapcase()}|{'σ.Σ-'|title}|{'σ.Σ-'|capitalize}|{'σ.Σ-'|lower}|{'σ.Σ-'|upper})KJ", R"KJ(σ.ς-|Σ.ς-|Σ.Σ-|Σ.ς-|Σ.σ-|Σ.ς-|σ.ς-|Σ.Σ-)KJ", true},
+    {R"KJ({'σ.σΑ'.lower()}|{'σ.σΑ'.capitalize()}|{'σ.σΑ'.title()}|{'σ.σΑ'.swapcase()}|{'σ.σΑ'|title}|{'σ.σΑ'|capitalize}|{'σ.σΑ'|lower}|{'σ.σΑ'|upper})KJ", R"KJ(σ.σα|Σ.σα|Σ.Σα|Σ.Σα|Σ.σα|Σ.σα|σ.σα|Σ.ΣΑ)KJ", true},
+    {R"KJ({'σ.σΣ'.lower()}|{'σ.σΣ'.capitalize()}|{'σ.σΣ'.title()}|{'σ.σΣ'.swapcase()}|{'σ.σΣ'|title}|{'σ.σΣ'|capitalize}|{'σ.σΣ'|lower}|{'σ.σΣ'|upper})KJ", R"KJ(σ.σς|Σ.σς|Σ.Σς|Σ.Σς|Σ.σς|Σ.σς|σ.σς|Σ.ΣΣ)KJ", true},
+    {R"KJ({'σ.σσ'.lower()}|{'σ.σσ'.capitalize()}|{'σ.σσ'.title()}|{'σ.σσ'.swapcase()}|{'σ.σσ'|title}|{'σ.σσ'|capitalize}|{'σ.σσ'|lower}|{'σ.σσ'|upper})KJ", R"KJ(σ.σσ|Σ.σσ|Σ.Σσ|Σ.ΣΣ|Σ.σσ|Σ.σσ|σ.σσ|Σ.ΣΣ)KJ", true},
+    {R"KJ({'σ.σ.'.lower()}|{'σ.σ.'.capitalize()}|{'σ.σ.'.title()}|{'σ.σ.'.swapcase()}|{'σ.σ.'|title}|{'σ.σ.'|capitalize}|{'σ.σ.'|lower}|{'σ.σ.'|upper})KJ", R"KJ(σ.σ.|Σ.σ.|Σ.Σ.|Σ.Σ.|Σ.σ.|Σ.σ.|σ.σ.|Σ.Σ.)KJ", true},
+    {R"KJ({'σ.σ­'.lower()}|{'σ.σ­'.capitalize()}|{'σ.σ­'.title()}|{'σ.σ­'.swapcase()}|{'σ.σ­'|title}|{'σ.σ­'|capitalize}|{'σ.σ­'|lower}|{'σ.σ­'|upper})KJ", R"KJ(σ.σ­|Σ.σ­|Σ.Σ­|Σ.Σ­|Σ.σ­|Σ.σ­|σ.σ­|Σ.Σ­)KJ", true},
+    {R"KJ({'σ.σ '.lower()}|{'σ.σ '.capitalize()}|{'σ.σ '.title()}|{'σ.σ '.swapcase()}|{'σ.σ '|title}|{'σ.σ '|capitalize}|{'σ.σ '|lower}|{'σ.σ '|upper})KJ", R"KJ(σ.σ |Σ.σ |Σ.Σ |Σ.Σ |Σ.σ |Σ.σ |σ.σ |Σ.Σ )KJ", true},
+    {R"KJ({'σ.σ-'.lower()}|{'σ.σ-'.capitalize()}|{'σ.σ-'.title()}|{'σ.σ-'.swapcase()}|{'σ.σ-'|title}|{'σ.σ-'|capitalize}|{'σ.σ-'|lower}|{'σ.σ-'|upper})KJ", R"KJ(σ.σ-|Σ.σ-|Σ.Σ-|Σ.Σ-|Σ.σ-|Σ.σ-|σ.σ-|Σ.Σ-)KJ", true},
+    {R"KJ({'σ..Α'.lower()}|{'σ..Α'.capitalize()}|{'σ..Α'.title()}|{'σ..Α'.swapcase()}|{'σ..Α'|title}|{'σ..Α'|capitalize}|{'σ..Α'|lower}|{'σ..Α'|upper})KJ", R"KJ(σ..α|Σ..α|Σ..Α|Σ..α|Σ..α|Σ..α|σ..α|Σ..Α)KJ", true},
+    {R"KJ({'σ..Σ'.lower()}|{'σ..Σ'.capitalize()}|{'σ..Σ'.title()}|{'σ..Σ'.swapcase()}|{'σ..Σ'|title}|{'σ..Σ'|capitalize}|{'σ..Σ'|lower}|{'σ..Σ'|upper})KJ", R"KJ(σ..ς|Σ..ς|Σ..Σ|Σ..ς|Σ..σ|Σ..ς|σ..ς|Σ..Σ)KJ", true},
+    {R"KJ({'σ..σ'.lower()}|{'σ..σ'.capitalize()}|{'σ..σ'.title()}|{'σ..σ'.swapcase()}|{'σ..σ'|title}|{'σ..σ'|capitalize}|{'σ..σ'|lower}|{'σ..σ'|upper})KJ", R"KJ(σ..σ|Σ..σ|Σ..Σ|Σ..Σ|Σ..σ|Σ..σ|σ..σ|Σ..Σ)KJ", true},
+    {R"KJ({'σ...'.lower()}|{'σ...'.capitalize()}|{'σ...'.title()}|{'σ...'.swapcase()}|{'σ...'|title}|{'σ...'|capitalize}|{'σ...'|lower}|{'σ...'|upper})KJ", R"KJ(σ...|Σ...|Σ...|Σ...|Σ...|Σ...|σ...|Σ...)KJ", true},
+    {R"KJ({'σ..­'.lower()}|{'σ..­'.capitalize()}|{'σ..­'.title()}|{'σ..­'.swapcase()}|{'σ..­'|title}|{'σ..­'|capitalize}|{'σ..­'|lower}|{'σ..­'|upper})KJ", R"KJ(σ..­|Σ..­|Σ..­|Σ..­|Σ..­|Σ..­|σ..­|Σ..­)KJ", true},
+    {R"KJ({'σ.. '.lower()}|{'σ.. '.capitalize()}|{'σ.. '.title()}|{'σ.. '.swapcase()}|{'σ.. '|title}|{'σ.. '|capitalize}|{'σ.. '|lower}|{'σ.. '|upper})KJ", R"KJ(σ.. |Σ.. |Σ.. |Σ.. |Σ.. |Σ.. |σ.. |Σ.. )KJ", true},
+    {R"KJ({'σ..-'.lower()}|{'σ..-'.capitalize()}|{'σ..-'.title()}|{'σ..-'.swapcase()}|{'σ..-'|title}|{'σ..-'|capitalize}|{'σ..-'|lower}|{'σ..-'|upper})KJ", R"KJ(σ..-|Σ..-|Σ..-|Σ..-|Σ..-|Σ..-|σ..-|Σ..-)KJ", true},
+    {R"KJ({'σ.­Α'.lower()}|{'σ.­Α'.capitalize()}|{'σ.­Α'.title()}|{'σ.­Α'.swapcase()}|{'σ.­Α'|title}|{'σ.­Α'|capitalize}|{'σ.­Α'|lower}|{'σ.­Α'|upper})KJ", R"KJ(σ.­α|Σ.­α|Σ.­Α|Σ.­α|Σ.­α|Σ.­α|σ.­α|Σ.­Α)KJ", true},
+    {R"KJ({'σ.­Σ'.lower()}|{'σ.­Σ'.capitalize()}|{'σ.­Σ'.title()}|{'σ.­Σ'.swapcase()}|{'σ.­Σ'|title}|{'σ.­Σ'|capitalize}|{'σ.­Σ'|lower}|{'σ.­Σ'|upper})KJ", R"KJ(σ.­ς|Σ.­ς|Σ.­Σ|Σ.­ς|Σ.­σ|Σ.­ς|σ.­ς|Σ.­Σ)KJ", true},
+    {R"KJ({'σ.­σ'.lower()}|{'σ.­σ'.capitalize()}|{'σ.­σ'.title()}|{'σ.­σ'.swapcase()}|{'σ.­σ'|title}|{'σ.­σ'|capitalize}|{'σ.­σ'|lower}|{'σ.­σ'|upper})KJ", R"KJ(σ.­σ|Σ.­σ|Σ.­Σ|Σ.­Σ|Σ.­σ|Σ.­σ|σ.­σ|Σ.­Σ)KJ", true},
+    {R"KJ({'σ.­.'.lower()}|{'σ.­.'.capitalize()}|{'σ.­.'.title()}|{'σ.­.'.swapcase()}|{'σ.­.'|title}|{'σ.­.'|capitalize}|{'σ.­.'|lower}|{'σ.­.'|upper})KJ", R"KJ(σ.­.|Σ.­.|Σ.­.|Σ.­.|Σ.­.|Σ.­.|σ.­.|Σ.­.)KJ", true},
+    {R"KJ({'σ.­­'.lower()}|{'σ.­­'.capitalize()}|{'σ.­­'.title()}|{'σ.­­'.swapcase()}|{'σ.­­'|title}|{'σ.­­'|capitalize}|{'σ.­­'|lower}|{'σ.­­'|upper})KJ", R"KJ(σ.­­|Σ.­­|Σ.­­|Σ.­­|Σ.­­|Σ.­­|σ.­­|Σ.­­)KJ", true},
+    {R"KJ({'σ.­ '.lower()}|{'σ.­ '.capitalize()}|{'σ.­ '.title()}|{'σ.­ '.swapcase()}|{'σ.­ '|title}|{'σ.­ '|capitalize}|{'σ.­ '|lower}|{'σ.­ '|upper})KJ", R"KJ(σ.­ |Σ.­ |Σ.­ |Σ.­ |Σ.­ |Σ.­ |σ.­ |Σ.­ )KJ", true},
+    {R"KJ({'σ.­-'.lower()}|{'σ.­-'.capitalize()}|{'σ.­-'.title()}|{'σ.­-'.swapcase()}|{'σ.­-'|title}|{'σ.­-'|capitalize}|{'σ.­-'|lower}|{'σ.­-'|upper})KJ", R"KJ(σ.­-|Σ.­-|Σ.­-|Σ.­-|Σ.­-|Σ.­-|σ.­-|Σ.­-)KJ", true},
+    {R"KJ({'σ. Α'.lower()}|{'σ. Α'.capitalize()}|{'σ. Α'.title()}|{'σ. Α'.swapcase()}|{'σ. Α'|title}|{'σ. Α'|capitalize}|{'σ. Α'|lower}|{'σ. Α'|upper})KJ", R"KJ(σ. α|Σ. α|Σ. Α|Σ. α|Σ. Α|Σ. α|σ. α|Σ. Α)KJ", true},
+    {R"KJ({'σ. Σ'.lower()}|{'σ. Σ'.capitalize()}|{'σ. Σ'.title()}|{'σ. Σ'.swapcase()}|{'σ. Σ'|title}|{'σ. Σ'|capitalize}|{'σ. Σ'|lower}|{'σ. Σ'|upper})KJ", R"KJ(σ. σ|Σ. σ|Σ. Σ|Σ. σ|Σ. Σ|Σ. σ|σ. σ|Σ. Σ)KJ", true},
+    {R"KJ({'σ. σ'.lower()}|{'σ. σ'.capitalize()}|{'σ. σ'.title()}|{'σ. σ'.swapcase()}|{'σ. σ'|title}|{'σ. σ'|capitalize}|{'σ. σ'|lower}|{'σ. σ'|upper})KJ", R"KJ(σ. σ|Σ. σ|Σ. Σ|Σ. Σ|Σ. Σ|Σ. σ|σ. σ|Σ. Σ)KJ", true},
+    {R"KJ({'σ. .'.lower()}|{'σ. .'.capitalize()}|{'σ. .'.title()}|{'σ. .'.swapcase()}|{'σ. .'|title}|{'σ. .'|capitalize}|{'σ. .'|lower}|{'σ. .'|upper})KJ", R"KJ(σ. .|Σ. .|Σ. .|Σ. .|Σ. .|Σ. .|σ. .|Σ. .)KJ", true},
+    {R"KJ({'σ. ­'.lower()}|{'σ. ­'.capitalize()}|{'σ. ­'.title()}|{'σ. ­'.swapcase()}|{'σ. ­'|title}|{'σ. ­'|capitalize}|{'σ. ­'|lower}|{'σ. ­'|upper})KJ", R"KJ(σ. ­|Σ. ­|Σ. ­|Σ. ­|Σ. ­|Σ. ­|σ. ­|Σ. ­)KJ", true},
+    {R"KJ({'σ.  '.lower()}|{'σ.  '.capitalize()}|{'σ.  '.title()}|{'σ.  '.swapcase()}|{'σ.  '|title}|{'σ.  '|capitalize}|{'σ.  '|lower}|{'σ.  '|upper})KJ", R"KJ(σ.  |Σ.  |Σ.  |Σ.  |Σ.  |Σ.  |σ.  |Σ.  )KJ", true},
+    {R"KJ({'σ. -'.lower()}|{'σ. -'.capitalize()}|{'σ. -'.title()}|{'σ. -'.swapcase()}|{'σ. -'|title}|{'σ. -'|capitalize}|{'σ. -'|lower}|{'σ. -'|upper})KJ", R"KJ(σ. -|Σ. -|Σ. -|Σ. -|Σ. -|Σ. -|σ. -|Σ. -)KJ", true},
+    {R"KJ({'σ.-Α'.lower()}|{'σ.-Α'.capitalize()}|{'σ.-Α'.title()}|{'σ.-Α'.swapcase()}|{'σ.-Α'|title}|{'σ.-Α'|capitalize}|{'σ.-Α'|lower}|{'σ.-Α'|upper})KJ", R"KJ(σ.-α|Σ.-α|Σ.-Α|Σ.-α|Σ.-Α|Σ.-α|σ.-α|Σ.-Α)KJ", true},
+    {R"KJ({'σ.-Σ'.lower()}|{'σ.-Σ'.capitalize()}|{'σ.-Σ'.title()}|{'σ.-Σ'.swapcase()}|{'σ.-Σ'|title}|{'σ.-Σ'|capitalize}|{'σ.-Σ'|lower}|{'σ.-Σ'|upper})KJ", R"KJ(σ.-σ|Σ.-σ|Σ.-Σ|Σ.-σ|Σ.-Σ|Σ.-σ|σ.-σ|Σ.-Σ)KJ", true},
+    {R"KJ({'σ.-σ'.lower()}|{'σ.-σ'.capitalize()}|{'σ.-σ'.title()}|{'σ.-σ'.swapcase()}|{'σ.-σ'|title}|{'σ.-σ'|capitalize}|{'σ.-σ'|lower}|{'σ.-σ'|upper})KJ", R"KJ(σ.-σ|Σ.-σ|Σ.-Σ|Σ.-Σ|Σ.-Σ|Σ.-σ|σ.-σ|Σ.-Σ)KJ", true},
+    {R"KJ({'σ.-.'.lower()}|{'σ.-.'.capitalize()}|{'σ.-.'.title()}|{'σ.-.'.swapcase()}|{'σ.-.'|title}|{'σ.-.'|capitalize}|{'σ.-.'|lower}|{'σ.-.'|upper})KJ", R"KJ(σ.-.|Σ.-.|Σ.-.|Σ.-.|Σ.-.|Σ.-.|σ.-.|Σ.-.)KJ", true},
+    {R"KJ({'σ.-­'.lower()}|{'σ.-­'.capitalize()}|{'σ.-­'.title()}|{'σ.-­'.swapcase()}|{'σ.-­'|title}|{'σ.-­'|capitalize}|{'σ.-­'|lower}|{'σ.-­'|upper})KJ", R"KJ(σ.-­|Σ.-­|Σ.-­|Σ.-­|Σ.-­|Σ.-­|σ.-­|Σ.-­)KJ", true},
+    {R"KJ({'σ.- '.lower()}|{'σ.- '.capitalize()}|{'σ.- '.title()}|{'σ.- '.swapcase()}|{'σ.- '|title}|{'σ.- '|capitalize}|{'σ.- '|lower}|{'σ.- '|upper})KJ", R"KJ(σ.- |Σ.- |Σ.- |Σ.- |Σ.- |Σ.- |σ.- |Σ.- )KJ", true},
+    {R"KJ({'σ.--'.lower()}|{'σ.--'.capitalize()}|{'σ.--'.title()}|{'σ.--'.swapcase()}|{'σ.--'|title}|{'σ.--'|capitalize}|{'σ.--'|lower}|{'σ.--'|upper})KJ", R"KJ(σ.--|Σ.--|Σ.--|Σ.--|Σ.--|Σ.--|σ.--|Σ.--)KJ", true},
+    {R"KJ({'σ­ΑΑ'.lower()}|{'σ­ΑΑ'.capitalize()}|{'σ­ΑΑ'.title()}|{'σ­ΑΑ'.swapcase()}|{'σ­ΑΑ'|title}|{'σ­ΑΑ'|capitalize}|{'σ­ΑΑ'|lower}|{'σ­ΑΑ'|upper})KJ", R"KJ(σ­αα|Σ­αα|Σ­Αα|Σ­αα|Σ­αα|Σ­αα|σ­αα|Σ­ΑΑ)KJ", true},
+    {R"KJ({'σ­ΑΣ'.lower()}|{'σ­ΑΣ'.capitalize()}|{'σ­ΑΣ'.title()}|{'σ­ΑΣ'.swapcase()}|{'σ­ΑΣ'|title}|{'σ­ΑΣ'|capitalize}|{'σ­ΑΣ'|lower}|{'σ­ΑΣ'|upper})KJ", R"KJ(σ­ας|Σ­ας|Σ­Ας|Σ­ας|Σ­ας|Σ­ας|σ­ας|Σ­ΑΣ)KJ", true},
+    {R"KJ({'σ­Ασ'.lower()}|{'σ­Ασ'.capitalize()}|{'σ­Ασ'.title()}|{'σ­Ασ'.swapcase()}|{'σ­Ασ'|title}|{'σ­Ασ'|capitalize}|{'σ­Ασ'|lower}|{'σ­Ασ'|upper})KJ", R"KJ(σ­ασ|Σ­ασ|Σ­Ασ|Σ­αΣ|Σ­ασ|Σ­ασ|σ­ασ|Σ­ΑΣ)KJ", true},
+    {R"KJ({'σ­Α.'.lower()}|{'σ­Α.'.capitalize()}|{'σ­Α.'.title()}|{'σ­Α.'.swapcase()}|{'σ­Α.'|title}|{'σ­Α.'|capitalize}|{'σ­Α.'|lower}|{'σ­Α.'|upper})KJ", R"KJ(σ­α.|Σ­α.|Σ­Α.|Σ­α.|Σ­α.|Σ­α.|σ­α.|Σ­Α.)KJ", true},
+    {R"KJ({'σ­Α­'.lower()}|{'σ­Α­'.capitalize()}|{'σ­Α­'.title()}|{'σ­Α­'.swapcase()}|{'σ­Α­'|title}|{'σ­Α­'|capitalize}|{'σ­Α­'|lower}|{'σ­Α­'|upper})KJ", R"KJ(σ­α­|Σ­α­|Σ­Α­|Σ­α­|Σ­α­|Σ­α­|σ­α­|Σ­Α­)KJ", true},
+    {R"KJ({'σ­Α '.lower()}|{'σ­Α '.capitalize()}|{'σ­Α '.title()}|{'σ­Α '.swapcase()}|{'σ­Α '|title}|{'σ­Α '|capitalize}|{'σ­Α '|lower}|{'σ­Α '|upper})KJ", R"KJ(σ­α |Σ­α |Σ­Α |Σ­α |Σ­α |Σ­α |σ­α |Σ­Α )KJ", true},
+    {R"KJ({'σ­Α-'.lower()}|{'σ­Α-'.capitalize()}|{'σ­Α-'.title()}|{'σ­Α-'.swapcase()}|{'σ­Α-'|title}|{'σ­Α-'|capitalize}|{'σ­Α-'|lower}|{'σ­Α-'|upper})KJ", R"KJ(σ­α-|Σ­α-|Σ­Α-|Σ­α-|Σ­α-|Σ­α-|σ­α-|Σ­Α-)KJ", true},
+    {R"KJ({'σ­ΣΑ'.lower()}|{'σ­ΣΑ'.capitalize()}|{'σ­ΣΑ'.title()}|{'σ­ΣΑ'.swapcase()}|{'σ­ΣΑ'|title}|{'σ­ΣΑ'|capitalize}|{'σ­ΣΑ'|lower}|{'σ­ΣΑ'|upper})KJ", R"KJ(σ­σα|Σ­σα|Σ­Σα|Σ­σα|Σ­σα|Σ­σα|σ­σα|Σ­ΣΑ)KJ", true},
+    {R"KJ({'σ­ΣΣ'.lower()}|{'σ­ΣΣ'.capitalize()}|{'σ­ΣΣ'.title()}|{'σ­ΣΣ'.swapcase()}|{'σ­ΣΣ'|title}|{'σ­ΣΣ'|capitalize}|{'σ­ΣΣ'|lower}|{'σ­ΣΣ'|upper})KJ", R"KJ(σ­σς|Σ­σς|Σ­Σς|Σ­σς|Σ­σς|Σ­σς|σ­σς|Σ­ΣΣ)KJ", true},
+    {R"KJ({'σ­Σσ'.lower()}|{'σ­Σσ'.capitalize()}|{'σ­Σσ'.title()}|{'σ­Σσ'.swapcase()}|{'σ­Σσ'|title}|{'σ­Σσ'|capitalize}|{'σ­Σσ'|lower}|{'σ­Σσ'|upper})KJ", R"KJ(σ­σσ|Σ­σσ|Σ­Σσ|Σ­σΣ|Σ­σσ|Σ­σσ|σ­σσ|Σ­ΣΣ)KJ", true},
+    {R"KJ({'σ­Σ.'.lower()}|{'σ­Σ.'.capitalize()}|{'σ­Σ.'.title()}|{'σ­Σ.'.swapcase()}|{'σ­Σ.'|title}|{'σ­Σ.'|capitalize}|{'σ­Σ.'|lower}|{'σ­Σ.'|upper})KJ", R"KJ(σ­ς.|Σ­ς.|Σ­Σ.|Σ­ς.|Σ­σ.|Σ­ς.|σ­ς.|Σ­Σ.)KJ", true},
+    {R"KJ({'σ­Σ­'.lower()}|{'σ­Σ­'.capitalize()}|{'σ­Σ­'.title()}|{'σ­Σ­'.swapcase()}|{'σ­Σ­'|title}|{'σ­Σ­'|capitalize}|{'σ­Σ­'|lower}|{'σ­Σ­'|upper})KJ", R"KJ(σ­ς­|Σ­ς­|Σ­Σ­|Σ­ς­|Σ­σ­|Σ­ς­|σ­ς­|Σ­Σ­)KJ", true},
+    {R"KJ({'σ­Σ '.lower()}|{'σ­Σ '.capitalize()}|{'σ­Σ '.title()}|{'σ­Σ '.swapcase()}|{'σ­Σ '|title}|{'σ­Σ '|capitalize}|{'σ­Σ '|lower}|{'σ­Σ '|upper})KJ", R"KJ(σ­ς |Σ­ς |Σ­Σ |Σ­ς |Σ­σ |Σ­ς |σ­ς |Σ­Σ )KJ", true},
+    {R"KJ({'σ­Σ-'.lower()}|{'σ­Σ-'.capitalize()}|{'σ­Σ-'.title()}|{'σ­Σ-'.swapcase()}|{'σ­Σ-'|title}|{'σ­Σ-'|capitalize}|{'σ­Σ-'|lower}|{'σ­Σ-'|upper})KJ", R"KJ(σ­ς-|Σ­ς-|Σ­Σ-|Σ­ς-|Σ­σ-|Σ­ς-|σ­ς-|Σ­Σ-)KJ", true},
+    {R"KJ({'σ­σΑ'.lower()}|{'σ­σΑ'.capitalize()}|{'σ­σΑ'.title()}|{'σ­σΑ'.swapcase()}|{'σ­σΑ'|title}|{'σ­σΑ'|capitalize}|{'σ­σΑ'|lower}|{'σ­σΑ'|upper})KJ", R"KJ(σ­σα|Σ­σα|Σ­Σα|Σ­Σα|Σ­σα|Σ­σα|σ­σα|Σ­ΣΑ)KJ", true},
+    {R"KJ({'σ­σΣ'.lower()}|{'σ­σΣ'.capitalize()}|{'σ­σΣ'.title()}|{'σ­σΣ'.swapcase()}|{'σ­σΣ'|title}|{'σ­σΣ'|capitalize}|{'σ­σΣ'|lower}|{'σ­σΣ'|upper})KJ", R"KJ(σ­σς|Σ­σς|Σ­Σς|Σ­Σς|Σ­σς|Σ­σς|σ­σς|Σ­ΣΣ)KJ", true},
+    {R"KJ({'σ­σσ'.lower()}|{'σ­σσ'.capitalize()}|{'σ­σσ'.title()}|{'σ­σσ'.swapcase()}|{'σ­σσ'|title}|{'σ­σσ'|capitalize}|{'σ­σσ'|lower}|{'σ­σσ'|upper})KJ", R"KJ(σ­σσ|Σ­σσ|Σ­Σσ|Σ­ΣΣ|Σ­σσ|Σ­σσ|σ­σσ|Σ­ΣΣ)KJ", true},
+    {R"KJ({'σ­σ.'.lower()}|{'σ­σ.'.capitalize()}|{'σ­σ.'.title()}|{'σ­σ.'.swapcase()}|{'σ­σ.'|title}|{'σ­σ.'|capitalize}|{'σ­σ.'|lower}|{'σ­σ.'|upper})KJ", R"KJ(σ­σ.|Σ­σ.|Σ­Σ.|Σ­Σ.|Σ­σ.|Σ­σ.|σ­σ.|Σ­Σ.)KJ", true},
+    {R"KJ({'σ­σ­'.lower()}|{'σ­σ­'.capitalize()}|{'σ­σ­'.title()}|{'σ­σ­'.swapcase()}|{'σ­σ­'|title}|{'σ­σ­'|capitalize}|{'σ­σ­'|lower}|{'σ­σ­'|upper})KJ", R"KJ(σ­σ­|Σ­σ­|Σ­Σ­|Σ­Σ­|Σ­σ­|Σ­σ­|σ­σ­|Σ­Σ­)KJ", true},
+    {R"KJ({'σ­σ '.lower()}|{'σ­σ '.capitalize()}|{'σ­σ '.title()}|{'σ­σ '.swapcase()}|{'σ­σ '|title}|{'σ­σ '|capitalize}|{'σ­σ '|lower}|{'σ­σ '|upper})KJ", R"KJ(σ­σ |Σ­σ |Σ­Σ |Σ­Σ |Σ­σ |Σ­σ |σ­σ |Σ­Σ )KJ", true},
+    {R"KJ({'σ­σ-'.lower()}|{'σ­σ-'.capitalize()}|{'σ­σ-'.title()}|{'σ­σ-'.swapcase()}|{'σ­σ-'|title}|{'σ­σ-'|capitalize}|{'σ­σ-'|lower}|{'σ­σ-'|upper})KJ", R"KJ(σ­σ-|Σ­σ-|Σ­Σ-|Σ­Σ-|Σ­σ-|Σ­σ-|σ­σ-|Σ­Σ-)KJ", true},
+    {R"KJ({'σ­.Α'.lower()}|{'σ­.Α'.capitalize()}|{'σ­.Α'.title()}|{'σ­.Α'.swapcase()}|{'σ­.Α'|title}|{'σ­.Α'|capitalize}|{'σ­.Α'|lower}|{'σ­.Α'|upper})KJ", R"KJ(σ­.α|Σ­.α|Σ­.Α|Σ­.α|Σ­.α|Σ­.α|σ­.α|Σ­.Α)KJ", true},
+    {R"KJ({'σ­.Σ'.lower()}|{'σ­.Σ'.capitalize()}|{'σ­.Σ'.title()}|{'σ­.Σ'.swapcase()}|{'σ­.Σ'|title}|{'σ­.Σ'|capitalize}|{'σ­.Σ'|lower}|{'σ­.Σ'|upper})KJ", R"KJ(σ­.ς|Σ­.ς|Σ­.Σ|Σ­.ς|Σ­.σ|Σ­.ς|σ­.ς|Σ­.Σ)KJ", true},
+    {R"KJ({'σ­.σ'.lower()}|{'σ­.σ'.capitalize()}|{'σ­.σ'.title()}|{'σ­.σ'.swapcase()}|{'σ­.σ'|title}|{'σ­.σ'|capitalize}|{'σ­.σ'|lower}|{'σ­.σ'|upper})KJ", R"KJ(σ­.σ|Σ­.σ|Σ­.Σ|Σ­.Σ|Σ­.σ|Σ­.σ|σ­.σ|Σ­.Σ)KJ", true},
+    {R"KJ({'σ­..'.lower()}|{'σ­..'.capitalize()}|{'σ­..'.title()}|{'σ­..'.swapcase()}|{'σ­..'|title}|{'σ­..'|capitalize}|{'σ­..'|lower}|{'σ­..'|upper})KJ", R"KJ(σ­..|Σ­..|Σ­..|Σ­..|Σ­..|Σ­..|σ­..|Σ­..)KJ", true},
+    {R"KJ({'σ­.­'.lower()}|{'σ­.­'.capitalize()}|{'σ­.­'.title()}|{'σ­.­'.swapcase()}|{'σ­.­'|title}|{'σ­.­'|capitalize}|{'σ­.­'|lower}|{'σ­.­'|upper})KJ", R"KJ(σ­.­|Σ­.­|Σ­.­|Σ­.­|Σ­.­|Σ­.­|σ­.­|Σ­.­)KJ", true},
+    {R"KJ({'σ­. '.lower()}|{'σ­. '.capitalize()}|{'σ­. '.title()}|{'σ­. '.swapcase()}|{'σ­. '|title}|{'σ­. '|capitalize}|{'σ­. '|lower}|{'σ­. '|upper})KJ", R"KJ(σ­. |Σ­. |Σ­. |Σ­. |Σ­. |Σ­. |σ­. |Σ­. )KJ", true},
+    {R"KJ({'σ­.-'.lower()}|{'σ­.-'.capitalize()}|{'σ­.-'.title()}|{'σ­.-'.swapcase()}|{'σ­.-'|title}|{'σ­.-'|capitalize}|{'σ­.-'|lower}|{'σ­.-'|upper})KJ", R"KJ(σ­.-|Σ­.-|Σ­.-|Σ­.-|Σ­.-|Σ­.-|σ­.-|Σ­.-)KJ", true},
+    {R"KJ({'σ­­Α'.lower()}|{'σ­­Α'.capitalize()}|{'σ­­Α'.title()}|{'σ­­Α'.swapcase()}|{'σ­­Α'|title}|{'σ­­Α'|capitalize}|{'σ­­Α'|lower}|{'σ­­Α'|upper})KJ", R"KJ(σ­­α|Σ­­α|Σ­­Α|Σ­­α|Σ­­α|Σ­­α|σ­­α|Σ­­Α)KJ", true},
+    {R"KJ({'σ­­Σ'.lower()}|{'σ­­Σ'.capitalize()}|{'σ­­Σ'.title()}|{'σ­­Σ'.swapcase()}|{'σ­­Σ'|title}|{'σ­­Σ'|capitalize}|{'σ­­Σ'|lower}|{'σ­­Σ'|upper})KJ", R"KJ(σ­­ς|Σ­­ς|Σ­­Σ|Σ­­ς|Σ­­σ|Σ­­ς|σ­­ς|Σ­­Σ)KJ", true},
+    {R"KJ({'σ­­σ'.lower()}|{'σ­­σ'.capitalize()}|{'σ­­σ'.title()}|{'σ­­σ'.swapcase()}|{'σ­­σ'|title}|{'σ­­σ'|capitalize}|{'σ­­σ'|lower}|{'σ­­σ'|upper})KJ", R"KJ(σ­­σ|Σ­­σ|Σ­­Σ|Σ­­Σ|Σ­­σ|Σ­­σ|σ­­σ|Σ­­Σ)KJ", true},
+    {R"KJ({'σ­­.'.lower()}|{'σ­­.'.capitalize()}|{'σ­­.'.title()}|{'σ­­.'.swapcase()}|{'σ­­.'|title}|{'σ­­.'|capitalize}|{'σ­­.'|lower}|{'σ­­.'|upper})KJ", R"KJ(σ­­.|Σ­­.|Σ­­.|Σ­­.|Σ­­.|Σ­­.|σ­­.|Σ­­.)KJ", true},
+    {R"KJ({'σ­­­'.lower()}|{'σ­­­'.capitalize()}|{'σ­­­'.title()}|{'σ­­­'.swapcase()}|{'σ­­­'|title}|{'σ­­­'|capitalize}|{'σ­­­'|lower}|{'σ­­­'|upper})KJ", R"KJ(σ­­­|Σ­­­|Σ­­­|Σ­­­|Σ­­­|Σ­­­|σ­­­|Σ­­­)KJ", true},
+    {R"KJ({'σ­­ '.lower()}|{'σ­­ '.capitalize()}|{'σ­­ '.title()}|{'σ­­ '.swapcase()}|{'σ­­ '|title}|{'σ­­ '|capitalize}|{'σ­­ '|lower}|{'σ­­ '|upper})KJ", R"KJ(σ­­ |Σ­­ |Σ­­ |Σ­­ |Σ­­ |Σ­­ |σ­­ |Σ­­ )KJ", true},
+    {R"KJ({'σ­­-'.lower()}|{'σ­­-'.capitalize()}|{'σ­­-'.title()}|{'σ­­-'.swapcase()}|{'σ­­-'|title}|{'σ­­-'|capitalize}|{'σ­­-'|lower}|{'σ­­-'|upper})KJ", R"KJ(σ­­-|Σ­­-|Σ­­-|Σ­­-|Σ­­-|Σ­­-|σ­­-|Σ­­-)KJ", true},
+    {R"KJ({'σ­ Α'.lower()}|{'σ­ Α'.capitalize()}|{'σ­ Α'.title()}|{'σ­ Α'.swapcase()}|{'σ­ Α'|title}|{'σ­ Α'|capitalize}|{'σ­ Α'|lower}|{'σ­ Α'|upper})KJ", R"KJ(σ­ α|Σ­ α|Σ­ Α|Σ­ α|Σ­ Α|Σ­ α|σ­ α|Σ­ Α)KJ", true},
+    {R"KJ({'σ­ Σ'.lower()}|{'σ­ Σ'.capitalize()}|{'σ­ Σ'.title()}|{'σ­ Σ'.swapcase()}|{'σ­ Σ'|title}|{'σ­ Σ'|capitalize}|{'σ­ Σ'|lower}|{'σ­ Σ'|upper})KJ", R"KJ(σ­ σ|Σ­ σ|Σ­ Σ|Σ­ σ|Σ­ Σ|Σ­ σ|σ­ σ|Σ­ Σ)KJ", true},
+    {R"KJ({'σ­ σ'.lower()}|{'σ­ σ'.capitalize()}|{'σ­ σ'.title()}|{'σ­ σ'.swapcase()}|{'σ­ σ'|title}|{'σ­ σ'|capitalize}|{'σ­ σ'|lower}|{'σ­ σ'|upper})KJ", R"KJ(σ­ σ|Σ­ σ|Σ­ Σ|Σ­ Σ|Σ­ Σ|Σ­ σ|σ­ σ|Σ­ Σ)KJ", true},
+    {R"KJ({'σ­ .'.lower()}|{'σ­ .'.capitalize()}|{'σ­ .'.title()}|{'σ­ .'.swapcase()}|{'σ­ .'|title}|{'σ­ .'|capitalize}|{'σ­ .'|lower}|{'σ­ .'|upper})KJ", R"KJ(σ­ .|Σ­ .|Σ­ .|Σ­ .|Σ­ .|Σ­ .|σ­ .|Σ­ .)KJ", true},
+    {R"KJ({'σ­ ­'.lower()}|{'σ­ ­'.capitalize()}|{'σ­ ­'.title()}|{'σ­ ­'.swapcase()}|{'σ­ ­'|title}|{'σ­ ­'|capitalize}|{'σ­ ­'|lower}|{'σ­ ­'|upper})KJ", R"KJ(σ­ ­|Σ­ ­|Σ­ ­|Σ­ ­|Σ­ ­|Σ­ ­|σ­ ­|Σ­ ­)KJ", true},
+    {R"KJ({'σ­  '.lower()}|{'σ­  '.capitalize()}|{'σ­  '.title()}|{'σ­  '.swapcase()}|{'σ­  '|title}|{'σ­  '|capitalize}|{'σ­  '|lower}|{'σ­  '|upper})KJ", R"KJ(σ­  |Σ­  |Σ­  |Σ­  |Σ­  |Σ­  |σ­  |Σ­  )KJ", true},
+    {R"KJ({'σ­ -'.lower()}|{'σ­ -'.capitalize()}|{'σ­ -'.title()}|{'σ­ -'.swapcase()}|{'σ­ -'|title}|{'σ­ -'|capitalize}|{'σ­ -'|lower}|{'σ­ -'|upper})KJ", R"KJ(σ­ -|Σ­ -|Σ­ -|Σ­ -|Σ­ -|Σ­ -|σ­ -|Σ­ -)KJ", true},
+    {R"KJ({'σ­-Α'.lower()}|{'σ­-Α'.capitalize()}|{'σ­-Α'.title()}|{'σ­-Α'.swapcase()}|{'σ­-Α'|title}|{'σ­-Α'|capitalize}|{'σ­-Α'|lower}|{'σ­-Α'|upper})KJ", R"KJ(σ­-α|Σ­-α|Σ­-Α|Σ­-α|Σ­-Α|Σ­-α|σ­-α|Σ­-Α)KJ", true},
+    {R"KJ({'σ­-Σ'.lower()}|{'σ­-Σ'.capitalize()}|{'σ­-Σ'.title()}|{'σ­-Σ'.swapcase()}|{'σ­-Σ'|title}|{'σ­-Σ'|capitalize}|{'σ­-Σ'|lower}|{'σ­-Σ'|upper})KJ", R"KJ(σ­-σ|Σ­-σ|Σ­-Σ|Σ­-σ|Σ­-Σ|Σ­-σ|σ­-σ|Σ­-Σ)KJ", true},
+    {R"KJ({'σ­-σ'.lower()}|{'σ­-σ'.capitalize()}|{'σ­-σ'.title()}|{'σ­-σ'.swapcase()}|{'σ­-σ'|title}|{'σ­-σ'|capitalize}|{'σ­-σ'|lower}|{'σ­-σ'|upper})KJ", R"KJ(σ­-σ|Σ­-σ|Σ­-Σ|Σ­-Σ|Σ­-Σ|Σ­-σ|σ­-σ|Σ­-Σ)KJ", true},
+    {R"KJ({'σ­-.'.lower()}|{'σ­-.'.capitalize()}|{'σ­-.'.title()}|{'σ­-.'.swapcase()}|{'σ­-.'|title}|{'σ­-.'|capitalize}|{'σ­-.'|lower}|{'σ­-.'|upper})KJ", R"KJ(σ­-.|Σ­-.|Σ­-.|Σ­-.|Σ­-.|Σ­-.|σ­-.|Σ­-.)KJ", true},
+    {R"KJ({'σ­-­'.lower()}|{'σ­-­'.capitalize()}|{'σ­-­'.title()}|{'σ­-­'.swapcase()}|{'σ­-­'|title}|{'σ­-­'|capitalize}|{'σ­-­'|lower}|{'σ­-­'|upper})KJ", R"KJ(σ­-­|Σ­-­|Σ­-­|Σ­-­|Σ­-­|Σ­-­|σ­-­|Σ­-­)KJ", true},
+    {R"KJ({'σ­- '.lower()}|{'σ­- '.capitalize()}|{'σ­- '.title()}|{'σ­- '.swapcase()}|{'σ­- '|title}|{'σ­- '|capitalize}|{'σ­- '|lower}|{'σ­- '|upper})KJ", R"KJ(σ­- |Σ­- |Σ­- |Σ­- |Σ­- |Σ­- |σ­- |Σ­- )KJ", true},
+    {R"KJ({'σ­--'.lower()}|{'σ­--'.capitalize()}|{'σ­--'.title()}|{'σ­--'.swapcase()}|{'σ­--'|title}|{'σ­--'|capitalize}|{'σ­--'|lower}|{'σ­--'|upper})KJ", R"KJ(σ­--|Σ­--|Σ­--|Σ­--|Σ­--|Σ­--|σ­--|Σ­--)KJ", true},
+    {R"KJ({'σ ΑΑ'.lower()}|{'σ ΑΑ'.capitalize()}|{'σ ΑΑ'.title()}|{'σ ΑΑ'.swapcase()}|{'σ ΑΑ'|title}|{'σ ΑΑ'|capitalize}|{'σ ΑΑ'|lower}|{'σ ΑΑ'|upper})KJ", R"KJ(σ αα|Σ αα|Σ Αα|Σ αα|Σ Αα|Σ αα|σ αα|Σ ΑΑ)KJ", true},
+    {R"KJ({'σ ΑΣ'.lower()}|{'σ ΑΣ'.capitalize()}|{'σ ΑΣ'.title()}|{'σ ΑΣ'.swapcase()}|{'σ ΑΣ'|title}|{'σ ΑΣ'|capitalize}|{'σ ΑΣ'|lower}|{'σ ΑΣ'|upper})KJ", R"KJ(σ ας|Σ ας|Σ Ας|Σ ας|Σ Ασ|Σ ας|σ ας|Σ ΑΣ)KJ", true},
+    {R"KJ({'σ Ασ'.lower()}|{'σ Ασ'.capitalize()}|{'σ Ασ'.title()}|{'σ Ασ'.swapcase()}|{'σ Ασ'|title}|{'σ Ασ'|capitalize}|{'σ Ασ'|lower}|{'σ Ασ'|upper})KJ", R"KJ(σ ασ|Σ ασ|Σ Ασ|Σ αΣ|Σ Ασ|Σ ασ|σ ασ|Σ ΑΣ)KJ", true},
+    {R"KJ({'σ Α.'.lower()}|{'σ Α.'.capitalize()}|{'σ Α.'.title()}|{'σ Α.'.swapcase()}|{'σ Α.'|title}|{'σ Α.'|capitalize}|{'σ Α.'|lower}|{'σ Α.'|upper})KJ", R"KJ(σ α.|Σ α.|Σ Α.|Σ α.|Σ Α.|Σ α.|σ α.|Σ Α.)KJ", true},
+    {R"KJ({'σ Α­'.lower()}|{'σ Α­'.capitalize()}|{'σ Α­'.title()}|{'σ Α­'.swapcase()}|{'σ Α­'|title}|{'σ Α­'|capitalize}|{'σ Α­'|lower}|{'σ Α­'|upper})KJ", R"KJ(σ α­|Σ α­|Σ Α­|Σ α­|Σ Α­|Σ α­|σ α­|Σ Α­)KJ", true},
+    {R"KJ({'σ Α '.lower()}|{'σ Α '.capitalize()}|{'σ Α '.title()}|{'σ Α '.swapcase()}|{'σ Α '|title}|{'σ Α '|capitalize}|{'σ Α '|lower}|{'σ Α '|upper})KJ", R"KJ(σ α |Σ α |Σ Α |Σ α |Σ Α |Σ α |σ α |Σ Α )KJ", true},
+    {R"KJ({'σ Α-'.lower()}|{'σ Α-'.capitalize()}|{'σ Α-'.title()}|{'σ Α-'.swapcase()}|{'σ Α-'|title}|{'σ Α-'|capitalize}|{'σ Α-'|lower}|{'σ Α-'|upper})KJ", R"KJ(σ α-|Σ α-|Σ Α-|Σ α-|Σ Α-|Σ α-|σ α-|Σ Α-)KJ", true},
+    {R"KJ({'σ ΣΑ'.lower()}|{'σ ΣΑ'.capitalize()}|{'σ ΣΑ'.title()}|{'σ ΣΑ'.swapcase()}|{'σ ΣΑ'|title}|{'σ ΣΑ'|capitalize}|{'σ ΣΑ'|lower}|{'σ ΣΑ'|upper})KJ", R"KJ(σ σα|Σ σα|Σ Σα|Σ σα|Σ Σα|Σ σα|σ σα|Σ ΣΑ)KJ", true},
+    {R"KJ({'σ ΣΣ'.lower()}|{'σ ΣΣ'.capitalize()}|{'σ ΣΣ'.title()}|{'σ ΣΣ'.swapcase()}|{'σ ΣΣ'|title}|{'σ ΣΣ'|capitalize}|{'σ ΣΣ'|lower}|{'σ ΣΣ'|upper})KJ", R"KJ(σ σς|Σ σς|Σ Σς|Σ σς|Σ Σσ|Σ σς|σ σς|Σ ΣΣ)KJ", true},
+    {R"KJ({'σ Σσ'.lower()}|{'σ Σσ'.capitalize()}|{'σ Σσ'.title()}|{'σ Σσ'.swapcase()}|{'σ Σσ'|title}|{'σ Σσ'|capitalize}|{'σ Σσ'|lower}|{'σ Σσ'|upper})KJ", R"KJ(σ σσ|Σ σσ|Σ Σσ|Σ σΣ|Σ Σσ|Σ σσ|σ σσ|Σ ΣΣ)KJ", true},
+    {R"KJ({'σ Σ.'.lower()}|{'σ Σ.'.capitalize()}|{'σ Σ.'.title()}|{'σ Σ.'.swapcase()}|{'σ Σ.'|title}|{'σ Σ.'|capitalize}|{'σ Σ.'|lower}|{'σ Σ.'|upper})KJ", R"KJ(σ σ.|Σ σ.|Σ Σ.|Σ σ.|Σ Σ.|Σ σ.|σ σ.|Σ Σ.)KJ", true},
+    {R"KJ({'σ Σ­'.lower()}|{'σ Σ­'.capitalize()}|{'σ Σ­'.title()}|{'σ Σ­'.swapcase()}|{'σ Σ­'|title}|{'σ Σ­'|capitalize}|{'σ Σ­'|lower}|{'σ Σ­'|upper})KJ", R"KJ(σ σ­|Σ σ­|Σ Σ­|Σ σ­|Σ Σ­|Σ σ­|σ σ­|Σ Σ­)KJ", true},
+    {R"KJ({'σ Σ '.lower()}|{'σ Σ '.capitalize()}|{'σ Σ '.title()}|{'σ Σ '.swapcase()}|{'σ Σ '|title}|{'σ Σ '|capitalize}|{'σ Σ '|lower}|{'σ Σ '|upper})KJ", R"KJ(σ σ |Σ σ |Σ Σ |Σ σ |Σ Σ |Σ σ |σ σ |Σ Σ )KJ", true},
+    {R"KJ({'σ Σ-'.lower()}|{'σ Σ-'.capitalize()}|{'σ Σ-'.title()}|{'σ Σ-'.swapcase()}|{'σ Σ-'|title}|{'σ Σ-'|capitalize}|{'σ Σ-'|lower}|{'σ Σ-'|upper})KJ", R"KJ(σ σ-|Σ σ-|Σ Σ-|Σ σ-|Σ Σ-|Σ σ-|σ σ-|Σ Σ-)KJ", true},
+    {R"KJ({'σ σΑ'.lower()}|{'σ σΑ'.capitalize()}|{'σ σΑ'.title()}|{'σ σΑ'.swapcase()}|{'σ σΑ'|title}|{'σ σΑ'|capitalize}|{'σ σΑ'|lower}|{'σ σΑ'|upper})KJ", R"KJ(σ σα|Σ σα|Σ Σα|Σ Σα|Σ Σα|Σ σα|σ σα|Σ ΣΑ)KJ", true},
+    {R"KJ({'σ σΣ'.lower()}|{'σ σΣ'.capitalize()}|{'σ σΣ'.title()}|{'σ σΣ'.swapcase()}|{'σ σΣ'|title}|{'σ σΣ'|capitalize}|{'σ σΣ'|lower}|{'σ σΣ'|upper})KJ", R"KJ(σ σς|Σ σς|Σ Σς|Σ Σς|Σ Σσ|Σ σς|σ σς|Σ ΣΣ)KJ", true},
+    {R"KJ({'σ σσ'.lower()}|{'σ σσ'.capitalize()}|{'σ σσ'.title()}|{'σ σσ'.swapcase()}|{'σ σσ'|title}|{'σ σσ'|capitalize}|{'σ σσ'|lower}|{'σ σσ'|upper})KJ", R"KJ(σ σσ|Σ σσ|Σ Σσ|Σ ΣΣ|Σ Σσ|Σ σσ|σ σσ|Σ ΣΣ)KJ", true},
+    {R"KJ({'σ σ.'.lower()}|{'σ σ.'.capitalize()}|{'σ σ.'.title()}|{'σ σ.'.swapcase()}|{'σ σ.'|title}|{'σ σ.'|capitalize}|{'σ σ.'|lower}|{'σ σ.'|upper})KJ", R"KJ(σ σ.|Σ σ.|Σ Σ.|Σ Σ.|Σ Σ.|Σ σ.|σ σ.|Σ Σ.)KJ", true},
+    {R"KJ({'σ σ­'.lower()}|{'σ σ­'.capitalize()}|{'σ σ­'.title()}|{'σ σ­'.swapcase()}|{'σ σ­'|title}|{'σ σ­'|capitalize}|{'σ σ­'|lower}|{'σ σ­'|upper})KJ", R"KJ(σ σ­|Σ σ­|Σ Σ­|Σ Σ­|Σ Σ­|Σ σ­|σ σ­|Σ Σ­)KJ", true},
+    {R"KJ({'σ σ '.lower()}|{'σ σ '.capitalize()}|{'σ σ '.title()}|{'σ σ '.swapcase()}|{'σ σ '|title}|{'σ σ '|capitalize}|{'σ σ '|lower}|{'σ σ '|upper})KJ", R"KJ(σ σ |Σ σ |Σ Σ |Σ Σ |Σ Σ |Σ σ |σ σ |Σ Σ )KJ", true},
+    {R"KJ({'σ σ-'.lower()}|{'σ σ-'.capitalize()}|{'σ σ-'.title()}|{'σ σ-'.swapcase()}|{'σ σ-'|title}|{'σ σ-'|capitalize}|{'σ σ-'|lower}|{'σ σ-'|upper})KJ", R"KJ(σ σ-|Σ σ-|Σ Σ-|Σ Σ-|Σ Σ-|Σ σ-|σ σ-|Σ Σ-)KJ", true},
+    {R"KJ({'σ .Α'.lower()}|{'σ .Α'.capitalize()}|{'σ .Α'.title()}|{'σ .Α'.swapcase()}|{'σ .Α'|title}|{'σ .Α'|capitalize}|{'σ .Α'|lower}|{'σ .Α'|upper})KJ", R"KJ(σ .α|Σ .α|Σ .Α|Σ .α|Σ .α|Σ .α|σ .α|Σ .Α)KJ", true},
+    {R"KJ({'σ .Σ'.lower()}|{'σ .Σ'.capitalize()}|{'σ .Σ'.title()}|{'σ .Σ'.swapcase()}|{'σ .Σ'|title}|{'σ .Σ'|capitalize}|{'σ .Σ'|lower}|{'σ .Σ'|upper})KJ", R"KJ(σ .σ|Σ .σ|Σ .Σ|Σ .σ|Σ .σ|Σ .σ|σ .σ|Σ .Σ)KJ", true},
+    {R"KJ({'σ .σ'.lower()}|{'σ .σ'.capitalize()}|{'σ .σ'.title()}|{'σ .σ'.swapcase()}|{'σ .σ'|title}|{'σ .σ'|capitalize}|{'σ .σ'|lower}|{'σ .σ'|upper})KJ", R"KJ(σ .σ|Σ .σ|Σ .Σ|Σ .Σ|Σ .σ|Σ .σ|σ .σ|Σ .Σ)KJ", true},
+    {R"KJ({'σ ..'.lower()}|{'σ ..'.capitalize()}|{'σ ..'.title()}|{'σ ..'.swapcase()}|{'σ ..'|title}|{'σ ..'|capitalize}|{'σ ..'|lower}|{'σ ..'|upper})KJ", R"KJ(σ ..|Σ ..|Σ ..|Σ ..|Σ ..|Σ ..|σ ..|Σ ..)KJ", true},
+    {R"KJ({'σ .­'.lower()}|{'σ .­'.capitalize()}|{'σ .­'.title()}|{'σ .­'.swapcase()}|{'σ .­'|title}|{'σ .­'|capitalize}|{'σ .­'|lower}|{'σ .­'|upper})KJ", R"KJ(σ .­|Σ .­|Σ .­|Σ .­|Σ .­|Σ .­|σ .­|Σ .­)KJ", true},
+    {R"KJ({'σ . '.lower()}|{'σ . '.capitalize()}|{'σ . '.title()}|{'σ . '.swapcase()}|{'σ . '|title}|{'σ . '|capitalize}|{'σ . '|lower}|{'σ . '|upper})KJ", R"KJ(σ . |Σ . |Σ . |Σ . |Σ . |Σ . |σ . |Σ . )KJ", true},
+    {R"KJ({'σ .-'.lower()}|{'σ .-'.capitalize()}|{'σ .-'.title()}|{'σ .-'.swapcase()}|{'σ .-'|title}|{'σ .-'|capitalize}|{'σ .-'|lower}|{'σ .-'|upper})KJ", R"KJ(σ .-|Σ .-|Σ .-|Σ .-|Σ .-|Σ .-|σ .-|Σ .-)KJ", true},
+    {R"KJ({'σ ­Α'.lower()}|{'σ ­Α'.capitalize()}|{'σ ­Α'.title()}|{'σ ­Α'.swapcase()}|{'σ ­Α'|title}|{'σ ­Α'|capitalize}|{'σ ­Α'|lower}|{'σ ­Α'|upper})KJ", R"KJ(σ ­α|Σ ­α|Σ ­Α|Σ ­α|Σ ­α|Σ ­α|σ ­α|Σ ­Α)KJ", true},
+    {R"KJ({'σ ­Σ'.lower()}|{'σ ­Σ'.capitalize()}|{'σ ­Σ'.title()}|{'σ ­Σ'.swapcase()}|{'σ ­Σ'|title}|{'σ ­Σ'|capitalize}|{'σ ­Σ'|lower}|{'σ ­Σ'|upper})KJ", R"KJ(σ ­σ|Σ ­σ|Σ ­Σ|Σ ­σ|Σ ­σ|Σ ­σ|σ ­σ|Σ ­Σ)KJ", true},
+    {R"KJ({'σ ­σ'.lower()}|{'σ ­σ'.capitalize()}|{'σ ­σ'.title()}|{'σ ­σ'.swapcase()}|{'σ ­σ'|title}|{'σ ­σ'|capitalize}|{'σ ­σ'|lower}|{'σ ­σ'|upper})KJ", R"KJ(σ ­σ|Σ ­σ|Σ ­Σ|Σ ­Σ|Σ ­σ|Σ ­σ|σ ­σ|Σ ­Σ)KJ", true},
+    {R"KJ({'σ ­.'.lower()}|{'σ ­.'.capitalize()}|{'σ ­.'.title()}|{'σ ­.'.swapcase()}|{'σ ­.'|title}|{'σ ­.'|capitalize}|{'σ ­.'|lower}|{'σ ­.'|upper})KJ", R"KJ(σ ­.|Σ ­.|Σ ­.|Σ ­.|Σ ­.|Σ ­.|σ ­.|Σ ­.)KJ", true},
+    {R"KJ({'σ ­­'.lower()}|{'σ ­­'.capitalize()}|{'σ ­­'.title()}|{'σ ­­'.swapcase()}|{'σ ­­'|title}|{'σ ­­'|capitalize}|{'σ ­­'|lower}|{'σ ­­'|upper})KJ", R"KJ(σ ­­|Σ ­­|Σ ­­|Σ ­­|Σ ­­|Σ ­­|σ ­­|Σ ­­)KJ", true},
+    {R"KJ({'σ ­ '.lower()}|{'σ ­ '.capitalize()}|{'σ ­ '.title()}|{'σ ­ '.swapcase()}|{'σ ­ '|title}|{'σ ­ '|capitalize}|{'σ ­ '|lower}|{'σ ­ '|upper})KJ", R"KJ(σ ­ |Σ ­ |Σ ­ |Σ ­ |Σ ­ |Σ ­ |σ ­ |Σ ­ )KJ", true},
+    {R"KJ({'σ ­-'.lower()}|{'σ ­-'.capitalize()}|{'σ ­-'.title()}|{'σ ­-'.swapcase()}|{'σ ­-'|title}|{'σ ­-'|capitalize}|{'σ ­-'|lower}|{'σ ­-'|upper})KJ", R"KJ(σ ­-|Σ ­-|Σ ­-|Σ ­-|Σ ­-|Σ ­-|σ ­-|Σ ­-)KJ", true},
+    {R"KJ({'σ  Α'.lower()}|{'σ  Α'.capitalize()}|{'σ  Α'.title()}|{'σ  Α'.swapcase()}|{'σ  Α'|title}|{'σ  Α'|capitalize}|{'σ  Α'|lower}|{'σ  Α'|upper})KJ", R"KJ(σ  α|Σ  α|Σ  Α|Σ  α|Σ  Α|Σ  α|σ  α|Σ  Α)KJ", true},
+    {R"KJ({'σ  Σ'.lower()}|{'σ  Σ'.capitalize()}|{'σ  Σ'.title()}|{'σ  Σ'.swapcase()}|{'σ  Σ'|title}|{'σ  Σ'|capitalize}|{'σ  Σ'|lower}|{'σ  Σ'|upper})KJ", R"KJ(σ  σ|Σ  σ|Σ  Σ|Σ  σ|Σ  Σ|Σ  σ|σ  σ|Σ  Σ)KJ", true},
+    {R"KJ({'σ  σ'.lower()}|{'σ  σ'.capitalize()}|{'σ  σ'.title()}|{'σ  σ'.swapcase()}|{'σ  σ'|title}|{'σ  σ'|capitalize}|{'σ  σ'|lower}|{'σ  σ'|upper})KJ", R"KJ(σ  σ|Σ  σ|Σ  Σ|Σ  Σ|Σ  Σ|Σ  σ|σ  σ|Σ  Σ)KJ", true},
+    {R"KJ({'σ  .'.lower()}|{'σ  .'.capitalize()}|{'σ  .'.title()}|{'σ  .'.swapcase()}|{'σ  .'|title}|{'σ  .'|capitalize}|{'σ  .'|lower}|{'σ  .'|upper})KJ", R"KJ(σ  .|Σ  .|Σ  .|Σ  .|Σ  .|Σ  .|σ  .|Σ  .)KJ", true},
+    {R"KJ({'σ  ­'.lower()}|{'σ  ­'.capitalize()}|{'σ  ­'.title()}|{'σ  ­'.swapcase()}|{'σ  ­'|title}|{'σ  ­'|capitalize}|{'σ  ­'|lower}|{'σ  ­'|upper})KJ", R"KJ(σ  ­|Σ  ­|Σ  ­|Σ  ­|Σ  ­|Σ  ­|σ  ­|Σ  ­)KJ", true},
+    {R"KJ({'σ   '.lower()}|{'σ   '.capitalize()}|{'σ   '.title()}|{'σ   '.swapcase()}|{'σ   '|title}|{'σ   '|capitalize}|{'σ   '|lower}|{'σ   '|upper})KJ", R"KJ(σ   |Σ   |Σ   |Σ   |Σ   |Σ   |σ   |Σ   )KJ", true},
+    {R"KJ({'σ  -'.lower()}|{'σ  -'.capitalize()}|{'σ  -'.title()}|{'σ  -'.swapcase()}|{'σ  -'|title}|{'σ  -'|capitalize}|{'σ  -'|lower}|{'σ  -'|upper})KJ", R"KJ(σ  -|Σ  -|Σ  -|Σ  -|Σ  -|Σ  -|σ  -|Σ  -)KJ", true},
+    {R"KJ({'σ -Α'.lower()}|{'σ -Α'.capitalize()}|{'σ -Α'.title()}|{'σ -Α'.swapcase()}|{'σ -Α'|title}|{'σ -Α'|capitalize}|{'σ -Α'|lower}|{'σ -Α'|upper})KJ", R"KJ(σ -α|Σ -α|Σ -Α|Σ -α|Σ -Α|Σ -α|σ -α|Σ -Α)KJ", true},
+    {R"KJ({'σ -Σ'.lower()}|{'σ -Σ'.capitalize()}|{'σ -Σ'.title()}|{'σ -Σ'.swapcase()}|{'σ -Σ'|title}|{'σ -Σ'|capitalize}|{'σ -Σ'|lower}|{'σ -Σ'|upper})KJ", R"KJ(σ -σ|Σ -σ|Σ -Σ|Σ -σ|Σ -Σ|Σ -σ|σ -σ|Σ -Σ)KJ", true},
+    {R"KJ({'σ -σ'.lower()}|{'σ -σ'.capitalize()}|{'σ -σ'.title()}|{'σ -σ'.swapcase()}|{'σ -σ'|title}|{'σ -σ'|capitalize}|{'σ -σ'|lower}|{'σ -σ'|upper})KJ", R"KJ(σ -σ|Σ -σ|Σ -Σ|Σ -Σ|Σ -Σ|Σ -σ|σ -σ|Σ -Σ)KJ", true},
+    {R"KJ({'σ -.'.lower()}|{'σ -.'.capitalize()}|{'σ -.'.title()}|{'σ -.'.swapcase()}|{'σ -.'|title}|{'σ -.'|capitalize}|{'σ -.'|lower}|{'σ -.'|upper})KJ", R"KJ(σ -.|Σ -.|Σ -.|Σ -.|Σ -.|Σ -.|σ -.|Σ -.)KJ", true},
+    {R"KJ({'σ -­'.lower()}|{'σ -­'.capitalize()}|{'σ -­'.title()}|{'σ -­'.swapcase()}|{'σ -­'|title}|{'σ -­'|capitalize}|{'σ -­'|lower}|{'σ -­'|upper})KJ", R"KJ(σ -­|Σ -­|Σ -­|Σ -­|Σ -­|Σ -­|σ -­|Σ -­)KJ", true},
+    {R"KJ({'σ - '.lower()}|{'σ - '.capitalize()}|{'σ - '.title()}|{'σ - '.swapcase()}|{'σ - '|title}|{'σ - '|capitalize}|{'σ - '|lower}|{'σ - '|upper})KJ", R"KJ(σ - |Σ - |Σ - |Σ - |Σ - |Σ - |σ - |Σ - )KJ", true},
+    {R"KJ({'σ --'.lower()}|{'σ --'.capitalize()}|{'σ --'.title()}|{'σ --'.swapcase()}|{'σ --'|title}|{'σ --'|capitalize}|{'σ --'|lower}|{'σ --'|upper})KJ", R"KJ(σ --|Σ --|Σ --|Σ --|Σ --|Σ --|σ --|Σ --)KJ", true},
+    {R"KJ({'σ-ΑΑ'.lower()}|{'σ-ΑΑ'.capitalize()}|{'σ-ΑΑ'.title()}|{'σ-ΑΑ'.swapcase()}|{'σ-ΑΑ'|title}|{'σ-ΑΑ'|capitalize}|{'σ-ΑΑ'|lower}|{'σ-ΑΑ'|upper})KJ", R"KJ(σ-αα|Σ-αα|Σ-Αα|Σ-αα|Σ-Αα|Σ-αα|σ-αα|Σ-ΑΑ)KJ", true},
+    {R"KJ({'σ-ΑΣ'.lower()}|{'σ-ΑΣ'.capitalize()}|{'σ-ΑΣ'.title()}|{'σ-ΑΣ'.swapcase()}|{'σ-ΑΣ'|title}|{'σ-ΑΣ'|capitalize}|{'σ-ΑΣ'|lower}|{'σ-ΑΣ'|upper})KJ", R"KJ(σ-ας|Σ-ας|Σ-Ας|Σ-ας|Σ-Ασ|Σ-ας|σ-ας|Σ-ΑΣ)KJ", true},
+    {R"KJ({'σ-Ασ'.lower()}|{'σ-Ασ'.capitalize()}|{'σ-Ασ'.title()}|{'σ-Ασ'.swapcase()}|{'σ-Ασ'|title}|{'σ-Ασ'|capitalize}|{'σ-Ασ'|lower}|{'σ-Ασ'|upper})KJ", R"KJ(σ-ασ|Σ-ασ|Σ-Ασ|Σ-αΣ|Σ-Ασ|Σ-ασ|σ-ασ|Σ-ΑΣ)KJ", true},
+    {R"KJ({'σ-Α.'.lower()}|{'σ-Α.'.capitalize()}|{'σ-Α.'.title()}|{'σ-Α.'.swapcase()}|{'σ-Α.'|title}|{'σ-Α.'|capitalize}|{'σ-Α.'|lower}|{'σ-Α.'|upper})KJ", R"KJ(σ-α.|Σ-α.|Σ-Α.|Σ-α.|Σ-Α.|Σ-α.|σ-α.|Σ-Α.)KJ", true},
+    {R"KJ({'σ-Α­'.lower()}|{'σ-Α­'.capitalize()}|{'σ-Α­'.title()}|{'σ-Α­'.swapcase()}|{'σ-Α­'|title}|{'σ-Α­'|capitalize}|{'σ-Α­'|lower}|{'σ-Α­'|upper})KJ", R"KJ(σ-α­|Σ-α­|Σ-Α­|Σ-α­|Σ-Α­|Σ-α­|σ-α­|Σ-Α­)KJ", true},
+    {R"KJ({'σ-Α '.lower()}|{'σ-Α '.capitalize()}|{'σ-Α '.title()}|{'σ-Α '.swapcase()}|{'σ-Α '|title}|{'σ-Α '|capitalize}|{'σ-Α '|lower}|{'σ-Α '|upper})KJ", R"KJ(σ-α |Σ-α |Σ-Α |Σ-α |Σ-Α |Σ-α |σ-α |Σ-Α )KJ", true},
+    {R"KJ({'σ-Α-'.lower()}|{'σ-Α-'.capitalize()}|{'σ-Α-'.title()}|{'σ-Α-'.swapcase()}|{'σ-Α-'|title}|{'σ-Α-'|capitalize}|{'σ-Α-'|lower}|{'σ-Α-'|upper})KJ", R"KJ(σ-α-|Σ-α-|Σ-Α-|Σ-α-|Σ-Α-|Σ-α-|σ-α-|Σ-Α-)KJ", true},
+    {R"KJ({'σ-ΣΑ'.lower()}|{'σ-ΣΑ'.capitalize()}|{'σ-ΣΑ'.title()}|{'σ-ΣΑ'.swapcase()}|{'σ-ΣΑ'|title}|{'σ-ΣΑ'|capitalize}|{'σ-ΣΑ'|lower}|{'σ-ΣΑ'|upper})KJ", R"KJ(σ-σα|Σ-σα|Σ-Σα|Σ-σα|Σ-Σα|Σ-σα|σ-σα|Σ-ΣΑ)KJ", true},
+    {R"KJ({'σ-ΣΣ'.lower()}|{'σ-ΣΣ'.capitalize()}|{'σ-ΣΣ'.title()}|{'σ-ΣΣ'.swapcase()}|{'σ-ΣΣ'|title}|{'σ-ΣΣ'|capitalize}|{'σ-ΣΣ'|lower}|{'σ-ΣΣ'|upper})KJ", R"KJ(σ-σς|Σ-σς|Σ-Σς|Σ-σς|Σ-Σσ|Σ-σς|σ-σς|Σ-ΣΣ)KJ", true},
+    {R"KJ({'σ-Σσ'.lower()}|{'σ-Σσ'.capitalize()}|{'σ-Σσ'.title()}|{'σ-Σσ'.swapcase()}|{'σ-Σσ'|title}|{'σ-Σσ'|capitalize}|{'σ-Σσ'|lower}|{'σ-Σσ'|upper})KJ", R"KJ(σ-σσ|Σ-σσ|Σ-Σσ|Σ-σΣ|Σ-Σσ|Σ-σσ|σ-σσ|Σ-ΣΣ)KJ", true},
+    {R"KJ({'σ-Σ.'.lower()}|{'σ-Σ.'.capitalize()}|{'σ-Σ.'.title()}|{'σ-Σ.'.swapcase()}|{'σ-Σ.'|title}|{'σ-Σ.'|capitalize}|{'σ-Σ.'|lower}|{'σ-Σ.'|upper})KJ", R"KJ(σ-σ.|Σ-σ.|Σ-Σ.|Σ-σ.|Σ-Σ.|Σ-σ.|σ-σ.|Σ-Σ.)KJ", true},
+    {R"KJ({'σ-Σ­'.lower()}|{'σ-Σ­'.capitalize()}|{'σ-Σ­'.title()}|{'σ-Σ­'.swapcase()}|{'σ-Σ­'|title}|{'σ-Σ­'|capitalize}|{'σ-Σ­'|lower}|{'σ-Σ­'|upper})KJ", R"KJ(σ-σ­|Σ-σ­|Σ-Σ­|Σ-σ­|Σ-Σ­|Σ-σ­|σ-σ­|Σ-Σ­)KJ", true},
+    {R"KJ({'σ-Σ '.lower()}|{'σ-Σ '.capitalize()}|{'σ-Σ '.title()}|{'σ-Σ '.swapcase()}|{'σ-Σ '|title}|{'σ-Σ '|capitalize}|{'σ-Σ '|lower}|{'σ-Σ '|upper})KJ", R"KJ(σ-σ |Σ-σ |Σ-Σ |Σ-σ |Σ-Σ |Σ-σ |σ-σ |Σ-Σ )KJ", true},
+    {R"KJ({'σ-Σ-'.lower()}|{'σ-Σ-'.capitalize()}|{'σ-Σ-'.title()}|{'σ-Σ-'.swapcase()}|{'σ-Σ-'|title}|{'σ-Σ-'|capitalize}|{'σ-Σ-'|lower}|{'σ-Σ-'|upper})KJ", R"KJ(σ-σ-|Σ-σ-|Σ-Σ-|Σ-σ-|Σ-Σ-|Σ-σ-|σ-σ-|Σ-Σ-)KJ", true},
+    {R"KJ({'σ-σΑ'.lower()}|{'σ-σΑ'.capitalize()}|{'σ-σΑ'.title()}|{'σ-σΑ'.swapcase()}|{'σ-σΑ'|title}|{'σ-σΑ'|capitalize}|{'σ-σΑ'|lower}|{'σ-σΑ'|upper})KJ", R"KJ(σ-σα|Σ-σα|Σ-Σα|Σ-Σα|Σ-Σα|Σ-σα|σ-σα|Σ-ΣΑ)KJ", true},
+    {R"KJ({'σ-σΣ'.lower()}|{'σ-σΣ'.capitalize()}|{'σ-σΣ'.title()}|{'σ-σΣ'.swapcase()}|{'σ-σΣ'|title}|{'σ-σΣ'|capitalize}|{'σ-σΣ'|lower}|{'σ-σΣ'|upper})KJ", R"KJ(σ-σς|Σ-σς|Σ-Σς|Σ-Σς|Σ-Σσ|Σ-σς|σ-σς|Σ-ΣΣ)KJ", true},
+    {R"KJ({'σ-σσ'.lower()}|{'σ-σσ'.capitalize()}|{'σ-σσ'.title()}|{'σ-σσ'.swapcase()}|{'σ-σσ'|title}|{'σ-σσ'|capitalize}|{'σ-σσ'|lower}|{'σ-σσ'|upper})KJ", R"KJ(σ-σσ|Σ-σσ|Σ-Σσ|Σ-ΣΣ|Σ-Σσ|Σ-σσ|σ-σσ|Σ-ΣΣ)KJ", true},
+    {R"KJ({'σ-σ.'.lower()}|{'σ-σ.'.capitalize()}|{'σ-σ.'.title()}|{'σ-σ.'.swapcase()}|{'σ-σ.'|title}|{'σ-σ.'|capitalize}|{'σ-σ.'|lower}|{'σ-σ.'|upper})KJ", R"KJ(σ-σ.|Σ-σ.|Σ-Σ.|Σ-Σ.|Σ-Σ.|Σ-σ.|σ-σ.|Σ-Σ.)KJ", true},
+    {R"KJ({'σ-σ­'.lower()}|{'σ-σ­'.capitalize()}|{'σ-σ­'.title()}|{'σ-σ­'.swapcase()}|{'σ-σ­'|title}|{'σ-σ­'|capitalize}|{'σ-σ­'|lower}|{'σ-σ­'|upper})KJ", R"KJ(σ-σ­|Σ-σ­|Σ-Σ­|Σ-Σ­|Σ-Σ­|Σ-σ­|σ-σ­|Σ-Σ­)KJ", true},
+    {R"KJ({'σ-σ '.lower()}|{'σ-σ '.capitalize()}|{'σ-σ '.title()}|{'σ-σ '.swapcase()}|{'σ-σ '|title}|{'σ-σ '|capitalize}|{'σ-σ '|lower}|{'σ-σ '|upper})KJ", R"KJ(σ-σ |Σ-σ |Σ-Σ |Σ-Σ |Σ-Σ |Σ-σ |σ-σ |Σ-Σ )KJ", true},
+    {R"KJ({'σ-σ-'.lower()}|{'σ-σ-'.capitalize()}|{'σ-σ-'.title()}|{'σ-σ-'.swapcase()}|{'σ-σ-'|title}|{'σ-σ-'|capitalize}|{'σ-σ-'|lower}|{'σ-σ-'|upper})KJ", R"KJ(σ-σ-|Σ-σ-|Σ-Σ-|Σ-Σ-|Σ-Σ-|Σ-σ-|σ-σ-|Σ-Σ-)KJ", true},
+    {R"KJ({'σ-.Α'.lower()}|{'σ-.Α'.capitalize()}|{'σ-.Α'.title()}|{'σ-.Α'.swapcase()}|{'σ-.Α'|title}|{'σ-.Α'|capitalize}|{'σ-.Α'|lower}|{'σ-.Α'|upper})KJ", R"KJ(σ-.α|Σ-.α|Σ-.Α|Σ-.α|Σ-.α|Σ-.α|σ-.α|Σ-.Α)KJ", true},
+    {R"KJ({'σ-.Σ'.lower()}|{'σ-.Σ'.capitalize()}|{'σ-.Σ'.title()}|{'σ-.Σ'.swapcase()}|{'σ-.Σ'|title}|{'σ-.Σ'|capitalize}|{'σ-.Σ'|lower}|{'σ-.Σ'|upper})KJ", R"KJ(σ-.σ|Σ-.σ|Σ-.Σ|Σ-.σ|Σ-.σ|Σ-.σ|σ-.σ|Σ-.Σ)KJ", true},
+    {R"KJ({'σ-.σ'.lower()}|{'σ-.σ'.capitalize()}|{'σ-.σ'.title()}|{'σ-.σ'.swapcase()}|{'σ-.σ'|title}|{'σ-.σ'|capitalize}|{'σ-.σ'|lower}|{'σ-.σ'|upper})KJ", R"KJ(σ-.σ|Σ-.σ|Σ-.Σ|Σ-.Σ|Σ-.σ|Σ-.σ|σ-.σ|Σ-.Σ)KJ", true},
+    {R"KJ({'σ-..'.lower()}|{'σ-..'.capitalize()}|{'σ-..'.title()}|{'σ-..'.swapcase()}|{'σ-..'|title}|{'σ-..'|capitalize}|{'σ-..'|lower}|{'σ-..'|upper})KJ", R"KJ(σ-..|Σ-..|Σ-..|Σ-..|Σ-..|Σ-..|σ-..|Σ-..)KJ", true},
+    {R"KJ({'σ-.­'.lower()}|{'σ-.­'.capitalize()}|{'σ-.­'.title()}|{'σ-.­'.swapcase()}|{'σ-.­'|title}|{'σ-.­'|capitalize}|{'σ-.­'|lower}|{'σ-.­'|upper})KJ", R"KJ(σ-.­|Σ-.­|Σ-.­|Σ-.­|Σ-.­|Σ-.­|σ-.­|Σ-.­)KJ", true},
+    {R"KJ({'σ-. '.lower()}|{'σ-. '.capitalize()}|{'σ-. '.title()}|{'σ-. '.swapcase()}|{'σ-. '|title}|{'σ-. '|capitalize}|{'σ-. '|lower}|{'σ-. '|upper})KJ", R"KJ(σ-. |Σ-. |Σ-. |Σ-. |Σ-. |Σ-. |σ-. |Σ-. )KJ", true},
+    {R"KJ({'σ-.-'.lower()}|{'σ-.-'.capitalize()}|{'σ-.-'.title()}|{'σ-.-'.swapcase()}|{'σ-.-'|title}|{'σ-.-'|capitalize}|{'σ-.-'|lower}|{'σ-.-'|upper})KJ", R"KJ(σ-.-|Σ-.-|Σ-.-|Σ-.-|Σ-.-|Σ-.-|σ-.-|Σ-.-)KJ", true},
+    {R"KJ({'σ-­Α'.lower()}|{'σ-­Α'.capitalize()}|{'σ-­Α'.title()}|{'σ-­Α'.swapcase()}|{'σ-­Α'|title}|{'σ-­Α'|capitalize}|{'σ-­Α'|lower}|{'σ-­Α'|upper})KJ", R"KJ(σ-­α|Σ-­α|Σ-­Α|Σ-­α|Σ-­α|Σ-­α|σ-­α|Σ-­Α)KJ", true},
+    {R"KJ({'σ-­Σ'.lower()}|{'σ-­Σ'.capitalize()}|{'σ-­Σ'.title()}|{'σ-­Σ'.swapcase()}|{'σ-­Σ'|title}|{'σ-­Σ'|capitalize}|{'σ-­Σ'|lower}|{'σ-­Σ'|upper})KJ", R"KJ(σ-­σ|Σ-­σ|Σ-­Σ|Σ-­σ|Σ-­σ|Σ-­σ|σ-­σ|Σ-­Σ)KJ", true},
+    {R"KJ({'σ-­σ'.lower()}|{'σ-­σ'.capitalize()}|{'σ-­σ'.title()}|{'σ-­σ'.swapcase()}|{'σ-­σ'|title}|{'σ-­σ'|capitalize}|{'σ-­σ'|lower}|{'σ-­σ'|upper})KJ", R"KJ(σ-­σ|Σ-­σ|Σ-­Σ|Σ-­Σ|Σ-­σ|Σ-­σ|σ-­σ|Σ-­Σ)KJ", true},
+    {R"KJ({'σ-­.'.lower()}|{'σ-­.'.capitalize()}|{'σ-­.'.title()}|{'σ-­.'.swapcase()}|{'σ-­.'|title}|{'σ-­.'|capitalize}|{'σ-­.'|lower}|{'σ-­.'|upper})KJ", R"KJ(σ-­.|Σ-­.|Σ-­.|Σ-­.|Σ-­.|Σ-­.|σ-­.|Σ-­.)KJ", true},
+    {R"KJ({'σ-­­'.lower()}|{'σ-­­'.capitalize()}|{'σ-­­'.title()}|{'σ-­­'.swapcase()}|{'σ-­­'|title}|{'σ-­­'|capitalize}|{'σ-­­'|lower}|{'σ-­­'|upper})KJ", R"KJ(σ-­­|Σ-­­|Σ-­­|Σ-­­|Σ-­­|Σ-­­|σ-­­|Σ-­­)KJ", true},
+    {R"KJ({'σ-­ '.lower()}|{'σ-­ '.capitalize()}|{'σ-­ '.title()}|{'σ-­ '.swapcase()}|{'σ-­ '|title}|{'σ-­ '|capitalize}|{'σ-­ '|lower}|{'σ-­ '|upper})KJ", R"KJ(σ-­ |Σ-­ |Σ-­ |Σ-­ |Σ-­ |Σ-­ |σ-­ |Σ-­ )KJ", true},
+    {R"KJ({'σ-­-'.lower()}|{'σ-­-'.capitalize()}|{'σ-­-'.title()}|{'σ-­-'.swapcase()}|{'σ-­-'|title}|{'σ-­-'|capitalize}|{'σ-­-'|lower}|{'σ-­-'|upper})KJ", R"KJ(σ-­-|Σ-­-|Σ-­-|Σ-­-|Σ-­-|Σ-­-|σ-­-|Σ-­-)KJ", true},
+    {R"KJ({'σ- Α'.lower()}|{'σ- Α'.capitalize()}|{'σ- Α'.title()}|{'σ- Α'.swapcase()}|{'σ- Α'|title}|{'σ- Α'|capitalize}|{'σ- Α'|lower}|{'σ- Α'|upper})KJ", R"KJ(σ- α|Σ- α|Σ- Α|Σ- α|Σ- Α|Σ- α|σ- α|Σ- Α)KJ", true},
+    {R"KJ({'σ- Σ'.lower()}|{'σ- Σ'.capitalize()}|{'σ- Σ'.title()}|{'σ- Σ'.swapcase()}|{'σ- Σ'|title}|{'σ- Σ'|capitalize}|{'σ- Σ'|lower}|{'σ- Σ'|upper})KJ", R"KJ(σ- σ|Σ- σ|Σ- Σ|Σ- σ|Σ- Σ|Σ- σ|σ- σ|Σ- Σ)KJ", true},
+    {R"KJ({'σ- σ'.lower()}|{'σ- σ'.capitalize()}|{'σ- σ'.title()}|{'σ- σ'.swapcase()}|{'σ- σ'|title}|{'σ- σ'|capitalize}|{'σ- σ'|lower}|{'σ- σ'|upper})KJ", R"KJ(σ- σ|Σ- σ|Σ- Σ|Σ- Σ|Σ- Σ|Σ- σ|σ- σ|Σ- Σ)KJ", true},
+    {R"KJ({'σ- .'.lower()}|{'σ- .'.capitalize()}|{'σ- .'.title()}|{'σ- .'.swapcase()}|{'σ- .'|title}|{'σ- .'|capitalize}|{'σ- .'|lower}|{'σ- .'|upper})KJ", R"KJ(σ- .|Σ- .|Σ- .|Σ- .|Σ- .|Σ- .|σ- .|Σ- .)KJ", true},
+    {R"KJ({'σ- ­'.lower()}|{'σ- ­'.capitalize()}|{'σ- ­'.title()}|{'σ- ­'.swapcase()}|{'σ- ­'|title}|{'σ- ­'|capitalize}|{'σ- ­'|lower}|{'σ- ­'|upper})KJ", R"KJ(σ- ­|Σ- ­|Σ- ­|Σ- ­|Σ- ­|Σ- ­|σ- ­|Σ- ­)KJ", true},
+    {R"KJ({'σ-  '.lower()}|{'σ-  '.capitalize()}|{'σ-  '.title()}|{'σ-  '.swapcase()}|{'σ-  '|title}|{'σ-  '|capitalize}|{'σ-  '|lower}|{'σ-  '|upper})KJ", R"KJ(σ-  |Σ-  |Σ-  |Σ-  |Σ-  |Σ-  |σ-  |Σ-  )KJ", true},
+    {R"KJ({'σ- -'.lower()}|{'σ- -'.capitalize()}|{'σ- -'.title()}|{'σ- -'.swapcase()}|{'σ- -'|title}|{'σ- -'|capitalize}|{'σ- -'|lower}|{'σ- -'|upper})KJ", R"KJ(σ- -|Σ- -|Σ- -|Σ- -|Σ- -|Σ- -|σ- -|Σ- -)KJ", true},
+    {R"KJ({'σ--Α'.lower()}|{'σ--Α'.capitalize()}|{'σ--Α'.title()}|{'σ--Α'.swapcase()}|{'σ--Α'|title}|{'σ--Α'|capitalize}|{'σ--Α'|lower}|{'σ--Α'|upper})KJ", R"KJ(σ--α|Σ--α|Σ--Α|Σ--α|Σ--Α|Σ--α|σ--α|Σ--Α)KJ", true},
+    {R"KJ({'σ--Σ'.lower()}|{'σ--Σ'.capitalize()}|{'σ--Σ'.title()}|{'σ--Σ'.swapcase()}|{'σ--Σ'|title}|{'σ--Σ'|capitalize}|{'σ--Σ'|lower}|{'σ--Σ'|upper})KJ", R"KJ(σ--σ|Σ--σ|Σ--Σ|Σ--σ|Σ--Σ|Σ--σ|σ--σ|Σ--Σ)KJ", true},
+    {R"KJ({'σ--σ'.lower()}|{'σ--σ'.capitalize()}|{'σ--σ'.title()}|{'σ--σ'.swapcase()}|{'σ--σ'|title}|{'σ--σ'|capitalize}|{'σ--σ'|lower}|{'σ--σ'|upper})KJ", R"KJ(σ--σ|Σ--σ|Σ--Σ|Σ--Σ|Σ--Σ|Σ--σ|σ--σ|Σ--Σ)KJ", true},
+    {R"KJ({'σ--.'.lower()}|{'σ--.'.capitalize()}|{'σ--.'.title()}|{'σ--.'.swapcase()}|{'σ--.'|title}|{'σ--.'|capitalize}|{'σ--.'|lower}|{'σ--.'|upper})KJ", R"KJ(σ--.|Σ--.|Σ--.|Σ--.|Σ--.|Σ--.|σ--.|Σ--.)KJ", true},
+    {R"KJ({'σ--­'.lower()}|{'σ--­'.capitalize()}|{'σ--­'.title()}|{'σ--­'.swapcase()}|{'σ--­'|title}|{'σ--­'|capitalize}|{'σ--­'|lower}|{'σ--­'|upper})KJ", R"KJ(σ--­|Σ--­|Σ--­|Σ--­|Σ--­|Σ--­|σ--­|Σ--­)KJ", true},
+    {R"KJ({'σ-- '.lower()}|{'σ-- '.capitalize()}|{'σ-- '.title()}|{'σ-- '.swapcase()}|{'σ-- '|title}|{'σ-- '|capitalize}|{'σ-- '|lower}|{'σ-- '|upper})KJ", R"KJ(σ-- |Σ-- |Σ-- |Σ-- |Σ-- |Σ-- |σ-- |Σ-- )KJ", true},
+    {R"KJ({'σ---'.lower()}|{'σ---'.capitalize()}|{'σ---'.title()}|{'σ---'.swapcase()}|{'σ---'|title}|{'σ---'|capitalize}|{'σ---'|lower}|{'σ---'|upper})KJ", R"KJ(σ---|Σ---|Σ---|Σ---|Σ---|Σ---|σ---|Σ---)KJ", true},
+    {R"KJ({'.ΑΑΑ'.lower()}|{'.ΑΑΑ'.capitalize()}|{'.ΑΑΑ'.title()}|{'.ΑΑΑ'.swapcase()}|{'.ΑΑΑ'|title}|{'.ΑΑΑ'|capitalize}|{'.ΑΑΑ'|lower}|{'.ΑΑΑ'|upper})KJ", R"KJ(.ααα|.ααα|.Ααα|.ααα|.ααα|.ααα|.ααα|.ΑΑΑ)KJ", true},
+    {R"KJ({'.ΑΑΣ'.lower()}|{'.ΑΑΣ'.capitalize()}|{'.ΑΑΣ'.title()}|{'.ΑΑΣ'.swapcase()}|{'.ΑΑΣ'|title}|{'.ΑΑΣ'|capitalize}|{'.ΑΑΣ'|lower}|{'.ΑΑΣ'|upper})KJ", R"KJ(.αας|.αας|.Αας|.αας|.αας|.αας|.αας|.ΑΑΣ)KJ", true},
+    {R"KJ({'.ΑΑσ'.lower()}|{'.ΑΑσ'.capitalize()}|{'.ΑΑσ'.title()}|{'.ΑΑσ'.swapcase()}|{'.ΑΑσ'|title}|{'.ΑΑσ'|capitalize}|{'.ΑΑσ'|lower}|{'.ΑΑσ'|upper})KJ", R"KJ(.αασ|.αασ|.Αασ|.ααΣ|.αασ|.αασ|.αασ|.ΑΑΣ)KJ", true},
+    {R"KJ({'.ΑΑ.'.lower()}|{'.ΑΑ.'.capitalize()}|{'.ΑΑ.'.title()}|{'.ΑΑ.'.swapcase()}|{'.ΑΑ.'|title}|{'.ΑΑ.'|capitalize}|{'.ΑΑ.'|lower}|{'.ΑΑ.'|upper})KJ", R"KJ(.αα.|.αα.|.Αα.|.αα.|.αα.|.αα.|.αα.|.ΑΑ.)KJ", true},
+    {R"KJ({'.ΑΑ­'.lower()}|{'.ΑΑ­'.capitalize()}|{'.ΑΑ­'.title()}|{'.ΑΑ­'.swapcase()}|{'.ΑΑ­'|title}|{'.ΑΑ­'|capitalize}|{'.ΑΑ­'|lower}|{'.ΑΑ­'|upper})KJ", R"KJ(.αα­|.αα­|.Αα­|.αα­|.αα­|.αα­|.αα­|.ΑΑ­)KJ", true},
+    {R"KJ({'.ΑΑ '.lower()}|{'.ΑΑ '.capitalize()}|{'.ΑΑ '.title()}|{'.ΑΑ '.swapcase()}|{'.ΑΑ '|title}|{'.ΑΑ '|capitalize}|{'.ΑΑ '|lower}|{'.ΑΑ '|upper})KJ", R"KJ(.αα |.αα |.Αα |.αα |.αα |.αα |.αα |.ΑΑ )KJ", true},
+    {R"KJ({'.ΑΑ-'.lower()}|{'.ΑΑ-'.capitalize()}|{'.ΑΑ-'.title()}|{'.ΑΑ-'.swapcase()}|{'.ΑΑ-'|title}|{'.ΑΑ-'|capitalize}|{'.ΑΑ-'|lower}|{'.ΑΑ-'|upper})KJ", R"KJ(.αα-|.αα-|.Αα-|.αα-|.αα-|.αα-|.αα-|.ΑΑ-)KJ", true},
+    {R"KJ({'.ΑΣΑ'.lower()}|{'.ΑΣΑ'.capitalize()}|{'.ΑΣΑ'.title()}|{'.ΑΣΑ'.swapcase()}|{'.ΑΣΑ'|title}|{'.ΑΣΑ'|capitalize}|{'.ΑΣΑ'|lower}|{'.ΑΣΑ'|upper})KJ", R"KJ(.ασα|.ασα|.Ασα|.ασα|.ασα|.ασα|.ασα|.ΑΣΑ)KJ", true},
+    {R"KJ({'.ΑΣΣ'.lower()}|{'.ΑΣΣ'.capitalize()}|{'.ΑΣΣ'.title()}|{'.ΑΣΣ'.swapcase()}|{'.ΑΣΣ'|title}|{'.ΑΣΣ'|capitalize}|{'.ΑΣΣ'|lower}|{'.ΑΣΣ'|upper})KJ", R"KJ(.ασς|.ασς|.Ασς|.ασς|.ασς|.ασς|.ασς|.ΑΣΣ)KJ", true},
+    {R"KJ({'.ΑΣσ'.lower()}|{'.ΑΣσ'.capitalize()}|{'.ΑΣσ'.title()}|{'.ΑΣσ'.swapcase()}|{'.ΑΣσ'|title}|{'.ΑΣσ'|capitalize}|{'.ΑΣσ'|lower}|{'.ΑΣσ'|upper})KJ", R"KJ(.ασσ|.ασσ|.Ασσ|.ασΣ|.ασσ|.ασσ|.ασσ|.ΑΣΣ)KJ", true},
+    {R"KJ({'.ΑΣ.'.lower()}|{'.ΑΣ.'.capitalize()}|{'.ΑΣ.'.title()}|{'.ΑΣ.'.swapcase()}|{'.ΑΣ.'|title}|{'.ΑΣ.'|capitalize}|{'.ΑΣ.'|lower}|{'.ΑΣ.'|upper})KJ", R"KJ(.ας.|.ας.|.Ας.|.ας.|.ας.|.ας.|.ας.|.ΑΣ.)KJ", true},
+    {R"KJ({'.ΑΣ­'.lower()}|{'.ΑΣ­'.capitalize()}|{'.ΑΣ­'.title()}|{'.ΑΣ­'.swapcase()}|{'.ΑΣ­'|title}|{'.ΑΣ­'|capitalize}|{'.ΑΣ­'|lower}|{'.ΑΣ­'|upper})KJ", R"KJ(.ας­|.ας­|.Ας­|.ας­|.ας­|.ας­|.ας­|.ΑΣ­)KJ", true},
+    {R"KJ({'.ΑΣ '.lower()}|{'.ΑΣ '.capitalize()}|{'.ΑΣ '.title()}|{'.ΑΣ '.swapcase()}|{'.ΑΣ '|title}|{'.ΑΣ '|capitalize}|{'.ΑΣ '|lower}|{'.ΑΣ '|upper})KJ", R"KJ(.ας |.ας |.Ας |.ας |.ας |.ας |.ας |.ΑΣ )KJ", true},
+    {R"KJ({'.ΑΣ-'.lower()}|{'.ΑΣ-'.capitalize()}|{'.ΑΣ-'.title()}|{'.ΑΣ-'.swapcase()}|{'.ΑΣ-'|title}|{'.ΑΣ-'|capitalize}|{'.ΑΣ-'|lower}|{'.ΑΣ-'|upper})KJ", R"KJ(.ας-|.ας-|.Ας-|.ας-|.ας-|.ας-|.ας-|.ΑΣ-)KJ", true},
+    {R"KJ({'.ΑσΑ'.lower()}|{'.ΑσΑ'.capitalize()}|{'.ΑσΑ'.title()}|{'.ΑσΑ'.swapcase()}|{'.ΑσΑ'|title}|{'.ΑσΑ'|capitalize}|{'.ΑσΑ'|lower}|{'.ΑσΑ'|upper})KJ", R"KJ(.ασα|.ασα|.Ασα|.αΣα|.ασα|.ασα|.ασα|.ΑΣΑ)KJ", true},
+    {R"KJ({'.ΑσΣ'.lower()}|{'.ΑσΣ'.capitalize()}|{'.ΑσΣ'.title()}|{'.ΑσΣ'.swapcase()}|{'.ΑσΣ'|title}|{'.ΑσΣ'|capitalize}|{'.ΑσΣ'|lower}|{'.ΑσΣ'|upper})KJ", R"KJ(.ασς|.ασς|.Ασς|.αΣς|.ασς|.ασς|.ασς|.ΑΣΣ)KJ", true},
+    {R"KJ({'.Ασσ'.lower()}|{'.Ασσ'.capitalize()}|{'.Ασσ'.title()}|{'.Ασσ'.swapcase()}|{'.Ασσ'|title}|{'.Ασσ'|capitalize}|{'.Ασσ'|lower}|{'.Ασσ'|upper})KJ", R"KJ(.ασσ|.ασσ|.Ασσ|.αΣΣ|.ασσ|.ασσ|.ασσ|.ΑΣΣ)KJ", true},
+    {R"KJ({'.Ασ.'.lower()}|{'.Ασ.'.capitalize()}|{'.Ασ.'.title()}|{'.Ασ.'.swapcase()}|{'.Ασ.'|title}|{'.Ασ.'|capitalize}|{'.Ασ.'|lower}|{'.Ασ.'|upper})KJ", R"KJ(.ασ.|.ασ.|.Ασ.|.αΣ.|.ασ.|.ασ.|.ασ.|.ΑΣ.)KJ", true},
+    {R"KJ({'.Ασ­'.lower()}|{'.Ασ­'.capitalize()}|{'.Ασ­'.title()}|{'.Ασ­'.swapcase()}|{'.Ασ­'|title}|{'.Ασ­'|capitalize}|{'.Ασ­'|lower}|{'.Ασ­'|upper})KJ", R"KJ(.ασ­|.ασ­|.Ασ­|.αΣ­|.ασ­|.ασ­|.ασ­|.ΑΣ­)KJ", true},
+    {R"KJ({'.Ασ '.lower()}|{'.Ασ '.capitalize()}|{'.Ασ '.title()}|{'.Ασ '.swapcase()}|{'.Ασ '|title}|{'.Ασ '|capitalize}|{'.Ασ '|lower}|{'.Ασ '|upper})KJ", R"KJ(.ασ |.ασ |.Ασ |.αΣ |.ασ |.ασ |.ασ |.ΑΣ )KJ", true},
+    {R"KJ({'.Ασ-'.lower()}|{'.Ασ-'.capitalize()}|{'.Ασ-'.title()}|{'.Ασ-'.swapcase()}|{'.Ασ-'|title}|{'.Ασ-'|capitalize}|{'.Ασ-'|lower}|{'.Ασ-'|upper})KJ", R"KJ(.ασ-|.ασ-|.Ασ-|.αΣ-|.ασ-|.ασ-|.ασ-|.ΑΣ-)KJ", true},
+    {R"KJ({'.Α.Α'.lower()}|{'.Α.Α'.capitalize()}|{'.Α.Α'.title()}|{'.Α.Α'.swapcase()}|{'.Α.Α'|title}|{'.Α.Α'|capitalize}|{'.Α.Α'|lower}|{'.Α.Α'|upper})KJ", R"KJ(.α.α|.α.α|.Α.Α|.α.α|.α.α|.α.α|.α.α|.Α.Α)KJ", true},
+    {R"KJ({'.Α.Σ'.lower()}|{'.Α.Σ'.capitalize()}|{'.Α.Σ'.title()}|{'.Α.Σ'.swapcase()}|{'.Α.Σ'|title}|{'.Α.Σ'|capitalize}|{'.Α.Σ'|lower}|{'.Α.Σ'|upper})KJ", R"KJ(.α.ς|.α.ς|.Α.Σ|.α.ς|.α.ς|.α.ς|.α.ς|.Α.Σ)KJ", true},
+    {R"KJ({'.Α.σ'.lower()}|{'.Α.σ'.capitalize()}|{'.Α.σ'.title()}|{'.Α.σ'.swapcase()}|{'.Α.σ'|title}|{'.Α.σ'|capitalize}|{'.Α.σ'|lower}|{'.Α.σ'|upper})KJ", R"KJ(.α.σ|.α.σ|.Α.Σ|.α.Σ|.α.σ|.α.σ|.α.σ|.Α.Σ)KJ", true},
+    {R"KJ({'.Α..'.lower()}|{'.Α..'.capitalize()}|{'.Α..'.title()}|{'.Α..'.swapcase()}|{'.Α..'|title}|{'.Α..'|capitalize}|{'.Α..'|lower}|{'.Α..'|upper})KJ", R"KJ(.α..|.α..|.Α..|.α..|.α..|.α..|.α..|.Α..)KJ", true},
+    {R"KJ({'.Α.­'.lower()}|{'.Α.­'.capitalize()}|{'.Α.­'.title()}|{'.Α.­'.swapcase()}|{'.Α.­'|title}|{'.Α.­'|capitalize}|{'.Α.­'|lower}|{'.Α.­'|upper})KJ", R"KJ(.α.­|.α.­|.Α.­|.α.­|.α.­|.α.­|.α.­|.Α.­)KJ", true},
+    {R"KJ({'.Α. '.lower()}|{'.Α. '.capitalize()}|{'.Α. '.title()}|{'.Α. '.swapcase()}|{'.Α. '|title}|{'.Α. '|capitalize}|{'.Α. '|lower}|{'.Α. '|upper})KJ", R"KJ(.α. |.α. |.Α. |.α. |.α. |.α. |.α. |.Α. )KJ", true},
+    {R"KJ({'.Α.-'.lower()}|{'.Α.-'.capitalize()}|{'.Α.-'.title()}|{'.Α.-'.swapcase()}|{'.Α.-'|title}|{'.Α.-'|capitalize}|{'.Α.-'|lower}|{'.Α.-'|upper})KJ", R"KJ(.α.-|.α.-|.Α.-|.α.-|.α.-|.α.-|.α.-|.Α.-)KJ", true},
+    {R"KJ({'.Α­Α'.lower()}|{'.Α­Α'.capitalize()}|{'.Α­Α'.title()}|{'.Α­Α'.swapcase()}|{'.Α­Α'|title}|{'.Α­Α'|capitalize}|{'.Α­Α'|lower}|{'.Α­Α'|upper})KJ", R"KJ(.α­α|.α­α|.Α­Α|.α­α|.α­α|.α­α|.α­α|.Α­Α)KJ", true},
+    {R"KJ({'.Α­Σ'.lower()}|{'.Α­Σ'.capitalize()}|{'.Α­Σ'.title()}|{'.Α­Σ'.swapcase()}|{'.Α­Σ'|title}|{'.Α­Σ'|capitalize}|{'.Α­Σ'|lower}|{'.Α­Σ'|upper})KJ", R"KJ(.α­ς|.α­ς|.Α­Σ|.α­ς|.α­ς|.α­ς|.α­ς|.Α­Σ)KJ", true},
+    {R"KJ({'.Α­σ'.lower()}|{'.Α­σ'.capitalize()}|{'.Α­σ'.title()}|{'.Α­σ'.swapcase()}|{'.Α­σ'|title}|{'.Α­σ'|capitalize}|{'.Α­σ'|lower}|{'.Α­σ'|upper})KJ", R"KJ(.α­σ|.α­σ|.Α­Σ|.α­Σ|.α­σ|.α­σ|.α­σ|.Α­Σ)KJ", true},
+    {R"KJ({'.Α­.'.lower()}|{'.Α­.'.capitalize()}|{'.Α­.'.title()}|{'.Α­.'.swapcase()}|{'.Α­.'|title}|{'.Α­.'|capitalize}|{'.Α­.'|lower}|{'.Α­.'|upper})KJ", R"KJ(.α­.|.α­.|.Α­.|.α­.|.α­.|.α­.|.α­.|.Α­.)KJ", true},
+    {R"KJ({'.Α­­'.lower()}|{'.Α­­'.capitalize()}|{'.Α­­'.title()}|{'.Α­­'.swapcase()}|{'.Α­­'|title}|{'.Α­­'|capitalize}|{'.Α­­'|lower}|{'.Α­­'|upper})KJ", R"KJ(.α­­|.α­­|.Α­­|.α­­|.α­­|.α­­|.α­­|.Α­­)KJ", true},
+    {R"KJ({'.Α­ '.lower()}|{'.Α­ '.capitalize()}|{'.Α­ '.title()}|{'.Α­ '.swapcase()}|{'.Α­ '|title}|{'.Α­ '|capitalize}|{'.Α­ '|lower}|{'.Α­ '|upper})KJ", R"KJ(.α­ |.α­ |.Α­ |.α­ |.α­ |.α­ |.α­ |.Α­ )KJ", true},
+    {R"KJ({'.Α­-'.lower()}|{'.Α­-'.capitalize()}|{'.Α­-'.title()}|{'.Α­-'.swapcase()}|{'.Α­-'|title}|{'.Α­-'|capitalize}|{'.Α­-'|lower}|{'.Α­-'|upper})KJ", R"KJ(.α­-|.α­-|.Α­-|.α­-|.α­-|.α­-|.α­-|.Α­-)KJ", true},
+    {R"KJ({'.Α Α'.lower()}|{'.Α Α'.capitalize()}|{'.Α Α'.title()}|{'.Α Α'.swapcase()}|{'.Α Α'|title}|{'.Α Α'|capitalize}|{'.Α Α'|lower}|{'.Α Α'|upper})KJ", R"KJ(.α α|.α α|.Α Α|.α α|.α Α|.α α|.α α|.Α Α)KJ", true},
+    {R"KJ({'.Α Σ'.lower()}|{'.Α Σ'.capitalize()}|{'.Α Σ'.title()}|{'.Α Σ'.swapcase()}|{'.Α Σ'|title}|{'.Α Σ'|capitalize}|{'.Α Σ'|lower}|{'.Α Σ'|upper})KJ", R"KJ(.α σ|.α σ|.Α Σ|.α σ|.α Σ|.α σ|.α σ|.Α Σ)KJ", true},
+    {R"KJ({'.Α σ'.lower()}|{'.Α σ'.capitalize()}|{'.Α σ'.title()}|{'.Α σ'.swapcase()}|{'.Α σ'|title}|{'.Α σ'|capitalize}|{'.Α σ'|lower}|{'.Α σ'|upper})KJ", R"KJ(.α σ|.α σ|.Α Σ|.α Σ|.α Σ|.α σ|.α σ|.Α Σ)KJ", true},
+    {R"KJ({'.Α .'.lower()}|{'.Α .'.capitalize()}|{'.Α .'.title()}|{'.Α .'.swapcase()}|{'.Α .'|title}|{'.Α .'|capitalize}|{'.Α .'|lower}|{'.Α .'|upper})KJ", R"KJ(.α .|.α .|.Α .|.α .|.α .|.α .|.α .|.Α .)KJ", true},
+    {R"KJ({'.Α ­'.lower()}|{'.Α ­'.capitalize()}|{'.Α ­'.title()}|{'.Α ­'.swapcase()}|{'.Α ­'|title}|{'.Α ­'|capitalize}|{'.Α ­'|lower}|{'.Α ­'|upper})KJ", R"KJ(.α ­|.α ­|.Α ­|.α ­|.α ­|.α ­|.α ­|.Α ­)KJ", true},
+    {R"KJ({'.Α  '.lower()}|{'.Α  '.capitalize()}|{'.Α  '.title()}|{'.Α  '.swapcase()}|{'.Α  '|title}|{'.Α  '|capitalize}|{'.Α  '|lower}|{'.Α  '|upper})KJ", R"KJ(.α  |.α  |.Α  |.α  |.α  |.α  |.α  |.Α  )KJ", true},
+    {R"KJ({'.Α -'.lower()}|{'.Α -'.capitalize()}|{'.Α -'.title()}|{'.Α -'.swapcase()}|{'.Α -'|title}|{'.Α -'|capitalize}|{'.Α -'|lower}|{'.Α -'|upper})KJ", R"KJ(.α -|.α -|.Α -|.α -|.α -|.α -|.α -|.Α -)KJ", true},
+    {R"KJ({'.Α-Α'.lower()}|{'.Α-Α'.capitalize()}|{'.Α-Α'.title()}|{'.Α-Α'.swapcase()}|{'.Α-Α'|title}|{'.Α-Α'|capitalize}|{'.Α-Α'|lower}|{'.Α-Α'|upper})KJ", R"KJ(.α-α|.α-α|.Α-Α|.α-α|.α-Α|.α-α|.α-α|.Α-Α)KJ", true},
+    {R"KJ({'.Α-Σ'.lower()}|{'.Α-Σ'.capitalize()}|{'.Α-Σ'.title()}|{'.Α-Σ'.swapcase()}|{'.Α-Σ'|title}|{'.Α-Σ'|capitalize}|{'.Α-Σ'|lower}|{'.Α-Σ'|upper})KJ", R"KJ(.α-σ|.α-σ|.Α-Σ|.α-σ|.α-Σ|.α-σ|.α-σ|.Α-Σ)KJ", true},
+    {R"KJ({'.Α-σ'.lower()}|{'.Α-σ'.capitalize()}|{'.Α-σ'.title()}|{'.Α-σ'.swapcase()}|{'.Α-σ'|title}|{'.Α-σ'|capitalize}|{'.Α-σ'|lower}|{'.Α-σ'|upper})KJ", R"KJ(.α-σ|.α-σ|.Α-Σ|.α-Σ|.α-Σ|.α-σ|.α-σ|.Α-Σ)KJ", true},
+    {R"KJ({'.Α-.'.lower()}|{'.Α-.'.capitalize()}|{'.Α-.'.title()}|{'.Α-.'.swapcase()}|{'.Α-.'|title}|{'.Α-.'|capitalize}|{'.Α-.'|lower}|{'.Α-.'|upper})KJ", R"KJ(.α-.|.α-.|.Α-.|.α-.|.α-.|.α-.|.α-.|.Α-.)KJ", true},
+    {R"KJ({'.Α-­'.lower()}|{'.Α-­'.capitalize()}|{'.Α-­'.title()}|{'.Α-­'.swapcase()}|{'.Α-­'|title}|{'.Α-­'|capitalize}|{'.Α-­'|lower}|{'.Α-­'|upper})KJ", R"KJ(.α-­|.α-­|.Α-­|.α-­|.α-­|.α-­|.α-­|.Α-­)KJ", true},
+    {R"KJ({'.Α- '.lower()}|{'.Α- '.capitalize()}|{'.Α- '.title()}|{'.Α- '.swapcase()}|{'.Α- '|title}|{'.Α- '|capitalize}|{'.Α- '|lower}|{'.Α- '|upper})KJ", R"KJ(.α- |.α- |.Α- |.α- |.α- |.α- |.α- |.Α- )KJ", true},
+    {R"KJ({'.Α--'.lower()}|{'.Α--'.capitalize()}|{'.Α--'.title()}|{'.Α--'.swapcase()}|{'.Α--'|title}|{'.Α--'|capitalize}|{'.Α--'|lower}|{'.Α--'|upper})KJ", R"KJ(.α--|.α--|.Α--|.α--|.α--|.α--|.α--|.Α--)KJ", true},
+    {R"KJ({'.ΣΑΑ'.lower()}|{'.ΣΑΑ'.capitalize()}|{'.ΣΑΑ'.title()}|{'.ΣΑΑ'.swapcase()}|{'.ΣΑΑ'|title}|{'.ΣΑΑ'|capitalize}|{'.ΣΑΑ'|lower}|{'.ΣΑΑ'|upper})KJ", R"KJ(.σαα|.σαα|.Σαα|.σαα|.σαα|.σαα|.σαα|.ΣΑΑ)KJ", true},
+    {R"KJ({'.ΣΑΣ'.lower()}|{'.ΣΑΣ'.capitalize()}|{'.ΣΑΣ'.title()}|{'.ΣΑΣ'.swapcase()}|{'.ΣΑΣ'|title}|{'.ΣΑΣ'|capitalize}|{'.ΣΑΣ'|lower}|{'.ΣΑΣ'|upper})KJ", R"KJ(.σας|.σας|.Σας|.σας|.σας|.σας|.σας|.ΣΑΣ)KJ", true},
+    {R"KJ({'.ΣΑσ'.lower()}|{'.ΣΑσ'.capitalize()}|{'.ΣΑσ'.title()}|{'.ΣΑσ'.swapcase()}|{'.ΣΑσ'|title}|{'.ΣΑσ'|capitalize}|{'.ΣΑσ'|lower}|{'.ΣΑσ'|upper})KJ", R"KJ(.σασ|.σασ|.Σασ|.σαΣ|.σασ|.σασ|.σασ|.ΣΑΣ)KJ", true},
+    {R"KJ({'.ΣΑ.'.lower()}|{'.ΣΑ.'.capitalize()}|{'.ΣΑ.'.title()}|{'.ΣΑ.'.swapcase()}|{'.ΣΑ.'|title}|{'.ΣΑ.'|capitalize}|{'.ΣΑ.'|lower}|{'.ΣΑ.'|upper})KJ", R"KJ(.σα.|.σα.|.Σα.|.σα.|.σα.|.σα.|.σα.|.ΣΑ.)KJ", true},
+    {R"KJ({'.ΣΑ­'.lower()}|{'.ΣΑ­'.capitalize()}|{'.ΣΑ­'.title()}|{'.ΣΑ­'.swapcase()}|{'.ΣΑ­'|title}|{'.ΣΑ­'|capitalize}|{'.ΣΑ­'|lower}|{'.ΣΑ­'|upper})KJ", R"KJ(.σα­|.σα­|.Σα­|.σα­|.σα­|.σα­|.σα­|.ΣΑ­)KJ", true},
+    {R"KJ({'.ΣΑ '.lower()}|{'.ΣΑ '.capitalize()}|{'.ΣΑ '.title()}|{'.ΣΑ '.swapcase()}|{'.ΣΑ '|title}|{'.ΣΑ '|capitalize}|{'.ΣΑ '|lower}|{'.ΣΑ '|upper})KJ", R"KJ(.σα |.σα |.Σα |.σα |.σα |.σα |.σα |.ΣΑ )KJ", true},
+    {R"KJ({'.ΣΑ-'.lower()}|{'.ΣΑ-'.capitalize()}|{'.ΣΑ-'.title()}|{'.ΣΑ-'.swapcase()}|{'.ΣΑ-'|title}|{'.ΣΑ-'|capitalize}|{'.ΣΑ-'|lower}|{'.ΣΑ-'|upper})KJ", R"KJ(.σα-|.σα-|.Σα-|.σα-|.σα-|.σα-|.σα-|.ΣΑ-)KJ", true},
+    {R"KJ({'.ΣΣΑ'.lower()}|{'.ΣΣΑ'.capitalize()}|{'.ΣΣΑ'.title()}|{'.ΣΣΑ'.swapcase()}|{'.ΣΣΑ'|title}|{'.ΣΣΑ'|capitalize}|{'.ΣΣΑ'|lower}|{'.ΣΣΑ'|upper})KJ", R"KJ(.σσα|.σσα|.Σσα|.σσα|.σσα|.σσα|.σσα|.ΣΣΑ)KJ", true},
+    {R"KJ({'.ΣΣΣ'.lower()}|{'.ΣΣΣ'.capitalize()}|{'.ΣΣΣ'.title()}|{'.ΣΣΣ'.swapcase()}|{'.ΣΣΣ'|title}|{'.ΣΣΣ'|capitalize}|{'.ΣΣΣ'|lower}|{'.ΣΣΣ'|upper})KJ", R"KJ(.σσς|.σσς|.Σσς|.σσς|.σσς|.σσς|.σσς|.ΣΣΣ)KJ", true},
+    {R"KJ({'.ΣΣσ'.lower()}|{'.ΣΣσ'.capitalize()}|{'.ΣΣσ'.title()}|{'.ΣΣσ'.swapcase()}|{'.ΣΣσ'|title}|{'.ΣΣσ'|capitalize}|{'.ΣΣσ'|lower}|{'.ΣΣσ'|upper})KJ", R"KJ(.σσσ|.σσσ|.Σσσ|.σσΣ|.σσσ|.σσσ|.σσσ|.ΣΣΣ)KJ", true},
+    {R"KJ({'.ΣΣ.'.lower()}|{'.ΣΣ.'.capitalize()}|{'.ΣΣ.'.title()}|{'.ΣΣ.'.swapcase()}|{'.ΣΣ.'|title}|{'.ΣΣ.'|capitalize}|{'.ΣΣ.'|lower}|{'.ΣΣ.'|upper})KJ", R"KJ(.σς.|.σς.|.Σς.|.σς.|.σς.|.σς.|.σς.|.ΣΣ.)KJ", true},
+    {R"KJ({'.ΣΣ­'.lower()}|{'.ΣΣ­'.capitalize()}|{'.ΣΣ­'.title()}|{'.ΣΣ­'.swapcase()}|{'.ΣΣ­'|title}|{'.ΣΣ­'|capitalize}|{'.ΣΣ­'|lower}|{'.ΣΣ­'|upper})KJ", R"KJ(.σς­|.σς­|.Σς­|.σς­|.σς­|.σς­|.σς­|.ΣΣ­)KJ", true},
+    {R"KJ({'.ΣΣ '.lower()}|{'.ΣΣ '.capitalize()}|{'.ΣΣ '.title()}|{'.ΣΣ '.swapcase()}|{'.ΣΣ '|title}|{'.ΣΣ '|capitalize}|{'.ΣΣ '|lower}|{'.ΣΣ '|upper})KJ", R"KJ(.σς |.σς |.Σς |.σς |.σς |.σς |.σς |.ΣΣ )KJ", true},
+    {R"KJ({'.ΣΣ-'.lower()}|{'.ΣΣ-'.capitalize()}|{'.ΣΣ-'.title()}|{'.ΣΣ-'.swapcase()}|{'.ΣΣ-'|title}|{'.ΣΣ-'|capitalize}|{'.ΣΣ-'|lower}|{'.ΣΣ-'|upper})KJ", R"KJ(.σς-|.σς-|.Σς-|.σς-|.σς-|.σς-|.σς-|.ΣΣ-)KJ", true},
+    {R"KJ({'.ΣσΑ'.lower()}|{'.ΣσΑ'.capitalize()}|{'.ΣσΑ'.title()}|{'.ΣσΑ'.swapcase()}|{'.ΣσΑ'|title}|{'.ΣσΑ'|capitalize}|{'.ΣσΑ'|lower}|{'.ΣσΑ'|upper})KJ", R"KJ(.σσα|.σσα|.Σσα|.σΣα|.σσα|.σσα|.σσα|.ΣΣΑ)KJ", true},
+    {R"KJ({'.ΣσΣ'.lower()}|{'.ΣσΣ'.capitalize()}|{'.ΣσΣ'.title()}|{'.ΣσΣ'.swapcase()}|{'.ΣσΣ'|title}|{'.ΣσΣ'|capitalize}|{'.ΣσΣ'|lower}|{'.ΣσΣ'|upper})KJ", R"KJ(.σσς|.σσς|.Σσς|.σΣς|.σσς|.σσς|.σσς|.ΣΣΣ)KJ", true},
+    {R"KJ({'.Σσσ'.lower()}|{'.Σσσ'.capitalize()}|{'.Σσσ'.title()}|{'.Σσσ'.swapcase()}|{'.Σσσ'|title}|{'.Σσσ'|capitalize}|{'.Σσσ'|lower}|{'.Σσσ'|upper})KJ", R"KJ(.σσσ|.σσσ|.Σσσ|.σΣΣ|.σσσ|.σσσ|.σσσ|.ΣΣΣ)KJ", true},
+    {R"KJ({'.Σσ.'.lower()}|{'.Σσ.'.capitalize()}|{'.Σσ.'.title()}|{'.Σσ.'.swapcase()}|{'.Σσ.'|title}|{'.Σσ.'|capitalize}|{'.Σσ.'|lower}|{'.Σσ.'|upper})KJ", R"KJ(.σσ.|.σσ.|.Σσ.|.σΣ.|.σσ.|.σσ.|.σσ.|.ΣΣ.)KJ", true},
+    {R"KJ({'.Σσ­'.lower()}|{'.Σσ­'.capitalize()}|{'.Σσ­'.title()}|{'.Σσ­'.swapcase()}|{'.Σσ­'|title}|{'.Σσ­'|capitalize}|{'.Σσ­'|lower}|{'.Σσ­'|upper})KJ", R"KJ(.σσ­|.σσ­|.Σσ­|.σΣ­|.σσ­|.σσ­|.σσ­|.ΣΣ­)KJ", true},
+    {R"KJ({'.Σσ '.lower()}|{'.Σσ '.capitalize()}|{'.Σσ '.title()}|{'.Σσ '.swapcase()}|{'.Σσ '|title}|{'.Σσ '|capitalize}|{'.Σσ '|lower}|{'.Σσ '|upper})KJ", R"KJ(.σσ |.σσ |.Σσ |.σΣ |.σσ |.σσ |.σσ |.ΣΣ )KJ", true},
+    {R"KJ({'.Σσ-'.lower()}|{'.Σσ-'.capitalize()}|{'.Σσ-'.title()}|{'.Σσ-'.swapcase()}|{'.Σσ-'|title}|{'.Σσ-'|capitalize}|{'.Σσ-'|lower}|{'.Σσ-'|upper})KJ", R"KJ(.σσ-|.σσ-|.Σσ-|.σΣ-|.σσ-|.σσ-|.σσ-|.ΣΣ-)KJ", true},
+    {R"KJ({'.Σ.Α'.lower()}|{'.Σ.Α'.capitalize()}|{'.Σ.Α'.title()}|{'.Σ.Α'.swapcase()}|{'.Σ.Α'|title}|{'.Σ.Α'|capitalize}|{'.Σ.Α'|lower}|{'.Σ.Α'|upper})KJ", R"KJ(.σ.α|.σ.α|.Σ.Α|.σ.α|.σ.α|.σ.α|.σ.α|.Σ.Α)KJ", true},
+    {R"KJ({'.Σ.Σ'.lower()}|{'.Σ.Σ'.capitalize()}|{'.Σ.Σ'.title()}|{'.Σ.Σ'.swapcase()}|{'.Σ.Σ'|title}|{'.Σ.Σ'|capitalize}|{'.Σ.Σ'|lower}|{'.Σ.Σ'|upper})KJ", R"KJ(.σ.ς|.σ.ς|.Σ.Σ|.σ.ς|.σ.ς|.σ.ς|.σ.ς|.Σ.Σ)KJ", true},
+    {R"KJ({'.Σ.σ'.lower()}|{'.Σ.σ'.capitalize()}|{'.Σ.σ'.title()}|{'.Σ.σ'.swapcase()}|{'.Σ.σ'|title}|{'.Σ.σ'|capitalize}|{'.Σ.σ'|lower}|{'.Σ.σ'|upper})KJ", R"KJ(.σ.σ|.σ.σ|.Σ.Σ|.σ.Σ|.σ.σ|.σ.σ|.σ.σ|.Σ.Σ)KJ", true},
+    {R"KJ({'.Σ..'.lower()}|{'.Σ..'.capitalize()}|{'.Σ..'.title()}|{'.Σ..'.swapcase()}|{'.Σ..'|title}|{'.Σ..'|capitalize}|{'.Σ..'|lower}|{'.Σ..'|upper})KJ", R"KJ(.σ..|.σ..|.Σ..|.σ..|.σ..|.σ..|.σ..|.Σ..)KJ", true},
+    {R"KJ({'.Σ.­'.lower()}|{'.Σ.­'.capitalize()}|{'.Σ.­'.title()}|{'.Σ.­'.swapcase()}|{'.Σ.­'|title}|{'.Σ.­'|capitalize}|{'.Σ.­'|lower}|{'.Σ.­'|upper})KJ", R"KJ(.σ.­|.σ.­|.Σ.­|.σ.­|.σ.­|.σ.­|.σ.­|.Σ.­)KJ", true},
+    {R"KJ({'.Σ. '.lower()}|{'.Σ. '.capitalize()}|{'.Σ. '.title()}|{'.Σ. '.swapcase()}|{'.Σ. '|title}|{'.Σ. '|capitalize}|{'.Σ. '|lower}|{'.Σ. '|upper})KJ", R"KJ(.σ. |.σ. |.Σ. |.σ. |.σ. |.σ. |.σ. |.Σ. )KJ", true},
+    {R"KJ({'.Σ.-'.lower()}|{'.Σ.-'.capitalize()}|{'.Σ.-'.title()}|{'.Σ.-'.swapcase()}|{'.Σ.-'|title}|{'.Σ.-'|capitalize}|{'.Σ.-'|lower}|{'.Σ.-'|upper})KJ", R"KJ(.σ.-|.σ.-|.Σ.-|.σ.-|.σ.-|.σ.-|.σ.-|.Σ.-)KJ", true},
+    {R"KJ({'.Σ­Α'.lower()}|{'.Σ­Α'.capitalize()}|{'.Σ­Α'.title()}|{'.Σ­Α'.swapcase()}|{'.Σ­Α'|title}|{'.Σ­Α'|capitalize}|{'.Σ­Α'|lower}|{'.Σ­Α'|upper})KJ", R"KJ(.σ­α|.σ­α|.Σ­Α|.σ­α|.σ­α|.σ­α|.σ­α|.Σ­Α)KJ", true},
+    {R"KJ({'.Σ­Σ'.lower()}|{'.Σ­Σ'.capitalize()}|{'.Σ­Σ'.title()}|{'.Σ­Σ'.swapcase()}|{'.Σ­Σ'|title}|{'.Σ­Σ'|capitalize}|{'.Σ­Σ'|lower}|{'.Σ­Σ'|upper})KJ", R"KJ(.σ­ς|.σ­ς|.Σ­Σ|.σ­ς|.σ­ς|.σ­ς|.σ­ς|.Σ­Σ)KJ", true},
+    {R"KJ({'.Σ­σ'.lower()}|{'.Σ­σ'.capitalize()}|{'.Σ­σ'.title()}|{'.Σ­σ'.swapcase()}|{'.Σ­σ'|title}|{'.Σ­σ'|capitalize}|{'.Σ­σ'|lower}|{'.Σ­σ'|upper})KJ", R"KJ(.σ­σ|.σ­σ|.Σ­Σ|.σ­Σ|.σ­σ|.σ­σ|.σ­σ|.Σ­Σ)KJ", true},
+    {R"KJ({'.Σ­.'.lower()}|{'.Σ­.'.capitalize()}|{'.Σ­.'.title()}|{'.Σ­.'.swapcase()}|{'.Σ­.'|title}|{'.Σ­.'|capitalize}|{'.Σ­.'|lower}|{'.Σ­.'|upper})KJ", R"KJ(.σ­.|.σ­.|.Σ­.|.σ­.|.σ­.|.σ­.|.σ­.|.Σ­.)KJ", true},
+    {R"KJ({'.Σ­­'.lower()}|{'.Σ­­'.capitalize()}|{'.Σ­­'.title()}|{'.Σ­­'.swapcase()}|{'.Σ­­'|title}|{'.Σ­­'|capitalize}|{'.Σ­­'|lower}|{'.Σ­­'|upper})KJ", R"KJ(.σ­­|.σ­­|.Σ­­|.σ­­|.σ­­|.σ­­|.σ­­|.Σ­­)KJ", true},
+    {R"KJ({'.Σ­ '.lower()}|{'.Σ­ '.capitalize()}|{'.Σ­ '.title()}|{'.Σ­ '.swapcase()}|{'.Σ­ '|title}|{'.Σ­ '|capitalize}|{'.Σ­ '|lower}|{'.Σ­ '|upper})KJ", R"KJ(.σ­ |.σ­ |.Σ­ |.σ­ |.σ­ |.σ­ |.σ­ |.Σ­ )KJ", true},
+    {R"KJ({'.Σ­-'.lower()}|{'.Σ­-'.capitalize()}|{'.Σ­-'.title()}|{'.Σ­-'.swapcase()}|{'.Σ­-'|title}|{'.Σ­-'|capitalize}|{'.Σ­-'|lower}|{'.Σ­-'|upper})KJ", R"KJ(.σ­-|.σ­-|.Σ­-|.σ­-|.σ­-|.σ­-|.σ­-|.Σ­-)KJ", true},
+    {R"KJ({'.Σ Α'.lower()}|{'.Σ Α'.capitalize()}|{'.Σ Α'.title()}|{'.Σ Α'.swapcase()}|{'.Σ Α'|title}|{'.Σ Α'|capitalize}|{'.Σ Α'|lower}|{'.Σ Α'|upper})KJ", R"KJ(.σ α|.σ α|.Σ Α|.σ α|.σ Α|.σ α|.σ α|.Σ Α)KJ", true},
+    {R"KJ({'.Σ Σ'.lower()}|{'.Σ Σ'.capitalize()}|{'.Σ Σ'.title()}|{'.Σ Σ'.swapcase()}|{'.Σ Σ'|title}|{'.Σ Σ'|capitalize}|{'.Σ Σ'|lower}|{'.Σ Σ'|upper})KJ", R"KJ(.σ σ|.σ σ|.Σ Σ|.σ σ|.σ Σ|.σ σ|.σ σ|.Σ Σ)KJ", true},
+    {R"KJ({'.Σ σ'.lower()}|{'.Σ σ'.capitalize()}|{'.Σ σ'.title()}|{'.Σ σ'.swapcase()}|{'.Σ σ'|title}|{'.Σ σ'|capitalize}|{'.Σ σ'|lower}|{'.Σ σ'|upper})KJ", R"KJ(.σ σ|.σ σ|.Σ Σ|.σ Σ|.σ Σ|.σ σ|.σ σ|.Σ Σ)KJ", true},
+    {R"KJ({'.Σ .'.lower()}|{'.Σ .'.capitalize()}|{'.Σ .'.title()}|{'.Σ .'.swapcase()}|{'.Σ .'|title}|{'.Σ .'|capitalize}|{'.Σ .'|lower}|{'.Σ .'|upper})KJ", R"KJ(.σ .|.σ .|.Σ .|.σ .|.σ .|.σ .|.σ .|.Σ .)KJ", true},
+    {R"KJ({'.Σ ­'.lower()}|{'.Σ ­'.capitalize()}|{'.Σ ­'.title()}|{'.Σ ­'.swapcase()}|{'.Σ ­'|title}|{'.Σ ­'|capitalize}|{'.Σ ­'|lower}|{'.Σ ­'|upper})KJ", R"KJ(.σ ­|.σ ­|.Σ ­|.σ ­|.σ ­|.σ ­|.σ ­|.Σ ­)KJ", true},
+    {R"KJ({'.Σ  '.lower()}|{'.Σ  '.capitalize()}|{'.Σ  '.title()}|{'.Σ  '.swapcase()}|{'.Σ  '|title}|{'.Σ  '|capitalize}|{'.Σ  '|lower}|{'.Σ  '|upper})KJ", R"KJ(.σ  |.σ  |.Σ  |.σ  |.σ  |.σ  |.σ  |.Σ  )KJ", true},
+    {R"KJ({'.Σ -'.lower()}|{'.Σ -'.capitalize()}|{'.Σ -'.title()}|{'.Σ -'.swapcase()}|{'.Σ -'|title}|{'.Σ -'|capitalize}|{'.Σ -'|lower}|{'.Σ -'|upper})KJ", R"KJ(.σ -|.σ -|.Σ -|.σ -|.σ -|.σ -|.σ -|.Σ -)KJ", true},
+    {R"KJ({'.Σ-Α'.lower()}|{'.Σ-Α'.capitalize()}|{'.Σ-Α'.title()}|{'.Σ-Α'.swapcase()}|{'.Σ-Α'|title}|{'.Σ-Α'|capitalize}|{'.Σ-Α'|lower}|{'.Σ-Α'|upper})KJ", R"KJ(.σ-α|.σ-α|.Σ-Α|.σ-α|.σ-Α|.σ-α|.σ-α|.Σ-Α)KJ", true},
+    {R"KJ({'.Σ-Σ'.lower()}|{'.Σ-Σ'.capitalize()}|{'.Σ-Σ'.title()}|{'.Σ-Σ'.swapcase()}|{'.Σ-Σ'|title}|{'.Σ-Σ'|capitalize}|{'.Σ-Σ'|lower}|{'.Σ-Σ'|upper})KJ", R"KJ(.σ-σ|.σ-σ|.Σ-Σ|.σ-σ|.σ-Σ|.σ-σ|.σ-σ|.Σ-Σ)KJ", true},
+    {R"KJ({'.Σ-σ'.lower()}|{'.Σ-σ'.capitalize()}|{'.Σ-σ'.title()}|{'.Σ-σ'.swapcase()}|{'.Σ-σ'|title}|{'.Σ-σ'|capitalize}|{'.Σ-σ'|lower}|{'.Σ-σ'|upper})KJ", R"KJ(.σ-σ|.σ-σ|.Σ-Σ|.σ-Σ|.σ-Σ|.σ-σ|.σ-σ|.Σ-Σ)KJ", true},
+    {R"KJ({'.Σ-.'.lower()}|{'.Σ-.'.capitalize()}|{'.Σ-.'.title()}|{'.Σ-.'.swapcase()}|{'.Σ-.'|title}|{'.Σ-.'|capitalize}|{'.Σ-.'|lower}|{'.Σ-.'|upper})KJ", R"KJ(.σ-.|.σ-.|.Σ-.|.σ-.|.σ-.|.σ-.|.σ-.|.Σ-.)KJ", true},
+    {R"KJ({'.Σ-­'.lower()}|{'.Σ-­'.capitalize()}|{'.Σ-­'.title()}|{'.Σ-­'.swapcase()}|{'.Σ-­'|title}|{'.Σ-­'|capitalize}|{'.Σ-­'|lower}|{'.Σ-­'|upper})KJ", R"KJ(.σ-­|.σ-­|.Σ-­|.σ-­|.σ-­|.σ-­|.σ-­|.Σ-­)KJ", true},
+    {R"KJ({'.Σ- '.lower()}|{'.Σ- '.capitalize()}|{'.Σ- '.title()}|{'.Σ- '.swapcase()}|{'.Σ- '|title}|{'.Σ- '|capitalize}|{'.Σ- '|lower}|{'.Σ- '|upper})KJ", R"KJ(.σ- |.σ- |.Σ- |.σ- |.σ- |.σ- |.σ- |.Σ- )KJ", true},
+    {R"KJ({'.Σ--'.lower()}|{'.Σ--'.capitalize()}|{'.Σ--'.title()}|{'.Σ--'.swapcase()}|{'.Σ--'|title}|{'.Σ--'|capitalize}|{'.Σ--'|lower}|{'.Σ--'|upper})KJ", R"KJ(.σ--|.σ--|.Σ--|.σ--|.σ--|.σ--|.σ--|.Σ--)KJ", true},
+    {R"KJ({'.σΑΑ'.lower()}|{'.σΑΑ'.capitalize()}|{'.σΑΑ'.title()}|{'.σΑΑ'.swapcase()}|{'.σΑΑ'|title}|{'.σΑΑ'|capitalize}|{'.σΑΑ'|lower}|{'.σΑΑ'|upper})KJ", R"KJ(.σαα|.σαα|.Σαα|.Σαα|.σαα|.σαα|.σαα|.ΣΑΑ)KJ", true},
+    {R"KJ({'.σΑΣ'.lower()}|{'.σΑΣ'.capitalize()}|{'.σΑΣ'.title()}|{'.σΑΣ'.swapcase()}|{'.σΑΣ'|title}|{'.σΑΣ'|capitalize}|{'.σΑΣ'|lower}|{'.σΑΣ'|upper})KJ", R"KJ(.σας|.σας|.Σας|.Σας|.σας|.σας|.σας|.ΣΑΣ)KJ", true},
+    {R"KJ({'.σΑσ'.lower()}|{'.σΑσ'.capitalize()}|{'.σΑσ'.title()}|{'.σΑσ'.swapcase()}|{'.σΑσ'|title}|{'.σΑσ'|capitalize}|{'.σΑσ'|lower}|{'.σΑσ'|upper})KJ", R"KJ(.σασ|.σασ|.Σασ|.ΣαΣ|.σασ|.σασ|.σασ|.ΣΑΣ)KJ", true},
+    {R"KJ({'.σΑ.'.lower()}|{'.σΑ.'.capitalize()}|{'.σΑ.'.title()}|{'.σΑ.'.swapcase()}|{'.σΑ.'|title}|{'.σΑ.'|capitalize}|{'.σΑ.'|lower}|{'.σΑ.'|upper})KJ", R"KJ(.σα.|.σα.|.Σα.|.Σα.|.σα.|.σα.|.σα.|.ΣΑ.)KJ", true},
+    {R"KJ({'.σΑ­'.lower()}|{'.σΑ­'.capitalize()}|{'.σΑ­'.title()}|{'.σΑ­'.swapcase()}|{'.σΑ­'|title}|{'.σΑ­'|capitalize}|{'.σΑ­'|lower}|{'.σΑ­'|upper})KJ", R"KJ(.σα­|.σα­|.Σα­|.Σα­|.σα­|.σα­|.σα­|.ΣΑ­)KJ", true},
+    {R"KJ({'.σΑ '.lower()}|{'.σΑ '.capitalize()}|{'.σΑ '.title()}|{'.σΑ '.swapcase()}|{'.σΑ '|title}|{'.σΑ '|capitalize}|{'.σΑ '|lower}|{'.σΑ '|upper})KJ", R"KJ(.σα |.σα |.Σα |.Σα |.σα |.σα |.σα |.ΣΑ )KJ", true},
+    {R"KJ({'.σΑ-'.lower()}|{'.σΑ-'.capitalize()}|{'.σΑ-'.title()}|{'.σΑ-'.swapcase()}|{'.σΑ-'|title}|{'.σΑ-'|capitalize}|{'.σΑ-'|lower}|{'.σΑ-'|upper})KJ", R"KJ(.σα-|.σα-|.Σα-|.Σα-|.σα-|.σα-|.σα-|.ΣΑ-)KJ", true},
+    {R"KJ({'.σΣΑ'.lower()}|{'.σΣΑ'.capitalize()}|{'.σΣΑ'.title()}|{'.σΣΑ'.swapcase()}|{'.σΣΑ'|title}|{'.σΣΑ'|capitalize}|{'.σΣΑ'|lower}|{'.σΣΑ'|upper})KJ", R"KJ(.σσα|.σσα|.Σσα|.Σσα|.σσα|.σσα|.σσα|.ΣΣΑ)KJ", true},
+    {R"KJ({'.σΣΣ'.lower()}|{'.σΣΣ'.capitalize()}|{'.σΣΣ'.title()}|{'.σΣΣ'.swapcase()}|{'.σΣΣ'|title}|{'.σΣΣ'|capitalize}|{'.σΣΣ'|lower}|{'.σΣΣ'|upper})KJ", R"KJ(.σσς|.σσς|.Σσς|.Σσς|.σσς|.σσς|.σσς|.ΣΣΣ)KJ", true},
+    {R"KJ({'.σΣσ'.lower()}|{'.σΣσ'.capitalize()}|{'.σΣσ'.title()}|{'.σΣσ'.swapcase()}|{'.σΣσ'|title}|{'.σΣσ'|capitalize}|{'.σΣσ'|lower}|{'.σΣσ'|upper})KJ", R"KJ(.σσσ|.σσσ|.Σσσ|.ΣσΣ|.σσσ|.σσσ|.σσσ|.ΣΣΣ)KJ", true},
+    {R"KJ({'.σΣ.'.lower()}|{'.σΣ.'.capitalize()}|{'.σΣ.'.title()}|{'.σΣ.'.swapcase()}|{'.σΣ.'|title}|{'.σΣ.'|capitalize}|{'.σΣ.'|lower}|{'.σΣ.'|upper})KJ", R"KJ(.σς.|.σς.|.Σς.|.Σς.|.σς.|.σς.|.σς.|.ΣΣ.)KJ", true},
+    {R"KJ({'.σΣ­'.lower()}|{'.σΣ­'.capitalize()}|{'.σΣ­'.title()}|{'.σΣ­'.swapcase()}|{'.σΣ­'|title}|{'.σΣ­'|capitalize}|{'.σΣ­'|lower}|{'.σΣ­'|upper})KJ", R"KJ(.σς­|.σς­|.Σς­|.Σς­|.σς­|.σς­|.σς­|.ΣΣ­)KJ", true},
+    {R"KJ({'.σΣ '.lower()}|{'.σΣ '.capitalize()}|{'.σΣ '.title()}|{'.σΣ '.swapcase()}|{'.σΣ '|title}|{'.σΣ '|capitalize}|{'.σΣ '|lower}|{'.σΣ '|upper})KJ", R"KJ(.σς |.σς |.Σς |.Σς |.σς |.σς |.σς |.ΣΣ )KJ", true},
+    {R"KJ({'.σΣ-'.lower()}|{'.σΣ-'.capitalize()}|{'.σΣ-'.title()}|{'.σΣ-'.swapcase()}|{'.σΣ-'|title}|{'.σΣ-'|capitalize}|{'.σΣ-'|lower}|{'.σΣ-'|upper})KJ", R"KJ(.σς-|.σς-|.Σς-|.Σς-|.σς-|.σς-|.σς-|.ΣΣ-)KJ", true},
+    {R"KJ({'.σσΑ'.lower()}|{'.σσΑ'.capitalize()}|{'.σσΑ'.title()}|{'.σσΑ'.swapcase()}|{'.σσΑ'|title}|{'.σσΑ'|capitalize}|{'.σσΑ'|lower}|{'.σσΑ'|upper})KJ", R"KJ(.σσα|.σσα|.Σσα|.ΣΣα|.σσα|.σσα|.σσα|.ΣΣΑ)KJ", true},
+    {R"KJ({'.σσΣ'.lower()}|{'.σσΣ'.capitalize()}|{'.σσΣ'.title()}|{'.σσΣ'.swapcase()}|{'.σσΣ'|title}|{'.σσΣ'|capitalize}|{'.σσΣ'|lower}|{'.σσΣ'|upper})KJ", R"KJ(.σσς|.σσς|.Σσς|.ΣΣς|.σσς|.σσς|.σσς|.ΣΣΣ)KJ", true},
+    {R"KJ({'.σσσ'.lower()}|{'.σσσ'.capitalize()}|{'.σσσ'.title()}|{'.σσσ'.swapcase()}|{'.σσσ'|title}|{'.σσσ'|capitalize}|{'.σσσ'|lower}|{'.σσσ'|upper})KJ", R"KJ(.σσσ|.σσσ|.Σσσ|.ΣΣΣ|.σσσ|.σσσ|.σσσ|.ΣΣΣ)KJ", true},
+    {R"KJ({'.σσ.'.lower()}|{'.σσ.'.capitalize()}|{'.σσ.'.title()}|{'.σσ.'.swapcase()}|{'.σσ.'|title}|{'.σσ.'|capitalize}|{'.σσ.'|lower}|{'.σσ.'|upper})KJ", R"KJ(.σσ.|.σσ.|.Σσ.|.ΣΣ.|.σσ.|.σσ.|.σσ.|.ΣΣ.)KJ", true},
+    {R"KJ({'.σσ­'.lower()}|{'.σσ­'.capitalize()}|{'.σσ­'.title()}|{'.σσ­'.swapcase()}|{'.σσ­'|title}|{'.σσ­'|capitalize}|{'.σσ­'|lower}|{'.σσ­'|upper})KJ", R"KJ(.σσ­|.σσ­|.Σσ­|.ΣΣ­|.σσ­|.σσ­|.σσ­|.ΣΣ­)KJ", true},
+    {R"KJ({'.σσ '.lower()}|{'.σσ '.capitalize()}|{'.σσ '.title()}|{'.σσ '.swapcase()}|{'.σσ '|title}|{'.σσ '|capitalize}|{'.σσ '|lower}|{'.σσ '|upper})KJ", R"KJ(.σσ |.σσ |.Σσ |.ΣΣ |.σσ |.σσ |.σσ |.ΣΣ )KJ", true},
+    {R"KJ({'.σσ-'.lower()}|{'.σσ-'.capitalize()}|{'.σσ-'.title()}|{'.σσ-'.swapcase()}|{'.σσ-'|title}|{'.σσ-'|capitalize}|{'.σσ-'|lower}|{'.σσ-'|upper})KJ", R"KJ(.σσ-|.σσ-|.Σσ-|.ΣΣ-|.σσ-|.σσ-|.σσ-|.ΣΣ-)KJ", true},
+    {R"KJ({'.σ.Α'.lower()}|{'.σ.Α'.capitalize()}|{'.σ.Α'.title()}|{'.σ.Α'.swapcase()}|{'.σ.Α'|title}|{'.σ.Α'|capitalize}|{'.σ.Α'|lower}|{'.σ.Α'|upper})KJ", R"KJ(.σ.α|.σ.α|.Σ.Α|.Σ.α|.σ.α|.σ.α|.σ.α|.Σ.Α)KJ", true},
+    {R"KJ({'.σ.Σ'.lower()}|{'.σ.Σ'.capitalize()}|{'.σ.Σ'.title()}|{'.σ.Σ'.swapcase()}|{'.σ.Σ'|title}|{'.σ.Σ'|capitalize}|{'.σ.Σ'|lower}|{'.σ.Σ'|upper})KJ", R"KJ(.σ.ς|.σ.ς|.Σ.Σ|.Σ.ς|.σ.ς|.σ.ς|.σ.ς|.Σ.Σ)KJ", true},
+    {R"KJ({'.σ.σ'.lower()}|{'.σ.σ'.capitalize()}|{'.σ.σ'.title()}|{'.σ.σ'.swapcase()}|{'.σ.σ'|title}|{'.σ.σ'|capitalize}|{'.σ.σ'|lower}|{'.σ.σ'|upper})KJ", R"KJ(.σ.σ|.σ.σ|.Σ.Σ|.Σ.Σ|.σ.σ|.σ.σ|.σ.σ|.Σ.Σ)KJ", true},
+    {R"KJ({'.σ..'.lower()}|{'.σ..'.capitalize()}|{'.σ..'.title()}|{'.σ..'.swapcase()}|{'.σ..'|title}|{'.σ..'|capitalize}|{'.σ..'|lower}|{'.σ..'|upper})KJ", R"KJ(.σ..|.σ..|.Σ..|.Σ..|.σ..|.σ..|.σ..|.Σ..)KJ", true},
+    {R"KJ({'.σ.­'.lower()}|{'.σ.­'.capitalize()}|{'.σ.­'.title()}|{'.σ.­'.swapcase()}|{'.σ.­'|title}|{'.σ.­'|capitalize}|{'.σ.­'|lower}|{'.σ.­'|upper})KJ", R"KJ(.σ.­|.σ.­|.Σ.­|.Σ.­|.σ.­|.σ.­|.σ.­|.Σ.­)KJ", true},
+    {R"KJ({'.σ. '.lower()}|{'.σ. '.capitalize()}|{'.σ. '.title()}|{'.σ. '.swapcase()}|{'.σ. '|title}|{'.σ. '|capitalize}|{'.σ. '|lower}|{'.σ. '|upper})KJ", R"KJ(.σ. |.σ. |.Σ. |.Σ. |.σ. |.σ. |.σ. |.Σ. )KJ", true},
+    {R"KJ({'.σ.-'.lower()}|{'.σ.-'.capitalize()}|{'.σ.-'.title()}|{'.σ.-'.swapcase()}|{'.σ.-'|title}|{'.σ.-'|capitalize}|{'.σ.-'|lower}|{'.σ.-'|upper})KJ", R"KJ(.σ.-|.σ.-|.Σ.-|.Σ.-|.σ.-|.σ.-|.σ.-|.Σ.-)KJ", true},
+    {R"KJ({'.σ­Α'.lower()}|{'.σ­Α'.capitalize()}|{'.σ­Α'.title()}|{'.σ­Α'.swapcase()}|{'.σ­Α'|title}|{'.σ­Α'|capitalize}|{'.σ­Α'|lower}|{'.σ­Α'|upper})KJ", R"KJ(.σ­α|.σ­α|.Σ­Α|.Σ­α|.σ­α|.σ­α|.σ­α|.Σ­Α)KJ", true},
+    {R"KJ({'.σ­Σ'.lower()}|{'.σ­Σ'.capitalize()}|{'.σ­Σ'.title()}|{'.σ­Σ'.swapcase()}|{'.σ­Σ'|title}|{'.σ­Σ'|capitalize}|{'.σ­Σ'|lower}|{'.σ­Σ'|upper})KJ", R"KJ(.σ­ς|.σ­ς|.Σ­Σ|.Σ­ς|.σ­ς|.σ­ς|.σ­ς|.Σ­Σ)KJ", true},
+    {R"KJ({'.σ­σ'.lower()}|{'.σ­σ'.capitalize()}|{'.σ­σ'.title()}|{'.σ­σ'.swapcase()}|{'.σ­σ'|title}|{'.σ­σ'|capitalize}|{'.σ­σ'|lower}|{'.σ­σ'|upper})KJ", R"KJ(.σ­σ|.σ­σ|.Σ­Σ|.Σ­Σ|.σ­σ|.σ­σ|.σ­σ|.Σ­Σ)KJ", true},
+    {R"KJ({'.σ­.'.lower()}|{'.σ­.'.capitalize()}|{'.σ­.'.title()}|{'.σ­.'.swapcase()}|{'.σ­.'|title}|{'.σ­.'|capitalize}|{'.σ­.'|lower}|{'.σ­.'|upper})KJ", R"KJ(.σ­.|.σ­.|.Σ­.|.Σ­.|.σ­.|.σ­.|.σ­.|.Σ­.)KJ", true},
+    {R"KJ({'.σ­­'.lower()}|{'.σ­­'.capitalize()}|{'.σ­­'.title()}|{'.σ­­'.swapcase()}|{'.σ­­'|title}|{'.σ­­'|capitalize}|{'.σ­­'|lower}|{'.σ­­'|upper})KJ", R"KJ(.σ­­|.σ­­|.Σ­­|.Σ­­|.σ­­|.σ­­|.σ­­|.Σ­­)KJ", true},
+    {R"KJ({'.σ­ '.lower()}|{'.σ­ '.capitalize()}|{'.σ­ '.title()}|{'.σ­ '.swapcase()}|{'.σ­ '|title}|{'.σ­ '|capitalize}|{'.σ­ '|lower}|{'.σ­ '|upper})KJ", R"KJ(.σ­ |.σ­ |.Σ­ |.Σ­ |.σ­ |.σ­ |.σ­ |.Σ­ )KJ", true},
+    {R"KJ({'.σ­-'.lower()}|{'.σ­-'.capitalize()}|{'.σ­-'.title()}|{'.σ­-'.swapcase()}|{'.σ­-'|title}|{'.σ­-'|capitalize}|{'.σ­-'|lower}|{'.σ­-'|upper})KJ", R"KJ(.σ­-|.σ­-|.Σ­-|.Σ­-|.σ­-|.σ­-|.σ­-|.Σ­-)KJ", true},
+    {R"KJ({'.σ Α'.lower()}|{'.σ Α'.capitalize()}|{'.σ Α'.title()}|{'.σ Α'.swapcase()}|{'.σ Α'|title}|{'.σ Α'|capitalize}|{'.σ Α'|lower}|{'.σ Α'|upper})KJ", R"KJ(.σ α|.σ α|.Σ Α|.Σ α|.σ Α|.σ α|.σ α|.Σ Α)KJ", true},
+    {R"KJ({'.σ Σ'.lower()}|{'.σ Σ'.capitalize()}|{'.σ Σ'.title()}|{'.σ Σ'.swapcase()}|{'.σ Σ'|title}|{'.σ Σ'|capitalize}|{'.σ Σ'|lower}|{'.σ Σ'|upper})KJ", R"KJ(.σ σ|.σ σ|.Σ Σ|.Σ σ|.σ Σ|.σ σ|.σ σ|.Σ Σ)KJ", true},
+    {R"KJ({'.σ σ'.lower()}|{'.σ σ'.capitalize()}|{'.σ σ'.title()}|{'.σ σ'.swapcase()}|{'.σ σ'|title}|{'.σ σ'|capitalize}|{'.σ σ'|lower}|{'.σ σ'|upper})KJ", R"KJ(.σ σ|.σ σ|.Σ Σ|.Σ Σ|.σ Σ|.σ σ|.σ σ|.Σ Σ)KJ", true},
+    {R"KJ({'.σ .'.lower()}|{'.σ .'.capitalize()}|{'.σ .'.title()}|{'.σ .'.swapcase()}|{'.σ .'|title}|{'.σ .'|capitalize}|{'.σ .'|lower}|{'.σ .'|upper})KJ", R"KJ(.σ .|.σ .|.Σ .|.Σ .|.σ .|.σ .|.σ .|.Σ .)KJ", true},
+    {R"KJ({'.σ ­'.lower()}|{'.σ ­'.capitalize()}|{'.σ ­'.title()}|{'.σ ­'.swapcase()}|{'.σ ­'|title}|{'.σ ­'|capitalize}|{'.σ ­'|lower}|{'.σ ­'|upper})KJ", R"KJ(.σ ­|.σ ­|.Σ ­|.Σ ­|.σ ­|.σ ­|.σ ­|.Σ ­)KJ", true},
+    {R"KJ({'.σ  '.lower()}|{'.σ  '.capitalize()}|{'.σ  '.title()}|{'.σ  '.swapcase()}|{'.σ  '|title}|{'.σ  '|capitalize}|{'.σ  '|lower}|{'.σ  '|upper})KJ", R"KJ(.σ  |.σ  |.Σ  |.Σ  |.σ  |.σ  |.σ  |.Σ  )KJ", true},
+    {R"KJ({'.σ -'.lower()}|{'.σ -'.capitalize()}|{'.σ -'.title()}|{'.σ -'.swapcase()}|{'.σ -'|title}|{'.σ -'|capitalize}|{'.σ -'|lower}|{'.σ -'|upper})KJ", R"KJ(.σ -|.σ -|.Σ -|.Σ -|.σ -|.σ -|.σ -|.Σ -)KJ", true},
+    {R"KJ({'.σ-Α'.lower()}|{'.σ-Α'.capitalize()}|{'.σ-Α'.title()}|{'.σ-Α'.swapcase()}|{'.σ-Α'|title}|{'.σ-Α'|capitalize}|{'.σ-Α'|lower}|{'.σ-Α'|upper})KJ", R"KJ(.σ-α|.σ-α|.Σ-Α|.Σ-α|.σ-Α|.σ-α|.σ-α|.Σ-Α)KJ", true},
+    {R"KJ({'.σ-Σ'.lower()}|{'.σ-Σ'.capitalize()}|{'.σ-Σ'.title()}|{'.σ-Σ'.swapcase()}|{'.σ-Σ'|title}|{'.σ-Σ'|capitalize}|{'.σ-Σ'|lower}|{'.σ-Σ'|upper})KJ", R"KJ(.σ-σ|.σ-σ|.Σ-Σ|.Σ-σ|.σ-Σ|.σ-σ|.σ-σ|.Σ-Σ)KJ", true},
+    {R"KJ({'.σ-σ'.lower()}|{'.σ-σ'.capitalize()}|{'.σ-σ'.title()}|{'.σ-σ'.swapcase()}|{'.σ-σ'|title}|{'.σ-σ'|capitalize}|{'.σ-σ'|lower}|{'.σ-σ'|upper})KJ", R"KJ(.σ-σ|.σ-σ|.Σ-Σ|.Σ-Σ|.σ-Σ|.σ-σ|.σ-σ|.Σ-Σ)KJ", true},
+    {R"KJ({'.σ-.'.lower()}|{'.σ-.'.capitalize()}|{'.σ-.'.title()}|{'.σ-.'.swapcase()}|{'.σ-.'|title}|{'.σ-.'|capitalize}|{'.σ-.'|lower}|{'.σ-.'|upper})KJ", R"KJ(.σ-.|.σ-.|.Σ-.|.Σ-.|.σ-.|.σ-.|.σ-.|.Σ-.)KJ", true},
+    {R"KJ({'.σ-­'.lower()}|{'.σ-­'.capitalize()}|{'.σ-­'.title()}|{'.σ-­'.swapcase()}|{'.σ-­'|title}|{'.σ-­'|capitalize}|{'.σ-­'|lower}|{'.σ-­'|upper})KJ", R"KJ(.σ-­|.σ-­|.Σ-­|.Σ-­|.σ-­|.σ-­|.σ-­|.Σ-­)KJ", true},
+    {R"KJ({'.σ- '.lower()}|{'.σ- '.capitalize()}|{'.σ- '.title()}|{'.σ- '.swapcase()}|{'.σ- '|title}|{'.σ- '|capitalize}|{'.σ- '|lower}|{'.σ- '|upper})KJ", R"KJ(.σ- |.σ- |.Σ- |.Σ- |.σ- |.σ- |.σ- |.Σ- )KJ", true},
+    {R"KJ({'.σ--'.lower()}|{'.σ--'.capitalize()}|{'.σ--'.title()}|{'.σ--'.swapcase()}|{'.σ--'|title}|{'.σ--'|capitalize}|{'.σ--'|lower}|{'.σ--'|upper})KJ", R"KJ(.σ--|.σ--|.Σ--|.Σ--|.σ--|.σ--|.σ--|.Σ--)KJ", true},
+    {R"KJ({'..ΑΑ'.lower()}|{'..ΑΑ'.capitalize()}|{'..ΑΑ'.title()}|{'..ΑΑ'.swapcase()}|{'..ΑΑ'|title}|{'..ΑΑ'|capitalize}|{'..ΑΑ'|lower}|{'..ΑΑ'|upper})KJ", R"KJ(..αα|..αα|..Αα|..αα|..αα|..αα|..αα|..ΑΑ)KJ", true},
+    {R"KJ({'..ΑΣ'.lower()}|{'..ΑΣ'.capitalize()}|{'..ΑΣ'.title()}|{'..ΑΣ'.swapcase()}|{'..ΑΣ'|title}|{'..ΑΣ'|capitalize}|{'..ΑΣ'|lower}|{'..ΑΣ'|upper})KJ", R"KJ(..ας|..ας|..Ας|..ας|..ας|..ας|..ας|..ΑΣ)KJ", true},
+    {R"KJ({'..Ασ'.lower()}|{'..Ασ'.capitalize()}|{'..Ασ'.title()}|{'..Ασ'.swapcase()}|{'..Ασ'|title}|{'..Ασ'|capitalize}|{'..Ασ'|lower}|{'..Ασ'|upper})KJ", R"KJ(..ασ|..ασ|..Ασ|..αΣ|..ασ|..ασ|..ασ|..ΑΣ)KJ", true},
+    {R"KJ({'..Α.'.lower()}|{'..Α.'.capitalize()}|{'..Α.'.title()}|{'..Α.'.swapcase()}|{'..Α.'|title}|{'..Α.'|capitalize}|{'..Α.'|lower}|{'..Α.'|upper})KJ", R"KJ(..α.|..α.|..Α.|..α.|..α.|..α.|..α.|..Α.)KJ", true},
+    {R"KJ({'..Α­'.lower()}|{'..Α­'.capitalize()}|{'..Α­'.title()}|{'..Α­'.swapcase()}|{'..Α­'|title}|{'..Α­'|capitalize}|{'..Α­'|lower}|{'..Α­'|upper})KJ", R"KJ(..α­|..α­|..Α­|..α­|..α­|..α­|..α­|..Α­)KJ", true},
+    {R"KJ({'..Α '.lower()}|{'..Α '.capitalize()}|{'..Α '.title()}|{'..Α '.swapcase()}|{'..Α '|title}|{'..Α '|capitalize}|{'..Α '|lower}|{'..Α '|upper})KJ", R"KJ(..α |..α |..Α |..α |..α |..α |..α |..Α )KJ", true},
+    {R"KJ({'..Α-'.lower()}|{'..Α-'.capitalize()}|{'..Α-'.title()}|{'..Α-'.swapcase()}|{'..Α-'|title}|{'..Α-'|capitalize}|{'..Α-'|lower}|{'..Α-'|upper})KJ", R"KJ(..α-|..α-|..Α-|..α-|..α-|..α-|..α-|..Α-)KJ", true},
+    {R"KJ({'..ΣΑ'.lower()}|{'..ΣΑ'.capitalize()}|{'..ΣΑ'.title()}|{'..ΣΑ'.swapcase()}|{'..ΣΑ'|title}|{'..ΣΑ'|capitalize}|{'..ΣΑ'|lower}|{'..ΣΑ'|upper})KJ", R"KJ(..σα|..σα|..Σα|..σα|..σα|..σα|..σα|..ΣΑ)KJ", true},
+    {R"KJ({'..ΣΣ'.lower()}|{'..ΣΣ'.capitalize()}|{'..ΣΣ'.title()}|{'..ΣΣ'.swapcase()}|{'..ΣΣ'|title}|{'..ΣΣ'|capitalize}|{'..ΣΣ'|lower}|{'..ΣΣ'|upper})KJ", R"KJ(..σς|..σς|..Σς|..σς|..σς|..σς|..σς|..ΣΣ)KJ", true},
+    {R"KJ({'..Σσ'.lower()}|{'..Σσ'.capitalize()}|{'..Σσ'.title()}|{'..Σσ'.swapcase()}|{'..Σσ'|title}|{'..Σσ'|capitalize}|{'..Σσ'|lower}|{'..Σσ'|upper})KJ", R"KJ(..σσ|..σσ|..Σσ|..σΣ|..σσ|..σσ|..σσ|..ΣΣ)KJ", true},
+    {R"KJ({'..Σ.'.lower()}|{'..Σ.'.capitalize()}|{'..Σ.'.title()}|{'..Σ.'.swapcase()}|{'..Σ.'|title}|{'..Σ.'|capitalize}|{'..Σ.'|lower}|{'..Σ.'|upper})KJ", R"KJ(..σ.|..σ.|..Σ.|..σ.|..σ.|..σ.|..σ.|..Σ.)KJ", true},
+    {R"KJ({'..Σ­'.lower()}|{'..Σ­'.capitalize()}|{'..Σ­'.title()}|{'..Σ­'.swapcase()}|{'..Σ­'|title}|{'..Σ­'|capitalize}|{'..Σ­'|lower}|{'..Σ­'|upper})KJ", R"KJ(..σ­|..σ­|..Σ­|..σ­|..σ­|..σ­|..σ­|..Σ­)KJ", true},
+    {R"KJ({'..Σ '.lower()}|{'..Σ '.capitalize()}|{'..Σ '.title()}|{'..Σ '.swapcase()}|{'..Σ '|title}|{'..Σ '|capitalize}|{'..Σ '|lower}|{'..Σ '|upper})KJ", R"KJ(..σ |..σ |..Σ |..σ |..σ |..σ |..σ |..Σ )KJ", true},
+    {R"KJ({'..Σ-'.lower()}|{'..Σ-'.capitalize()}|{'..Σ-'.title()}|{'..Σ-'.swapcase()}|{'..Σ-'|title}|{'..Σ-'|capitalize}|{'..Σ-'|lower}|{'..Σ-'|upper})KJ", R"KJ(..σ-|..σ-|..Σ-|..σ-|..σ-|..σ-|..σ-|..Σ-)KJ", true},
+    {R"KJ({'..σΑ'.lower()}|{'..σΑ'.capitalize()}|{'..σΑ'.title()}|{'..σΑ'.swapcase()}|{'..σΑ'|title}|{'..σΑ'|capitalize}|{'..σΑ'|lower}|{'..σΑ'|upper})KJ", R"KJ(..σα|..σα|..Σα|..Σα|..σα|..σα|..σα|..ΣΑ)KJ", true},
+    {R"KJ({'..σΣ'.lower()}|{'..σΣ'.capitalize()}|{'..σΣ'.title()}|{'..σΣ'.swapcase()}|{'..σΣ'|title}|{'..σΣ'|capitalize}|{'..σΣ'|lower}|{'..σΣ'|upper})KJ", R"KJ(..σς|..σς|..Σς|..Σς|..σς|..σς|..σς|..ΣΣ)KJ", true},
+    {R"KJ({'..σσ'.lower()}|{'..σσ'.capitalize()}|{'..σσ'.title()}|{'..σσ'.swapcase()}|{'..σσ'|title}|{'..σσ'|capitalize}|{'..σσ'|lower}|{'..σσ'|upper})KJ", R"KJ(..σσ|..σσ|..Σσ|..ΣΣ|..σσ|..σσ|..σσ|..ΣΣ)KJ", true},
+    {R"KJ({'..σ.'.lower()}|{'..σ.'.capitalize()}|{'..σ.'.title()}|{'..σ.'.swapcase()}|{'..σ.'|title}|{'..σ.'|capitalize}|{'..σ.'|lower}|{'..σ.'|upper})KJ", R"KJ(..σ.|..σ.|..Σ.|..Σ.|..σ.|..σ.|..σ.|..Σ.)KJ", true},
+    {R"KJ({'..σ­'.lower()}|{'..σ­'.capitalize()}|{'..σ­'.title()}|{'..σ­'.swapcase()}|{'..σ­'|title}|{'..σ­'|capitalize}|{'..σ­'|lower}|{'..σ­'|upper})KJ", R"KJ(..σ­|..σ­|..Σ­|..Σ­|..σ­|..σ­|..σ­|..Σ­)KJ", true},
+    {R"KJ({'..σ '.lower()}|{'..σ '.capitalize()}|{'..σ '.title()}|{'..σ '.swapcase()}|{'..σ '|title}|{'..σ '|capitalize}|{'..σ '|lower}|{'..σ '|upper})KJ", R"KJ(..σ |..σ |..Σ |..Σ |..σ |..σ |..σ |..Σ )KJ", true},
+    {R"KJ({'..σ-'.lower()}|{'..σ-'.capitalize()}|{'..σ-'.title()}|{'..σ-'.swapcase()}|{'..σ-'|title}|{'..σ-'|capitalize}|{'..σ-'|lower}|{'..σ-'|upper})KJ", R"KJ(..σ-|..σ-|..Σ-|..Σ-|..σ-|..σ-|..σ-|..Σ-)KJ", true},
+    {R"KJ({'...Α'.lower()}|{'...Α'.capitalize()}|{'...Α'.title()}|{'...Α'.swapcase()}|{'...Α'|title}|{'...Α'|capitalize}|{'...Α'|lower}|{'...Α'|upper})KJ", R"KJ(...α|...α|...Α|...α|...α|...α|...α|...Α)KJ", true},
+    {R"KJ({'...Σ'.lower()}|{'...Σ'.capitalize()}|{'...Σ'.title()}|{'...Σ'.swapcase()}|{'...Σ'|title}|{'...Σ'|capitalize}|{'...Σ'|lower}|{'...Σ'|upper})KJ", R"KJ(...σ|...σ|...Σ|...σ|...σ|...σ|...σ|...Σ)KJ", true},
+    {R"KJ({'...σ'.lower()}|{'...σ'.capitalize()}|{'...σ'.title()}|{'...σ'.swapcase()}|{'...σ'|title}|{'...σ'|capitalize}|{'...σ'|lower}|{'...σ'|upper})KJ", R"KJ(...σ|...σ|...Σ|...Σ|...σ|...σ|...σ|...Σ)KJ", true},
+    {R"KJ({'....'.lower()}|{'....'.capitalize()}|{'....'.title()}|{'....'.swapcase()}|{'....'|title}|{'....'|capitalize}|{'....'|lower}|{'....'|upper})KJ", R"KJ(....|....|....|....|....|....|....|....)KJ", true},
+    {R"KJ({'...­'.lower()}|{'...­'.capitalize()}|{'...­'.title()}|{'...­'.swapcase()}|{'...­'|title}|{'...­'|capitalize}|{'...­'|lower}|{'...­'|upper})KJ", R"KJ(...­|...­|...­|...­|...­|...­|...­|...­)KJ", true},
+    {R"KJ({'... '.lower()}|{'... '.capitalize()}|{'... '.title()}|{'... '.swapcase()}|{'... '|title}|{'... '|capitalize}|{'... '|lower}|{'... '|upper})KJ", R"KJ(... |... |... |... |... |... |... |... )KJ", true},
+    {R"KJ({'...-'.lower()}|{'...-'.capitalize()}|{'...-'.title()}|{'...-'.swapcase()}|{'...-'|title}|{'...-'|capitalize}|{'...-'|lower}|{'...-'|upper})KJ", R"KJ(...-|...-|...-|...-|...-|...-|...-|...-)KJ", true},
+    {R"KJ({'..­Α'.lower()}|{'..­Α'.capitalize()}|{'..­Α'.title()}|{'..­Α'.swapcase()}|{'..­Α'|title}|{'..­Α'|capitalize}|{'..­Α'|lower}|{'..­Α'|upper})KJ", R"KJ(..­α|..­α|..­Α|..­α|..­α|..­α|..­α|..­Α)KJ", true},
+    {R"KJ({'..­Σ'.lower()}|{'..­Σ'.capitalize()}|{'..­Σ'.title()}|{'..­Σ'.swapcase()}|{'..­Σ'|title}|{'..­Σ'|capitalize}|{'..­Σ'|lower}|{'..­Σ'|upper})KJ", R"KJ(..­σ|..­σ|..­Σ|..­σ|..­σ|..­σ|..­σ|..­Σ)KJ", true},
+    {R"KJ({'..­σ'.lower()}|{'..­σ'.capitalize()}|{'..­σ'.title()}|{'..­σ'.swapcase()}|{'..­σ'|title}|{'..­σ'|capitalize}|{'..­σ'|lower}|{'..­σ'|upper})KJ", R"KJ(..­σ|..­σ|..­Σ|..­Σ|..­σ|..­σ|..­σ|..­Σ)KJ", true},
+    {R"KJ({'..­.'.lower()}|{'..­.'.capitalize()}|{'..­.'.title()}|{'..­.'.swapcase()}|{'..­.'|title}|{'..­.'|capitalize}|{'..­.'|lower}|{'..­.'|upper})KJ", R"KJ(..­.|..­.|..­.|..­.|..­.|..­.|..­.|..­.)KJ", true},
+    {R"KJ({'..­­'.lower()}|{'..­­'.capitalize()}|{'..­­'.title()}|{'..­­'.swapcase()}|{'..­­'|title}|{'..­­'|capitalize}|{'..­­'|lower}|{'..­­'|upper})KJ", R"KJ(..­­|..­­|..­­|..­­|..­­|..­­|..­­|..­­)KJ", true},
+    {R"KJ({'..­ '.lower()}|{'..­ '.capitalize()}|{'..­ '.title()}|{'..­ '.swapcase()}|{'..­ '|title}|{'..­ '|capitalize}|{'..­ '|lower}|{'..­ '|upper})KJ", R"KJ(..­ |..­ |..­ |..­ |..­ |..­ |..­ |..­ )KJ", true},
+    {R"KJ({'..­-'.lower()}|{'..­-'.capitalize()}|{'..­-'.title()}|{'..­-'.swapcase()}|{'..­-'|title}|{'..­-'|capitalize}|{'..­-'|lower}|{'..­-'|upper})KJ", R"KJ(..­-|..­-|..­-|..­-|..­-|..­-|..­-|..­-)KJ", true},
+    {R"KJ({'.. Α'.lower()}|{'.. Α'.capitalize()}|{'.. Α'.title()}|{'.. Α'.swapcase()}|{'.. Α'|title}|{'.. Α'|capitalize}|{'.. Α'|lower}|{'.. Α'|upper})KJ", R"KJ(.. α|.. α|.. Α|.. α|.. Α|.. α|.. α|.. Α)KJ", true},
+    {R"KJ({'.. Σ'.lower()}|{'.. Σ'.capitalize()}|{'.. Σ'.title()}|{'.. Σ'.swapcase()}|{'.. Σ'|title}|{'.. Σ'|capitalize}|{'.. Σ'|lower}|{'.. Σ'|upper})KJ", R"KJ(.. σ|.. σ|.. Σ|.. σ|.. Σ|.. σ|.. σ|.. Σ)KJ", true},
+    {R"KJ({'.. σ'.lower()}|{'.. σ'.capitalize()}|{'.. σ'.title()}|{'.. σ'.swapcase()}|{'.. σ'|title}|{'.. σ'|capitalize}|{'.. σ'|lower}|{'.. σ'|upper})KJ", R"KJ(.. σ|.. σ|.. Σ|.. Σ|.. Σ|.. σ|.. σ|.. Σ)KJ", true},
+    {R"KJ({'.. .'.lower()}|{'.. .'.capitalize()}|{'.. .'.title()}|{'.. .'.swapcase()}|{'.. .'|title}|{'.. .'|capitalize}|{'.. .'|lower}|{'.. .'|upper})KJ", R"KJ(.. .|.. .|.. .|.. .|.. .|.. .|.. .|.. .)KJ", true},
+    {R"KJ({'.. ­'.lower()}|{'.. ­'.capitalize()}|{'.. ­'.title()}|{'.. ­'.swapcase()}|{'.. ­'|title}|{'.. ­'|capitalize}|{'.. ­'|lower}|{'.. ­'|upper})KJ", R"KJ(.. ­|.. ­|.. ­|.. ­|.. ­|.. ­|.. ­|.. ­)KJ", true},
+    {R"KJ({'..  '.lower()}|{'..  '.capitalize()}|{'..  '.title()}|{'..  '.swapcase()}|{'..  '|title}|{'..  '|capitalize}|{'..  '|lower}|{'..  '|upper})KJ", R"KJ(..  |..  |..  |..  |..  |..  |..  |..  )KJ", true},
+    {R"KJ({'.. -'.lower()}|{'.. -'.capitalize()}|{'.. -'.title()}|{'.. -'.swapcase()}|{'.. -'|title}|{'.. -'|capitalize}|{'.. -'|lower}|{'.. -'|upper})KJ", R"KJ(.. -|.. -|.. -|.. -|.. -|.. -|.. -|.. -)KJ", true},
+    {R"KJ({'..-Α'.lower()}|{'..-Α'.capitalize()}|{'..-Α'.title()}|{'..-Α'.swapcase()}|{'..-Α'|title}|{'..-Α'|capitalize}|{'..-Α'|lower}|{'..-Α'|upper})KJ", R"KJ(..-α|..-α|..-Α|..-α|..-Α|..-α|..-α|..-Α)KJ", true},
+    {R"KJ({'..-Σ'.lower()}|{'..-Σ'.capitalize()}|{'..-Σ'.title()}|{'..-Σ'.swapcase()}|{'..-Σ'|title}|{'..-Σ'|capitalize}|{'..-Σ'|lower}|{'..-Σ'|upper})KJ", R"KJ(..-σ|..-σ|..-Σ|..-σ|..-Σ|..-σ|..-σ|..-Σ)KJ", true},
+    {R"KJ({'..-σ'.lower()}|{'..-σ'.capitalize()}|{'..-σ'.title()}|{'..-σ'.swapcase()}|{'..-σ'|title}|{'..-σ'|capitalize}|{'..-σ'|lower}|{'..-σ'|upper})KJ", R"KJ(..-σ|..-σ|..-Σ|..-Σ|..-Σ|..-σ|..-σ|..-Σ)KJ", true},
+    {R"KJ({'..-.'.lower()}|{'..-.'.capitalize()}|{'..-.'.title()}|{'..-.'.swapcase()}|{'..-.'|title}|{'..-.'|capitalize}|{'..-.'|lower}|{'..-.'|upper})KJ", R"KJ(..-.|..-.|..-.|..-.|..-.|..-.|..-.|..-.)KJ", true},
+    {R"KJ({'..-­'.lower()}|{'..-­'.capitalize()}|{'..-­'.title()}|{'..-­'.swapcase()}|{'..-­'|title}|{'..-­'|capitalize}|{'..-­'|lower}|{'..-­'|upper})KJ", R"KJ(..-­|..-­|..-­|..-­|..-­|..-­|..-­|..-­)KJ", true},
+    {R"KJ({'..- '.lower()}|{'..- '.capitalize()}|{'..- '.title()}|{'..- '.swapcase()}|{'..- '|title}|{'..- '|capitalize}|{'..- '|lower}|{'..- '|upper})KJ", R"KJ(..- |..- |..- |..- |..- |..- |..- |..- )KJ", true},
+    {R"KJ({'..--'.lower()}|{'..--'.capitalize()}|{'..--'.title()}|{'..--'.swapcase()}|{'..--'|title}|{'..--'|capitalize}|{'..--'|lower}|{'..--'|upper})KJ", R"KJ(..--|..--|..--|..--|..--|..--|..--|..--)KJ", true},
+    {R"KJ({'.­ΑΑ'.lower()}|{'.­ΑΑ'.capitalize()}|{'.­ΑΑ'.title()}|{'.­ΑΑ'.swapcase()}|{'.­ΑΑ'|title}|{'.­ΑΑ'|capitalize}|{'.­ΑΑ'|lower}|{'.­ΑΑ'|upper})KJ", R"KJ(.­αα|.­αα|.­Αα|.­αα|.­αα|.­αα|.­αα|.­ΑΑ)KJ", true},
+    {R"KJ({'.­ΑΣ'.lower()}|{'.­ΑΣ'.capitalize()}|{'.­ΑΣ'.title()}|{'.­ΑΣ'.swapcase()}|{'.­ΑΣ'|title}|{'.­ΑΣ'|capitalize}|{'.­ΑΣ'|lower}|{'.­ΑΣ'|upper})KJ", R"KJ(.­ας|.­ας|.­Ας|.­ας|.­ας|.­ας|.­ας|.­ΑΣ)KJ", true},
+    {R"KJ({'.­Ασ'.lower()}|{'.­Ασ'.capitalize()}|{'.­Ασ'.title()}|{'.­Ασ'.swapcase()}|{'.­Ασ'|title}|{'.­Ασ'|capitalize}|{'.­Ασ'|lower}|{'.­Ασ'|upper})KJ", R"KJ(.­ασ|.­ασ|.­Ασ|.­αΣ|.­ασ|.­ασ|.­ασ|.­ΑΣ)KJ", true},
+    {R"KJ({'.­Α.'.lower()}|{'.­Α.'.capitalize()}|{'.­Α.'.title()}|{'.­Α.'.swapcase()}|{'.­Α.'|title}|{'.­Α.'|capitalize}|{'.­Α.'|lower}|{'.­Α.'|upper})KJ", R"KJ(.­α.|.­α.|.­Α.|.­α.|.­α.|.­α.|.­α.|.­Α.)KJ", true},
+    {R"KJ({'.­Α­'.lower()}|{'.­Α­'.capitalize()}|{'.­Α­'.title()}|{'.­Α­'.swapcase()}|{'.­Α­'|title}|{'.­Α­'|capitalize}|{'.­Α­'|lower}|{'.­Α­'|upper})KJ", R"KJ(.­α­|.­α­|.­Α­|.­α­|.­α­|.­α­|.­α­|.­Α­)KJ", true},
+    {R"KJ({'.­Α '.lower()}|{'.­Α '.capitalize()}|{'.­Α '.title()}|{'.­Α '.swapcase()}|{'.­Α '|title}|{'.­Α '|capitalize}|{'.­Α '|lower}|{'.­Α '|upper})KJ", R"KJ(.­α |.­α |.­Α |.­α |.­α |.­α |.­α |.­Α )KJ", true},
+    {R"KJ({'.­Α-'.lower()}|{'.­Α-'.capitalize()}|{'.­Α-'.title()}|{'.­Α-'.swapcase()}|{'.­Α-'|title}|{'.­Α-'|capitalize}|{'.­Α-'|lower}|{'.­Α-'|upper})KJ", R"KJ(.­α-|.­α-|.­Α-|.­α-|.­α-|.­α-|.­α-|.­Α-)KJ", true},
+    {R"KJ({'.­ΣΑ'.lower()}|{'.­ΣΑ'.capitalize()}|{'.­ΣΑ'.title()}|{'.­ΣΑ'.swapcase()}|{'.­ΣΑ'|title}|{'.­ΣΑ'|capitalize}|{'.­ΣΑ'|lower}|{'.­ΣΑ'|upper})KJ", R"KJ(.­σα|.­σα|.­Σα|.­σα|.­σα|.­σα|.­σα|.­ΣΑ)KJ", true},
+    {R"KJ({'.­ΣΣ'.lower()}|{'.­ΣΣ'.capitalize()}|{'.­ΣΣ'.title()}|{'.­ΣΣ'.swapcase()}|{'.­ΣΣ'|title}|{'.­ΣΣ'|capitalize}|{'.­ΣΣ'|lower}|{'.­ΣΣ'|upper})KJ", R"KJ(.­σς|.­σς|.­Σς|.­σς|.­σς|.­σς|.­σς|.­ΣΣ)KJ", true},
+    {R"KJ({'.­Σσ'.lower()}|{'.­Σσ'.capitalize()}|{'.­Σσ'.title()}|{'.­Σσ'.swapcase()}|{'.­Σσ'|title}|{'.­Σσ'|capitalize}|{'.­Σσ'|lower}|{'.­Σσ'|upper})KJ", R"KJ(.­σσ|.­σσ|.­Σσ|.­σΣ|.­σσ|.­σσ|.­σσ|.­ΣΣ)KJ", true},
+    {R"KJ({'.­Σ.'.lower()}|{'.­Σ.'.capitalize()}|{'.­Σ.'.title()}|{'.­Σ.'.swapcase()}|{'.­Σ.'|title}|{'.­Σ.'|capitalize}|{'.­Σ.'|lower}|{'.­Σ.'|upper})KJ", R"KJ(.­σ.|.­σ.|.­Σ.|.­σ.|.­σ.|.­σ.|.­σ.|.­Σ.)KJ", true},
+    {R"KJ({'.­Σ­'.lower()}|{'.­Σ­'.capitalize()}|{'.­Σ­'.title()}|{'.­Σ­'.swapcase()}|{'.­Σ­'|title}|{'.­Σ­'|capitalize}|{'.­Σ­'|lower}|{'.­Σ­'|upper})KJ", R"KJ(.­σ­|.­σ­|.­Σ­|.­σ­|.­σ­|.­σ­|.­σ­|.­Σ­)KJ", true},
+    {R"KJ({'.­Σ '.lower()}|{'.­Σ '.capitalize()}|{'.­Σ '.title()}|{'.­Σ '.swapcase()}|{'.­Σ '|title}|{'.­Σ '|capitalize}|{'.­Σ '|lower}|{'.­Σ '|upper})KJ", R"KJ(.­σ |.­σ |.­Σ |.­σ |.­σ |.­σ |.­σ |.­Σ )KJ", true},
+    {R"KJ({'.­Σ-'.lower()}|{'.­Σ-'.capitalize()}|{'.­Σ-'.title()}|{'.­Σ-'.swapcase()}|{'.­Σ-'|title}|{'.­Σ-'|capitalize}|{'.­Σ-'|lower}|{'.­Σ-'|upper})KJ", R"KJ(.­σ-|.­σ-|.­Σ-|.­σ-|.­σ-|.­σ-|.­σ-|.­Σ-)KJ", true},
+    {R"KJ({'.­σΑ'.lower()}|{'.­σΑ'.capitalize()}|{'.­σΑ'.title()}|{'.­σΑ'.swapcase()}|{'.­σΑ'|title}|{'.­σΑ'|capitalize}|{'.­σΑ'|lower}|{'.­σΑ'|upper})KJ", R"KJ(.­σα|.­σα|.­Σα|.­Σα|.­σα|.­σα|.­σα|.­ΣΑ)KJ", true},
+    {R"KJ({'.­σΣ'.lower()}|{'.­σΣ'.capitalize()}|{'.­σΣ'.title()}|{'.­σΣ'.swapcase()}|{'.­σΣ'|title}|{'.­σΣ'|capitalize}|{'.­σΣ'|lower}|{'.­σΣ'|upper})KJ", R"KJ(.­σς|.­σς|.­Σς|.­Σς|.­σς|.­σς|.­σς|.­ΣΣ)KJ", true},
+    {R"KJ({'.­σσ'.lower()}|{'.­σσ'.capitalize()}|{'.­σσ'.title()}|{'.­σσ'.swapcase()}|{'.­σσ'|title}|{'.­σσ'|capitalize}|{'.­σσ'|lower}|{'.­σσ'|upper})KJ", R"KJ(.­σσ|.­σσ|.­Σσ|.­ΣΣ|.­σσ|.­σσ|.­σσ|.­ΣΣ)KJ", true},
+    {R"KJ({'.­σ.'.lower()}|{'.­σ.'.capitalize()}|{'.­σ.'.title()}|{'.­σ.'.swapcase()}|{'.­σ.'|title}|{'.­σ.'|capitalize}|{'.­σ.'|lower}|{'.­σ.'|upper})KJ", R"KJ(.­σ.|.­σ.|.­Σ.|.­Σ.|.­σ.|.­σ.|.­σ.|.­Σ.)KJ", true},
+    {R"KJ({'.­σ­'.lower()}|{'.­σ­'.capitalize()}|{'.­σ­'.title()}|{'.­σ­'.swapcase()}|{'.­σ­'|title}|{'.­σ­'|capitalize}|{'.­σ­'|lower}|{'.­σ­'|upper})KJ", R"KJ(.­σ­|.­σ­|.­Σ­|.­Σ­|.­σ­|.­σ­|.­σ­|.­Σ­)KJ", true},
+    {R"KJ({'.­σ '.lower()}|{'.­σ '.capitalize()}|{'.­σ '.title()}|{'.­σ '.swapcase()}|{'.­σ '|title}|{'.­σ '|capitalize}|{'.­σ '|lower}|{'.­σ '|upper})KJ", R"KJ(.­σ |.­σ |.­Σ |.­Σ |.­σ |.­σ |.­σ |.­Σ )KJ", true},
+    {R"KJ({'.­σ-'.lower()}|{'.­σ-'.capitalize()}|{'.­σ-'.title()}|{'.­σ-'.swapcase()}|{'.­σ-'|title}|{'.­σ-'|capitalize}|{'.­σ-'|lower}|{'.­σ-'|upper})KJ", R"KJ(.­σ-|.­σ-|.­Σ-|.­Σ-|.­σ-|.­σ-|.­σ-|.­Σ-)KJ", true},
+    {R"KJ({'.­.Α'.lower()}|{'.­.Α'.capitalize()}|{'.­.Α'.title()}|{'.­.Α'.swapcase()}|{'.­.Α'|title}|{'.­.Α'|capitalize}|{'.­.Α'|lower}|{'.­.Α'|upper})KJ", R"KJ(.­.α|.­.α|.­.Α|.­.α|.­.α|.­.α|.­.α|.­.Α)KJ", true},
+    {R"KJ({'.­.Σ'.lower()}|{'.­.Σ'.capitalize()}|{'.­.Σ'.title()}|{'.­.Σ'.swapcase()}|{'.­.Σ'|title}|{'.­.Σ'|capitalize}|{'.­.Σ'|lower}|{'.­.Σ'|upper})KJ", R"KJ(.­.σ|.­.σ|.­.Σ|.­.σ|.­.σ|.­.σ|.­.σ|.­.Σ)KJ", true},
+    {R"KJ({'.­.σ'.lower()}|{'.­.σ'.capitalize()}|{'.­.σ'.title()}|{'.­.σ'.swapcase()}|{'.­.σ'|title}|{'.­.σ'|capitalize}|{'.­.σ'|lower}|{'.­.σ'|upper})KJ", R"KJ(.­.σ|.­.σ|.­.Σ|.­.Σ|.­.σ|.­.σ|.­.σ|.­.Σ)KJ", true},
+    {R"KJ({'.­..'.lower()}|{'.­..'.capitalize()}|{'.­..'.title()}|{'.­..'.swapcase()}|{'.­..'|title}|{'.­..'|capitalize}|{'.­..'|lower}|{'.­..'|upper})KJ", R"KJ(.­..|.­..|.­..|.­..|.­..|.­..|.­..|.­..)KJ", true},
+    {R"KJ({'.­.­'.lower()}|{'.­.­'.capitalize()}|{'.­.­'.title()}|{'.­.­'.swapcase()}|{'.­.­'|title}|{'.­.­'|capitalize}|{'.­.­'|lower}|{'.­.­'|upper})KJ", R"KJ(.­.­|.­.­|.­.­|.­.­|.­.­|.­.­|.­.­|.­.­)KJ", true},
+    {R"KJ({'.­. '.lower()}|{'.­. '.capitalize()}|{'.­. '.title()}|{'.­. '.swapcase()}|{'.­. '|title}|{'.­. '|capitalize}|{'.­. '|lower}|{'.­. '|upper})KJ", R"KJ(.­. |.­. |.­. |.­. |.­. |.­. |.­. |.­. )KJ", true},
+    {R"KJ({'.­.-'.lower()}|{'.­.-'.capitalize()}|{'.­.-'.title()}|{'.­.-'.swapcase()}|{'.­.-'|title}|{'.­.-'|capitalize}|{'.­.-'|lower}|{'.­.-'|upper})KJ", R"KJ(.­.-|.­.-|.­.-|.­.-|.­.-|.­.-|.­.-|.­.-)KJ", true},
+    {R"KJ({'.­­Α'.lower()}|{'.­­Α'.capitalize()}|{'.­­Α'.title()}|{'.­­Α'.swapcase()}|{'.­­Α'|title}|{'.­­Α'|capitalize}|{'.­­Α'|lower}|{'.­­Α'|upper})KJ", R"KJ(.­­α|.­­α|.­­Α|.­­α|.­­α|.­­α|.­­α|.­­Α)KJ", true},
+    {R"KJ({'.­­Σ'.lower()}|{'.­­Σ'.capitalize()}|{'.­­Σ'.title()}|{'.­­Σ'.swapcase()}|{'.­­Σ'|title}|{'.­­Σ'|capitalize}|{'.­­Σ'|lower}|{'.­­Σ'|upper})KJ", R"KJ(.­­σ|.­­σ|.­­Σ|.­­σ|.­­σ|.­­σ|.­­σ|.­­Σ)KJ", true},
+    {R"KJ({'.­­σ'.lower()}|{'.­­σ'.capitalize()}|{'.­­σ'.title()}|{'.­­σ'.swapcase()}|{'.­­σ'|title}|{'.­­σ'|capitalize}|{'.­­σ'|lower}|{'.­­σ'|upper})KJ", R"KJ(.­­σ|.­­σ|.­­Σ|.­­Σ|.­­σ|.­­σ|.­­σ|.­­Σ)KJ", true},
+    {R"KJ({'.­­.'.lower()}|{'.­­.'.capitalize()}|{'.­­.'.title()}|{'.­­.'.swapcase()}|{'.­­.'|title}|{'.­­.'|capitalize}|{'.­­.'|lower}|{'.­­.'|upper})KJ", R"KJ(.­­.|.­­.|.­­.|.­­.|.­­.|.­­.|.­­.|.­­.)KJ", true},
+    {R"KJ({'.­­­'.lower()}|{'.­­­'.capitalize()}|{'.­­­'.title()}|{'.­­­'.swapcase()}|{'.­­­'|title}|{'.­­­'|capitalize}|{'.­­­'|lower}|{'.­­­'|upper})KJ", R"KJ(.­­­|.­­­|.­­­|.­­­|.­­­|.­­­|.­­­|.­­­)KJ", true},
+    {R"KJ({'.­­ '.lower()}|{'.­­ '.capitalize()}|{'.­­ '.title()}|{'.­­ '.swapcase()}|{'.­­ '|title}|{'.­­ '|capitalize}|{'.­­ '|lower}|{'.­­ '|upper})KJ", R"KJ(.­­ |.­­ |.­­ |.­­ |.­­ |.­­ |.­­ |.­­ )KJ", true},
+    {R"KJ({'.­­-'.lower()}|{'.­­-'.capitalize()}|{'.­­-'.title()}|{'.­­-'.swapcase()}|{'.­­-'|title}|{'.­­-'|capitalize}|{'.­­-'|lower}|{'.­­-'|upper})KJ", R"KJ(.­­-|.­­-|.­­-|.­­-|.­­-|.­­-|.­­-|.­­-)KJ", true},
+    {R"KJ({'.­ Α'.lower()}|{'.­ Α'.capitalize()}|{'.­ Α'.title()}|{'.­ Α'.swapcase()}|{'.­ Α'|title}|{'.­ Α'|capitalize}|{'.­ Α'|lower}|{'.­ Α'|upper})KJ", R"KJ(.­ α|.­ α|.­ Α|.­ α|.­ Α|.­ α|.­ α|.­ Α)KJ", true},
+    {R"KJ({'.­ Σ'.lower()}|{'.­ Σ'.capitalize()}|{'.­ Σ'.title()}|{'.­ Σ'.swapcase()}|{'.­ Σ'|title}|{'.­ Σ'|capitalize}|{'.­ Σ'|lower}|{'.­ Σ'|upper})KJ", R"KJ(.­ σ|.­ σ|.­ Σ|.­ σ|.­ Σ|.­ σ|.­ σ|.­ Σ)KJ", true},
+    {R"KJ({'.­ σ'.lower()}|{'.­ σ'.capitalize()}|{'.­ σ'.title()}|{'.­ σ'.swapcase()}|{'.­ σ'|title}|{'.­ σ'|capitalize}|{'.­ σ'|lower}|{'.­ σ'|upper})KJ", R"KJ(.­ σ|.­ σ|.­ Σ|.­ Σ|.­ Σ|.­ σ|.­ σ|.­ Σ)KJ", true},
+    {R"KJ({'.­ .'.lower()}|{'.­ .'.capitalize()}|{'.­ .'.title()}|{'.­ .'.swapcase()}|{'.­ .'|title}|{'.­ .'|capitalize}|{'.­ .'|lower}|{'.­ .'|upper})KJ", R"KJ(.­ .|.­ .|.­ .|.­ .|.­ .|.­ .|.­ .|.­ .)KJ", true},
+    {R"KJ({'.­ ­'.lower()}|{'.­ ­'.capitalize()}|{'.­ ­'.title()}|{'.­ ­'.swapcase()}|{'.­ ­'|title}|{'.­ ­'|capitalize}|{'.­ ­'|lower}|{'.­ ­'|upper})KJ", R"KJ(.­ ­|.­ ­|.­ ­|.­ ­|.­ ­|.­ ­|.­ ­|.­ ­)KJ", true},
+    {R"KJ({'.­  '.lower()}|{'.­  '.capitalize()}|{'.­  '.title()}|{'.­  '.swapcase()}|{'.­  '|title}|{'.­  '|capitalize}|{'.­  '|lower}|{'.­  '|upper})KJ", R"KJ(.­  |.­  |.­  |.­  |.­  |.­  |.­  |.­  )KJ", true},
+    {R"KJ({'.­ -'.lower()}|{'.­ -'.capitalize()}|{'.­ -'.title()}|{'.­ -'.swapcase()}|{'.­ -'|title}|{'.­ -'|capitalize}|{'.­ -'|lower}|{'.­ -'|upper})KJ", R"KJ(.­ -|.­ -|.­ -|.­ -|.­ -|.­ -|.­ -|.­ -)KJ", true},
+    {R"KJ({'.­-Α'.lower()}|{'.­-Α'.capitalize()}|{'.­-Α'.title()}|{'.­-Α'.swapcase()}|{'.­-Α'|title}|{'.­-Α'|capitalize}|{'.­-Α'|lower}|{'.­-Α'|upper})KJ", R"KJ(.­-α|.­-α|.­-Α|.­-α|.­-Α|.­-α|.­-α|.­-Α)KJ", true},
+    {R"KJ({'.­-Σ'.lower()}|{'.­-Σ'.capitalize()}|{'.­-Σ'.title()}|{'.­-Σ'.swapcase()}|{'.­-Σ'|title}|{'.­-Σ'|capitalize}|{'.­-Σ'|lower}|{'.­-Σ'|upper})KJ", R"KJ(.­-σ|.­-σ|.­-Σ|.­-σ|.­-Σ|.­-σ|.­-σ|.­-Σ)KJ", true},
+    {R"KJ({'.­-σ'.lower()}|{'.­-σ'.capitalize()}|{'.­-σ'.title()}|{'.­-σ'.swapcase()}|{'.­-σ'|title}|{'.­-σ'|capitalize}|{'.­-σ'|lower}|{'.­-σ'|upper})KJ", R"KJ(.­-σ|.­-σ|.­-Σ|.­-Σ|.­-Σ|.­-σ|.­-σ|.­-Σ)KJ", true},
+    {R"KJ({'.­-.'.lower()}|{'.­-.'.capitalize()}|{'.­-.'.title()}|{'.­-.'.swapcase()}|{'.­-.'|title}|{'.­-.'|capitalize}|{'.­-.'|lower}|{'.­-.'|upper})KJ", R"KJ(.­-.|.­-.|.­-.|.­-.|.­-.|.­-.|.­-.|.­-.)KJ", true},
+    {R"KJ({'.­-­'.lower()}|{'.­-­'.capitalize()}|{'.­-­'.title()}|{'.­-­'.swapcase()}|{'.­-­'|title}|{'.­-­'|capitalize}|{'.­-­'|lower}|{'.­-­'|upper})KJ", R"KJ(.­-­|.­-­|.­-­|.­-­|.­-­|.­-­|.­-­|.­-­)KJ", true},
+    {R"KJ({'.­- '.lower()}|{'.­- '.capitalize()}|{'.­- '.title()}|{'.­- '.swapcase()}|{'.­- '|title}|{'.­- '|capitalize}|{'.­- '|lower}|{'.­- '|upper})KJ", R"KJ(.­- |.­- |.­- |.­- |.­- |.­- |.­- |.­- )KJ", true},
+    {R"KJ({'.­--'.lower()}|{'.­--'.capitalize()}|{'.­--'.title()}|{'.­--'.swapcase()}|{'.­--'|title}|{'.­--'|capitalize}|{'.­--'|lower}|{'.­--'|upper})KJ", R"KJ(.­--|.­--|.­--|.­--|.­--|.­--|.­--|.­--)KJ", true},
+    {R"KJ({'. ΑΑ'.lower()}|{'. ΑΑ'.capitalize()}|{'. ΑΑ'.title()}|{'. ΑΑ'.swapcase()}|{'. ΑΑ'|title}|{'. ΑΑ'|capitalize}|{'. ΑΑ'|lower}|{'. ΑΑ'|upper})KJ", R"KJ(. αα|. αα|. Αα|. αα|. Αα|. αα|. αα|. ΑΑ)KJ", true},
+    {R"KJ({'. ΑΣ'.lower()}|{'. ΑΣ'.capitalize()}|{'. ΑΣ'.title()}|{'. ΑΣ'.swapcase()}|{'. ΑΣ'|title}|{'. ΑΣ'|capitalize}|{'. ΑΣ'|lower}|{'. ΑΣ'|upper})KJ", R"KJ(. ας|. ας|. Ας|. ας|. Ασ|. ας|. ας|. ΑΣ)KJ", true},
+    {R"KJ({'. Ασ'.lower()}|{'. Ασ'.capitalize()}|{'. Ασ'.title()}|{'. Ασ'.swapcase()}|{'. Ασ'|title}|{'. Ασ'|capitalize}|{'. Ασ'|lower}|{'. Ασ'|upper})KJ", R"KJ(. ασ|. ασ|. Ασ|. αΣ|. Ασ|. ασ|. ασ|. ΑΣ)KJ", true},
+    {R"KJ({'. Α.'.lower()}|{'. Α.'.capitalize()}|{'. Α.'.title()}|{'. Α.'.swapcase()}|{'. Α.'|title}|{'. Α.'|capitalize}|{'. Α.'|lower}|{'. Α.'|upper})KJ", R"KJ(. α.|. α.|. Α.|. α.|. Α.|. α.|. α.|. Α.)KJ", true},
+    {R"KJ({'. Α­'.lower()}|{'. Α­'.capitalize()}|{'. Α­'.title()}|{'. Α­'.swapcase()}|{'. Α­'|title}|{'. Α­'|capitalize}|{'. Α­'|lower}|{'. Α­'|upper})KJ", R"KJ(. α­|. α­|. Α­|. α­|. Α­|. α­|. α­|. Α­)KJ", true},
+    {R"KJ({'. Α '.lower()}|{'. Α '.capitalize()}|{'. Α '.title()}|{'. Α '.swapcase()}|{'. Α '|title}|{'. Α '|capitalize}|{'. Α '|lower}|{'. Α '|upper})KJ", R"KJ(. α |. α |. Α |. α |. Α |. α |. α |. Α )KJ", true},
+    {R"KJ({'. Α-'.lower()}|{'. Α-'.capitalize()}|{'. Α-'.title()}|{'. Α-'.swapcase()}|{'. Α-'|title}|{'. Α-'|capitalize}|{'. Α-'|lower}|{'. Α-'|upper})KJ", R"KJ(. α-|. α-|. Α-|. α-|. Α-|. α-|. α-|. Α-)KJ", true},
+    {R"KJ({'. ΣΑ'.lower()}|{'. ΣΑ'.capitalize()}|{'. ΣΑ'.title()}|{'. ΣΑ'.swapcase()}|{'. ΣΑ'|title}|{'. ΣΑ'|capitalize}|{'. ΣΑ'|lower}|{'. ΣΑ'|upper})KJ", R"KJ(. σα|. σα|. Σα|. σα|. Σα|. σα|. σα|. ΣΑ)KJ", true},
+    {R"KJ({'. ΣΣ'.lower()}|{'. ΣΣ'.capitalize()}|{'. ΣΣ'.title()}|{'. ΣΣ'.swapcase()}|{'. ΣΣ'|title}|{'. ΣΣ'|capitalize}|{'. ΣΣ'|lower}|{'. ΣΣ'|upper})KJ", R"KJ(. σς|. σς|. Σς|. σς|. Σσ|. σς|. σς|. ΣΣ)KJ", true},
+    {R"KJ({'. Σσ'.lower()}|{'. Σσ'.capitalize()}|{'. Σσ'.title()}|{'. Σσ'.swapcase()}|{'. Σσ'|title}|{'. Σσ'|capitalize}|{'. Σσ'|lower}|{'. Σσ'|upper})KJ", R"KJ(. σσ|. σσ|. Σσ|. σΣ|. Σσ|. σσ|. σσ|. ΣΣ)KJ", true},
+    {R"KJ({'. Σ.'.lower()}|{'. Σ.'.capitalize()}|{'. Σ.'.title()}|{'. Σ.'.swapcase()}|{'. Σ.'|title}|{'. Σ.'|capitalize}|{'. Σ.'|lower}|{'. Σ.'|upper})KJ", R"KJ(. σ.|. σ.|. Σ.|. σ.|. Σ.|. σ.|. σ.|. Σ.)KJ", true},
+    {R"KJ({'. Σ­'.lower()}|{'. Σ­'.capitalize()}|{'. Σ­'.title()}|{'. Σ­'.swapcase()}|{'. Σ­'|title}|{'. Σ­'|capitalize}|{'. Σ­'|lower}|{'. Σ­'|upper})KJ", R"KJ(. σ­|. σ­|. Σ­|. σ­|. Σ­|. σ­|. σ­|. Σ­)KJ", true},
+    {R"KJ({'. Σ '.lower()}|{'. Σ '.capitalize()}|{'. Σ '.title()}|{'. Σ '.swapcase()}|{'. Σ '|title}|{'. Σ '|capitalize}|{'. Σ '|lower}|{'. Σ '|upper})KJ", R"KJ(. σ |. σ |. Σ |. σ |. Σ |. σ |. σ |. Σ )KJ", true},
+    {R"KJ({'. Σ-'.lower()}|{'. Σ-'.capitalize()}|{'. Σ-'.title()}|{'. Σ-'.swapcase()}|{'. Σ-'|title}|{'. Σ-'|capitalize}|{'. Σ-'|lower}|{'. Σ-'|upper})KJ", R"KJ(. σ-|. σ-|. Σ-|. σ-|. Σ-|. σ-|. σ-|. Σ-)KJ", true},
+    {R"KJ({'. σΑ'.lower()}|{'. σΑ'.capitalize()}|{'. σΑ'.title()}|{'. σΑ'.swapcase()}|{'. σΑ'|title}|{'. σΑ'|capitalize}|{'. σΑ'|lower}|{'. σΑ'|upper})KJ", R"KJ(. σα|. σα|. Σα|. Σα|. Σα|. σα|. σα|. ΣΑ)KJ", true},
+    {R"KJ({'. σΣ'.lower()}|{'. σΣ'.capitalize()}|{'. σΣ'.title()}|{'. σΣ'.swapcase()}|{'. σΣ'|title}|{'. σΣ'|capitalize}|{'. σΣ'|lower}|{'. σΣ'|upper})KJ", R"KJ(. σς|. σς|. Σς|. Σς|. Σσ|. σς|. σς|. ΣΣ)KJ", true},
+    {R"KJ({'. σσ'.lower()}|{'. σσ'.capitalize()}|{'. σσ'.title()}|{'. σσ'.swapcase()}|{'. σσ'|title}|{'. σσ'|capitalize}|{'. σσ'|lower}|{'. σσ'|upper})KJ", R"KJ(. σσ|. σσ|. Σσ|. ΣΣ|. Σσ|. σσ|. σσ|. ΣΣ)KJ", true},
+    {R"KJ({'. σ.'.lower()}|{'. σ.'.capitalize()}|{'. σ.'.title()}|{'. σ.'.swapcase()}|{'. σ.'|title}|{'. σ.'|capitalize}|{'. σ.'|lower}|{'. σ.'|upper})KJ", R"KJ(. σ.|. σ.|. Σ.|. Σ.|. Σ.|. σ.|. σ.|. Σ.)KJ", true},
+    {R"KJ({'. σ­'.lower()}|{'. σ­'.capitalize()}|{'. σ­'.title()}|{'. σ­'.swapcase()}|{'. σ­'|title}|{'. σ­'|capitalize}|{'. σ­'|lower}|{'. σ­'|upper})KJ", R"KJ(. σ­|. σ­|. Σ­|. Σ­|. Σ­|. σ­|. σ­|. Σ­)KJ", true},
+    {R"KJ({'. σ '.lower()}|{'. σ '.capitalize()}|{'. σ '.title()}|{'. σ '.swapcase()}|{'. σ '|title}|{'. σ '|capitalize}|{'. σ '|lower}|{'. σ '|upper})KJ", R"KJ(. σ |. σ |. Σ |. Σ |. Σ |. σ |. σ |. Σ )KJ", true},
+    {R"KJ({'. σ-'.lower()}|{'. σ-'.capitalize()}|{'. σ-'.title()}|{'. σ-'.swapcase()}|{'. σ-'|title}|{'. σ-'|capitalize}|{'. σ-'|lower}|{'. σ-'|upper})KJ", R"KJ(. σ-|. σ-|. Σ-|. Σ-|. Σ-|. σ-|. σ-|. Σ-)KJ", true},
+    {R"KJ({'. .Α'.lower()}|{'. .Α'.capitalize()}|{'. .Α'.title()}|{'. .Α'.swapcase()}|{'. .Α'|title}|{'. .Α'|capitalize}|{'. .Α'|lower}|{'. .Α'|upper})KJ", R"KJ(. .α|. .α|. .Α|. .α|. .α|. .α|. .α|. .Α)KJ", true},
+    {R"KJ({'. .Σ'.lower()}|{'. .Σ'.capitalize()}|{'. .Σ'.title()}|{'. .Σ'.swapcase()}|{'. .Σ'|title}|{'. .Σ'|capitalize}|{'. .Σ'|lower}|{'. .Σ'|upper})KJ", R"KJ(. .σ|. .σ|. .Σ|. .σ|. .σ|. .σ|. .σ|. .Σ)KJ", true},
+    {R"KJ({'. .σ'.lower()}|{'. .σ'.capitalize()}|{'. .σ'.title()}|{'. .σ'.swapcase()}|{'. .σ'|title}|{'. .σ'|capitalize}|{'. .σ'|lower}|{'. .σ'|upper})KJ", R"KJ(. .σ|. .σ|. .Σ|. .Σ|. .σ|. .σ|. .σ|. .Σ)KJ", true},
+    {R"KJ({'. ..'.lower()}|{'. ..'.capitalize()}|{'. ..'.title()}|{'. ..'.swapcase()}|{'. ..'|title}|{'. ..'|capitalize}|{'. ..'|lower}|{'. ..'|upper})KJ", R"KJ(. ..|. ..|. ..|. ..|. ..|. ..|. ..|. ..)KJ", true},
+    {R"KJ({'. .­'.lower()}|{'. .­'.capitalize()}|{'. .­'.title()}|{'. .­'.swapcase()}|{'. .­'|title}|{'. .­'|capitalize}|{'. .­'|lower}|{'. .­'|upper})KJ", R"KJ(. .­|. .­|. .­|. .­|. .­|. .­|. .­|. .­)KJ", true},
+    {R"KJ({'. . '.lower()}|{'. . '.capitalize()}|{'. . '.title()}|{'. . '.swapcase()}|{'. . '|title}|{'. . '|capitalize}|{'. . '|lower}|{'. . '|upper})KJ", R"KJ(. . |. . |. . |. . |. . |. . |. . |. . )KJ", true},
+    {R"KJ({'. .-'.lower()}|{'. .-'.capitalize()}|{'. .-'.title()}|{'. .-'.swapcase()}|{'. .-'|title}|{'. .-'|capitalize}|{'. .-'|lower}|{'. .-'|upper})KJ", R"KJ(. .-|. .-|. .-|. .-|. .-|. .-|. .-|. .-)KJ", true},
+    {R"KJ({'. ­Α'.lower()}|{'. ­Α'.capitalize()}|{'. ­Α'.title()}|{'. ­Α'.swapcase()}|{'. ­Α'|title}|{'. ­Α'|capitalize}|{'. ­Α'|lower}|{'. ­Α'|upper})KJ", R"KJ(. ­α|. ­α|. ­Α|. ­α|. ­α|. ­α|. ­α|. ­Α)KJ", true},
+    {R"KJ({'. ­Σ'.lower()}|{'. ­Σ'.capitalize()}|{'. ­Σ'.title()}|{'. ­Σ'.swapcase()}|{'. ­Σ'|title}|{'. ­Σ'|capitalize}|{'. ­Σ'|lower}|{'. ­Σ'|upper})KJ", R"KJ(. ­σ|. ­σ|. ­Σ|. ­σ|. ­σ|. ­σ|. ­σ|. ­Σ)KJ", true},
+    {R"KJ({'. ­σ'.lower()}|{'. ­σ'.capitalize()}|{'. ­σ'.title()}|{'. ­σ'.swapcase()}|{'. ­σ'|title}|{'. ­σ'|capitalize}|{'. ­σ'|lower}|{'. ­σ'|upper})KJ", R"KJ(. ­σ|. ­σ|. ­Σ|. ­Σ|. ­σ|. ­σ|. ­σ|. ­Σ)KJ", true},
+    {R"KJ({'. ­.'.lower()}|{'. ­.'.capitalize()}|{'. ­.'.title()}|{'. ­.'.swapcase()}|{'. ­.'|title}|{'. ­.'|capitalize}|{'. ­.'|lower}|{'. ­.'|upper})KJ", R"KJ(. ­.|. ­.|. ­.|. ­.|. ­.|. ­.|. ­.|. ­.)KJ", true},
+    {R"KJ({'. ­­'.lower()}|{'. ­­'.capitalize()}|{'. ­­'.title()}|{'. ­­'.swapcase()}|{'. ­­'|title}|{'. ­­'|capitalize}|{'. ­­'|lower}|{'. ­­'|upper})KJ", R"KJ(. ­­|. ­­|. ­­|. ­­|. ­­|. ­­|. ­­|. ­­)KJ", true},
+    {R"KJ({'. ­ '.lower()}|{'. ­ '.capitalize()}|{'. ­ '.title()}|{'. ­ '.swapcase()}|{'. ­ '|title}|{'. ­ '|capitalize}|{'. ­ '|lower}|{'. ­ '|upper})KJ", R"KJ(. ­ |. ­ |. ­ |. ­ |. ­ |. ­ |. ­ |. ­ )KJ", true},
+    {R"KJ({'. ­-'.lower()}|{'. ­-'.capitalize()}|{'. ­-'.title()}|{'. ­-'.swapcase()}|{'. ­-'|title}|{'. ­-'|capitalize}|{'. ­-'|lower}|{'. ­-'|upper})KJ", R"KJ(. ­-|. ­-|. ­-|. ­-|. ­-|. ­-|. ­-|. ­-)KJ", true},
+    {R"KJ({'.  Α'.lower()}|{'.  Α'.capitalize()}|{'.  Α'.title()}|{'.  Α'.swapcase()}|{'.  Α'|title}|{'.  Α'|capitalize}|{'.  Α'|lower}|{'.  Α'|upper})KJ", R"KJ(.  α|.  α|.  Α|.  α|.  Α|.  α|.  α|.  Α)KJ", true},
+    {R"KJ({'.  Σ'.lower()}|{'.  Σ'.capitalize()}|{'.  Σ'.title()}|{'.  Σ'.swapcase()}|{'.  Σ'|title}|{'.  Σ'|capitalize}|{'.  Σ'|lower}|{'.  Σ'|upper})KJ", R"KJ(.  σ|.  σ|.  Σ|.  σ|.  Σ|.  σ|.  σ|.  Σ)KJ", true},
+    {R"KJ({'.  σ'.lower()}|{'.  σ'.capitalize()}|{'.  σ'.title()}|{'.  σ'.swapcase()}|{'.  σ'|title}|{'.  σ'|capitalize}|{'.  σ'|lower}|{'.  σ'|upper})KJ", R"KJ(.  σ|.  σ|.  Σ|.  Σ|.  Σ|.  σ|.  σ|.  Σ)KJ", true},
+    {R"KJ({'.  .'.lower()}|{'.  .'.capitalize()}|{'.  .'.title()}|{'.  .'.swapcase()}|{'.  .'|title}|{'.  .'|capitalize}|{'.  .'|lower}|{'.  .'|upper})KJ", R"KJ(.  .|.  .|.  .|.  .|.  .|.  .|.  .|.  .)KJ", true},
+    {R"KJ({'.  ­'.lower()}|{'.  ­'.capitalize()}|{'.  ­'.title()}|{'.  ­'.swapcase()}|{'.  ­'|title}|{'.  ­'|capitalize}|{'.  ­'|lower}|{'.  ­'|upper})KJ", R"KJ(.  ­|.  ­|.  ­|.  ­|.  ­|.  ­|.  ­|.  ­)KJ", true},
+    {R"KJ({'.   '.lower()}|{'.   '.capitalize()}|{'.   '.title()}|{'.   '.swapcase()}|{'.   '|title}|{'.   '|capitalize}|{'.   '|lower}|{'.   '|upper})KJ", R"KJ(.   |.   |.   |.   |.   |.   |.   |.   )KJ", true},
+    {R"KJ({'.  -'.lower()}|{'.  -'.capitalize()}|{'.  -'.title()}|{'.  -'.swapcase()}|{'.  -'|title}|{'.  -'|capitalize}|{'.  -'|lower}|{'.  -'|upper})KJ", R"KJ(.  -|.  -|.  -|.  -|.  -|.  -|.  -|.  -)KJ", true},
+    {R"KJ({'. -Α'.lower()}|{'. -Α'.capitalize()}|{'. -Α'.title()}|{'. -Α'.swapcase()}|{'. -Α'|title}|{'. -Α'|capitalize}|{'. -Α'|lower}|{'. -Α'|upper})KJ", R"KJ(. -α|. -α|. -Α|. -α|. -Α|. -α|. -α|. -Α)KJ", true},
+    {R"KJ({'. -Σ'.lower()}|{'. -Σ'.capitalize()}|{'. -Σ'.title()}|{'. -Σ'.swapcase()}|{'. -Σ'|title}|{'. -Σ'|capitalize}|{'. -Σ'|lower}|{'. -Σ'|upper})KJ", R"KJ(. -σ|. -σ|. -Σ|. -σ|. -Σ|. -σ|. -σ|. -Σ)KJ", true},
+    {R"KJ({'. -σ'.lower()}|{'. -σ'.capitalize()}|{'. -σ'.title()}|{'. -σ'.swapcase()}|{'. -σ'|title}|{'. -σ'|capitalize}|{'. -σ'|lower}|{'. -σ'|upper})KJ", R"KJ(. -σ|. -σ|. -Σ|. -Σ|. -Σ|. -σ|. -σ|. -Σ)KJ", true},
+    {R"KJ({'. -.'.lower()}|{'. -.'.capitalize()}|{'. -.'.title()}|{'. -.'.swapcase()}|{'. -.'|title}|{'. -.'|capitalize}|{'. -.'|lower}|{'. -.'|upper})KJ", R"KJ(. -.|. -.|. -.|. -.|. -.|. -.|. -.|. -.)KJ", true},
+    {R"KJ({'. -­'.lower()}|{'. -­'.capitalize()}|{'. -­'.title()}|{'. -­'.swapcase()}|{'. -­'|title}|{'. -­'|capitalize}|{'. -­'|lower}|{'. -­'|upper})KJ", R"KJ(. -­|. -­|. -­|. -­|. -­|. -­|. -­|. -­)KJ", true},
+    {R"KJ({'. - '.lower()}|{'. - '.capitalize()}|{'. - '.title()}|{'. - '.swapcase()}|{'. - '|title}|{'. - '|capitalize}|{'. - '|lower}|{'. - '|upper})KJ", R"KJ(. - |. - |. - |. - |. - |. - |. - |. - )KJ", true},
+    {R"KJ({'. --'.lower()}|{'. --'.capitalize()}|{'. --'.title()}|{'. --'.swapcase()}|{'. --'|title}|{'. --'|capitalize}|{'. --'|lower}|{'. --'|upper})KJ", R"KJ(. --|. --|. --|. --|. --|. --|. --|. --)KJ", true},
+    {R"KJ({'.-ΑΑ'.lower()}|{'.-ΑΑ'.capitalize()}|{'.-ΑΑ'.title()}|{'.-ΑΑ'.swapcase()}|{'.-ΑΑ'|title}|{'.-ΑΑ'|capitalize}|{'.-ΑΑ'|lower}|{'.-ΑΑ'|upper})KJ", R"KJ(.-αα|.-αα|.-Αα|.-αα|.-Αα|.-αα|.-αα|.-ΑΑ)KJ", true},
+    {R"KJ({'.-ΑΣ'.lower()}|{'.-ΑΣ'.capitalize()}|{'.-ΑΣ'.title()}|{'.-ΑΣ'.swapcase()}|{'.-ΑΣ'|title}|{'.-ΑΣ'|capitalize}|{'.-ΑΣ'|lower}|{'.-ΑΣ'|upper})KJ", R"KJ(.-ας|.-ας|.-Ας|.-ας|.-Ασ|.-ας|.-ας|.-ΑΣ)KJ", true},
+    {R"KJ({'.-Ασ'.lower()}|{'.-Ασ'.capitalize()}|{'.-Ασ'.title()}|{'.-Ασ'.swapcase()}|{'.-Ασ'|title}|{'.-Ασ'|capitalize}|{'.-Ασ'|lower}|{'.-Ασ'|upper})KJ", R"KJ(.-ασ|.-ασ|.-Ασ|.-αΣ|.-Ασ|.-ασ|.-ασ|.-ΑΣ)KJ", true},
+    {R"KJ({'.-Α.'.lower()}|{'.-Α.'.capitalize()}|{'.-Α.'.title()}|{'.-Α.'.swapcase()}|{'.-Α.'|title}|{'.-Α.'|capitalize}|{'.-Α.'|lower}|{'.-Α.'|upper})KJ", R"KJ(.-α.|.-α.|.-Α.|.-α.|.-Α.|.-α.|.-α.|.-Α.)KJ", true},
+    {R"KJ({'.-Α­'.lower()}|{'.-Α­'.capitalize()}|{'.-Α­'.title()}|{'.-Α­'.swapcase()}|{'.-Α­'|title}|{'.-Α­'|capitalize}|{'.-Α­'|lower}|{'.-Α­'|upper})KJ", R"KJ(.-α­|.-α­|.-Α­|.-α­|.-Α­|.-α­|.-α­|.-Α­)KJ", true},
+    {R"KJ({'.-Α '.lower()}|{'.-Α '.capitalize()}|{'.-Α '.title()}|{'.-Α '.swapcase()}|{'.-Α '|title}|{'.-Α '|capitalize}|{'.-Α '|lower}|{'.-Α '|upper})KJ", R"KJ(.-α |.-α |.-Α |.-α |.-Α |.-α |.-α |.-Α )KJ", true},
+    {R"KJ({'.-Α-'.lower()}|{'.-Α-'.capitalize()}|{'.-Α-'.title()}|{'.-Α-'.swapcase()}|{'.-Α-'|title}|{'.-Α-'|capitalize}|{'.-Α-'|lower}|{'.-Α-'|upper})KJ", R"KJ(.-α-|.-α-|.-Α-|.-α-|.-Α-|.-α-|.-α-|.-Α-)KJ", true},
+    {R"KJ({'.-ΣΑ'.lower()}|{'.-ΣΑ'.capitalize()}|{'.-ΣΑ'.title()}|{'.-ΣΑ'.swapcase()}|{'.-ΣΑ'|title}|{'.-ΣΑ'|capitalize}|{'.-ΣΑ'|lower}|{'.-ΣΑ'|upper})KJ", R"KJ(.-σα|.-σα|.-Σα|.-σα|.-Σα|.-σα|.-σα|.-ΣΑ)KJ", true},
+    {R"KJ({'.-ΣΣ'.lower()}|{'.-ΣΣ'.capitalize()}|{'.-ΣΣ'.title()}|{'.-ΣΣ'.swapcase()}|{'.-ΣΣ'|title}|{'.-ΣΣ'|capitalize}|{'.-ΣΣ'|lower}|{'.-ΣΣ'|upper})KJ", R"KJ(.-σς|.-σς|.-Σς|.-σς|.-Σσ|.-σς|.-σς|.-ΣΣ)KJ", true},
+    {R"KJ({'.-Σσ'.lower()}|{'.-Σσ'.capitalize()}|{'.-Σσ'.title()}|{'.-Σσ'.swapcase()}|{'.-Σσ'|title}|{'.-Σσ'|capitalize}|{'.-Σσ'|lower}|{'.-Σσ'|upper})KJ", R"KJ(.-σσ|.-σσ|.-Σσ|.-σΣ|.-Σσ|.-σσ|.-σσ|.-ΣΣ)KJ", true},
+    {R"KJ({'.-Σ.'.lower()}|{'.-Σ.'.capitalize()}|{'.-Σ.'.title()}|{'.-Σ.'.swapcase()}|{'.-Σ.'|title}|{'.-Σ.'|capitalize}|{'.-Σ.'|lower}|{'.-Σ.'|upper})KJ", R"KJ(.-σ.|.-σ.|.-Σ.|.-σ.|.-Σ.|.-σ.|.-σ.|.-Σ.)KJ", true},
+    {R"KJ({'.-Σ­'.lower()}|{'.-Σ­'.capitalize()}|{'.-Σ­'.title()}|{'.-Σ­'.swapcase()}|{'.-Σ­'|title}|{'.-Σ­'|capitalize}|{'.-Σ­'|lower}|{'.-Σ­'|upper})KJ", R"KJ(.-σ­|.-σ­|.-Σ­|.-σ­|.-Σ­|.-σ­|.-σ­|.-Σ­)KJ", true},
+    {R"KJ({'.-Σ '.lower()}|{'.-Σ '.capitalize()}|{'.-Σ '.title()}|{'.-Σ '.swapcase()}|{'.-Σ '|title}|{'.-Σ '|capitalize}|{'.-Σ '|lower}|{'.-Σ '|upper})KJ", R"KJ(.-σ |.-σ |.-Σ |.-σ |.-Σ |.-σ |.-σ |.-Σ )KJ", true},
+    {R"KJ({'.-Σ-'.lower()}|{'.-Σ-'.capitalize()}|{'.-Σ-'.title()}|{'.-Σ-'.swapcase()}|{'.-Σ-'|title}|{'.-Σ-'|capitalize}|{'.-Σ-'|lower}|{'.-Σ-'|upper})KJ", R"KJ(.-σ-|.-σ-|.-Σ-|.-σ-|.-Σ-|.-σ-|.-σ-|.-Σ-)KJ", true},
+    {R"KJ({'.-σΑ'.lower()}|{'.-σΑ'.capitalize()}|{'.-σΑ'.title()}|{'.-σΑ'.swapcase()}|{'.-σΑ'|title}|{'.-σΑ'|capitalize}|{'.-σΑ'|lower}|{'.-σΑ'|upper})KJ", R"KJ(.-σα|.-σα|.-Σα|.-Σα|.-Σα|.-σα|.-σα|.-ΣΑ)KJ", true},
+    {R"KJ({'.-σΣ'.lower()}|{'.-σΣ'.capitalize()}|{'.-σΣ'.title()}|{'.-σΣ'.swapcase()}|{'.-σΣ'|title}|{'.-σΣ'|capitalize}|{'.-σΣ'|lower}|{'.-σΣ'|upper})KJ", R"KJ(.-σς|.-σς|.-Σς|.-Σς|.-Σσ|.-σς|.-σς|.-ΣΣ)KJ", true},
+    {R"KJ({'.-σσ'.lower()}|{'.-σσ'.capitalize()}|{'.-σσ'.title()}|{'.-σσ'.swapcase()}|{'.-σσ'|title}|{'.-σσ'|capitalize}|{'.-σσ'|lower}|{'.-σσ'|upper})KJ", R"KJ(.-σσ|.-σσ|.-Σσ|.-ΣΣ|.-Σσ|.-σσ|.-σσ|.-ΣΣ)KJ", true},
+    {R"KJ({'.-σ.'.lower()}|{'.-σ.'.capitalize()}|{'.-σ.'.title()}|{'.-σ.'.swapcase()}|{'.-σ.'|title}|{'.-σ.'|capitalize}|{'.-σ.'|lower}|{'.-σ.'|upper})KJ", R"KJ(.-σ.|.-σ.|.-Σ.|.-Σ.|.-Σ.|.-σ.|.-σ.|.-Σ.)KJ", true},
+    {R"KJ({'.-σ­'.lower()}|{'.-σ­'.capitalize()}|{'.-σ­'.title()}|{'.-σ­'.swapcase()}|{'.-σ­'|title}|{'.-σ­'|capitalize}|{'.-σ­'|lower}|{'.-σ­'|upper})KJ", R"KJ(.-σ­|.-σ­|.-Σ­|.-Σ­|.-Σ­|.-σ­|.-σ­|.-Σ­)KJ", true},
+    {R"KJ({'.-σ '.lower()}|{'.-σ '.capitalize()}|{'.-σ '.title()}|{'.-σ '.swapcase()}|{'.-σ '|title}|{'.-σ '|capitalize}|{'.-σ '|lower}|{'.-σ '|upper})KJ", R"KJ(.-σ |.-σ |.-Σ |.-Σ |.-Σ |.-σ |.-σ |.-Σ )KJ", true},
+    {R"KJ({'.-σ-'.lower()}|{'.-σ-'.capitalize()}|{'.-σ-'.title()}|{'.-σ-'.swapcase()}|{'.-σ-'|title}|{'.-σ-'|capitalize}|{'.-σ-'|lower}|{'.-σ-'|upper})KJ", R"KJ(.-σ-|.-σ-|.-Σ-|.-Σ-|.-Σ-|.-σ-|.-σ-|.-Σ-)KJ", true},
+    {R"KJ({'.-.Α'.lower()}|{'.-.Α'.capitalize()}|{'.-.Α'.title()}|{'.-.Α'.swapcase()}|{'.-.Α'|title}|{'.-.Α'|capitalize}|{'.-.Α'|lower}|{'.-.Α'|upper})KJ", R"KJ(.-.α|.-.α|.-.Α|.-.α|.-.α|.-.α|.-.α|.-.Α)KJ", true},
+    {R"KJ({'.-.Σ'.lower()}|{'.-.Σ'.capitalize()}|{'.-.Σ'.title()}|{'.-.Σ'.swapcase()}|{'.-.Σ'|title}|{'.-.Σ'|capitalize}|{'.-.Σ'|lower}|{'.-.Σ'|upper})KJ", R"KJ(.-.σ|.-.σ|.-.Σ|.-.σ|.-.σ|.-.σ|.-.σ|.-.Σ)KJ", true},
+    {R"KJ({'.-.σ'.lower()}|{'.-.σ'.capitalize()}|{'.-.σ'.title()}|{'.-.σ'.swapcase()}|{'.-.σ'|title}|{'.-.σ'|capitalize}|{'.-.σ'|lower}|{'.-.σ'|upper})KJ", R"KJ(.-.σ|.-.σ|.-.Σ|.-.Σ|.-.σ|.-.σ|.-.σ|.-.Σ)KJ", true},
+    {R"KJ({'.-..'.lower()}|{'.-..'.capitalize()}|{'.-..'.title()}|{'.-..'.swapcase()}|{'.-..'|title}|{'.-..'|capitalize}|{'.-..'|lower}|{'.-..'|upper})KJ", R"KJ(.-..|.-..|.-..|.-..|.-..|.-..|.-..|.-..)KJ", true},
+    {R"KJ({'.-.­'.lower()}|{'.-.­'.capitalize()}|{'.-.­'.title()}|{'.-.­'.swapcase()}|{'.-.­'|title}|{'.-.­'|capitalize}|{'.-.­'|lower}|{'.-.­'|upper})KJ", R"KJ(.-.­|.-.­|.-.­|.-.­|.-.­|.-.­|.-.­|.-.­)KJ", true},
+    {R"KJ({'.-. '.lower()}|{'.-. '.capitalize()}|{'.-. '.title()}|{'.-. '.swapcase()}|{'.-. '|title}|{'.-. '|capitalize}|{'.-. '|lower}|{'.-. '|upper})KJ", R"KJ(.-. |.-. |.-. |.-. |.-. |.-. |.-. |.-. )KJ", true},
+    {R"KJ({'.-.-'.lower()}|{'.-.-'.capitalize()}|{'.-.-'.title()}|{'.-.-'.swapcase()}|{'.-.-'|title}|{'.-.-'|capitalize}|{'.-.-'|lower}|{'.-.-'|upper})KJ", R"KJ(.-.-|.-.-|.-.-|.-.-|.-.-|.-.-|.-.-|.-.-)KJ", true},
+    {R"KJ({'.-­Α'.lower()}|{'.-­Α'.capitalize()}|{'.-­Α'.title()}|{'.-­Α'.swapcase()}|{'.-­Α'|title}|{'.-­Α'|capitalize}|{'.-­Α'|lower}|{'.-­Α'|upper})KJ", R"KJ(.-­α|.-­α|.-­Α|.-­α|.-­α|.-­α|.-­α|.-­Α)KJ", true},
+    {R"KJ({'.-­Σ'.lower()}|{'.-­Σ'.capitalize()}|{'.-­Σ'.title()}|{'.-­Σ'.swapcase()}|{'.-­Σ'|title}|{'.-­Σ'|capitalize}|{'.-­Σ'|lower}|{'.-­Σ'|upper})KJ", R"KJ(.-­σ|.-­σ|.-­Σ|.-­σ|.-­σ|.-­σ|.-­σ|.-­Σ)KJ", true},
+    {R"KJ({'.-­σ'.lower()}|{'.-­σ'.capitalize()}|{'.-­σ'.title()}|{'.-­σ'.swapcase()}|{'.-­σ'|title}|{'.-­σ'|capitalize}|{'.-­σ'|lower}|{'.-­σ'|upper})KJ", R"KJ(.-­σ|.-­σ|.-­Σ|.-­Σ|.-­σ|.-­σ|.-­σ|.-­Σ)KJ", true},
+    {R"KJ({'.-­.'.lower()}|{'.-­.'.capitalize()}|{'.-­.'.title()}|{'.-­.'.swapcase()}|{'.-­.'|title}|{'.-­.'|capitalize}|{'.-­.'|lower}|{'.-­.'|upper})KJ", R"KJ(.-­.|.-­.|.-­.|.-­.|.-­.|.-­.|.-­.|.-­.)KJ", true},
+    {R"KJ({'.-­­'.lower()}|{'.-­­'.capitalize()}|{'.-­­'.title()}|{'.-­­'.swapcase()}|{'.-­­'|title}|{'.-­­'|capitalize}|{'.-­­'|lower}|{'.-­­'|upper})KJ", R"KJ(.-­­|.-­­|.-­­|.-­­|.-­­|.-­­|.-­­|.-­­)KJ", true},
+    {R"KJ({'.-­ '.lower()}|{'.-­ '.capitalize()}|{'.-­ '.title()}|{'.-­ '.swapcase()}|{'.-­ '|title}|{'.-­ '|capitalize}|{'.-­ '|lower}|{'.-­ '|upper})KJ", R"KJ(.-­ |.-­ |.-­ |.-­ |.-­ |.-­ |.-­ |.-­ )KJ", true},
+    {R"KJ({'.-­-'.lower()}|{'.-­-'.capitalize()}|{'.-­-'.title()}|{'.-­-'.swapcase()}|{'.-­-'|title}|{'.-­-'|capitalize}|{'.-­-'|lower}|{'.-­-'|upper})KJ", R"KJ(.-­-|.-­-|.-­-|.-­-|.-­-|.-­-|.-­-|.-­-)KJ", true},
+    {R"KJ({'.- Α'.lower()}|{'.- Α'.capitalize()}|{'.- Α'.title()}|{'.- Α'.swapcase()}|{'.- Α'|title}|{'.- Α'|capitalize}|{'.- Α'|lower}|{'.- Α'|upper})KJ", R"KJ(.- α|.- α|.- Α|.- α|.- Α|.- α|.- α|.- Α)KJ", true},
+    {R"KJ({'.- Σ'.lower()}|{'.- Σ'.capitalize()}|{'.- Σ'.title()}|{'.- Σ'.swapcase()}|{'.- Σ'|title}|{'.- Σ'|capitalize}|{'.- Σ'|lower}|{'.- Σ'|upper})KJ", R"KJ(.- σ|.- σ|.- Σ|.- σ|.- Σ|.- σ|.- σ|.- Σ)KJ", true},
+    {R"KJ({'.- σ'.lower()}|{'.- σ'.capitalize()}|{'.- σ'.title()}|{'.- σ'.swapcase()}|{'.- σ'|title}|{'.- σ'|capitalize}|{'.- σ'|lower}|{'.- σ'|upper})KJ", R"KJ(.- σ|.- σ|.- Σ|.- Σ|.- Σ|.- σ|.- σ|.- Σ)KJ", true},
+    {R"KJ({'.- .'.lower()}|{'.- .'.capitalize()}|{'.- .'.title()}|{'.- .'.swapcase()}|{'.- .'|title}|{'.- .'|capitalize}|{'.- .'|lower}|{'.- .'|upper})KJ", R"KJ(.- .|.- .|.- .|.- .|.- .|.- .|.- .|.- .)KJ", true},
+    {R"KJ({'.- ­'.lower()}|{'.- ­'.capitalize()}|{'.- ­'.title()}|{'.- ­'.swapcase()}|{'.- ­'|title}|{'.- ­'|capitalize}|{'.- ­'|lower}|{'.- ­'|upper})KJ", R"KJ(.- ­|.- ­|.- ­|.- ­|.- ­|.- ­|.- ­|.- ­)KJ", true},
+    {R"KJ({'.-  '.lower()}|{'.-  '.capitalize()}|{'.-  '.title()}|{'.-  '.swapcase()}|{'.-  '|title}|{'.-  '|capitalize}|{'.-  '|lower}|{'.-  '|upper})KJ", R"KJ(.-  |.-  |.-  |.-  |.-  |.-  |.-  |.-  )KJ", true},
+    {R"KJ({'.- -'.lower()}|{'.- -'.capitalize()}|{'.- -'.title()}|{'.- -'.swapcase()}|{'.- -'|title}|{'.- -'|capitalize}|{'.- -'|lower}|{'.- -'|upper})KJ", R"KJ(.- -|.- -|.- -|.- -|.- -|.- -|.- -|.- -)KJ", true},
+    {R"KJ({'.--Α'.lower()}|{'.--Α'.capitalize()}|{'.--Α'.title()}|{'.--Α'.swapcase()}|{'.--Α'|title}|{'.--Α'|capitalize}|{'.--Α'|lower}|{'.--Α'|upper})KJ", R"KJ(.--α|.--α|.--Α|.--α|.--Α|.--α|.--α|.--Α)KJ", true},
+    {R"KJ({'.--Σ'.lower()}|{'.--Σ'.capitalize()}|{'.--Σ'.title()}|{'.--Σ'.swapcase()}|{'.--Σ'|title}|{'.--Σ'|capitalize}|{'.--Σ'|lower}|{'.--Σ'|upper})KJ", R"KJ(.--σ|.--σ|.--Σ|.--σ|.--Σ|.--σ|.--σ|.--Σ)KJ", true},
+    {R"KJ({'.--σ'.lower()}|{'.--σ'.capitalize()}|{'.--σ'.title()}|{'.--σ'.swapcase()}|{'.--σ'|title}|{'.--σ'|capitalize}|{'.--σ'|lower}|{'.--σ'|upper})KJ", R"KJ(.--σ|.--σ|.--Σ|.--Σ|.--Σ|.--σ|.--σ|.--Σ)KJ", true},
+    {R"KJ({'.--.'.lower()}|{'.--.'.capitalize()}|{'.--.'.title()}|{'.--.'.swapcase()}|{'.--.'|title}|{'.--.'|capitalize}|{'.--.'|lower}|{'.--.'|upper})KJ", R"KJ(.--.|.--.|.--.|.--.|.--.|.--.|.--.|.--.)KJ", true},
+    {R"KJ({'.--­'.lower()}|{'.--­'.capitalize()}|{'.--­'.title()}|{'.--­'.swapcase()}|{'.--­'|title}|{'.--­'|capitalize}|{'.--­'|lower}|{'.--­'|upper})KJ", R"KJ(.--­|.--­|.--­|.--­|.--­|.--­|.--­|.--­)KJ", true},
+    {R"KJ({'.-- '.lower()}|{'.-- '.capitalize()}|{'.-- '.title()}|{'.-- '.swapcase()}|{'.-- '|title}|{'.-- '|capitalize}|{'.-- '|lower}|{'.-- '|upper})KJ", R"KJ(.-- |.-- |.-- |.-- |.-- |.-- |.-- |.-- )KJ", true},
+    {R"KJ({'.---'.lower()}|{'.---'.capitalize()}|{'.---'.title()}|{'.---'.swapcase()}|{'.---'|title}|{'.---'|capitalize}|{'.---'|lower}|{'.---'|upper})KJ", R"KJ(.---|.---|.---|.---|.---|.---|.---|.---)KJ", true},
+    {R"KJ({'­ΑΑΑ'.lower()}|{'­ΑΑΑ'.capitalize()}|{'­ΑΑΑ'.title()}|{'­ΑΑΑ'.swapcase()}|{'­ΑΑΑ'|title}|{'­ΑΑΑ'|capitalize}|{'­ΑΑΑ'|lower}|{'­ΑΑΑ'|upper})KJ", R"KJ(­ααα|­ααα|­Ααα|­ααα|­ααα|­ααα|­ααα|­ΑΑΑ)KJ", true},
+    {R"KJ({'­ΑΑΣ'.lower()}|{'­ΑΑΣ'.capitalize()}|{'­ΑΑΣ'.title()}|{'­ΑΑΣ'.swapcase()}|{'­ΑΑΣ'|title}|{'­ΑΑΣ'|capitalize}|{'­ΑΑΣ'|lower}|{'­ΑΑΣ'|upper})KJ", R"KJ(­αας|­αας|­Αας|­αας|­αας|­αας|­αας|­ΑΑΣ)KJ", true},
+    {R"KJ({'­ΑΑσ'.lower()}|{'­ΑΑσ'.capitalize()}|{'­ΑΑσ'.title()}|{'­ΑΑσ'.swapcase()}|{'­ΑΑσ'|title}|{'­ΑΑσ'|capitalize}|{'­ΑΑσ'|lower}|{'­ΑΑσ'|upper})KJ", R"KJ(­αασ|­αασ|­Αασ|­ααΣ|­αασ|­αασ|­αασ|­ΑΑΣ)KJ", true},
+    {R"KJ({'­ΑΑ.'.lower()}|{'­ΑΑ.'.capitalize()}|{'­ΑΑ.'.title()}|{'­ΑΑ.'.swapcase()}|{'­ΑΑ.'|title}|{'­ΑΑ.'|capitalize}|{'­ΑΑ.'|lower}|{'­ΑΑ.'|upper})KJ", R"KJ(­αα.|­αα.|­Αα.|­αα.|­αα.|­αα.|­αα.|­ΑΑ.)KJ", true},
+    {R"KJ({'­ΑΑ­'.lower()}|{'­ΑΑ­'.capitalize()}|{'­ΑΑ­'.title()}|{'­ΑΑ­'.swapcase()}|{'­ΑΑ­'|title}|{'­ΑΑ­'|capitalize}|{'­ΑΑ­'|lower}|{'­ΑΑ­'|upper})KJ", R"KJ(­αα­|­αα­|­Αα­|­αα­|­αα­|­αα­|­αα­|­ΑΑ­)KJ", true},
+    {R"KJ({'­ΑΑ '.lower()}|{'­ΑΑ '.capitalize()}|{'­ΑΑ '.title()}|{'­ΑΑ '.swapcase()}|{'­ΑΑ '|title}|{'­ΑΑ '|capitalize}|{'­ΑΑ '|lower}|{'­ΑΑ '|upper})KJ", R"KJ(­αα |­αα |­Αα |­αα |­αα |­αα |­αα |­ΑΑ )KJ", true},
+    {R"KJ({'­ΑΑ-'.lower()}|{'­ΑΑ-'.capitalize()}|{'­ΑΑ-'.title()}|{'­ΑΑ-'.swapcase()}|{'­ΑΑ-'|title}|{'­ΑΑ-'|capitalize}|{'­ΑΑ-'|lower}|{'­ΑΑ-'|upper})KJ", R"KJ(­αα-|­αα-|­Αα-|­αα-|­αα-|­αα-|­αα-|­ΑΑ-)KJ", true},
+    {R"KJ({'­ΑΣΑ'.lower()}|{'­ΑΣΑ'.capitalize()}|{'­ΑΣΑ'.title()}|{'­ΑΣΑ'.swapcase()}|{'­ΑΣΑ'|title}|{'­ΑΣΑ'|capitalize}|{'­ΑΣΑ'|lower}|{'­ΑΣΑ'|upper})KJ", R"KJ(­ασα|­ασα|­Ασα|­ασα|­ασα|­ασα|­ασα|­ΑΣΑ)KJ", true},
+    {R"KJ({'­ΑΣΣ'.lower()}|{'­ΑΣΣ'.capitalize()}|{'­ΑΣΣ'.title()}|{'­ΑΣΣ'.swapcase()}|{'­ΑΣΣ'|title}|{'­ΑΣΣ'|capitalize}|{'­ΑΣΣ'|lower}|{'­ΑΣΣ'|upper})KJ", R"KJ(­ασς|­ασς|­Ασς|­ασς|­ασς|­ασς|­ασς|­ΑΣΣ)KJ", true},
+    {R"KJ({'­ΑΣσ'.lower()}|{'­ΑΣσ'.capitalize()}|{'­ΑΣσ'.title()}|{'­ΑΣσ'.swapcase()}|{'­ΑΣσ'|title}|{'­ΑΣσ'|capitalize}|{'­ΑΣσ'|lower}|{'­ΑΣσ'|upper})KJ", R"KJ(­ασσ|­ασσ|­Ασσ|­ασΣ|­ασσ|­ασσ|­ασσ|­ΑΣΣ)KJ", true},
+    {R"KJ({'­ΑΣ.'.lower()}|{'­ΑΣ.'.capitalize()}|{'­ΑΣ.'.title()}|{'­ΑΣ.'.swapcase()}|{'­ΑΣ.'|title}|{'­ΑΣ.'|capitalize}|{'­ΑΣ.'|lower}|{'­ΑΣ.'|upper})KJ", R"KJ(­ας.|­ας.|­Ας.|­ας.|­ας.|­ας.|­ας.|­ΑΣ.)KJ", true},
+    {R"KJ({'­ΑΣ­'.lower()}|{'­ΑΣ­'.capitalize()}|{'­ΑΣ­'.title()}|{'­ΑΣ­'.swapcase()}|{'­ΑΣ­'|title}|{'­ΑΣ­'|capitalize}|{'­ΑΣ­'|lower}|{'­ΑΣ­'|upper})KJ", R"KJ(­ας­|­ας­|­Ας­|­ας­|­ας­|­ας­|­ας­|­ΑΣ­)KJ", true},
+    {R"KJ({'­ΑΣ '.lower()}|{'­ΑΣ '.capitalize()}|{'­ΑΣ '.title()}|{'­ΑΣ '.swapcase()}|{'­ΑΣ '|title}|{'­ΑΣ '|capitalize}|{'­ΑΣ '|lower}|{'­ΑΣ '|upper})KJ", R"KJ(­ας |­ας |­Ας |­ας |­ας |­ας |­ας |­ΑΣ )KJ", true},
+    {R"KJ({'­ΑΣ-'.lower()}|{'­ΑΣ-'.capitalize()}|{'­ΑΣ-'.title()}|{'­ΑΣ-'.swapcase()}|{'­ΑΣ-'|title}|{'­ΑΣ-'|capitalize}|{'­ΑΣ-'|lower}|{'­ΑΣ-'|upper})KJ", R"KJ(­ας-|­ας-|­Ας-|­ας-|­ας-|­ας-|­ας-|­ΑΣ-)KJ", true},
+    {R"KJ({'­ΑσΑ'.lower()}|{'­ΑσΑ'.capitalize()}|{'­ΑσΑ'.title()}|{'­ΑσΑ'.swapcase()}|{'­ΑσΑ'|title}|{'­ΑσΑ'|capitalize}|{'­ΑσΑ'|lower}|{'­ΑσΑ'|upper})KJ", R"KJ(­ασα|­ασα|­Ασα|­αΣα|­ασα|­ασα|­ασα|­ΑΣΑ)KJ", true},
+    {R"KJ({'­ΑσΣ'.lower()}|{'­ΑσΣ'.capitalize()}|{'­ΑσΣ'.title()}|{'­ΑσΣ'.swapcase()}|{'­ΑσΣ'|title}|{'­ΑσΣ'|capitalize}|{'­ΑσΣ'|lower}|{'­ΑσΣ'|upper})KJ", R"KJ(­ασς|­ασς|­Ασς|­αΣς|­ασς|­ασς|­ασς|­ΑΣΣ)KJ", true},
+    {R"KJ({'­Ασσ'.lower()}|{'­Ασσ'.capitalize()}|{'­Ασσ'.title()}|{'­Ασσ'.swapcase()}|{'­Ασσ'|title}|{'­Ασσ'|capitalize}|{'­Ασσ'|lower}|{'­Ασσ'|upper})KJ", R"KJ(­ασσ|­ασσ|­Ασσ|­αΣΣ|­ασσ|­ασσ|­ασσ|­ΑΣΣ)KJ", true},
+    {R"KJ({'­Ασ.'.lower()}|{'­Ασ.'.capitalize()}|{'­Ασ.'.title()}|{'­Ασ.'.swapcase()}|{'­Ασ.'|title}|{'­Ασ.'|capitalize}|{'­Ασ.'|lower}|{'­Ασ.'|upper})KJ", R"KJ(­ασ.|­ασ.|­Ασ.|­αΣ.|­ασ.|­ασ.|­ασ.|­ΑΣ.)KJ", true},
+    {R"KJ({'­Ασ­'.lower()}|{'­Ασ­'.capitalize()}|{'­Ασ­'.title()}|{'­Ασ­'.swapcase()}|{'­Ασ­'|title}|{'­Ασ­'|capitalize}|{'­Ασ­'|lower}|{'­Ασ­'|upper})KJ", R"KJ(­ασ­|­ασ­|­Ασ­|­αΣ­|­ασ­|­ασ­|­ασ­|­ΑΣ­)KJ", true},
+    {R"KJ({'­Ασ '.lower()}|{'­Ασ '.capitalize()}|{'­Ασ '.title()}|{'­Ασ '.swapcase()}|{'­Ασ '|title}|{'­Ασ '|capitalize}|{'­Ασ '|lower}|{'­Ασ '|upper})KJ", R"KJ(­ασ |­ασ |­Ασ |­αΣ |­ασ |­ασ |­ασ |­ΑΣ )KJ", true},
+    {R"KJ({'­Ασ-'.lower()}|{'­Ασ-'.capitalize()}|{'­Ασ-'.title()}|{'­Ασ-'.swapcase()}|{'­Ασ-'|title}|{'­Ασ-'|capitalize}|{'­Ασ-'|lower}|{'­Ασ-'|upper})KJ", R"KJ(­ασ-|­ασ-|­Ασ-|­αΣ-|­ασ-|­ασ-|­ασ-|­ΑΣ-)KJ", true},
+    {R"KJ({'­Α.Α'.lower()}|{'­Α.Α'.capitalize()}|{'­Α.Α'.title()}|{'­Α.Α'.swapcase()}|{'­Α.Α'|title}|{'­Α.Α'|capitalize}|{'­Α.Α'|lower}|{'­Α.Α'|upper})KJ", R"KJ(­α.α|­α.α|­Α.Α|­α.α|­α.α|­α.α|­α.α|­Α.Α)KJ", true},
+    {R"KJ({'­Α.Σ'.lower()}|{'­Α.Σ'.capitalize()}|{'­Α.Σ'.title()}|{'­Α.Σ'.swapcase()}|{'­Α.Σ'|title}|{'­Α.Σ'|capitalize}|{'­Α.Σ'|lower}|{'­Α.Σ'|upper})KJ", R"KJ(­α.ς|­α.ς|­Α.Σ|­α.ς|­α.ς|­α.ς|­α.ς|­Α.Σ)KJ", true},
+    {R"KJ({'­Α.σ'.lower()}|{'­Α.σ'.capitalize()}|{'­Α.σ'.title()}|{'­Α.σ'.swapcase()}|{'­Α.σ'|title}|{'­Α.σ'|capitalize}|{'­Α.σ'|lower}|{'­Α.σ'|upper})KJ", R"KJ(­α.σ|­α.σ|­Α.Σ|­α.Σ|­α.σ|­α.σ|­α.σ|­Α.Σ)KJ", true},
+    {R"KJ({'­Α..'.lower()}|{'­Α..'.capitalize()}|{'­Α..'.title()}|{'­Α..'.swapcase()}|{'­Α..'|title}|{'­Α..'|capitalize}|{'­Α..'|lower}|{'­Α..'|upper})KJ", R"KJ(­α..|­α..|­Α..|­α..|­α..|­α..|­α..|­Α..)KJ", true},
+    {R"KJ({'­Α.­'.lower()}|{'­Α.­'.capitalize()}|{'­Α.­'.title()}|{'­Α.­'.swapcase()}|{'­Α.­'|title}|{'­Α.­'|capitalize}|{'­Α.­'|lower}|{'­Α.­'|upper})KJ", R"KJ(­α.­|­α.­|­Α.­|­α.­|­α.­|­α.­|­α.­|­Α.­)KJ", true},
+    {R"KJ({'­Α. '.lower()}|{'­Α. '.capitalize()}|{'­Α. '.title()}|{'­Α. '.swapcase()}|{'­Α. '|title}|{'­Α. '|capitalize}|{'­Α. '|lower}|{'­Α. '|upper})KJ", R"KJ(­α. |­α. |­Α. |­α. |­α. |­α. |­α. |­Α. )KJ", true},
+    {R"KJ({'­Α.-'.lower()}|{'­Α.-'.capitalize()}|{'­Α.-'.title()}|{'­Α.-'.swapcase()}|{'­Α.-'|title}|{'­Α.-'|capitalize}|{'­Α.-'|lower}|{'­Α.-'|upper})KJ", R"KJ(­α.-|­α.-|­Α.-|­α.-|­α.-|­α.-|­α.-|­Α.-)KJ", true},
+    {R"KJ({'­Α­Α'.lower()}|{'­Α­Α'.capitalize()}|{'­Α­Α'.title()}|{'­Α­Α'.swapcase()}|{'­Α­Α'|title}|{'­Α­Α'|capitalize}|{'­Α­Α'|lower}|{'­Α­Α'|upper})KJ", R"KJ(­α­α|­α­α|­Α­Α|­α­α|­α­α|­α­α|­α­α|­Α­Α)KJ", true},
+    {R"KJ({'­Α­Σ'.lower()}|{'­Α­Σ'.capitalize()}|{'­Α­Σ'.title()}|{'­Α­Σ'.swapcase()}|{'­Α­Σ'|title}|{'­Α­Σ'|capitalize}|{'­Α­Σ'|lower}|{'­Α­Σ'|upper})KJ", R"KJ(­α­ς|­α­ς|­Α­Σ|­α­ς|­α­ς|­α­ς|­α­ς|­Α­Σ)KJ", true},
+    {R"KJ({'­Α­σ'.lower()}|{'­Α­σ'.capitalize()}|{'­Α­σ'.title()}|{'­Α­σ'.swapcase()}|{'­Α­σ'|title}|{'­Α­σ'|capitalize}|{'­Α­σ'|lower}|{'­Α­σ'|upper})KJ", R"KJ(­α­σ|­α­σ|­Α­Σ|­α­Σ|­α­σ|­α­σ|­α­σ|­Α­Σ)KJ", true},
+    {R"KJ({'­Α­.'.lower()}|{'­Α­.'.capitalize()}|{'­Α­.'.title()}|{'­Α­.'.swapcase()}|{'­Α­.'|title}|{'­Α­.'|capitalize}|{'­Α­.'|lower}|{'­Α­.'|upper})KJ", R"KJ(­α­.|­α­.|­Α­.|­α­.|­α­.|­α­.|­α­.|­Α­.)KJ", true},
+    {R"KJ({'­Α­­'.lower()}|{'­Α­­'.capitalize()}|{'­Α­­'.title()}|{'­Α­­'.swapcase()}|{'­Α­­'|title}|{'­Α­­'|capitalize}|{'­Α­­'|lower}|{'­Α­­'|upper})KJ", R"KJ(­α­­|­α­­|­Α­­|­α­­|­α­­|­α­­|­α­­|­Α­­)KJ", true},
+    {R"KJ({'­Α­ '.lower()}|{'­Α­ '.capitalize()}|{'­Α­ '.title()}|{'­Α­ '.swapcase()}|{'­Α­ '|title}|{'­Α­ '|capitalize}|{'­Α­ '|lower}|{'­Α­ '|upper})KJ", R"KJ(­α­ |­α­ |­Α­ |­α­ |­α­ |­α­ |­α­ |­Α­ )KJ", true},
+    {R"KJ({'­Α­-'.lower()}|{'­Α­-'.capitalize()}|{'­Α­-'.title()}|{'­Α­-'.swapcase()}|{'­Α­-'|title}|{'­Α­-'|capitalize}|{'­Α­-'|lower}|{'­Α­-'|upper})KJ", R"KJ(­α­-|­α­-|­Α­-|­α­-|­α­-|­α­-|­α­-|­Α­-)KJ", true},
+    {R"KJ({'­Α Α'.lower()}|{'­Α Α'.capitalize()}|{'­Α Α'.title()}|{'­Α Α'.swapcase()}|{'­Α Α'|title}|{'­Α Α'|capitalize}|{'­Α Α'|lower}|{'­Α Α'|upper})KJ", R"KJ(­α α|­α α|­Α Α|­α α|­α Α|­α α|­α α|­Α Α)KJ", true},
+    {R"KJ({'­Α Σ'.lower()}|{'­Α Σ'.capitalize()}|{'­Α Σ'.title()}|{'­Α Σ'.swapcase()}|{'­Α Σ'|title}|{'­Α Σ'|capitalize}|{'­Α Σ'|lower}|{'­Α Σ'|upper})KJ", R"KJ(­α σ|­α σ|­Α Σ|­α σ|­α Σ|­α σ|­α σ|­Α Σ)KJ", true},
+    {R"KJ({'­Α σ'.lower()}|{'­Α σ'.capitalize()}|{'­Α σ'.title()}|{'­Α σ'.swapcase()}|{'­Α σ'|title}|{'­Α σ'|capitalize}|{'­Α σ'|lower}|{'­Α σ'|upper})KJ", R"KJ(­α σ|­α σ|­Α Σ|­α Σ|­α Σ|­α σ|­α σ|­Α Σ)KJ", true},
+    {R"KJ({'­Α .'.lower()}|{'­Α .'.capitalize()}|{'­Α .'.title()}|{'­Α .'.swapcase()}|{'­Α .'|title}|{'­Α .'|capitalize}|{'­Α .'|lower}|{'­Α .'|upper})KJ", R"KJ(­α .|­α .|­Α .|­α .|­α .|­α .|­α .|­Α .)KJ", true},
+    {R"KJ({'­Α ­'.lower()}|{'­Α ­'.capitalize()}|{'­Α ­'.title()}|{'­Α ­'.swapcase()}|{'­Α ­'|title}|{'­Α ­'|capitalize}|{'­Α ­'|lower}|{'­Α ­'|upper})KJ", R"KJ(­α ­|­α ­|­Α ­|­α ­|­α ­|­α ­|­α ­|­Α ­)KJ", true},
+    {R"KJ({'­Α  '.lower()}|{'­Α  '.capitalize()}|{'­Α  '.title()}|{'­Α  '.swapcase()}|{'­Α  '|title}|{'­Α  '|capitalize}|{'­Α  '|lower}|{'­Α  '|upper})KJ", R"KJ(­α  |­α  |­Α  |­α  |­α  |­α  |­α  |­Α  )KJ", true},
+    {R"KJ({'­Α -'.lower()}|{'­Α -'.capitalize()}|{'­Α -'.title()}|{'­Α -'.swapcase()}|{'­Α -'|title}|{'­Α -'|capitalize}|{'­Α -'|lower}|{'­Α -'|upper})KJ", R"KJ(­α -|­α -|­Α -|­α -|­α -|­α -|­α -|­Α -)KJ", true},
+    {R"KJ({'­Α-Α'.lower()}|{'­Α-Α'.capitalize()}|{'­Α-Α'.title()}|{'­Α-Α'.swapcase()}|{'­Α-Α'|title}|{'­Α-Α'|capitalize}|{'­Α-Α'|lower}|{'­Α-Α'|upper})KJ", R"KJ(­α-α|­α-α|­Α-Α|­α-α|­α-Α|­α-α|­α-α|­Α-Α)KJ", true},
+    {R"KJ({'­Α-Σ'.lower()}|{'­Α-Σ'.capitalize()}|{'­Α-Σ'.title()}|{'­Α-Σ'.swapcase()}|{'­Α-Σ'|title}|{'­Α-Σ'|capitalize}|{'­Α-Σ'|lower}|{'­Α-Σ'|upper})KJ", R"KJ(­α-σ|­α-σ|­Α-Σ|­α-σ|­α-Σ|­α-σ|­α-σ|­Α-Σ)KJ", true},
+    {R"KJ({'­Α-σ'.lower()}|{'­Α-σ'.capitalize()}|{'­Α-σ'.title()}|{'­Α-σ'.swapcase()}|{'­Α-σ'|title}|{'­Α-σ'|capitalize}|{'­Α-σ'|lower}|{'­Α-σ'|upper})KJ", R"KJ(­α-σ|­α-σ|­Α-Σ|­α-Σ|­α-Σ|­α-σ|­α-σ|­Α-Σ)KJ", true},
+    {R"KJ({'­Α-.'.lower()}|{'­Α-.'.capitalize()}|{'­Α-.'.title()}|{'­Α-.'.swapcase()}|{'­Α-.'|title}|{'­Α-.'|capitalize}|{'­Α-.'|lower}|{'­Α-.'|upper})KJ", R"KJ(­α-.|­α-.|­Α-.|­α-.|­α-.|­α-.|­α-.|­Α-.)KJ", true},
+    {R"KJ({'­Α-­'.lower()}|{'­Α-­'.capitalize()}|{'­Α-­'.title()}|{'­Α-­'.swapcase()}|{'­Α-­'|title}|{'­Α-­'|capitalize}|{'­Α-­'|lower}|{'­Α-­'|upper})KJ", R"KJ(­α-­|­α-­|­Α-­|­α-­|­α-­|­α-­|­α-­|­Α-­)KJ", true},
+    {R"KJ({'­Α- '.lower()}|{'­Α- '.capitalize()}|{'­Α- '.title()}|{'­Α- '.swapcase()}|{'­Α- '|title}|{'­Α- '|capitalize}|{'­Α- '|lower}|{'­Α- '|upper})KJ", R"KJ(­α- |­α- |­Α- |­α- |­α- |­α- |­α- |­Α- )KJ", true},
+    {R"KJ({'­Α--'.lower()}|{'­Α--'.capitalize()}|{'­Α--'.title()}|{'­Α--'.swapcase()}|{'­Α--'|title}|{'­Α--'|capitalize}|{'­Α--'|lower}|{'­Α--'|upper})KJ", R"KJ(­α--|­α--|­Α--|­α--|­α--|­α--|­α--|­Α--)KJ", true},
+    {R"KJ({'­ΣΑΑ'.lower()}|{'­ΣΑΑ'.capitalize()}|{'­ΣΑΑ'.title()}|{'­ΣΑΑ'.swapcase()}|{'­ΣΑΑ'|title}|{'­ΣΑΑ'|capitalize}|{'­ΣΑΑ'|lower}|{'­ΣΑΑ'|upper})KJ", R"KJ(­σαα|­σαα|­Σαα|­σαα|­σαα|­σαα|­σαα|­ΣΑΑ)KJ", true},
+    {R"KJ({'­ΣΑΣ'.lower()}|{'­ΣΑΣ'.capitalize()}|{'­ΣΑΣ'.title()}|{'­ΣΑΣ'.swapcase()}|{'­ΣΑΣ'|title}|{'­ΣΑΣ'|capitalize}|{'­ΣΑΣ'|lower}|{'­ΣΑΣ'|upper})KJ", R"KJ(­σας|­σας|­Σας|­σας|­σας|­σας|­σας|­ΣΑΣ)KJ", true},
+    {R"KJ({'­ΣΑσ'.lower()}|{'­ΣΑσ'.capitalize()}|{'­ΣΑσ'.title()}|{'­ΣΑσ'.swapcase()}|{'­ΣΑσ'|title}|{'­ΣΑσ'|capitalize}|{'­ΣΑσ'|lower}|{'­ΣΑσ'|upper})KJ", R"KJ(­σασ|­σασ|­Σασ|­σαΣ|­σασ|­σασ|­σασ|­ΣΑΣ)KJ", true},
+    {R"KJ({'­ΣΑ.'.lower()}|{'­ΣΑ.'.capitalize()}|{'­ΣΑ.'.title()}|{'­ΣΑ.'.swapcase()}|{'­ΣΑ.'|title}|{'­ΣΑ.'|capitalize}|{'­ΣΑ.'|lower}|{'­ΣΑ.'|upper})KJ", R"KJ(­σα.|­σα.|­Σα.|­σα.|­σα.|­σα.|­σα.|­ΣΑ.)KJ", true},
+    {R"KJ({'­ΣΑ­'.lower()}|{'­ΣΑ­'.capitalize()}|{'­ΣΑ­'.title()}|{'­ΣΑ­'.swapcase()}|{'­ΣΑ­'|title}|{'­ΣΑ­'|capitalize}|{'­ΣΑ­'|lower}|{'­ΣΑ­'|upper})KJ", R"KJ(­σα­|­σα­|­Σα­|­σα­|­σα­|­σα­|­σα­|­ΣΑ­)KJ", true},
+    {R"KJ({'­ΣΑ '.lower()}|{'­ΣΑ '.capitalize()}|{'­ΣΑ '.title()}|{'­ΣΑ '.swapcase()}|{'­ΣΑ '|title}|{'­ΣΑ '|capitalize}|{'­ΣΑ '|lower}|{'­ΣΑ '|upper})KJ", R"KJ(­σα |­σα |­Σα |­σα |­σα |­σα |­σα |­ΣΑ )KJ", true},
+    {R"KJ({'­ΣΑ-'.lower()}|{'­ΣΑ-'.capitalize()}|{'­ΣΑ-'.title()}|{'­ΣΑ-'.swapcase()}|{'­ΣΑ-'|title}|{'­ΣΑ-'|capitalize}|{'­ΣΑ-'|lower}|{'­ΣΑ-'|upper})KJ", R"KJ(­σα-|­σα-|­Σα-|­σα-|­σα-|­σα-|­σα-|­ΣΑ-)KJ", true},
+    {R"KJ({'­ΣΣΑ'.lower()}|{'­ΣΣΑ'.capitalize()}|{'­ΣΣΑ'.title()}|{'­ΣΣΑ'.swapcase()}|{'­ΣΣΑ'|title}|{'­ΣΣΑ'|capitalize}|{'­ΣΣΑ'|lower}|{'­ΣΣΑ'|upper})KJ", R"KJ(­σσα|­σσα|­Σσα|­σσα|­σσα|­σσα|­σσα|­ΣΣΑ)KJ", true},
+    {R"KJ({'­ΣΣΣ'.lower()}|{'­ΣΣΣ'.capitalize()}|{'­ΣΣΣ'.title()}|{'­ΣΣΣ'.swapcase()}|{'­ΣΣΣ'|title}|{'­ΣΣΣ'|capitalize}|{'­ΣΣΣ'|lower}|{'­ΣΣΣ'|upper})KJ", R"KJ(­σσς|­σσς|­Σσς|­σσς|­σσς|­σσς|­σσς|­ΣΣΣ)KJ", true},
+    {R"KJ({'­ΣΣσ'.lower()}|{'­ΣΣσ'.capitalize()}|{'­ΣΣσ'.title()}|{'­ΣΣσ'.swapcase()}|{'­ΣΣσ'|title}|{'­ΣΣσ'|capitalize}|{'­ΣΣσ'|lower}|{'­ΣΣσ'|upper})KJ", R"KJ(­σσσ|­σσσ|­Σσσ|­σσΣ|­σσσ|­σσσ|­σσσ|­ΣΣΣ)KJ", true},
+    {R"KJ({'­ΣΣ.'.lower()}|{'­ΣΣ.'.capitalize()}|{'­ΣΣ.'.title()}|{'­ΣΣ.'.swapcase()}|{'­ΣΣ.'|title}|{'­ΣΣ.'|capitalize}|{'­ΣΣ.'|lower}|{'­ΣΣ.'|upper})KJ", R"KJ(­σς.|­σς.|­Σς.|­σς.|­σς.|­σς.|­σς.|­ΣΣ.)KJ", true},
+    {R"KJ({'­ΣΣ­'.lower()}|{'­ΣΣ­'.capitalize()}|{'­ΣΣ­'.title()}|{'­ΣΣ­'.swapcase()}|{'­ΣΣ­'|title}|{'­ΣΣ­'|capitalize}|{'­ΣΣ­'|lower}|{'­ΣΣ­'|upper})KJ", R"KJ(­σς­|­σς­|­Σς­|­σς­|­σς­|­σς­|­σς­|­ΣΣ­)KJ", true},
+    {R"KJ({'­ΣΣ '.lower()}|{'­ΣΣ '.capitalize()}|{'­ΣΣ '.title()}|{'­ΣΣ '.swapcase()}|{'­ΣΣ '|title}|{'­ΣΣ '|capitalize}|{'­ΣΣ '|lower}|{'­ΣΣ '|upper})KJ", R"KJ(­σς |­σς |­Σς |­σς |­σς |­σς |­σς |­ΣΣ )KJ", true},
+    {R"KJ({'­ΣΣ-'.lower()}|{'­ΣΣ-'.capitalize()}|{'­ΣΣ-'.title()}|{'­ΣΣ-'.swapcase()}|{'­ΣΣ-'|title}|{'­ΣΣ-'|capitalize}|{'­ΣΣ-'|lower}|{'­ΣΣ-'|upper})KJ", R"KJ(­σς-|­σς-|­Σς-|­σς-|­σς-|­σς-|­σς-|­ΣΣ-)KJ", true},
+    {R"KJ({'­ΣσΑ'.lower()}|{'­ΣσΑ'.capitalize()}|{'­ΣσΑ'.title()}|{'­ΣσΑ'.swapcase()}|{'­ΣσΑ'|title}|{'­ΣσΑ'|capitalize}|{'­ΣσΑ'|lower}|{'­ΣσΑ'|upper})KJ", R"KJ(­σσα|­σσα|­Σσα|­σΣα|­σσα|­σσα|­σσα|­ΣΣΑ)KJ", true},
+    {R"KJ({'­ΣσΣ'.lower()}|{'­ΣσΣ'.capitalize()}|{'­ΣσΣ'.title()}|{'­ΣσΣ'.swapcase()}|{'­ΣσΣ'|title}|{'­ΣσΣ'|capitalize}|{'­ΣσΣ'|lower}|{'­ΣσΣ'|upper})KJ", R"KJ(­σσς|­σσς|­Σσς|­σΣς|­σσς|­σσς|­σσς|­ΣΣΣ)KJ", true},
+    {R"KJ({'­Σσσ'.lower()}|{'­Σσσ'.capitalize()}|{'­Σσσ'.title()}|{'­Σσσ'.swapcase()}|{'­Σσσ'|title}|{'­Σσσ'|capitalize}|{'­Σσσ'|lower}|{'­Σσσ'|upper})KJ", R"KJ(­σσσ|­σσσ|­Σσσ|­σΣΣ|­σσσ|­σσσ|­σσσ|­ΣΣΣ)KJ", true},
+    {R"KJ({'­Σσ.'.lower()}|{'­Σσ.'.capitalize()}|{'­Σσ.'.title()}|{'­Σσ.'.swapcase()}|{'­Σσ.'|title}|{'­Σσ.'|capitalize}|{'­Σσ.'|lower}|{'­Σσ.'|upper})KJ", R"KJ(­σσ.|­σσ.|­Σσ.|­σΣ.|­σσ.|­σσ.|­σσ.|­ΣΣ.)KJ", true},
+    {R"KJ({'­Σσ­'.lower()}|{'­Σσ­'.capitalize()}|{'­Σσ­'.title()}|{'­Σσ­'.swapcase()}|{'­Σσ­'|title}|{'­Σσ­'|capitalize}|{'­Σσ­'|lower}|{'­Σσ­'|upper})KJ", R"KJ(­σσ­|­σσ­|­Σσ­|­σΣ­|­σσ­|­σσ­|­σσ­|­ΣΣ­)KJ", true},
+    {R"KJ({'­Σσ '.lower()}|{'­Σσ '.capitalize()}|{'­Σσ '.title()}|{'­Σσ '.swapcase()}|{'­Σσ '|title}|{'­Σσ '|capitalize}|{'­Σσ '|lower}|{'­Σσ '|upper})KJ", R"KJ(­σσ |­σσ |­Σσ |­σΣ |­σσ |­σσ |­σσ |­ΣΣ )KJ", true},
+    {R"KJ({'­Σσ-'.lower()}|{'­Σσ-'.capitalize()}|{'­Σσ-'.title()}|{'­Σσ-'.swapcase()}|{'­Σσ-'|title}|{'­Σσ-'|capitalize}|{'­Σσ-'|lower}|{'­Σσ-'|upper})KJ", R"KJ(­σσ-|­σσ-|­Σσ-|­σΣ-|­σσ-|­σσ-|­σσ-|­ΣΣ-)KJ", true},
+    {R"KJ({'­Σ.Α'.lower()}|{'­Σ.Α'.capitalize()}|{'­Σ.Α'.title()}|{'­Σ.Α'.swapcase()}|{'­Σ.Α'|title}|{'­Σ.Α'|capitalize}|{'­Σ.Α'|lower}|{'­Σ.Α'|upper})KJ", R"KJ(­σ.α|­σ.α|­Σ.Α|­σ.α|­σ.α|­σ.α|­σ.α|­Σ.Α)KJ", true},
+    {R"KJ({'­Σ.Σ'.lower()}|{'­Σ.Σ'.capitalize()}|{'­Σ.Σ'.title()}|{'­Σ.Σ'.swapcase()}|{'­Σ.Σ'|title}|{'­Σ.Σ'|capitalize}|{'­Σ.Σ'|lower}|{'­Σ.Σ'|upper})KJ", R"KJ(­σ.ς|­σ.ς|­Σ.Σ|­σ.ς|­σ.ς|­σ.ς|­σ.ς|­Σ.Σ)KJ", true},
+    {R"KJ({'­Σ.σ'.lower()}|{'­Σ.σ'.capitalize()}|{'­Σ.σ'.title()}|{'­Σ.σ'.swapcase()}|{'­Σ.σ'|title}|{'­Σ.σ'|capitalize}|{'­Σ.σ'|lower}|{'­Σ.σ'|upper})KJ", R"KJ(­σ.σ|­σ.σ|­Σ.Σ|­σ.Σ|­σ.σ|­σ.σ|­σ.σ|­Σ.Σ)KJ", true},
+    {R"KJ({'­Σ..'.lower()}|{'­Σ..'.capitalize()}|{'­Σ..'.title()}|{'­Σ..'.swapcase()}|{'­Σ..'|title}|{'­Σ..'|capitalize}|{'­Σ..'|lower}|{'­Σ..'|upper})KJ", R"KJ(­σ..|­σ..|­Σ..|­σ..|­σ..|­σ..|­σ..|­Σ..)KJ", true},
+    {R"KJ({'­Σ.­'.lower()}|{'­Σ.­'.capitalize()}|{'­Σ.­'.title()}|{'­Σ.­'.swapcase()}|{'­Σ.­'|title}|{'­Σ.­'|capitalize}|{'­Σ.­'|lower}|{'­Σ.­'|upper})KJ", R"KJ(­σ.­|­σ.­|­Σ.­|­σ.­|­σ.­|­σ.­|­σ.­|­Σ.­)KJ", true},
+    {R"KJ({'­Σ. '.lower()}|{'­Σ. '.capitalize()}|{'­Σ. '.title()}|{'­Σ. '.swapcase()}|{'­Σ. '|title}|{'­Σ. '|capitalize}|{'­Σ. '|lower}|{'­Σ. '|upper})KJ", R"KJ(­σ. |­σ. |­Σ. |­σ. |­σ. |­σ. |­σ. |­Σ. )KJ", true},
+    {R"KJ({'­Σ.-'.lower()}|{'­Σ.-'.capitalize()}|{'­Σ.-'.title()}|{'­Σ.-'.swapcase()}|{'­Σ.-'|title}|{'­Σ.-'|capitalize}|{'­Σ.-'|lower}|{'­Σ.-'|upper})KJ", R"KJ(­σ.-|­σ.-|­Σ.-|­σ.-|­σ.-|­σ.-|­σ.-|­Σ.-)KJ", true},
+    {R"KJ({'­Σ­Α'.lower()}|{'­Σ­Α'.capitalize()}|{'­Σ­Α'.title()}|{'­Σ­Α'.swapcase()}|{'­Σ­Α'|title}|{'­Σ­Α'|capitalize}|{'­Σ­Α'|lower}|{'­Σ­Α'|upper})KJ", R"KJ(­σ­α|­σ­α|­Σ­Α|­σ­α|­σ­α|­σ­α|­σ­α|­Σ­Α)KJ", true},
+    {R"KJ({'­Σ­Σ'.lower()}|{'­Σ­Σ'.capitalize()}|{'­Σ­Σ'.title()}|{'­Σ­Σ'.swapcase()}|{'­Σ­Σ'|title}|{'­Σ­Σ'|capitalize}|{'­Σ­Σ'|lower}|{'­Σ­Σ'|upper})KJ", R"KJ(­σ­ς|­σ­ς|­Σ­Σ|­σ­ς|­σ­ς|­σ­ς|­σ­ς|­Σ­Σ)KJ", true},
+    {R"KJ({'­Σ­σ'.lower()}|{'­Σ­σ'.capitalize()}|{'­Σ­σ'.title()}|{'­Σ­σ'.swapcase()}|{'­Σ­σ'|title}|{'­Σ­σ'|capitalize}|{'­Σ­σ'|lower}|{'­Σ­σ'|upper})KJ", R"KJ(­σ­σ|­σ­σ|­Σ­Σ|­σ­Σ|­σ­σ|­σ­σ|­σ­σ|­Σ­Σ)KJ", true},
+    {R"KJ({'­Σ­.'.lower()}|{'­Σ­.'.capitalize()}|{'­Σ­.'.title()}|{'­Σ­.'.swapcase()}|{'­Σ­.'|title}|{'­Σ­.'|capitalize}|{'­Σ­.'|lower}|{'­Σ­.'|upper})KJ", R"KJ(­σ­.|­σ­.|­Σ­.|­σ­.|­σ­.|­σ­.|­σ­.|­Σ­.)KJ", true},
+    {R"KJ({'­Σ­­'.lower()}|{'­Σ­­'.capitalize()}|{'­Σ­­'.title()}|{'­Σ­­'.swapcase()}|{'­Σ­­'|title}|{'­Σ­­'|capitalize}|{'­Σ­­'|lower}|{'­Σ­­'|upper})KJ", R"KJ(­σ­­|­σ­­|­Σ­­|­σ­­|­σ­­|­σ­­|­σ­­|­Σ­­)KJ", true},
+    {R"KJ({'­Σ­ '.lower()}|{'­Σ­ '.capitalize()}|{'­Σ­ '.title()}|{'­Σ­ '.swapcase()}|{'­Σ­ '|title}|{'­Σ­ '|capitalize}|{'­Σ­ '|lower}|{'­Σ­ '|upper})KJ", R"KJ(­σ­ |­σ­ |­Σ­ |­σ­ |­σ­ |­σ­ |­σ­ |­Σ­ )KJ", true},
+    {R"KJ({'­Σ­-'.lower()}|{'­Σ­-'.capitalize()}|{'­Σ­-'.title()}|{'­Σ­-'.swapcase()}|{'­Σ­-'|title}|{'­Σ­-'|capitalize}|{'­Σ­-'|lower}|{'­Σ­-'|upper})KJ", R"KJ(­σ­-|­σ­-|­Σ­-|­σ­-|­σ­-|­σ­-|­σ­-|­Σ­-)KJ", true},
+    {R"KJ({'­Σ Α'.lower()}|{'­Σ Α'.capitalize()}|{'­Σ Α'.title()}|{'­Σ Α'.swapcase()}|{'­Σ Α'|title}|{'­Σ Α'|capitalize}|{'­Σ Α'|lower}|{'­Σ Α'|upper})KJ", R"KJ(­σ α|­σ α|­Σ Α|­σ α|­σ Α|­σ α|­σ α|­Σ Α)KJ", true},
+    {R"KJ({'­Σ Σ'.lower()}|{'­Σ Σ'.capitalize()}|{'­Σ Σ'.title()}|{'­Σ Σ'.swapcase()}|{'­Σ Σ'|title}|{'­Σ Σ'|capitalize}|{'­Σ Σ'|lower}|{'­Σ Σ'|upper})KJ", R"KJ(­σ σ|­σ σ|­Σ Σ|­σ σ|­σ Σ|­σ σ|­σ σ|­Σ Σ)KJ", true},
+    {R"KJ({'­Σ σ'.lower()}|{'­Σ σ'.capitalize()}|{'­Σ σ'.title()}|{'­Σ σ'.swapcase()}|{'­Σ σ'|title}|{'­Σ σ'|capitalize}|{'­Σ σ'|lower}|{'­Σ σ'|upper})KJ", R"KJ(­σ σ|­σ σ|­Σ Σ|­σ Σ|­σ Σ|­σ σ|­σ σ|­Σ Σ)KJ", true},
+    {R"KJ({'­Σ .'.lower()}|{'­Σ .'.capitalize()}|{'­Σ .'.title()}|{'­Σ .'.swapcase()}|{'­Σ .'|title}|{'­Σ .'|capitalize}|{'­Σ .'|lower}|{'­Σ .'|upper})KJ", R"KJ(­σ .|­σ .|­Σ .|­σ .|­σ .|­σ .|­σ .|­Σ .)KJ", true},
+    {R"KJ({'­Σ ­'.lower()}|{'­Σ ­'.capitalize()}|{'­Σ ­'.title()}|{'­Σ ­'.swapcase()}|{'­Σ ­'|title}|{'­Σ ­'|capitalize}|{'­Σ ­'|lower}|{'­Σ ­'|upper})KJ", R"KJ(­σ ­|­σ ­|­Σ ­|­σ ­|­σ ­|­σ ­|­σ ­|­Σ ­)KJ", true},
+    {R"KJ({'­Σ  '.lower()}|{'­Σ  '.capitalize()}|{'­Σ  '.title()}|{'­Σ  '.swapcase()}|{'­Σ  '|title}|{'­Σ  '|capitalize}|{'­Σ  '|lower}|{'­Σ  '|upper})KJ", R"KJ(­σ  |­σ  |­Σ  |­σ  |­σ  |­σ  |­σ  |­Σ  )KJ", true},
+    {R"KJ({'­Σ -'.lower()}|{'­Σ -'.capitalize()}|{'­Σ -'.title()}|{'­Σ -'.swapcase()}|{'­Σ -'|title}|{'­Σ -'|capitalize}|{'­Σ -'|lower}|{'­Σ -'|upper})KJ", R"KJ(­σ -|­σ -|­Σ -|­σ -|­σ -|­σ -|­σ -|­Σ -)KJ", true},
+    {R"KJ({'­Σ-Α'.lower()}|{'­Σ-Α'.capitalize()}|{'­Σ-Α'.title()}|{'­Σ-Α'.swapcase()}|{'­Σ-Α'|title}|{'­Σ-Α'|capitalize}|{'­Σ-Α'|lower}|{'­Σ-Α'|upper})KJ", R"KJ(­σ-α|­σ-α|­Σ-Α|­σ-α|­σ-Α|­σ-α|­σ-α|­Σ-Α)KJ", true},
+    {R"KJ({'­Σ-Σ'.lower()}|{'­Σ-Σ'.capitalize()}|{'­Σ-Σ'.title()}|{'­Σ-Σ'.swapcase()}|{'­Σ-Σ'|title}|{'­Σ-Σ'|capitalize}|{'­Σ-Σ'|lower}|{'­Σ-Σ'|upper})KJ", R"KJ(­σ-σ|­σ-σ|­Σ-Σ|­σ-σ|­σ-Σ|­σ-σ|­σ-σ|­Σ-Σ)KJ", true},
+    {R"KJ({'­Σ-σ'.lower()}|{'­Σ-σ'.capitalize()}|{'­Σ-σ'.title()}|{'­Σ-σ'.swapcase()}|{'­Σ-σ'|title}|{'­Σ-σ'|capitalize}|{'­Σ-σ'|lower}|{'­Σ-σ'|upper})KJ", R"KJ(­σ-σ|­σ-σ|­Σ-Σ|­σ-Σ|­σ-Σ|­σ-σ|­σ-σ|­Σ-Σ)KJ", true},
+    {R"KJ({'­Σ-.'.lower()}|{'­Σ-.'.capitalize()}|{'­Σ-.'.title()}|{'­Σ-.'.swapcase()}|{'­Σ-.'|title}|{'­Σ-.'|capitalize}|{'­Σ-.'|lower}|{'­Σ-.'|upper})KJ", R"KJ(­σ-.|­σ-.|­Σ-.|­σ-.|­σ-.|­σ-.|­σ-.|­Σ-.)KJ", true},
+    {R"KJ({'­Σ-­'.lower()}|{'­Σ-­'.capitalize()}|{'­Σ-­'.title()}|{'­Σ-­'.swapcase()}|{'­Σ-­'|title}|{'­Σ-­'|capitalize}|{'­Σ-­'|lower}|{'­Σ-­'|upper})KJ", R"KJ(­σ-­|­σ-­|­Σ-­|­σ-­|­σ-­|­σ-­|­σ-­|­Σ-­)KJ", true},
+    {R"KJ({'­Σ- '.lower()}|{'­Σ- '.capitalize()}|{'­Σ- '.title()}|{'­Σ- '.swapcase()}|{'­Σ- '|title}|{'­Σ- '|capitalize}|{'­Σ- '|lower}|{'­Σ- '|upper})KJ", R"KJ(­σ- |­σ- |­Σ- |­σ- |­σ- |­σ- |­σ- |­Σ- )KJ", true},
+    {R"KJ({'­Σ--'.lower()}|{'­Σ--'.capitalize()}|{'­Σ--'.title()}|{'­Σ--'.swapcase()}|{'­Σ--'|title}|{'­Σ--'|capitalize}|{'­Σ--'|lower}|{'­Σ--'|upper})KJ", R"KJ(­σ--|­σ--|­Σ--|­σ--|­σ--|­σ--|­σ--|­Σ--)KJ", true},
+    {R"KJ({'­σΑΑ'.lower()}|{'­σΑΑ'.capitalize()}|{'­σΑΑ'.title()}|{'­σΑΑ'.swapcase()}|{'­σΑΑ'|title}|{'­σΑΑ'|capitalize}|{'­σΑΑ'|lower}|{'­σΑΑ'|upper})KJ", R"KJ(­σαα|­σαα|­Σαα|­Σαα|­σαα|­σαα|­σαα|­ΣΑΑ)KJ", true},
+    {R"KJ({'­σΑΣ'.lower()}|{'­σΑΣ'.capitalize()}|{'­σΑΣ'.title()}|{'­σΑΣ'.swapcase()}|{'­σΑΣ'|title}|{'­σΑΣ'|capitalize}|{'­σΑΣ'|lower}|{'­σΑΣ'|upper})KJ", R"KJ(­σας|­σας|­Σας|­Σας|­σας|­σας|­σας|­ΣΑΣ)KJ", true},
+    {R"KJ({'­σΑσ'.lower()}|{'­σΑσ'.capitalize()}|{'­σΑσ'.title()}|{'­σΑσ'.swapcase()}|{'­σΑσ'|title}|{'­σΑσ'|capitalize}|{'­σΑσ'|lower}|{'­σΑσ'|upper})KJ", R"KJ(­σασ|­σασ|­Σασ|­ΣαΣ|­σασ|­σασ|­σασ|­ΣΑΣ)KJ", true},
+    {R"KJ({'­σΑ.'.lower()}|{'­σΑ.'.capitalize()}|{'­σΑ.'.title()}|{'­σΑ.'.swapcase()}|{'­σΑ.'|title}|{'­σΑ.'|capitalize}|{'­σΑ.'|lower}|{'­σΑ.'|upper})KJ", R"KJ(­σα.|­σα.|­Σα.|­Σα.|­σα.|­σα.|­σα.|­ΣΑ.)KJ", true},
+    {R"KJ({'­σΑ­'.lower()}|{'­σΑ­'.capitalize()}|{'­σΑ­'.title()}|{'­σΑ­'.swapcase()}|{'­σΑ­'|title}|{'­σΑ­'|capitalize}|{'­σΑ­'|lower}|{'­σΑ­'|upper})KJ", R"KJ(­σα­|­σα­|­Σα­|­Σα­|­σα­|­σα­|­σα­|­ΣΑ­)KJ", true},
+    {R"KJ({'­σΑ '.lower()}|{'­σΑ '.capitalize()}|{'­σΑ '.title()}|{'­σΑ '.swapcase()}|{'­σΑ '|title}|{'­σΑ '|capitalize}|{'­σΑ '|lower}|{'­σΑ '|upper})KJ", R"KJ(­σα |­σα |­Σα |­Σα |­σα |­σα |­σα |­ΣΑ )KJ", true},
+    {R"KJ({'­σΑ-'.lower()}|{'­σΑ-'.capitalize()}|{'­σΑ-'.title()}|{'­σΑ-'.swapcase()}|{'­σΑ-'|title}|{'­σΑ-'|capitalize}|{'­σΑ-'|lower}|{'­σΑ-'|upper})KJ", R"KJ(­σα-|­σα-|­Σα-|­Σα-|­σα-|­σα-|­σα-|­ΣΑ-)KJ", true},
+    {R"KJ({'­σΣΑ'.lower()}|{'­σΣΑ'.capitalize()}|{'­σΣΑ'.title()}|{'­σΣΑ'.swapcase()}|{'­σΣΑ'|title}|{'­σΣΑ'|capitalize}|{'­σΣΑ'|lower}|{'­σΣΑ'|upper})KJ", R"KJ(­σσα|­σσα|­Σσα|­Σσα|­σσα|­σσα|­σσα|­ΣΣΑ)KJ", true},
+    {R"KJ({'­σΣΣ'.lower()}|{'­σΣΣ'.capitalize()}|{'­σΣΣ'.title()}|{'­σΣΣ'.swapcase()}|{'­σΣΣ'|title}|{'­σΣΣ'|capitalize}|{'­σΣΣ'|lower}|{'­σΣΣ'|upper})KJ", R"KJ(­σσς|­σσς|­Σσς|­Σσς|­σσς|­σσς|­σσς|­ΣΣΣ)KJ", true},
+    {R"KJ({'­σΣσ'.lower()}|{'­σΣσ'.capitalize()}|{'­σΣσ'.title()}|{'­σΣσ'.swapcase()}|{'­σΣσ'|title}|{'­σΣσ'|capitalize}|{'­σΣσ'|lower}|{'­σΣσ'|upper})KJ", R"KJ(­σσσ|­σσσ|­Σσσ|­ΣσΣ|­σσσ|­σσσ|­σσσ|­ΣΣΣ)KJ", true},
+    {R"KJ({'­σΣ.'.lower()}|{'­σΣ.'.capitalize()}|{'­σΣ.'.title()}|{'­σΣ.'.swapcase()}|{'­σΣ.'|title}|{'­σΣ.'|capitalize}|{'­σΣ.'|lower}|{'­σΣ.'|upper})KJ", R"KJ(­σς.|­σς.|­Σς.|­Σς.|­σς.|­σς.|­σς.|­ΣΣ.)KJ", true},
+    {R"KJ({'­σΣ­'.lower()}|{'­σΣ­'.capitalize()}|{'­σΣ­'.title()}|{'­σΣ­'.swapcase()}|{'­σΣ­'|title}|{'­σΣ­'|capitalize}|{'­σΣ­'|lower}|{'­σΣ­'|upper})KJ", R"KJ(­σς­|­σς­|­Σς­|­Σς­|­σς­|­σς­|­σς­|­ΣΣ­)KJ", true},
+    {R"KJ({'­σΣ '.lower()}|{'­σΣ '.capitalize()}|{'­σΣ '.title()}|{'­σΣ '.swapcase()}|{'­σΣ '|title}|{'­σΣ '|capitalize}|{'­σΣ '|lower}|{'­σΣ '|upper})KJ", R"KJ(­σς |­σς |­Σς |­Σς |­σς |­σς |­σς |­ΣΣ )KJ", true},
+    {R"KJ({'­σΣ-'.lower()}|{'­σΣ-'.capitalize()}|{'­σΣ-'.title()}|{'­σΣ-'.swapcase()}|{'­σΣ-'|title}|{'­σΣ-'|capitalize}|{'­σΣ-'|lower}|{'­σΣ-'|upper})KJ", R"KJ(­σς-|­σς-|­Σς-|­Σς-|­σς-|­σς-|­σς-|­ΣΣ-)KJ", true},
+    {R"KJ({'­σσΑ'.lower()}|{'­σσΑ'.capitalize()}|{'­σσΑ'.title()}|{'­σσΑ'.swapcase()}|{'­σσΑ'|title}|{'­σσΑ'|capitalize}|{'­σσΑ'|lower}|{'­σσΑ'|upper})KJ", R"KJ(­σσα|­σσα|­Σσα|­ΣΣα|­σσα|­σσα|­σσα|­ΣΣΑ)KJ", true},
+    {R"KJ({'­σσΣ'.lower()}|{'­σσΣ'.capitalize()}|{'­σσΣ'.title()}|{'­σσΣ'.swapcase()}|{'­σσΣ'|title}|{'­σσΣ'|capitalize}|{'­σσΣ'|lower}|{'­σσΣ'|upper})KJ", R"KJ(­σσς|­σσς|­Σσς|­ΣΣς|­σσς|­σσς|­σσς|­ΣΣΣ)KJ", true},
+    {R"KJ({'­σσσ'.lower()}|{'­σσσ'.capitalize()}|{'­σσσ'.title()}|{'­σσσ'.swapcase()}|{'­σσσ'|title}|{'­σσσ'|capitalize}|{'­σσσ'|lower}|{'­σσσ'|upper})KJ", R"KJ(­σσσ|­σσσ|­Σσσ|­ΣΣΣ|­σσσ|­σσσ|­σσσ|­ΣΣΣ)KJ", true},
+    {R"KJ({'­σσ.'.lower()}|{'­σσ.'.capitalize()}|{'­σσ.'.title()}|{'­σσ.'.swapcase()}|{'­σσ.'|title}|{'­σσ.'|capitalize}|{'­σσ.'|lower}|{'­σσ.'|upper})KJ", R"KJ(­σσ.|­σσ.|­Σσ.|­ΣΣ.|­σσ.|­σσ.|­σσ.|­ΣΣ.)KJ", true},
+    {R"KJ({'­σσ­'.lower()}|{'­σσ­'.capitalize()}|{'­σσ­'.title()}|{'­σσ­'.swapcase()}|{'­σσ­'|title}|{'­σσ­'|capitalize}|{'­σσ­'|lower}|{'­σσ­'|upper})KJ", R"KJ(­σσ­|­σσ­|­Σσ­|­ΣΣ­|­σσ­|­σσ­|­σσ­|­ΣΣ­)KJ", true},
+    {R"KJ({'­σσ '.lower()}|{'­σσ '.capitalize()}|{'­σσ '.title()}|{'­σσ '.swapcase()}|{'­σσ '|title}|{'­σσ '|capitalize}|{'­σσ '|lower}|{'­σσ '|upper})KJ", R"KJ(­σσ |­σσ |­Σσ |­ΣΣ |­σσ |­σσ |­σσ |­ΣΣ )KJ", true},
+    {R"KJ({'­σσ-'.lower()}|{'­σσ-'.capitalize()}|{'­σσ-'.title()}|{'­σσ-'.swapcase()}|{'­σσ-'|title}|{'­σσ-'|capitalize}|{'­σσ-'|lower}|{'­σσ-'|upper})KJ", R"KJ(­σσ-|­σσ-|­Σσ-|­ΣΣ-|­σσ-|­σσ-|­σσ-|­ΣΣ-)KJ", true},
+    {R"KJ({'­σ.Α'.lower()}|{'­σ.Α'.capitalize()}|{'­σ.Α'.title()}|{'­σ.Α'.swapcase()}|{'­σ.Α'|title}|{'­σ.Α'|capitalize}|{'­σ.Α'|lower}|{'­σ.Α'|upper})KJ", R"KJ(­σ.α|­σ.α|­Σ.Α|­Σ.α|­σ.α|­σ.α|­σ.α|­Σ.Α)KJ", true},
+    {R"KJ({'­σ.Σ'.lower()}|{'­σ.Σ'.capitalize()}|{'­σ.Σ'.title()}|{'­σ.Σ'.swapcase()}|{'­σ.Σ'|title}|{'­σ.Σ'|capitalize}|{'­σ.Σ'|lower}|{'­σ.Σ'|upper})KJ", R"KJ(­σ.ς|­σ.ς|­Σ.Σ|­Σ.ς|­σ.ς|­σ.ς|­σ.ς|­Σ.Σ)KJ", true},
+    {R"KJ({'­σ.σ'.lower()}|{'­σ.σ'.capitalize()}|{'­σ.σ'.title()}|{'­σ.σ'.swapcase()}|{'­σ.σ'|title}|{'­σ.σ'|capitalize}|{'­σ.σ'|lower}|{'­σ.σ'|upper})KJ", R"KJ(­σ.σ|­σ.σ|­Σ.Σ|­Σ.Σ|­σ.σ|­σ.σ|­σ.σ|­Σ.Σ)KJ", true},
+    {R"KJ({'­σ..'.lower()}|{'­σ..'.capitalize()}|{'­σ..'.title()}|{'­σ..'.swapcase()}|{'­σ..'|title}|{'­σ..'|capitalize}|{'­σ..'|lower}|{'­σ..'|upper})KJ", R"KJ(­σ..|­σ..|­Σ..|­Σ..|­σ..|­σ..|­σ..|­Σ..)KJ", true},
+    {R"KJ({'­σ.­'.lower()}|{'­σ.­'.capitalize()}|{'­σ.­'.title()}|{'­σ.­'.swapcase()}|{'­σ.­'|title}|{'­σ.­'|capitalize}|{'­σ.­'|lower}|{'­σ.­'|upper})KJ", R"KJ(­σ.­|­σ.­|­Σ.­|­Σ.­|­σ.­|­σ.­|­σ.­|­Σ.­)KJ", true},
+    {R"KJ({'­σ. '.lower()}|{'­σ. '.capitalize()}|{'­σ. '.title()}|{'­σ. '.swapcase()}|{'­σ. '|title}|{'­σ. '|capitalize}|{'­σ. '|lower}|{'­σ. '|upper})KJ", R"KJ(­σ. |­σ. |­Σ. |­Σ. |­σ. |­σ. |­σ. |­Σ. )KJ", true},
+    {R"KJ({'­σ.-'.lower()}|{'­σ.-'.capitalize()}|{'­σ.-'.title()}|{'­σ.-'.swapcase()}|{'­σ.-'|title}|{'­σ.-'|capitalize}|{'­σ.-'|lower}|{'­σ.-'|upper})KJ", R"KJ(­σ.-|­σ.-|­Σ.-|­Σ.-|­σ.-|­σ.-|­σ.-|­Σ.-)KJ", true},
+    {R"KJ({'­σ­Α'.lower()}|{'­σ­Α'.capitalize()}|{'­σ­Α'.title()}|{'­σ­Α'.swapcase()}|{'­σ­Α'|title}|{'­σ­Α'|capitalize}|{'­σ­Α'|lower}|{'­σ­Α'|upper})KJ", R"KJ(­σ­α|­σ­α|­Σ­Α|­Σ­α|­σ­α|­σ­α|­σ­α|­Σ­Α)KJ", true},
+    {R"KJ({'­σ­Σ'.lower()}|{'­σ­Σ'.capitalize()}|{'­σ­Σ'.title()}|{'­σ­Σ'.swapcase()}|{'­σ­Σ'|title}|{'­σ­Σ'|capitalize}|{'­σ­Σ'|lower}|{'­σ­Σ'|upper})KJ", R"KJ(­σ­ς|­σ­ς|­Σ­Σ|­Σ­ς|­σ­ς|­σ­ς|­σ­ς|­Σ­Σ)KJ", true},
+    {R"KJ({'­σ­σ'.lower()}|{'­σ­σ'.capitalize()}|{'­σ­σ'.title()}|{'­σ­σ'.swapcase()}|{'­σ­σ'|title}|{'­σ­σ'|capitalize}|{'­σ­σ'|lower}|{'­σ­σ'|upper})KJ", R"KJ(­σ­σ|­σ­σ|­Σ­Σ|­Σ­Σ|­σ­σ|­σ­σ|­σ­σ|­Σ­Σ)KJ", true},
+    {R"KJ({'­σ­.'.lower()}|{'­σ­.'.capitalize()}|{'­σ­.'.title()}|{'­σ­.'.swapcase()}|{'­σ­.'|title}|{'­σ­.'|capitalize}|{'­σ­.'|lower}|{'­σ­.'|upper})KJ", R"KJ(­σ­.|­σ­.|­Σ­.|­Σ­.|­σ­.|­σ­.|­σ­.|­Σ­.)KJ", true},
+    {R"KJ({'­σ­­'.lower()}|{'­σ­­'.capitalize()}|{'­σ­­'.title()}|{'­σ­­'.swapcase()}|{'­σ­­'|title}|{'­σ­­'|capitalize}|{'­σ­­'|lower}|{'­σ­­'|upper})KJ", R"KJ(­σ­­|­σ­­|­Σ­­|­Σ­­|­σ­­|­σ­­|­σ­­|­Σ­­)KJ", true},
+    {R"KJ({'­σ­ '.lower()}|{'­σ­ '.capitalize()}|{'­σ­ '.title()}|{'­σ­ '.swapcase()}|{'­σ­ '|title}|{'­σ­ '|capitalize}|{'­σ­ '|lower}|{'­σ­ '|upper})KJ", R"KJ(­σ­ |­σ­ |­Σ­ |­Σ­ |­σ­ |­σ­ |­σ­ |­Σ­ )KJ", true},
+    {R"KJ({'­σ­-'.lower()}|{'­σ­-'.capitalize()}|{'­σ­-'.title()}|{'­σ­-'.swapcase()}|{'­σ­-'|title}|{'­σ­-'|capitalize}|{'­σ­-'|lower}|{'­σ­-'|upper})KJ", R"KJ(­σ­-|­σ­-|­Σ­-|­Σ­-|­σ­-|­σ­-|­σ­-|­Σ­-)KJ", true},
+    {R"KJ({'­σ Α'.lower()}|{'­σ Α'.capitalize()}|{'­σ Α'.title()}|{'­σ Α'.swapcase()}|{'­σ Α'|title}|{'­σ Α'|capitalize}|{'­σ Α'|lower}|{'­σ Α'|upper})KJ", R"KJ(­σ α|­σ α|­Σ Α|­Σ α|­σ Α|­σ α|­σ α|­Σ Α)KJ", true},
+    {R"KJ({'­σ Σ'.lower()}|{'­σ Σ'.capitalize()}|{'­σ Σ'.title()}|{'­σ Σ'.swapcase()}|{'­σ Σ'|title}|{'­σ Σ'|capitalize}|{'­σ Σ'|lower}|{'­σ Σ'|upper})KJ", R"KJ(­σ σ|­σ σ|­Σ Σ|­Σ σ|­σ Σ|­σ σ|­σ σ|­Σ Σ)KJ", true},
+    {R"KJ({'­σ σ'.lower()}|{'­σ σ'.capitalize()}|{'­σ σ'.title()}|{'­σ σ'.swapcase()}|{'­σ σ'|title}|{'­σ σ'|capitalize}|{'­σ σ'|lower}|{'­σ σ'|upper})KJ", R"KJ(­σ σ|­σ σ|­Σ Σ|­Σ Σ|­σ Σ|­σ σ|­σ σ|­Σ Σ)KJ", true},
+    {R"KJ({'­σ .'.lower()}|{'­σ .'.capitalize()}|{'­σ .'.title()}|{'­σ .'.swapcase()}|{'­σ .'|title}|{'­σ .'|capitalize}|{'­σ .'|lower}|{'­σ .'|upper})KJ", R"KJ(­σ .|­σ .|­Σ .|­Σ .|­σ .|­σ .|­σ .|­Σ .)KJ", true},
+    {R"KJ({'­σ ­'.lower()}|{'­σ ­'.capitalize()}|{'­σ ­'.title()}|{'­σ ­'.swapcase()}|{'­σ ­'|title}|{'­σ ­'|capitalize}|{'­σ ­'|lower}|{'­σ ­'|upper})KJ", R"KJ(­σ ­|­σ ­|­Σ ­|­Σ ­|­σ ­|­σ ­|­σ ­|­Σ ­)KJ", true},
+    {R"KJ({'­σ  '.lower()}|{'­σ  '.capitalize()}|{'­σ  '.title()}|{'­σ  '.swapcase()}|{'­σ  '|title}|{'­σ  '|capitalize}|{'­σ  '|lower}|{'­σ  '|upper})KJ", R"KJ(­σ  |­σ  |­Σ  |­Σ  |­σ  |­σ  |­σ  |­Σ  )KJ", true},
+    {R"KJ({'­σ -'.lower()}|{'­σ -'.capitalize()}|{'­σ -'.title()}|{'­σ -'.swapcase()}|{'­σ -'|title}|{'­σ -'|capitalize}|{'­σ -'|lower}|{'­σ -'|upper})KJ", R"KJ(­σ -|­σ -|­Σ -|­Σ -|­σ -|­σ -|­σ -|­Σ -)KJ", true},
+    {R"KJ({'­σ-Α'.lower()}|{'­σ-Α'.capitalize()}|{'­σ-Α'.title()}|{'­σ-Α'.swapcase()}|{'­σ-Α'|title}|{'­σ-Α'|capitalize}|{'­σ-Α'|lower}|{'­σ-Α'|upper})KJ", R"KJ(­σ-α|­σ-α|­Σ-Α|­Σ-α|­σ-Α|­σ-α|­σ-α|­Σ-Α)KJ", true},
+    {R"KJ({'­σ-Σ'.lower()}|{'­σ-Σ'.capitalize()}|{'­σ-Σ'.title()}|{'­σ-Σ'.swapcase()}|{'­σ-Σ'|title}|{'­σ-Σ'|capitalize}|{'­σ-Σ'|lower}|{'­σ-Σ'|upper})KJ", R"KJ(­σ-σ|­σ-σ|­Σ-Σ|­Σ-σ|­σ-Σ|­σ-σ|­σ-σ|­Σ-Σ)KJ", true},
+    {R"KJ({'­σ-σ'.lower()}|{'­σ-σ'.capitalize()}|{'­σ-σ'.title()}|{'­σ-σ'.swapcase()}|{'­σ-σ'|title}|{'­σ-σ'|capitalize}|{'­σ-σ'|lower}|{'­σ-σ'|upper})KJ", R"KJ(­σ-σ|­σ-σ|­Σ-Σ|­Σ-Σ|­σ-Σ|­σ-σ|­σ-σ|­Σ-Σ)KJ", true},
+    {R"KJ({'­σ-.'.lower()}|{'­σ-.'.capitalize()}|{'­σ-.'.title()}|{'­σ-.'.swapcase()}|{'­σ-.'|title}|{'­σ-.'|capitalize}|{'­σ-.'|lower}|{'­σ-.'|upper})KJ", R"KJ(­σ-.|­σ-.|­Σ-.|­Σ-.|­σ-.|­σ-.|­σ-.|­Σ-.)KJ", true},
+    {R"KJ({'­σ-­'.lower()}|{'­σ-­'.capitalize()}|{'­σ-­'.title()}|{'­σ-­'.swapcase()}|{'­σ-­'|title}|{'­σ-­'|capitalize}|{'­σ-­'|lower}|{'­σ-­'|upper})KJ", R"KJ(­σ-­|­σ-­|­Σ-­|­Σ-­|­σ-­|­σ-­|­σ-­|­Σ-­)KJ", true},
+    {R"KJ({'­σ- '.lower()}|{'­σ- '.capitalize()}|{'­σ- '.title()}|{'­σ- '.swapcase()}|{'­σ- '|title}|{'­σ- '|capitalize}|{'­σ- '|lower}|{'­σ- '|upper})KJ", R"KJ(­σ- |­σ- |­Σ- |­Σ- |­σ- |­σ- |­σ- |­Σ- )KJ", true},
+    {R"KJ({'­σ--'.lower()}|{'­σ--'.capitalize()}|{'­σ--'.title()}|{'­σ--'.swapcase()}|{'­σ--'|title}|{'­σ--'|capitalize}|{'­σ--'|lower}|{'­σ--'|upper})KJ", R"KJ(­σ--|­σ--|­Σ--|­Σ--|­σ--|­σ--|­σ--|­Σ--)KJ", true},
+    {R"KJ({'­.ΑΑ'.lower()}|{'­.ΑΑ'.capitalize()}|{'­.ΑΑ'.title()}|{'­.ΑΑ'.swapcase()}|{'­.ΑΑ'|title}|{'­.ΑΑ'|capitalize}|{'­.ΑΑ'|lower}|{'­.ΑΑ'|upper})KJ", R"KJ(­.αα|­.αα|­.Αα|­.αα|­.αα|­.αα|­.αα|­.ΑΑ)KJ", true},
+    {R"KJ({'­.ΑΣ'.lower()}|{'­.ΑΣ'.capitalize()}|{'­.ΑΣ'.title()}|{'­.ΑΣ'.swapcase()}|{'­.ΑΣ'|title}|{'­.ΑΣ'|capitalize}|{'­.ΑΣ'|lower}|{'­.ΑΣ'|upper})KJ", R"KJ(­.ας|­.ας|­.Ας|­.ας|­.ας|­.ας|­.ας|­.ΑΣ)KJ", true},
+    {R"KJ({'­.Ασ'.lower()}|{'­.Ασ'.capitalize()}|{'­.Ασ'.title()}|{'­.Ασ'.swapcase()}|{'­.Ασ'|title}|{'­.Ασ'|capitalize}|{'­.Ασ'|lower}|{'­.Ασ'|upper})KJ", R"KJ(­.ασ|­.ασ|­.Ασ|­.αΣ|­.ασ|­.ασ|­.ασ|­.ΑΣ)KJ", true},
+    {R"KJ({'­.Α.'.lower()}|{'­.Α.'.capitalize()}|{'­.Α.'.title()}|{'­.Α.'.swapcase()}|{'­.Α.'|title}|{'­.Α.'|capitalize}|{'­.Α.'|lower}|{'­.Α.'|upper})KJ", R"KJ(­.α.|­.α.|­.Α.|­.α.|­.α.|­.α.|­.α.|­.Α.)KJ", true},
+    {R"KJ({'­.Α­'.lower()}|{'­.Α­'.capitalize()}|{'­.Α­'.title()}|{'­.Α­'.swapcase()}|{'­.Α­'|title}|{'­.Α­'|capitalize}|{'­.Α­'|lower}|{'­.Α­'|upper})KJ", R"KJ(­.α­|­.α­|­.Α­|­.α­|­.α­|­.α­|­.α­|­.Α­)KJ", true},
+    {R"KJ({'­.Α '.lower()}|{'­.Α '.capitalize()}|{'­.Α '.title()}|{'­.Α '.swapcase()}|{'­.Α '|title}|{'­.Α '|capitalize}|{'­.Α '|lower}|{'­.Α '|upper})KJ", R"KJ(­.α |­.α |­.Α |­.α |­.α |­.α |­.α |­.Α )KJ", true},
+    {R"KJ({'­.Α-'.lower()}|{'­.Α-'.capitalize()}|{'­.Α-'.title()}|{'­.Α-'.swapcase()}|{'­.Α-'|title}|{'­.Α-'|capitalize}|{'­.Α-'|lower}|{'­.Α-'|upper})KJ", R"KJ(­.α-|­.α-|­.Α-|­.α-|­.α-|­.α-|­.α-|­.Α-)KJ", true},
+    {R"KJ({'­.ΣΑ'.lower()}|{'­.ΣΑ'.capitalize()}|{'­.ΣΑ'.title()}|{'­.ΣΑ'.swapcase()}|{'­.ΣΑ'|title}|{'­.ΣΑ'|capitalize}|{'­.ΣΑ'|lower}|{'­.ΣΑ'|upper})KJ", R"KJ(­.σα|­.σα|­.Σα|­.σα|­.σα|­.σα|­.σα|­.ΣΑ)KJ", true},
+    {R"KJ({'­.ΣΣ'.lower()}|{'­.ΣΣ'.capitalize()}|{'­.ΣΣ'.title()}|{'­.ΣΣ'.swapcase()}|{'­.ΣΣ'|title}|{'­.ΣΣ'|capitalize}|{'­.ΣΣ'|lower}|{'­.ΣΣ'|upper})KJ", R"KJ(­.σς|­.σς|­.Σς|­.σς|­.σς|­.σς|­.σς|­.ΣΣ)KJ", true},
+    {R"KJ({'­.Σσ'.lower()}|{'­.Σσ'.capitalize()}|{'­.Σσ'.title()}|{'­.Σσ'.swapcase()}|{'­.Σσ'|title}|{'­.Σσ'|capitalize}|{'­.Σσ'|lower}|{'­.Σσ'|upper})KJ", R"KJ(­.σσ|­.σσ|­.Σσ|­.σΣ|­.σσ|­.σσ|­.σσ|­.ΣΣ)KJ", true},
+    {R"KJ({'­.Σ.'.lower()}|{'­.Σ.'.capitalize()}|{'­.Σ.'.title()}|{'­.Σ.'.swapcase()}|{'­.Σ.'|title}|{'­.Σ.'|capitalize}|{'­.Σ.'|lower}|{'­.Σ.'|upper})KJ", R"KJ(­.σ.|­.σ.|­.Σ.|­.σ.|­.σ.|­.σ.|­.σ.|­.Σ.)KJ", true},
+    {R"KJ({'­.Σ­'.lower()}|{'­.Σ­'.capitalize()}|{'­.Σ­'.title()}|{'­.Σ­'.swapcase()}|{'­.Σ­'|title}|{'­.Σ­'|capitalize}|{'­.Σ­'|lower}|{'­.Σ­'|upper})KJ", R"KJ(­.σ­|­.σ­|­.Σ­|­.σ­|­.σ­|­.σ­|­.σ­|­.Σ­)KJ", true},
+    {R"KJ({'­.Σ '.lower()}|{'­.Σ '.capitalize()}|{'­.Σ '.title()}|{'­.Σ '.swapcase()}|{'­.Σ '|title}|{'­.Σ '|capitalize}|{'­.Σ '|lower}|{'­.Σ '|upper})KJ", R"KJ(­.σ |­.σ |­.Σ |­.σ |­.σ |­.σ |­.σ |­.Σ )KJ", true},
+    {R"KJ({'­.Σ-'.lower()}|{'­.Σ-'.capitalize()}|{'­.Σ-'.title()}|{'­.Σ-'.swapcase()}|{'­.Σ-'|title}|{'­.Σ-'|capitalize}|{'­.Σ-'|lower}|{'­.Σ-'|upper})KJ", R"KJ(­.σ-|­.σ-|­.Σ-|­.σ-|­.σ-|­.σ-|­.σ-|­.Σ-)KJ", true},
+    {R"KJ({'­.σΑ'.lower()}|{'­.σΑ'.capitalize()}|{'­.σΑ'.title()}|{'­.σΑ'.swapcase()}|{'­.σΑ'|title}|{'­.σΑ'|capitalize}|{'­.σΑ'|lower}|{'­.σΑ'|upper})KJ", R"KJ(­.σα|­.σα|­.Σα|­.Σα|­.σα|­.σα|­.σα|­.ΣΑ)KJ", true},
+    {R"KJ({'­.σΣ'.lower()}|{'­.σΣ'.capitalize()}|{'­.σΣ'.title()}|{'­.σΣ'.swapcase()}|{'­.σΣ'|title}|{'­.σΣ'|capitalize}|{'­.σΣ'|lower}|{'­.σΣ'|upper})KJ", R"KJ(­.σς|­.σς|­.Σς|­.Σς|­.σς|­.σς|­.σς|­.ΣΣ)KJ", true},
+    {R"KJ({'­.σσ'.lower()}|{'­.σσ'.capitalize()}|{'­.σσ'.title()}|{'­.σσ'.swapcase()}|{'­.σσ'|title}|{'­.σσ'|capitalize}|{'­.σσ'|lower}|{'­.σσ'|upper})KJ", R"KJ(­.σσ|­.σσ|­.Σσ|­.ΣΣ|­.σσ|­.σσ|­.σσ|­.ΣΣ)KJ", true},
+    {R"KJ({'­.σ.'.lower()}|{'­.σ.'.capitalize()}|{'­.σ.'.title()}|{'­.σ.'.swapcase()}|{'­.σ.'|title}|{'­.σ.'|capitalize}|{'­.σ.'|lower}|{'­.σ.'|upper})KJ", R"KJ(­.σ.|­.σ.|­.Σ.|­.Σ.|­.σ.|­.σ.|­.σ.|­.Σ.)KJ", true},
+    {R"KJ({'­.σ­'.lower()}|{'­.σ­'.capitalize()}|{'­.σ­'.title()}|{'­.σ­'.swapcase()}|{'­.σ­'|title}|{'­.σ­'|capitalize}|{'­.σ­'|lower}|{'­.σ­'|upper})KJ", R"KJ(­.σ­|­.σ­|­.Σ­|­.Σ­|­.σ­|­.σ­|­.σ­|­.Σ­)KJ", true},
+    {R"KJ({'­.σ '.lower()}|{'­.σ '.capitalize()}|{'­.σ '.title()}|{'­.σ '.swapcase()}|{'­.σ '|title}|{'­.σ '|capitalize}|{'­.σ '|lower}|{'­.σ '|upper})KJ", R"KJ(­.σ |­.σ |­.Σ |­.Σ |­.σ |­.σ |­.σ |­.Σ )KJ", true},
+    {R"KJ({'­.σ-'.lower()}|{'­.σ-'.capitalize()}|{'­.σ-'.title()}|{'­.σ-'.swapcase()}|{'­.σ-'|title}|{'­.σ-'|capitalize}|{'­.σ-'|lower}|{'­.σ-'|upper})KJ", R"KJ(­.σ-|­.σ-|­.Σ-|­.Σ-|­.σ-|­.σ-|­.σ-|­.Σ-)KJ", true},
+    {R"KJ({'­..Α'.lower()}|{'­..Α'.capitalize()}|{'­..Α'.title()}|{'­..Α'.swapcase()}|{'­..Α'|title}|{'­..Α'|capitalize}|{'­..Α'|lower}|{'­..Α'|upper})KJ", R"KJ(­..α|­..α|­..Α|­..α|­..α|­..α|­..α|­..Α)KJ", true},
+    {R"KJ({'­..Σ'.lower()}|{'­..Σ'.capitalize()}|{'­..Σ'.title()}|{'­..Σ'.swapcase()}|{'­..Σ'|title}|{'­..Σ'|capitalize}|{'­..Σ'|lower}|{'­..Σ'|upper})KJ", R"KJ(­..σ|­..σ|­..Σ|­..σ|­..σ|­..σ|­..σ|­..Σ)KJ", true},
+    {R"KJ({'­..σ'.lower()}|{'­..σ'.capitalize()}|{'­..σ'.title()}|{'­..σ'.swapcase()}|{'­..σ'|title}|{'­..σ'|capitalize}|{'­..σ'|lower}|{'­..σ'|upper})KJ", R"KJ(­..σ|­..σ|­..Σ|­..Σ|­..σ|­..σ|­..σ|­..Σ)KJ", true},
+    {R"KJ({'­...'.lower()}|{'­...'.capitalize()}|{'­...'.title()}|{'­...'.swapcase()}|{'­...'|title}|{'­...'|capitalize}|{'­...'|lower}|{'­...'|upper})KJ", R"KJ(­...|­...|­...|­...|­...|­...|­...|­...)KJ", true},
+    {R"KJ({'­..­'.lower()}|{'­..­'.capitalize()}|{'­..­'.title()}|{'­..­'.swapcase()}|{'­..­'|title}|{'­..­'|capitalize}|{'­..­'|lower}|{'­..­'|upper})KJ", R"KJ(­..­|­..­|­..­|­..­|­..­|­..­|­..­|­..­)KJ", true},
+    {R"KJ({'­.. '.lower()}|{'­.. '.capitalize()}|{'­.. '.title()}|{'­.. '.swapcase()}|{'­.. '|title}|{'­.. '|capitalize}|{'­.. '|lower}|{'­.. '|upper})KJ", R"KJ(­.. |­.. |­.. |­.. |­.. |­.. |­.. |­.. )KJ", true},
+    {R"KJ({'­..-'.lower()}|{'­..-'.capitalize()}|{'­..-'.title()}|{'­..-'.swapcase()}|{'­..-'|title}|{'­..-'|capitalize}|{'­..-'|lower}|{'­..-'|upper})KJ", R"KJ(­..-|­..-|­..-|­..-|­..-|­..-|­..-|­..-)KJ", true},
+    {R"KJ({'­.­Α'.lower()}|{'­.­Α'.capitalize()}|{'­.­Α'.title()}|{'­.­Α'.swapcase()}|{'­.­Α'|title}|{'­.­Α'|capitalize}|{'­.­Α'|lower}|{'­.­Α'|upper})KJ", R"KJ(­.­α|­.­α|­.­Α|­.­α|­.­α|­.­α|­.­α|­.­Α)KJ", true},
+    {R"KJ({'­.­Σ'.lower()}|{'­.­Σ'.capitalize()}|{'­.­Σ'.title()}|{'­.­Σ'.swapcase()}|{'­.­Σ'|title}|{'­.­Σ'|capitalize}|{'­.­Σ'|lower}|{'­.­Σ'|upper})KJ", R"KJ(­.­σ|­.­σ|­.­Σ|­.­σ|­.­σ|­.­σ|­.­σ|­.­Σ)KJ", true},
+    {R"KJ({'­.­σ'.lower()}|{'­.­σ'.capitalize()}|{'­.­σ'.title()}|{'­.­σ'.swapcase()}|{'­.­σ'|title}|{'­.­σ'|capitalize}|{'­.­σ'|lower}|{'­.­σ'|upper})KJ", R"KJ(­.­σ|­.­σ|­.­Σ|­.­Σ|­.­σ|­.­σ|­.­σ|­.­Σ)KJ", true},
+    {R"KJ({'­.­.'.lower()}|{'­.­.'.capitalize()}|{'­.­.'.title()}|{'­.­.'.swapcase()}|{'­.­.'|title}|{'­.­.'|capitalize}|{'­.­.'|lower}|{'­.­.'|upper})KJ", R"KJ(­.­.|­.­.|­.­.|­.­.|­.­.|­.­.|­.­.|­.­.)KJ", true},
+    {R"KJ({'­.­­'.lower()}|{'­.­­'.capitalize()}|{'­.­­'.title()}|{'­.­­'.swapcase()}|{'­.­­'|title}|{'­.­­'|capitalize}|{'­.­­'|lower}|{'­.­­'|upper})KJ", R"KJ(­.­­|­.­­|­.­­|­.­­|­.­­|­.­­|­.­­|­.­­)KJ", true},
+    {R"KJ({'­.­ '.lower()}|{'­.­ '.capitalize()}|{'­.­ '.title()}|{'­.­ '.swapcase()}|{'­.­ '|title}|{'­.­ '|capitalize}|{'­.­ '|lower}|{'­.­ '|upper})KJ", R"KJ(­.­ |­.­ |­.­ |­.­ |­.­ |­.­ |­.­ |­.­ )KJ", true},
+    {R"KJ({'­.­-'.lower()}|{'­.­-'.capitalize()}|{'­.­-'.title()}|{'­.­-'.swapcase()}|{'­.­-'|title}|{'­.­-'|capitalize}|{'­.­-'|lower}|{'­.­-'|upper})KJ", R"KJ(­.­-|­.­-|­.­-|­.­-|­.­-|­.­-|­.­-|­.­-)KJ", true},
+    {R"KJ({'­. Α'.lower()}|{'­. Α'.capitalize()}|{'­. Α'.title()}|{'­. Α'.swapcase()}|{'­. Α'|title}|{'­. Α'|capitalize}|{'­. Α'|lower}|{'­. Α'|upper})KJ", R"KJ(­. α|­. α|­. Α|­. α|­. Α|­. α|­. α|­. Α)KJ", true},
+    {R"KJ({'­. Σ'.lower()}|{'­. Σ'.capitalize()}|{'­. Σ'.title()}|{'­. Σ'.swapcase()}|{'­. Σ'|title}|{'­. Σ'|capitalize}|{'­. Σ'|lower}|{'­. Σ'|upper})KJ", R"KJ(­. σ|­. σ|­. Σ|­. σ|­. Σ|­. σ|­. σ|­. Σ)KJ", true},
+    {R"KJ({'­. σ'.lower()}|{'­. σ'.capitalize()}|{'­. σ'.title()}|{'­. σ'.swapcase()}|{'­. σ'|title}|{'­. σ'|capitalize}|{'­. σ'|lower}|{'­. σ'|upper})KJ", R"KJ(­. σ|­. σ|­. Σ|­. Σ|­. Σ|­. σ|­. σ|­. Σ)KJ", true},
+    {R"KJ({'­. .'.lower()}|{'­. .'.capitalize()}|{'­. .'.title()}|{'­. .'.swapcase()}|{'­. .'|title}|{'­. .'|capitalize}|{'­. .'|lower}|{'­. .'|upper})KJ", R"KJ(­. .|­. .|­. .|­. .|­. .|­. .|­. .|­. .)KJ", true},
+    {R"KJ({'­. ­'.lower()}|{'­. ­'.capitalize()}|{'­. ­'.title()}|{'­. ­'.swapcase()}|{'­. ­'|title}|{'­. ­'|capitalize}|{'­. ­'|lower}|{'­. ­'|upper})KJ", R"KJ(­. ­|­. ­|­. ­|­. ­|­. ­|­. ­|­. ­|­. ­)KJ", true},
+    {R"KJ({'­.  '.lower()}|{'­.  '.capitalize()}|{'­.  '.title()}|{'­.  '.swapcase()}|{'­.  '|title}|{'­.  '|capitalize}|{'­.  '|lower}|{'­.  '|upper})KJ", R"KJ(­.  |­.  |­.  |­.  |­.  |­.  |­.  |­.  )KJ", true},
+    {R"KJ({'­. -'.lower()}|{'­. -'.capitalize()}|{'­. -'.title()}|{'­. -'.swapcase()}|{'­. -'|title}|{'­. -'|capitalize}|{'­. -'|lower}|{'­. -'|upper})KJ", R"KJ(­. -|­. -|­. -|­. -|­. -|­. -|­. -|­. -)KJ", true},
+    {R"KJ({'­.-Α'.lower()}|{'­.-Α'.capitalize()}|{'­.-Α'.title()}|{'­.-Α'.swapcase()}|{'­.-Α'|title}|{'­.-Α'|capitalize}|{'­.-Α'|lower}|{'­.-Α'|upper})KJ", R"KJ(­.-α|­.-α|­.-Α|­.-α|­.-Α|­.-α|­.-α|­.-Α)KJ", true},
+    {R"KJ({'­.-Σ'.lower()}|{'­.-Σ'.capitalize()}|{'­.-Σ'.title()}|{'­.-Σ'.swapcase()}|{'­.-Σ'|title}|{'­.-Σ'|capitalize}|{'­.-Σ'|lower}|{'­.-Σ'|upper})KJ", R"KJ(­.-σ|­.-σ|­.-Σ|­.-σ|­.-Σ|­.-σ|­.-σ|­.-Σ)KJ", true},
+    {R"KJ({'­.-σ'.lower()}|{'­.-σ'.capitalize()}|{'­.-σ'.title()}|{'­.-σ'.swapcase()}|{'­.-σ'|title}|{'­.-σ'|capitalize}|{'­.-σ'|lower}|{'­.-σ'|upper})KJ", R"KJ(­.-σ|­.-σ|­.-Σ|­.-Σ|­.-Σ|­.-σ|­.-σ|­.-Σ)KJ", true},
+    {R"KJ({'­.-.'.lower()}|{'­.-.'.capitalize()}|{'­.-.'.title()}|{'­.-.'.swapcase()}|{'­.-.'|title}|{'­.-.'|capitalize}|{'­.-.'|lower}|{'­.-.'|upper})KJ", R"KJ(­.-.|­.-.|­.-.|­.-.|­.-.|­.-.|­.-.|­.-.)KJ", true},
+    {R"KJ({'­.-­'.lower()}|{'­.-­'.capitalize()}|{'­.-­'.title()}|{'­.-­'.swapcase()}|{'­.-­'|title}|{'­.-­'|capitalize}|{'­.-­'|lower}|{'­.-­'|upper})KJ", R"KJ(­.-­|­.-­|­.-­|­.-­|­.-­|­.-­|­.-­|­.-­)KJ", true},
+    {R"KJ({'­.- '.lower()}|{'­.- '.capitalize()}|{'­.- '.title()}|{'­.- '.swapcase()}|{'­.- '|title}|{'­.- '|capitalize}|{'­.- '|lower}|{'­.- '|upper})KJ", R"KJ(­.- |­.- |­.- |­.- |­.- |­.- |­.- |­.- )KJ", true},
+    {R"KJ({'­.--'.lower()}|{'­.--'.capitalize()}|{'­.--'.title()}|{'­.--'.swapcase()}|{'­.--'|title}|{'­.--'|capitalize}|{'­.--'|lower}|{'­.--'|upper})KJ", R"KJ(­.--|­.--|­.--|­.--|­.--|­.--|­.--|­.--)KJ", true},
+    {R"KJ({'­­ΑΑ'.lower()}|{'­­ΑΑ'.capitalize()}|{'­­ΑΑ'.title()}|{'­­ΑΑ'.swapcase()}|{'­­ΑΑ'|title}|{'­­ΑΑ'|capitalize}|{'­­ΑΑ'|lower}|{'­­ΑΑ'|upper})KJ", R"KJ(­­αα|­­αα|­­Αα|­­αα|­­αα|­­αα|­­αα|­­ΑΑ)KJ", true},
+    {R"KJ({'­­ΑΣ'.lower()}|{'­­ΑΣ'.capitalize()}|{'­­ΑΣ'.title()}|{'­­ΑΣ'.swapcase()}|{'­­ΑΣ'|title}|{'­­ΑΣ'|capitalize}|{'­­ΑΣ'|lower}|{'­­ΑΣ'|upper})KJ", R"KJ(­­ας|­­ας|­­Ας|­­ας|­­ας|­­ας|­­ας|­­ΑΣ)KJ", true},
+    {R"KJ({'­­Ασ'.lower()}|{'­­Ασ'.capitalize()}|{'­­Ασ'.title()}|{'­­Ασ'.swapcase()}|{'­­Ασ'|title}|{'­­Ασ'|capitalize}|{'­­Ασ'|lower}|{'­­Ασ'|upper})KJ", R"KJ(­­ασ|­­ασ|­­Ασ|­­αΣ|­­ασ|­­ασ|­­ασ|­­ΑΣ)KJ", true},
+    {R"KJ({'­­Α.'.lower()}|{'­­Α.'.capitalize()}|{'­­Α.'.title()}|{'­­Α.'.swapcase()}|{'­­Α.'|title}|{'­­Α.'|capitalize}|{'­­Α.'|lower}|{'­­Α.'|upper})KJ", R"KJ(­­α.|­­α.|­­Α.|­­α.|­­α.|­­α.|­­α.|­­Α.)KJ", true},
+    {R"KJ({'­­Α­'.lower()}|{'­­Α­'.capitalize()}|{'­­Α­'.title()}|{'­­Α­'.swapcase()}|{'­­Α­'|title}|{'­­Α­'|capitalize}|{'­­Α­'|lower}|{'­­Α­'|upper})KJ", R"KJ(­­α­|­­α­|­­Α­|­­α­|­­α­|­­α­|­­α­|­­Α­)KJ", true},
+    {R"KJ({'­­Α '.lower()}|{'­­Α '.capitalize()}|{'­­Α '.title()}|{'­­Α '.swapcase()}|{'­­Α '|title}|{'­­Α '|capitalize}|{'­­Α '|lower}|{'­­Α '|upper})KJ", R"KJ(­­α |­­α |­­Α |­­α |­­α |­­α |­­α |­­Α )KJ", true},
+    {R"KJ({'­­Α-'.lower()}|{'­­Α-'.capitalize()}|{'­­Α-'.title()}|{'­­Α-'.swapcase()}|{'­­Α-'|title}|{'­­Α-'|capitalize}|{'­­Α-'|lower}|{'­­Α-'|upper})KJ", R"KJ(­­α-|­­α-|­­Α-|­­α-|­­α-|­­α-|­­α-|­­Α-)KJ", true},
+    {R"KJ({'­­ΣΑ'.lower()}|{'­­ΣΑ'.capitalize()}|{'­­ΣΑ'.title()}|{'­­ΣΑ'.swapcase()}|{'­­ΣΑ'|title}|{'­­ΣΑ'|capitalize}|{'­­ΣΑ'|lower}|{'­­ΣΑ'|upper})KJ", R"KJ(­­σα|­­σα|­­Σα|­­σα|­­σα|­­σα|­­σα|­­ΣΑ)KJ", true},
+    {R"KJ({'­­ΣΣ'.lower()}|{'­­ΣΣ'.capitalize()}|{'­­ΣΣ'.title()}|{'­­ΣΣ'.swapcase()}|{'­­ΣΣ'|title}|{'­­ΣΣ'|capitalize}|{'­­ΣΣ'|lower}|{'­­ΣΣ'|upper})KJ", R"KJ(­­σς|­­σς|­­Σς|­­σς|­­σς|­­σς|­­σς|­­ΣΣ)KJ", true},
+    {R"KJ({'­­Σσ'.lower()}|{'­­Σσ'.capitalize()}|{'­­Σσ'.title()}|{'­­Σσ'.swapcase()}|{'­­Σσ'|title}|{'­­Σσ'|capitalize}|{'­­Σσ'|lower}|{'­­Σσ'|upper})KJ", R"KJ(­­σσ|­­σσ|­­Σσ|­­σΣ|­­σσ|­­σσ|­­σσ|­­ΣΣ)KJ", true},
+    {R"KJ({'­­Σ.'.lower()}|{'­­Σ.'.capitalize()}|{'­­Σ.'.title()}|{'­­Σ.'.swapcase()}|{'­­Σ.'|title}|{'­­Σ.'|capitalize}|{'­­Σ.'|lower}|{'­­Σ.'|upper})KJ", R"KJ(­­σ.|­­σ.|­­Σ.|­­σ.|­­σ.|­­σ.|­­σ.|­­Σ.)KJ", true},
+    {R"KJ({'­­Σ­'.lower()}|{'­­Σ­'.capitalize()}|{'­­Σ­'.title()}|{'­­Σ­'.swapcase()}|{'­­Σ­'|title}|{'­­Σ­'|capitalize}|{'­­Σ­'|lower}|{'­­Σ­'|upper})KJ", R"KJ(­­σ­|­­σ­|­­Σ­|­­σ­|­­σ­|­­σ­|­­σ­|­­Σ­)KJ", true},
+    {R"KJ({'­­Σ '.lower()}|{'­­Σ '.capitalize()}|{'­­Σ '.title()}|{'­­Σ '.swapcase()}|{'­­Σ '|title}|{'­­Σ '|capitalize}|{'­­Σ '|lower}|{'­­Σ '|upper})KJ", R"KJ(­­σ |­­σ |­­Σ |­­σ |­­σ |­­σ |­­σ |­­Σ )KJ", true},
+    {R"KJ({'­­Σ-'.lower()}|{'­­Σ-'.capitalize()}|{'­­Σ-'.title()}|{'­­Σ-'.swapcase()}|{'­­Σ-'|title}|{'­­Σ-'|capitalize}|{'­­Σ-'|lower}|{'­­Σ-'|upper})KJ", R"KJ(­­σ-|­­σ-|­­Σ-|­­σ-|­­σ-|­­σ-|­­σ-|­­Σ-)KJ", true},
+    {R"KJ({'­­σΑ'.lower()}|{'­­σΑ'.capitalize()}|{'­­σΑ'.title()}|{'­­σΑ'.swapcase()}|{'­­σΑ'|title}|{'­­σΑ'|capitalize}|{'­­σΑ'|lower}|{'­­σΑ'|upper})KJ", R"KJ(­­σα|­­σα|­­Σα|­­Σα|­­σα|­­σα|­­σα|­­ΣΑ)KJ", true},
+    {R"KJ({'­­σΣ'.lower()}|{'­­σΣ'.capitalize()}|{'­­σΣ'.title()}|{'­­σΣ'.swapcase()}|{'­­σΣ'|title}|{'­­σΣ'|capitalize}|{'­­σΣ'|lower}|{'­­σΣ'|upper})KJ", R"KJ(­­σς|­­σς|­­Σς|­­Σς|­­σς|­­σς|­­σς|­­ΣΣ)KJ", true},
+    {R"KJ({'­­σσ'.lower()}|{'­­σσ'.capitalize()}|{'­­σσ'.title()}|{'­­σσ'.swapcase()}|{'­­σσ'|title}|{'­­σσ'|capitalize}|{'­­σσ'|lower}|{'­­σσ'|upper})KJ", R"KJ(­­σσ|­­σσ|­­Σσ|­­ΣΣ|­­σσ|­­σσ|­­σσ|­­ΣΣ)KJ", true},
+    {R"KJ({'­­σ.'.lower()}|{'­­σ.'.capitalize()}|{'­­σ.'.title()}|{'­­σ.'.swapcase()}|{'­­σ.'|title}|{'­­σ.'|capitalize}|{'­­σ.'|lower}|{'­­σ.'|upper})KJ", R"KJ(­­σ.|­­σ.|­­Σ.|­­Σ.|­­σ.|­­σ.|­­σ.|­­Σ.)KJ", true},
+    {R"KJ({'­­σ­'.lower()}|{'­­σ­'.capitalize()}|{'­­σ­'.title()}|{'­­σ­'.swapcase()}|{'­­σ­'|title}|{'­­σ­'|capitalize}|{'­­σ­'|lower}|{'­­σ­'|upper})KJ", R"KJ(­­σ­|­­σ­|­­Σ­|­­Σ­|­­σ­|­­σ­|­­σ­|­­Σ­)KJ", true},
+    {R"KJ({'­­σ '.lower()}|{'­­σ '.capitalize()}|{'­­σ '.title()}|{'­­σ '.swapcase()}|{'­­σ '|title}|{'­­σ '|capitalize}|{'­­σ '|lower}|{'­­σ '|upper})KJ", R"KJ(­­σ |­­σ |­­Σ |­­Σ |­­σ |­­σ |­­σ |­­Σ )KJ", true},
+    {R"KJ({'­­σ-'.lower()}|{'­­σ-'.capitalize()}|{'­­σ-'.title()}|{'­­σ-'.swapcase()}|{'­­σ-'|title}|{'­­σ-'|capitalize}|{'­­σ-'|lower}|{'­­σ-'|upper})KJ", R"KJ(­­σ-|­­σ-|­­Σ-|­­Σ-|­­σ-|­­σ-|­­σ-|­­Σ-)KJ", true},
+    {R"KJ({'­­.Α'.lower()}|{'­­.Α'.capitalize()}|{'­­.Α'.title()}|{'­­.Α'.swapcase()}|{'­­.Α'|title}|{'­­.Α'|capitalize}|{'­­.Α'|lower}|{'­­.Α'|upper})KJ", R"KJ(­­.α|­­.α|­­.Α|­­.α|­­.α|­­.α|­­.α|­­.Α)KJ", true},
+    {R"KJ({'­­.Σ'.lower()}|{'­­.Σ'.capitalize()}|{'­­.Σ'.title()}|{'­­.Σ'.swapcase()}|{'­­.Σ'|title}|{'­­.Σ'|capitalize}|{'­­.Σ'|lower}|{'­­.Σ'|upper})KJ", R"KJ(­­.σ|­­.σ|­­.Σ|­­.σ|­­.σ|­­.σ|­­.σ|­­.Σ)KJ", true},
+    {R"KJ({'­­.σ'.lower()}|{'­­.σ'.capitalize()}|{'­­.σ'.title()}|{'­­.σ'.swapcase()}|{'­­.σ'|title}|{'­­.σ'|capitalize}|{'­­.σ'|lower}|{'­­.σ'|upper})KJ", R"KJ(­­.σ|­­.σ|­­.Σ|­­.Σ|­­.σ|­­.σ|­­.σ|­­.Σ)KJ", true},
+    {R"KJ({'­­..'.lower()}|{'­­..'.capitalize()}|{'­­..'.title()}|{'­­..'.swapcase()}|{'­­..'|title}|{'­­..'|capitalize}|{'­­..'|lower}|{'­­..'|upper})KJ", R"KJ(­­..|­­..|­­..|­­..|­­..|­­..|­­..|­­..)KJ", true},
+    {R"KJ({'­­.­'.lower()}|{'­­.­'.capitalize()}|{'­­.­'.title()}|{'­­.­'.swapcase()}|{'­­.­'|title}|{'­­.­'|capitalize}|{'­­.­'|lower}|{'­­.­'|upper})KJ", R"KJ(­­.­|­­.­|­­.­|­­.­|­­.­|­­.­|­­.­|­­.­)KJ", true},
+    {R"KJ({'­­. '.lower()}|{'­­. '.capitalize()}|{'­­. '.title()}|{'­­. '.swapcase()}|{'­­. '|title}|{'­­. '|capitalize}|{'­­. '|lower}|{'­­. '|upper})KJ", R"KJ(­­. |­­. |­­. |­­. |­­. |­­. |­­. |­­. )KJ", true},
+    {R"KJ({'­­.-'.lower()}|{'­­.-'.capitalize()}|{'­­.-'.title()}|{'­­.-'.swapcase()}|{'­­.-'|title}|{'­­.-'|capitalize}|{'­­.-'|lower}|{'­­.-'|upper})KJ", R"KJ(­­.-|­­.-|­­.-|­­.-|­­.-|­­.-|­­.-|­­.-)KJ", true},
+    {R"KJ({'­­­Α'.lower()}|{'­­­Α'.capitalize()}|{'­­­Α'.title()}|{'­­­Α'.swapcase()}|{'­­­Α'|title}|{'­­­Α'|capitalize}|{'­­­Α'|lower}|{'­­­Α'|upper})KJ", R"KJ(­­­α|­­­α|­­­Α|­­­α|­­­α|­­­α|­­­α|­­­Α)KJ", true},
+    {R"KJ({'­­­Σ'.lower()}|{'­­­Σ'.capitalize()}|{'­­­Σ'.title()}|{'­­­Σ'.swapcase()}|{'­­­Σ'|title}|{'­­­Σ'|capitalize}|{'­­­Σ'|lower}|{'­­­Σ'|upper})KJ", R"KJ(­­­σ|­­­σ|­­­Σ|­­­σ|­­­σ|­­­σ|­­­σ|­­­Σ)KJ", true},
+    {R"KJ({'­­­σ'.lower()}|{'­­­σ'.capitalize()}|{'­­­σ'.title()}|{'­­­σ'.swapcase()}|{'­­­σ'|title}|{'­­­σ'|capitalize}|{'­­­σ'|lower}|{'­­­σ'|upper})KJ", R"KJ(­­­σ|­­­σ|­­­Σ|­­­Σ|­­­σ|­­­σ|­­­σ|­­­Σ)KJ", true},
+    {R"KJ({'­­­.'.lower()}|{'­­­.'.capitalize()}|{'­­­.'.title()}|{'­­­.'.swapcase()}|{'­­­.'|title}|{'­­­.'|capitalize}|{'­­­.'|lower}|{'­­­.'|upper})KJ", R"KJ(­­­.|­­­.|­­­.|­­­.|­­­.|­­­.|­­­.|­­­.)KJ", true},
+    {R"KJ({'­­­­'.lower()}|{'­­­­'.capitalize()}|{'­­­­'.title()}|{'­­­­'.swapcase()}|{'­­­­'|title}|{'­­­­'|capitalize}|{'­­­­'|lower}|{'­­­­'|upper})KJ", R"KJ(­­­­|­­­­|­­­­|­­­­|­­­­|­­­­|­­­­|­­­­)KJ", true},
+    {R"KJ({'­­­ '.lower()}|{'­­­ '.capitalize()}|{'­­­ '.title()}|{'­­­ '.swapcase()}|{'­­­ '|title}|{'­­­ '|capitalize}|{'­­­ '|lower}|{'­­­ '|upper})KJ", R"KJ(­­­ |­­­ |­­­ |­­­ |­­­ |­­­ |­­­ |­­­ )KJ", true},
+    {R"KJ({'­­­-'.lower()}|{'­­­-'.capitalize()}|{'­­­-'.title()}|{'­­­-'.swapcase()}|{'­­­-'|title}|{'­­­-'|capitalize}|{'­­­-'|lower}|{'­­­-'|upper})KJ", R"KJ(­­­-|­­­-|­­­-|­­­-|­­­-|­­­-|­­­-|­­­-)KJ", true},
+    {R"KJ({'­­ Α'.lower()}|{'­­ Α'.capitalize()}|{'­­ Α'.title()}|{'­­ Α'.swapcase()}|{'­­ Α'|title}|{'­­ Α'|capitalize}|{'­­ Α'|lower}|{'­­ Α'|upper})KJ", R"KJ(­­ α|­­ α|­­ Α|­­ α|­­ Α|­­ α|­­ α|­­ Α)KJ", true},
+    {R"KJ({'­­ Σ'.lower()}|{'­­ Σ'.capitalize()}|{'­­ Σ'.title()}|{'­­ Σ'.swapcase()}|{'­­ Σ'|title}|{'­­ Σ'|capitalize}|{'­­ Σ'|lower}|{'­­ Σ'|upper})KJ", R"KJ(­­ σ|­­ σ|­­ Σ|­­ σ|­­ Σ|­­ σ|­­ σ|­­ Σ)KJ", true},
+    {R"KJ({'­­ σ'.lower()}|{'­­ σ'.capitalize()}|{'­­ σ'.title()}|{'­­ σ'.swapcase()}|{'­­ σ'|title}|{'­­ σ'|capitalize}|{'­­ σ'|lower}|{'­­ σ'|upper})KJ", R"KJ(­­ σ|­­ σ|­­ Σ|­­ Σ|­­ Σ|­­ σ|­­ σ|­­ Σ)KJ", true},
+    {R"KJ({'­­ .'.lower()}|{'­­ .'.capitalize()}|{'­­ .'.title()}|{'­­ .'.swapcase()}|{'­­ .'|title}|{'­­ .'|capitalize}|{'­­ .'|lower}|{'­­ .'|upper})KJ", R"KJ(­­ .|­­ .|­­ .|­­ .|­­ .|­­ .|­­ .|­­ .)KJ", true},
+    {R"KJ({'­­ ­'.lower()}|{'­­ ­'.capitalize()}|{'­­ ­'.title()}|{'­­ ­'.swapcase()}|{'­­ ­'|title}|{'­­ ­'|capitalize}|{'­­ ­'|lower}|{'­­ ­'|upper})KJ", R"KJ(­­ ­|­­ ­|­­ ­|­­ ­|­­ ­|­­ ­|­­ ­|­­ ­)KJ", true},
+    {R"KJ({'­­  '.lower()}|{'­­  '.capitalize()}|{'­­  '.title()}|{'­­  '.swapcase()}|{'­­  '|title}|{'­­  '|capitalize}|{'­­  '|lower}|{'­­  '|upper})KJ", R"KJ(­­  |­­  |­­  |­­  |­­  |­­  |­­  |­­  )KJ", true},
+    {R"KJ({'­­ -'.lower()}|{'­­ -'.capitalize()}|{'­­ -'.title()}|{'­­ -'.swapcase()}|{'­­ -'|title}|{'­­ -'|capitalize}|{'­­ -'|lower}|{'­­ -'|upper})KJ", R"KJ(­­ -|­­ -|­­ -|­­ -|­­ -|­­ -|­­ -|­­ -)KJ", true},
+    {R"KJ({'­­-Α'.lower()}|{'­­-Α'.capitalize()}|{'­­-Α'.title()}|{'­­-Α'.swapcase()}|{'­­-Α'|title}|{'­­-Α'|capitalize}|{'­­-Α'|lower}|{'­­-Α'|upper})KJ", R"KJ(­­-α|­­-α|­­-Α|­­-α|­­-Α|­­-α|­­-α|­­-Α)KJ", true},
+    {R"KJ({'­­-Σ'.lower()}|{'­­-Σ'.capitalize()}|{'­­-Σ'.title()}|{'­­-Σ'.swapcase()}|{'­­-Σ'|title}|{'­­-Σ'|capitalize}|{'­­-Σ'|lower}|{'­­-Σ'|upper})KJ", R"KJ(­­-σ|­­-σ|­­-Σ|­­-σ|­­-Σ|­­-σ|­­-σ|­­-Σ)KJ", true},
+    {R"KJ({'­­-σ'.lower()}|{'­­-σ'.capitalize()}|{'­­-σ'.title()}|{'­­-σ'.swapcase()}|{'­­-σ'|title}|{'­­-σ'|capitalize}|{'­­-σ'|lower}|{'­­-σ'|upper})KJ", R"KJ(­­-σ|­­-σ|­­-Σ|­­-Σ|­­-Σ|­­-σ|­­-σ|­­-Σ)KJ", true},
+    {R"KJ({'­­-.'.lower()}|{'­­-.'.capitalize()}|{'­­-.'.title()}|{'­­-.'.swapcase()}|{'­­-.'|title}|{'­­-.'|capitalize}|{'­­-.'|lower}|{'­­-.'|upper})KJ", R"KJ(­­-.|­­-.|­­-.|­­-.|­­-.|­­-.|­­-.|­­-.)KJ", true},
+    {R"KJ({'­­-­'.lower()}|{'­­-­'.capitalize()}|{'­­-­'.title()}|{'­­-­'.swapcase()}|{'­­-­'|title}|{'­­-­'|capitalize}|{'­­-­'|lower}|{'­­-­'|upper})KJ", R"KJ(­­-­|­­-­|­­-­|­­-­|­­-­|­­-­|­­-­|­­-­)KJ", true},
+    {R"KJ({'­­- '.lower()}|{'­­- '.capitalize()}|{'­­- '.title()}|{'­­- '.swapcase()}|{'­­- '|title}|{'­­- '|capitalize}|{'­­- '|lower}|{'­­- '|upper})KJ", R"KJ(­­- |­­- |­­- |­­- |­­- |­­- |­­- |­­- )KJ", true},
+    {R"KJ({'­­--'.lower()}|{'­­--'.capitalize()}|{'­­--'.title()}|{'­­--'.swapcase()}|{'­­--'|title}|{'­­--'|capitalize}|{'­­--'|lower}|{'­­--'|upper})KJ", R"KJ(­­--|­­--|­­--|­­--|­­--|­­--|­­--|­­--)KJ", true},
+    {R"KJ({'­ ΑΑ'.lower()}|{'­ ΑΑ'.capitalize()}|{'­ ΑΑ'.title()}|{'­ ΑΑ'.swapcase()}|{'­ ΑΑ'|title}|{'­ ΑΑ'|capitalize}|{'­ ΑΑ'|lower}|{'­ ΑΑ'|upper})KJ", R"KJ(­ αα|­ αα|­ Αα|­ αα|­ Αα|­ αα|­ αα|­ ΑΑ)KJ", true},
+    {R"KJ({'­ ΑΣ'.lower()}|{'­ ΑΣ'.capitalize()}|{'­ ΑΣ'.title()}|{'­ ΑΣ'.swapcase()}|{'­ ΑΣ'|title}|{'­ ΑΣ'|capitalize}|{'­ ΑΣ'|lower}|{'­ ΑΣ'|upper})KJ", R"KJ(­ ας|­ ας|­ Ας|­ ας|­ Ασ|­ ας|­ ας|­ ΑΣ)KJ", true},
+    {R"KJ({'­ Ασ'.lower()}|{'­ Ασ'.capitalize()}|{'­ Ασ'.title()}|{'­ Ασ'.swapcase()}|{'­ Ασ'|title}|{'­ Ασ'|capitalize}|{'­ Ασ'|lower}|{'­ Ασ'|upper})KJ", R"KJ(­ ασ|­ ασ|­ Ασ|­ αΣ|­ Ασ|­ ασ|­ ασ|­ ΑΣ)KJ", true},
+    {R"KJ({'­ Α.'.lower()}|{'­ Α.'.capitalize()}|{'­ Α.'.title()}|{'­ Α.'.swapcase()}|{'­ Α.'|title}|{'­ Α.'|capitalize}|{'­ Α.'|lower}|{'­ Α.'|upper})KJ", R"KJ(­ α.|­ α.|­ Α.|­ α.|­ Α.|­ α.|­ α.|­ Α.)KJ", true},
+    {R"KJ({'­ Α­'.lower()}|{'­ Α­'.capitalize()}|{'­ Α­'.title()}|{'­ Α­'.swapcase()}|{'­ Α­'|title}|{'­ Α­'|capitalize}|{'­ Α­'|lower}|{'­ Α­'|upper})KJ", R"KJ(­ α­|­ α­|­ Α­|­ α­|­ Α­|­ α­|­ α­|­ Α­)KJ", true},
+    {R"KJ({'­ Α '.lower()}|{'­ Α '.capitalize()}|{'­ Α '.title()}|{'­ Α '.swapcase()}|{'­ Α '|title}|{'­ Α '|capitalize}|{'­ Α '|lower}|{'­ Α '|upper})KJ", R"KJ(­ α |­ α |­ Α |­ α |­ Α |­ α |­ α |­ Α )KJ", true},
+    {R"KJ({'­ Α-'.lower()}|{'­ Α-'.capitalize()}|{'­ Α-'.title()}|{'­ Α-'.swapcase()}|{'­ Α-'|title}|{'­ Α-'|capitalize}|{'­ Α-'|lower}|{'­ Α-'|upper})KJ", R"KJ(­ α-|­ α-|­ Α-|­ α-|­ Α-|­ α-|­ α-|­ Α-)KJ", true},
+    {R"KJ({'­ ΣΑ'.lower()}|{'­ ΣΑ'.capitalize()}|{'­ ΣΑ'.title()}|{'­ ΣΑ'.swapcase()}|{'­ ΣΑ'|title}|{'­ ΣΑ'|capitalize}|{'­ ΣΑ'|lower}|{'­ ΣΑ'|upper})KJ", R"KJ(­ σα|­ σα|­ Σα|­ σα|­ Σα|­ σα|­ σα|­ ΣΑ)KJ", true},
+    {R"KJ({'­ ΣΣ'.lower()}|{'­ ΣΣ'.capitalize()}|{'­ ΣΣ'.title()}|{'­ ΣΣ'.swapcase()}|{'­ ΣΣ'|title}|{'­ ΣΣ'|capitalize}|{'­ ΣΣ'|lower}|{'­ ΣΣ'|upper})KJ", R"KJ(­ σς|­ σς|­ Σς|­ σς|­ Σσ|­ σς|­ σς|­ ΣΣ)KJ", true},
+    {R"KJ({'­ Σσ'.lower()}|{'­ Σσ'.capitalize()}|{'­ Σσ'.title()}|{'­ Σσ'.swapcase()}|{'­ Σσ'|title}|{'­ Σσ'|capitalize}|{'­ Σσ'|lower}|{'­ Σσ'|upper})KJ", R"KJ(­ σσ|­ σσ|­ Σσ|­ σΣ|­ Σσ|­ σσ|­ σσ|­ ΣΣ)KJ", true},
+    {R"KJ({'­ Σ.'.lower()}|{'­ Σ.'.capitalize()}|{'­ Σ.'.title()}|{'­ Σ.'.swapcase()}|{'­ Σ.'|title}|{'­ Σ.'|capitalize}|{'­ Σ.'|lower}|{'­ Σ.'|upper})KJ", R"KJ(­ σ.|­ σ.|­ Σ.|­ σ.|­ Σ.|­ σ.|­ σ.|­ Σ.)KJ", true},
+    {R"KJ({'­ Σ­'.lower()}|{'­ Σ­'.capitalize()}|{'­ Σ­'.title()}|{'­ Σ­'.swapcase()}|{'­ Σ­'|title}|{'­ Σ­'|capitalize}|{'­ Σ­'|lower}|{'­ Σ­'|upper})KJ", R"KJ(­ σ­|­ σ­|­ Σ­|­ σ­|­ Σ­|­ σ­|­ σ­|­ Σ­)KJ", true},
+    {R"KJ({'­ Σ '.lower()}|{'­ Σ '.capitalize()}|{'­ Σ '.title()}|{'­ Σ '.swapcase()}|{'­ Σ '|title}|{'­ Σ '|capitalize}|{'­ Σ '|lower}|{'­ Σ '|upper})KJ", R"KJ(­ σ |­ σ |­ Σ |­ σ |­ Σ |­ σ |­ σ |­ Σ )KJ", true},
+    {R"KJ({'­ Σ-'.lower()}|{'­ Σ-'.capitalize()}|{'­ Σ-'.title()}|{'­ Σ-'.swapcase()}|{'­ Σ-'|title}|{'­ Σ-'|capitalize}|{'­ Σ-'|lower}|{'­ Σ-'|upper})KJ", R"KJ(­ σ-|­ σ-|­ Σ-|­ σ-|­ Σ-|­ σ-|­ σ-|­ Σ-)KJ", true},
+    {R"KJ({'­ σΑ'.lower()}|{'­ σΑ'.capitalize()}|{'­ σΑ'.title()}|{'­ σΑ'.swapcase()}|{'­ σΑ'|title}|{'­ σΑ'|capitalize}|{'­ σΑ'|lower}|{'­ σΑ'|upper})KJ", R"KJ(­ σα|­ σα|­ Σα|­ Σα|­ Σα|­ σα|­ σα|­ ΣΑ)KJ", true},
+    {R"KJ({'­ σΣ'.lower()}|{'­ σΣ'.capitalize()}|{'­ σΣ'.title()}|{'­ σΣ'.swapcase()}|{'­ σΣ'|title}|{'­ σΣ'|capitalize}|{'­ σΣ'|lower}|{'­ σΣ'|upper})KJ", R"KJ(­ σς|­ σς|­ Σς|­ Σς|­ Σσ|­ σς|­ σς|­ ΣΣ)KJ", true},
+    {R"KJ({'­ σσ'.lower()}|{'­ σσ'.capitalize()}|{'­ σσ'.title()}|{'­ σσ'.swapcase()}|{'­ σσ'|title}|{'­ σσ'|capitalize}|{'­ σσ'|lower}|{'­ σσ'|upper})KJ", R"KJ(­ σσ|­ σσ|­ Σσ|­ ΣΣ|­ Σσ|­ σσ|­ σσ|­ ΣΣ)KJ", true},
+    {R"KJ({'­ σ.'.lower()}|{'­ σ.'.capitalize()}|{'­ σ.'.title()}|{'­ σ.'.swapcase()}|{'­ σ.'|title}|{'­ σ.'|capitalize}|{'­ σ.'|lower}|{'­ σ.'|upper})KJ", R"KJ(­ σ.|­ σ.|­ Σ.|­ Σ.|­ Σ.|­ σ.|­ σ.|­ Σ.)KJ", true},
+    {R"KJ({'­ σ­'.lower()}|{'­ σ­'.capitalize()}|{'­ σ­'.title()}|{'­ σ­'.swapcase()}|{'­ σ­'|title}|{'­ σ­'|capitalize}|{'­ σ­'|lower}|{'­ σ­'|upper})KJ", R"KJ(­ σ­|­ σ­|­ Σ­|­ Σ­|­ Σ­|­ σ­|­ σ­|­ Σ­)KJ", true},
+    {R"KJ({'­ σ '.lower()}|{'­ σ '.capitalize()}|{'­ σ '.title()}|{'­ σ '.swapcase()}|{'­ σ '|title}|{'­ σ '|capitalize}|{'­ σ '|lower}|{'­ σ '|upper})KJ", R"KJ(­ σ |­ σ |­ Σ |­ Σ |­ Σ |­ σ |­ σ |­ Σ )KJ", true},
+    {R"KJ({'­ σ-'.lower()}|{'­ σ-'.capitalize()}|{'­ σ-'.title()}|{'­ σ-'.swapcase()}|{'­ σ-'|title}|{'­ σ-'|capitalize}|{'­ σ-'|lower}|{'­ σ-'|upper})KJ", R"KJ(­ σ-|­ σ-|­ Σ-|­ Σ-|­ Σ-|­ σ-|­ σ-|­ Σ-)KJ", true},
+    {R"KJ({'­ .Α'.lower()}|{'­ .Α'.capitalize()}|{'­ .Α'.title()}|{'­ .Α'.swapcase()}|{'­ .Α'|title}|{'­ .Α'|capitalize}|{'­ .Α'|lower}|{'­ .Α'|upper})KJ", R"KJ(­ .α|­ .α|­ .Α|­ .α|­ .α|­ .α|­ .α|­ .Α)KJ", true},
+    {R"KJ({'­ .Σ'.lower()}|{'­ .Σ'.capitalize()}|{'­ .Σ'.title()}|{'­ .Σ'.swapcase()}|{'­ .Σ'|title}|{'­ .Σ'|capitalize}|{'­ .Σ'|lower}|{'­ .Σ'|upper})KJ", R"KJ(­ .σ|­ .σ|­ .Σ|­ .σ|­ .σ|­ .σ|­ .σ|­ .Σ)KJ", true},
+    {R"KJ({'­ .σ'.lower()}|{'­ .σ'.capitalize()}|{'­ .σ'.title()}|{'­ .σ'.swapcase()}|{'­ .σ'|title}|{'­ .σ'|capitalize}|{'­ .σ'|lower}|{'­ .σ'|upper})KJ", R"KJ(­ .σ|­ .σ|­ .Σ|­ .Σ|­ .σ|­ .σ|­ .σ|­ .Σ)KJ", true},
+    {R"KJ({'­ ..'.lower()}|{'­ ..'.capitalize()}|{'­ ..'.title()}|{'­ ..'.swapcase()}|{'­ ..'|title}|{'­ ..'|capitalize}|{'­ ..'|lower}|{'­ ..'|upper})KJ", R"KJ(­ ..|­ ..|­ ..|­ ..|­ ..|­ ..|­ ..|­ ..)KJ", true},
+    {R"KJ({'­ .­'.lower()}|{'­ .­'.capitalize()}|{'­ .­'.title()}|{'­ .­'.swapcase()}|{'­ .­'|title}|{'­ .­'|capitalize}|{'­ .­'|lower}|{'­ .­'|upper})KJ", R"KJ(­ .­|­ .­|­ .­|­ .­|­ .­|­ .­|­ .­|­ .­)KJ", true},
+    {R"KJ({'­ . '.lower()}|{'­ . '.capitalize()}|{'­ . '.title()}|{'­ . '.swapcase()}|{'­ . '|title}|{'­ . '|capitalize}|{'­ . '|lower}|{'­ . '|upper})KJ", R"KJ(­ . |­ . |­ . |­ . |­ . |­ . |­ . |­ . )KJ", true},
+    {R"KJ({'­ .-'.lower()}|{'­ .-'.capitalize()}|{'­ .-'.title()}|{'­ .-'.swapcase()}|{'­ .-'|title}|{'­ .-'|capitalize}|{'­ .-'|lower}|{'­ .-'|upper})KJ", R"KJ(­ .-|­ .-|­ .-|­ .-|­ .-|­ .-|­ .-|­ .-)KJ", true},
+    {R"KJ({'­ ­Α'.lower()}|{'­ ­Α'.capitalize()}|{'­ ­Α'.title()}|{'­ ­Α'.swapcase()}|{'­ ­Α'|title}|{'­ ­Α'|capitalize}|{'­ ­Α'|lower}|{'­ ­Α'|upper})KJ", R"KJ(­ ­α|­ ­α|­ ­Α|­ ­α|­ ­α|­ ­α|­ ­α|­ ­Α)KJ", true},
+    {R"KJ({'­ ­Σ'.lower()}|{'­ ­Σ'.capitalize()}|{'­ ­Σ'.title()}|{'­ ­Σ'.swapcase()}|{'­ ­Σ'|title}|{'­ ­Σ'|capitalize}|{'­ ­Σ'|lower}|{'­ ­Σ'|upper})KJ", R"KJ(­ ­σ|­ ­σ|­ ­Σ|­ ­σ|­ ­σ|­ ­σ|­ ­σ|­ ­Σ)KJ", true},
+    {R"KJ({'­ ­σ'.lower()}|{'­ ­σ'.capitalize()}|{'­ ­σ'.title()}|{'­ ­σ'.swapcase()}|{'­ ­σ'|title}|{'­ ­σ'|capitalize}|{'­ ­σ'|lower}|{'­ ­σ'|upper})KJ", R"KJ(­ ­σ|­ ­σ|­ ­Σ|­ ­Σ|­ ­σ|­ ­σ|­ ­σ|­ ­Σ)KJ", true},
+    {R"KJ({'­ ­.'.lower()}|{'­ ­.'.capitalize()}|{'­ ­.'.title()}|{'­ ­.'.swapcase()}|{'­ ­.'|title}|{'­ ­.'|capitalize}|{'­ ­.'|lower}|{'­ ­.'|upper})KJ", R"KJ(­ ­.|­ ­.|­ ­.|­ ­.|­ ­.|­ ­.|­ ­.|­ ­.)KJ", true},
+    {R"KJ({'­ ­­'.lower()}|{'­ ­­'.capitalize()}|{'­ ­­'.title()}|{'­ ­­'.swapcase()}|{'­ ­­'|title}|{'­ ­­'|capitalize}|{'­ ­­'|lower}|{'­ ­­'|upper})KJ", R"KJ(­ ­­|­ ­­|­ ­­|­ ­­|­ ­­|­ ­­|­ ­­|­ ­­)KJ", true},
+    {R"KJ({'­ ­ '.lower()}|{'­ ­ '.capitalize()}|{'­ ­ '.title()}|{'­ ­ '.swapcase()}|{'­ ­ '|title}|{'­ ­ '|capitalize}|{'­ ­ '|lower}|{'­ ­ '|upper})KJ", R"KJ(­ ­ |­ ­ |­ ­ |­ ­ |­ ­ |­ ­ |­ ­ |­ ­ )KJ", true},
+    {R"KJ({'­ ­-'.lower()}|{'­ ­-'.capitalize()}|{'­ ­-'.title()}|{'­ ­-'.swapcase()}|{'­ ­-'|title}|{'­ ­-'|capitalize}|{'­ ­-'|lower}|{'­ ­-'|upper})KJ", R"KJ(­ ­-|­ ­-|­ ­-|­ ­-|­ ­-|­ ­-|­ ­-|­ ­-)KJ", true},
+    {R"KJ({'­  Α'.lower()}|{'­  Α'.capitalize()}|{'­  Α'.title()}|{'­  Α'.swapcase()}|{'­  Α'|title}|{'­  Α'|capitalize}|{'­  Α'|lower}|{'­  Α'|upper})KJ", R"KJ(­  α|­  α|­  Α|­  α|­  Α|­  α|­  α|­  Α)KJ", true},
+    {R"KJ({'­  Σ'.lower()}|{'­  Σ'.capitalize()}|{'­  Σ'.title()}|{'­  Σ'.swapcase()}|{'­  Σ'|title}|{'­  Σ'|capitalize}|{'­  Σ'|lower}|{'­  Σ'|upper})KJ", R"KJ(­  σ|­  σ|­  Σ|­  σ|­  Σ|­  σ|­  σ|­  Σ)KJ", true},
+    {R"KJ({'­  σ'.lower()}|{'­  σ'.capitalize()}|{'­  σ'.title()}|{'­  σ'.swapcase()}|{'­  σ'|title}|{'­  σ'|capitalize}|{'­  σ'|lower}|{'­  σ'|upper})KJ", R"KJ(­  σ|­  σ|­  Σ|­  Σ|­  Σ|­  σ|­  σ|­  Σ)KJ", true},
+    {R"KJ({'­  .'.lower()}|{'­  .'.capitalize()}|{'­  .'.title()}|{'­  .'.swapcase()}|{'­  .'|title}|{'­  .'|capitalize}|{'­  .'|lower}|{'­  .'|upper})KJ", R"KJ(­  .|­  .|­  .|­  .|­  .|­  .|­  .|­  .)KJ", true},
+    {R"KJ({'­  ­'.lower()}|{'­  ­'.capitalize()}|{'­  ­'.title()}|{'­  ­'.swapcase()}|{'­  ­'|title}|{'­  ­'|capitalize}|{'­  ­'|lower}|{'­  ­'|upper})KJ", R"KJ(­  ­|­  ­|­  ­|­  ­|­  ­|­  ­|­  ­|­  ­)KJ", true},
+    {R"KJ({'­   '.lower()}|{'­   '.capitalize()}|{'­   '.title()}|{'­   '.swapcase()}|{'­   '|title}|{'­   '|capitalize}|{'­   '|lower}|{'­   '|upper})KJ", R"KJ(­   |­   |­   |­   |­   |­   |­   |­   )KJ", true},
+    {R"KJ({'­  -'.lower()}|{'­  -'.capitalize()}|{'­  -'.title()}|{'­  -'.swapcase()}|{'­  -'|title}|{'­  -'|capitalize}|{'­  -'|lower}|{'­  -'|upper})KJ", R"KJ(­  -|­  -|­  -|­  -|­  -|­  -|­  -|­  -)KJ", true},
+    {R"KJ({'­ -Α'.lower()}|{'­ -Α'.capitalize()}|{'­ -Α'.title()}|{'­ -Α'.swapcase()}|{'­ -Α'|title}|{'­ -Α'|capitalize}|{'­ -Α'|lower}|{'­ -Α'|upper})KJ", R"KJ(­ -α|­ -α|­ -Α|­ -α|­ -Α|­ -α|­ -α|­ -Α)KJ", true},
+    {R"KJ({'­ -Σ'.lower()}|{'­ -Σ'.capitalize()}|{'­ -Σ'.title()}|{'­ -Σ'.swapcase()}|{'­ -Σ'|title}|{'­ -Σ'|capitalize}|{'­ -Σ'|lower}|{'­ -Σ'|upper})KJ", R"KJ(­ -σ|­ -σ|­ -Σ|­ -σ|­ -Σ|­ -σ|­ -σ|­ -Σ)KJ", true},
+    {R"KJ({'­ -σ'.lower()}|{'­ -σ'.capitalize()}|{'­ -σ'.title()}|{'­ -σ'.swapcase()}|{'­ -σ'|title}|{'­ -σ'|capitalize}|{'­ -σ'|lower}|{'­ -σ'|upper})KJ", R"KJ(­ -σ|­ -σ|­ -Σ|­ -Σ|­ -Σ|­ -σ|­ -σ|­ -Σ)KJ", true},
+    {R"KJ({'­ -.'.lower()}|{'­ -.'.capitalize()}|{'­ -.'.title()}|{'­ -.'.swapcase()}|{'­ -.'|title}|{'­ -.'|capitalize}|{'­ -.'|lower}|{'­ -.'|upper})KJ", R"KJ(­ -.|­ -.|­ -.|­ -.|­ -.|­ -.|­ -.|­ -.)KJ", true},
+    {R"KJ({'­ -­'.lower()}|{'­ -­'.capitalize()}|{'­ -­'.title()}|{'­ -­'.swapcase()}|{'­ -­'|title}|{'­ -­'|capitalize}|{'­ -­'|lower}|{'­ -­'|upper})KJ", R"KJ(­ -­|­ -­|­ -­|­ -­|­ -­|­ -­|­ -­|­ -­)KJ", true},
+    {R"KJ({'­ - '.lower()}|{'­ - '.capitalize()}|{'­ - '.title()}|{'­ - '.swapcase()}|{'­ - '|title}|{'­ - '|capitalize}|{'­ - '|lower}|{'­ - '|upper})KJ", R"KJ(­ - |­ - |­ - |­ - |­ - |­ - |­ - |­ - )KJ", true},
+    {R"KJ({'­ --'.lower()}|{'­ --'.capitalize()}|{'­ --'.title()}|{'­ --'.swapcase()}|{'­ --'|title}|{'­ --'|capitalize}|{'­ --'|lower}|{'­ --'|upper})KJ", R"KJ(­ --|­ --|­ --|­ --|­ --|­ --|­ --|­ --)KJ", true},
+    {R"KJ({'­-ΑΑ'.lower()}|{'­-ΑΑ'.capitalize()}|{'­-ΑΑ'.title()}|{'­-ΑΑ'.swapcase()}|{'­-ΑΑ'|title}|{'­-ΑΑ'|capitalize}|{'­-ΑΑ'|lower}|{'­-ΑΑ'|upper})KJ", R"KJ(­-αα|­-αα|­-Αα|­-αα|­-Αα|­-αα|­-αα|­-ΑΑ)KJ", true},
+    {R"KJ({'­-ΑΣ'.lower()}|{'­-ΑΣ'.capitalize()}|{'­-ΑΣ'.title()}|{'­-ΑΣ'.swapcase()}|{'­-ΑΣ'|title}|{'­-ΑΣ'|capitalize}|{'­-ΑΣ'|lower}|{'­-ΑΣ'|upper})KJ", R"KJ(­-ας|­-ας|­-Ας|­-ας|­-Ασ|­-ας|­-ας|­-ΑΣ)KJ", true},
+    {R"KJ({'­-Ασ'.lower()}|{'­-Ασ'.capitalize()}|{'­-Ασ'.title()}|{'­-Ασ'.swapcase()}|{'­-Ασ'|title}|{'­-Ασ'|capitalize}|{'­-Ασ'|lower}|{'­-Ασ'|upper})KJ", R"KJ(­-ασ|­-ασ|­-Ασ|­-αΣ|­-Ασ|­-ασ|­-ασ|­-ΑΣ)KJ", true},
+    {R"KJ({'­-Α.'.lower()}|{'­-Α.'.capitalize()}|{'­-Α.'.title()}|{'­-Α.'.swapcase()}|{'­-Α.'|title}|{'­-Α.'|capitalize}|{'­-Α.'|lower}|{'­-Α.'|upper})KJ", R"KJ(­-α.|­-α.|­-Α.|­-α.|­-Α.|­-α.|­-α.|­-Α.)KJ", true},
+    {R"KJ({'­-Α­'.lower()}|{'­-Α­'.capitalize()}|{'­-Α­'.title()}|{'­-Α­'.swapcase()}|{'­-Α­'|title}|{'­-Α­'|capitalize}|{'­-Α­'|lower}|{'­-Α­'|upper})KJ", R"KJ(­-α­|­-α­|­-Α­|­-α­|­-Α­|­-α­|­-α­|­-Α­)KJ", true},
+    {R"KJ({'­-Α '.lower()}|{'­-Α '.capitalize()}|{'­-Α '.title()}|{'­-Α '.swapcase()}|{'­-Α '|title}|{'­-Α '|capitalize}|{'­-Α '|lower}|{'­-Α '|upper})KJ", R"KJ(­-α |­-α |­-Α |­-α |­-Α |­-α |­-α |­-Α )KJ", true},
+    {R"KJ({'­-Α-'.lower()}|{'­-Α-'.capitalize()}|{'­-Α-'.title()}|{'­-Α-'.swapcase()}|{'­-Α-'|title}|{'­-Α-'|capitalize}|{'­-Α-'|lower}|{'­-Α-'|upper})KJ", R"KJ(­-α-|­-α-|­-Α-|­-α-|­-Α-|­-α-|­-α-|­-Α-)KJ", true},
+    {R"KJ({'­-ΣΑ'.lower()}|{'­-ΣΑ'.capitalize()}|{'­-ΣΑ'.title()}|{'­-ΣΑ'.swapcase()}|{'­-ΣΑ'|title}|{'­-ΣΑ'|capitalize}|{'­-ΣΑ'|lower}|{'­-ΣΑ'|upper})KJ", R"KJ(­-σα|­-σα|­-Σα|­-σα|­-Σα|­-σα|­-σα|­-ΣΑ)KJ", true},
+    {R"KJ({'­-ΣΣ'.lower()}|{'­-ΣΣ'.capitalize()}|{'­-ΣΣ'.title()}|{'­-ΣΣ'.swapcase()}|{'­-ΣΣ'|title}|{'­-ΣΣ'|capitalize}|{'­-ΣΣ'|lower}|{'­-ΣΣ'|upper})KJ", R"KJ(­-σς|­-σς|­-Σς|­-σς|­-Σσ|­-σς|­-σς|­-ΣΣ)KJ", true},
+    {R"KJ({'­-Σσ'.lower()}|{'­-Σσ'.capitalize()}|{'­-Σσ'.title()}|{'­-Σσ'.swapcase()}|{'­-Σσ'|title}|{'­-Σσ'|capitalize}|{'­-Σσ'|lower}|{'­-Σσ'|upper})KJ", R"KJ(­-σσ|­-σσ|­-Σσ|­-σΣ|­-Σσ|­-σσ|­-σσ|­-ΣΣ)KJ", true},
+    {R"KJ({'­-Σ.'.lower()}|{'­-Σ.'.capitalize()}|{'­-Σ.'.title()}|{'­-Σ.'.swapcase()}|{'­-Σ.'|title}|{'­-Σ.'|capitalize}|{'­-Σ.'|lower}|{'­-Σ.'|upper})KJ", R"KJ(­-σ.|­-σ.|­-Σ.|­-σ.|­-Σ.|­-σ.|­-σ.|­-Σ.)KJ", true},
+    {R"KJ({'­-Σ­'.lower()}|{'­-Σ­'.capitalize()}|{'­-Σ­'.title()}|{'­-Σ­'.swapcase()}|{'­-Σ­'|title}|{'­-Σ­'|capitalize}|{'­-Σ­'|lower}|{'­-Σ­'|upper})KJ", R"KJ(­-σ­|­-σ­|­-Σ­|­-σ­|­-Σ­|­-σ­|­-σ­|­-Σ­)KJ", true},
+    {R"KJ({'­-Σ '.lower()}|{'­-Σ '.capitalize()}|{'­-Σ '.title()}|{'­-Σ '.swapcase()}|{'­-Σ '|title}|{'­-Σ '|capitalize}|{'­-Σ '|lower}|{'­-Σ '|upper})KJ", R"KJ(­-σ |­-σ |­-Σ |­-σ |­-Σ |­-σ |­-σ |­-Σ )KJ", true},
+    {R"KJ({'­-Σ-'.lower()}|{'­-Σ-'.capitalize()}|{'­-Σ-'.title()}|{'­-Σ-'.swapcase()}|{'­-Σ-'|title}|{'­-Σ-'|capitalize}|{'­-Σ-'|lower}|{'­-Σ-'|upper})KJ", R"KJ(­-σ-|­-σ-|­-Σ-|­-σ-|­-Σ-|­-σ-|­-σ-|­-Σ-)KJ", true},
+    {R"KJ({'­-σΑ'.lower()}|{'­-σΑ'.capitalize()}|{'­-σΑ'.title()}|{'­-σΑ'.swapcase()}|{'­-σΑ'|title}|{'­-σΑ'|capitalize}|{'­-σΑ'|lower}|{'­-σΑ'|upper})KJ", R"KJ(­-σα|­-σα|­-Σα|­-Σα|­-Σα|­-σα|­-σα|­-ΣΑ)KJ", true},
+    {R"KJ({'­-σΣ'.lower()}|{'­-σΣ'.capitalize()}|{'­-σΣ'.title()}|{'­-σΣ'.swapcase()}|{'­-σΣ'|title}|{'­-σΣ'|capitalize}|{'­-σΣ'|lower}|{'­-σΣ'|upper})KJ", R"KJ(­-σς|­-σς|­-Σς|­-Σς|­-Σσ|­-σς|­-σς|­-ΣΣ)KJ", true},
+    {R"KJ({'­-σσ'.lower()}|{'­-σσ'.capitalize()}|{'­-σσ'.title()}|{'­-σσ'.swapcase()}|{'­-σσ'|title}|{'­-σσ'|capitalize}|{'­-σσ'|lower}|{'­-σσ'|upper})KJ", R"KJ(­-σσ|­-σσ|­-Σσ|­-ΣΣ|­-Σσ|­-σσ|­-σσ|­-ΣΣ)KJ", true},
+    {R"KJ({'­-σ.'.lower()}|{'­-σ.'.capitalize()}|{'­-σ.'.title()}|{'­-σ.'.swapcase()}|{'­-σ.'|title}|{'­-σ.'|capitalize}|{'­-σ.'|lower}|{'­-σ.'|upper})KJ", R"KJ(­-σ.|­-σ.|­-Σ.|­-Σ.|­-Σ.|­-σ.|­-σ.|­-Σ.)KJ", true},
+    {R"KJ({'­-σ­'.lower()}|{'­-σ­'.capitalize()}|{'­-σ­'.title()}|{'­-σ­'.swapcase()}|{'­-σ­'|title}|{'­-σ­'|capitalize}|{'­-σ­'|lower}|{'­-σ­'|upper})KJ", R"KJ(­-σ­|­-σ­|­-Σ­|­-Σ­|­-Σ­|­-σ­|­-σ­|­-Σ­)KJ", true},
+    {R"KJ({'­-σ '.lower()}|{'­-σ '.capitalize()}|{'­-σ '.title()}|{'­-σ '.swapcase()}|{'­-σ '|title}|{'­-σ '|capitalize}|{'­-σ '|lower}|{'­-σ '|upper})KJ", R"KJ(­-σ |­-σ |­-Σ |­-Σ |­-Σ |­-σ |­-σ |­-Σ )KJ", true},
+    {R"KJ({'­-σ-'.lower()}|{'­-σ-'.capitalize()}|{'­-σ-'.title()}|{'­-σ-'.swapcase()}|{'­-σ-'|title}|{'­-σ-'|capitalize}|{'­-σ-'|lower}|{'­-σ-'|upper})KJ", R"KJ(­-σ-|­-σ-|­-Σ-|­-Σ-|­-Σ-|­-σ-|­-σ-|­-Σ-)KJ", true},
+    {R"KJ({'­-.Α'.lower()}|{'­-.Α'.capitalize()}|{'­-.Α'.title()}|{'­-.Α'.swapcase()}|{'­-.Α'|title}|{'­-.Α'|capitalize}|{'­-.Α'|lower}|{'­-.Α'|upper})KJ", R"KJ(­-.α|­-.α|­-.Α|­-.α|­-.α|­-.α|­-.α|­-.Α)KJ", true},
+    {R"KJ({'­-.Σ'.lower()}|{'­-.Σ'.capitalize()}|{'­-.Σ'.title()}|{'­-.Σ'.swapcase()}|{'­-.Σ'|title}|{'­-.Σ'|capitalize}|{'­-.Σ'|lower}|{'­-.Σ'|upper})KJ", R"KJ(­-.σ|­-.σ|­-.Σ|­-.σ|­-.σ|­-.σ|­-.σ|­-.Σ)KJ", true},
+    {R"KJ({'­-.σ'.lower()}|{'­-.σ'.capitalize()}|{'­-.σ'.title()}|{'­-.σ'.swapcase()}|{'­-.σ'|title}|{'­-.σ'|capitalize}|{'­-.σ'|lower}|{'­-.σ'|upper})KJ", R"KJ(­-.σ|­-.σ|­-.Σ|­-.Σ|­-.σ|­-.σ|­-.σ|­-.Σ)KJ", true},
+    {R"KJ({'­-..'.lower()}|{'­-..'.capitalize()}|{'­-..'.title()}|{'­-..'.swapcase()}|{'­-..'|title}|{'­-..'|capitalize}|{'­-..'|lower}|{'­-..'|upper})KJ", R"KJ(­-..|­-..|­-..|­-..|­-..|­-..|­-..|­-..)KJ", true},
+    {R"KJ({'­-.­'.lower()}|{'­-.­'.capitalize()}|{'­-.­'.title()}|{'­-.­'.swapcase()}|{'­-.­'|title}|{'­-.­'|capitalize}|{'­-.­'|lower}|{'­-.­'|upper})KJ", R"KJ(­-.­|­-.­|­-.­|­-.­|­-.­|­-.­|­-.­|­-.­)KJ", true},
+    {R"KJ({'­-. '.lower()}|{'­-. '.capitalize()}|{'­-. '.title()}|{'­-. '.swapcase()}|{'­-. '|title}|{'­-. '|capitalize}|{'­-. '|lower}|{'­-. '|upper})KJ", R"KJ(­-. |­-. |­-. |­-. |­-. |­-. |­-. |­-. )KJ", true},
+    {R"KJ({'­-.-'.lower()}|{'­-.-'.capitalize()}|{'­-.-'.title()}|{'­-.-'.swapcase()}|{'­-.-'|title}|{'­-.-'|capitalize}|{'­-.-'|lower}|{'­-.-'|upper})KJ", R"KJ(­-.-|­-.-|­-.-|­-.-|­-.-|­-.-|­-.-|­-.-)KJ", true},
+    {R"KJ({'­-­Α'.lower()}|{'­-­Α'.capitalize()}|{'­-­Α'.title()}|{'­-­Α'.swapcase()}|{'­-­Α'|title}|{'­-­Α'|capitalize}|{'­-­Α'|lower}|{'­-­Α'|upper})KJ", R"KJ(­-­α|­-­α|­-­Α|­-­α|­-­α|­-­α|­-­α|­-­Α)KJ", true},
+    {R"KJ({'­-­Σ'.lower()}|{'­-­Σ'.capitalize()}|{'­-­Σ'.title()}|{'­-­Σ'.swapcase()}|{'­-­Σ'|title}|{'­-­Σ'|capitalize}|{'­-­Σ'|lower}|{'­-­Σ'|upper})KJ", R"KJ(­-­σ|­-­σ|­-­Σ|­-­σ|­-­σ|­-­σ|­-­σ|­-­Σ)KJ", true},
+    {R"KJ({'­-­σ'.lower()}|{'­-­σ'.capitalize()}|{'­-­σ'.title()}|{'­-­σ'.swapcase()}|{'­-­σ'|title}|{'­-­σ'|capitalize}|{'­-­σ'|lower}|{'­-­σ'|upper})KJ", R"KJ(­-­σ|­-­σ|­-­Σ|­-­Σ|­-­σ|­-­σ|­-­σ|­-­Σ)KJ", true},
+    {R"KJ({'­-­.'.lower()}|{'­-­.'.capitalize()}|{'­-­.'.title()}|{'­-­.'.swapcase()}|{'­-­.'|title}|{'­-­.'|capitalize}|{'­-­.'|lower}|{'­-­.'|upper})KJ", R"KJ(­-­.|­-­.|­-­.|­-­.|­-­.|­-­.|­-­.|­-­.)KJ", true},
+    {R"KJ({'­-­­'.lower()}|{'­-­­'.capitalize()}|{'­-­­'.title()}|{'­-­­'.swapcase()}|{'­-­­'|title}|{'­-­­'|capitalize}|{'­-­­'|lower}|{'­-­­'|upper})KJ", R"KJ(­-­­|­-­­|­-­­|­-­­|­-­­|­-­­|­-­­|­-­­)KJ", true},
+    {R"KJ({'­-­ '.lower()}|{'­-­ '.capitalize()}|{'­-­ '.title()}|{'­-­ '.swapcase()}|{'­-­ '|title}|{'­-­ '|capitalize}|{'­-­ '|lower}|{'­-­ '|upper})KJ", R"KJ(­-­ |­-­ |­-­ |­-­ |­-­ |­-­ |­-­ |­-­ )KJ", true},
+    {R"KJ({'­-­-'.lower()}|{'­-­-'.capitalize()}|{'­-­-'.title()}|{'­-­-'.swapcase()}|{'­-­-'|title}|{'­-­-'|capitalize}|{'­-­-'|lower}|{'­-­-'|upper})KJ", R"KJ(­-­-|­-­-|­-­-|­-­-|­-­-|­-­-|­-­-|­-­-)KJ", true},
+    {R"KJ({'­- Α'.lower()}|{'­- Α'.capitalize()}|{'­- Α'.title()}|{'­- Α'.swapcase()}|{'­- Α'|title}|{'­- Α'|capitalize}|{'­- Α'|lower}|{'­- Α'|upper})KJ", R"KJ(­- α|­- α|­- Α|­- α|­- Α|­- α|­- α|­- Α)KJ", true},
+    {R"KJ({'­- Σ'.lower()}|{'­- Σ'.capitalize()}|{'­- Σ'.title()}|{'­- Σ'.swapcase()}|{'­- Σ'|title}|{'­- Σ'|capitalize}|{'­- Σ'|lower}|{'­- Σ'|upper})KJ", R"KJ(­- σ|­- σ|­- Σ|­- σ|­- Σ|­- σ|­- σ|­- Σ)KJ", true},
+    {R"KJ({'­- σ'.lower()}|{'­- σ'.capitalize()}|{'­- σ'.title()}|{'­- σ'.swapcase()}|{'­- σ'|title}|{'­- σ'|capitalize}|{'­- σ'|lower}|{'­- σ'|upper})KJ", R"KJ(­- σ|­- σ|­- Σ|­- Σ|­- Σ|­- σ|­- σ|­- Σ)KJ", true},
+    {R"KJ({'­- .'.lower()}|{'­- .'.capitalize()}|{'­- .'.title()}|{'­- .'.swapcase()}|{'­- .'|title}|{'­- .'|capitalize}|{'­- .'|lower}|{'­- .'|upper})KJ", R"KJ(­- .|­- .|­- .|­- .|­- .|­- .|­- .|­- .)KJ", true},
+    {R"KJ({'­- ­'.lower()}|{'­- ­'.capitalize()}|{'­- ­'.title()}|{'­- ­'.swapcase()}|{'­- ­'|title}|{'­- ­'|capitalize}|{'­- ­'|lower}|{'­- ­'|upper})KJ", R"KJ(­- ­|­- ­|­- ­|­- ­|­- ­|­- ­|­- ­|­- ­)KJ", true},
+    {R"KJ({'­-  '.lower()}|{'­-  '.capitalize()}|{'­-  '.title()}|{'­-  '.swapcase()}|{'­-  '|title}|{'­-  '|capitalize}|{'­-  '|lower}|{'­-  '|upper})KJ", R"KJ(­-  |­-  |­-  |­-  |­-  |­-  |­-  |­-  )KJ", true},
+    {R"KJ({'­- -'.lower()}|{'­- -'.capitalize()}|{'­- -'.title()}|{'­- -'.swapcase()}|{'­- -'|title}|{'­- -'|capitalize}|{'­- -'|lower}|{'­- -'|upper})KJ", R"KJ(­- -|­- -|­- -|­- -|­- -|­- -|­- -|­- -)KJ", true},
+    {R"KJ({'­--Α'.lower()}|{'­--Α'.capitalize()}|{'­--Α'.title()}|{'­--Α'.swapcase()}|{'­--Α'|title}|{'­--Α'|capitalize}|{'­--Α'|lower}|{'­--Α'|upper})KJ", R"KJ(­--α|­--α|­--Α|­--α|­--Α|­--α|­--α|­--Α)KJ", true},
+    {R"KJ({'­--Σ'.lower()}|{'­--Σ'.capitalize()}|{'­--Σ'.title()}|{'­--Σ'.swapcase()}|{'­--Σ'|title}|{'­--Σ'|capitalize}|{'­--Σ'|lower}|{'­--Σ'|upper})KJ", R"KJ(­--σ|­--σ|­--Σ|­--σ|­--Σ|­--σ|­--σ|­--Σ)KJ", true},
+    {R"KJ({'­--σ'.lower()}|{'­--σ'.capitalize()}|{'­--σ'.title()}|{'­--σ'.swapcase()}|{'­--σ'|title}|{'­--σ'|capitalize}|{'­--σ'|lower}|{'­--σ'|upper})KJ", R"KJ(­--σ|­--σ|­--Σ|­--Σ|­--Σ|­--σ|­--σ|­--Σ)KJ", true},
+    {R"KJ({'­--.'.lower()}|{'­--.'.capitalize()}|{'­--.'.title()}|{'­--.'.swapcase()}|{'­--.'|title}|{'­--.'|capitalize}|{'­--.'|lower}|{'­--.'|upper})KJ", R"KJ(­--.|­--.|­--.|­--.|­--.|­--.|­--.|­--.)KJ", true},
+    {R"KJ({'­--­'.lower()}|{'­--­'.capitalize()}|{'­--­'.title()}|{'­--­'.swapcase()}|{'­--­'|title}|{'­--­'|capitalize}|{'­--­'|lower}|{'­--­'|upper})KJ", R"KJ(­--­|­--­|­--­|­--­|­--­|­--­|­--­|­--­)KJ", true},
+    {R"KJ({'­-- '.lower()}|{'­-- '.capitalize()}|{'­-- '.title()}|{'­-- '.swapcase()}|{'­-- '|title}|{'­-- '|capitalize}|{'­-- '|lower}|{'­-- '|upper})KJ", R"KJ(­-- |­-- |­-- |­-- |­-- |­-- |­-- |­-- )KJ", true},
+    {R"KJ({'­---'.lower()}|{'­---'.capitalize()}|{'­---'.title()}|{'­---'.swapcase()}|{'­---'|title}|{'­---'|capitalize}|{'­---'|lower}|{'­---'|upper})KJ", R"KJ(­---|­---|­---|­---|­---|­---|­---|­---)KJ", true},
+    {R"KJ({' ΑΑΑ'.lower()}|{' ΑΑΑ'.capitalize()}|{' ΑΑΑ'.title()}|{' ΑΑΑ'.swapcase()}|{' ΑΑΑ'|title}|{' ΑΑΑ'|capitalize}|{' ΑΑΑ'|lower}|{' ΑΑΑ'|upper})KJ", R"KJ( ααα| ααα| Ααα| ααα| Ααα| ααα| ααα| ΑΑΑ)KJ", true},
+    {R"KJ({' ΑΑΣ'.lower()}|{' ΑΑΣ'.capitalize()}|{' ΑΑΣ'.title()}|{' ΑΑΣ'.swapcase()}|{' ΑΑΣ'|title}|{' ΑΑΣ'|capitalize}|{' ΑΑΣ'|lower}|{' ΑΑΣ'|upper})KJ", R"KJ( αας| αας| Αας| αας| Αας| αας| αας| ΑΑΣ)KJ", true},
+    {R"KJ({' ΑΑσ'.lower()}|{' ΑΑσ'.capitalize()}|{' ΑΑσ'.title()}|{' ΑΑσ'.swapcase()}|{' ΑΑσ'|title}|{' ΑΑσ'|capitalize}|{' ΑΑσ'|lower}|{' ΑΑσ'|upper})KJ", R"KJ( αασ| αασ| Αασ| ααΣ| Αασ| αασ| αασ| ΑΑΣ)KJ", true},
+    {R"KJ({' ΑΑ.'.lower()}|{' ΑΑ.'.capitalize()}|{' ΑΑ.'.title()}|{' ΑΑ.'.swapcase()}|{' ΑΑ.'|title}|{' ΑΑ.'|capitalize}|{' ΑΑ.'|lower}|{' ΑΑ.'|upper})KJ", R"KJ( αα.| αα.| Αα.| αα.| Αα.| αα.| αα.| ΑΑ.)KJ", true},
+    {R"KJ({' ΑΑ­'.lower()}|{' ΑΑ­'.capitalize()}|{' ΑΑ­'.title()}|{' ΑΑ­'.swapcase()}|{' ΑΑ­'|title}|{' ΑΑ­'|capitalize}|{' ΑΑ­'|lower}|{' ΑΑ­'|upper})KJ", R"KJ( αα­| αα­| Αα­| αα­| Αα­| αα­| αα­| ΑΑ­)KJ", true},
+    {R"KJ({' ΑΑ '.lower()}|{' ΑΑ '.capitalize()}|{' ΑΑ '.title()}|{' ΑΑ '.swapcase()}|{' ΑΑ '|title}|{' ΑΑ '|capitalize}|{' ΑΑ '|lower}|{' ΑΑ '|upper})KJ", R"KJ( αα | αα | Αα | αα | Αα | αα | αα | ΑΑ )KJ", true},
+    {R"KJ({' ΑΑ-'.lower()}|{' ΑΑ-'.capitalize()}|{' ΑΑ-'.title()}|{' ΑΑ-'.swapcase()}|{' ΑΑ-'|title}|{' ΑΑ-'|capitalize}|{' ΑΑ-'|lower}|{' ΑΑ-'|upper})KJ", R"KJ( αα-| αα-| Αα-| αα-| Αα-| αα-| αα-| ΑΑ-)KJ", true},
+    {R"KJ({' ΑΣΑ'.lower()}|{' ΑΣΑ'.capitalize()}|{' ΑΣΑ'.title()}|{' ΑΣΑ'.swapcase()}|{' ΑΣΑ'|title}|{' ΑΣΑ'|capitalize}|{' ΑΣΑ'|lower}|{' ΑΣΑ'|upper})KJ", R"KJ( ασα| ασα| Ασα| ασα| Ασα| ασα| ασα| ΑΣΑ)KJ", true},
+    {R"KJ({' ΑΣΣ'.lower()}|{' ΑΣΣ'.capitalize()}|{' ΑΣΣ'.title()}|{' ΑΣΣ'.swapcase()}|{' ΑΣΣ'|title}|{' ΑΣΣ'|capitalize}|{' ΑΣΣ'|lower}|{' ΑΣΣ'|upper})KJ", R"KJ( ασς| ασς| Ασς| ασς| Ασς| ασς| ασς| ΑΣΣ)KJ", true},
+    {R"KJ({' ΑΣσ'.lower()}|{' ΑΣσ'.capitalize()}|{' ΑΣσ'.title()}|{' ΑΣσ'.swapcase()}|{' ΑΣσ'|title}|{' ΑΣσ'|capitalize}|{' ΑΣσ'|lower}|{' ΑΣσ'|upper})KJ", R"KJ( ασσ| ασσ| Ασσ| ασΣ| Ασσ| ασσ| ασσ| ΑΣΣ)KJ", true},
+    {R"KJ({' ΑΣ.'.lower()}|{' ΑΣ.'.capitalize()}|{' ΑΣ.'.title()}|{' ΑΣ.'.swapcase()}|{' ΑΣ.'|title}|{' ΑΣ.'|capitalize}|{' ΑΣ.'|lower}|{' ΑΣ.'|upper})KJ", R"KJ( ας.| ας.| Ας.| ας.| Ασ.| ας.| ας.| ΑΣ.)KJ", true},
+    {R"KJ({' ΑΣ­'.lower()}|{' ΑΣ­'.capitalize()}|{' ΑΣ­'.title()}|{' ΑΣ­'.swapcase()}|{' ΑΣ­'|title}|{' ΑΣ­'|capitalize}|{' ΑΣ­'|lower}|{' ΑΣ­'|upper})KJ", R"KJ( ας­| ας­| Ας­| ας­| Ασ­| ας­| ας­| ΑΣ­)KJ", true},
+    {R"KJ({' ΑΣ '.lower()}|{' ΑΣ '.capitalize()}|{' ΑΣ '.title()}|{' ΑΣ '.swapcase()}|{' ΑΣ '|title}|{' ΑΣ '|capitalize}|{' ΑΣ '|lower}|{' ΑΣ '|upper})KJ", R"KJ( ας | ας | Ας | ας | Ασ | ας | ας | ΑΣ )KJ", true},
+    {R"KJ({' ΑΣ-'.lower()}|{' ΑΣ-'.capitalize()}|{' ΑΣ-'.title()}|{' ΑΣ-'.swapcase()}|{' ΑΣ-'|title}|{' ΑΣ-'|capitalize}|{' ΑΣ-'|lower}|{' ΑΣ-'|upper})KJ", R"KJ( ας-| ας-| Ας-| ας-| Ασ-| ας-| ας-| ΑΣ-)KJ", true},
+    {R"KJ({' ΑσΑ'.lower()}|{' ΑσΑ'.capitalize()}|{' ΑσΑ'.title()}|{' ΑσΑ'.swapcase()}|{' ΑσΑ'|title}|{' ΑσΑ'|capitalize}|{' ΑσΑ'|lower}|{' ΑσΑ'|upper})KJ", R"KJ( ασα| ασα| Ασα| αΣα| Ασα| ασα| ασα| ΑΣΑ)KJ", true},
+    {R"KJ({' ΑσΣ'.lower()}|{' ΑσΣ'.capitalize()}|{' ΑσΣ'.title()}|{' ΑσΣ'.swapcase()}|{' ΑσΣ'|title}|{' ΑσΣ'|capitalize}|{' ΑσΣ'|lower}|{' ΑσΣ'|upper})KJ", R"KJ( ασς| ασς| Ασς| αΣς| Ασς| ασς| ασς| ΑΣΣ)KJ", true},
+    {R"KJ({' Ασσ'.lower()}|{' Ασσ'.capitalize()}|{' Ασσ'.title()}|{' Ασσ'.swapcase()}|{' Ασσ'|title}|{' Ασσ'|capitalize}|{' Ασσ'|lower}|{' Ασσ'|upper})KJ", R"KJ( ασσ| ασσ| Ασσ| αΣΣ| Ασσ| ασσ| ασσ| ΑΣΣ)KJ", true},
+    {R"KJ({' Ασ.'.lower()}|{' Ασ.'.capitalize()}|{' Ασ.'.title()}|{' Ασ.'.swapcase()}|{' Ασ.'|title}|{' Ασ.'|capitalize}|{' Ασ.'|lower}|{' Ασ.'|upper})KJ", R"KJ( ασ.| ασ.| Ασ.| αΣ.| Ασ.| ασ.| ασ.| ΑΣ.)KJ", true},
+    {R"KJ({' Ασ­'.lower()}|{' Ασ­'.capitalize()}|{' Ασ­'.title()}|{' Ασ­'.swapcase()}|{' Ασ­'|title}|{' Ασ­'|capitalize}|{' Ασ­'|lower}|{' Ασ­'|upper})KJ", R"KJ( ασ­| ασ­| Ασ­| αΣ­| Ασ­| ασ­| ασ­| ΑΣ­)KJ", true},
+    {R"KJ({' Ασ '.lower()}|{' Ασ '.capitalize()}|{' Ασ '.title()}|{' Ασ '.swapcase()}|{' Ασ '|title}|{' Ασ '|capitalize}|{' Ασ '|lower}|{' Ασ '|upper})KJ", R"KJ( ασ | ασ | Ασ | αΣ | Ασ | ασ | ασ | ΑΣ )KJ", true},
+    {R"KJ({' Ασ-'.lower()}|{' Ασ-'.capitalize()}|{' Ασ-'.title()}|{' Ασ-'.swapcase()}|{' Ασ-'|title}|{' Ασ-'|capitalize}|{' Ασ-'|lower}|{' Ασ-'|upper})KJ", R"KJ( ασ-| ασ-| Ασ-| αΣ-| Ασ-| ασ-| ασ-| ΑΣ-)KJ", true},
+    {R"KJ({' Α.Α'.lower()}|{' Α.Α'.capitalize()}|{' Α.Α'.title()}|{' Α.Α'.swapcase()}|{' Α.Α'|title}|{' Α.Α'|capitalize}|{' Α.Α'|lower}|{' Α.Α'|upper})KJ", R"KJ( α.α| α.α| Α.Α| α.α| Α.α| α.α| α.α| Α.Α)KJ", true},
+    {R"KJ({' Α.Σ'.lower()}|{' Α.Σ'.capitalize()}|{' Α.Σ'.title()}|{' Α.Σ'.swapcase()}|{' Α.Σ'|title}|{' Α.Σ'|capitalize}|{' Α.Σ'|lower}|{' Α.Σ'|upper})KJ", R"KJ( α.ς| α.ς| Α.Σ| α.ς| Α.σ| α.ς| α.ς| Α.Σ)KJ", true},
+    {R"KJ({' Α.σ'.lower()}|{' Α.σ'.capitalize()}|{' Α.σ'.title()}|{' Α.σ'.swapcase()}|{' Α.σ'|title}|{' Α.σ'|capitalize}|{' Α.σ'|lower}|{' Α.σ'|upper})KJ", R"KJ( α.σ| α.σ| Α.Σ| α.Σ| Α.σ| α.σ| α.σ| Α.Σ)KJ", true},
+    {R"KJ({' Α..'.lower()}|{' Α..'.capitalize()}|{' Α..'.title()}|{' Α..'.swapcase()}|{' Α..'|title}|{' Α..'|capitalize}|{' Α..'|lower}|{' Α..'|upper})KJ", R"KJ( α..| α..| Α..| α..| Α..| α..| α..| Α..)KJ", true},
+    {R"KJ({' Α.­'.lower()}|{' Α.­'.capitalize()}|{' Α.­'.title()}|{' Α.­'.swapcase()}|{' Α.­'|title}|{' Α.­'|capitalize}|{' Α.­'|lower}|{' Α.­'|upper})KJ", R"KJ( α.­| α.­| Α.­| α.­| Α.­| α.­| α.­| Α.­)KJ", true},
+    {R"KJ({' Α. '.lower()}|{' Α. '.capitalize()}|{' Α. '.title()}|{' Α. '.swapcase()}|{' Α. '|title}|{' Α. '|capitalize}|{' Α. '|lower}|{' Α. '|upper})KJ", R"KJ( α. | α. | Α. | α. | Α. | α. | α. | Α. )KJ", true},
+    {R"KJ({' Α.-'.lower()}|{' Α.-'.capitalize()}|{' Α.-'.title()}|{' Α.-'.swapcase()}|{' Α.-'|title}|{' Α.-'|capitalize}|{' Α.-'|lower}|{' Α.-'|upper})KJ", R"KJ( α.-| α.-| Α.-| α.-| Α.-| α.-| α.-| Α.-)KJ", true},
+    {R"KJ({' Α­Α'.lower()}|{' Α­Α'.capitalize()}|{' Α­Α'.title()}|{' Α­Α'.swapcase()}|{' Α­Α'|title}|{' Α­Α'|capitalize}|{' Α­Α'|lower}|{' Α­Α'|upper})KJ", R"KJ( α­α| α­α| Α­Α| α­α| Α­α| α­α| α­α| Α­Α)KJ", true},
+    {R"KJ({' Α­Σ'.lower()}|{' Α­Σ'.capitalize()}|{' Α­Σ'.title()}|{' Α­Σ'.swapcase()}|{' Α­Σ'|title}|{' Α­Σ'|capitalize}|{' Α­Σ'|lower}|{' Α­Σ'|upper})KJ", R"KJ( α­ς| α­ς| Α­Σ| α­ς| Α­σ| α­ς| α­ς| Α­Σ)KJ", true},
+    {R"KJ({' Α­σ'.lower()}|{' Α­σ'.capitalize()}|{' Α­σ'.title()}|{' Α­σ'.swapcase()}|{' Α­σ'|title}|{' Α­σ'|capitalize}|{' Α­σ'|lower}|{' Α­σ'|upper})KJ", R"KJ( α­σ| α­σ| Α­Σ| α­Σ| Α­σ| α­σ| α­σ| Α­Σ)KJ", true},
+    {R"KJ({' Α­.'.lower()}|{' Α­.'.capitalize()}|{' Α­.'.title()}|{' Α­.'.swapcase()}|{' Α­.'|title}|{' Α­.'|capitalize}|{' Α­.'|lower}|{' Α­.'|upper})KJ", R"KJ( α­.| α­.| Α­.| α­.| Α­.| α­.| α­.| Α­.)KJ", true},
+    {R"KJ({' Α­­'.lower()}|{' Α­­'.capitalize()}|{' Α­­'.title()}|{' Α­­'.swapcase()}|{' Α­­'|title}|{' Α­­'|capitalize}|{' Α­­'|lower}|{' Α­­'|upper})KJ", R"KJ( α­­| α­­| Α­­| α­­| Α­­| α­­| α­­| Α­­)KJ", true},
+    {R"KJ({' Α­ '.lower()}|{' Α­ '.capitalize()}|{' Α­ '.title()}|{' Α­ '.swapcase()}|{' Α­ '|title}|{' Α­ '|capitalize}|{' Α­ '|lower}|{' Α­ '|upper})KJ", R"KJ( α­ | α­ | Α­ | α­ | Α­ | α­ | α­ | Α­ )KJ", true},
+    {R"KJ({' Α­-'.lower()}|{' Α­-'.capitalize()}|{' Α­-'.title()}|{' Α­-'.swapcase()}|{' Α­-'|title}|{' Α­-'|capitalize}|{' Α­-'|lower}|{' Α­-'|upper})KJ", R"KJ( α­-| α­-| Α­-| α­-| Α­-| α­-| α­-| Α­-)KJ", true},
+    {R"KJ({' Α Α'.lower()}|{' Α Α'.capitalize()}|{' Α Α'.title()}|{' Α Α'.swapcase()}|{' Α Α'|title}|{' Α Α'|capitalize}|{' Α Α'|lower}|{' Α Α'|upper})KJ", R"KJ( α α| α α| Α Α| α α| Α Α| α α| α α| Α Α)KJ", true},
+    {R"KJ({' Α Σ'.lower()}|{' Α Σ'.capitalize()}|{' Α Σ'.title()}|{' Α Σ'.swapcase()}|{' Α Σ'|title}|{' Α Σ'|capitalize}|{' Α Σ'|lower}|{' Α Σ'|upper})KJ", R"KJ( α σ| α σ| Α Σ| α σ| Α Σ| α σ| α σ| Α Σ)KJ", true},
+    {R"KJ({' Α σ'.lower()}|{' Α σ'.capitalize()}|{' Α σ'.title()}|{' Α σ'.swapcase()}|{' Α σ'|title}|{' Α σ'|capitalize}|{' Α σ'|lower}|{' Α σ'|upper})KJ", R"KJ( α σ| α σ| Α Σ| α Σ| Α Σ| α σ| α σ| Α Σ)KJ", true},
+    {R"KJ({' Α .'.lower()}|{' Α .'.capitalize()}|{' Α .'.title()}|{' Α .'.swapcase()}|{' Α .'|title}|{' Α .'|capitalize}|{' Α .'|lower}|{' Α .'|upper})KJ", R"KJ( α .| α .| Α .| α .| Α .| α .| α .| Α .)KJ", true},
+    {R"KJ({' Α ­'.lower()}|{' Α ­'.capitalize()}|{' Α ­'.title()}|{' Α ­'.swapcase()}|{' Α ­'|title}|{' Α ­'|capitalize}|{' Α ­'|lower}|{' Α ­'|upper})KJ", R"KJ( α ­| α ­| Α ­| α ­| Α ­| α ­| α ­| Α ­)KJ", true},
+    {R"KJ({' Α  '.lower()}|{' Α  '.capitalize()}|{' Α  '.title()}|{' Α  '.swapcase()}|{' Α  '|title}|{' Α  '|capitalize}|{' Α  '|lower}|{' Α  '|upper})KJ", R"KJ( α  | α  | Α  | α  | Α  | α  | α  | Α  )KJ", true},
+    {R"KJ({' Α -'.lower()}|{' Α -'.capitalize()}|{' Α -'.title()}|{' Α -'.swapcase()}|{' Α -'|title}|{' Α -'|capitalize}|{' Α -'|lower}|{' Α -'|upper})KJ", R"KJ( α -| α -| Α -| α -| Α -| α -| α -| Α -)KJ", true},
+    {R"KJ({' Α-Α'.lower()}|{' Α-Α'.capitalize()}|{' Α-Α'.title()}|{' Α-Α'.swapcase()}|{' Α-Α'|title}|{' Α-Α'|capitalize}|{' Α-Α'|lower}|{' Α-Α'|upper})KJ", R"KJ( α-α| α-α| Α-Α| α-α| Α-Α| α-α| α-α| Α-Α)KJ", true},
+    {R"KJ({' Α-Σ'.lower()}|{' Α-Σ'.capitalize()}|{' Α-Σ'.title()}|{' Α-Σ'.swapcase()}|{' Α-Σ'|title}|{' Α-Σ'|capitalize}|{' Α-Σ'|lower}|{' Α-Σ'|upper})KJ", R"KJ( α-σ| α-σ| Α-Σ| α-σ| Α-Σ| α-σ| α-σ| Α-Σ)KJ", true},
+    {R"KJ({' Α-σ'.lower()}|{' Α-σ'.capitalize()}|{' Α-σ'.title()}|{' Α-σ'.swapcase()}|{' Α-σ'|title}|{' Α-σ'|capitalize}|{' Α-σ'|lower}|{' Α-σ'|upper})KJ", R"KJ( α-σ| α-σ| Α-Σ| α-Σ| Α-Σ| α-σ| α-σ| Α-Σ)KJ", true},
+    {R"KJ({' Α-.'.lower()}|{' Α-.'.capitalize()}|{' Α-.'.title()}|{' Α-.'.swapcase()}|{' Α-.'|title}|{' Α-.'|capitalize}|{' Α-.'|lower}|{' Α-.'|upper})KJ", R"KJ( α-.| α-.| Α-.| α-.| Α-.| α-.| α-.| Α-.)KJ", true},
+    {R"KJ({' Α-­'.lower()}|{' Α-­'.capitalize()}|{' Α-­'.title()}|{' Α-­'.swapcase()}|{' Α-­'|title}|{' Α-­'|capitalize}|{' Α-­'|lower}|{' Α-­'|upper})KJ", R"KJ( α-­| α-­| Α-­| α-­| Α-­| α-­| α-­| Α-­)KJ", true},
+    {R"KJ({' Α- '.lower()}|{' Α- '.capitalize()}|{' Α- '.title()}|{' Α- '.swapcase()}|{' Α- '|title}|{' Α- '|capitalize}|{' Α- '|lower}|{' Α- '|upper})KJ", R"KJ( α- | α- | Α- | α- | Α- | α- | α- | Α- )KJ", true},
+    {R"KJ({' Α--'.lower()}|{' Α--'.capitalize()}|{' Α--'.title()}|{' Α--'.swapcase()}|{' Α--'|title}|{' Α--'|capitalize}|{' Α--'|lower}|{' Α--'|upper})KJ", R"KJ( α--| α--| Α--| α--| Α--| α--| α--| Α--)KJ", true},
+    {R"KJ({' ΣΑΑ'.lower()}|{' ΣΑΑ'.capitalize()}|{' ΣΑΑ'.title()}|{' ΣΑΑ'.swapcase()}|{' ΣΑΑ'|title}|{' ΣΑΑ'|capitalize}|{' ΣΑΑ'|lower}|{' ΣΑΑ'|upper})KJ", R"KJ( σαα| σαα| Σαα| σαα| Σαα| σαα| σαα| ΣΑΑ)KJ", true},
+    {R"KJ({' ΣΑΣ'.lower()}|{' ΣΑΣ'.capitalize()}|{' ΣΑΣ'.title()}|{' ΣΑΣ'.swapcase()}|{' ΣΑΣ'|title}|{' ΣΑΣ'|capitalize}|{' ΣΑΣ'|lower}|{' ΣΑΣ'|upper})KJ", R"KJ( σας| σας| Σας| σας| Σας| σας| σας| ΣΑΣ)KJ", true},
+    {R"KJ({' ΣΑσ'.lower()}|{' ΣΑσ'.capitalize()}|{' ΣΑσ'.title()}|{' ΣΑσ'.swapcase()}|{' ΣΑσ'|title}|{' ΣΑσ'|capitalize}|{' ΣΑσ'|lower}|{' ΣΑσ'|upper})KJ", R"KJ( σασ| σασ| Σασ| σαΣ| Σασ| σασ| σασ| ΣΑΣ)KJ", true},
+    {R"KJ({' ΣΑ.'.lower()}|{' ΣΑ.'.capitalize()}|{' ΣΑ.'.title()}|{' ΣΑ.'.swapcase()}|{' ΣΑ.'|title}|{' ΣΑ.'|capitalize}|{' ΣΑ.'|lower}|{' ΣΑ.'|upper})KJ", R"KJ( σα.| σα.| Σα.| σα.| Σα.| σα.| σα.| ΣΑ.)KJ", true},
+    {R"KJ({' ΣΑ­'.lower()}|{' ΣΑ­'.capitalize()}|{' ΣΑ­'.title()}|{' ΣΑ­'.swapcase()}|{' ΣΑ­'|title}|{' ΣΑ­'|capitalize}|{' ΣΑ­'|lower}|{' ΣΑ­'|upper})KJ", R"KJ( σα­| σα­| Σα­| σα­| Σα­| σα­| σα­| ΣΑ­)KJ", true},
+    {R"KJ({' ΣΑ '.lower()}|{' ΣΑ '.capitalize()}|{' ΣΑ '.title()}|{' ΣΑ '.swapcase()}|{' ΣΑ '|title}|{' ΣΑ '|capitalize}|{' ΣΑ '|lower}|{' ΣΑ '|upper})KJ", R"KJ( σα | σα | Σα | σα | Σα | σα | σα | ΣΑ )KJ", true},
+    {R"KJ({' ΣΑ-'.lower()}|{' ΣΑ-'.capitalize()}|{' ΣΑ-'.title()}|{' ΣΑ-'.swapcase()}|{' ΣΑ-'|title}|{' ΣΑ-'|capitalize}|{' ΣΑ-'|lower}|{' ΣΑ-'|upper})KJ", R"KJ( σα-| σα-| Σα-| σα-| Σα-| σα-| σα-| ΣΑ-)KJ", true},
+    {R"KJ({' ΣΣΑ'.lower()}|{' ΣΣΑ'.capitalize()}|{' ΣΣΑ'.title()}|{' ΣΣΑ'.swapcase()}|{' ΣΣΑ'|title}|{' ΣΣΑ'|capitalize}|{' ΣΣΑ'|lower}|{' ΣΣΑ'|upper})KJ", R"KJ( σσα| σσα| Σσα| σσα| Σσα| σσα| σσα| ΣΣΑ)KJ", true},
+    {R"KJ({' ΣΣΣ'.lower()}|{' ΣΣΣ'.capitalize()}|{' ΣΣΣ'.title()}|{' ΣΣΣ'.swapcase()}|{' ΣΣΣ'|title}|{' ΣΣΣ'|capitalize}|{' ΣΣΣ'|lower}|{' ΣΣΣ'|upper})KJ", R"KJ( σσς| σσς| Σσς| σσς| Σσς| σσς| σσς| ΣΣΣ)KJ", true},
+    {R"KJ({' ΣΣσ'.lower()}|{' ΣΣσ'.capitalize()}|{' ΣΣσ'.title()}|{' ΣΣσ'.swapcase()}|{' ΣΣσ'|title}|{' ΣΣσ'|capitalize}|{' ΣΣσ'|lower}|{' ΣΣσ'|upper})KJ", R"KJ( σσσ| σσσ| Σσσ| σσΣ| Σσσ| σσσ| σσσ| ΣΣΣ)KJ", true},
+    {R"KJ({' ΣΣ.'.lower()}|{' ΣΣ.'.capitalize()}|{' ΣΣ.'.title()}|{' ΣΣ.'.swapcase()}|{' ΣΣ.'|title}|{' ΣΣ.'|capitalize}|{' ΣΣ.'|lower}|{' ΣΣ.'|upper})KJ", R"KJ( σς.| σς.| Σς.| σς.| Σσ.| σς.| σς.| ΣΣ.)KJ", true},
+    {R"KJ({' ΣΣ­'.lower()}|{' ΣΣ­'.capitalize()}|{' ΣΣ­'.title()}|{' ΣΣ­'.swapcase()}|{' ΣΣ­'|title}|{' ΣΣ­'|capitalize}|{' ΣΣ­'|lower}|{' ΣΣ­'|upper})KJ", R"KJ( σς­| σς­| Σς­| σς­| Σσ­| σς­| σς­| ΣΣ­)KJ", true},
+    {R"KJ({' ΣΣ '.lower()}|{' ΣΣ '.capitalize()}|{' ΣΣ '.title()}|{' ΣΣ '.swapcase()}|{' ΣΣ '|title}|{' ΣΣ '|capitalize}|{' ΣΣ '|lower}|{' ΣΣ '|upper})KJ", R"KJ( σς | σς | Σς | σς | Σσ | σς | σς | ΣΣ )KJ", true},
+    {R"KJ({' ΣΣ-'.lower()}|{' ΣΣ-'.capitalize()}|{' ΣΣ-'.title()}|{' ΣΣ-'.swapcase()}|{' ΣΣ-'|title}|{' ΣΣ-'|capitalize}|{' ΣΣ-'|lower}|{' ΣΣ-'|upper})KJ", R"KJ( σς-| σς-| Σς-| σς-| Σσ-| σς-| σς-| ΣΣ-)KJ", true},
+    {R"KJ({' ΣσΑ'.lower()}|{' ΣσΑ'.capitalize()}|{' ΣσΑ'.title()}|{' ΣσΑ'.swapcase()}|{' ΣσΑ'|title}|{' ΣσΑ'|capitalize}|{' ΣσΑ'|lower}|{' ΣσΑ'|upper})KJ", R"KJ( σσα| σσα| Σσα| σΣα| Σσα| σσα| σσα| ΣΣΑ)KJ", true},
+    {R"KJ({' ΣσΣ'.lower()}|{' ΣσΣ'.capitalize()}|{' ΣσΣ'.title()}|{' ΣσΣ'.swapcase()}|{' ΣσΣ'|title}|{' ΣσΣ'|capitalize}|{' ΣσΣ'|lower}|{' ΣσΣ'|upper})KJ", R"KJ( σσς| σσς| Σσς| σΣς| Σσς| σσς| σσς| ΣΣΣ)KJ", true},
+    {R"KJ({' Σσσ'.lower()}|{' Σσσ'.capitalize()}|{' Σσσ'.title()}|{' Σσσ'.swapcase()}|{' Σσσ'|title}|{' Σσσ'|capitalize}|{' Σσσ'|lower}|{' Σσσ'|upper})KJ", R"KJ( σσσ| σσσ| Σσσ| σΣΣ| Σσσ| σσσ| σσσ| ΣΣΣ)KJ", true},
+    {R"KJ({' Σσ.'.lower()}|{' Σσ.'.capitalize()}|{' Σσ.'.title()}|{' Σσ.'.swapcase()}|{' Σσ.'|title}|{' Σσ.'|capitalize}|{' Σσ.'|lower}|{' Σσ.'|upper})KJ", R"KJ( σσ.| σσ.| Σσ.| σΣ.| Σσ.| σσ.| σσ.| ΣΣ.)KJ", true},
+    {R"KJ({' Σσ­'.lower()}|{' Σσ­'.capitalize()}|{' Σσ­'.title()}|{' Σσ­'.swapcase()}|{' Σσ­'|title}|{' Σσ­'|capitalize}|{' Σσ­'|lower}|{' Σσ­'|upper})KJ", R"KJ( σσ­| σσ­| Σσ­| σΣ­| Σσ­| σσ­| σσ­| ΣΣ­)KJ", true},
+    {R"KJ({' Σσ '.lower()}|{' Σσ '.capitalize()}|{' Σσ '.title()}|{' Σσ '.swapcase()}|{' Σσ '|title}|{' Σσ '|capitalize}|{' Σσ '|lower}|{' Σσ '|upper})KJ", R"KJ( σσ | σσ | Σσ | σΣ | Σσ | σσ | σσ | ΣΣ )KJ", true},
+    {R"KJ({' Σσ-'.lower()}|{' Σσ-'.capitalize()}|{' Σσ-'.title()}|{' Σσ-'.swapcase()}|{' Σσ-'|title}|{' Σσ-'|capitalize}|{' Σσ-'|lower}|{' Σσ-'|upper})KJ", R"KJ( σσ-| σσ-| Σσ-| σΣ-| Σσ-| σσ-| σσ-| ΣΣ-)KJ", true},
+    {R"KJ({' Σ.Α'.lower()}|{' Σ.Α'.capitalize()}|{' Σ.Α'.title()}|{' Σ.Α'.swapcase()}|{' Σ.Α'|title}|{' Σ.Α'|capitalize}|{' Σ.Α'|lower}|{' Σ.Α'|upper})KJ", R"KJ( σ.α| σ.α| Σ.Α| σ.α| Σ.α| σ.α| σ.α| Σ.Α)KJ", true},
+    {R"KJ({' Σ.Σ'.lower()}|{' Σ.Σ'.capitalize()}|{' Σ.Σ'.title()}|{' Σ.Σ'.swapcase()}|{' Σ.Σ'|title}|{' Σ.Σ'|capitalize}|{' Σ.Σ'|lower}|{' Σ.Σ'|upper})KJ", R"KJ( σ.ς| σ.ς| Σ.Σ| σ.ς| Σ.σ| σ.ς| σ.ς| Σ.Σ)KJ", true},
+    {R"KJ({' Σ.σ'.lower()}|{' Σ.σ'.capitalize()}|{' Σ.σ'.title()}|{' Σ.σ'.swapcase()}|{' Σ.σ'|title}|{' Σ.σ'|capitalize}|{' Σ.σ'|lower}|{' Σ.σ'|upper})KJ", R"KJ( σ.σ| σ.σ| Σ.Σ| σ.Σ| Σ.σ| σ.σ| σ.σ| Σ.Σ)KJ", true},
+    {R"KJ({' Σ..'.lower()}|{' Σ..'.capitalize()}|{' Σ..'.title()}|{' Σ..'.swapcase()}|{' Σ..'|title}|{' Σ..'|capitalize}|{' Σ..'|lower}|{' Σ..'|upper})KJ", R"KJ( σ..| σ..| Σ..| σ..| Σ..| σ..| σ..| Σ..)KJ", true},
+    {R"KJ({' Σ.­'.lower()}|{' Σ.­'.capitalize()}|{' Σ.­'.title()}|{' Σ.­'.swapcase()}|{' Σ.­'|title}|{' Σ.­'|capitalize}|{' Σ.­'|lower}|{' Σ.­'|upper})KJ", R"KJ( σ.­| σ.­| Σ.­| σ.­| Σ.­| σ.­| σ.­| Σ.­)KJ", true},
+    {R"KJ({' Σ. '.lower()}|{' Σ. '.capitalize()}|{' Σ. '.title()}|{' Σ. '.swapcase()}|{' Σ. '|title}|{' Σ. '|capitalize}|{' Σ. '|lower}|{' Σ. '|upper})KJ", R"KJ( σ. | σ. | Σ. | σ. | Σ. | σ. | σ. | Σ. )KJ", true},
+    {R"KJ({' Σ.-'.lower()}|{' Σ.-'.capitalize()}|{' Σ.-'.title()}|{' Σ.-'.swapcase()}|{' Σ.-'|title}|{' Σ.-'|capitalize}|{' Σ.-'|lower}|{' Σ.-'|upper})KJ", R"KJ( σ.-| σ.-| Σ.-| σ.-| Σ.-| σ.-| σ.-| Σ.-)KJ", true},
+    {R"KJ({' Σ­Α'.lower()}|{' Σ­Α'.capitalize()}|{' Σ­Α'.title()}|{' Σ­Α'.swapcase()}|{' Σ­Α'|title}|{' Σ­Α'|capitalize}|{' Σ­Α'|lower}|{' Σ­Α'|upper})KJ", R"KJ( σ­α| σ­α| Σ­Α| σ­α| Σ­α| σ­α| σ­α| Σ­Α)KJ", true},
+    {R"KJ({' Σ­Σ'.lower()}|{' Σ­Σ'.capitalize()}|{' Σ­Σ'.title()}|{' Σ­Σ'.swapcase()}|{' Σ­Σ'|title}|{' Σ­Σ'|capitalize}|{' Σ­Σ'|lower}|{' Σ­Σ'|upper})KJ", R"KJ( σ­ς| σ­ς| Σ­Σ| σ­ς| Σ­σ| σ­ς| σ­ς| Σ­Σ)KJ", true},
+    {R"KJ({' Σ­σ'.lower()}|{' Σ­σ'.capitalize()}|{' Σ­σ'.title()}|{' Σ­σ'.swapcase()}|{' Σ­σ'|title}|{' Σ­σ'|capitalize}|{' Σ­σ'|lower}|{' Σ­σ'|upper})KJ", R"KJ( σ­σ| σ­σ| Σ­Σ| σ­Σ| Σ­σ| σ­σ| σ­σ| Σ­Σ)KJ", true},
+    {R"KJ({' Σ­.'.lower()}|{' Σ­.'.capitalize()}|{' Σ­.'.title()}|{' Σ­.'.swapcase()}|{' Σ­.'|title}|{' Σ­.'|capitalize}|{' Σ­.'|lower}|{' Σ­.'|upper})KJ", R"KJ( σ­.| σ­.| Σ­.| σ­.| Σ­.| σ­.| σ­.| Σ­.)KJ", true},
+    {R"KJ({' Σ­­'.lower()}|{' Σ­­'.capitalize()}|{' Σ­­'.title()}|{' Σ­­'.swapcase()}|{' Σ­­'|title}|{' Σ­­'|capitalize}|{' Σ­­'|lower}|{' Σ­­'|upper})KJ", R"KJ( σ­­| σ­­| Σ­­| σ­­| Σ­­| σ­­| σ­­| Σ­­)KJ", true},
+    {R"KJ({' Σ­ '.lower()}|{' Σ­ '.capitalize()}|{' Σ­ '.title()}|{' Σ­ '.swapcase()}|{' Σ­ '|title}|{' Σ­ '|capitalize}|{' Σ­ '|lower}|{' Σ­ '|upper})KJ", R"KJ( σ­ | σ­ | Σ­ | σ­ | Σ­ | σ­ | σ­ | Σ­ )KJ", true},
+    {R"KJ({' Σ­-'.lower()}|{' Σ­-'.capitalize()}|{' Σ­-'.title()}|{' Σ­-'.swapcase()}|{' Σ­-'|title}|{' Σ­-'|capitalize}|{' Σ­-'|lower}|{' Σ­-'|upper})KJ", R"KJ( σ­-| σ­-| Σ­-| σ­-| Σ­-| σ­-| σ­-| Σ­-)KJ", true},
+    {R"KJ({' Σ Α'.lower()}|{' Σ Α'.capitalize()}|{' Σ Α'.title()}|{' Σ Α'.swapcase()}|{' Σ Α'|title}|{' Σ Α'|capitalize}|{' Σ Α'|lower}|{' Σ Α'|upper})KJ", R"KJ( σ α| σ α| Σ Α| σ α| Σ Α| σ α| σ α| Σ Α)KJ", true},
+    {R"KJ({' Σ Σ'.lower()}|{' Σ Σ'.capitalize()}|{' Σ Σ'.title()}|{' Σ Σ'.swapcase()}|{' Σ Σ'|title}|{' Σ Σ'|capitalize}|{' Σ Σ'|lower}|{' Σ Σ'|upper})KJ", R"KJ( σ σ| σ σ| Σ Σ| σ σ| Σ Σ| σ σ| σ σ| Σ Σ)KJ", true},
+    {R"KJ({' Σ σ'.lower()}|{' Σ σ'.capitalize()}|{' Σ σ'.title()}|{' Σ σ'.swapcase()}|{' Σ σ'|title}|{' Σ σ'|capitalize}|{' Σ σ'|lower}|{' Σ σ'|upper})KJ", R"KJ( σ σ| σ σ| Σ Σ| σ Σ| Σ Σ| σ σ| σ σ| Σ Σ)KJ", true},
+    {R"KJ({' Σ .'.lower()}|{' Σ .'.capitalize()}|{' Σ .'.title()}|{' Σ .'.swapcase()}|{' Σ .'|title}|{' Σ .'|capitalize}|{' Σ .'|lower}|{' Σ .'|upper})KJ", R"KJ( σ .| σ .| Σ .| σ .| Σ .| σ .| σ .| Σ .)KJ", true},
+    {R"KJ({' Σ ­'.lower()}|{' Σ ­'.capitalize()}|{' Σ ­'.title()}|{' Σ ­'.swapcase()}|{' Σ ­'|title}|{' Σ ­'|capitalize}|{' Σ ­'|lower}|{' Σ ­'|upper})KJ", R"KJ( σ ­| σ ­| Σ ­| σ ­| Σ ­| σ ­| σ ­| Σ ­)KJ", true},
+    {R"KJ({' Σ  '.lower()}|{' Σ  '.capitalize()}|{' Σ  '.title()}|{' Σ  '.swapcase()}|{' Σ  '|title}|{' Σ  '|capitalize}|{' Σ  '|lower}|{' Σ  '|upper})KJ", R"KJ( σ  | σ  | Σ  | σ  | Σ  | σ  | σ  | Σ  )KJ", true},
+    {R"KJ({' Σ -'.lower()}|{' Σ -'.capitalize()}|{' Σ -'.title()}|{' Σ -'.swapcase()}|{' Σ -'|title}|{' Σ -'|capitalize}|{' Σ -'|lower}|{' Σ -'|upper})KJ", R"KJ( σ -| σ -| Σ -| σ -| Σ -| σ -| σ -| Σ -)KJ", true},
+    {R"KJ({' Σ-Α'.lower()}|{' Σ-Α'.capitalize()}|{' Σ-Α'.title()}|{' Σ-Α'.swapcase()}|{' Σ-Α'|title}|{' Σ-Α'|capitalize}|{' Σ-Α'|lower}|{' Σ-Α'|upper})KJ", R"KJ( σ-α| σ-α| Σ-Α| σ-α| Σ-Α| σ-α| σ-α| Σ-Α)KJ", true},
+    {R"KJ({' Σ-Σ'.lower()}|{' Σ-Σ'.capitalize()}|{' Σ-Σ'.title()}|{' Σ-Σ'.swapcase()}|{' Σ-Σ'|title}|{' Σ-Σ'|capitalize}|{' Σ-Σ'|lower}|{' Σ-Σ'|upper})KJ", R"KJ( σ-σ| σ-σ| Σ-Σ| σ-σ| Σ-Σ| σ-σ| σ-σ| Σ-Σ)KJ", true},
+    {R"KJ({' Σ-σ'.lower()}|{' Σ-σ'.capitalize()}|{' Σ-σ'.title()}|{' Σ-σ'.swapcase()}|{' Σ-σ'|title}|{' Σ-σ'|capitalize}|{' Σ-σ'|lower}|{' Σ-σ'|upper})KJ", R"KJ( σ-σ| σ-σ| Σ-Σ| σ-Σ| Σ-Σ| σ-σ| σ-σ| Σ-Σ)KJ", true},
+    {R"KJ({' Σ-.'.lower()}|{' Σ-.'.capitalize()}|{' Σ-.'.title()}|{' Σ-.'.swapcase()}|{' Σ-.'|title}|{' Σ-.'|capitalize}|{' Σ-.'|lower}|{' Σ-.'|upper})KJ", R"KJ( σ-.| σ-.| Σ-.| σ-.| Σ-.| σ-.| σ-.| Σ-.)KJ", true},
+    {R"KJ({' Σ-­'.lower()}|{' Σ-­'.capitalize()}|{' Σ-­'.title()}|{' Σ-­'.swapcase()}|{' Σ-­'|title}|{' Σ-­'|capitalize}|{' Σ-­'|lower}|{' Σ-­'|upper})KJ", R"KJ( σ-­| σ-­| Σ-­| σ-­| Σ-­| σ-­| σ-­| Σ-­)KJ", true},
+    {R"KJ({' Σ- '.lower()}|{' Σ- '.capitalize()}|{' Σ- '.title()}|{' Σ- '.swapcase()}|{' Σ- '|title}|{' Σ- '|capitalize}|{' Σ- '|lower}|{' Σ- '|upper})KJ", R"KJ( σ- | σ- | Σ- | σ- | Σ- | σ- | σ- | Σ- )KJ", true},
+    {R"KJ({' Σ--'.lower()}|{' Σ--'.capitalize()}|{' Σ--'.title()}|{' Σ--'.swapcase()}|{' Σ--'|title}|{' Σ--'|capitalize}|{' Σ--'|lower}|{' Σ--'|upper})KJ", R"KJ( σ--| σ--| Σ--| σ--| Σ--| σ--| σ--| Σ--)KJ", true},
+    {R"KJ({' σΑΑ'.lower()}|{' σΑΑ'.capitalize()}|{' σΑΑ'.title()}|{' σΑΑ'.swapcase()}|{' σΑΑ'|title}|{' σΑΑ'|capitalize}|{' σΑΑ'|lower}|{' σΑΑ'|upper})KJ", R"KJ( σαα| σαα| Σαα| Σαα| Σαα| σαα| σαα| ΣΑΑ)KJ", true},
+    {R"KJ({' σΑΣ'.lower()}|{' σΑΣ'.capitalize()}|{' σΑΣ'.title()}|{' σΑΣ'.swapcase()}|{' σΑΣ'|title}|{' σΑΣ'|capitalize}|{' σΑΣ'|lower}|{' σΑΣ'|upper})KJ", R"KJ( σας| σας| Σας| Σας| Σας| σας| σας| ΣΑΣ)KJ", true},
+    {R"KJ({' σΑσ'.lower()}|{' σΑσ'.capitalize()}|{' σΑσ'.title()}|{' σΑσ'.swapcase()}|{' σΑσ'|title}|{' σΑσ'|capitalize}|{' σΑσ'|lower}|{' σΑσ'|upper})KJ", R"KJ( σασ| σασ| Σασ| ΣαΣ| Σασ| σασ| σασ| ΣΑΣ)KJ", true},
+    {R"KJ({' σΑ.'.lower()}|{' σΑ.'.capitalize()}|{' σΑ.'.title()}|{' σΑ.'.swapcase()}|{' σΑ.'|title}|{' σΑ.'|capitalize}|{' σΑ.'|lower}|{' σΑ.'|upper})KJ", R"KJ( σα.| σα.| Σα.| Σα.| Σα.| σα.| σα.| ΣΑ.)KJ", true},
+    {R"KJ({' σΑ­'.lower()}|{' σΑ­'.capitalize()}|{' σΑ­'.title()}|{' σΑ­'.swapcase()}|{' σΑ­'|title}|{' σΑ­'|capitalize}|{' σΑ­'|lower}|{' σΑ­'|upper})KJ", R"KJ( σα­| σα­| Σα­| Σα­| Σα­| σα­| σα­| ΣΑ­)KJ", true},
+    {R"KJ({' σΑ '.lower()}|{' σΑ '.capitalize()}|{' σΑ '.title()}|{' σΑ '.swapcase()}|{' σΑ '|title}|{' σΑ '|capitalize}|{' σΑ '|lower}|{' σΑ '|upper})KJ", R"KJ( σα | σα | Σα | Σα | Σα | σα | σα | ΣΑ )KJ", true},
+    {R"KJ({' σΑ-'.lower()}|{' σΑ-'.capitalize()}|{' σΑ-'.title()}|{' σΑ-'.swapcase()}|{' σΑ-'|title}|{' σΑ-'|capitalize}|{' σΑ-'|lower}|{' σΑ-'|upper})KJ", R"KJ( σα-| σα-| Σα-| Σα-| Σα-| σα-| σα-| ΣΑ-)KJ", true},
+    {R"KJ({' σΣΑ'.lower()}|{' σΣΑ'.capitalize()}|{' σΣΑ'.title()}|{' σΣΑ'.swapcase()}|{' σΣΑ'|title}|{' σΣΑ'|capitalize}|{' σΣΑ'|lower}|{' σΣΑ'|upper})KJ", R"KJ( σσα| σσα| Σσα| Σσα| Σσα| σσα| σσα| ΣΣΑ)KJ", true},
+    {R"KJ({' σΣΣ'.lower()}|{' σΣΣ'.capitalize()}|{' σΣΣ'.title()}|{' σΣΣ'.swapcase()}|{' σΣΣ'|title}|{' σΣΣ'|capitalize}|{' σΣΣ'|lower}|{' σΣΣ'|upper})KJ", R"KJ( σσς| σσς| Σσς| Σσς| Σσς| σσς| σσς| ΣΣΣ)KJ", true},
+    {R"KJ({' σΣσ'.lower()}|{' σΣσ'.capitalize()}|{' σΣσ'.title()}|{' σΣσ'.swapcase()}|{' σΣσ'|title}|{' σΣσ'|capitalize}|{' σΣσ'|lower}|{' σΣσ'|upper})KJ", R"KJ( σσσ| σσσ| Σσσ| ΣσΣ| Σσσ| σσσ| σσσ| ΣΣΣ)KJ", true},
+    {R"KJ({' σΣ.'.lower()}|{' σΣ.'.capitalize()}|{' σΣ.'.title()}|{' σΣ.'.swapcase()}|{' σΣ.'|title}|{' σΣ.'|capitalize}|{' σΣ.'|lower}|{' σΣ.'|upper})KJ", R"KJ( σς.| σς.| Σς.| Σς.| Σσ.| σς.| σς.| ΣΣ.)KJ", true},
+    {R"KJ({' σΣ­'.lower()}|{' σΣ­'.capitalize()}|{' σΣ­'.title()}|{' σΣ­'.swapcase()}|{' σΣ­'|title}|{' σΣ­'|capitalize}|{' σΣ­'|lower}|{' σΣ­'|upper})KJ", R"KJ( σς­| σς­| Σς­| Σς­| Σσ­| σς­| σς­| ΣΣ­)KJ", true},
+    {R"KJ({' σΣ '.lower()}|{' σΣ '.capitalize()}|{' σΣ '.title()}|{' σΣ '.swapcase()}|{' σΣ '|title}|{' σΣ '|capitalize}|{' σΣ '|lower}|{' σΣ '|upper})KJ", R"KJ( σς | σς | Σς | Σς | Σσ | σς | σς | ΣΣ )KJ", true},
+    {R"KJ({' σΣ-'.lower()}|{' σΣ-'.capitalize()}|{' σΣ-'.title()}|{' σΣ-'.swapcase()}|{' σΣ-'|title}|{' σΣ-'|capitalize}|{' σΣ-'|lower}|{' σΣ-'|upper})KJ", R"KJ( σς-| σς-| Σς-| Σς-| Σσ-| σς-| σς-| ΣΣ-)KJ", true},
+    {R"KJ({' σσΑ'.lower()}|{' σσΑ'.capitalize()}|{' σσΑ'.title()}|{' σσΑ'.swapcase()}|{' σσΑ'|title}|{' σσΑ'|capitalize}|{' σσΑ'|lower}|{' σσΑ'|upper})KJ", R"KJ( σσα| σσα| Σσα| ΣΣα| Σσα| σσα| σσα| ΣΣΑ)KJ", true},
+    {R"KJ({' σσΣ'.lower()}|{' σσΣ'.capitalize()}|{' σσΣ'.title()}|{' σσΣ'.swapcase()}|{' σσΣ'|title}|{' σσΣ'|capitalize}|{' σσΣ'|lower}|{' σσΣ'|upper})KJ", R"KJ( σσς| σσς| Σσς| ΣΣς| Σσς| σσς| σσς| ΣΣΣ)KJ", true},
+    {R"KJ({' σσσ'.lower()}|{' σσσ'.capitalize()}|{' σσσ'.title()}|{' σσσ'.swapcase()}|{' σσσ'|title}|{' σσσ'|capitalize}|{' σσσ'|lower}|{' σσσ'|upper})KJ", R"KJ( σσσ| σσσ| Σσσ| ΣΣΣ| Σσσ| σσσ| σσσ| ΣΣΣ)KJ", true},
+    {R"KJ({' σσ.'.lower()}|{' σσ.'.capitalize()}|{' σσ.'.title()}|{' σσ.'.swapcase()}|{' σσ.'|title}|{' σσ.'|capitalize}|{' σσ.'|lower}|{' σσ.'|upper})KJ", R"KJ( σσ.| σσ.| Σσ.| ΣΣ.| Σσ.| σσ.| σσ.| ΣΣ.)KJ", true},
+    {R"KJ({' σσ­'.lower()}|{' σσ­'.capitalize()}|{' σσ­'.title()}|{' σσ­'.swapcase()}|{' σσ­'|title}|{' σσ­'|capitalize}|{' σσ­'|lower}|{' σσ­'|upper})KJ", R"KJ( σσ­| σσ­| Σσ­| ΣΣ­| Σσ­| σσ­| σσ­| ΣΣ­)KJ", true},
+    {R"KJ({' σσ '.lower()}|{' σσ '.capitalize()}|{' σσ '.title()}|{' σσ '.swapcase()}|{' σσ '|title}|{' σσ '|capitalize}|{' σσ '|lower}|{' σσ '|upper})KJ", R"KJ( σσ | σσ | Σσ | ΣΣ | Σσ | σσ | σσ | ΣΣ )KJ", true},
+    {R"KJ({' σσ-'.lower()}|{' σσ-'.capitalize()}|{' σσ-'.title()}|{' σσ-'.swapcase()}|{' σσ-'|title}|{' σσ-'|capitalize}|{' σσ-'|lower}|{' σσ-'|upper})KJ", R"KJ( σσ-| σσ-| Σσ-| ΣΣ-| Σσ-| σσ-| σσ-| ΣΣ-)KJ", true},
+    {R"KJ({' σ.Α'.lower()}|{' σ.Α'.capitalize()}|{' σ.Α'.title()}|{' σ.Α'.swapcase()}|{' σ.Α'|title}|{' σ.Α'|capitalize}|{' σ.Α'|lower}|{' σ.Α'|upper})KJ", R"KJ( σ.α| σ.α| Σ.Α| Σ.α| Σ.α| σ.α| σ.α| Σ.Α)KJ", true},
+    {R"KJ({' σ.Σ'.lower()}|{' σ.Σ'.capitalize()}|{' σ.Σ'.title()}|{' σ.Σ'.swapcase()}|{' σ.Σ'|title}|{' σ.Σ'|capitalize}|{' σ.Σ'|lower}|{' σ.Σ'|upper})KJ", R"KJ( σ.ς| σ.ς| Σ.Σ| Σ.ς| Σ.σ| σ.ς| σ.ς| Σ.Σ)KJ", true},
+    {R"KJ({' σ.σ'.lower()}|{' σ.σ'.capitalize()}|{' σ.σ'.title()}|{' σ.σ'.swapcase()}|{' σ.σ'|title}|{' σ.σ'|capitalize}|{' σ.σ'|lower}|{' σ.σ'|upper})KJ", R"KJ( σ.σ| σ.σ| Σ.Σ| Σ.Σ| Σ.σ| σ.σ| σ.σ| Σ.Σ)KJ", true},
+    {R"KJ({' σ..'.lower()}|{' σ..'.capitalize()}|{' σ..'.title()}|{' σ..'.swapcase()}|{' σ..'|title}|{' σ..'|capitalize}|{' σ..'|lower}|{' σ..'|upper})KJ", R"KJ( σ..| σ..| Σ..| Σ..| Σ..| σ..| σ..| Σ..)KJ", true},
+    {R"KJ({' σ.­'.lower()}|{' σ.­'.capitalize()}|{' σ.­'.title()}|{' σ.­'.swapcase()}|{' σ.­'|title}|{' σ.­'|capitalize}|{' σ.­'|lower}|{' σ.­'|upper})KJ", R"KJ( σ.­| σ.­| Σ.­| Σ.­| Σ.­| σ.­| σ.­| Σ.­)KJ", true},
+    {R"KJ({' σ. '.lower()}|{' σ. '.capitalize()}|{' σ. '.title()}|{' σ. '.swapcase()}|{' σ. '|title}|{' σ. '|capitalize}|{' σ. '|lower}|{' σ. '|upper})KJ", R"KJ( σ. | σ. | Σ. | Σ. | Σ. | σ. | σ. | Σ. )KJ", true},
+    {R"KJ({' σ.-'.lower()}|{' σ.-'.capitalize()}|{' σ.-'.title()}|{' σ.-'.swapcase()}|{' σ.-'|title}|{' σ.-'|capitalize}|{' σ.-'|lower}|{' σ.-'|upper})KJ", R"KJ( σ.-| σ.-| Σ.-| Σ.-| Σ.-| σ.-| σ.-| Σ.-)KJ", true},
+    {R"KJ({' σ­Α'.lower()}|{' σ­Α'.capitalize()}|{' σ­Α'.title()}|{' σ­Α'.swapcase()}|{' σ­Α'|title}|{' σ­Α'|capitalize}|{' σ­Α'|lower}|{' σ­Α'|upper})KJ", R"KJ( σ­α| σ­α| Σ­Α| Σ­α| Σ­α| σ­α| σ­α| Σ­Α)KJ", true},
+    {R"KJ({' σ­Σ'.lower()}|{' σ­Σ'.capitalize()}|{' σ­Σ'.title()}|{' σ­Σ'.swapcase()}|{' σ­Σ'|title}|{' σ­Σ'|capitalize}|{' σ­Σ'|lower}|{' σ­Σ'|upper})KJ", R"KJ( σ­ς| σ­ς| Σ­Σ| Σ­ς| Σ­σ| σ­ς| σ­ς| Σ­Σ)KJ", true},
+    {R"KJ({' σ­σ'.lower()}|{' σ­σ'.capitalize()}|{' σ­σ'.title()}|{' σ­σ'.swapcase()}|{' σ­σ'|title}|{' σ­σ'|capitalize}|{' σ­σ'|lower}|{' σ­σ'|upper})KJ", R"KJ( σ­σ| σ­σ| Σ­Σ| Σ­Σ| Σ­σ| σ­σ| σ­σ| Σ­Σ)KJ", true},
+    {R"KJ({' σ­.'.lower()}|{' σ­.'.capitalize()}|{' σ­.'.title()}|{' σ­.'.swapcase()}|{' σ­.'|title}|{' σ­.'|capitalize}|{' σ­.'|lower}|{' σ­.'|upper})KJ", R"KJ( σ­.| σ­.| Σ­.| Σ­.| Σ­.| σ­.| σ­.| Σ­.)KJ", true},
+    {R"KJ({' σ­­'.lower()}|{' σ­­'.capitalize()}|{' σ­­'.title()}|{' σ­­'.swapcase()}|{' σ­­'|title}|{' σ­­'|capitalize}|{' σ­­'|lower}|{' σ­­'|upper})KJ", R"KJ( σ­­| σ­­| Σ­­| Σ­­| Σ­­| σ­­| σ­­| Σ­­)KJ", true},
+    {R"KJ({' σ­ '.lower()}|{' σ­ '.capitalize()}|{' σ­ '.title()}|{' σ­ '.swapcase()}|{' σ­ '|title}|{' σ­ '|capitalize}|{' σ­ '|lower}|{' σ­ '|upper})KJ", R"KJ( σ­ | σ­ | Σ­ | Σ­ | Σ­ | σ­ | σ­ | Σ­ )KJ", true},
+    {R"KJ({' σ­-'.lower()}|{' σ­-'.capitalize()}|{' σ­-'.title()}|{' σ­-'.swapcase()}|{' σ­-'|title}|{' σ­-'|capitalize}|{' σ­-'|lower}|{' σ­-'|upper})KJ", R"KJ( σ­-| σ­-| Σ­-| Σ­-| Σ­-| σ­-| σ­-| Σ­-)KJ", true},
+    {R"KJ({' σ Α'.lower()}|{' σ Α'.capitalize()}|{' σ Α'.title()}|{' σ Α'.swapcase()}|{' σ Α'|title}|{' σ Α'|capitalize}|{' σ Α'|lower}|{' σ Α'|upper})KJ", R"KJ( σ α| σ α| Σ Α| Σ α| Σ Α| σ α| σ α| Σ Α)KJ", true},
+    {R"KJ({' σ Σ'.lower()}|{' σ Σ'.capitalize()}|{' σ Σ'.title()}|{' σ Σ'.swapcase()}|{' σ Σ'|title}|{' σ Σ'|capitalize}|{' σ Σ'|lower}|{' σ Σ'|upper})KJ", R"KJ( σ σ| σ σ| Σ Σ| Σ σ| Σ Σ| σ σ| σ σ| Σ Σ)KJ", true},
+    {R"KJ({' σ σ'.lower()}|{' σ σ'.capitalize()}|{' σ σ'.title()}|{' σ σ'.swapcase()}|{' σ σ'|title}|{' σ σ'|capitalize}|{' σ σ'|lower}|{' σ σ'|upper})KJ", R"KJ( σ σ| σ σ| Σ Σ| Σ Σ| Σ Σ| σ σ| σ σ| Σ Σ)KJ", true},
+    {R"KJ({' σ .'.lower()}|{' σ .'.capitalize()}|{' σ .'.title()}|{' σ .'.swapcase()}|{' σ .'|title}|{' σ .'|capitalize}|{' σ .'|lower}|{' σ .'|upper})KJ", R"KJ( σ .| σ .| Σ .| Σ .| Σ .| σ .| σ .| Σ .)KJ", true},
+    {R"KJ({' σ ­'.lower()}|{' σ ­'.capitalize()}|{' σ ­'.title()}|{' σ ­'.swapcase()}|{' σ ­'|title}|{' σ ­'|capitalize}|{' σ ­'|lower}|{' σ ­'|upper})KJ", R"KJ( σ ­| σ ­| Σ ­| Σ ­| Σ ­| σ ­| σ ­| Σ ­)KJ", true},
+    {R"KJ({' σ  '.lower()}|{' σ  '.capitalize()}|{' σ  '.title()}|{' σ  '.swapcase()}|{' σ  '|title}|{' σ  '|capitalize}|{' σ  '|lower}|{' σ  '|upper})KJ", R"KJ( σ  | σ  | Σ  | Σ  | Σ  | σ  | σ  | Σ  )KJ", true},
+    {R"KJ({' σ -'.lower()}|{' σ -'.capitalize()}|{' σ -'.title()}|{' σ -'.swapcase()}|{' σ -'|title}|{' σ -'|capitalize}|{' σ -'|lower}|{' σ -'|upper})KJ", R"KJ( σ -| σ -| Σ -| Σ -| Σ -| σ -| σ -| Σ -)KJ", true},
+    {R"KJ({' σ-Α'.lower()}|{' σ-Α'.capitalize()}|{' σ-Α'.title()}|{' σ-Α'.swapcase()}|{' σ-Α'|title}|{' σ-Α'|capitalize}|{' σ-Α'|lower}|{' σ-Α'|upper})KJ", R"KJ( σ-α| σ-α| Σ-Α| Σ-α| Σ-Α| σ-α| σ-α| Σ-Α)KJ", true},
+    {R"KJ({' σ-Σ'.lower()}|{' σ-Σ'.capitalize()}|{' σ-Σ'.title()}|{' σ-Σ'.swapcase()}|{' σ-Σ'|title}|{' σ-Σ'|capitalize}|{' σ-Σ'|lower}|{' σ-Σ'|upper})KJ", R"KJ( σ-σ| σ-σ| Σ-Σ| Σ-σ| Σ-Σ| σ-σ| σ-σ| Σ-Σ)KJ", true},
+    {R"KJ({' σ-σ'.lower()}|{' σ-σ'.capitalize()}|{' σ-σ'.title()}|{' σ-σ'.swapcase()}|{' σ-σ'|title}|{' σ-σ'|capitalize}|{' σ-σ'|lower}|{' σ-σ'|upper})KJ", R"KJ( σ-σ| σ-σ| Σ-Σ| Σ-Σ| Σ-Σ| σ-σ| σ-σ| Σ-Σ)KJ", true},
+    {R"KJ({' σ-.'.lower()}|{' σ-.'.capitalize()}|{' σ-.'.title()}|{' σ-.'.swapcase()}|{' σ-.'|title}|{' σ-.'|capitalize}|{' σ-.'|lower}|{' σ-.'|upper})KJ", R"KJ( σ-.| σ-.| Σ-.| Σ-.| Σ-.| σ-.| σ-.| Σ-.)KJ", true},
+    {R"KJ({' σ-­'.lower()}|{' σ-­'.capitalize()}|{' σ-­'.title()}|{' σ-­'.swapcase()}|{' σ-­'|title}|{' σ-­'|capitalize}|{' σ-­'|lower}|{' σ-­'|upper})KJ", R"KJ( σ-­| σ-­| Σ-­| Σ-­| Σ-­| σ-­| σ-­| Σ-­)KJ", true},
+    {R"KJ({' σ- '.lower()}|{' σ- '.capitalize()}|{' σ- '.title()}|{' σ- '.swapcase()}|{' σ- '|title}|{' σ- '|capitalize}|{' σ- '|lower}|{' σ- '|upper})KJ", R"KJ( σ- | σ- | Σ- | Σ- | Σ- | σ- | σ- | Σ- )KJ", true},
+    {R"KJ({' σ--'.lower()}|{' σ--'.capitalize()}|{' σ--'.title()}|{' σ--'.swapcase()}|{' σ--'|title}|{' σ--'|capitalize}|{' σ--'|lower}|{' σ--'|upper})KJ", R"KJ( σ--| σ--| Σ--| Σ--| Σ--| σ--| σ--| Σ--)KJ", true},
+    {R"KJ({' .ΑΑ'.lower()}|{' .ΑΑ'.capitalize()}|{' .ΑΑ'.title()}|{' .ΑΑ'.swapcase()}|{' .ΑΑ'|title}|{' .ΑΑ'|capitalize}|{' .ΑΑ'|lower}|{' .ΑΑ'|upper})KJ", R"KJ( .αα| .αα| .Αα| .αα| .αα| .αα| .αα| .ΑΑ)KJ", true},
+    {R"KJ({' .ΑΣ'.lower()}|{' .ΑΣ'.capitalize()}|{' .ΑΣ'.title()}|{' .ΑΣ'.swapcase()}|{' .ΑΣ'|title}|{' .ΑΣ'|capitalize}|{' .ΑΣ'|lower}|{' .ΑΣ'|upper})KJ", R"KJ( .ας| .ας| .Ας| .ας| .ας| .ας| .ας| .ΑΣ)KJ", true},
+    {R"KJ({' .Ασ'.lower()}|{' .Ασ'.capitalize()}|{' .Ασ'.title()}|{' .Ασ'.swapcase()}|{' .Ασ'|title}|{' .Ασ'|capitalize}|{' .Ασ'|lower}|{' .Ασ'|upper})KJ", R"KJ( .ασ| .ασ| .Ασ| .αΣ| .ασ| .ασ| .ασ| .ΑΣ)KJ", true},
+    {R"KJ({' .Α.'.lower()}|{' .Α.'.capitalize()}|{' .Α.'.title()}|{' .Α.'.swapcase()}|{' .Α.'|title}|{' .Α.'|capitalize}|{' .Α.'|lower}|{' .Α.'|upper})KJ", R"KJ( .α.| .α.| .Α.| .α.| .α.| .α.| .α.| .Α.)KJ", true},
+    {R"KJ({' .Α­'.lower()}|{' .Α­'.capitalize()}|{' .Α­'.title()}|{' .Α­'.swapcase()}|{' .Α­'|title}|{' .Α­'|capitalize}|{' .Α­'|lower}|{' .Α­'|upper})KJ", R"KJ( .α­| .α­| .Α­| .α­| .α­| .α­| .α­| .Α­)KJ", true},
+    {R"KJ({' .Α '.lower()}|{' .Α '.capitalize()}|{' .Α '.title()}|{' .Α '.swapcase()}|{' .Α '|title}|{' .Α '|capitalize}|{' .Α '|lower}|{' .Α '|upper})KJ", R"KJ( .α | .α | .Α | .α | .α | .α | .α | .Α )KJ", true},
+    {R"KJ({' .Α-'.lower()}|{' .Α-'.capitalize()}|{' .Α-'.title()}|{' .Α-'.swapcase()}|{' .Α-'|title}|{' .Α-'|capitalize}|{' .Α-'|lower}|{' .Α-'|upper})KJ", R"KJ( .α-| .α-| .Α-| .α-| .α-| .α-| .α-| .Α-)KJ", true},
+    {R"KJ({' .ΣΑ'.lower()}|{' .ΣΑ'.capitalize()}|{' .ΣΑ'.title()}|{' .ΣΑ'.swapcase()}|{' .ΣΑ'|title}|{' .ΣΑ'|capitalize}|{' .ΣΑ'|lower}|{' .ΣΑ'|upper})KJ", R"KJ( .σα| .σα| .Σα| .σα| .σα| .σα| .σα| .ΣΑ)KJ", true},
+    {R"KJ({' .ΣΣ'.lower()}|{' .ΣΣ'.capitalize()}|{' .ΣΣ'.title()}|{' .ΣΣ'.swapcase()}|{' .ΣΣ'|title}|{' .ΣΣ'|capitalize}|{' .ΣΣ'|lower}|{' .ΣΣ'|upper})KJ", R"KJ( .σς| .σς| .Σς| .σς| .σς| .σς| .σς| .ΣΣ)KJ", true},
+    {R"KJ({' .Σσ'.lower()}|{' .Σσ'.capitalize()}|{' .Σσ'.title()}|{' .Σσ'.swapcase()}|{' .Σσ'|title}|{' .Σσ'|capitalize}|{' .Σσ'|lower}|{' .Σσ'|upper})KJ", R"KJ( .σσ| .σσ| .Σσ| .σΣ| .σσ| .σσ| .σσ| .ΣΣ)KJ", true},
+    {R"KJ({' .Σ.'.lower()}|{' .Σ.'.capitalize()}|{' .Σ.'.title()}|{' .Σ.'.swapcase()}|{' .Σ.'|title}|{' .Σ.'|capitalize}|{' .Σ.'|lower}|{' .Σ.'|upper})KJ", R"KJ( .σ.| .σ.| .Σ.| .σ.| .σ.| .σ.| .σ.| .Σ.)KJ", true},
+    {R"KJ({' .Σ­'.lower()}|{' .Σ­'.capitalize()}|{' .Σ­'.title()}|{' .Σ­'.swapcase()}|{' .Σ­'|title}|{' .Σ­'|capitalize}|{' .Σ­'|lower}|{' .Σ­'|upper})KJ", R"KJ( .σ­| .σ­| .Σ­| .σ­| .σ­| .σ­| .σ­| .Σ­)KJ", true},
+    {R"KJ({' .Σ '.lower()}|{' .Σ '.capitalize()}|{' .Σ '.title()}|{' .Σ '.swapcase()}|{' .Σ '|title}|{' .Σ '|capitalize}|{' .Σ '|lower}|{' .Σ '|upper})KJ", R"KJ( .σ | .σ | .Σ | .σ | .σ | .σ | .σ | .Σ )KJ", true},
+    {R"KJ({' .Σ-'.lower()}|{' .Σ-'.capitalize()}|{' .Σ-'.title()}|{' .Σ-'.swapcase()}|{' .Σ-'|title}|{' .Σ-'|capitalize}|{' .Σ-'|lower}|{' .Σ-'|upper})KJ", R"KJ( .σ-| .σ-| .Σ-| .σ-| .σ-| .σ-| .σ-| .Σ-)KJ", true},
+    {R"KJ({' .σΑ'.lower()}|{' .σΑ'.capitalize()}|{' .σΑ'.title()}|{' .σΑ'.swapcase()}|{' .σΑ'|title}|{' .σΑ'|capitalize}|{' .σΑ'|lower}|{' .σΑ'|upper})KJ", R"KJ( .σα| .σα| .Σα| .Σα| .σα| .σα| .σα| .ΣΑ)KJ", true},
+    {R"KJ({' .σΣ'.lower()}|{' .σΣ'.capitalize()}|{' .σΣ'.title()}|{' .σΣ'.swapcase()}|{' .σΣ'|title}|{' .σΣ'|capitalize}|{' .σΣ'|lower}|{' .σΣ'|upper})KJ", R"KJ( .σς| .σς| .Σς| .Σς| .σς| .σς| .σς| .ΣΣ)KJ", true},
+    {R"KJ({' .σσ'.lower()}|{' .σσ'.capitalize()}|{' .σσ'.title()}|{' .σσ'.swapcase()}|{' .σσ'|title}|{' .σσ'|capitalize}|{' .σσ'|lower}|{' .σσ'|upper})KJ", R"KJ( .σσ| .σσ| .Σσ| .ΣΣ| .σσ| .σσ| .σσ| .ΣΣ)KJ", true},
+    {R"KJ({' .σ.'.lower()}|{' .σ.'.capitalize()}|{' .σ.'.title()}|{' .σ.'.swapcase()}|{' .σ.'|title}|{' .σ.'|capitalize}|{' .σ.'|lower}|{' .σ.'|upper})KJ", R"KJ( .σ.| .σ.| .Σ.| .Σ.| .σ.| .σ.| .σ.| .Σ.)KJ", true},
+    {R"KJ({' .σ­'.lower()}|{' .σ­'.capitalize()}|{' .σ­'.title()}|{' .σ­'.swapcase()}|{' .σ­'|title}|{' .σ­'|capitalize}|{' .σ­'|lower}|{' .σ­'|upper})KJ", R"KJ( .σ­| .σ­| .Σ­| .Σ­| .σ­| .σ­| .σ­| .Σ­)KJ", true},
+    {R"KJ({' .σ '.lower()}|{' .σ '.capitalize()}|{' .σ '.title()}|{' .σ '.swapcase()}|{' .σ '|title}|{' .σ '|capitalize}|{' .σ '|lower}|{' .σ '|upper})KJ", R"KJ( .σ | .σ | .Σ | .Σ | .σ | .σ | .σ | .Σ )KJ", true},
+    {R"KJ({' .σ-'.lower()}|{' .σ-'.capitalize()}|{' .σ-'.title()}|{' .σ-'.swapcase()}|{' .σ-'|title}|{' .σ-'|capitalize}|{' .σ-'|lower}|{' .σ-'|upper})KJ", R"KJ( .σ-| .σ-| .Σ-| .Σ-| .σ-| .σ-| .σ-| .Σ-)KJ", true},
+    {R"KJ({' ..Α'.lower()}|{' ..Α'.capitalize()}|{' ..Α'.title()}|{' ..Α'.swapcase()}|{' ..Α'|title}|{' ..Α'|capitalize}|{' ..Α'|lower}|{' ..Α'|upper})KJ", R"KJ( ..α| ..α| ..Α| ..α| ..α| ..α| ..α| ..Α)KJ", true},
+    {R"KJ({' ..Σ'.lower()}|{' ..Σ'.capitalize()}|{' ..Σ'.title()}|{' ..Σ'.swapcase()}|{' ..Σ'|title}|{' ..Σ'|capitalize}|{' ..Σ'|lower}|{' ..Σ'|upper})KJ", R"KJ( ..σ| ..σ| ..Σ| ..σ| ..σ| ..σ| ..σ| ..Σ)KJ", true},
+    {R"KJ({' ..σ'.lower()}|{' ..σ'.capitalize()}|{' ..σ'.title()}|{' ..σ'.swapcase()}|{' ..σ'|title}|{' ..σ'|capitalize}|{' ..σ'|lower}|{' ..σ'|upper})KJ", R"KJ( ..σ| ..σ| ..Σ| ..Σ| ..σ| ..σ| ..σ| ..Σ)KJ", true},
+    {R"KJ({' ...'.lower()}|{' ...'.capitalize()}|{' ...'.title()}|{' ...'.swapcase()}|{' ...'|title}|{' ...'|capitalize}|{' ...'|lower}|{' ...'|upper})KJ", R"KJ( ...| ...| ...| ...| ...| ...| ...| ...)KJ", true},
+    {R"KJ({' ..­'.lower()}|{' ..­'.capitalize()}|{' ..­'.title()}|{' ..­'.swapcase()}|{' ..­'|title}|{' ..­'|capitalize}|{' ..­'|lower}|{' ..­'|upper})KJ", R"KJ( ..­| ..­| ..­| ..­| ..­| ..­| ..­| ..­)KJ", true},
+    {R"KJ({' .. '.lower()}|{' .. '.capitalize()}|{' .. '.title()}|{' .. '.swapcase()}|{' .. '|title}|{' .. '|capitalize}|{' .. '|lower}|{' .. '|upper})KJ", R"KJ( .. | .. | .. | .. | .. | .. | .. | .. )KJ", true},
+    {R"KJ({' ..-'.lower()}|{' ..-'.capitalize()}|{' ..-'.title()}|{' ..-'.swapcase()}|{' ..-'|title}|{' ..-'|capitalize}|{' ..-'|lower}|{' ..-'|upper})KJ", R"KJ( ..-| ..-| ..-| ..-| ..-| ..-| ..-| ..-)KJ", true},
+    {R"KJ({' .­Α'.lower()}|{' .­Α'.capitalize()}|{' .­Α'.title()}|{' .­Α'.swapcase()}|{' .­Α'|title}|{' .­Α'|capitalize}|{' .­Α'|lower}|{' .­Α'|upper})KJ", R"KJ( .­α| .­α| .­Α| .­α| .­α| .­α| .­α| .­Α)KJ", true},
+    {R"KJ({' .­Σ'.lower()}|{' .­Σ'.capitalize()}|{' .­Σ'.title()}|{' .­Σ'.swapcase()}|{' .­Σ'|title}|{' .­Σ'|capitalize}|{' .­Σ'|lower}|{' .­Σ'|upper})KJ", R"KJ( .­σ| .­σ| .­Σ| .­σ| .­σ| .­σ| .­σ| .­Σ)KJ", true},
+    {R"KJ({' .­σ'.lower()}|{' .­σ'.capitalize()}|{' .­σ'.title()}|{' .­σ'.swapcase()}|{' .­σ'|title}|{' .­σ'|capitalize}|{' .­σ'|lower}|{' .­σ'|upper})KJ", R"KJ( .­σ| .­σ| .­Σ| .­Σ| .­σ| .­σ| .­σ| .­Σ)KJ", true},
+    {R"KJ({' .­.'.lower()}|{' .­.'.capitalize()}|{' .­.'.title()}|{' .­.'.swapcase()}|{' .­.'|title}|{' .­.'|capitalize}|{' .­.'|lower}|{' .­.'|upper})KJ", R"KJ( .­.| .­.| .­.| .­.| .­.| .­.| .­.| .­.)KJ", true},
+    {R"KJ({' .­­'.lower()}|{' .­­'.capitalize()}|{' .­­'.title()}|{' .­­'.swapcase()}|{' .­­'|title}|{' .­­'|capitalize}|{' .­­'|lower}|{' .­­'|upper})KJ", R"KJ( .­­| .­­| .­­| .­­| .­­| .­­| .­­| .­­)KJ", true},
+    {R"KJ({' .­ '.lower()}|{' .­ '.capitalize()}|{' .­ '.title()}|{' .­ '.swapcase()}|{' .­ '|title}|{' .­ '|capitalize}|{' .­ '|lower}|{' .­ '|upper})KJ", R"KJ( .­ | .­ | .­ | .­ | .­ | .­ | .­ | .­ )KJ", true},
+    {R"KJ({' .­-'.lower()}|{' .­-'.capitalize()}|{' .­-'.title()}|{' .­-'.swapcase()}|{' .­-'|title}|{' .­-'|capitalize}|{' .­-'|lower}|{' .­-'|upper})KJ", R"KJ( .­-| .­-| .­-| .­-| .­-| .­-| .­-| .­-)KJ", true},
+    {R"KJ({' . Α'.lower()}|{' . Α'.capitalize()}|{' . Α'.title()}|{' . Α'.swapcase()}|{' . Α'|title}|{' . Α'|capitalize}|{' . Α'|lower}|{' . Α'|upper})KJ", R"KJ( . α| . α| . Α| . α| . Α| . α| . α| . Α)KJ", true},
+    {R"KJ({' . Σ'.lower()}|{' . Σ'.capitalize()}|{' . Σ'.title()}|{' . Σ'.swapcase()}|{' . Σ'|title}|{' . Σ'|capitalize}|{' . Σ'|lower}|{' . Σ'|upper})KJ", R"KJ( . σ| . σ| . Σ| . σ| . Σ| . σ| . σ| . Σ)KJ", true},
+    {R"KJ({' . σ'.lower()}|{' . σ'.capitalize()}|{' . σ'.title()}|{' . σ'.swapcase()}|{' . σ'|title}|{' . σ'|capitalize}|{' . σ'|lower}|{' . σ'|upper})KJ", R"KJ( . σ| . σ| . Σ| . Σ| . Σ| . σ| . σ| . Σ)KJ", true},
+    {R"KJ({' . .'.lower()}|{' . .'.capitalize()}|{' . .'.title()}|{' . .'.swapcase()}|{' . .'|title}|{' . .'|capitalize}|{' . .'|lower}|{' . .'|upper})KJ", R"KJ( . .| . .| . .| . .| . .| . .| . .| . .)KJ", true},
+    {R"KJ({' . ­'.lower()}|{' . ­'.capitalize()}|{' . ­'.title()}|{' . ­'.swapcase()}|{' . ­'|title}|{' . ­'|capitalize}|{' . ­'|lower}|{' . ­'|upper})KJ", R"KJ( . ­| . ­| . ­| . ­| . ­| . ­| . ­| . ­)KJ", true},
+    {R"KJ({' .  '.lower()}|{' .  '.capitalize()}|{' .  '.title()}|{' .  '.swapcase()}|{' .  '|title}|{' .  '|capitalize}|{' .  '|lower}|{' .  '|upper})KJ", R"KJ( .  | .  | .  | .  | .  | .  | .  | .  )KJ", true},
+    {R"KJ({' . -'.lower()}|{' . -'.capitalize()}|{' . -'.title()}|{' . -'.swapcase()}|{' . -'|title}|{' . -'|capitalize}|{' . -'|lower}|{' . -'|upper})KJ", R"KJ( . -| . -| . -| . -| . -| . -| . -| . -)KJ", true},
+    {R"KJ({' .-Α'.lower()}|{' .-Α'.capitalize()}|{' .-Α'.title()}|{' .-Α'.swapcase()}|{' .-Α'|title}|{' .-Α'|capitalize}|{' .-Α'|lower}|{' .-Α'|upper})KJ", R"KJ( .-α| .-α| .-Α| .-α| .-Α| .-α| .-α| .-Α)KJ", true},
+    {R"KJ({' .-Σ'.lower()}|{' .-Σ'.capitalize()}|{' .-Σ'.title()}|{' .-Σ'.swapcase()}|{' .-Σ'|title}|{' .-Σ'|capitalize}|{' .-Σ'|lower}|{' .-Σ'|upper})KJ", R"KJ( .-σ| .-σ| .-Σ| .-σ| .-Σ| .-σ| .-σ| .-Σ)KJ", true},
+    {R"KJ({' .-σ'.lower()}|{' .-σ'.capitalize()}|{' .-σ'.title()}|{' .-σ'.swapcase()}|{' .-σ'|title}|{' .-σ'|capitalize}|{' .-σ'|lower}|{' .-σ'|upper})KJ", R"KJ( .-σ| .-σ| .-Σ| .-Σ| .-Σ| .-σ| .-σ| .-Σ)KJ", true},
+    {R"KJ({' .-.'.lower()}|{' .-.'.capitalize()}|{' .-.'.title()}|{' .-.'.swapcase()}|{' .-.'|title}|{' .-.'|capitalize}|{' .-.'|lower}|{' .-.'|upper})KJ", R"KJ( .-.| .-.| .-.| .-.| .-.| .-.| .-.| .-.)KJ", true},
+    {R"KJ({' .-­'.lower()}|{' .-­'.capitalize()}|{' .-­'.title()}|{' .-­'.swapcase()}|{' .-­'|title}|{' .-­'|capitalize}|{' .-­'|lower}|{' .-­'|upper})KJ", R"KJ( .-­| .-­| .-­| .-­| .-­| .-­| .-­| .-­)KJ", true},
+    {R"KJ({' .- '.lower()}|{' .- '.capitalize()}|{' .- '.title()}|{' .- '.swapcase()}|{' .- '|title}|{' .- '|capitalize}|{' .- '|lower}|{' .- '|upper})KJ", R"KJ( .- | .- | .- | .- | .- | .- | .- | .- )KJ", true},
+    {R"KJ({' .--'.lower()}|{' .--'.capitalize()}|{' .--'.title()}|{' .--'.swapcase()}|{' .--'|title}|{' .--'|capitalize}|{' .--'|lower}|{' .--'|upper})KJ", R"KJ( .--| .--| .--| .--| .--| .--| .--| .--)KJ", true},
+    {R"KJ({' ­ΑΑ'.lower()}|{' ­ΑΑ'.capitalize()}|{' ­ΑΑ'.title()}|{' ­ΑΑ'.swapcase()}|{' ­ΑΑ'|title}|{' ­ΑΑ'|capitalize}|{' ­ΑΑ'|lower}|{' ­ΑΑ'|upper})KJ", R"KJ( ­αα| ­αα| ­Αα| ­αα| ­αα| ­αα| ­αα| ­ΑΑ)KJ", true},
+    {R"KJ({' ­ΑΣ'.lower()}|{' ­ΑΣ'.capitalize()}|{' ­ΑΣ'.title()}|{' ­ΑΣ'.swapcase()}|{' ­ΑΣ'|title}|{' ­ΑΣ'|capitalize}|{' ­ΑΣ'|lower}|{' ­ΑΣ'|upper})KJ", R"KJ( ­ας| ­ας| ­Ας| ­ας| ­ας| ­ας| ­ας| ­ΑΣ)KJ", true},
+    {R"KJ({' ­Ασ'.lower()}|{' ­Ασ'.capitalize()}|{' ­Ασ'.title()}|{' ­Ασ'.swapcase()}|{' ­Ασ'|title}|{' ­Ασ'|capitalize}|{' ­Ασ'|lower}|{' ­Ασ'|upper})KJ", R"KJ( ­ασ| ­ασ| ­Ασ| ­αΣ| ­ασ| ­ασ| ­ασ| ­ΑΣ)KJ", true},
+    {R"KJ({' ­Α.'.lower()}|{' ­Α.'.capitalize()}|{' ­Α.'.title()}|{' ­Α.'.swapcase()}|{' ­Α.'|title}|{' ­Α.'|capitalize}|{' ­Α.'|lower}|{' ­Α.'|upper})KJ", R"KJ( ­α.| ­α.| ­Α.| ­α.| ­α.| ­α.| ­α.| ­Α.)KJ", true},
+    {R"KJ({' ­Α­'.lower()}|{' ­Α­'.capitalize()}|{' ­Α­'.title()}|{' ­Α­'.swapcase()}|{' ­Α­'|title}|{' ­Α­'|capitalize}|{' ­Α­'|lower}|{' ­Α­'|upper})KJ", R"KJ( ­α­| ­α­| ­Α­| ­α­| ­α­| ­α­| ­α­| ­Α­)KJ", true},
+    {R"KJ({' ­Α '.lower()}|{' ­Α '.capitalize()}|{' ­Α '.title()}|{' ­Α '.swapcase()}|{' ­Α '|title}|{' ­Α '|capitalize}|{' ­Α '|lower}|{' ­Α '|upper})KJ", R"KJ( ­α | ­α | ­Α | ­α | ­α | ­α | ­α | ­Α )KJ", true},
+    {R"KJ({' ­Α-'.lower()}|{' ­Α-'.capitalize()}|{' ­Α-'.title()}|{' ­Α-'.swapcase()}|{' ­Α-'|title}|{' ­Α-'|capitalize}|{' ­Α-'|lower}|{' ­Α-'|upper})KJ", R"KJ( ­α-| ­α-| ­Α-| ­α-| ­α-| ­α-| ­α-| ­Α-)KJ", true},
+    {R"KJ({' ­ΣΑ'.lower()}|{' ­ΣΑ'.capitalize()}|{' ­ΣΑ'.title()}|{' ­ΣΑ'.swapcase()}|{' ­ΣΑ'|title}|{' ­ΣΑ'|capitalize}|{' ­ΣΑ'|lower}|{' ­ΣΑ'|upper})KJ", R"KJ( ­σα| ­σα| ­Σα| ­σα| ­σα| ­σα| ­σα| ­ΣΑ)KJ", true},
+    {R"KJ({' ­ΣΣ'.lower()}|{' ­ΣΣ'.capitalize()}|{' ­ΣΣ'.title()}|{' ­ΣΣ'.swapcase()}|{' ­ΣΣ'|title}|{' ­ΣΣ'|capitalize}|{' ­ΣΣ'|lower}|{' ­ΣΣ'|upper})KJ", R"KJ( ­σς| ­σς| ­Σς| ­σς| ­σς| ­σς| ­σς| ­ΣΣ)KJ", true},
+    {R"KJ({' ­Σσ'.lower()}|{' ­Σσ'.capitalize()}|{' ­Σσ'.title()}|{' ­Σσ'.swapcase()}|{' ­Σσ'|title}|{' ­Σσ'|capitalize}|{' ­Σσ'|lower}|{' ­Σσ'|upper})KJ", R"KJ( ­σσ| ­σσ| ­Σσ| ­σΣ| ­σσ| ­σσ| ­σσ| ­ΣΣ)KJ", true},
+    {R"KJ({' ­Σ.'.lower()}|{' ­Σ.'.capitalize()}|{' ­Σ.'.title()}|{' ­Σ.'.swapcase()}|{' ­Σ.'|title}|{' ­Σ.'|capitalize}|{' ­Σ.'|lower}|{' ­Σ.'|upper})KJ", R"KJ( ­σ.| ­σ.| ­Σ.| ­σ.| ­σ.| ­σ.| ­σ.| ­Σ.)KJ", true},
+    {R"KJ({' ­Σ­'.lower()}|{' ­Σ­'.capitalize()}|{' ­Σ­'.title()}|{' ­Σ­'.swapcase()}|{' ­Σ­'|title}|{' ­Σ­'|capitalize}|{' ­Σ­'|lower}|{' ­Σ­'|upper})KJ", R"KJ( ­σ­| ­σ­| ­Σ­| ­σ­| ­σ­| ­σ­| ­σ­| ­Σ­)KJ", true},
+    {R"KJ({' ­Σ '.lower()}|{' ­Σ '.capitalize()}|{' ­Σ '.title()}|{' ­Σ '.swapcase()}|{' ­Σ '|title}|{' ­Σ '|capitalize}|{' ­Σ '|lower}|{' ­Σ '|upper})KJ", R"KJ( ­σ | ­σ | ­Σ | ­σ | ­σ | ­σ | ­σ | ­Σ )KJ", true},
+    {R"KJ({' ­Σ-'.lower()}|{' ­Σ-'.capitalize()}|{' ­Σ-'.title()}|{' ­Σ-'.swapcase()}|{' ­Σ-'|title}|{' ­Σ-'|capitalize}|{' ­Σ-'|lower}|{' ­Σ-'|upper})KJ", R"KJ( ­σ-| ­σ-| ­Σ-| ­σ-| ­σ-| ­σ-| ­σ-| ­Σ-)KJ", true},
+    {R"KJ({' ­σΑ'.lower()}|{' ­σΑ'.capitalize()}|{' ­σΑ'.title()}|{' ­σΑ'.swapcase()}|{' ­σΑ'|title}|{' ­σΑ'|capitalize}|{' ­σΑ'|lower}|{' ­σΑ'|upper})KJ", R"KJ( ­σα| ­σα| ­Σα| ­Σα| ­σα| ­σα| ­σα| ­ΣΑ)KJ", true},
+    {R"KJ({' ­σΣ'.lower()}|{' ­σΣ'.capitalize()}|{' ­σΣ'.title()}|{' ­σΣ'.swapcase()}|{' ­σΣ'|title}|{' ­σΣ'|capitalize}|{' ­σΣ'|lower}|{' ­σΣ'|upper})KJ", R"KJ( ­σς| ­σς| ­Σς| ­Σς| ­σς| ­σς| ­σς| ­ΣΣ)KJ", true},
+    {R"KJ({' ­σσ'.lower()}|{' ­σσ'.capitalize()}|{' ­σσ'.title()}|{' ­σσ'.swapcase()}|{' ­σσ'|title}|{' ­σσ'|capitalize}|{' ­σσ'|lower}|{' ­σσ'|upper})KJ", R"KJ( ­σσ| ­σσ| ­Σσ| ­ΣΣ| ­σσ| ­σσ| ­σσ| ­ΣΣ)KJ", true},
+    {R"KJ({' ­σ.'.lower()}|{' ­σ.'.capitalize()}|{' ­σ.'.title()}|{' ­σ.'.swapcase()}|{' ­σ.'|title}|{' ­σ.'|capitalize}|{' ­σ.'|lower}|{' ­σ.'|upper})KJ", R"KJ( ­σ.| ­σ.| ­Σ.| ­Σ.| ­σ.| ­σ.| ­σ.| ­Σ.)KJ", true},
+    {R"KJ({' ­σ­'.lower()}|{' ­σ­'.capitalize()}|{' ­σ­'.title()}|{' ­σ­'.swapcase()}|{' ­σ­'|title}|{' ­σ­'|capitalize}|{' ­σ­'|lower}|{' ­σ­'|upper})KJ", R"KJ( ­σ­| ­σ­| ­Σ­| ­Σ­| ­σ­| ­σ­| ­σ­| ­Σ­)KJ", true},
+    {R"KJ({' ­σ '.lower()}|{' ­σ '.capitalize()}|{' ­σ '.title()}|{' ­σ '.swapcase()}|{' ­σ '|title}|{' ­σ '|capitalize}|{' ­σ '|lower}|{' ­σ '|upper})KJ", R"KJ( ­σ | ­σ | ­Σ | ­Σ | ­σ | ­σ | ­σ | ­Σ )KJ", true},
+    {R"KJ({' ­σ-'.lower()}|{' ­σ-'.capitalize()}|{' ­σ-'.title()}|{' ­σ-'.swapcase()}|{' ­σ-'|title}|{' ­σ-'|capitalize}|{' ­σ-'|lower}|{' ­σ-'|upper})KJ", R"KJ( ­σ-| ­σ-| ­Σ-| ­Σ-| ­σ-| ­σ-| ­σ-| ­Σ-)KJ", true},
+    {R"KJ({' ­.Α'.lower()}|{' ­.Α'.capitalize()}|{' ­.Α'.title()}|{' ­.Α'.swapcase()}|{' ­.Α'|title}|{' ­.Α'|capitalize}|{' ­.Α'|lower}|{' ­.Α'|upper})KJ", R"KJ( ­.α| ­.α| ­.Α| ­.α| ­.α| ­.α| ­.α| ­.Α)KJ", true},
+    {R"KJ({' ­.Σ'.lower()}|{' ­.Σ'.capitalize()}|{' ­.Σ'.title()}|{' ­.Σ'.swapcase()}|{' ­.Σ'|title}|{' ­.Σ'|capitalize}|{' ­.Σ'|lower}|{' ­.Σ'|upper})KJ", R"KJ( ­.σ| ­.σ| ­.Σ| ­.σ| ­.σ| ­.σ| ­.σ| ­.Σ)KJ", true},
+    {R"KJ({' ­.σ'.lower()}|{' ­.σ'.capitalize()}|{' ­.σ'.title()}|{' ­.σ'.swapcase()}|{' ­.σ'|title}|{' ­.σ'|capitalize}|{' ­.σ'|lower}|{' ­.σ'|upper})KJ", R"KJ( ­.σ| ­.σ| ­.Σ| ­.Σ| ­.σ| ­.σ| ­.σ| ­.Σ)KJ", true},
+    {R"KJ({' ­..'.lower()}|{' ­..'.capitalize()}|{' ­..'.title()}|{' ­..'.swapcase()}|{' ­..'|title}|{' ­..'|capitalize}|{' ­..'|lower}|{' ­..'|upper})KJ", R"KJ( ­..| ­..| ­..| ­..| ­..| ­..| ­..| ­..)KJ", true},
+    {R"KJ({' ­.­'.lower()}|{' ­.­'.capitalize()}|{' ­.­'.title()}|{' ­.­'.swapcase()}|{' ­.­'|title}|{' ­.­'|capitalize}|{' ­.­'|lower}|{' ­.­'|upper})KJ", R"KJ( ­.­| ­.­| ­.­| ­.­| ­.­| ­.­| ­.­| ­.­)KJ", true},
+    {R"KJ({' ­. '.lower()}|{' ­. '.capitalize()}|{' ­. '.title()}|{' ­. '.swapcase()}|{' ­. '|title}|{' ­. '|capitalize}|{' ­. '|lower}|{' ­. '|upper})KJ", R"KJ( ­. | ­. | ­. | ­. | ­. | ­. | ­. | ­. )KJ", true},
+    {R"KJ({' ­.-'.lower()}|{' ­.-'.capitalize()}|{' ­.-'.title()}|{' ­.-'.swapcase()}|{' ­.-'|title}|{' ­.-'|capitalize}|{' ­.-'|lower}|{' ­.-'|upper})KJ", R"KJ( ­.-| ­.-| ­.-| ­.-| ­.-| ­.-| ­.-| ­.-)KJ", true},
+    {R"KJ({' ­­Α'.lower()}|{' ­­Α'.capitalize()}|{' ­­Α'.title()}|{' ­­Α'.swapcase()}|{' ­­Α'|title}|{' ­­Α'|capitalize}|{' ­­Α'|lower}|{' ­­Α'|upper})KJ", R"KJ( ­­α| ­­α| ­­Α| ­­α| ­­α| ­­α| ­­α| ­­Α)KJ", true},
+    {R"KJ({' ­­Σ'.lower()}|{' ­­Σ'.capitalize()}|{' ­­Σ'.title()}|{' ­­Σ'.swapcase()}|{' ­­Σ'|title}|{' ­­Σ'|capitalize}|{' ­­Σ'|lower}|{' ­­Σ'|upper})KJ", R"KJ( ­­σ| ­­σ| ­­Σ| ­­σ| ­­σ| ­­σ| ­­σ| ­­Σ)KJ", true},
+    {R"KJ({' ­­σ'.lower()}|{' ­­σ'.capitalize()}|{' ­­σ'.title()}|{' ­­σ'.swapcase()}|{' ­­σ'|title}|{' ­­σ'|capitalize}|{' ­­σ'|lower}|{' ­­σ'|upper})KJ", R"KJ( ­­σ| ­­σ| ­­Σ| ­­Σ| ­­σ| ­­σ| ­­σ| ­­Σ)KJ", true},
+    {R"KJ({' ­­.'.lower()}|{' ­­.'.capitalize()}|{' ­­.'.title()}|{' ­­.'.swapcase()}|{' ­­.'|title}|{' ­­.'|capitalize}|{' ­­.'|lower}|{' ­­.'|upper})KJ", R"KJ( ­­.| ­­.| ­­.| ­­.| ­­.| ­­.| ­­.| ­­.)KJ", true},
+    {R"KJ({' ­­­'.lower()}|{' ­­­'.capitalize()}|{' ­­­'.title()}|{' ­­­'.swapcase()}|{' ­­­'|title}|{' ­­­'|capitalize}|{' ­­­'|lower}|{' ­­­'|upper})KJ", R"KJ( ­­­| ­­­| ­­­| ­­­| ­­­| ­­­| ­­­| ­­­)KJ", true},
+    {R"KJ({' ­­ '.lower()}|{' ­­ '.capitalize()}|{' ­­ '.title()}|{' ­­ '.swapcase()}|{' ­­ '|title}|{' ­­ '|capitalize}|{' ­­ '|lower}|{' ­­ '|upper})KJ", R"KJ( ­­ | ­­ | ­­ | ­­ | ­­ | ­­ | ­­ | ­­ )KJ", true},
+    {R"KJ({' ­­-'.lower()}|{' ­­-'.capitalize()}|{' ­­-'.title()}|{' ­­-'.swapcase()}|{' ­­-'|title}|{' ­­-'|capitalize}|{' ­­-'|lower}|{' ­­-'|upper})KJ", R"KJ( ­­-| ­­-| ­­-| ­­-| ­­-| ­­-| ­­-| ­­-)KJ", true},
+    {R"KJ({' ­ Α'.lower()}|{' ­ Α'.capitalize()}|{' ­ Α'.title()}|{' ­ Α'.swapcase()}|{' ­ Α'|title}|{' ­ Α'|capitalize}|{' ­ Α'|lower}|{' ­ Α'|upper})KJ", R"KJ( ­ α| ­ α| ­ Α| ­ α| ­ Α| ­ α| ­ α| ­ Α)KJ", true},
+    {R"KJ({' ­ Σ'.lower()}|{' ­ Σ'.capitalize()}|{' ­ Σ'.title()}|{' ­ Σ'.swapcase()}|{' ­ Σ'|title}|{' ­ Σ'|capitalize}|{' ­ Σ'|lower}|{' ­ Σ'|upper})KJ", R"KJ( ­ σ| ­ σ| ­ Σ| ­ σ| ­ Σ| ­ σ| ­ σ| ­ Σ)KJ", true},
+    {R"KJ({' ­ σ'.lower()}|{' ­ σ'.capitalize()}|{' ­ σ'.title()}|{' ­ σ'.swapcase()}|{' ­ σ'|title}|{' ­ σ'|capitalize}|{' ­ σ'|lower}|{' ­ σ'|upper})KJ", R"KJ( ­ σ| ­ σ| ­ Σ| ­ Σ| ­ Σ| ­ σ| ­ σ| ­ Σ)KJ", true},
+    {R"KJ({' ­ .'.lower()}|{' ­ .'.capitalize()}|{' ­ .'.title()}|{' ­ .'.swapcase()}|{' ­ .'|title}|{' ­ .'|capitalize}|{' ­ .'|lower}|{' ­ .'|upper})KJ", R"KJ( ­ .| ­ .| ­ .| ­ .| ­ .| ­ .| ­ .| ­ .)KJ", true},
+    {R"KJ({' ­ ­'.lower()}|{' ­ ­'.capitalize()}|{' ­ ­'.title()}|{' ­ ­'.swapcase()}|{' ­ ­'|title}|{' ­ ­'|capitalize}|{' ­ ­'|lower}|{' ­ ­'|upper})KJ", R"KJ( ­ ­| ­ ­| ­ ­| ­ ­| ­ ­| ­ ­| ­ ­| ­ ­)KJ", true},
+    {R"KJ({' ­  '.lower()}|{' ­  '.capitalize()}|{' ­  '.title()}|{' ­  '.swapcase()}|{' ­  '|title}|{' ­  '|capitalize}|{' ­  '|lower}|{' ­  '|upper})KJ", R"KJ( ­  | ­  | ­  | ­  | ­  | ­  | ­  | ­  )KJ", true},
+    {R"KJ({' ­ -'.lower()}|{' ­ -'.capitalize()}|{' ­ -'.title()}|{' ­ -'.swapcase()}|{' ­ -'|title}|{' ­ -'|capitalize}|{' ­ -'|lower}|{' ­ -'|upper})KJ", R"KJ( ­ -| ­ -| ­ -| ­ -| ­ -| ­ -| ­ -| ­ -)KJ", true},
+    {R"KJ({' ­-Α'.lower()}|{' ­-Α'.capitalize()}|{' ­-Α'.title()}|{' ­-Α'.swapcase()}|{' ­-Α'|title}|{' ­-Α'|capitalize}|{' ­-Α'|lower}|{' ­-Α'|upper})KJ", R"KJ( ­-α| ­-α| ­-Α| ­-α| ­-Α| ­-α| ­-α| ­-Α)KJ", true},
+    {R"KJ({' ­-Σ'.lower()}|{' ­-Σ'.capitalize()}|{' ­-Σ'.title()}|{' ­-Σ'.swapcase()}|{' ­-Σ'|title}|{' ­-Σ'|capitalize}|{' ­-Σ'|lower}|{' ­-Σ'|upper})KJ", R"KJ( ­-σ| ­-σ| ­-Σ| ­-σ| ­-Σ| ­-σ| ­-σ| ­-Σ)KJ", true},
+    {R"KJ({' ­-σ'.lower()}|{' ­-σ'.capitalize()}|{' ­-σ'.title()}|{' ­-σ'.swapcase()}|{' ­-σ'|title}|{' ­-σ'|capitalize}|{' ­-σ'|lower}|{' ­-σ'|upper})KJ", R"KJ( ­-σ| ­-σ| ­-Σ| ­-Σ| ­-Σ| ­-σ| ­-σ| ­-Σ)KJ", true},
+    {R"KJ({' ­-.'.lower()}|{' ­-.'.capitalize()}|{' ­-.'.title()}|{' ­-.'.swapcase()}|{' ­-.'|title}|{' ­-.'|capitalize}|{' ­-.'|lower}|{' ­-.'|upper})KJ", R"KJ( ­-.| ­-.| ­-.| ­-.| ­-.| ­-.| ­-.| ­-.)KJ", true},
+    {R"KJ({' ­-­'.lower()}|{' ­-­'.capitalize()}|{' ­-­'.title()}|{' ­-­'.swapcase()}|{' ­-­'|title}|{' ­-­'|capitalize}|{' ­-­'|lower}|{' ­-­'|upper})KJ", R"KJ( ­-­| ­-­| ­-­| ­-­| ­-­| ­-­| ­-­| ­-­)KJ", true},
+    {R"KJ({' ­- '.lower()}|{' ­- '.capitalize()}|{' ­- '.title()}|{' ­- '.swapcase()}|{' ­- '|title}|{' ­- '|capitalize}|{' ­- '|lower}|{' ­- '|upper})KJ", R"KJ( ­- | ­- | ­- | ­- | ­- | ­- | ­- | ­- )KJ", true},
+    {R"KJ({' ­--'.lower()}|{' ­--'.capitalize()}|{' ­--'.title()}|{' ­--'.swapcase()}|{' ­--'|title}|{' ­--'|capitalize}|{' ­--'|lower}|{' ­--'|upper})KJ", R"KJ( ­--| ­--| ­--| ­--| ­--| ­--| ­--| ­--)KJ", true},
+    {R"KJ({'  ΑΑ'.lower()}|{'  ΑΑ'.capitalize()}|{'  ΑΑ'.title()}|{'  ΑΑ'.swapcase()}|{'  ΑΑ'|title}|{'  ΑΑ'|capitalize}|{'  ΑΑ'|lower}|{'  ΑΑ'|upper})KJ", R"KJ(  αα|  αα|  Αα|  αα|  Αα|  αα|  αα|  ΑΑ)KJ", true},
+    {R"KJ({'  ΑΣ'.lower()}|{'  ΑΣ'.capitalize()}|{'  ΑΣ'.title()}|{'  ΑΣ'.swapcase()}|{'  ΑΣ'|title}|{'  ΑΣ'|capitalize}|{'  ΑΣ'|lower}|{'  ΑΣ'|upper})KJ", R"KJ(  ας|  ας|  Ας|  ας|  Ασ|  ας|  ας|  ΑΣ)KJ", true},
+    {R"KJ({'  Ασ'.lower()}|{'  Ασ'.capitalize()}|{'  Ασ'.title()}|{'  Ασ'.swapcase()}|{'  Ασ'|title}|{'  Ασ'|capitalize}|{'  Ασ'|lower}|{'  Ασ'|upper})KJ", R"KJ(  ασ|  ασ|  Ασ|  αΣ|  Ασ|  ασ|  ασ|  ΑΣ)KJ", true},
+    {R"KJ({'  Α.'.lower()}|{'  Α.'.capitalize()}|{'  Α.'.title()}|{'  Α.'.swapcase()}|{'  Α.'|title}|{'  Α.'|capitalize}|{'  Α.'|lower}|{'  Α.'|upper})KJ", R"KJ(  α.|  α.|  Α.|  α.|  Α.|  α.|  α.|  Α.)KJ", true},
+    {R"KJ({'  Α­'.lower()}|{'  Α­'.capitalize()}|{'  Α­'.title()}|{'  Α­'.swapcase()}|{'  Α­'|title}|{'  Α­'|capitalize}|{'  Α­'|lower}|{'  Α­'|upper})KJ", R"KJ(  α­|  α­|  Α­|  α­|  Α­|  α­|  α­|  Α­)KJ", true},
+    {R"KJ({'  Α '.lower()}|{'  Α '.capitalize()}|{'  Α '.title()}|{'  Α '.swapcase()}|{'  Α '|title}|{'  Α '|capitalize}|{'  Α '|lower}|{'  Α '|upper})KJ", R"KJ(  α |  α |  Α |  α |  Α |  α |  α |  Α )KJ", true},
+    {R"KJ({'  Α-'.lower()}|{'  Α-'.capitalize()}|{'  Α-'.title()}|{'  Α-'.swapcase()}|{'  Α-'|title}|{'  Α-'|capitalize}|{'  Α-'|lower}|{'  Α-'|upper})KJ", R"KJ(  α-|  α-|  Α-|  α-|  Α-|  α-|  α-|  Α-)KJ", true},
+    {R"KJ({'  ΣΑ'.lower()}|{'  ΣΑ'.capitalize()}|{'  ΣΑ'.title()}|{'  ΣΑ'.swapcase()}|{'  ΣΑ'|title}|{'  ΣΑ'|capitalize}|{'  ΣΑ'|lower}|{'  ΣΑ'|upper})KJ", R"KJ(  σα|  σα|  Σα|  σα|  Σα|  σα|  σα|  ΣΑ)KJ", true},
+    {R"KJ({'  ΣΣ'.lower()}|{'  ΣΣ'.capitalize()}|{'  ΣΣ'.title()}|{'  ΣΣ'.swapcase()}|{'  ΣΣ'|title}|{'  ΣΣ'|capitalize}|{'  ΣΣ'|lower}|{'  ΣΣ'|upper})KJ", R"KJ(  σς|  σς|  Σς|  σς|  Σσ|  σς|  σς|  ΣΣ)KJ", true},
+    {R"KJ({'  Σσ'.lower()}|{'  Σσ'.capitalize()}|{'  Σσ'.title()}|{'  Σσ'.swapcase()}|{'  Σσ'|title}|{'  Σσ'|capitalize}|{'  Σσ'|lower}|{'  Σσ'|upper})KJ", R"KJ(  σσ|  σσ|  Σσ|  σΣ|  Σσ|  σσ|  σσ|  ΣΣ)KJ", true},
+    {R"KJ({'  Σ.'.lower()}|{'  Σ.'.capitalize()}|{'  Σ.'.title()}|{'  Σ.'.swapcase()}|{'  Σ.'|title}|{'  Σ.'|capitalize}|{'  Σ.'|lower}|{'  Σ.'|upper})KJ", R"KJ(  σ.|  σ.|  Σ.|  σ.|  Σ.|  σ.|  σ.|  Σ.)KJ", true},
+    {R"KJ({'  Σ­'.lower()}|{'  Σ­'.capitalize()}|{'  Σ­'.title()}|{'  Σ­'.swapcase()}|{'  Σ­'|title}|{'  Σ­'|capitalize}|{'  Σ­'|lower}|{'  Σ­'|upper})KJ", R"KJ(  σ­|  σ­|  Σ­|  σ­|  Σ­|  σ­|  σ­|  Σ­)KJ", true},
+    {R"KJ({'  Σ '.lower()}|{'  Σ '.capitalize()}|{'  Σ '.title()}|{'  Σ '.swapcase()}|{'  Σ '|title}|{'  Σ '|capitalize}|{'  Σ '|lower}|{'  Σ '|upper})KJ", R"KJ(  σ |  σ |  Σ |  σ |  Σ |  σ |  σ |  Σ )KJ", true},
+    {R"KJ({'  Σ-'.lower()}|{'  Σ-'.capitalize()}|{'  Σ-'.title()}|{'  Σ-'.swapcase()}|{'  Σ-'|title}|{'  Σ-'|capitalize}|{'  Σ-'|lower}|{'  Σ-'|upper})KJ", R"KJ(  σ-|  σ-|  Σ-|  σ-|  Σ-|  σ-|  σ-|  Σ-)KJ", true},
+    {R"KJ({'  σΑ'.lower()}|{'  σΑ'.capitalize()}|{'  σΑ'.title()}|{'  σΑ'.swapcase()}|{'  σΑ'|title}|{'  σΑ'|capitalize}|{'  σΑ'|lower}|{'  σΑ'|upper})KJ", R"KJ(  σα|  σα|  Σα|  Σα|  Σα|  σα|  σα|  ΣΑ)KJ", true},
+    {R"KJ({'  σΣ'.lower()}|{'  σΣ'.capitalize()}|{'  σΣ'.title()}|{'  σΣ'.swapcase()}|{'  σΣ'|title}|{'  σΣ'|capitalize}|{'  σΣ'|lower}|{'  σΣ'|upper})KJ", R"KJ(  σς|  σς|  Σς|  Σς|  Σσ|  σς|  σς|  ΣΣ)KJ", true},
+    {R"KJ({'  σσ'.lower()}|{'  σσ'.capitalize()}|{'  σσ'.title()}|{'  σσ'.swapcase()}|{'  σσ'|title}|{'  σσ'|capitalize}|{'  σσ'|lower}|{'  σσ'|upper})KJ", R"KJ(  σσ|  σσ|  Σσ|  ΣΣ|  Σσ|  σσ|  σσ|  ΣΣ)KJ", true},
+    {R"KJ({'  σ.'.lower()}|{'  σ.'.capitalize()}|{'  σ.'.title()}|{'  σ.'.swapcase()}|{'  σ.'|title}|{'  σ.'|capitalize}|{'  σ.'|lower}|{'  σ.'|upper})KJ", R"KJ(  σ.|  σ.|  Σ.|  Σ.|  Σ.|  σ.|  σ.|  Σ.)KJ", true},
+    {R"KJ({'  σ­'.lower()}|{'  σ­'.capitalize()}|{'  σ­'.title()}|{'  σ­'.swapcase()}|{'  σ­'|title}|{'  σ­'|capitalize}|{'  σ­'|lower}|{'  σ­'|upper})KJ", R"KJ(  σ­|  σ­|  Σ­|  Σ­|  Σ­|  σ­|  σ­|  Σ­)KJ", true},
+    {R"KJ({'  σ '.lower()}|{'  σ '.capitalize()}|{'  σ '.title()}|{'  σ '.swapcase()}|{'  σ '|title}|{'  σ '|capitalize}|{'  σ '|lower}|{'  σ '|upper})KJ", R"KJ(  σ |  σ |  Σ |  Σ |  Σ |  σ |  σ |  Σ )KJ", true},
+    {R"KJ({'  σ-'.lower()}|{'  σ-'.capitalize()}|{'  σ-'.title()}|{'  σ-'.swapcase()}|{'  σ-'|title}|{'  σ-'|capitalize}|{'  σ-'|lower}|{'  σ-'|upper})KJ", R"KJ(  σ-|  σ-|  Σ-|  Σ-|  Σ-|  σ-|  σ-|  Σ-)KJ", true},
+    {R"KJ({'  .Α'.lower()}|{'  .Α'.capitalize()}|{'  .Α'.title()}|{'  .Α'.swapcase()}|{'  .Α'|title}|{'  .Α'|capitalize}|{'  .Α'|lower}|{'  .Α'|upper})KJ", R"KJ(  .α|  .α|  .Α|  .α|  .α|  .α|  .α|  .Α)KJ", true},
+    {R"KJ({'  .Σ'.lower()}|{'  .Σ'.capitalize()}|{'  .Σ'.title()}|{'  .Σ'.swapcase()}|{'  .Σ'|title}|{'  .Σ'|capitalize}|{'  .Σ'|lower}|{'  .Σ'|upper})KJ", R"KJ(  .σ|  .σ|  .Σ|  .σ|  .σ|  .σ|  .σ|  .Σ)KJ", true},
+    {R"KJ({'  .σ'.lower()}|{'  .σ'.capitalize()}|{'  .σ'.title()}|{'  .σ'.swapcase()}|{'  .σ'|title}|{'  .σ'|capitalize}|{'  .σ'|lower}|{'  .σ'|upper})KJ", R"KJ(  .σ|  .σ|  .Σ|  .Σ|  .σ|  .σ|  .σ|  .Σ)KJ", true},
+    {R"KJ({'  ..'.lower()}|{'  ..'.capitalize()}|{'  ..'.title()}|{'  ..'.swapcase()}|{'  ..'|title}|{'  ..'|capitalize}|{'  ..'|lower}|{'  ..'|upper})KJ", R"KJ(  ..|  ..|  ..|  ..|  ..|  ..|  ..|  ..)KJ", true},
+    {R"KJ({'  .­'.lower()}|{'  .­'.capitalize()}|{'  .­'.title()}|{'  .­'.swapcase()}|{'  .­'|title}|{'  .­'|capitalize}|{'  .­'|lower}|{'  .­'|upper})KJ", R"KJ(  .­|  .­|  .­|  .­|  .­|  .­|  .­|  .­)KJ", true},
+    {R"KJ({'  . '.lower()}|{'  . '.capitalize()}|{'  . '.title()}|{'  . '.swapcase()}|{'  . '|title}|{'  . '|capitalize}|{'  . '|lower}|{'  . '|upper})KJ", R"KJ(  . |  . |  . |  . |  . |  . |  . |  . )KJ", true},
+    {R"KJ({'  .-'.lower()}|{'  .-'.capitalize()}|{'  .-'.title()}|{'  .-'.swapcase()}|{'  .-'|title}|{'  .-'|capitalize}|{'  .-'|lower}|{'  .-'|upper})KJ", R"KJ(  .-|  .-|  .-|  .-|  .-|  .-|  .-|  .-)KJ", true},
+    {R"KJ({'  ­Α'.lower()}|{'  ­Α'.capitalize()}|{'  ­Α'.title()}|{'  ­Α'.swapcase()}|{'  ­Α'|title}|{'  ­Α'|capitalize}|{'  ­Α'|lower}|{'  ­Α'|upper})KJ", R"KJ(  ­α|  ­α|  ­Α|  ­α|  ­α|  ­α|  ­α|  ­Α)KJ", true},
+    {R"KJ({'  ­Σ'.lower()}|{'  ­Σ'.capitalize()}|{'  ­Σ'.title()}|{'  ­Σ'.swapcase()}|{'  ­Σ'|title}|{'  ­Σ'|capitalize}|{'  ­Σ'|lower}|{'  ­Σ'|upper})KJ", R"KJ(  ­σ|  ­σ|  ­Σ|  ­σ|  ­σ|  ­σ|  ­σ|  ­Σ)KJ", true},
+    {R"KJ({'  ­σ'.lower()}|{'  ­σ'.capitalize()}|{'  ­σ'.title()}|{'  ­σ'.swapcase()}|{'  ­σ'|title}|{'  ­σ'|capitalize}|{'  ­σ'|lower}|{'  ­σ'|upper})KJ", R"KJ(  ­σ|  ­σ|  ­Σ|  ­Σ|  ­σ|  ­σ|  ­σ|  ­Σ)KJ", true},
+    {R"KJ({'  ­.'.lower()}|{'  ­.'.capitalize()}|{'  ­.'.title()}|{'  ­.'.swapcase()}|{'  ­.'|title}|{'  ­.'|capitalize}|{'  ­.'|lower}|{'  ­.'|upper})KJ", R"KJ(  ­.|  ­.|  ­.|  ­.|  ­.|  ­.|  ­.|  ­.)KJ", true},
+    {R"KJ({'  ­­'.lower()}|{'  ­­'.capitalize()}|{'  ­­'.title()}|{'  ­­'.swapcase()}|{'  ­­'|title}|{'  ­­'|capitalize}|{'  ­­'|lower}|{'  ­­'|upper})KJ", R"KJ(  ­­|  ­­|  ­­|  ­­|  ­­|  ­­|  ­­|  ­­)KJ", true},
+    {R"KJ({'  ­ '.lower()}|{'  ­ '.capitalize()}|{'  ­ '.title()}|{'  ­ '.swapcase()}|{'  ­ '|title}|{'  ­ '|capitalize}|{'  ­ '|lower}|{'  ­ '|upper})KJ", R"KJ(  ­ |  ­ |  ­ |  ­ |  ­ |  ­ |  ­ |  ­ )KJ", true},
+    {R"KJ({'  ­-'.lower()}|{'  ­-'.capitalize()}|{'  ­-'.title()}|{'  ­-'.swapcase()}|{'  ­-'|title}|{'  ­-'|capitalize}|{'  ­-'|lower}|{'  ­-'|upper})KJ", R"KJ(  ­-|  ­-|  ­-|  ­-|  ­-|  ­-|  ­-|  ­-)KJ", true},
+    {R"KJ({'   Α'.lower()}|{'   Α'.capitalize()}|{'   Α'.title()}|{'   Α'.swapcase()}|{'   Α'|title}|{'   Α'|capitalize}|{'   Α'|lower}|{'   Α'|upper})KJ", R"KJ(   α|   α|   Α|   α|   Α|   α|   α|   Α)KJ", true},
+    {R"KJ({'   Σ'.lower()}|{'   Σ'.capitalize()}|{'   Σ'.title()}|{'   Σ'.swapcase()}|{'   Σ'|title}|{'   Σ'|capitalize}|{'   Σ'|lower}|{'   Σ'|upper})KJ", R"KJ(   σ|   σ|   Σ|   σ|   Σ|   σ|   σ|   Σ)KJ", true},
+    {R"KJ({'   σ'.lower()}|{'   σ'.capitalize()}|{'   σ'.title()}|{'   σ'.swapcase()}|{'   σ'|title}|{'   σ'|capitalize}|{'   σ'|lower}|{'   σ'|upper})KJ", R"KJ(   σ|   σ|   Σ|   Σ|   Σ|   σ|   σ|   Σ)KJ", true},
+    {R"KJ({'   .'.lower()}|{'   .'.capitalize()}|{'   .'.title()}|{'   .'.swapcase()}|{'   .'|title}|{'   .'|capitalize}|{'   .'|lower}|{'   .'|upper})KJ", R"KJ(   .|   .|   .|   .|   .|   .|   .|   .)KJ", true},
+    {R"KJ({'   ­'.lower()}|{'   ­'.capitalize()}|{'   ­'.title()}|{'   ­'.swapcase()}|{'   ­'|title}|{'   ­'|capitalize}|{'   ­'|lower}|{'   ­'|upper})KJ", R"KJ(   ­|   ­|   ­|   ­|   ­|   ­|   ­|   ­)KJ", true},
+    {R"KJ({'    '.lower()}|{'    '.capitalize()}|{'    '.title()}|{'    '.swapcase()}|{'    '|title}|{'    '|capitalize}|{'    '|lower}|{'    '|upper})KJ", R"KJ(    |    |    |    |    |    |    |    )KJ", true},
+    {R"KJ({'   -'.lower()}|{'   -'.capitalize()}|{'   -'.title()}|{'   -'.swapcase()}|{'   -'|title}|{'   -'|capitalize}|{'   -'|lower}|{'   -'|upper})KJ", R"KJ(   -|   -|   -|   -|   -|   -|   -|   -)KJ", true},
+    {R"KJ({'  -Α'.lower()}|{'  -Α'.capitalize()}|{'  -Α'.title()}|{'  -Α'.swapcase()}|{'  -Α'|title}|{'  -Α'|capitalize}|{'  -Α'|lower}|{'  -Α'|upper})KJ", R"KJ(  -α|  -α|  -Α|  -α|  -Α|  -α|  -α|  -Α)KJ", true},
+    {R"KJ({'  -Σ'.lower()}|{'  -Σ'.capitalize()}|{'  -Σ'.title()}|{'  -Σ'.swapcase()}|{'  -Σ'|title}|{'  -Σ'|capitalize}|{'  -Σ'|lower}|{'  -Σ'|upper})KJ", R"KJ(  -σ|  -σ|  -Σ|  -σ|  -Σ|  -σ|  -σ|  -Σ)KJ", true},
+    {R"KJ({'  -σ'.lower()}|{'  -σ'.capitalize()}|{'  -σ'.title()}|{'  -σ'.swapcase()}|{'  -σ'|title}|{'  -σ'|capitalize}|{'  -σ'|lower}|{'  -σ'|upper})KJ", R"KJ(  -σ|  -σ|  -Σ|  -Σ|  -Σ|  -σ|  -σ|  -Σ)KJ", true},
+    {R"KJ({'  -.'.lower()}|{'  -.'.capitalize()}|{'  -.'.title()}|{'  -.'.swapcase()}|{'  -.'|title}|{'  -.'|capitalize}|{'  -.'|lower}|{'  -.'|upper})KJ", R"KJ(  -.|  -.|  -.|  -.|  -.|  -.|  -.|  -.)KJ", true},
+    {R"KJ({'  -­'.lower()}|{'  -­'.capitalize()}|{'  -­'.title()}|{'  -­'.swapcase()}|{'  -­'|title}|{'  -­'|capitalize}|{'  -­'|lower}|{'  -­'|upper})KJ", R"KJ(  -­|  -­|  -­|  -­|  -­|  -­|  -­|  -­)KJ", true},
+    {R"KJ({'  - '.lower()}|{'  - '.capitalize()}|{'  - '.title()}|{'  - '.swapcase()}|{'  - '|title}|{'  - '|capitalize}|{'  - '|lower}|{'  - '|upper})KJ", R"KJ(  - |  - |  - |  - |  - |  - |  - |  - )KJ", true},
+    {R"KJ({'  --'.lower()}|{'  --'.capitalize()}|{'  --'.title()}|{'  --'.swapcase()}|{'  --'|title}|{'  --'|capitalize}|{'  --'|lower}|{'  --'|upper})KJ", R"KJ(  --|  --|  --|  --|  --|  --|  --|  --)KJ", true},
+    {R"KJ({' -ΑΑ'.lower()}|{' -ΑΑ'.capitalize()}|{' -ΑΑ'.title()}|{' -ΑΑ'.swapcase()}|{' -ΑΑ'|title}|{' -ΑΑ'|capitalize}|{' -ΑΑ'|lower}|{' -ΑΑ'|upper})KJ", R"KJ( -αα| -αα| -Αα| -αα| -Αα| -αα| -αα| -ΑΑ)KJ", true},
+    {R"KJ({' -ΑΣ'.lower()}|{' -ΑΣ'.capitalize()}|{' -ΑΣ'.title()}|{' -ΑΣ'.swapcase()}|{' -ΑΣ'|title}|{' -ΑΣ'|capitalize}|{' -ΑΣ'|lower}|{' -ΑΣ'|upper})KJ", R"KJ( -ας| -ας| -Ας| -ας| -Ασ| -ας| -ας| -ΑΣ)KJ", true},
+    {R"KJ({' -Ασ'.lower()}|{' -Ασ'.capitalize()}|{' -Ασ'.title()}|{' -Ασ'.swapcase()}|{' -Ασ'|title}|{' -Ασ'|capitalize}|{' -Ασ'|lower}|{' -Ασ'|upper})KJ", R"KJ( -ασ| -ασ| -Ασ| -αΣ| -Ασ| -ασ| -ασ| -ΑΣ)KJ", true},
+    {R"KJ({' -Α.'.lower()}|{' -Α.'.capitalize()}|{' -Α.'.title()}|{' -Α.'.swapcase()}|{' -Α.'|title}|{' -Α.'|capitalize}|{' -Α.'|lower}|{' -Α.'|upper})KJ", R"KJ( -α.| -α.| -Α.| -α.| -Α.| -α.| -α.| -Α.)KJ", true},
+    {R"KJ({' -Α­'.lower()}|{' -Α­'.capitalize()}|{' -Α­'.title()}|{' -Α­'.swapcase()}|{' -Α­'|title}|{' -Α­'|capitalize}|{' -Α­'|lower}|{' -Α­'|upper})KJ", R"KJ( -α­| -α­| -Α­| -α­| -Α­| -α­| -α­| -Α­)KJ", true},
+    {R"KJ({' -Α '.lower()}|{' -Α '.capitalize()}|{' -Α '.title()}|{' -Α '.swapcase()}|{' -Α '|title}|{' -Α '|capitalize}|{' -Α '|lower}|{' -Α '|upper})KJ", R"KJ( -α | -α | -Α | -α | -Α | -α | -α | -Α )KJ", true},
+    {R"KJ({' -Α-'.lower()}|{' -Α-'.capitalize()}|{' -Α-'.title()}|{' -Α-'.swapcase()}|{' -Α-'|title}|{' -Α-'|capitalize}|{' -Α-'|lower}|{' -Α-'|upper})KJ", R"KJ( -α-| -α-| -Α-| -α-| -Α-| -α-| -α-| -Α-)KJ", true},
+    {R"KJ({' -ΣΑ'.lower()}|{' -ΣΑ'.capitalize()}|{' -ΣΑ'.title()}|{' -ΣΑ'.swapcase()}|{' -ΣΑ'|title}|{' -ΣΑ'|capitalize}|{' -ΣΑ'|lower}|{' -ΣΑ'|upper})KJ", R"KJ( -σα| -σα| -Σα| -σα| -Σα| -σα| -σα| -ΣΑ)KJ", true},
+    {R"KJ({' -ΣΣ'.lower()}|{' -ΣΣ'.capitalize()}|{' -ΣΣ'.title()}|{' -ΣΣ'.swapcase()}|{' -ΣΣ'|title}|{' -ΣΣ'|capitalize}|{' -ΣΣ'|lower}|{' -ΣΣ'|upper})KJ", R"KJ( -σς| -σς| -Σς| -σς| -Σσ| -σς| -σς| -ΣΣ)KJ", true},
+    {R"KJ({' -Σσ'.lower()}|{' -Σσ'.capitalize()}|{' -Σσ'.title()}|{' -Σσ'.swapcase()}|{' -Σσ'|title}|{' -Σσ'|capitalize}|{' -Σσ'|lower}|{' -Σσ'|upper})KJ", R"KJ( -σσ| -σσ| -Σσ| -σΣ| -Σσ| -σσ| -σσ| -ΣΣ)KJ", true},
+    {R"KJ({' -Σ.'.lower()}|{' -Σ.'.capitalize()}|{' -Σ.'.title()}|{' -Σ.'.swapcase()}|{' -Σ.'|title}|{' -Σ.'|capitalize}|{' -Σ.'|lower}|{' -Σ.'|upper})KJ", R"KJ( -σ.| -σ.| -Σ.| -σ.| -Σ.| -σ.| -σ.| -Σ.)KJ", true},
+    {R"KJ({' -Σ­'.lower()}|{' -Σ­'.capitalize()}|{' -Σ­'.title()}|{' -Σ­'.swapcase()}|{' -Σ­'|title}|{' -Σ­'|capitalize}|{' -Σ­'|lower}|{' -Σ­'|upper})KJ", R"KJ( -σ­| -σ­| -Σ­| -σ­| -Σ­| -σ­| -σ­| -Σ­)KJ", true},
+    {R"KJ({' -Σ '.lower()}|{' -Σ '.capitalize()}|{' -Σ '.title()}|{' -Σ '.swapcase()}|{' -Σ '|title}|{' -Σ '|capitalize}|{' -Σ '|lower}|{' -Σ '|upper})KJ", R"KJ( -σ | -σ | -Σ | -σ | -Σ | -σ | -σ | -Σ )KJ", true},
+    {R"KJ({' -Σ-'.lower()}|{' -Σ-'.capitalize()}|{' -Σ-'.title()}|{' -Σ-'.swapcase()}|{' -Σ-'|title}|{' -Σ-'|capitalize}|{' -Σ-'|lower}|{' -Σ-'|upper})KJ", R"KJ( -σ-| -σ-| -Σ-| -σ-| -Σ-| -σ-| -σ-| -Σ-)KJ", true},
+    {R"KJ({' -σΑ'.lower()}|{' -σΑ'.capitalize()}|{' -σΑ'.title()}|{' -σΑ'.swapcase()}|{' -σΑ'|title}|{' -σΑ'|capitalize}|{' -σΑ'|lower}|{' -σΑ'|upper})KJ", R"KJ( -σα| -σα| -Σα| -Σα| -Σα| -σα| -σα| -ΣΑ)KJ", true},
+    {R"KJ({' -σΣ'.lower()}|{' -σΣ'.capitalize()}|{' -σΣ'.title()}|{' -σΣ'.swapcase()}|{' -σΣ'|title}|{' -σΣ'|capitalize}|{' -σΣ'|lower}|{' -σΣ'|upper})KJ", R"KJ( -σς| -σς| -Σς| -Σς| -Σσ| -σς| -σς| -ΣΣ)KJ", true},
+    {R"KJ({' -σσ'.lower()}|{' -σσ'.capitalize()}|{' -σσ'.title()}|{' -σσ'.swapcase()}|{' -σσ'|title}|{' -σσ'|capitalize}|{' -σσ'|lower}|{' -σσ'|upper})KJ", R"KJ( -σσ| -σσ| -Σσ| -ΣΣ| -Σσ| -σσ| -σσ| -ΣΣ)KJ", true},
+    {R"KJ({' -σ.'.lower()}|{' -σ.'.capitalize()}|{' -σ.'.title()}|{' -σ.'.swapcase()}|{' -σ.'|title}|{' -σ.'|capitalize}|{' -σ.'|lower}|{' -σ.'|upper})KJ", R"KJ( -σ.| -σ.| -Σ.| -Σ.| -Σ.| -σ.| -σ.| -Σ.)KJ", true},
+    {R"KJ({' -σ­'.lower()}|{' -σ­'.capitalize()}|{' -σ­'.title()}|{' -σ­'.swapcase()}|{' -σ­'|title}|{' -σ­'|capitalize}|{' -σ­'|lower}|{' -σ­'|upper})KJ", R"KJ( -σ­| -σ­| -Σ­| -Σ­| -Σ­| -σ­| -σ­| -Σ­)KJ", true},
+    {R"KJ({' -σ '.lower()}|{' -σ '.capitalize()}|{' -σ '.title()}|{' -σ '.swapcase()}|{' -σ '|title}|{' -σ '|capitalize}|{' -σ '|lower}|{' -σ '|upper})KJ", R"KJ( -σ | -σ | -Σ | -Σ | -Σ | -σ | -σ | -Σ )KJ", true},
+    {R"KJ({' -σ-'.lower()}|{' -σ-'.capitalize()}|{' -σ-'.title()}|{' -σ-'.swapcase()}|{' -σ-'|title}|{' -σ-'|capitalize}|{' -σ-'|lower}|{' -σ-'|upper})KJ", R"KJ( -σ-| -σ-| -Σ-| -Σ-| -Σ-| -σ-| -σ-| -Σ-)KJ", true},
+    {R"KJ({' -.Α'.lower()}|{' -.Α'.capitalize()}|{' -.Α'.title()}|{' -.Α'.swapcase()}|{' -.Α'|title}|{' -.Α'|capitalize}|{' -.Α'|lower}|{' -.Α'|upper})KJ", R"KJ( -.α| -.α| -.Α| -.α| -.α| -.α| -.α| -.Α)KJ", true},
+    {R"KJ({' -.Σ'.lower()}|{' -.Σ'.capitalize()}|{' -.Σ'.title()}|{' -.Σ'.swapcase()}|{' -.Σ'|title}|{' -.Σ'|capitalize}|{' -.Σ'|lower}|{' -.Σ'|upper})KJ", R"KJ( -.σ| -.σ| -.Σ| -.σ| -.σ| -.σ| -.σ| -.Σ)KJ", true},
+    {R"KJ({' -.σ'.lower()}|{' -.σ'.capitalize()}|{' -.σ'.title()}|{' -.σ'.swapcase()}|{' -.σ'|title}|{' -.σ'|capitalize}|{' -.σ'|lower}|{' -.σ'|upper})KJ", R"KJ( -.σ| -.σ| -.Σ| -.Σ| -.σ| -.σ| -.σ| -.Σ)KJ", true},
+    {R"KJ({' -..'.lower()}|{' -..'.capitalize()}|{' -..'.title()}|{' -..'.swapcase()}|{' -..'|title}|{' -..'|capitalize}|{' -..'|lower}|{' -..'|upper})KJ", R"KJ( -..| -..| -..| -..| -..| -..| -..| -..)KJ", true},
+    {R"KJ({' -.­'.lower()}|{' -.­'.capitalize()}|{' -.­'.title()}|{' -.­'.swapcase()}|{' -.­'|title}|{' -.­'|capitalize}|{' -.­'|lower}|{' -.­'|upper})KJ", R"KJ( -.­| -.­| -.­| -.­| -.­| -.­| -.­| -.­)KJ", true},
+    {R"KJ({' -. '.lower()}|{' -. '.capitalize()}|{' -. '.title()}|{' -. '.swapcase()}|{' -. '|title}|{' -. '|capitalize}|{' -. '|lower}|{' -. '|upper})KJ", R"KJ( -. | -. | -. | -. | -. | -. | -. | -. )KJ", true},
+    {R"KJ({' -.-'.lower()}|{' -.-'.capitalize()}|{' -.-'.title()}|{' -.-'.swapcase()}|{' -.-'|title}|{' -.-'|capitalize}|{' -.-'|lower}|{' -.-'|upper})KJ", R"KJ( -.-| -.-| -.-| -.-| -.-| -.-| -.-| -.-)KJ", true},
+    {R"KJ({' -­Α'.lower()}|{' -­Α'.capitalize()}|{' -­Α'.title()}|{' -­Α'.swapcase()}|{' -­Α'|title}|{' -­Α'|capitalize}|{' -­Α'|lower}|{' -­Α'|upper})KJ", R"KJ( -­α| -­α| -­Α| -­α| -­α| -­α| -­α| -­Α)KJ", true},
+    {R"KJ({' -­Σ'.lower()}|{' -­Σ'.capitalize()}|{' -­Σ'.title()}|{' -­Σ'.swapcase()}|{' -­Σ'|title}|{' -­Σ'|capitalize}|{' -­Σ'|lower}|{' -­Σ'|upper})KJ", R"KJ( -­σ| -­σ| -­Σ| -­σ| -­σ| -­σ| -­σ| -­Σ)KJ", true},
+    {R"KJ({' -­σ'.lower()}|{' -­σ'.capitalize()}|{' -­σ'.title()}|{' -­σ'.swapcase()}|{' -­σ'|title}|{' -­σ'|capitalize}|{' -­σ'|lower}|{' -­σ'|upper})KJ", R"KJ( -­σ| -­σ| -­Σ| -­Σ| -­σ| -­σ| -­σ| -­Σ)KJ", true},
+    {R"KJ({' -­.'.lower()}|{' -­.'.capitalize()}|{' -­.'.title()}|{' -­.'.swapcase()}|{' -­.'|title}|{' -­.'|capitalize}|{' -­.'|lower}|{' -­.'|upper})KJ", R"KJ( -­.| -­.| -­.| -­.| -­.| -­.| -­.| -­.)KJ", true},
+    {R"KJ({' -­­'.lower()}|{' -­­'.capitalize()}|{' -­­'.title()}|{' -­­'.swapcase()}|{' -­­'|title}|{' -­­'|capitalize}|{' -­­'|lower}|{' -­­'|upper})KJ", R"KJ( -­­| -­­| -­­| -­­| -­­| -­­| -­­| -­­)KJ", true},
+    {R"KJ({' -­ '.lower()}|{' -­ '.capitalize()}|{' -­ '.title()}|{' -­ '.swapcase()}|{' -­ '|title}|{' -­ '|capitalize}|{' -­ '|lower}|{' -­ '|upper})KJ", R"KJ( -­ | -­ | -­ | -­ | -­ | -­ | -­ | -­ )KJ", true},
+    {R"KJ({' -­-'.lower()}|{' -­-'.capitalize()}|{' -­-'.title()}|{' -­-'.swapcase()}|{' -­-'|title}|{' -­-'|capitalize}|{' -­-'|lower}|{' -­-'|upper})KJ", R"KJ( -­-| -­-| -­-| -­-| -­-| -­-| -­-| -­-)KJ", true},
+    {R"KJ({' - Α'.lower()}|{' - Α'.capitalize()}|{' - Α'.title()}|{' - Α'.swapcase()}|{' - Α'|title}|{' - Α'|capitalize}|{' - Α'|lower}|{' - Α'|upper})KJ", R"KJ( - α| - α| - Α| - α| - Α| - α| - α| - Α)KJ", true},
+    {R"KJ({' - Σ'.lower()}|{' - Σ'.capitalize()}|{' - Σ'.title()}|{' - Σ'.swapcase()}|{' - Σ'|title}|{' - Σ'|capitalize}|{' - Σ'|lower}|{' - Σ'|upper})KJ", R"KJ( - σ| - σ| - Σ| - σ| - Σ| - σ| - σ| - Σ)KJ", true},
+    {R"KJ({' - σ'.lower()}|{' - σ'.capitalize()}|{' - σ'.title()}|{' - σ'.swapcase()}|{' - σ'|title}|{' - σ'|capitalize}|{' - σ'|lower}|{' - σ'|upper})KJ", R"KJ( - σ| - σ| - Σ| - Σ| - Σ| - σ| - σ| - Σ)KJ", true},
+    {R"KJ({' - .'.lower()}|{' - .'.capitalize()}|{' - .'.title()}|{' - .'.swapcase()}|{' - .'|title}|{' - .'|capitalize}|{' - .'|lower}|{' - .'|upper})KJ", R"KJ( - .| - .| - .| - .| - .| - .| - .| - .)KJ", true},
+    {R"KJ({' - ­'.lower()}|{' - ­'.capitalize()}|{' - ­'.title()}|{' - ­'.swapcase()}|{' - ­'|title}|{' - ­'|capitalize}|{' - ­'|lower}|{' - ­'|upper})KJ", R"KJ( - ­| - ­| - ­| - ­| - ­| - ­| - ­| - ­)KJ", true},
+    {R"KJ({' -  '.lower()}|{' -  '.capitalize()}|{' -  '.title()}|{' -  '.swapcase()}|{' -  '|title}|{' -  '|capitalize}|{' -  '|lower}|{' -  '|upper})KJ", R"KJ( -  | -  | -  | -  | -  | -  | -  | -  )KJ", true},
+    {R"KJ({' - -'.lower()}|{' - -'.capitalize()}|{' - -'.title()}|{' - -'.swapcase()}|{' - -'|title}|{' - -'|capitalize}|{' - -'|lower}|{' - -'|upper})KJ", R"KJ( - -| - -| - -| - -| - -| - -| - -| - -)KJ", true},
+    {R"KJ({' --Α'.lower()}|{' --Α'.capitalize()}|{' --Α'.title()}|{' --Α'.swapcase()}|{' --Α'|title}|{' --Α'|capitalize}|{' --Α'|lower}|{' --Α'|upper})KJ", R"KJ( --α| --α| --Α| --α| --Α| --α| --α| --Α)KJ", true},
+    {R"KJ({' --Σ'.lower()}|{' --Σ'.capitalize()}|{' --Σ'.title()}|{' --Σ'.swapcase()}|{' --Σ'|title}|{' --Σ'|capitalize}|{' --Σ'|lower}|{' --Σ'|upper})KJ", R"KJ( --σ| --σ| --Σ| --σ| --Σ| --σ| --σ| --Σ)KJ", true},
+    {R"KJ({' --σ'.lower()}|{' --σ'.capitalize()}|{' --σ'.title()}|{' --σ'.swapcase()}|{' --σ'|title}|{' --σ'|capitalize}|{' --σ'|lower}|{' --σ'|upper})KJ", R"KJ( --σ| --σ| --Σ| --Σ| --Σ| --σ| --σ| --Σ)KJ", true},
+    {R"KJ({' --.'.lower()}|{' --.'.capitalize()}|{' --.'.title()}|{' --.'.swapcase()}|{' --.'|title}|{' --.'|capitalize}|{' --.'|lower}|{' --.'|upper})KJ", R"KJ( --.| --.| --.| --.| --.| --.| --.| --.)KJ", true},
+    {R"KJ({' --­'.lower()}|{' --­'.capitalize()}|{' --­'.title()}|{' --­'.swapcase()}|{' --­'|title}|{' --­'|capitalize}|{' --­'|lower}|{' --­'|upper})KJ", R"KJ( --­| --­| --­| --­| --­| --­| --­| --­)KJ", true},
+    {R"KJ({' -- '.lower()}|{' -- '.capitalize()}|{' -- '.title()}|{' -- '.swapcase()}|{' -- '|title}|{' -- '|capitalize}|{' -- '|lower}|{' -- '|upper})KJ", R"KJ( -- | -- | -- | -- | -- | -- | -- | -- )KJ", true},
+    {R"KJ({' ---'.lower()}|{' ---'.capitalize()}|{' ---'.title()}|{' ---'.swapcase()}|{' ---'|title}|{' ---'|capitalize}|{' ---'|lower}|{' ---'|upper})KJ", R"KJ( ---| ---| ---| ---| ---| ---| ---| ---)KJ", true},
+    {R"KJ({'-ΑΑΑ'.lower()}|{'-ΑΑΑ'.capitalize()}|{'-ΑΑΑ'.title()}|{'-ΑΑΑ'.swapcase()}|{'-ΑΑΑ'|title}|{'-ΑΑΑ'|capitalize}|{'-ΑΑΑ'|lower}|{'-ΑΑΑ'|upper})KJ", R"KJ(-ααα|-ααα|-Ααα|-ααα|-Ααα|-ααα|-ααα|-ΑΑΑ)KJ", true},
+    {R"KJ({'-ΑΑΣ'.lower()}|{'-ΑΑΣ'.capitalize()}|{'-ΑΑΣ'.title()}|{'-ΑΑΣ'.swapcase()}|{'-ΑΑΣ'|title}|{'-ΑΑΣ'|capitalize}|{'-ΑΑΣ'|lower}|{'-ΑΑΣ'|upper})KJ", R"KJ(-αας|-αας|-Αας|-αας|-Αας|-αας|-αας|-ΑΑΣ)KJ", true},
+    {R"KJ({'-ΑΑσ'.lower()}|{'-ΑΑσ'.capitalize()}|{'-ΑΑσ'.title()}|{'-ΑΑσ'.swapcase()}|{'-ΑΑσ'|title}|{'-ΑΑσ'|capitalize}|{'-ΑΑσ'|lower}|{'-ΑΑσ'|upper})KJ", R"KJ(-αασ|-αασ|-Αασ|-ααΣ|-Αασ|-αασ|-αασ|-ΑΑΣ)KJ", true},
+    {R"KJ({'-ΑΑ.'.lower()}|{'-ΑΑ.'.capitalize()}|{'-ΑΑ.'.title()}|{'-ΑΑ.'.swapcase()}|{'-ΑΑ.'|title}|{'-ΑΑ.'|capitalize}|{'-ΑΑ.'|lower}|{'-ΑΑ.'|upper})KJ", R"KJ(-αα.|-αα.|-Αα.|-αα.|-Αα.|-αα.|-αα.|-ΑΑ.)KJ", true},
+    {R"KJ({'-ΑΑ­'.lower()}|{'-ΑΑ­'.capitalize()}|{'-ΑΑ­'.title()}|{'-ΑΑ­'.swapcase()}|{'-ΑΑ­'|title}|{'-ΑΑ­'|capitalize}|{'-ΑΑ­'|lower}|{'-ΑΑ­'|upper})KJ", R"KJ(-αα­|-αα­|-Αα­|-αα­|-Αα­|-αα­|-αα­|-ΑΑ­)KJ", true},
+    {R"KJ({'-ΑΑ '.lower()}|{'-ΑΑ '.capitalize()}|{'-ΑΑ '.title()}|{'-ΑΑ '.swapcase()}|{'-ΑΑ '|title}|{'-ΑΑ '|capitalize}|{'-ΑΑ '|lower}|{'-ΑΑ '|upper})KJ", R"KJ(-αα |-αα |-Αα |-αα |-Αα |-αα |-αα |-ΑΑ )KJ", true},
+    {R"KJ({'-ΑΑ-'.lower()}|{'-ΑΑ-'.capitalize()}|{'-ΑΑ-'.title()}|{'-ΑΑ-'.swapcase()}|{'-ΑΑ-'|title}|{'-ΑΑ-'|capitalize}|{'-ΑΑ-'|lower}|{'-ΑΑ-'|upper})KJ", R"KJ(-αα-|-αα-|-Αα-|-αα-|-Αα-|-αα-|-αα-|-ΑΑ-)KJ", true},
+    {R"KJ({'-ΑΣΑ'.lower()}|{'-ΑΣΑ'.capitalize()}|{'-ΑΣΑ'.title()}|{'-ΑΣΑ'.swapcase()}|{'-ΑΣΑ'|title}|{'-ΑΣΑ'|capitalize}|{'-ΑΣΑ'|lower}|{'-ΑΣΑ'|upper})KJ", R"KJ(-ασα|-ασα|-Ασα|-ασα|-Ασα|-ασα|-ασα|-ΑΣΑ)KJ", true},
+    {R"KJ({'-ΑΣΣ'.lower()}|{'-ΑΣΣ'.capitalize()}|{'-ΑΣΣ'.title()}|{'-ΑΣΣ'.swapcase()}|{'-ΑΣΣ'|title}|{'-ΑΣΣ'|capitalize}|{'-ΑΣΣ'|lower}|{'-ΑΣΣ'|upper})KJ", R"KJ(-ασς|-ασς|-Ασς|-ασς|-Ασς|-ασς|-ασς|-ΑΣΣ)KJ", true},
+    {R"KJ({'-ΑΣσ'.lower()}|{'-ΑΣσ'.capitalize()}|{'-ΑΣσ'.title()}|{'-ΑΣσ'.swapcase()}|{'-ΑΣσ'|title}|{'-ΑΣσ'|capitalize}|{'-ΑΣσ'|lower}|{'-ΑΣσ'|upper})KJ", R"KJ(-ασσ|-ασσ|-Ασσ|-ασΣ|-Ασσ|-ασσ|-ασσ|-ΑΣΣ)KJ", true},
+    {R"KJ({'-ΑΣ.'.lower()}|{'-ΑΣ.'.capitalize()}|{'-ΑΣ.'.title()}|{'-ΑΣ.'.swapcase()}|{'-ΑΣ.'|title}|{'-ΑΣ.'|capitalize}|{'-ΑΣ.'|lower}|{'-ΑΣ.'|upper})KJ", R"KJ(-ας.|-ας.|-Ας.|-ας.|-Ασ.|-ας.|-ας.|-ΑΣ.)KJ", true},
+    {R"KJ({'-ΑΣ­'.lower()}|{'-ΑΣ­'.capitalize()}|{'-ΑΣ­'.title()}|{'-ΑΣ­'.swapcase()}|{'-ΑΣ­'|title}|{'-ΑΣ­'|capitalize}|{'-ΑΣ­'|lower}|{'-ΑΣ­'|upper})KJ", R"KJ(-ας­|-ας­|-Ας­|-ας­|-Ασ­|-ας­|-ας­|-ΑΣ­)KJ", true},
+    {R"KJ({'-ΑΣ '.lower()}|{'-ΑΣ '.capitalize()}|{'-ΑΣ '.title()}|{'-ΑΣ '.swapcase()}|{'-ΑΣ '|title}|{'-ΑΣ '|capitalize}|{'-ΑΣ '|lower}|{'-ΑΣ '|upper})KJ", R"KJ(-ας |-ας |-Ας |-ας |-Ασ |-ας |-ας |-ΑΣ )KJ", true},
+    {R"KJ({'-ΑΣ-'.lower()}|{'-ΑΣ-'.capitalize()}|{'-ΑΣ-'.title()}|{'-ΑΣ-'.swapcase()}|{'-ΑΣ-'|title}|{'-ΑΣ-'|capitalize}|{'-ΑΣ-'|lower}|{'-ΑΣ-'|upper})KJ", R"KJ(-ας-|-ας-|-Ας-|-ας-|-Ασ-|-ας-|-ας-|-ΑΣ-)KJ", true},
+    {R"KJ({'-ΑσΑ'.lower()}|{'-ΑσΑ'.capitalize()}|{'-ΑσΑ'.title()}|{'-ΑσΑ'.swapcase()}|{'-ΑσΑ'|title}|{'-ΑσΑ'|capitalize}|{'-ΑσΑ'|lower}|{'-ΑσΑ'|upper})KJ", R"KJ(-ασα|-ασα|-Ασα|-αΣα|-Ασα|-ασα|-ασα|-ΑΣΑ)KJ", true},
+    {R"KJ({'-ΑσΣ'.lower()}|{'-ΑσΣ'.capitalize()}|{'-ΑσΣ'.title()}|{'-ΑσΣ'.swapcase()}|{'-ΑσΣ'|title}|{'-ΑσΣ'|capitalize}|{'-ΑσΣ'|lower}|{'-ΑσΣ'|upper})KJ", R"KJ(-ασς|-ασς|-Ασς|-αΣς|-Ασς|-ασς|-ασς|-ΑΣΣ)KJ", true},
+    {R"KJ({'-Ασσ'.lower()}|{'-Ασσ'.capitalize()}|{'-Ασσ'.title()}|{'-Ασσ'.swapcase()}|{'-Ασσ'|title}|{'-Ασσ'|capitalize}|{'-Ασσ'|lower}|{'-Ασσ'|upper})KJ", R"KJ(-ασσ|-ασσ|-Ασσ|-αΣΣ|-Ασσ|-ασσ|-ασσ|-ΑΣΣ)KJ", true},
+    {R"KJ({'-Ασ.'.lower()}|{'-Ασ.'.capitalize()}|{'-Ασ.'.title()}|{'-Ασ.'.swapcase()}|{'-Ασ.'|title}|{'-Ασ.'|capitalize}|{'-Ασ.'|lower}|{'-Ασ.'|upper})KJ", R"KJ(-ασ.|-ασ.|-Ασ.|-αΣ.|-Ασ.|-ασ.|-ασ.|-ΑΣ.)KJ", true},
+    {R"KJ({'-Ασ­'.lower()}|{'-Ασ­'.capitalize()}|{'-Ασ­'.title()}|{'-Ασ­'.swapcase()}|{'-Ασ­'|title}|{'-Ασ­'|capitalize}|{'-Ασ­'|lower}|{'-Ασ­'|upper})KJ", R"KJ(-ασ­|-ασ­|-Ασ­|-αΣ­|-Ασ­|-ασ­|-ασ­|-ΑΣ­)KJ", true},
+    {R"KJ({'-Ασ '.lower()}|{'-Ασ '.capitalize()}|{'-Ασ '.title()}|{'-Ασ '.swapcase()}|{'-Ασ '|title}|{'-Ασ '|capitalize}|{'-Ασ '|lower}|{'-Ασ '|upper})KJ", R"KJ(-ασ |-ασ |-Ασ |-αΣ |-Ασ |-ασ |-ασ |-ΑΣ )KJ", true},
+    {R"KJ({'-Ασ-'.lower()}|{'-Ασ-'.capitalize()}|{'-Ασ-'.title()}|{'-Ασ-'.swapcase()}|{'-Ασ-'|title}|{'-Ασ-'|capitalize}|{'-Ασ-'|lower}|{'-Ασ-'|upper})KJ", R"KJ(-ασ-|-ασ-|-Ασ-|-αΣ-|-Ασ-|-ασ-|-ασ-|-ΑΣ-)KJ", true},
+    {R"KJ({'-Α.Α'.lower()}|{'-Α.Α'.capitalize()}|{'-Α.Α'.title()}|{'-Α.Α'.swapcase()}|{'-Α.Α'|title}|{'-Α.Α'|capitalize}|{'-Α.Α'|lower}|{'-Α.Α'|upper})KJ", R"KJ(-α.α|-α.α|-Α.Α|-α.α|-Α.α|-α.α|-α.α|-Α.Α)KJ", true},
+    {R"KJ({'-Α.Σ'.lower()}|{'-Α.Σ'.capitalize()}|{'-Α.Σ'.title()}|{'-Α.Σ'.swapcase()}|{'-Α.Σ'|title}|{'-Α.Σ'|capitalize}|{'-Α.Σ'|lower}|{'-Α.Σ'|upper})KJ", R"KJ(-α.ς|-α.ς|-Α.Σ|-α.ς|-Α.σ|-α.ς|-α.ς|-Α.Σ)KJ", true},
+    {R"KJ({'-Α.σ'.lower()}|{'-Α.σ'.capitalize()}|{'-Α.σ'.title()}|{'-Α.σ'.swapcase()}|{'-Α.σ'|title}|{'-Α.σ'|capitalize}|{'-Α.σ'|lower}|{'-Α.σ'|upper})KJ", R"KJ(-α.σ|-α.σ|-Α.Σ|-α.Σ|-Α.σ|-α.σ|-α.σ|-Α.Σ)KJ", true},
+    {R"KJ({'-Α..'.lower()}|{'-Α..'.capitalize()}|{'-Α..'.title()}|{'-Α..'.swapcase()}|{'-Α..'|title}|{'-Α..'|capitalize}|{'-Α..'|lower}|{'-Α..'|upper})KJ", R"KJ(-α..|-α..|-Α..|-α..|-Α..|-α..|-α..|-Α..)KJ", true},
+    {R"KJ({'-Α.­'.lower()}|{'-Α.­'.capitalize()}|{'-Α.­'.title()}|{'-Α.­'.swapcase()}|{'-Α.­'|title}|{'-Α.­'|capitalize}|{'-Α.­'|lower}|{'-Α.­'|upper})KJ", R"KJ(-α.­|-α.­|-Α.­|-α.­|-Α.­|-α.­|-α.­|-Α.­)KJ", true},
+    {R"KJ({'-Α. '.lower()}|{'-Α. '.capitalize()}|{'-Α. '.title()}|{'-Α. '.swapcase()}|{'-Α. '|title}|{'-Α. '|capitalize}|{'-Α. '|lower}|{'-Α. '|upper})KJ", R"KJ(-α. |-α. |-Α. |-α. |-Α. |-α. |-α. |-Α. )KJ", true},
+    {R"KJ({'-Α.-'.lower()}|{'-Α.-'.capitalize()}|{'-Α.-'.title()}|{'-Α.-'.swapcase()}|{'-Α.-'|title}|{'-Α.-'|capitalize}|{'-Α.-'|lower}|{'-Α.-'|upper})KJ", R"KJ(-α.-|-α.-|-Α.-|-α.-|-Α.-|-α.-|-α.-|-Α.-)KJ", true},
+    {R"KJ({'-Α­Α'.lower()}|{'-Α­Α'.capitalize()}|{'-Α­Α'.title()}|{'-Α­Α'.swapcase()}|{'-Α­Α'|title}|{'-Α­Α'|capitalize}|{'-Α­Α'|lower}|{'-Α­Α'|upper})KJ", R"KJ(-α­α|-α­α|-Α­Α|-α­α|-Α­α|-α­α|-α­α|-Α­Α)KJ", true},
+    {R"KJ({'-Α­Σ'.lower()}|{'-Α­Σ'.capitalize()}|{'-Α­Σ'.title()}|{'-Α­Σ'.swapcase()}|{'-Α­Σ'|title}|{'-Α­Σ'|capitalize}|{'-Α­Σ'|lower}|{'-Α­Σ'|upper})KJ", R"KJ(-α­ς|-α­ς|-Α­Σ|-α­ς|-Α­σ|-α­ς|-α­ς|-Α­Σ)KJ", true},
+    {R"KJ({'-Α­σ'.lower()}|{'-Α­σ'.capitalize()}|{'-Α­σ'.title()}|{'-Α­σ'.swapcase()}|{'-Α­σ'|title}|{'-Α­σ'|capitalize}|{'-Α­σ'|lower}|{'-Α­σ'|upper})KJ", R"KJ(-α­σ|-α­σ|-Α­Σ|-α­Σ|-Α­σ|-α­σ|-α­σ|-Α­Σ)KJ", true},
+    {R"KJ({'-Α­.'.lower()}|{'-Α­.'.capitalize()}|{'-Α­.'.title()}|{'-Α­.'.swapcase()}|{'-Α­.'|title}|{'-Α­.'|capitalize}|{'-Α­.'|lower}|{'-Α­.'|upper})KJ", R"KJ(-α­.|-α­.|-Α­.|-α­.|-Α­.|-α­.|-α­.|-Α­.)KJ", true},
+    {R"KJ({'-Α­­'.lower()}|{'-Α­­'.capitalize()}|{'-Α­­'.title()}|{'-Α­­'.swapcase()}|{'-Α­­'|title}|{'-Α­­'|capitalize}|{'-Α­­'|lower}|{'-Α­­'|upper})KJ", R"KJ(-α­­|-α­­|-Α­­|-α­­|-Α­­|-α­­|-α­­|-Α­­)KJ", true},
+    {R"KJ({'-Α­ '.lower()}|{'-Α­ '.capitalize()}|{'-Α­ '.title()}|{'-Α­ '.swapcase()}|{'-Α­ '|title}|{'-Α­ '|capitalize}|{'-Α­ '|lower}|{'-Α­ '|upper})KJ", R"KJ(-α­ |-α­ |-Α­ |-α­ |-Α­ |-α­ |-α­ |-Α­ )KJ", true},
+    {R"KJ({'-Α­-'.lower()}|{'-Α­-'.capitalize()}|{'-Α­-'.title()}|{'-Α­-'.swapcase()}|{'-Α­-'|title}|{'-Α­-'|capitalize}|{'-Α­-'|lower}|{'-Α­-'|upper})KJ", R"KJ(-α­-|-α­-|-Α­-|-α­-|-Α­-|-α­-|-α­-|-Α­-)KJ", true},
+    {R"KJ({'-Α Α'.lower()}|{'-Α Α'.capitalize()}|{'-Α Α'.title()}|{'-Α Α'.swapcase()}|{'-Α Α'|title}|{'-Α Α'|capitalize}|{'-Α Α'|lower}|{'-Α Α'|upper})KJ", R"KJ(-α α|-α α|-Α Α|-α α|-Α Α|-α α|-α α|-Α Α)KJ", true},
+    {R"KJ({'-Α Σ'.lower()}|{'-Α Σ'.capitalize()}|{'-Α Σ'.title()}|{'-Α Σ'.swapcase()}|{'-Α Σ'|title}|{'-Α Σ'|capitalize}|{'-Α Σ'|lower}|{'-Α Σ'|upper})KJ", R"KJ(-α σ|-α σ|-Α Σ|-α σ|-Α Σ|-α σ|-α σ|-Α Σ)KJ", true},
+    {R"KJ({'-Α σ'.lower()}|{'-Α σ'.capitalize()}|{'-Α σ'.title()}|{'-Α σ'.swapcase()}|{'-Α σ'|title}|{'-Α σ'|capitalize}|{'-Α σ'|lower}|{'-Α σ'|upper})KJ", R"KJ(-α σ|-α σ|-Α Σ|-α Σ|-Α Σ|-α σ|-α σ|-Α Σ)KJ", true},
+    {R"KJ({'-Α .'.lower()}|{'-Α .'.capitalize()}|{'-Α .'.title()}|{'-Α .'.swapcase()}|{'-Α .'|title}|{'-Α .'|capitalize}|{'-Α .'|lower}|{'-Α .'|upper})KJ", R"KJ(-α .|-α .|-Α .|-α .|-Α .|-α .|-α .|-Α .)KJ", true},
+    {R"KJ({'-Α ­'.lower()}|{'-Α ­'.capitalize()}|{'-Α ­'.title()}|{'-Α ­'.swapcase()}|{'-Α ­'|title}|{'-Α ­'|capitalize}|{'-Α ­'|lower}|{'-Α ­'|upper})KJ", R"KJ(-α ­|-α ­|-Α ­|-α ­|-Α ­|-α ­|-α ­|-Α ­)KJ", true},
+    {R"KJ({'-Α  '.lower()}|{'-Α  '.capitalize()}|{'-Α  '.title()}|{'-Α  '.swapcase()}|{'-Α  '|title}|{'-Α  '|capitalize}|{'-Α  '|lower}|{'-Α  '|upper})KJ", R"KJ(-α  |-α  |-Α  |-α  |-Α  |-α  |-α  |-Α  )KJ", true},
+    {R"KJ({'-Α -'.lower()}|{'-Α -'.capitalize()}|{'-Α -'.title()}|{'-Α -'.swapcase()}|{'-Α -'|title}|{'-Α -'|capitalize}|{'-Α -'|lower}|{'-Α -'|upper})KJ", R"KJ(-α -|-α -|-Α -|-α -|-Α -|-α -|-α -|-Α -)KJ", true},
+    {R"KJ({'-Α-Α'.lower()}|{'-Α-Α'.capitalize()}|{'-Α-Α'.title()}|{'-Α-Α'.swapcase()}|{'-Α-Α'|title}|{'-Α-Α'|capitalize}|{'-Α-Α'|lower}|{'-Α-Α'|upper})KJ", R"KJ(-α-α|-α-α|-Α-Α|-α-α|-Α-Α|-α-α|-α-α|-Α-Α)KJ", true},
+    {R"KJ({'-Α-Σ'.lower()}|{'-Α-Σ'.capitalize()}|{'-Α-Σ'.title()}|{'-Α-Σ'.swapcase()}|{'-Α-Σ'|title}|{'-Α-Σ'|capitalize}|{'-Α-Σ'|lower}|{'-Α-Σ'|upper})KJ", R"KJ(-α-σ|-α-σ|-Α-Σ|-α-σ|-Α-Σ|-α-σ|-α-σ|-Α-Σ)KJ", true},
+    {R"KJ({'-Α-σ'.lower()}|{'-Α-σ'.capitalize()}|{'-Α-σ'.title()}|{'-Α-σ'.swapcase()}|{'-Α-σ'|title}|{'-Α-σ'|capitalize}|{'-Α-σ'|lower}|{'-Α-σ'|upper})KJ", R"KJ(-α-σ|-α-σ|-Α-Σ|-α-Σ|-Α-Σ|-α-σ|-α-σ|-Α-Σ)KJ", true},
+    {R"KJ({'-Α-.'.lower()}|{'-Α-.'.capitalize()}|{'-Α-.'.title()}|{'-Α-.'.swapcase()}|{'-Α-.'|title}|{'-Α-.'|capitalize}|{'-Α-.'|lower}|{'-Α-.'|upper})KJ", R"KJ(-α-.|-α-.|-Α-.|-α-.|-Α-.|-α-.|-α-.|-Α-.)KJ", true},
+    {R"KJ({'-Α-­'.lower()}|{'-Α-­'.capitalize()}|{'-Α-­'.title()}|{'-Α-­'.swapcase()}|{'-Α-­'|title}|{'-Α-­'|capitalize}|{'-Α-­'|lower}|{'-Α-­'|upper})KJ", R"KJ(-α-­|-α-­|-Α-­|-α-­|-Α-­|-α-­|-α-­|-Α-­)KJ", true},
+    {R"KJ({'-Α- '.lower()}|{'-Α- '.capitalize()}|{'-Α- '.title()}|{'-Α- '.swapcase()}|{'-Α- '|title}|{'-Α- '|capitalize}|{'-Α- '|lower}|{'-Α- '|upper})KJ", R"KJ(-α- |-α- |-Α- |-α- |-Α- |-α- |-α- |-Α- )KJ", true},
+    {R"KJ({'-Α--'.lower()}|{'-Α--'.capitalize()}|{'-Α--'.title()}|{'-Α--'.swapcase()}|{'-Α--'|title}|{'-Α--'|capitalize}|{'-Α--'|lower}|{'-Α--'|upper})KJ", R"KJ(-α--|-α--|-Α--|-α--|-Α--|-α--|-α--|-Α--)KJ", true},
+    {R"KJ({'-ΣΑΑ'.lower()}|{'-ΣΑΑ'.capitalize()}|{'-ΣΑΑ'.title()}|{'-ΣΑΑ'.swapcase()}|{'-ΣΑΑ'|title}|{'-ΣΑΑ'|capitalize}|{'-ΣΑΑ'|lower}|{'-ΣΑΑ'|upper})KJ", R"KJ(-σαα|-σαα|-Σαα|-σαα|-Σαα|-σαα|-σαα|-ΣΑΑ)KJ", true},
+    {R"KJ({'-ΣΑΣ'.lower()}|{'-ΣΑΣ'.capitalize()}|{'-ΣΑΣ'.title()}|{'-ΣΑΣ'.swapcase()}|{'-ΣΑΣ'|title}|{'-ΣΑΣ'|capitalize}|{'-ΣΑΣ'|lower}|{'-ΣΑΣ'|upper})KJ", R"KJ(-σας|-σας|-Σας|-σας|-Σας|-σας|-σας|-ΣΑΣ)KJ", true},
+    {R"KJ({'-ΣΑσ'.lower()}|{'-ΣΑσ'.capitalize()}|{'-ΣΑσ'.title()}|{'-ΣΑσ'.swapcase()}|{'-ΣΑσ'|title}|{'-ΣΑσ'|capitalize}|{'-ΣΑσ'|lower}|{'-ΣΑσ'|upper})KJ", R"KJ(-σασ|-σασ|-Σασ|-σαΣ|-Σασ|-σασ|-σασ|-ΣΑΣ)KJ", true},
+    {R"KJ({'-ΣΑ.'.lower()}|{'-ΣΑ.'.capitalize()}|{'-ΣΑ.'.title()}|{'-ΣΑ.'.swapcase()}|{'-ΣΑ.'|title}|{'-ΣΑ.'|capitalize}|{'-ΣΑ.'|lower}|{'-ΣΑ.'|upper})KJ", R"KJ(-σα.|-σα.|-Σα.|-σα.|-Σα.|-σα.|-σα.|-ΣΑ.)KJ", true},
+    {R"KJ({'-ΣΑ­'.lower()}|{'-ΣΑ­'.capitalize()}|{'-ΣΑ­'.title()}|{'-ΣΑ­'.swapcase()}|{'-ΣΑ­'|title}|{'-ΣΑ­'|capitalize}|{'-ΣΑ­'|lower}|{'-ΣΑ­'|upper})KJ", R"KJ(-σα­|-σα­|-Σα­|-σα­|-Σα­|-σα­|-σα­|-ΣΑ­)KJ", true},
+    {R"KJ({'-ΣΑ '.lower()}|{'-ΣΑ '.capitalize()}|{'-ΣΑ '.title()}|{'-ΣΑ '.swapcase()}|{'-ΣΑ '|title}|{'-ΣΑ '|capitalize}|{'-ΣΑ '|lower}|{'-ΣΑ '|upper})KJ", R"KJ(-σα |-σα |-Σα |-σα |-Σα |-σα |-σα |-ΣΑ )KJ", true},
+    {R"KJ({'-ΣΑ-'.lower()}|{'-ΣΑ-'.capitalize()}|{'-ΣΑ-'.title()}|{'-ΣΑ-'.swapcase()}|{'-ΣΑ-'|title}|{'-ΣΑ-'|capitalize}|{'-ΣΑ-'|lower}|{'-ΣΑ-'|upper})KJ", R"KJ(-σα-|-σα-|-Σα-|-σα-|-Σα-|-σα-|-σα-|-ΣΑ-)KJ", true},
+    {R"KJ({'-ΣΣΑ'.lower()}|{'-ΣΣΑ'.capitalize()}|{'-ΣΣΑ'.title()}|{'-ΣΣΑ'.swapcase()}|{'-ΣΣΑ'|title}|{'-ΣΣΑ'|capitalize}|{'-ΣΣΑ'|lower}|{'-ΣΣΑ'|upper})KJ", R"KJ(-σσα|-σσα|-Σσα|-σσα|-Σσα|-σσα|-σσα|-ΣΣΑ)KJ", true},
+    {R"KJ({'-ΣΣΣ'.lower()}|{'-ΣΣΣ'.capitalize()}|{'-ΣΣΣ'.title()}|{'-ΣΣΣ'.swapcase()}|{'-ΣΣΣ'|title}|{'-ΣΣΣ'|capitalize}|{'-ΣΣΣ'|lower}|{'-ΣΣΣ'|upper})KJ", R"KJ(-σσς|-σσς|-Σσς|-σσς|-Σσς|-σσς|-σσς|-ΣΣΣ)KJ", true},
+    {R"KJ({'-ΣΣσ'.lower()}|{'-ΣΣσ'.capitalize()}|{'-ΣΣσ'.title()}|{'-ΣΣσ'.swapcase()}|{'-ΣΣσ'|title}|{'-ΣΣσ'|capitalize}|{'-ΣΣσ'|lower}|{'-ΣΣσ'|upper})KJ", R"KJ(-σσσ|-σσσ|-Σσσ|-σσΣ|-Σσσ|-σσσ|-σσσ|-ΣΣΣ)KJ", true},
+    {R"KJ({'-ΣΣ.'.lower()}|{'-ΣΣ.'.capitalize()}|{'-ΣΣ.'.title()}|{'-ΣΣ.'.swapcase()}|{'-ΣΣ.'|title}|{'-ΣΣ.'|capitalize}|{'-ΣΣ.'|lower}|{'-ΣΣ.'|upper})KJ", R"KJ(-σς.|-σς.|-Σς.|-σς.|-Σσ.|-σς.|-σς.|-ΣΣ.)KJ", true},
+    {R"KJ({'-ΣΣ­'.lower()}|{'-ΣΣ­'.capitalize()}|{'-ΣΣ­'.title()}|{'-ΣΣ­'.swapcase()}|{'-ΣΣ­'|title}|{'-ΣΣ­'|capitalize}|{'-ΣΣ­'|lower}|{'-ΣΣ­'|upper})KJ", R"KJ(-σς­|-σς­|-Σς­|-σς­|-Σσ­|-σς­|-σς­|-ΣΣ­)KJ", true},
+    {R"KJ({'-ΣΣ '.lower()}|{'-ΣΣ '.capitalize()}|{'-ΣΣ '.title()}|{'-ΣΣ '.swapcase()}|{'-ΣΣ '|title}|{'-ΣΣ '|capitalize}|{'-ΣΣ '|lower}|{'-ΣΣ '|upper})KJ", R"KJ(-σς |-σς |-Σς |-σς |-Σσ |-σς |-σς |-ΣΣ )KJ", true},
+    {R"KJ({'-ΣΣ-'.lower()}|{'-ΣΣ-'.capitalize()}|{'-ΣΣ-'.title()}|{'-ΣΣ-'.swapcase()}|{'-ΣΣ-'|title}|{'-ΣΣ-'|capitalize}|{'-ΣΣ-'|lower}|{'-ΣΣ-'|upper})KJ", R"KJ(-σς-|-σς-|-Σς-|-σς-|-Σσ-|-σς-|-σς-|-ΣΣ-)KJ", true},
+    {R"KJ({'-ΣσΑ'.lower()}|{'-ΣσΑ'.capitalize()}|{'-ΣσΑ'.title()}|{'-ΣσΑ'.swapcase()}|{'-ΣσΑ'|title}|{'-ΣσΑ'|capitalize}|{'-ΣσΑ'|lower}|{'-ΣσΑ'|upper})KJ", R"KJ(-σσα|-σσα|-Σσα|-σΣα|-Σσα|-σσα|-σσα|-ΣΣΑ)KJ", true},
+    {R"KJ({'-ΣσΣ'.lower()}|{'-ΣσΣ'.capitalize()}|{'-ΣσΣ'.title()}|{'-ΣσΣ'.swapcase()}|{'-ΣσΣ'|title}|{'-ΣσΣ'|capitalize}|{'-ΣσΣ'|lower}|{'-ΣσΣ'|upper})KJ", R"KJ(-σσς|-σσς|-Σσς|-σΣς|-Σσς|-σσς|-σσς|-ΣΣΣ)KJ", true},
+    {R"KJ({'-Σσσ'.lower()}|{'-Σσσ'.capitalize()}|{'-Σσσ'.title()}|{'-Σσσ'.swapcase()}|{'-Σσσ'|title}|{'-Σσσ'|capitalize}|{'-Σσσ'|lower}|{'-Σσσ'|upper})KJ", R"KJ(-σσσ|-σσσ|-Σσσ|-σΣΣ|-Σσσ|-σσσ|-σσσ|-ΣΣΣ)KJ", true},
+    {R"KJ({'-Σσ.'.lower()}|{'-Σσ.'.capitalize()}|{'-Σσ.'.title()}|{'-Σσ.'.swapcase()}|{'-Σσ.'|title}|{'-Σσ.'|capitalize}|{'-Σσ.'|lower}|{'-Σσ.'|upper})KJ", R"KJ(-σσ.|-σσ.|-Σσ.|-σΣ.|-Σσ.|-σσ.|-σσ.|-ΣΣ.)KJ", true},
+    {R"KJ({'-Σσ­'.lower()}|{'-Σσ­'.capitalize()}|{'-Σσ­'.title()}|{'-Σσ­'.swapcase()}|{'-Σσ­'|title}|{'-Σσ­'|capitalize}|{'-Σσ­'|lower}|{'-Σσ­'|upper})KJ", R"KJ(-σσ­|-σσ­|-Σσ­|-σΣ­|-Σσ­|-σσ­|-σσ­|-ΣΣ­)KJ", true},
+    {R"KJ({'-Σσ '.lower()}|{'-Σσ '.capitalize()}|{'-Σσ '.title()}|{'-Σσ '.swapcase()}|{'-Σσ '|title}|{'-Σσ '|capitalize}|{'-Σσ '|lower}|{'-Σσ '|upper})KJ", R"KJ(-σσ |-σσ |-Σσ |-σΣ |-Σσ |-σσ |-σσ |-ΣΣ )KJ", true},
+    {R"KJ({'-Σσ-'.lower()}|{'-Σσ-'.capitalize()}|{'-Σσ-'.title()}|{'-Σσ-'.swapcase()}|{'-Σσ-'|title}|{'-Σσ-'|capitalize}|{'-Σσ-'|lower}|{'-Σσ-'|upper})KJ", R"KJ(-σσ-|-σσ-|-Σσ-|-σΣ-|-Σσ-|-σσ-|-σσ-|-ΣΣ-)KJ", true},
+    {R"KJ({'-Σ.Α'.lower()}|{'-Σ.Α'.capitalize()}|{'-Σ.Α'.title()}|{'-Σ.Α'.swapcase()}|{'-Σ.Α'|title}|{'-Σ.Α'|capitalize}|{'-Σ.Α'|lower}|{'-Σ.Α'|upper})KJ", R"KJ(-σ.α|-σ.α|-Σ.Α|-σ.α|-Σ.α|-σ.α|-σ.α|-Σ.Α)KJ", true},
+    {R"KJ({'-Σ.Σ'.lower()}|{'-Σ.Σ'.capitalize()}|{'-Σ.Σ'.title()}|{'-Σ.Σ'.swapcase()}|{'-Σ.Σ'|title}|{'-Σ.Σ'|capitalize}|{'-Σ.Σ'|lower}|{'-Σ.Σ'|upper})KJ", R"KJ(-σ.ς|-σ.ς|-Σ.Σ|-σ.ς|-Σ.σ|-σ.ς|-σ.ς|-Σ.Σ)KJ", true},
+    {R"KJ({'-Σ.σ'.lower()}|{'-Σ.σ'.capitalize()}|{'-Σ.σ'.title()}|{'-Σ.σ'.swapcase()}|{'-Σ.σ'|title}|{'-Σ.σ'|capitalize}|{'-Σ.σ'|lower}|{'-Σ.σ'|upper})KJ", R"KJ(-σ.σ|-σ.σ|-Σ.Σ|-σ.Σ|-Σ.σ|-σ.σ|-σ.σ|-Σ.Σ)KJ", true},
+    {R"KJ({'-Σ..'.lower()}|{'-Σ..'.capitalize()}|{'-Σ..'.title()}|{'-Σ..'.swapcase()}|{'-Σ..'|title}|{'-Σ..'|capitalize}|{'-Σ..'|lower}|{'-Σ..'|upper})KJ", R"KJ(-σ..|-σ..|-Σ..|-σ..|-Σ..|-σ..|-σ..|-Σ..)KJ", true},
+    {R"KJ({'-Σ.­'.lower()}|{'-Σ.­'.capitalize()}|{'-Σ.­'.title()}|{'-Σ.­'.swapcase()}|{'-Σ.­'|title}|{'-Σ.­'|capitalize}|{'-Σ.­'|lower}|{'-Σ.­'|upper})KJ", R"KJ(-σ.­|-σ.­|-Σ.­|-σ.­|-Σ.­|-σ.­|-σ.­|-Σ.­)KJ", true},
+    {R"KJ({'-Σ. '.lower()}|{'-Σ. '.capitalize()}|{'-Σ. '.title()}|{'-Σ. '.swapcase()}|{'-Σ. '|title}|{'-Σ. '|capitalize}|{'-Σ. '|lower}|{'-Σ. '|upper})KJ", R"KJ(-σ. |-σ. |-Σ. |-σ. |-Σ. |-σ. |-σ. |-Σ. )KJ", true},
+    {R"KJ({'-Σ.-'.lower()}|{'-Σ.-'.capitalize()}|{'-Σ.-'.title()}|{'-Σ.-'.swapcase()}|{'-Σ.-'|title}|{'-Σ.-'|capitalize}|{'-Σ.-'|lower}|{'-Σ.-'|upper})KJ", R"KJ(-σ.-|-σ.-|-Σ.-|-σ.-|-Σ.-|-σ.-|-σ.-|-Σ.-)KJ", true},
+    {R"KJ({'-Σ­Α'.lower()}|{'-Σ­Α'.capitalize()}|{'-Σ­Α'.title()}|{'-Σ­Α'.swapcase()}|{'-Σ­Α'|title}|{'-Σ­Α'|capitalize}|{'-Σ­Α'|lower}|{'-Σ­Α'|upper})KJ", R"KJ(-σ­α|-σ­α|-Σ­Α|-σ­α|-Σ­α|-σ­α|-σ­α|-Σ­Α)KJ", true},
+    {R"KJ({'-Σ­Σ'.lower()}|{'-Σ­Σ'.capitalize()}|{'-Σ­Σ'.title()}|{'-Σ­Σ'.swapcase()}|{'-Σ­Σ'|title}|{'-Σ­Σ'|capitalize}|{'-Σ­Σ'|lower}|{'-Σ­Σ'|upper})KJ", R"KJ(-σ­ς|-σ­ς|-Σ­Σ|-σ­ς|-Σ­σ|-σ­ς|-σ­ς|-Σ­Σ)KJ", true},
+    {R"KJ({'-Σ­σ'.lower()}|{'-Σ­σ'.capitalize()}|{'-Σ­σ'.title()}|{'-Σ­σ'.swapcase()}|{'-Σ­σ'|title}|{'-Σ­σ'|capitalize}|{'-Σ­σ'|lower}|{'-Σ­σ'|upper})KJ", R"KJ(-σ­σ|-σ­σ|-Σ­Σ|-σ­Σ|-Σ­σ|-σ­σ|-σ­σ|-Σ­Σ)KJ", true},
+    {R"KJ({'-Σ­.'.lower()}|{'-Σ­.'.capitalize()}|{'-Σ­.'.title()}|{'-Σ­.'.swapcase()}|{'-Σ­.'|title}|{'-Σ­.'|capitalize}|{'-Σ­.'|lower}|{'-Σ­.'|upper})KJ", R"KJ(-σ­.|-σ­.|-Σ­.|-σ­.|-Σ­.|-σ­.|-σ­.|-Σ­.)KJ", true},
+    {R"KJ({'-Σ­­'.lower()}|{'-Σ­­'.capitalize()}|{'-Σ­­'.title()}|{'-Σ­­'.swapcase()}|{'-Σ­­'|title}|{'-Σ­­'|capitalize}|{'-Σ­­'|lower}|{'-Σ­­'|upper})KJ", R"KJ(-σ­­|-σ­­|-Σ­­|-σ­­|-Σ­­|-σ­­|-σ­­|-Σ­­)KJ", true},
+    {R"KJ({'-Σ­ '.lower()}|{'-Σ­ '.capitalize()}|{'-Σ­ '.title()}|{'-Σ­ '.swapcase()}|{'-Σ­ '|title}|{'-Σ­ '|capitalize}|{'-Σ­ '|lower}|{'-Σ­ '|upper})KJ", R"KJ(-σ­ |-σ­ |-Σ­ |-σ­ |-Σ­ |-σ­ |-σ­ |-Σ­ )KJ", true},
+    {R"KJ({'-Σ­-'.lower()}|{'-Σ­-'.capitalize()}|{'-Σ­-'.title()}|{'-Σ­-'.swapcase()}|{'-Σ­-'|title}|{'-Σ­-'|capitalize}|{'-Σ­-'|lower}|{'-Σ­-'|upper})KJ", R"KJ(-σ­-|-σ­-|-Σ­-|-σ­-|-Σ­-|-σ­-|-σ­-|-Σ­-)KJ", true},
+    {R"KJ({'-Σ Α'.lower()}|{'-Σ Α'.capitalize()}|{'-Σ Α'.title()}|{'-Σ Α'.swapcase()}|{'-Σ Α'|title}|{'-Σ Α'|capitalize}|{'-Σ Α'|lower}|{'-Σ Α'|upper})KJ", R"KJ(-σ α|-σ α|-Σ Α|-σ α|-Σ Α|-σ α|-σ α|-Σ Α)KJ", true},
+    {R"KJ({'-Σ Σ'.lower()}|{'-Σ Σ'.capitalize()}|{'-Σ Σ'.title()}|{'-Σ Σ'.swapcase()}|{'-Σ Σ'|title}|{'-Σ Σ'|capitalize}|{'-Σ Σ'|lower}|{'-Σ Σ'|upper})KJ", R"KJ(-σ σ|-σ σ|-Σ Σ|-σ σ|-Σ Σ|-σ σ|-σ σ|-Σ Σ)KJ", true},
+    {R"KJ({'-Σ σ'.lower()}|{'-Σ σ'.capitalize()}|{'-Σ σ'.title()}|{'-Σ σ'.swapcase()}|{'-Σ σ'|title}|{'-Σ σ'|capitalize}|{'-Σ σ'|lower}|{'-Σ σ'|upper})KJ", R"KJ(-σ σ|-σ σ|-Σ Σ|-σ Σ|-Σ Σ|-σ σ|-σ σ|-Σ Σ)KJ", true},
+    {R"KJ({'-Σ .'.lower()}|{'-Σ .'.capitalize()}|{'-Σ .'.title()}|{'-Σ .'.swapcase()}|{'-Σ .'|title}|{'-Σ .'|capitalize}|{'-Σ .'|lower}|{'-Σ .'|upper})KJ", R"KJ(-σ .|-σ .|-Σ .|-σ .|-Σ .|-σ .|-σ .|-Σ .)KJ", true},
+    {R"KJ({'-Σ ­'.lower()}|{'-Σ ­'.capitalize()}|{'-Σ ­'.title()}|{'-Σ ­'.swapcase()}|{'-Σ ­'|title}|{'-Σ ­'|capitalize}|{'-Σ ­'|lower}|{'-Σ ­'|upper})KJ", R"KJ(-σ ­|-σ ­|-Σ ­|-σ ­|-Σ ­|-σ ­|-σ ­|-Σ ­)KJ", true},
+    {R"KJ({'-Σ  '.lower()}|{'-Σ  '.capitalize()}|{'-Σ  '.title()}|{'-Σ  '.swapcase()}|{'-Σ  '|title}|{'-Σ  '|capitalize}|{'-Σ  '|lower}|{'-Σ  '|upper})KJ", R"KJ(-σ  |-σ  |-Σ  |-σ  |-Σ  |-σ  |-σ  |-Σ  )KJ", true},
+    {R"KJ({'-Σ -'.lower()}|{'-Σ -'.capitalize()}|{'-Σ -'.title()}|{'-Σ -'.swapcase()}|{'-Σ -'|title}|{'-Σ -'|capitalize}|{'-Σ -'|lower}|{'-Σ -'|upper})KJ", R"KJ(-σ -|-σ -|-Σ -|-σ -|-Σ -|-σ -|-σ -|-Σ -)KJ", true},
+    {R"KJ({'-Σ-Α'.lower()}|{'-Σ-Α'.capitalize()}|{'-Σ-Α'.title()}|{'-Σ-Α'.swapcase()}|{'-Σ-Α'|title}|{'-Σ-Α'|capitalize}|{'-Σ-Α'|lower}|{'-Σ-Α'|upper})KJ", R"KJ(-σ-α|-σ-α|-Σ-Α|-σ-α|-Σ-Α|-σ-α|-σ-α|-Σ-Α)KJ", true},
+    {R"KJ({'-Σ-Σ'.lower()}|{'-Σ-Σ'.capitalize()}|{'-Σ-Σ'.title()}|{'-Σ-Σ'.swapcase()}|{'-Σ-Σ'|title}|{'-Σ-Σ'|capitalize}|{'-Σ-Σ'|lower}|{'-Σ-Σ'|upper})KJ", R"KJ(-σ-σ|-σ-σ|-Σ-Σ|-σ-σ|-Σ-Σ|-σ-σ|-σ-σ|-Σ-Σ)KJ", true},
+    {R"KJ({'-Σ-σ'.lower()}|{'-Σ-σ'.capitalize()}|{'-Σ-σ'.title()}|{'-Σ-σ'.swapcase()}|{'-Σ-σ'|title}|{'-Σ-σ'|capitalize}|{'-Σ-σ'|lower}|{'-Σ-σ'|upper})KJ", R"KJ(-σ-σ|-σ-σ|-Σ-Σ|-σ-Σ|-Σ-Σ|-σ-σ|-σ-σ|-Σ-Σ)KJ", true},
+    {R"KJ({'-Σ-.'.lower()}|{'-Σ-.'.capitalize()}|{'-Σ-.'.title()}|{'-Σ-.'.swapcase()}|{'-Σ-.'|title}|{'-Σ-.'|capitalize}|{'-Σ-.'|lower}|{'-Σ-.'|upper})KJ", R"KJ(-σ-.|-σ-.|-Σ-.|-σ-.|-Σ-.|-σ-.|-σ-.|-Σ-.)KJ", true},
+    {R"KJ({'-Σ-­'.lower()}|{'-Σ-­'.capitalize()}|{'-Σ-­'.title()}|{'-Σ-­'.swapcase()}|{'-Σ-­'|title}|{'-Σ-­'|capitalize}|{'-Σ-­'|lower}|{'-Σ-­'|upper})KJ", R"KJ(-σ-­|-σ-­|-Σ-­|-σ-­|-Σ-­|-σ-­|-σ-­|-Σ-­)KJ", true},
+    {R"KJ({'-Σ- '.lower()}|{'-Σ- '.capitalize()}|{'-Σ- '.title()}|{'-Σ- '.swapcase()}|{'-Σ- '|title}|{'-Σ- '|capitalize}|{'-Σ- '|lower}|{'-Σ- '|upper})KJ", R"KJ(-σ- |-σ- |-Σ- |-σ- |-Σ- |-σ- |-σ- |-Σ- )KJ", true},
+    {R"KJ({'-Σ--'.lower()}|{'-Σ--'.capitalize()}|{'-Σ--'.title()}|{'-Σ--'.swapcase()}|{'-Σ--'|title}|{'-Σ--'|capitalize}|{'-Σ--'|lower}|{'-Σ--'|upper})KJ", R"KJ(-σ--|-σ--|-Σ--|-σ--|-Σ--|-σ--|-σ--|-Σ--)KJ", true},
+    {R"KJ({'-σΑΑ'.lower()}|{'-σΑΑ'.capitalize()}|{'-σΑΑ'.title()}|{'-σΑΑ'.swapcase()}|{'-σΑΑ'|title}|{'-σΑΑ'|capitalize}|{'-σΑΑ'|lower}|{'-σΑΑ'|upper})KJ", R"KJ(-σαα|-σαα|-Σαα|-Σαα|-Σαα|-σαα|-σαα|-ΣΑΑ)KJ", true},
+    {R"KJ({'-σΑΣ'.lower()}|{'-σΑΣ'.capitalize()}|{'-σΑΣ'.title()}|{'-σΑΣ'.swapcase()}|{'-σΑΣ'|title}|{'-σΑΣ'|capitalize}|{'-σΑΣ'|lower}|{'-σΑΣ'|upper})KJ", R"KJ(-σας|-σας|-Σας|-Σας|-Σας|-σας|-σας|-ΣΑΣ)KJ", true},
+    {R"KJ({'-σΑσ'.lower()}|{'-σΑσ'.capitalize()}|{'-σΑσ'.title()}|{'-σΑσ'.swapcase()}|{'-σΑσ'|title}|{'-σΑσ'|capitalize}|{'-σΑσ'|lower}|{'-σΑσ'|upper})KJ", R"KJ(-σασ|-σασ|-Σασ|-ΣαΣ|-Σασ|-σασ|-σασ|-ΣΑΣ)KJ", true},
+    {R"KJ({'-σΑ.'.lower()}|{'-σΑ.'.capitalize()}|{'-σΑ.'.title()}|{'-σΑ.'.swapcase()}|{'-σΑ.'|title}|{'-σΑ.'|capitalize}|{'-σΑ.'|lower}|{'-σΑ.'|upper})KJ", R"KJ(-σα.|-σα.|-Σα.|-Σα.|-Σα.|-σα.|-σα.|-ΣΑ.)KJ", true},
+    {R"KJ({'-σΑ­'.lower()}|{'-σΑ­'.capitalize()}|{'-σΑ­'.title()}|{'-σΑ­'.swapcase()}|{'-σΑ­'|title}|{'-σΑ­'|capitalize}|{'-σΑ­'|lower}|{'-σΑ­'|upper})KJ", R"KJ(-σα­|-σα­|-Σα­|-Σα­|-Σα­|-σα­|-σα­|-ΣΑ­)KJ", true},
+    {R"KJ({'-σΑ '.lower()}|{'-σΑ '.capitalize()}|{'-σΑ '.title()}|{'-σΑ '.swapcase()}|{'-σΑ '|title}|{'-σΑ '|capitalize}|{'-σΑ '|lower}|{'-σΑ '|upper})KJ", R"KJ(-σα |-σα |-Σα |-Σα |-Σα |-σα |-σα |-ΣΑ )KJ", true},
+    {R"KJ({'-σΑ-'.lower()}|{'-σΑ-'.capitalize()}|{'-σΑ-'.title()}|{'-σΑ-'.swapcase()}|{'-σΑ-'|title}|{'-σΑ-'|capitalize}|{'-σΑ-'|lower}|{'-σΑ-'|upper})KJ", R"KJ(-σα-|-σα-|-Σα-|-Σα-|-Σα-|-σα-|-σα-|-ΣΑ-)KJ", true},
+    {R"KJ({'-σΣΑ'.lower()}|{'-σΣΑ'.capitalize()}|{'-σΣΑ'.title()}|{'-σΣΑ'.swapcase()}|{'-σΣΑ'|title}|{'-σΣΑ'|capitalize}|{'-σΣΑ'|lower}|{'-σΣΑ'|upper})KJ", R"KJ(-σσα|-σσα|-Σσα|-Σσα|-Σσα|-σσα|-σσα|-ΣΣΑ)KJ", true},
+    {R"KJ({'-σΣΣ'.lower()}|{'-σΣΣ'.capitalize()}|{'-σΣΣ'.title()}|{'-σΣΣ'.swapcase()}|{'-σΣΣ'|title}|{'-σΣΣ'|capitalize}|{'-σΣΣ'|lower}|{'-σΣΣ'|upper})KJ", R"KJ(-σσς|-σσς|-Σσς|-Σσς|-Σσς|-σσς|-σσς|-ΣΣΣ)KJ", true},
+    {R"KJ({'-σΣσ'.lower()}|{'-σΣσ'.capitalize()}|{'-σΣσ'.title()}|{'-σΣσ'.swapcase()}|{'-σΣσ'|title}|{'-σΣσ'|capitalize}|{'-σΣσ'|lower}|{'-σΣσ'|upper})KJ", R"KJ(-σσσ|-σσσ|-Σσσ|-ΣσΣ|-Σσσ|-σσσ|-σσσ|-ΣΣΣ)KJ", true},
+    {R"KJ({'-σΣ.'.lower()}|{'-σΣ.'.capitalize()}|{'-σΣ.'.title()}|{'-σΣ.'.swapcase()}|{'-σΣ.'|title}|{'-σΣ.'|capitalize}|{'-σΣ.'|lower}|{'-σΣ.'|upper})KJ", R"KJ(-σς.|-σς.|-Σς.|-Σς.|-Σσ.|-σς.|-σς.|-ΣΣ.)KJ", true},
+    {R"KJ({'-σΣ­'.lower()}|{'-σΣ­'.capitalize()}|{'-σΣ­'.title()}|{'-σΣ­'.swapcase()}|{'-σΣ­'|title}|{'-σΣ­'|capitalize}|{'-σΣ­'|lower}|{'-σΣ­'|upper})KJ", R"KJ(-σς­|-σς­|-Σς­|-Σς­|-Σσ­|-σς­|-σς­|-ΣΣ­)KJ", true},
+    {R"KJ({'-σΣ '.lower()}|{'-σΣ '.capitalize()}|{'-σΣ '.title()}|{'-σΣ '.swapcase()}|{'-σΣ '|title}|{'-σΣ '|capitalize}|{'-σΣ '|lower}|{'-σΣ '|upper})KJ", R"KJ(-σς |-σς |-Σς |-Σς |-Σσ |-σς |-σς |-ΣΣ )KJ", true},
+    {R"KJ({'-σΣ-'.lower()}|{'-σΣ-'.capitalize()}|{'-σΣ-'.title()}|{'-σΣ-'.swapcase()}|{'-σΣ-'|title}|{'-σΣ-'|capitalize}|{'-σΣ-'|lower}|{'-σΣ-'|upper})KJ", R"KJ(-σς-|-σς-|-Σς-|-Σς-|-Σσ-|-σς-|-σς-|-ΣΣ-)KJ", true},
+    {R"KJ({'-σσΑ'.lower()}|{'-σσΑ'.capitalize()}|{'-σσΑ'.title()}|{'-σσΑ'.swapcase()}|{'-σσΑ'|title}|{'-σσΑ'|capitalize}|{'-σσΑ'|lower}|{'-σσΑ'|upper})KJ", R"KJ(-σσα|-σσα|-Σσα|-ΣΣα|-Σσα|-σσα|-σσα|-ΣΣΑ)KJ", true},
+    {R"KJ({'-σσΣ'.lower()}|{'-σσΣ'.capitalize()}|{'-σσΣ'.title()}|{'-σσΣ'.swapcase()}|{'-σσΣ'|title}|{'-σσΣ'|capitalize}|{'-σσΣ'|lower}|{'-σσΣ'|upper})KJ", R"KJ(-σσς|-σσς|-Σσς|-ΣΣς|-Σσς|-σσς|-σσς|-ΣΣΣ)KJ", true},
+    {R"KJ({'-σσσ'.lower()}|{'-σσσ'.capitalize()}|{'-σσσ'.title()}|{'-σσσ'.swapcase()}|{'-σσσ'|title}|{'-σσσ'|capitalize}|{'-σσσ'|lower}|{'-σσσ'|upper})KJ", R"KJ(-σσσ|-σσσ|-Σσσ|-ΣΣΣ|-Σσσ|-σσσ|-σσσ|-ΣΣΣ)KJ", true},
+    {R"KJ({'-σσ.'.lower()}|{'-σσ.'.capitalize()}|{'-σσ.'.title()}|{'-σσ.'.swapcase()}|{'-σσ.'|title}|{'-σσ.'|capitalize}|{'-σσ.'|lower}|{'-σσ.'|upper})KJ", R"KJ(-σσ.|-σσ.|-Σσ.|-ΣΣ.|-Σσ.|-σσ.|-σσ.|-ΣΣ.)KJ", true},
+    {R"KJ({'-σσ­'.lower()}|{'-σσ­'.capitalize()}|{'-σσ­'.title()}|{'-σσ­'.swapcase()}|{'-σσ­'|title}|{'-σσ­'|capitalize}|{'-σσ­'|lower}|{'-σσ­'|upper})KJ", R"KJ(-σσ­|-σσ­|-Σσ­|-ΣΣ­|-Σσ­|-σσ­|-σσ­|-ΣΣ­)KJ", true},
+    {R"KJ({'-σσ '.lower()}|{'-σσ '.capitalize()}|{'-σσ '.title()}|{'-σσ '.swapcase()}|{'-σσ '|title}|{'-σσ '|capitalize}|{'-σσ '|lower}|{'-σσ '|upper})KJ", R"KJ(-σσ |-σσ |-Σσ |-ΣΣ |-Σσ |-σσ |-σσ |-ΣΣ )KJ", true},
+    {R"KJ({'-σσ-'.lower()}|{'-σσ-'.capitalize()}|{'-σσ-'.title()}|{'-σσ-'.swapcase()}|{'-σσ-'|title}|{'-σσ-'|capitalize}|{'-σσ-'|lower}|{'-σσ-'|upper})KJ", R"KJ(-σσ-|-σσ-|-Σσ-|-ΣΣ-|-Σσ-|-σσ-|-σσ-|-ΣΣ-)KJ", true},
+    {R"KJ({'-σ.Α'.lower()}|{'-σ.Α'.capitalize()}|{'-σ.Α'.title()}|{'-σ.Α'.swapcase()}|{'-σ.Α'|title}|{'-σ.Α'|capitalize}|{'-σ.Α'|lower}|{'-σ.Α'|upper})KJ", R"KJ(-σ.α|-σ.α|-Σ.Α|-Σ.α|-Σ.α|-σ.α|-σ.α|-Σ.Α)KJ", true},
+    {R"KJ({'-σ.Σ'.lower()}|{'-σ.Σ'.capitalize()}|{'-σ.Σ'.title()}|{'-σ.Σ'.swapcase()}|{'-σ.Σ'|title}|{'-σ.Σ'|capitalize}|{'-σ.Σ'|lower}|{'-σ.Σ'|upper})KJ", R"KJ(-σ.ς|-σ.ς|-Σ.Σ|-Σ.ς|-Σ.σ|-σ.ς|-σ.ς|-Σ.Σ)KJ", true},
+    {R"KJ({'-σ.σ'.lower()}|{'-σ.σ'.capitalize()}|{'-σ.σ'.title()}|{'-σ.σ'.swapcase()}|{'-σ.σ'|title}|{'-σ.σ'|capitalize}|{'-σ.σ'|lower}|{'-σ.σ'|upper})KJ", R"KJ(-σ.σ|-σ.σ|-Σ.Σ|-Σ.Σ|-Σ.σ|-σ.σ|-σ.σ|-Σ.Σ)KJ", true},
+    {R"KJ({'-σ..'.lower()}|{'-σ..'.capitalize()}|{'-σ..'.title()}|{'-σ..'.swapcase()}|{'-σ..'|title}|{'-σ..'|capitalize}|{'-σ..'|lower}|{'-σ..'|upper})KJ", R"KJ(-σ..|-σ..|-Σ..|-Σ..|-Σ..|-σ..|-σ..|-Σ..)KJ", true},
+    {R"KJ({'-σ.­'.lower()}|{'-σ.­'.capitalize()}|{'-σ.­'.title()}|{'-σ.­'.swapcase()}|{'-σ.­'|title}|{'-σ.­'|capitalize}|{'-σ.­'|lower}|{'-σ.­'|upper})KJ", R"KJ(-σ.­|-σ.­|-Σ.­|-Σ.­|-Σ.­|-σ.­|-σ.­|-Σ.­)KJ", true},
+    {R"KJ({'-σ. '.lower()}|{'-σ. '.capitalize()}|{'-σ. '.title()}|{'-σ. '.swapcase()}|{'-σ. '|title}|{'-σ. '|capitalize}|{'-σ. '|lower}|{'-σ. '|upper})KJ", R"KJ(-σ. |-σ. |-Σ. |-Σ. |-Σ. |-σ. |-σ. |-Σ. )KJ", true},
+    {R"KJ({'-σ.-'.lower()}|{'-σ.-'.capitalize()}|{'-σ.-'.title()}|{'-σ.-'.swapcase()}|{'-σ.-'|title}|{'-σ.-'|capitalize}|{'-σ.-'|lower}|{'-σ.-'|upper})KJ", R"KJ(-σ.-|-σ.-|-Σ.-|-Σ.-|-Σ.-|-σ.-|-σ.-|-Σ.-)KJ", true},
+    {R"KJ({'-σ­Α'.lower()}|{'-σ­Α'.capitalize()}|{'-σ­Α'.title()}|{'-σ­Α'.swapcase()}|{'-σ­Α'|title}|{'-σ­Α'|capitalize}|{'-σ­Α'|lower}|{'-σ­Α'|upper})KJ", R"KJ(-σ­α|-σ­α|-Σ­Α|-Σ­α|-Σ­α|-σ­α|-σ­α|-Σ­Α)KJ", true},
+    {R"KJ({'-σ­Σ'.lower()}|{'-σ­Σ'.capitalize()}|{'-σ­Σ'.title()}|{'-σ­Σ'.swapcase()}|{'-σ­Σ'|title}|{'-σ­Σ'|capitalize}|{'-σ­Σ'|lower}|{'-σ­Σ'|upper})KJ", R"KJ(-σ­ς|-σ­ς|-Σ­Σ|-Σ­ς|-Σ­σ|-σ­ς|-σ­ς|-Σ­Σ)KJ", true},
+    {R"KJ({'-σ­σ'.lower()}|{'-σ­σ'.capitalize()}|{'-σ­σ'.title()}|{'-σ­σ'.swapcase()}|{'-σ­σ'|title}|{'-σ­σ'|capitalize}|{'-σ­σ'|lower}|{'-σ­σ'|upper})KJ", R"KJ(-σ­σ|-σ­σ|-Σ­Σ|-Σ­Σ|-Σ­σ|-σ­σ|-σ­σ|-Σ­Σ)KJ", true},
+    {R"KJ({'-σ­.'.lower()}|{'-σ­.'.capitalize()}|{'-σ­.'.title()}|{'-σ­.'.swapcase()}|{'-σ­.'|title}|{'-σ­.'|capitalize}|{'-σ­.'|lower}|{'-σ­.'|upper})KJ", R"KJ(-σ­.|-σ­.|-Σ­.|-Σ­.|-Σ­.|-σ­.|-σ­.|-Σ­.)KJ", true},
+    {R"KJ({'-σ­­'.lower()}|{'-σ­­'.capitalize()}|{'-σ­­'.title()}|{'-σ­­'.swapcase()}|{'-σ­­'|title}|{'-σ­­'|capitalize}|{'-σ­­'|lower}|{'-σ­­'|upper})KJ", R"KJ(-σ­­|-σ­­|-Σ­­|-Σ­­|-Σ­­|-σ­­|-σ­­|-Σ­­)KJ", true},
+    {R"KJ({'-σ­ '.lower()}|{'-σ­ '.capitalize()}|{'-σ­ '.title()}|{'-σ­ '.swapcase()}|{'-σ­ '|title}|{'-σ­ '|capitalize}|{'-σ­ '|lower}|{'-σ­ '|upper})KJ", R"KJ(-σ­ |-σ­ |-Σ­ |-Σ­ |-Σ­ |-σ­ |-σ­ |-Σ­ )KJ", true},
+    {R"KJ({'-σ­-'.lower()}|{'-σ­-'.capitalize()}|{'-σ­-'.title()}|{'-σ­-'.swapcase()}|{'-σ­-'|title}|{'-σ­-'|capitalize}|{'-σ­-'|lower}|{'-σ­-'|upper})KJ", R"KJ(-σ­-|-σ­-|-Σ­-|-Σ­-|-Σ­-|-σ­-|-σ­-|-Σ­-)KJ", true},
+    {R"KJ({'-σ Α'.lower()}|{'-σ Α'.capitalize()}|{'-σ Α'.title()}|{'-σ Α'.swapcase()}|{'-σ Α'|title}|{'-σ Α'|capitalize}|{'-σ Α'|lower}|{'-σ Α'|upper})KJ", R"KJ(-σ α|-σ α|-Σ Α|-Σ α|-Σ Α|-σ α|-σ α|-Σ Α)KJ", true},
+    {R"KJ({'-σ Σ'.lower()}|{'-σ Σ'.capitalize()}|{'-σ Σ'.title()}|{'-σ Σ'.swapcase()}|{'-σ Σ'|title}|{'-σ Σ'|capitalize}|{'-σ Σ'|lower}|{'-σ Σ'|upper})KJ", R"KJ(-σ σ|-σ σ|-Σ Σ|-Σ σ|-Σ Σ|-σ σ|-σ σ|-Σ Σ)KJ", true},
+    {R"KJ({'-σ σ'.lower()}|{'-σ σ'.capitalize()}|{'-σ σ'.title()}|{'-σ σ'.swapcase()}|{'-σ σ'|title}|{'-σ σ'|capitalize}|{'-σ σ'|lower}|{'-σ σ'|upper})KJ", R"KJ(-σ σ|-σ σ|-Σ Σ|-Σ Σ|-Σ Σ|-σ σ|-σ σ|-Σ Σ)KJ", true},
+    {R"KJ({'-σ .'.lower()}|{'-σ .'.capitalize()}|{'-σ .'.title()}|{'-σ .'.swapcase()}|{'-σ .'|title}|{'-σ .'|capitalize}|{'-σ .'|lower}|{'-σ .'|upper})KJ", R"KJ(-σ .|-σ .|-Σ .|-Σ .|-Σ .|-σ .|-σ .|-Σ .)KJ", true},
+    {R"KJ({'-σ ­'.lower()}|{'-σ ­'.capitalize()}|{'-σ ­'.title()}|{'-σ ­'.swapcase()}|{'-σ ­'|title}|{'-σ ­'|capitalize}|{'-σ ­'|lower}|{'-σ ­'|upper})KJ", R"KJ(-σ ­|-σ ­|-Σ ­|-Σ ­|-Σ ­|-σ ­|-σ ­|-Σ ­)KJ", true},
+    {R"KJ({'-σ  '.lower()}|{'-σ  '.capitalize()}|{'-σ  '.title()}|{'-σ  '.swapcase()}|{'-σ  '|title}|{'-σ  '|capitalize}|{'-σ  '|lower}|{'-σ  '|upper})KJ", R"KJ(-σ  |-σ  |-Σ  |-Σ  |-Σ  |-σ  |-σ  |-Σ  )KJ", true},
+    {R"KJ({'-σ -'.lower()}|{'-σ -'.capitalize()}|{'-σ -'.title()}|{'-σ -'.swapcase()}|{'-σ -'|title}|{'-σ -'|capitalize}|{'-σ -'|lower}|{'-σ -'|upper})KJ", R"KJ(-σ -|-σ -|-Σ -|-Σ -|-Σ -|-σ -|-σ -|-Σ -)KJ", true},
+    {R"KJ({'-σ-Α'.lower()}|{'-σ-Α'.capitalize()}|{'-σ-Α'.title()}|{'-σ-Α'.swapcase()}|{'-σ-Α'|title}|{'-σ-Α'|capitalize}|{'-σ-Α'|lower}|{'-σ-Α'|upper})KJ", R"KJ(-σ-α|-σ-α|-Σ-Α|-Σ-α|-Σ-Α|-σ-α|-σ-α|-Σ-Α)KJ", true},
+    {R"KJ({'-σ-Σ'.lower()}|{'-σ-Σ'.capitalize()}|{'-σ-Σ'.title()}|{'-σ-Σ'.swapcase()}|{'-σ-Σ'|title}|{'-σ-Σ'|capitalize}|{'-σ-Σ'|lower}|{'-σ-Σ'|upper})KJ", R"KJ(-σ-σ|-σ-σ|-Σ-Σ|-Σ-σ|-Σ-Σ|-σ-σ|-σ-σ|-Σ-Σ)KJ", true},
+    {R"KJ({'-σ-σ'.lower()}|{'-σ-σ'.capitalize()}|{'-σ-σ'.title()}|{'-σ-σ'.swapcase()}|{'-σ-σ'|title}|{'-σ-σ'|capitalize}|{'-σ-σ'|lower}|{'-σ-σ'|upper})KJ", R"KJ(-σ-σ|-σ-σ|-Σ-Σ|-Σ-Σ|-Σ-Σ|-σ-σ|-σ-σ|-Σ-Σ)KJ", true},
+    {R"KJ({'-σ-.'.lower()}|{'-σ-.'.capitalize()}|{'-σ-.'.title()}|{'-σ-.'.swapcase()}|{'-σ-.'|title}|{'-σ-.'|capitalize}|{'-σ-.'|lower}|{'-σ-.'|upper})KJ", R"KJ(-σ-.|-σ-.|-Σ-.|-Σ-.|-Σ-.|-σ-.|-σ-.|-Σ-.)KJ", true},
+    {R"KJ({'-σ-­'.lower()}|{'-σ-­'.capitalize()}|{'-σ-­'.title()}|{'-σ-­'.swapcase()}|{'-σ-­'|title}|{'-σ-­'|capitalize}|{'-σ-­'|lower}|{'-σ-­'|upper})KJ", R"KJ(-σ-­|-σ-­|-Σ-­|-Σ-­|-Σ-­|-σ-­|-σ-­|-Σ-­)KJ", true},
+    {R"KJ({'-σ- '.lower()}|{'-σ- '.capitalize()}|{'-σ- '.title()}|{'-σ- '.swapcase()}|{'-σ- '|title}|{'-σ- '|capitalize}|{'-σ- '|lower}|{'-σ- '|upper})KJ", R"KJ(-σ- |-σ- |-Σ- |-Σ- |-Σ- |-σ- |-σ- |-Σ- )KJ", true},
+    {R"KJ({'-σ--'.lower()}|{'-σ--'.capitalize()}|{'-σ--'.title()}|{'-σ--'.swapcase()}|{'-σ--'|title}|{'-σ--'|capitalize}|{'-σ--'|lower}|{'-σ--'|upper})KJ", R"KJ(-σ--|-σ--|-Σ--|-Σ--|-Σ--|-σ--|-σ--|-Σ--)KJ", true},
+    {R"KJ({'-.ΑΑ'.lower()}|{'-.ΑΑ'.capitalize()}|{'-.ΑΑ'.title()}|{'-.ΑΑ'.swapcase()}|{'-.ΑΑ'|title}|{'-.ΑΑ'|capitalize}|{'-.ΑΑ'|lower}|{'-.ΑΑ'|upper})KJ", R"KJ(-.αα|-.αα|-.Αα|-.αα|-.αα|-.αα|-.αα|-.ΑΑ)KJ", true},
+    {R"KJ({'-.ΑΣ'.lower()}|{'-.ΑΣ'.capitalize()}|{'-.ΑΣ'.title()}|{'-.ΑΣ'.swapcase()}|{'-.ΑΣ'|title}|{'-.ΑΣ'|capitalize}|{'-.ΑΣ'|lower}|{'-.ΑΣ'|upper})KJ", R"KJ(-.ας|-.ας|-.Ας|-.ας|-.ας|-.ας|-.ας|-.ΑΣ)KJ", true},
+    {R"KJ({'-.Ασ'.lower()}|{'-.Ασ'.capitalize()}|{'-.Ασ'.title()}|{'-.Ασ'.swapcase()}|{'-.Ασ'|title}|{'-.Ασ'|capitalize}|{'-.Ασ'|lower}|{'-.Ασ'|upper})KJ", R"KJ(-.ασ|-.ασ|-.Ασ|-.αΣ|-.ασ|-.ασ|-.ασ|-.ΑΣ)KJ", true},
+    {R"KJ({'-.Α.'.lower()}|{'-.Α.'.capitalize()}|{'-.Α.'.title()}|{'-.Α.'.swapcase()}|{'-.Α.'|title}|{'-.Α.'|capitalize}|{'-.Α.'|lower}|{'-.Α.'|upper})KJ", R"KJ(-.α.|-.α.|-.Α.|-.α.|-.α.|-.α.|-.α.|-.Α.)KJ", true},
+    {R"KJ({'-.Α­'.lower()}|{'-.Α­'.capitalize()}|{'-.Α­'.title()}|{'-.Α­'.swapcase()}|{'-.Α­'|title}|{'-.Α­'|capitalize}|{'-.Α­'|lower}|{'-.Α­'|upper})KJ", R"KJ(-.α­|-.α­|-.Α­|-.α­|-.α­|-.α­|-.α­|-.Α­)KJ", true},
+    {R"KJ({'-.Α '.lower()}|{'-.Α '.capitalize()}|{'-.Α '.title()}|{'-.Α '.swapcase()}|{'-.Α '|title}|{'-.Α '|capitalize}|{'-.Α '|lower}|{'-.Α '|upper})KJ", R"KJ(-.α |-.α |-.Α |-.α |-.α |-.α |-.α |-.Α )KJ", true},
+    {R"KJ({'-.Α-'.lower()}|{'-.Α-'.capitalize()}|{'-.Α-'.title()}|{'-.Α-'.swapcase()}|{'-.Α-'|title}|{'-.Α-'|capitalize}|{'-.Α-'|lower}|{'-.Α-'|upper})KJ", R"KJ(-.α-|-.α-|-.Α-|-.α-|-.α-|-.α-|-.α-|-.Α-)KJ", true},
+    {R"KJ({'-.ΣΑ'.lower()}|{'-.ΣΑ'.capitalize()}|{'-.ΣΑ'.title()}|{'-.ΣΑ'.swapcase()}|{'-.ΣΑ'|title}|{'-.ΣΑ'|capitalize}|{'-.ΣΑ'|lower}|{'-.ΣΑ'|upper})KJ", R"KJ(-.σα|-.σα|-.Σα|-.σα|-.σα|-.σα|-.σα|-.ΣΑ)KJ", true},
+    {R"KJ({'-.ΣΣ'.lower()}|{'-.ΣΣ'.capitalize()}|{'-.ΣΣ'.title()}|{'-.ΣΣ'.swapcase()}|{'-.ΣΣ'|title}|{'-.ΣΣ'|capitalize}|{'-.ΣΣ'|lower}|{'-.ΣΣ'|upper})KJ", R"KJ(-.σς|-.σς|-.Σς|-.σς|-.σς|-.σς|-.σς|-.ΣΣ)KJ", true},
+    {R"KJ({'-.Σσ'.lower()}|{'-.Σσ'.capitalize()}|{'-.Σσ'.title()}|{'-.Σσ'.swapcase()}|{'-.Σσ'|title}|{'-.Σσ'|capitalize}|{'-.Σσ'|lower}|{'-.Σσ'|upper})KJ", R"KJ(-.σσ|-.σσ|-.Σσ|-.σΣ|-.σσ|-.σσ|-.σσ|-.ΣΣ)KJ", true},
+    {R"KJ({'-.Σ.'.lower()}|{'-.Σ.'.capitalize()}|{'-.Σ.'.title()}|{'-.Σ.'.swapcase()}|{'-.Σ.'|title}|{'-.Σ.'|capitalize}|{'-.Σ.'|lower}|{'-.Σ.'|upper})KJ", R"KJ(-.σ.|-.σ.|-.Σ.|-.σ.|-.σ.|-.σ.|-.σ.|-.Σ.)KJ", true},
+    {R"KJ({'-.Σ­'.lower()}|{'-.Σ­'.capitalize()}|{'-.Σ­'.title()}|{'-.Σ­'.swapcase()}|{'-.Σ­'|title}|{'-.Σ­'|capitalize}|{'-.Σ­'|lower}|{'-.Σ­'|upper})KJ", R"KJ(-.σ­|-.σ­|-.Σ­|-.σ­|-.σ­|-.σ­|-.σ­|-.Σ­)KJ", true},
+    {R"KJ({'-.Σ '.lower()}|{'-.Σ '.capitalize()}|{'-.Σ '.title()}|{'-.Σ '.swapcase()}|{'-.Σ '|title}|{'-.Σ '|capitalize}|{'-.Σ '|lower}|{'-.Σ '|upper})KJ", R"KJ(-.σ |-.σ |-.Σ |-.σ |-.σ |-.σ |-.σ |-.Σ )KJ", true},
+    {R"KJ({'-.Σ-'.lower()}|{'-.Σ-'.capitalize()}|{'-.Σ-'.title()}|{'-.Σ-'.swapcase()}|{'-.Σ-'|title}|{'-.Σ-'|capitalize}|{'-.Σ-'|lower}|{'-.Σ-'|upper})KJ", R"KJ(-.σ-|-.σ-|-.Σ-|-.σ-|-.σ-|-.σ-|-.σ-|-.Σ-)KJ", true},
+    {R"KJ({'-.σΑ'.lower()}|{'-.σΑ'.capitalize()}|{'-.σΑ'.title()}|{'-.σΑ'.swapcase()}|{'-.σΑ'|title}|{'-.σΑ'|capitalize}|{'-.σΑ'|lower}|{'-.σΑ'|upper})KJ", R"KJ(-.σα|-.σα|-.Σα|-.Σα|-.σα|-.σα|-.σα|-.ΣΑ)KJ", true},
+    {R"KJ({'-.σΣ'.lower()}|{'-.σΣ'.capitalize()}|{'-.σΣ'.title()}|{'-.σΣ'.swapcase()}|{'-.σΣ'|title}|{'-.σΣ'|capitalize}|{'-.σΣ'|lower}|{'-.σΣ'|upper})KJ", R"KJ(-.σς|-.σς|-.Σς|-.Σς|-.σς|-.σς|-.σς|-.ΣΣ)KJ", true},
+    {R"KJ({'-.σσ'.lower()}|{'-.σσ'.capitalize()}|{'-.σσ'.title()}|{'-.σσ'.swapcase()}|{'-.σσ'|title}|{'-.σσ'|capitalize}|{'-.σσ'|lower}|{'-.σσ'|upper})KJ", R"KJ(-.σσ|-.σσ|-.Σσ|-.ΣΣ|-.σσ|-.σσ|-.σσ|-.ΣΣ)KJ", true},
+    {R"KJ({'-.σ.'.lower()}|{'-.σ.'.capitalize()}|{'-.σ.'.title()}|{'-.σ.'.swapcase()}|{'-.σ.'|title}|{'-.σ.'|capitalize}|{'-.σ.'|lower}|{'-.σ.'|upper})KJ", R"KJ(-.σ.|-.σ.|-.Σ.|-.Σ.|-.σ.|-.σ.|-.σ.|-.Σ.)KJ", true},
+    {R"KJ({'-.σ­'.lower()}|{'-.σ­'.capitalize()}|{'-.σ­'.title()}|{'-.σ­'.swapcase()}|{'-.σ­'|title}|{'-.σ­'|capitalize}|{'-.σ­'|lower}|{'-.σ­'|upper})KJ", R"KJ(-.σ­|-.σ­|-.Σ­|-.Σ­|-.σ­|-.σ­|-.σ­|-.Σ­)KJ", true},
+    {R"KJ({'-.σ '.lower()}|{'-.σ '.capitalize()}|{'-.σ '.title()}|{'-.σ '.swapcase()}|{'-.σ '|title}|{'-.σ '|capitalize}|{'-.σ '|lower}|{'-.σ '|upper})KJ", R"KJ(-.σ |-.σ |-.Σ |-.Σ |-.σ |-.σ |-.σ |-.Σ )KJ", true},
+    {R"KJ({'-.σ-'.lower()}|{'-.σ-'.capitalize()}|{'-.σ-'.title()}|{'-.σ-'.swapcase()}|{'-.σ-'|title}|{'-.σ-'|capitalize}|{'-.σ-'|lower}|{'-.σ-'|upper})KJ", R"KJ(-.σ-|-.σ-|-.Σ-|-.Σ-|-.σ-|-.σ-|-.σ-|-.Σ-)KJ", true},
+    {R"KJ({'-..Α'.lower()}|{'-..Α'.capitalize()}|{'-..Α'.title()}|{'-..Α'.swapcase()}|{'-..Α'|title}|{'-..Α'|capitalize}|{'-..Α'|lower}|{'-..Α'|upper})KJ", R"KJ(-..α|-..α|-..Α|-..α|-..α|-..α|-..α|-..Α)KJ", true},
+    {R"KJ({'-..Σ'.lower()}|{'-..Σ'.capitalize()}|{'-..Σ'.title()}|{'-..Σ'.swapcase()}|{'-..Σ'|title}|{'-..Σ'|capitalize}|{'-..Σ'|lower}|{'-..Σ'|upper})KJ", R"KJ(-..σ|-..σ|-..Σ|-..σ|-..σ|-..σ|-..σ|-..Σ)KJ", true},
+    {R"KJ({'-..σ'.lower()}|{'-..σ'.capitalize()}|{'-..σ'.title()}|{'-..σ'.swapcase()}|{'-..σ'|title}|{'-..σ'|capitalize}|{'-..σ'|lower}|{'-..σ'|upper})KJ", R"KJ(-..σ|-..σ|-..Σ|-..Σ|-..σ|-..σ|-..σ|-..Σ)KJ", true},
+    {R"KJ({'-...'.lower()}|{'-...'.capitalize()}|{'-...'.title()}|{'-...'.swapcase()}|{'-...'|title}|{'-...'|capitalize}|{'-...'|lower}|{'-...'|upper})KJ", R"KJ(-...|-...|-...|-...|-...|-...|-...|-...)KJ", true},
+    {R"KJ({'-..­'.lower()}|{'-..­'.capitalize()}|{'-..­'.title()}|{'-..­'.swapcase()}|{'-..­'|title}|{'-..­'|capitalize}|{'-..­'|lower}|{'-..­'|upper})KJ", R"KJ(-..­|-..­|-..­|-..­|-..­|-..­|-..­|-..­)KJ", true},
+    {R"KJ({'-.. '.lower()}|{'-.. '.capitalize()}|{'-.. '.title()}|{'-.. '.swapcase()}|{'-.. '|title}|{'-.. '|capitalize}|{'-.. '|lower}|{'-.. '|upper})KJ", R"KJ(-.. |-.. |-.. |-.. |-.. |-.. |-.. |-.. )KJ", true},
+    {R"KJ({'-..-'.lower()}|{'-..-'.capitalize()}|{'-..-'.title()}|{'-..-'.swapcase()}|{'-..-'|title}|{'-..-'|capitalize}|{'-..-'|lower}|{'-..-'|upper})KJ", R"KJ(-..-|-..-|-..-|-..-|-..-|-..-|-..-|-..-)KJ", true},
+    {R"KJ({'-.­Α'.lower()}|{'-.­Α'.capitalize()}|{'-.­Α'.title()}|{'-.­Α'.swapcase()}|{'-.­Α'|title}|{'-.­Α'|capitalize}|{'-.­Α'|lower}|{'-.­Α'|upper})KJ", R"KJ(-.­α|-.­α|-.­Α|-.­α|-.­α|-.­α|-.­α|-.­Α)KJ", true},
+    {R"KJ({'-.­Σ'.lower()}|{'-.­Σ'.capitalize()}|{'-.­Σ'.title()}|{'-.­Σ'.swapcase()}|{'-.­Σ'|title}|{'-.­Σ'|capitalize}|{'-.­Σ'|lower}|{'-.­Σ'|upper})KJ", R"KJ(-.­σ|-.­σ|-.­Σ|-.­σ|-.­σ|-.­σ|-.­σ|-.­Σ)KJ", true},
+    {R"KJ({'-.­σ'.lower()}|{'-.­σ'.capitalize()}|{'-.­σ'.title()}|{'-.­σ'.swapcase()}|{'-.­σ'|title}|{'-.­σ'|capitalize}|{'-.­σ'|lower}|{'-.­σ'|upper})KJ", R"KJ(-.­σ|-.­σ|-.­Σ|-.­Σ|-.­σ|-.­σ|-.­σ|-.­Σ)KJ", true},
+    {R"KJ({'-.­.'.lower()}|{'-.­.'.capitalize()}|{'-.­.'.title()}|{'-.­.'.swapcase()}|{'-.­.'|title}|{'-.­.'|capitalize}|{'-.­.'|lower}|{'-.­.'|upper})KJ", R"KJ(-.­.|-.­.|-.­.|-.­.|-.­.|-.­.|-.­.|-.­.)KJ", true},
+    {R"KJ({'-.­­'.lower()}|{'-.­­'.capitalize()}|{'-.­­'.title()}|{'-.­­'.swapcase()}|{'-.­­'|title}|{'-.­­'|capitalize}|{'-.­­'|lower}|{'-.­­'|upper})KJ", R"KJ(-.­­|-.­­|-.­­|-.­­|-.­­|-.­­|-.­­|-.­­)KJ", true},
+    {R"KJ({'-.­ '.lower()}|{'-.­ '.capitalize()}|{'-.­ '.title()}|{'-.­ '.swapcase()}|{'-.­ '|title}|{'-.­ '|capitalize}|{'-.­ '|lower}|{'-.­ '|upper})KJ", R"KJ(-.­ |-.­ |-.­ |-.­ |-.­ |-.­ |-.­ |-.­ )KJ", true},
+    {R"KJ({'-.­-'.lower()}|{'-.­-'.capitalize()}|{'-.­-'.title()}|{'-.­-'.swapcase()}|{'-.­-'|title}|{'-.­-'|capitalize}|{'-.­-'|lower}|{'-.­-'|upper})KJ", R"KJ(-.­-|-.­-|-.­-|-.­-|-.­-|-.­-|-.­-|-.­-)KJ", true},
+    {R"KJ({'-. Α'.lower()}|{'-. Α'.capitalize()}|{'-. Α'.title()}|{'-. Α'.swapcase()}|{'-. Α'|title}|{'-. Α'|capitalize}|{'-. Α'|lower}|{'-. Α'|upper})KJ", R"KJ(-. α|-. α|-. Α|-. α|-. Α|-. α|-. α|-. Α)KJ", true},
+    {R"KJ({'-. Σ'.lower()}|{'-. Σ'.capitalize()}|{'-. Σ'.title()}|{'-. Σ'.swapcase()}|{'-. Σ'|title}|{'-. Σ'|capitalize}|{'-. Σ'|lower}|{'-. Σ'|upper})KJ", R"KJ(-. σ|-. σ|-. Σ|-. σ|-. Σ|-. σ|-. σ|-. Σ)KJ", true},
+    {R"KJ({'-. σ'.lower()}|{'-. σ'.capitalize()}|{'-. σ'.title()}|{'-. σ'.swapcase()}|{'-. σ'|title}|{'-. σ'|capitalize}|{'-. σ'|lower}|{'-. σ'|upper})KJ", R"KJ(-. σ|-. σ|-. Σ|-. Σ|-. Σ|-. σ|-. σ|-. Σ)KJ", true},
+    {R"KJ({'-. .'.lower()}|{'-. .'.capitalize()}|{'-. .'.title()}|{'-. .'.swapcase()}|{'-. .'|title}|{'-. .'|capitalize}|{'-. .'|lower}|{'-. .'|upper})KJ", R"KJ(-. .|-. .|-. .|-. .|-. .|-. .|-. .|-. .)KJ", true},
+    {R"KJ({'-. ­'.lower()}|{'-. ­'.capitalize()}|{'-. ­'.title()}|{'-. ­'.swapcase()}|{'-. ­'|title}|{'-. ­'|capitalize}|{'-. ­'|lower}|{'-. ­'|upper})KJ", R"KJ(-. ­|-. ­|-. ­|-. ­|-. ­|-. ­|-. ­|-. ­)KJ", true},
+    {R"KJ({'-.  '.lower()}|{'-.  '.capitalize()}|{'-.  '.title()}|{'-.  '.swapcase()}|{'-.  '|title}|{'-.  '|capitalize}|{'-.  '|lower}|{'-.  '|upper})KJ", R"KJ(-.  |-.  |-.  |-.  |-.  |-.  |-.  |-.  )KJ", true},
+    {R"KJ({'-. -'.lower()}|{'-. -'.capitalize()}|{'-. -'.title()}|{'-. -'.swapcase()}|{'-. -'|title}|{'-. -'|capitalize}|{'-. -'|lower}|{'-. -'|upper})KJ", R"KJ(-. -|-. -|-. -|-. -|-. -|-. -|-. -|-. -)KJ", true},
+    {R"KJ({'-.-Α'.lower()}|{'-.-Α'.capitalize()}|{'-.-Α'.title()}|{'-.-Α'.swapcase()}|{'-.-Α'|title}|{'-.-Α'|capitalize}|{'-.-Α'|lower}|{'-.-Α'|upper})KJ", R"KJ(-.-α|-.-α|-.-Α|-.-α|-.-Α|-.-α|-.-α|-.-Α)KJ", true},
+    {R"KJ({'-.-Σ'.lower()}|{'-.-Σ'.capitalize()}|{'-.-Σ'.title()}|{'-.-Σ'.swapcase()}|{'-.-Σ'|title}|{'-.-Σ'|capitalize}|{'-.-Σ'|lower}|{'-.-Σ'|upper})KJ", R"KJ(-.-σ|-.-σ|-.-Σ|-.-σ|-.-Σ|-.-σ|-.-σ|-.-Σ)KJ", true},
+    {R"KJ({'-.-σ'.lower()}|{'-.-σ'.capitalize()}|{'-.-σ'.title()}|{'-.-σ'.swapcase()}|{'-.-σ'|title}|{'-.-σ'|capitalize}|{'-.-σ'|lower}|{'-.-σ'|upper})KJ", R"KJ(-.-σ|-.-σ|-.-Σ|-.-Σ|-.-Σ|-.-σ|-.-σ|-.-Σ)KJ", true},
+    {R"KJ({'-.-.'.lower()}|{'-.-.'.capitalize()}|{'-.-.'.title()}|{'-.-.'.swapcase()}|{'-.-.'|title}|{'-.-.'|capitalize}|{'-.-.'|lower}|{'-.-.'|upper})KJ", R"KJ(-.-.|-.-.|-.-.|-.-.|-.-.|-.-.|-.-.|-.-.)KJ", true},
+    {R"KJ({'-.-­'.lower()}|{'-.-­'.capitalize()}|{'-.-­'.title()}|{'-.-­'.swapcase()}|{'-.-­'|title}|{'-.-­'|capitalize}|{'-.-­'|lower}|{'-.-­'|upper})KJ", R"KJ(-.-­|-.-­|-.-­|-.-­|-.-­|-.-­|-.-­|-.-­)KJ", true},
+    {R"KJ({'-.- '.lower()}|{'-.- '.capitalize()}|{'-.- '.title()}|{'-.- '.swapcase()}|{'-.- '|title}|{'-.- '|capitalize}|{'-.- '|lower}|{'-.- '|upper})KJ", R"KJ(-.- |-.- |-.- |-.- |-.- |-.- |-.- |-.- )KJ", true},
+    {R"KJ({'-.--'.lower()}|{'-.--'.capitalize()}|{'-.--'.title()}|{'-.--'.swapcase()}|{'-.--'|title}|{'-.--'|capitalize}|{'-.--'|lower}|{'-.--'|upper})KJ", R"KJ(-.--|-.--|-.--|-.--|-.--|-.--|-.--|-.--)KJ", true},
+    {R"KJ({'-­ΑΑ'.lower()}|{'-­ΑΑ'.capitalize()}|{'-­ΑΑ'.title()}|{'-­ΑΑ'.swapcase()}|{'-­ΑΑ'|title}|{'-­ΑΑ'|capitalize}|{'-­ΑΑ'|lower}|{'-­ΑΑ'|upper})KJ", R"KJ(-­αα|-­αα|-­Αα|-­αα|-­αα|-­αα|-­αα|-­ΑΑ)KJ", true},
+    {R"KJ({'-­ΑΣ'.lower()}|{'-­ΑΣ'.capitalize()}|{'-­ΑΣ'.title()}|{'-­ΑΣ'.swapcase()}|{'-­ΑΣ'|title}|{'-­ΑΣ'|capitalize}|{'-­ΑΣ'|lower}|{'-­ΑΣ'|upper})KJ", R"KJ(-­ας|-­ας|-­Ας|-­ας|-­ας|-­ας|-­ας|-­ΑΣ)KJ", true},
+    {R"KJ({'-­Ασ'.lower()}|{'-­Ασ'.capitalize()}|{'-­Ασ'.title()}|{'-­Ασ'.swapcase()}|{'-­Ασ'|title}|{'-­Ασ'|capitalize}|{'-­Ασ'|lower}|{'-­Ασ'|upper})KJ", R"KJ(-­ασ|-­ασ|-­Ασ|-­αΣ|-­ασ|-­ασ|-­ασ|-­ΑΣ)KJ", true},
+    {R"KJ({'-­Α.'.lower()}|{'-­Α.'.capitalize()}|{'-­Α.'.title()}|{'-­Α.'.swapcase()}|{'-­Α.'|title}|{'-­Α.'|capitalize}|{'-­Α.'|lower}|{'-­Α.'|upper})KJ", R"KJ(-­α.|-­α.|-­Α.|-­α.|-­α.|-­α.|-­α.|-­Α.)KJ", true},
+    {R"KJ({'-­Α­'.lower()}|{'-­Α­'.capitalize()}|{'-­Α­'.title()}|{'-­Α­'.swapcase()}|{'-­Α­'|title}|{'-­Α­'|capitalize}|{'-­Α­'|lower}|{'-­Α­'|upper})KJ", R"KJ(-­α­|-­α­|-­Α­|-­α­|-­α­|-­α­|-­α­|-­Α­)KJ", true},
+    {R"KJ({'-­Α '.lower()}|{'-­Α '.capitalize()}|{'-­Α '.title()}|{'-­Α '.swapcase()}|{'-­Α '|title}|{'-­Α '|capitalize}|{'-­Α '|lower}|{'-­Α '|upper})KJ", R"KJ(-­α |-­α |-­Α |-­α |-­α |-­α |-­α |-­Α )KJ", true},
+    {R"KJ({'-­Α-'.lower()}|{'-­Α-'.capitalize()}|{'-­Α-'.title()}|{'-­Α-'.swapcase()}|{'-­Α-'|title}|{'-­Α-'|capitalize}|{'-­Α-'|lower}|{'-­Α-'|upper})KJ", R"KJ(-­α-|-­α-|-­Α-|-­α-|-­α-|-­α-|-­α-|-­Α-)KJ", true},
+    {R"KJ({'-­ΣΑ'.lower()}|{'-­ΣΑ'.capitalize()}|{'-­ΣΑ'.title()}|{'-­ΣΑ'.swapcase()}|{'-­ΣΑ'|title}|{'-­ΣΑ'|capitalize}|{'-­ΣΑ'|lower}|{'-­ΣΑ'|upper})KJ", R"KJ(-­σα|-­σα|-­Σα|-­σα|-­σα|-­σα|-­σα|-­ΣΑ)KJ", true},
+    {R"KJ({'-­ΣΣ'.lower()}|{'-­ΣΣ'.capitalize()}|{'-­ΣΣ'.title()}|{'-­ΣΣ'.swapcase()}|{'-­ΣΣ'|title}|{'-­ΣΣ'|capitalize}|{'-­ΣΣ'|lower}|{'-­ΣΣ'|upper})KJ", R"KJ(-­σς|-­σς|-­Σς|-­σς|-­σς|-­σς|-­σς|-­ΣΣ)KJ", true},
+    {R"KJ({'-­Σσ'.lower()}|{'-­Σσ'.capitalize()}|{'-­Σσ'.title()}|{'-­Σσ'.swapcase()}|{'-­Σσ'|title}|{'-­Σσ'|capitalize}|{'-­Σσ'|lower}|{'-­Σσ'|upper})KJ", R"KJ(-­σσ|-­σσ|-­Σσ|-­σΣ|-­σσ|-­σσ|-­σσ|-­ΣΣ)KJ", true},
+    {R"KJ({'-­Σ.'.lower()}|{'-­Σ.'.capitalize()}|{'-­Σ.'.title()}|{'-­Σ.'.swapcase()}|{'-­Σ.'|title}|{'-­Σ.'|capitalize}|{'-­Σ.'|lower}|{'-­Σ.'|upper})KJ", R"KJ(-­σ.|-­σ.|-­Σ.|-­σ.|-­σ.|-­σ.|-­σ.|-­Σ.)KJ", true},
+    {R"KJ({'-­Σ­'.lower()}|{'-­Σ­'.capitalize()}|{'-­Σ­'.title()}|{'-­Σ­'.swapcase()}|{'-­Σ­'|title}|{'-­Σ­'|capitalize}|{'-­Σ­'|lower}|{'-­Σ­'|upper})KJ", R"KJ(-­σ­|-­σ­|-­Σ­|-­σ­|-­σ­|-­σ­|-­σ­|-­Σ­)KJ", true},
+    {R"KJ({'-­Σ '.lower()}|{'-­Σ '.capitalize()}|{'-­Σ '.title()}|{'-­Σ '.swapcase()}|{'-­Σ '|title}|{'-­Σ '|capitalize}|{'-­Σ '|lower}|{'-­Σ '|upper})KJ", R"KJ(-­σ |-­σ |-­Σ |-­σ |-­σ |-­σ |-­σ |-­Σ )KJ", true},
+    {R"KJ({'-­Σ-'.lower()}|{'-­Σ-'.capitalize()}|{'-­Σ-'.title()}|{'-­Σ-'.swapcase()}|{'-­Σ-'|title}|{'-­Σ-'|capitalize}|{'-­Σ-'|lower}|{'-­Σ-'|upper})KJ", R"KJ(-­σ-|-­σ-|-­Σ-|-­σ-|-­σ-|-­σ-|-­σ-|-­Σ-)KJ", true},
+    {R"KJ({'-­σΑ'.lower()}|{'-­σΑ'.capitalize()}|{'-­σΑ'.title()}|{'-­σΑ'.swapcase()}|{'-­σΑ'|title}|{'-­σΑ'|capitalize}|{'-­σΑ'|lower}|{'-­σΑ'|upper})KJ", R"KJ(-­σα|-­σα|-­Σα|-­Σα|-­σα|-­σα|-­σα|-­ΣΑ)KJ", true},
+    {R"KJ({'-­σΣ'.lower()}|{'-­σΣ'.capitalize()}|{'-­σΣ'.title()}|{'-­σΣ'.swapcase()}|{'-­σΣ'|title}|{'-­σΣ'|capitalize}|{'-­σΣ'|lower}|{'-­σΣ'|upper})KJ", R"KJ(-­σς|-­σς|-­Σς|-­Σς|-­σς|-­σς|-­σς|-­ΣΣ)KJ", true},
+    {R"KJ({'-­σσ'.lower()}|{'-­σσ'.capitalize()}|{'-­σσ'.title()}|{'-­σσ'.swapcase()}|{'-­σσ'|title}|{'-­σσ'|capitalize}|{'-­σσ'|lower}|{'-­σσ'|upper})KJ", R"KJ(-­σσ|-­σσ|-­Σσ|-­ΣΣ|-­σσ|-­σσ|-­σσ|-­ΣΣ)KJ", true},
+    {R"KJ({'-­σ.'.lower()}|{'-­σ.'.capitalize()}|{'-­σ.'.title()}|{'-­σ.'.swapcase()}|{'-­σ.'|title}|{'-­σ.'|capitalize}|{'-­σ.'|lower}|{'-­σ.'|upper})KJ", R"KJ(-­σ.|-­σ.|-­Σ.|-­Σ.|-­σ.|-­σ.|-­σ.|-­Σ.)KJ", true},
+    {R"KJ({'-­σ­'.lower()}|{'-­σ­'.capitalize()}|{'-­σ­'.title()}|{'-­σ­'.swapcase()}|{'-­σ­'|title}|{'-­σ­'|capitalize}|{'-­σ­'|lower}|{'-­σ­'|upper})KJ", R"KJ(-­σ­|-­σ­|-­Σ­|-­Σ­|-­σ­|-­σ­|-­σ­|-­Σ­)KJ", true},
+    {R"KJ({'-­σ '.lower()}|{'-­σ '.capitalize()}|{'-­σ '.title()}|{'-­σ '.swapcase()}|{'-­σ '|title}|{'-­σ '|capitalize}|{'-­σ '|lower}|{'-­σ '|upper})KJ", R"KJ(-­σ |-­σ |-­Σ |-­Σ |-­σ |-­σ |-­σ |-­Σ )KJ", true},
+    {R"KJ({'-­σ-'.lower()}|{'-­σ-'.capitalize()}|{'-­σ-'.title()}|{'-­σ-'.swapcase()}|{'-­σ-'|title}|{'-­σ-'|capitalize}|{'-­σ-'|lower}|{'-­σ-'|upper})KJ", R"KJ(-­σ-|-­σ-|-­Σ-|-­Σ-|-­σ-|-­σ-|-­σ-|-­Σ-)KJ", true},
+    {R"KJ({'-­.Α'.lower()}|{'-­.Α'.capitalize()}|{'-­.Α'.title()}|{'-­.Α'.swapcase()}|{'-­.Α'|title}|{'-­.Α'|capitalize}|{'-­.Α'|lower}|{'-­.Α'|upper})KJ", R"KJ(-­.α|-­.α|-­.Α|-­.α|-­.α|-­.α|-­.α|-­.Α)KJ", true},
+    {R"KJ({'-­.Σ'.lower()}|{'-­.Σ'.capitalize()}|{'-­.Σ'.title()}|{'-­.Σ'.swapcase()}|{'-­.Σ'|title}|{'-­.Σ'|capitalize}|{'-­.Σ'|lower}|{'-­.Σ'|upper})KJ", R"KJ(-­.σ|-­.σ|-­.Σ|-­.σ|-­.σ|-­.σ|-­.σ|-­.Σ)KJ", true},
+    {R"KJ({'-­.σ'.lower()}|{'-­.σ'.capitalize()}|{'-­.σ'.title()}|{'-­.σ'.swapcase()}|{'-­.σ'|title}|{'-­.σ'|capitalize}|{'-­.σ'|lower}|{'-­.σ'|upper})KJ", R"KJ(-­.σ|-­.σ|-­.Σ|-­.Σ|-­.σ|-­.σ|-­.σ|-­.Σ)KJ", true},
+    {R"KJ({'-­..'.lower()}|{'-­..'.capitalize()}|{'-­..'.title()}|{'-­..'.swapcase()}|{'-­..'|title}|{'-­..'|capitalize}|{'-­..'|lower}|{'-­..'|upper})KJ", R"KJ(-­..|-­..|-­..|-­..|-­..|-­..|-­..|-­..)KJ", true},
+    {R"KJ({'-­.­'.lower()}|{'-­.­'.capitalize()}|{'-­.­'.title()}|{'-­.­'.swapcase()}|{'-­.­'|title}|{'-­.­'|capitalize}|{'-­.­'|lower}|{'-­.­'|upper})KJ", R"KJ(-­.­|-­.­|-­.­|-­.­|-­.­|-­.­|-­.­|-­.­)KJ", true},
+    {R"KJ({'-­. '.lower()}|{'-­. '.capitalize()}|{'-­. '.title()}|{'-­. '.swapcase()}|{'-­. '|title}|{'-­. '|capitalize}|{'-­. '|lower}|{'-­. '|upper})KJ", R"KJ(-­. |-­. |-­. |-­. |-­. |-­. |-­. |-­. )KJ", true},
+    {R"KJ({'-­.-'.lower()}|{'-­.-'.capitalize()}|{'-­.-'.title()}|{'-­.-'.swapcase()}|{'-­.-'|title}|{'-­.-'|capitalize}|{'-­.-'|lower}|{'-­.-'|upper})KJ", R"KJ(-­.-|-­.-|-­.-|-­.-|-­.-|-­.-|-­.-|-­.-)KJ", true},
+    {R"KJ({'-­­Α'.lower()}|{'-­­Α'.capitalize()}|{'-­­Α'.title()}|{'-­­Α'.swapcase()}|{'-­­Α'|title}|{'-­­Α'|capitalize}|{'-­­Α'|lower}|{'-­­Α'|upper})KJ", R"KJ(-­­α|-­­α|-­­Α|-­­α|-­­α|-­­α|-­­α|-­­Α)KJ", true},
+    {R"KJ({'-­­Σ'.lower()}|{'-­­Σ'.capitalize()}|{'-­­Σ'.title()}|{'-­­Σ'.swapcase()}|{'-­­Σ'|title}|{'-­­Σ'|capitalize}|{'-­­Σ'|lower}|{'-­­Σ'|upper})KJ", R"KJ(-­­σ|-­­σ|-­­Σ|-­­σ|-­­σ|-­­σ|-­­σ|-­­Σ)KJ", true},
+    {R"KJ({'-­­σ'.lower()}|{'-­­σ'.capitalize()}|{'-­­σ'.title()}|{'-­­σ'.swapcase()}|{'-­­σ'|title}|{'-­­σ'|capitalize}|{'-­­σ'|lower}|{'-­­σ'|upper})KJ", R"KJ(-­­σ|-­­σ|-­­Σ|-­­Σ|-­­σ|-­­σ|-­­σ|-­­Σ)KJ", true},
+    {R"KJ({'-­­.'.lower()}|{'-­­.'.capitalize()}|{'-­­.'.title()}|{'-­­.'.swapcase()}|{'-­­.'|title}|{'-­­.'|capitalize}|{'-­­.'|lower}|{'-­­.'|upper})KJ", R"KJ(-­­.|-­­.|-­­.|-­­.|-­­.|-­­.|-­­.|-­­.)KJ", true},
+    {R"KJ({'-­­­'.lower()}|{'-­­­'.capitalize()}|{'-­­­'.title()}|{'-­­­'.swapcase()}|{'-­­­'|title}|{'-­­­'|capitalize}|{'-­­­'|lower}|{'-­­­'|upper})KJ", R"KJ(-­­­|-­­­|-­­­|-­­­|-­­­|-­­­|-­­­|-­­­)KJ", true},
+    {R"KJ({'-­­ '.lower()}|{'-­­ '.capitalize()}|{'-­­ '.title()}|{'-­­ '.swapcase()}|{'-­­ '|title}|{'-­­ '|capitalize}|{'-­­ '|lower}|{'-­­ '|upper})KJ", R"KJ(-­­ |-­­ |-­­ |-­­ |-­­ |-­­ |-­­ |-­­ )KJ", true},
+    {R"KJ({'-­­-'.lower()}|{'-­­-'.capitalize()}|{'-­­-'.title()}|{'-­­-'.swapcase()}|{'-­­-'|title}|{'-­­-'|capitalize}|{'-­­-'|lower}|{'-­­-'|upper})KJ", R"KJ(-­­-|-­­-|-­­-|-­­-|-­­-|-­­-|-­­-|-­­-)KJ", true},
+    {R"KJ({'-­ Α'.lower()}|{'-­ Α'.capitalize()}|{'-­ Α'.title()}|{'-­ Α'.swapcase()}|{'-­ Α'|title}|{'-­ Α'|capitalize}|{'-­ Α'|lower}|{'-­ Α'|upper})KJ", R"KJ(-­ α|-­ α|-­ Α|-­ α|-­ Α|-­ α|-­ α|-­ Α)KJ", true},
+    {R"KJ({'-­ Σ'.lower()}|{'-­ Σ'.capitalize()}|{'-­ Σ'.title()}|{'-­ Σ'.swapcase()}|{'-­ Σ'|title}|{'-­ Σ'|capitalize}|{'-­ Σ'|lower}|{'-­ Σ'|upper})KJ", R"KJ(-­ σ|-­ σ|-­ Σ|-­ σ|-­ Σ|-­ σ|-­ σ|-­ Σ)KJ", true},
+    {R"KJ({'-­ σ'.lower()}|{'-­ σ'.capitalize()}|{'-­ σ'.title()}|{'-­ σ'.swapcase()}|{'-­ σ'|title}|{'-­ σ'|capitalize}|{'-­ σ'|lower}|{'-­ σ'|upper})KJ", R"KJ(-­ σ|-­ σ|-­ Σ|-­ Σ|-­ Σ|-­ σ|-­ σ|-­ Σ)KJ", true},
+    {R"KJ({'-­ .'.lower()}|{'-­ .'.capitalize()}|{'-­ .'.title()}|{'-­ .'.swapcase()}|{'-­ .'|title}|{'-­ .'|capitalize}|{'-­ .'|lower}|{'-­ .'|upper})KJ", R"KJ(-­ .|-­ .|-­ .|-­ .|-­ .|-­ .|-­ .|-­ .)KJ", true},
+    {R"KJ({'-­ ­'.lower()}|{'-­ ­'.capitalize()}|{'-­ ­'.title()}|{'-­ ­'.swapcase()}|{'-­ ­'|title}|{'-­ ­'|capitalize}|{'-­ ­'|lower}|{'-­ ­'|upper})KJ", R"KJ(-­ ­|-­ ­|-­ ­|-­ ­|-­ ­|-­ ­|-­ ­|-­ ­)KJ", true},
+    {R"KJ({'-­  '.lower()}|{'-­  '.capitalize()}|{'-­  '.title()}|{'-­  '.swapcase()}|{'-­  '|title}|{'-­  '|capitalize}|{'-­  '|lower}|{'-­  '|upper})KJ", R"KJ(-­  |-­  |-­  |-­  |-­  |-­  |-­  |-­  )KJ", true},
+    {R"KJ({'-­ -'.lower()}|{'-­ -'.capitalize()}|{'-­ -'.title()}|{'-­ -'.swapcase()}|{'-­ -'|title}|{'-­ -'|capitalize}|{'-­ -'|lower}|{'-­ -'|upper})KJ", R"KJ(-­ -|-­ -|-­ -|-­ -|-­ -|-­ -|-­ -|-­ -)KJ", true},
+    {R"KJ({'-­-Α'.lower()}|{'-­-Α'.capitalize()}|{'-­-Α'.title()}|{'-­-Α'.swapcase()}|{'-­-Α'|title}|{'-­-Α'|capitalize}|{'-­-Α'|lower}|{'-­-Α'|upper})KJ", R"KJ(-­-α|-­-α|-­-Α|-­-α|-­-Α|-­-α|-­-α|-­-Α)KJ", true},
+    {R"KJ({'-­-Σ'.lower()}|{'-­-Σ'.capitalize()}|{'-­-Σ'.title()}|{'-­-Σ'.swapcase()}|{'-­-Σ'|title}|{'-­-Σ'|capitalize}|{'-­-Σ'|lower}|{'-­-Σ'|upper})KJ", R"KJ(-­-σ|-­-σ|-­-Σ|-­-σ|-­-Σ|-­-σ|-­-σ|-­-Σ)KJ", true},
+    {R"KJ({'-­-σ'.lower()}|{'-­-σ'.capitalize()}|{'-­-σ'.title()}|{'-­-σ'.swapcase()}|{'-­-σ'|title}|{'-­-σ'|capitalize}|{'-­-σ'|lower}|{'-­-σ'|upper})KJ", R"KJ(-­-σ|-­-σ|-­-Σ|-­-Σ|-­-Σ|-­-σ|-­-σ|-­-Σ)KJ", true},
+    {R"KJ({'-­-.'.lower()}|{'-­-.'.capitalize()}|{'-­-.'.title()}|{'-­-.'.swapcase()}|{'-­-.'|title}|{'-­-.'|capitalize}|{'-­-.'|lower}|{'-­-.'|upper})KJ", R"KJ(-­-.|-­-.|-­-.|-­-.|-­-.|-­-.|-­-.|-­-.)KJ", true},
+    {R"KJ({'-­-­'.lower()}|{'-­-­'.capitalize()}|{'-­-­'.title()}|{'-­-­'.swapcase()}|{'-­-­'|title}|{'-­-­'|capitalize}|{'-­-­'|lower}|{'-­-­'|upper})KJ", R"KJ(-­-­|-­-­|-­-­|-­-­|-­-­|-­-­|-­-­|-­-­)KJ", true},
+    {R"KJ({'-­- '.lower()}|{'-­- '.capitalize()}|{'-­- '.title()}|{'-­- '.swapcase()}|{'-­- '|title}|{'-­- '|capitalize}|{'-­- '|lower}|{'-­- '|upper})KJ", R"KJ(-­- |-­- |-­- |-­- |-­- |-­- |-­- |-­- )KJ", true},
+    {R"KJ({'-­--'.lower()}|{'-­--'.capitalize()}|{'-­--'.title()}|{'-­--'.swapcase()}|{'-­--'|title}|{'-­--'|capitalize}|{'-­--'|lower}|{'-­--'|upper})KJ", R"KJ(-­--|-­--|-­--|-­--|-­--|-­--|-­--|-­--)KJ", true},
+    {R"KJ({'- ΑΑ'.lower()}|{'- ΑΑ'.capitalize()}|{'- ΑΑ'.title()}|{'- ΑΑ'.swapcase()}|{'- ΑΑ'|title}|{'- ΑΑ'|capitalize}|{'- ΑΑ'|lower}|{'- ΑΑ'|upper})KJ", R"KJ(- αα|- αα|- Αα|- αα|- Αα|- αα|- αα|- ΑΑ)KJ", true},
+    {R"KJ({'- ΑΣ'.lower()}|{'- ΑΣ'.capitalize()}|{'- ΑΣ'.title()}|{'- ΑΣ'.swapcase()}|{'- ΑΣ'|title}|{'- ΑΣ'|capitalize}|{'- ΑΣ'|lower}|{'- ΑΣ'|upper})KJ", R"KJ(- ας|- ας|- Ας|- ας|- Ασ|- ας|- ας|- ΑΣ)KJ", true},
+    {R"KJ({'- Ασ'.lower()}|{'- Ασ'.capitalize()}|{'- Ασ'.title()}|{'- Ασ'.swapcase()}|{'- Ασ'|title}|{'- Ασ'|capitalize}|{'- Ασ'|lower}|{'- Ασ'|upper})KJ", R"KJ(- ασ|- ασ|- Ασ|- αΣ|- Ασ|- ασ|- ασ|- ΑΣ)KJ", true},
+    {R"KJ({'- Α.'.lower()}|{'- Α.'.capitalize()}|{'- Α.'.title()}|{'- Α.'.swapcase()}|{'- Α.'|title}|{'- Α.'|capitalize}|{'- Α.'|lower}|{'- Α.'|upper})KJ", R"KJ(- α.|- α.|- Α.|- α.|- Α.|- α.|- α.|- Α.)KJ", true},
+    {R"KJ({'- Α­'.lower()}|{'- Α­'.capitalize()}|{'- Α­'.title()}|{'- Α­'.swapcase()}|{'- Α­'|title}|{'- Α­'|capitalize}|{'- Α­'|lower}|{'- Α­'|upper})KJ", R"KJ(- α­|- α­|- Α­|- α­|- Α­|- α­|- α­|- Α­)KJ", true},
+    {R"KJ({'- Α '.lower()}|{'- Α '.capitalize()}|{'- Α '.title()}|{'- Α '.swapcase()}|{'- Α '|title}|{'- Α '|capitalize}|{'- Α '|lower}|{'- Α '|upper})KJ", R"KJ(- α |- α |- Α |- α |- Α |- α |- α |- Α )KJ", true},
+    {R"KJ({'- Α-'.lower()}|{'- Α-'.capitalize()}|{'- Α-'.title()}|{'- Α-'.swapcase()}|{'- Α-'|title}|{'- Α-'|capitalize}|{'- Α-'|lower}|{'- Α-'|upper})KJ", R"KJ(- α-|- α-|- Α-|- α-|- Α-|- α-|- α-|- Α-)KJ", true},
+    {R"KJ({'- ΣΑ'.lower()}|{'- ΣΑ'.capitalize()}|{'- ΣΑ'.title()}|{'- ΣΑ'.swapcase()}|{'- ΣΑ'|title}|{'- ΣΑ'|capitalize}|{'- ΣΑ'|lower}|{'- ΣΑ'|upper})KJ", R"KJ(- σα|- σα|- Σα|- σα|- Σα|- σα|- σα|- ΣΑ)KJ", true},
+    {R"KJ({'- ΣΣ'.lower()}|{'- ΣΣ'.capitalize()}|{'- ΣΣ'.title()}|{'- ΣΣ'.swapcase()}|{'- ΣΣ'|title}|{'- ΣΣ'|capitalize}|{'- ΣΣ'|lower}|{'- ΣΣ'|upper})KJ", R"KJ(- σς|- σς|- Σς|- σς|- Σσ|- σς|- σς|- ΣΣ)KJ", true},
+    {R"KJ({'- Σσ'.lower()}|{'- Σσ'.capitalize()}|{'- Σσ'.title()}|{'- Σσ'.swapcase()}|{'- Σσ'|title}|{'- Σσ'|capitalize}|{'- Σσ'|lower}|{'- Σσ'|upper})KJ", R"KJ(- σσ|- σσ|- Σσ|- σΣ|- Σσ|- σσ|- σσ|- ΣΣ)KJ", true},
+    {R"KJ({'- Σ.'.lower()}|{'- Σ.'.capitalize()}|{'- Σ.'.title()}|{'- Σ.'.swapcase()}|{'- Σ.'|title}|{'- Σ.'|capitalize}|{'- Σ.'|lower}|{'- Σ.'|upper})KJ", R"KJ(- σ.|- σ.|- Σ.|- σ.|- Σ.|- σ.|- σ.|- Σ.)KJ", true},
+    {R"KJ({'- Σ­'.lower()}|{'- Σ­'.capitalize()}|{'- Σ­'.title()}|{'- Σ­'.swapcase()}|{'- Σ­'|title}|{'- Σ­'|capitalize}|{'- Σ­'|lower}|{'- Σ­'|upper})KJ", R"KJ(- σ­|- σ­|- Σ­|- σ­|- Σ­|- σ­|- σ­|- Σ­)KJ", true},
+    {R"KJ({'- Σ '.lower()}|{'- Σ '.capitalize()}|{'- Σ '.title()}|{'- Σ '.swapcase()}|{'- Σ '|title}|{'- Σ '|capitalize}|{'- Σ '|lower}|{'- Σ '|upper})KJ", R"KJ(- σ |- σ |- Σ |- σ |- Σ |- σ |- σ |- Σ )KJ", true},
+    {R"KJ({'- Σ-'.lower()}|{'- Σ-'.capitalize()}|{'- Σ-'.title()}|{'- Σ-'.swapcase()}|{'- Σ-'|title}|{'- Σ-'|capitalize}|{'- Σ-'|lower}|{'- Σ-'|upper})KJ", R"KJ(- σ-|- σ-|- Σ-|- σ-|- Σ-|- σ-|- σ-|- Σ-)KJ", true},
+    {R"KJ({'- σΑ'.lower()}|{'- σΑ'.capitalize()}|{'- σΑ'.title()}|{'- σΑ'.swapcase()}|{'- σΑ'|title}|{'- σΑ'|capitalize}|{'- σΑ'|lower}|{'- σΑ'|upper})KJ", R"KJ(- σα|- σα|- Σα|- Σα|- Σα|- σα|- σα|- ΣΑ)KJ", true},
+    {R"KJ({'- σΣ'.lower()}|{'- σΣ'.capitalize()}|{'- σΣ'.title()}|{'- σΣ'.swapcase()}|{'- σΣ'|title}|{'- σΣ'|capitalize}|{'- σΣ'|lower}|{'- σΣ'|upper})KJ", R"KJ(- σς|- σς|- Σς|- Σς|- Σσ|- σς|- σς|- ΣΣ)KJ", true},
+    {R"KJ({'- σσ'.lower()}|{'- σσ'.capitalize()}|{'- σσ'.title()}|{'- σσ'.swapcase()}|{'- σσ'|title}|{'- σσ'|capitalize}|{'- σσ'|lower}|{'- σσ'|upper})KJ", R"KJ(- σσ|- σσ|- Σσ|- ΣΣ|- Σσ|- σσ|- σσ|- ΣΣ)KJ", true},
+    {R"KJ({'- σ.'.lower()}|{'- σ.'.capitalize()}|{'- σ.'.title()}|{'- σ.'.swapcase()}|{'- σ.'|title}|{'- σ.'|capitalize}|{'- σ.'|lower}|{'- σ.'|upper})KJ", R"KJ(- σ.|- σ.|- Σ.|- Σ.|- Σ.|- σ.|- σ.|- Σ.)KJ", true},
+    {R"KJ({'- σ­'.lower()}|{'- σ­'.capitalize()}|{'- σ­'.title()}|{'- σ­'.swapcase()}|{'- σ­'|title}|{'- σ­'|capitalize}|{'- σ­'|lower}|{'- σ­'|upper})KJ", R"KJ(- σ­|- σ­|- Σ­|- Σ­|- Σ­|- σ­|- σ­|- Σ­)KJ", true},
+    {R"KJ({'- σ '.lower()}|{'- σ '.capitalize()}|{'- σ '.title()}|{'- σ '.swapcase()}|{'- σ '|title}|{'- σ '|capitalize}|{'- σ '|lower}|{'- σ '|upper})KJ", R"KJ(- σ |- σ |- Σ |- Σ |- Σ |- σ |- σ |- Σ )KJ", true},
+    {R"KJ({'- σ-'.lower()}|{'- σ-'.capitalize()}|{'- σ-'.title()}|{'- σ-'.swapcase()}|{'- σ-'|title}|{'- σ-'|capitalize}|{'- σ-'|lower}|{'- σ-'|upper})KJ", R"KJ(- σ-|- σ-|- Σ-|- Σ-|- Σ-|- σ-|- σ-|- Σ-)KJ", true},
+    {R"KJ({'- .Α'.lower()}|{'- .Α'.capitalize()}|{'- .Α'.title()}|{'- .Α'.swapcase()}|{'- .Α'|title}|{'- .Α'|capitalize}|{'- .Α'|lower}|{'- .Α'|upper})KJ", R"KJ(- .α|- .α|- .Α|- .α|- .α|- .α|- .α|- .Α)KJ", true},
+    {R"KJ({'- .Σ'.lower()}|{'- .Σ'.capitalize()}|{'- .Σ'.title()}|{'- .Σ'.swapcase()}|{'- .Σ'|title}|{'- .Σ'|capitalize}|{'- .Σ'|lower}|{'- .Σ'|upper})KJ", R"KJ(- .σ|- .σ|- .Σ|- .σ|- .σ|- .σ|- .σ|- .Σ)KJ", true},
+    {R"KJ({'- .σ'.lower()}|{'- .σ'.capitalize()}|{'- .σ'.title()}|{'- .σ'.swapcase()}|{'- .σ'|title}|{'- .σ'|capitalize}|{'- .σ'|lower}|{'- .σ'|upper})KJ", R"KJ(- .σ|- .σ|- .Σ|- .Σ|- .σ|- .σ|- .σ|- .Σ)KJ", true},
+    {R"KJ({'- ..'.lower()}|{'- ..'.capitalize()}|{'- ..'.title()}|{'- ..'.swapcase()}|{'- ..'|title}|{'- ..'|capitalize}|{'- ..'|lower}|{'- ..'|upper})KJ", R"KJ(- ..|- ..|- ..|- ..|- ..|- ..|- ..|- ..)KJ", true},
+    {R"KJ({'- .­'.lower()}|{'- .­'.capitalize()}|{'- .­'.title()}|{'- .­'.swapcase()}|{'- .­'|title}|{'- .­'|capitalize}|{'- .­'|lower}|{'- .­'|upper})KJ", R"KJ(- .­|- .­|- .­|- .­|- .­|- .­|- .­|- .­)KJ", true},
+    {R"KJ({'- . '.lower()}|{'- . '.capitalize()}|{'- . '.title()}|{'- . '.swapcase()}|{'- . '|title}|{'- . '|capitalize}|{'- . '|lower}|{'- . '|upper})KJ", R"KJ(- . |- . |- . |- . |- . |- . |- . |- . )KJ", true},
+    {R"KJ({'- .-'.lower()}|{'- .-'.capitalize()}|{'- .-'.title()}|{'- .-'.swapcase()}|{'- .-'|title}|{'- .-'|capitalize}|{'- .-'|lower}|{'- .-'|upper})KJ", R"KJ(- .-|- .-|- .-|- .-|- .-|- .-|- .-|- .-)KJ", true},
+    {R"KJ({'- ­Α'.lower()}|{'- ­Α'.capitalize()}|{'- ­Α'.title()}|{'- ­Α'.swapcase()}|{'- ­Α'|title}|{'- ­Α'|capitalize}|{'- ­Α'|lower}|{'- ­Α'|upper})KJ", R"KJ(- ­α|- ­α|- ­Α|- ­α|- ­α|- ­α|- ­α|- ­Α)KJ", true},
+    {R"KJ({'- ­Σ'.lower()}|{'- ­Σ'.capitalize()}|{'- ­Σ'.title()}|{'- ­Σ'.swapcase()}|{'- ­Σ'|title}|{'- ­Σ'|capitalize}|{'- ­Σ'|lower}|{'- ­Σ'|upper})KJ", R"KJ(- ­σ|- ­σ|- ­Σ|- ­σ|- ­σ|- ­σ|- ­σ|- ­Σ)KJ", true},
+    {R"KJ({'- ­σ'.lower()}|{'- ­σ'.capitalize()}|{'- ­σ'.title()}|{'- ­σ'.swapcase()}|{'- ­σ'|title}|{'- ­σ'|capitalize}|{'- ­σ'|lower}|{'- ­σ'|upper})KJ", R"KJ(- ­σ|- ­σ|- ­Σ|- ­Σ|- ­σ|- ­σ|- ­σ|- ­Σ)KJ", true},
+    {R"KJ({'- ­.'.lower()}|{'- ­.'.capitalize()}|{'- ­.'.title()}|{'- ­.'.swapcase()}|{'- ­.'|title}|{'- ­.'|capitalize}|{'- ­.'|lower}|{'- ­.'|upper})KJ", R"KJ(- ­.|- ­.|- ­.|- ­.|- ­.|- ­.|- ­.|- ­.)KJ", true},
+    {R"KJ({'- ­­'.lower()}|{'- ­­'.capitalize()}|{'- ­­'.title()}|{'- ­­'.swapcase()}|{'- ­­'|title}|{'- ­­'|capitalize}|{'- ­­'|lower}|{'- ­­'|upper})KJ", R"KJ(- ­­|- ­­|- ­­|- ­­|- ­­|- ­­|- ­­|- ­­)KJ", true},
+    {R"KJ({'- ­ '.lower()}|{'- ­ '.capitalize()}|{'- ­ '.title()}|{'- ­ '.swapcase()}|{'- ­ '|title}|{'- ­ '|capitalize}|{'- ­ '|lower}|{'- ­ '|upper})KJ", R"KJ(- ­ |- ­ |- ­ |- ­ |- ­ |- ­ |- ­ |- ­ )KJ", true},
+    {R"KJ({'- ­-'.lower()}|{'- ­-'.capitalize()}|{'- ­-'.title()}|{'- ­-'.swapcase()}|{'- ­-'|title}|{'- ­-'|capitalize}|{'- ­-'|lower}|{'- ­-'|upper})KJ", R"KJ(- ­-|- ­-|- ­-|- ­-|- ­-|- ­-|- ­-|- ­-)KJ", true},
+    {R"KJ({'-  Α'.lower()}|{'-  Α'.capitalize()}|{'-  Α'.title()}|{'-  Α'.swapcase()}|{'-  Α'|title}|{'-  Α'|capitalize}|{'-  Α'|lower}|{'-  Α'|upper})KJ", R"KJ(-  α|-  α|-  Α|-  α|-  Α|-  α|-  α|-  Α)KJ", true},
+    {R"KJ({'-  Σ'.lower()}|{'-  Σ'.capitalize()}|{'-  Σ'.title()}|{'-  Σ'.swapcase()}|{'-  Σ'|title}|{'-  Σ'|capitalize}|{'-  Σ'|lower}|{'-  Σ'|upper})KJ", R"KJ(-  σ|-  σ|-  Σ|-  σ|-  Σ|-  σ|-  σ|-  Σ)KJ", true},
+    {R"KJ({'-  σ'.lower()}|{'-  σ'.capitalize()}|{'-  σ'.title()}|{'-  σ'.swapcase()}|{'-  σ'|title}|{'-  σ'|capitalize}|{'-  σ'|lower}|{'-  σ'|upper})KJ", R"KJ(-  σ|-  σ|-  Σ|-  Σ|-  Σ|-  σ|-  σ|-  Σ)KJ", true},
+    {R"KJ({'-  .'.lower()}|{'-  .'.capitalize()}|{'-  .'.title()}|{'-  .'.swapcase()}|{'-  .'|title}|{'-  .'|capitalize}|{'-  .'|lower}|{'-  .'|upper})KJ", R"KJ(-  .|-  .|-  .|-  .|-  .|-  .|-  .|-  .)KJ", true},
+    {R"KJ({'-  ­'.lower()}|{'-  ­'.capitalize()}|{'-  ­'.title()}|{'-  ­'.swapcase()}|{'-  ­'|title}|{'-  ­'|capitalize}|{'-  ­'|lower}|{'-  ­'|upper})KJ", R"KJ(-  ­|-  ­|-  ­|-  ­|-  ­|-  ­|-  ­|-  ­)KJ", true},
+    {R"KJ({'-   '.lower()}|{'-   '.capitalize()}|{'-   '.title()}|{'-   '.swapcase()}|{'-   '|title}|{'-   '|capitalize}|{'-   '|lower}|{'-   '|upper})KJ", R"KJ(-   |-   |-   |-   |-   |-   |-   |-   )KJ", true},
+    {R"KJ({'-  -'.lower()}|{'-  -'.capitalize()}|{'-  -'.title()}|{'-  -'.swapcase()}|{'-  -'|title}|{'-  -'|capitalize}|{'-  -'|lower}|{'-  -'|upper})KJ", R"KJ(-  -|-  -|-  -|-  -|-  -|-  -|-  -|-  -)KJ", true},
+    {R"KJ({'- -Α'.lower()}|{'- -Α'.capitalize()}|{'- -Α'.title()}|{'- -Α'.swapcase()}|{'- -Α'|title}|{'- -Α'|capitalize}|{'- -Α'|lower}|{'- -Α'|upper})KJ", R"KJ(- -α|- -α|- -Α|- -α|- -Α|- -α|- -α|- -Α)KJ", true},
+    {R"KJ({'- -Σ'.lower()}|{'- -Σ'.capitalize()}|{'- -Σ'.title()}|{'- -Σ'.swapcase()}|{'- -Σ'|title}|{'- -Σ'|capitalize}|{'- -Σ'|lower}|{'- -Σ'|upper})KJ", R"KJ(- -σ|- -σ|- -Σ|- -σ|- -Σ|- -σ|- -σ|- -Σ)KJ", true},
+    {R"KJ({'- -σ'.lower()}|{'- -σ'.capitalize()}|{'- -σ'.title()}|{'- -σ'.swapcase()}|{'- -σ'|title}|{'- -σ'|capitalize}|{'- -σ'|lower}|{'- -σ'|upper})KJ", R"KJ(- -σ|- -σ|- -Σ|- -Σ|- -Σ|- -σ|- -σ|- -Σ)KJ", true},
+    {R"KJ({'- -.'.lower()}|{'- -.'.capitalize()}|{'- -.'.title()}|{'- -.'.swapcase()}|{'- -.'|title}|{'- -.'|capitalize}|{'- -.'|lower}|{'- -.'|upper})KJ", R"KJ(- -.|- -.|- -.|- -.|- -.|- -.|- -.|- -.)KJ", true},
+    {R"KJ({'- -­'.lower()}|{'- -­'.capitalize()}|{'- -­'.title()}|{'- -­'.swapcase()}|{'- -­'|title}|{'- -­'|capitalize}|{'- -­'|lower}|{'- -­'|upper})KJ", R"KJ(- -­|- -­|- -­|- -­|- -­|- -­|- -­|- -­)KJ", true},
+    {R"KJ({'- - '.lower()}|{'- - '.capitalize()}|{'- - '.title()}|{'- - '.swapcase()}|{'- - '|title}|{'- - '|capitalize}|{'- - '|lower}|{'- - '|upper})KJ", R"KJ(- - |- - |- - |- - |- - |- - |- - |- - )KJ", true},
+    {R"KJ({'- --'.lower()}|{'- --'.capitalize()}|{'- --'.title()}|{'- --'.swapcase()}|{'- --'|title}|{'- --'|capitalize}|{'- --'|lower}|{'- --'|upper})KJ", R"KJ(- --|- --|- --|- --|- --|- --|- --|- --)KJ", true},
+    {R"KJ({'--ΑΑ'.lower()}|{'--ΑΑ'.capitalize()}|{'--ΑΑ'.title()}|{'--ΑΑ'.swapcase()}|{'--ΑΑ'|title}|{'--ΑΑ'|capitalize}|{'--ΑΑ'|lower}|{'--ΑΑ'|upper})KJ", R"KJ(--αα|--αα|--Αα|--αα|--Αα|--αα|--αα|--ΑΑ)KJ", true},
+    {R"KJ({'--ΑΣ'.lower()}|{'--ΑΣ'.capitalize()}|{'--ΑΣ'.title()}|{'--ΑΣ'.swapcase()}|{'--ΑΣ'|title}|{'--ΑΣ'|capitalize}|{'--ΑΣ'|lower}|{'--ΑΣ'|upper})KJ", R"KJ(--ας|--ας|--Ας|--ας|--Ασ|--ας|--ας|--ΑΣ)KJ", true},
+    {R"KJ({'--Ασ'.lower()}|{'--Ασ'.capitalize()}|{'--Ασ'.title()}|{'--Ασ'.swapcase()}|{'--Ασ'|title}|{'--Ασ'|capitalize}|{'--Ασ'|lower}|{'--Ασ'|upper})KJ", R"KJ(--ασ|--ασ|--Ασ|--αΣ|--Ασ|--ασ|--ασ|--ΑΣ)KJ", true},
+    {R"KJ({'--Α.'.lower()}|{'--Α.'.capitalize()}|{'--Α.'.title()}|{'--Α.'.swapcase()}|{'--Α.'|title}|{'--Α.'|capitalize}|{'--Α.'|lower}|{'--Α.'|upper})KJ", R"KJ(--α.|--α.|--Α.|--α.|--Α.|--α.|--α.|--Α.)KJ", true},
+    {R"KJ({'--Α­'.lower()}|{'--Α­'.capitalize()}|{'--Α­'.title()}|{'--Α­'.swapcase()}|{'--Α­'|title}|{'--Α­'|capitalize}|{'--Α­'|lower}|{'--Α­'|upper})KJ", R"KJ(--α­|--α­|--Α­|--α­|--Α­|--α­|--α­|--Α­)KJ", true},
+    {R"KJ({'--Α '.lower()}|{'--Α '.capitalize()}|{'--Α '.title()}|{'--Α '.swapcase()}|{'--Α '|title}|{'--Α '|capitalize}|{'--Α '|lower}|{'--Α '|upper})KJ", R"KJ(--α |--α |--Α |--α |--Α |--α |--α |--Α )KJ", true},
+    {R"KJ({'--Α-'.lower()}|{'--Α-'.capitalize()}|{'--Α-'.title()}|{'--Α-'.swapcase()}|{'--Α-'|title}|{'--Α-'|capitalize}|{'--Α-'|lower}|{'--Α-'|upper})KJ", R"KJ(--α-|--α-|--Α-|--α-|--Α-|--α-|--α-|--Α-)KJ", true},
+    {R"KJ({'--ΣΑ'.lower()}|{'--ΣΑ'.capitalize()}|{'--ΣΑ'.title()}|{'--ΣΑ'.swapcase()}|{'--ΣΑ'|title}|{'--ΣΑ'|capitalize}|{'--ΣΑ'|lower}|{'--ΣΑ'|upper})KJ", R"KJ(--σα|--σα|--Σα|--σα|--Σα|--σα|--σα|--ΣΑ)KJ", true},
+    {R"KJ({'--ΣΣ'.lower()}|{'--ΣΣ'.capitalize()}|{'--ΣΣ'.title()}|{'--ΣΣ'.swapcase()}|{'--ΣΣ'|title}|{'--ΣΣ'|capitalize}|{'--ΣΣ'|lower}|{'--ΣΣ'|upper})KJ", R"KJ(--σς|--σς|--Σς|--σς|--Σσ|--σς|--σς|--ΣΣ)KJ", true},
+    {R"KJ({'--Σσ'.lower()}|{'--Σσ'.capitalize()}|{'--Σσ'.title()}|{'--Σσ'.swapcase()}|{'--Σσ'|title}|{'--Σσ'|capitalize}|{'--Σσ'|lower}|{'--Σσ'|upper})KJ", R"KJ(--σσ|--σσ|--Σσ|--σΣ|--Σσ|--σσ|--σσ|--ΣΣ)KJ", true},
+    {R"KJ({'--Σ.'.lower()}|{'--Σ.'.capitalize()}|{'--Σ.'.title()}|{'--Σ.'.swapcase()}|{'--Σ.'|title}|{'--Σ.'|capitalize}|{'--Σ.'|lower}|{'--Σ.'|upper})KJ", R"KJ(--σ.|--σ.|--Σ.|--σ.|--Σ.|--σ.|--σ.|--Σ.)KJ", true},
+    {R"KJ({'--Σ­'.lower()}|{'--Σ­'.capitalize()}|{'--Σ­'.title()}|{'--Σ­'.swapcase()}|{'--Σ­'|title}|{'--Σ­'|capitalize}|{'--Σ­'|lower}|{'--Σ­'|upper})KJ", R"KJ(--σ­|--σ­|--Σ­|--σ­|--Σ­|--σ­|--σ­|--Σ­)KJ", true},
+    {R"KJ({'--Σ '.lower()}|{'--Σ '.capitalize()}|{'--Σ '.title()}|{'--Σ '.swapcase()}|{'--Σ '|title}|{'--Σ '|capitalize}|{'--Σ '|lower}|{'--Σ '|upper})KJ", R"KJ(--σ |--σ |--Σ |--σ |--Σ |--σ |--σ |--Σ )KJ", true},
+    {R"KJ({'--Σ-'.lower()}|{'--Σ-'.capitalize()}|{'--Σ-'.title()}|{'--Σ-'.swapcase()}|{'--Σ-'|title}|{'--Σ-'|capitalize}|{'--Σ-'|lower}|{'--Σ-'|upper})KJ", R"KJ(--σ-|--σ-|--Σ-|--σ-|--Σ-|--σ-|--σ-|--Σ-)KJ", true},
+    {R"KJ({'--σΑ'.lower()}|{'--σΑ'.capitalize()}|{'--σΑ'.title()}|{'--σΑ'.swapcase()}|{'--σΑ'|title}|{'--σΑ'|capitalize}|{'--σΑ'|lower}|{'--σΑ'|upper})KJ", R"KJ(--σα|--σα|--Σα|--Σα|--Σα|--σα|--σα|--ΣΑ)KJ", true},
+    {R"KJ({'--σΣ'.lower()}|{'--σΣ'.capitalize()}|{'--σΣ'.title()}|{'--σΣ'.swapcase()}|{'--σΣ'|title}|{'--σΣ'|capitalize}|{'--σΣ'|lower}|{'--σΣ'|upper})KJ", R"KJ(--σς|--σς|--Σς|--Σς|--Σσ|--σς|--σς|--ΣΣ)KJ", true},
+    {R"KJ({'--σσ'.lower()}|{'--σσ'.capitalize()}|{'--σσ'.title()}|{'--σσ'.swapcase()}|{'--σσ'|title}|{'--σσ'|capitalize}|{'--σσ'|lower}|{'--σσ'|upper})KJ", R"KJ(--σσ|--σσ|--Σσ|--ΣΣ|--Σσ|--σσ|--σσ|--ΣΣ)KJ", true},
+    {R"KJ({'--σ.'.lower()}|{'--σ.'.capitalize()}|{'--σ.'.title()}|{'--σ.'.swapcase()}|{'--σ.'|title}|{'--σ.'|capitalize}|{'--σ.'|lower}|{'--σ.'|upper})KJ", R"KJ(--σ.|--σ.|--Σ.|--Σ.|--Σ.|--σ.|--σ.|--Σ.)KJ", true},
+    {R"KJ({'--σ­'.lower()}|{'--σ­'.capitalize()}|{'--σ­'.title()}|{'--σ­'.swapcase()}|{'--σ­'|title}|{'--σ­'|capitalize}|{'--σ­'|lower}|{'--σ­'|upper})KJ", R"KJ(--σ­|--σ­|--Σ­|--Σ­|--Σ­|--σ­|--σ­|--Σ­)KJ", true},
+    {R"KJ({'--σ '.lower()}|{'--σ '.capitalize()}|{'--σ '.title()}|{'--σ '.swapcase()}|{'--σ '|title}|{'--σ '|capitalize}|{'--σ '|lower}|{'--σ '|upper})KJ", R"KJ(--σ |--σ |--Σ |--Σ |--Σ |--σ |--σ |--Σ )KJ", true},
+    {R"KJ({'--σ-'.lower()}|{'--σ-'.capitalize()}|{'--σ-'.title()}|{'--σ-'.swapcase()}|{'--σ-'|title}|{'--σ-'|capitalize}|{'--σ-'|lower}|{'--σ-'|upper})KJ", R"KJ(--σ-|--σ-|--Σ-|--Σ-|--Σ-|--σ-|--σ-|--Σ-)KJ", true},
+    {R"KJ({'--.Α'.lower()}|{'--.Α'.capitalize()}|{'--.Α'.title()}|{'--.Α'.swapcase()}|{'--.Α'|title}|{'--.Α'|capitalize}|{'--.Α'|lower}|{'--.Α'|upper})KJ", R"KJ(--.α|--.α|--.Α|--.α|--.α|--.α|--.α|--.Α)KJ", true},
+    {R"KJ({'--.Σ'.lower()}|{'--.Σ'.capitalize()}|{'--.Σ'.title()}|{'--.Σ'.swapcase()}|{'--.Σ'|title}|{'--.Σ'|capitalize}|{'--.Σ'|lower}|{'--.Σ'|upper})KJ", R"KJ(--.σ|--.σ|--.Σ|--.σ|--.σ|--.σ|--.σ|--.Σ)KJ", true},
+    {R"KJ({'--.σ'.lower()}|{'--.σ'.capitalize()}|{'--.σ'.title()}|{'--.σ'.swapcase()}|{'--.σ'|title}|{'--.σ'|capitalize}|{'--.σ'|lower}|{'--.σ'|upper})KJ", R"KJ(--.σ|--.σ|--.Σ|--.Σ|--.σ|--.σ|--.σ|--.Σ)KJ", true},
+    {R"KJ({'--..'.lower()}|{'--..'.capitalize()}|{'--..'.title()}|{'--..'.swapcase()}|{'--..'|title}|{'--..'|capitalize}|{'--..'|lower}|{'--..'|upper})KJ", R"KJ(--..|--..|--..|--..|--..|--..|--..|--..)KJ", true},
+    {R"KJ({'--.­'.lower()}|{'--.­'.capitalize()}|{'--.­'.title()}|{'--.­'.swapcase()}|{'--.­'|title}|{'--.­'|capitalize}|{'--.­'|lower}|{'--.­'|upper})KJ", R"KJ(--.­|--.­|--.­|--.­|--.­|--.­|--.­|--.­)KJ", true},
+    {R"KJ({'--. '.lower()}|{'--. '.capitalize()}|{'--. '.title()}|{'--. '.swapcase()}|{'--. '|title}|{'--. '|capitalize}|{'--. '|lower}|{'--. '|upper})KJ", R"KJ(--. |--. |--. |--. |--. |--. |--. |--. )KJ", true},
+    {R"KJ({'--.-'.lower()}|{'--.-'.capitalize()}|{'--.-'.title()}|{'--.-'.swapcase()}|{'--.-'|title}|{'--.-'|capitalize}|{'--.-'|lower}|{'--.-'|upper})KJ", R"KJ(--.-|--.-|--.-|--.-|--.-|--.-|--.-|--.-)KJ", true},
+    {R"KJ({'--­Α'.lower()}|{'--­Α'.capitalize()}|{'--­Α'.title()}|{'--­Α'.swapcase()}|{'--­Α'|title}|{'--­Α'|capitalize}|{'--­Α'|lower}|{'--­Α'|upper})KJ", R"KJ(--­α|--­α|--­Α|--­α|--­α|--­α|--­α|--­Α)KJ", true},
+    {R"KJ({'--­Σ'.lower()}|{'--­Σ'.capitalize()}|{'--­Σ'.title()}|{'--­Σ'.swapcase()}|{'--­Σ'|title}|{'--­Σ'|capitalize}|{'--­Σ'|lower}|{'--­Σ'|upper})KJ", R"KJ(--­σ|--­σ|--­Σ|--­σ|--­σ|--­σ|--­σ|--­Σ)KJ", true},
+    {R"KJ({'--­σ'.lower()}|{'--­σ'.capitalize()}|{'--­σ'.title()}|{'--­σ'.swapcase()}|{'--­σ'|title}|{'--­σ'|capitalize}|{'--­σ'|lower}|{'--­σ'|upper})KJ", R"KJ(--­σ|--­σ|--­Σ|--­Σ|--­σ|--­σ|--­σ|--­Σ)KJ", true},
+    {R"KJ({'--­.'.lower()}|{'--­.'.capitalize()}|{'--­.'.title()}|{'--­.'.swapcase()}|{'--­.'|title}|{'--­.'|capitalize}|{'--­.'|lower}|{'--­.'|upper})KJ", R"KJ(--­.|--­.|--­.|--­.|--­.|--­.|--­.|--­.)KJ", true},
+    {R"KJ({'--­­'.lower()}|{'--­­'.capitalize()}|{'--­­'.title()}|{'--­­'.swapcase()}|{'--­­'|title}|{'--­­'|capitalize}|{'--­­'|lower}|{'--­­'|upper})KJ", R"KJ(--­­|--­­|--­­|--­­|--­­|--­­|--­­|--­­)KJ", true},
+    {R"KJ({'--­ '.lower()}|{'--­ '.capitalize()}|{'--­ '.title()}|{'--­ '.swapcase()}|{'--­ '|title}|{'--­ '|capitalize}|{'--­ '|lower}|{'--­ '|upper})KJ", R"KJ(--­ |--­ |--­ |--­ |--­ |--­ |--­ |--­ )KJ", true},
+    {R"KJ({'--­-'.lower()}|{'--­-'.capitalize()}|{'--­-'.title()}|{'--­-'.swapcase()}|{'--­-'|title}|{'--­-'|capitalize}|{'--­-'|lower}|{'--­-'|upper})KJ", R"KJ(--­-|--­-|--­-|--­-|--­-|--­-|--­-|--­-)KJ", true},
+    {R"KJ({'-- Α'.lower()}|{'-- Α'.capitalize()}|{'-- Α'.title()}|{'-- Α'.swapcase()}|{'-- Α'|title}|{'-- Α'|capitalize}|{'-- Α'|lower}|{'-- Α'|upper})KJ", R"KJ(-- α|-- α|-- Α|-- α|-- Α|-- α|-- α|-- Α)KJ", true},
+    {R"KJ({'-- Σ'.lower()}|{'-- Σ'.capitalize()}|{'-- Σ'.title()}|{'-- Σ'.swapcase()}|{'-- Σ'|title}|{'-- Σ'|capitalize}|{'-- Σ'|lower}|{'-- Σ'|upper})KJ", R"KJ(-- σ|-- σ|-- Σ|-- σ|-- Σ|-- σ|-- σ|-- Σ)KJ", true},
+    {R"KJ({'-- σ'.lower()}|{'-- σ'.capitalize()}|{'-- σ'.title()}|{'-- σ'.swapcase()}|{'-- σ'|title}|{'-- σ'|capitalize}|{'-- σ'|lower}|{'-- σ'|upper})KJ", R"KJ(-- σ|-- σ|-- Σ|-- Σ|-- Σ|-- σ|-- σ|-- Σ)KJ", true},
+    {R"KJ({'-- .'.lower()}|{'-- .'.capitalize()}|{'-- .'.title()}|{'-- .'.swapcase()}|{'-- .'|title}|{'-- .'|capitalize}|{'-- .'|lower}|{'-- .'|upper})KJ", R"KJ(-- .|-- .|-- .|-- .|-- .|-- .|-- .|-- .)KJ", true},
+    {R"KJ({'-- ­'.lower()}|{'-- ­'.capitalize()}|{'-- ­'.title()}|{'-- ­'.swapcase()}|{'-- ­'|title}|{'-- ­'|capitalize}|{'-- ­'|lower}|{'-- ­'|upper})KJ", R"KJ(-- ­|-- ­|-- ­|-- ­|-- ­|-- ­|-- ­|-- ­)KJ", true},
+    {R"KJ({'--  '.lower()}|{'--  '.capitalize()}|{'--  '.title()}|{'--  '.swapcase()}|{'--  '|title}|{'--  '|capitalize}|{'--  '|lower}|{'--  '|upper})KJ", R"KJ(--  |--  |--  |--  |--  |--  |--  |--  )KJ", true},
+    {R"KJ({'-- -'.lower()}|{'-- -'.capitalize()}|{'-- -'.title()}|{'-- -'.swapcase()}|{'-- -'|title}|{'-- -'|capitalize}|{'-- -'|lower}|{'-- -'|upper})KJ", R"KJ(-- -|-- -|-- -|-- -|-- -|-- -|-- -|-- -)KJ", true},
+    {R"KJ({'---Α'.lower()}|{'---Α'.capitalize()}|{'---Α'.title()}|{'---Α'.swapcase()}|{'---Α'|title}|{'---Α'|capitalize}|{'---Α'|lower}|{'---Α'|upper})KJ", R"KJ(---α|---α|---Α|---α|---Α|---α|---α|---Α)KJ", true},
+    {R"KJ({'---Σ'.lower()}|{'---Σ'.capitalize()}|{'---Σ'.title()}|{'---Σ'.swapcase()}|{'---Σ'|title}|{'---Σ'|capitalize}|{'---Σ'|lower}|{'---Σ'|upper})KJ", R"KJ(---σ|---σ|---Σ|---σ|---Σ|---σ|---σ|---Σ)KJ", true},
+    {R"KJ({'---σ'.lower()}|{'---σ'.capitalize()}|{'---σ'.title()}|{'---σ'.swapcase()}|{'---σ'|title}|{'---σ'|capitalize}|{'---σ'|lower}|{'---σ'|upper})KJ", R"KJ(---σ|---σ|---Σ|---Σ|---Σ|---σ|---σ|---Σ)KJ", true},
+    {R"KJ({'---.'.lower()}|{'---.'.capitalize()}|{'---.'.title()}|{'---.'.swapcase()}|{'---.'|title}|{'---.'|capitalize}|{'---.'|lower}|{'---.'|upper})KJ", R"KJ(---.|---.|---.|---.|---.|---.|---.|---.)KJ", true},
+    {R"KJ({'---­'.lower()}|{'---­'.capitalize()}|{'---­'.title()}|{'---­'.swapcase()}|{'---­'|title}|{'---­'|capitalize}|{'---­'|lower}|{'---­'|upper})KJ", R"KJ(---­|---­|---­|---­|---­|---­|---­|---­)KJ", true},
+    {R"KJ({'--- '.lower()}|{'--- '.capitalize()}|{'--- '.title()}|{'--- '.swapcase()}|{'--- '|title}|{'--- '|capitalize}|{'--- '|lower}|{'--- '|upper})KJ", R"KJ(--- |--- |--- |--- |--- |--- |--- |--- )KJ", true},
+    {R"KJ({'----'.lower()}|{'----'.capitalize()}|{'----'.title()}|{'----'.swapcase()}|{'----'|title}|{'----'|capitalize}|{'----'|lower}|{'----'|upper})KJ", R"KJ(----|----|----|----|----|----|----|----)KJ", true},
+};
+static void run_bulk_p6sigma() {
+    for (const auto& c : BULK_p6sigma) {
+        KjResult r = kj_render(c.t, kj_obj({}));
+        const bool good = c.ok ? (r.ok && r.out == c.e) : !r.ok;
+        CHECK(good);
+        if (!good) printf("   bulk p6sigma\n   template [%s]\n   expected [%s%s]\n   got      [%s]\n", c.t, c.ok ? "" : "<error> ", c.e, r.ok ? r.out.c_str() : ("<<ERROR: " + r.error + ">>").c_str());
+    }
+}
+
 void test_kjinja_py_bulk() {
     run_bulk_printf();
     run_bulk_numops();
@@ -31368,4 +37231,5 @@ void test_kjinja_py_bulk() {
     run_bulk_slices();
     run_bulk_fmtspec();
     run_bulk_generators();
+    run_bulk_p6sigma();
 }
