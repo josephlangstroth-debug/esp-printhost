@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 GP=${GATE_PREFIX:-}   # prefix of every cluster job / copy name
-export JOGELAB_NODE=${JOGELAB_NODE:-jogewindows}   # the macstudio GCC 15 -Werror=free-nonheap-object false positive (as-built, Task 13)
+export JOGELAB_NODE=${JOGELAB_NODE:-jogewindows}   # the -O0 coverage and ASan builds outlast the job time limit on the small nodes (beelink, Dec 2026); the macstudio GCC 15 build is fixed (post-merge fixes A)
 LOG=${TMPDIR:-/tmp}/cfg-gate.$$; mkdir -p "$LOG"
 FAILED=""
 want() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
