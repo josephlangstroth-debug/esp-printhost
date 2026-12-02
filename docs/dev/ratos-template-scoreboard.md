@@ -24,7 +24,7 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 35034 passed after probe round 6 (29586 after round 5, 27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 35781 passed after probe round 7 (35034 after round 6, 29586 after round 5, 27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
 0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
@@ -55,6 +55,7 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-12-01 | probe round 4, see below | 936 / 0 | a fourth independent probe (undefined values, idioms): 10 silently wrong findings, 15 fail-closed, 16 wrong-kind (the process abort is listed in the last two classes); filter/test parsing, `Undefined[Undefined]`, `replace`/`map`/`tojson`/`truncate`/`trim` arguments, range and dict-view classes, numeric dunders, folding of constant subscripts, the `action_*` calling conventions; 25684 -> 27051 tests; golden unchanged |
 | 2026-12-01 | probe round 5, see below | 936 / 0 | a fifth independent probe (filters and tests): 11 silently wrong findings, 11 fail-closed, 8 wrong-kind (the testers' template count is not given); test keywords (`sameas(other=)`, `divisibleby(num=)`, `in(seq=)`), a parameter given twice, `select`/`reject` families (`test=`, lazy names), `replace` keywords, `tojson` of ranges/views/generators, string filters on ranges and views, `values()` view equality, `reverse` of an Undefined, `|attr` on ranges, the loop object, `striptags` entities, Unicode digits in `int`/`float`/`isdigit`; 27051 -> 29586 tests; golden unchanged |
 | 2026-12-01 | probe round 6, see below | 936 / 0 | a sixth independent probe (numbers and strings; the testers ran a 121k-template numbers batch, a 41k strings sweep and more, the total is not stated; 9 silently wrong findings, 12 fail-closed, 6 wrong-kind): `Test` nodes folded like filters (`-2 ** (3 is even)`), `filesizeformat` of 1e24, `format`/`safe` of ranges and views, huge star widths, tab sizes and indents, `count` of an empty needle in an inverted range, Final_Sigma in every case method, `map`/`select` of method names, the llama.cpp globals, float `round` precision, `format_map`, `range in dict`; 29586 -> 35034 tests; golden unchanged |
+| 2026-12-01 | probe round 7, see below | 936 / 0 | a seventh independent probe (containers and control flow; about 154,000 container templates, a 1510-template loop-filter family, a 1745-template method/keyword probe and fuzz batches; the total is not stated): 21 silently wrong findings, 13 fail-closed, 10 wrong-kind; generators that read their source when consumed (`select`/`reject`/`map`/`unique`/`batch`/`slice`/`reverse` of a list), the for loop as an iterator (the inline `if` runs when an item is pulled, `loop.last`/`nextitem`/`length` look ahead), receiver before arguments, subscript/call/macro-signature parse rules, `{#-#}`, `{-+`, Unicode spaces in tags, str-method duplicate keywords, view equality, Unicode digit attribute names, the `caller` rules; 35034 -> 35781 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -272,6 +273,30 @@ Left and documented under "Known gaps" in `VENDORED.md`: the libm last digit, no
 
 Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 35034 passed, 0 failed (29586 before; 14 groups `p6*`
 and the `p6sigma` bulk in `tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2).
+
+## Probe round 7 (a seventh independent probe, containers and control flow)
+
+The testers ran about 154,000 container templates (21k of them failing in both engines, 1,900 failing only in kjinja), a 1510-template family of loops with an
+inline `if`, a 1745-template method and keyword probe, a 5643-template error-class comparison and several fuzz batches. They reported 21 silently wrong
+findings, 13 where kjinja raises and Jinja2 renders, and 10 where the error kind differs. Every finding's template (and a family of neighbours around it, about
+650 templates in 15 groups `p7*`) is in `tools/kjinja_gen_py_tests.py` with the expected string computed by Jinja2 2.11.3; all of them reproduced.
+The only one a macro could plausibly write was the lazy inline `if` of a `for` loop (`for p in pts if not ns.found`): Jinja2 tests each item when the loop asks for it,
+kjinja tested all of them first, so the find-first idiom printed every item. Fixed together with its relatives:
+
+* the `for` loop now runs on a Python-style iterator: the filter runs per item, a list is read live and a finished list iterator stays finished, a dict or view
+  raises when its size changes, and `loop.last`, `loop.nextitem`, `loop.length`, `loop.revindex` take the next item out of the iterator early as Jinja2 does (which also
+  ends the `append ... if loop.last` infinite loop); there is one `loop` object per loop;
+* `select`, `reject`, `selectattr`, `rejectattr`, `map`, `batch`, `slice`, `unique` and `reverse` of a list are lazy generators that read their source when consumed
+  (later changes show; nothing raises until consumed; `not 2|unique` and `[[1]]|unique` unconsumed are fine);
+* a method call evaluates its receiver before its arguments; `{#-#}`, `{-+`, NBSP and the other Python spaces inside a tag; subscripts without a trailing comma and
+  with at most three slice parts; `*`/`**` argument order, a positional after a keyword, a keyword given twice through `**`, trailing comma in a macro signature;
+  `a if b if c`; `namespace(not=1)`; str methods with a parameter given twice; empty keys/items views equal; Unicode digit attribute names; `format`/`%` of dict views;
+  `dict.update` of 2-character strings; `pop` argument order; the `caller` rules (only a loaded name counts, `caller=` by keyword, `<Macro anonymous>`, `|default` of a macro).
+
+Left and documented under "Round 7 leftovers" in `VENDORED.md`: a loop over `l|select` (and the other lazy filters) whose body changes `l`, call blocks that forward the
+outer `caller`, `'nan'|float` as a constant outside a call argument, dunders and `format_map` of a non-mapping, `random` of a view, and a handful of error classes.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 35781 passed, 0 failed (35034 before).
 
 ## What the first measurement said
 
