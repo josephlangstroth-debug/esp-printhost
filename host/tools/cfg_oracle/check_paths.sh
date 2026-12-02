@@ -44,9 +44,12 @@ else
 	fail "d: $G is missing, the macro-name check cannot run"
 fi
 
-M2=$(git log --merges -i --grep='ratos-on-esp' -1 --format=%H)
-d=$(git diff "$M2^2" HEAD -- host/CMakeLists.txt | grep -E '^[+-]' | grep -v -E '^(\+\+\+|---)')
-[ "$d" = "+include(cmake/cfg.cmake)" ] || fail "e: host/CMakeLists.txt differs from $M2^2 by: $(echo "$d" | tr '\n' ' ')"
+# Once config-loader is merged into ratos-on-esp, the base is that merge's first parent (the ratos-on-esp side) and the comparison is
+# against the merge commit itself, since later ratos-on-esp work may edit host/CMakeLists.txt for its own reasons.
+MC=$(git log --merges --grep='^Merge config-loader' -1 --format=%H)
+if [ -n "$MC" ]; then BASE="$MC^1"; TIP=$MC; else M2=$(git log --merges -i --grep='ratos-on-esp' -1 --format=%H); BASE="$M2^2"; TIP=HEAD; fi
+d=$(git diff "$BASE" "$TIP" -- host/CMakeLists.txt | grep -E '^[+-]' | grep -v -E '^(\+\+\+|---)')
+[ "$d" = "+include(cmake/cfg.cmake)" ] || fail "e: host/CMakeLists.txt differs from $BASE by: $(echo "$d" | tr '\n' ' ')"
 
 [ "$bad" = 0 ] && echo "check_paths: ok (5 checks)"
 exit "$bad"
