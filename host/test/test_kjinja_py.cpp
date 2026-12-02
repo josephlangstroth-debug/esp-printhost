@@ -15133,6 +15133,1019 @@ static void test_group_p6formatmap() {
     KJP_ERR("p6formatmap040", R"KJ({ s.format_map(d) })KJ", kj_obj({{R"KJ(s)KJ", kj_str(R"KJ({x})KJ")}, {R"KJ(d)KJ", kj_obj({})}}));
 }
 
+// ---- p7lazygen: |select, |reject, |map, |unique, |batch, |slice, |selectattr, |rejectattr and |reverse of a list read the list when the result is consumed, not when the filter is applied (reverse: from the index the last item had)
+static void test_group_p7lazygen() {
+    KJP("p7lazygen000", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 9])KJ");
+    KJP("p7lazygen001", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen002", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen003", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 3, 1])KJ");
+    KJP("p7lazygen004", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 5, 6])KJ");
+    KJP("p7lazygen005", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen006", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1, 1])KJ");
+    KJP("p7lazygen007", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 2, 3, 1])KJ");
+    KJP("p7lazygen008", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen009", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen010", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen011", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen012", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen013", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen014", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen015", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen016", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen017", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen018", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3', '1', '9'])KJ");
+    KJP("p7lazygen019", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen020", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3'])KJ");
+    KJP("p7lazygen021", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ(['2', '3', '1'])KJ");
+    KJP("p7lazygen022", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3', '1', '5', '6'])KJ");
+    KJP("p7lazygen023", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '3', '1'])KJ");
+    KJP("p7lazygen024", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ(['3', '2', '1', '1'])KJ");
+    KJP("p7lazygen025", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ(['7', '1', '2', '3', '1'])KJ");
+    KJP("p7lazygen026", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '3', '2', '1'])KJ");
+    KJP("p7lazygen027", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 9])KJ");
+    KJP("p7lazygen028", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen029", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen030", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 3, 1])KJ");
+    KJP("p7lazygen031", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 5, 6])KJ");
+    KJP("p7lazygen032", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p7lazygen033", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1])KJ");
+    KJP("p7lazygen034", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 2, 3])KJ");
+    KJP("p7lazygen035", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2])KJ");
+    KJP("p7lazygen036", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 1], [9]])KJ");
+    KJP("p7lazygen037", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen038", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3]])KJ");
+    KJP("p7lazygen039", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([[2, 3], [1]])KJ");
+    KJP("p7lazygen040", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 1], [5, 6]])KJ");
+    KJP("p7lazygen041", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 3], [1]])KJ");
+    KJP("p7lazygen042", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([[3, 2], [1, 1]])KJ");
+    KJP("p7lazygen043", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([[7, 1], [2, 3], [1]])KJ");
+    KJP("p7lazygen044", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 3], [2, 1]])KJ");
+    KJP("p7lazygen045", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2, 3], [1, 9]])KJ");
+    KJP("p7lazygen046", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([[], []])KJ");
+    KJP("p7lazygen047", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3]])KJ");
+    KJP("p7lazygen048", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([[2, 3], [1]])KJ");
+    KJP("p7lazygen049", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2, 3], [1, 5, 6]])KJ");
+    KJP("p7lazygen050", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 3], [1]])KJ");
+    KJP("p7lazygen051", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([[3, 2], [1, 1]])KJ");
+    KJP("p7lazygen052", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([[7, 1, 2], [3, 1]])KJ");
+    KJP("p7lazygen053", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 3], [2, 1]])KJ");
+    KJP("p7lazygen054", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 9])KJ");
+    KJP("p7lazygen055", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen056", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen057", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 3, 1])KJ");
+    KJP("p7lazygen058", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 5, 6])KJ");
+    KJP("p7lazygen059", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen060", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1, 1])KJ");
+    KJP("p7lazygen061", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 2, 3, 1])KJ");
+    KJP("p7lazygen062", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen063", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen064", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen065", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen066", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen067", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen068", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen069", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen070", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen071", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen072", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen073", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen074", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen075", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen076", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen077", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen078", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 1, 2, 3])KJ");
+    KJP("p7lazygen079", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1, 7])KJ");
+    KJP("p7lazygen080", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1])KJ");
+    KJP("p7lazygen081", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 9])KJ");
+    KJP("p7lazygen082", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen083", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen084", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 3, 1])KJ");
+    KJP("p7lazygen085", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 5, 6])KJ");
+    KJP("p7lazygen086", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen087", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1, 1])KJ");
+    KJP("p7lazygen088", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 2, 3, 1])KJ");
+    KJP("p7lazygen089", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen090", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 9])KJ");
+    KJP("p7lazygen091", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen092", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen093", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 3, 1])KJ");
+    KJP("p7lazygen094", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1, 5, 6])KJ");
+    KJP("p7lazygen095", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen096", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1, 1])KJ");
+    KJP("p7lazygen097", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 2, 3, 1])KJ");
+    KJP("p7lazygen098", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1])KJ");
+    KJP("p7lazygen099", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1, 9])KJ");
+    KJP("p7lazygen100", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen101", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p7lazygen102", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 1])KJ");
+    KJP("p7lazygen103", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1, 5])KJ");
+    KJP("p7lazygen104", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen105", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 1, 1])KJ");
+    KJP("p7lazygen106", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([7, 1, 3, 1])KJ");
+    KJP("p7lazygen107", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    KJP("p7lazygen108", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen109", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen110", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen111", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.pop(0) %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen112", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.extend([5,6]) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 6])KJ");
+    KJP("p7lazygen113", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.remove(2) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen114", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.sort(reverse=true) %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen115", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.insert(0, 7) %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen116", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{% set _ = x.reverse() %}{ g|list })KJ", kj_obj({}), R"KJ([2])KJ");
+    KJP("p7lazygen117", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1][])KJ");
+    KJP("p7lazygen118", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([][])KJ");
+    KJP("p7lazygen119", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3', '1'][])KJ");
+    KJP("p7lazygen120", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3][])KJ");
+    KJP("p7lazygen121", R"KJ({% set x = [1,2,3,1] %}{% set g = x|batch(2) %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 1]][])KJ");
+    KJP("p7lazygen122", R"KJ({% set x = [1,2,3,1] %}{% set g = x|slice(2) %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 1]][])KJ");
+    KJP("p7lazygen123", R"KJ({% set x = [1,2,3,1] %}{% set g = x|selectattr('real') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1][])KJ");
+    KJP("p7lazygen124", R"KJ({% set x = [1,2,3,1] %}{% set g = x|rejectattr('real') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([][])KJ");
+    KJP("p7lazygen125", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 2, 1][])KJ");
+    KJP("p7lazygen126", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map(attribute='real') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1][])KJ");
+    KJP("p7lazygen127", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('abs') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3, 1][])KJ");
+    KJP("p7lazygen128", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select('odd') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1][])KJ");
+    KJP("p7lazygen129", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reject('odd') %}{ g|list }{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([2][])KJ");
+    KJP("p7lazygen130", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select %}{% set _ = x.append(9) %}{ g|first }{ g|list })KJ", kj_obj({}), R"KJ(1[2, 3, 1, 9])KJ");
+    KJP("p7lazygen131", R"KJ({% set x = [1,2,3,1] %}{% set g = x|map('string') %}{% set _ = x.append(9) %}{ g|first }{ g|list })KJ", kj_obj({}), R"KJ(1['2', '3', '1', '9'])KJ");
+    KJP("p7lazygen132", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique %}{% set _ = x.append(9) %}{ g|first }{ g|list })KJ", kj_obj({}), R"KJ(1[2, 3, 9])KJ");
+    KJP("p7lazygen133", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse %}{% set _ = x.append(9) %}{ g|first }{ g|list })KJ", kj_obj({}), R"KJ(1[3, 2, 1])KJ");
+    KJP("p7lazygen134", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select|map('string') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3', '1', '9'])KJ");
+    KJP("p7lazygen135", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select|select('odd') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1, 9])KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7lazygen136", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select|list|length %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}));
+    KJP("p7lazygen137", R"KJ({% set x = [1,2,3,1] %}{% set g = x|select|batch(2) %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 1], [9]])KJ");
+    KJP("p7lazygen138", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique|map('string') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '2', '3', '9'])KJ");
+    KJP("p7lazygen139", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique|select('odd') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 9])KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7lazygen140", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique|list|length %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}));
+    KJP("p7lazygen141", R"KJ({% set x = [1,2,3,1] %}{% set g = x|unique|batch(2) %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 9]])KJ");
+    KJP("p7lazygen142", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse|map('string') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ(['1', '3', '2', '1'])KJ");
+    KJP("p7lazygen143", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse|select('odd') %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 3, 1])KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7lazygen144", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse|list|length %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}));
+    KJP("p7lazygen145", R"KJ({% set x = [1,2,3,1] %}{% set g = x|reverse|batch(2) %}{% set _ = x.append(9) %}{ g|list })KJ", kj_obj({}), R"KJ([[1, 3], [2, 1]])KJ");
+    KJP("p7lazygen146", R"KJ({% set l=[[1],[2]] %}{% set g=l|map('sum') %}{% set _=l[0].append(5) %}{ g|list })KJ", kj_obj({}), R"KJ([6, 2])KJ");
+    KJP("p7lazygen147", R"KJ({% set l=[{'v':1}] %}{% set g=l|map(attribute='v') %}{% set _=l[0].update({'v':9}) %}{ g|list })KJ", kj_obj({}), R"KJ([9])KJ");
+    KJP("p7lazygen148", R"KJ({% set lim=[1,2] %}{% set g=[1,2,3]|select('in', lim) %}{% set _=lim.append(3) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2, 3])KJ");
+    KJP("p7lazygen149", R"KJ({% set l=[1,2,3] %}{% set g=l|reverse %}{% set _=l.pop() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen150", R"KJ({% set l=[1,2,3] %}{% set g=l|reverse %}{% set _=l.append(4) %}{ g|list })KJ", kj_obj({}), R"KJ([3, 2, 1])KJ");
+    KJP("p7lazygen151", R"KJ({% set l=[1,2,3] %}{% set g=l|reverse %}{% set _=l.insert(0, 4) %}{ g|list })KJ", kj_obj({}), R"KJ([2, 1, 4])KJ");
+    KJP("p7lazygen152", R"KJ({% set l=[1,2,3] %}{% set g=l|reverse %}{% set _=l.clear() %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen153", R"KJ({% set l=[] %}{% set g=l|reverse %}{% set _=l.append(4) %}{ g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen154", R"KJ({% set d={'a':1} %}{% set g=d.values()|select %}{% set _=d.update({'b':2}) %}{ g|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7lazygen155", R"KJ({% set d={'a':1} %}{% set g=d.items()|map('string') %}{% set _=d.update({'b':2}) %}{ g|list })KJ", kj_obj({}), R"KJ(["('a', 1)", "('b', 2)"])KJ");
+    KJP("p7lazygen156", R"KJ({% set d={'a':1} %}{% set g=d.keys()|unique %}{% set _=d.update({'b':2}) %}{ g|list })KJ", kj_obj({}), R"KJ(['a', 'b'])KJ");
+    // python: TypeError: object of type 'generator' has no len()
+    KJP_ERR("p7lazygen157", R"KJ({% set x = [1,2] %}{% set g = x|select %}{ g|length })KJ", kj_obj({}));
+    KJP("p7lazygen158", R"KJ({% set x = [1,2] %}{% set g = x|map('string') %}{ g[0] })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7lazygen159", R"KJ({% set a = [3,1] %}{% set g = a|select %}{% set a = [9] %}{ g|list })KJ", kj_obj({}), R"KJ([3, 1])KJ");
+    KJP("p7lazygen160", R"KJ({% set l = [1,2,3] %}{% macro f(v) %}{ v|list }{% endmacro %}{% set g = l|select %}{% set _ = l.append(4) %}{ f(g) })KJ", kj_obj({}), R"KJ([1, 2, 3, 4])KJ");
+    KJP("p7lazygen161", R"KJ({% macro mk(l) %}{ l|select }{% endmacro %}{% set l = [1] %}{ mk(l)|length })KJ", kj_obj({}), R"KJ(53)KJ");
+    KJP("p7lazygen162", R"KJ({% macro mk(l) %}{{ 'g': l|select }}{% endmacro %}{% set r = mk([1,0,2]) %}{ r.g|list })KJ", kj_obj({}), R"KJ([])KJ");
+    KJP("p7lazygen163", R"KJ({% macro mk(l) %}{% set g = l|select %}{% set _ = l.append(7) %}{ g|list }{% endmacro %}{ mk([1,0,2]) })KJ", kj_obj({}), R"KJ([1, 2, 7])KJ");
+    KJP("p7lazygen164", R"KJ({% set ns = namespace(g=none) %}{% for i in [1] %}{% set ns.g = [i, 0, 2]|select %}{% endfor %}{ ns.g|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7lazygen165", R"KJ({% set ns = namespace(l=[1]) %}{% set ns.g = ns.l|select %}{% set _ = ns.l.append(5) %}{ ns.g|list })KJ", kj_obj({}), R"KJ([1, 5])KJ");
+}
+
+// ---- p7lazyerr: an unconsumed |select, |map, |unique, |batch or |slice is a generator that has not run: a bad name, a bad input or a bad argument only raises when it is consumed
+static void test_group_p7lazyerr() {
+    KJP("p7lazyerr000", R"KJ({% set g = [[1],[2]]|unique %}{ g is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr001", R"KJ({% set g = [[1],[2]]|unique %}{ g|upper|length > 0 })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr002", R"KJ({% set g = [[1],[2]]|unique %}{ g.__class__ })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(<class 'generator'>)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p7lazyerr003", R"KJ({% set g = [[1],[2]]|unique %}{ g|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr004", R"KJ({ [1,2]|map('list') is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7lazyerr005", R"KJ({ [1,2]|map('list')|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr006", R"KJ({ [1,2]|select('nosuch') is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("p7lazyerr007", R"KJ({ [1,2]|select('nosuch')|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr008", R"KJ({ []|select('nosuch')|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([])KJ");
+    KJP("p7lazyerr009", R"KJ({ [1,2]|map('nosuch') is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: TemplateRuntimeError: no filter named 'nosuch'
+    KJP_ERR("p7lazyerr010", R"KJ({ [1,2]|map('nosuch')|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr011", R"KJ({ [1,2]|selectattr('a', 'nosuch') is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("p7lazyerr012", R"KJ({ [{'a':1}]|selectattr('a', 'nosuch')|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr013", R"KJ({ 5|unique is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr014", R"KJ({ not 2|unique })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(False)KJ");
+    KJP("p7lazyerr015", R"KJ({ (true) if x|unique else not 3 })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr016", R"KJ({ -(2)|unique is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7lazyerr017", R"KJ({ 5|unique|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr018", R"KJ({ 5|batch(2) is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr019", R"KJ({ 5|select is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr020", R"KJ({ 5|map('string') is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr021", R"KJ({ 'abc'|slice(nosuch) is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p7lazyerr022", R"KJ({ 'abc'|slice(nosuch)|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr023", R"KJ({ 5|batch(nosuch) is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    KJP("p7lazyerr024", R"KJ({ [1]|batch(nosuch)|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ([[1]])KJ");
+    KJP("p7lazyerr025", R"KJ({ [1]|map is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p7lazyerr026", R"KJ({ [1]|map|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr027", R"KJ({ [1]|selectattr is defined })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(True)KJ");
+    // python: FilterArgumentError: Missing parameter for attribute name
+    KJP_ERR("p7lazyerr028", R"KJ({ [1]|selectattr|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    // python: FilterArgumentError: map requires a filter argument
+    KJP_ERR("p7lazyerr029", R"KJ({ []|map|list })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr030", R"KJ({% if [[1]]|unique %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(Y)KJ");
+    KJP("p7lazyerr031", R"KJ({% if [1,2]|select('nosuch') %}Y{% else %}N{% endif %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(Y)KJ");
+    // python: TemplateRuntimeError: no test named 'nosuch'
+    KJP_ERR("p7lazyerr032", R"KJ({% for x in [1,2]|select('nosuch') %}x{% endfor %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+    KJP("p7lazyerr033", R"KJ({% set g = [1,2]|select('nosuch') %}ok)KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(ok)KJ");
+    KJP("p7lazyerr034", R"KJ({% set g = [[1]]|unique %}ok)KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}), R"KJ(ok)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p7lazyerr035", R"KJ({ [[1],[1]]|unique|first })KJ", kj_obj({{R"KJ(x)KJ", kj_int(0LL)}}));
+}
+
+// ---- p7loopif: a for loop's inline `if` is a generator: each item is tested only when the loop asks for it, after the bodies before it ran (the find-first idiom with a namespace flag); the list, dict or view it reads is the live one; loop.length of a filtered loop takes the rest of the iterator out
+static void test_group_p7loopif() {
+    KJP("p7loopif000", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{i}{% set ns.f = true %}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7loopif001", R"KJ({% set ns = namespace(n=0) %}{% for i in [1,2,3,4] if ns.n < 2 %}{i}{% set ns.n = ns.n + 1 %}{% endfor %}{ns.n})KJ", kj_obj({}), R"KJ(122)KJ");
+    KJP("p7loopif002", R"KJ({% set ns = namespace(l=[]) %}{% for i in [1,2,3] if not ns.l %}{i}{% set _ = ns.l.append(i) %}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7loopif003", R"KJ({% set ns = namespace(n=0) %}{% for i in [1,2,3,4] if i > ns.n %}{i}{% set ns.n = i + 1 %}{% endfor %})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("p7loopif004", R"KJ({% set l = [] %}{% for i in [1,2,3] if l.append(i) is none %}{l}{% endfor %})KJ", kj_obj({}), R"KJ([1][1, 2][1, 2, 3])KJ");
+    KJP("p7loopif005", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2] %}{% for j in [1,2,3] if not ns.f %}{i}{j}{% set ns.f = true %}{% endfor %}{% set ns.f = false %}{% endfor %})KJ", kj_obj({}), R"KJ(1121)KJ");
+    KJP("p7loopif006", R"KJ({% set ns = namespace(f=false) %}{% for p in [[1,2],[3,4],[5,6]] if not ns.f %}{p[0]}{% if p[0] == 3 %}{% set ns.f = true %}{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("p7loopif007", R"KJ({% set ns = namespace(f=false) %}{% for a, b in [[1,2],[3,4],[5,6]] if not ns.f %}{a}{b}{% set ns.f = true %}{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7loopif008", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{i}{loop.index}{loop.length}{loop.last}{% set ns.f = true %}{% endfor %})KJ", kj_obj({}), R"KJ(113False223False333True)KJ");
+    KJP("p7loopif009", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{i}{loop.nextitem}{% set ns.f = true %}{% endfor %})KJ", kj_obj({}), R"KJ(122)KJ");
+    KJP("p7loopif010", R"KJ({% set ns = namespace(n=0) %}{% for i in [1,2,3,4,5] if ns.n < 3 %}{i}{loop.previtem}{% set ns.n = ns.n + 1 %}{% endfor %})KJ", kj_obj({}), R"KJ(12132)KJ");
+    KJP("p7loopif011", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{i}{% else %}E{% endfor %})KJ", kj_obj({}), R"KJ(123)KJ");
+    KJP("p7loopif012", R"KJ({% set ns = namespace(f=true) %}{% for i in [1,2,3] if not ns.f %}{i}{% else %}E{% endfor %})KJ", kj_obj({}), R"KJ(E)KJ");
+    KJP("p7loopif013", R"KJ({% set l = [1,2,3,4,5,6] %}{% for i in l if i is odd %}{i}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(13[1, 2, 3, 4])KJ");
+    KJP("p7loopif014", R"KJ({% set l = [1,2,3] %}{% for i in l if i is odd %}{% set _ = l.append(5) if loop.first %}{i}{% endfor %})KJ", kj_obj({}), R"KJ(135)KJ");
+    KJP("p7loopif015", R"KJ({% set l = [1,2,3] %}{% for i in l if i > 1 %}{i}{% set _ = l.append(i + 10) if l|length < 6 %}{% endfor %})KJ", kj_obj({}), R"KJ(23121322)KJ");
+    KJP("p7loopif016", R"KJ({% set l = [1,2,3,4] %}{% for i in l if i %}{i}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(13[3, 4])KJ");
+    KJP("p7loopif017", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d.keys() if d[k] < 5 %}{k}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p7loopif018", R"KJ({% set d = {'a':1,'b':2} %}{% for k in d if d[k] < 5 %}{k}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p7loopif019", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d.values() if x > 0 %}{x}{% set _ = d.update({'b':-9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7loopif020", R"KJ({% set d = {'a':1,'b':2} %}{% for k, v in d.items() if v > 0 %}{k}{v}{% set _ = d.update({'b':-9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(a1)KJ");
+    KJP("p7loopif021", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d.values() if x < 5 %}{x}{loop.nextitem}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(122)KJ");
+    KJP("p7loopif022", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d.values() %}{x}{loop.nextitem}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(122)KJ");
+    KJP("p7loopif023", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d.values() %}{x}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(19)KJ");
+    KJP("p7loopif024", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d.values() %}{x}{loop.last}{% set _ = d.update({'b':9}) %}{% endfor %})KJ", kj_obj({}), R"KJ(1False2True)KJ");
+    KJP("p7loopif025", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d %}{x}{loop.last}{% set _ = d.__setitem__('c', 3) if loop.last %}{% endfor %})KJ", kj_obj({}), R"KJ(aFalsebTrue)KJ");
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("p7loopif026", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d %}{x}{% set _ = d.__setitem__('c', 3) %}{% endfor %})KJ", kj_obj({}));
+    // python: RuntimeError: dictionary changed size during iteration
+    KJP_ERR("p7loopif027", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d if x %}{x}{% set _ = d.clear() %}{% endfor %})KJ", kj_obj({}));
+    KJP("p7loopif028", R"KJ({% set d = {'a':1,'b':2} %}{% for x in d %}{x}{loop.last}{% set _ = d.clear() if loop.last %}{% endfor %})KJ", kj_obj({}), R"KJ(aFalsebTrue)KJ");
+    KJP("p7loopif029", R"KJ({% for i in [1,2,3] if i is odd %}{loop.length}{loop.revindex}{loop.revindex0}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(221False210True)KJ");
+    KJP("p7loopif030", R"KJ({% for i in [1,2,3,4] if i is even %}{loop.index}{loop.length}{loop.nextitem}{loop.previtem}{% endfor %})KJ", kj_obj({}), R"KJ(124222)KJ");
+    KJP("p7loopif031", R"KJ({% for i in [1,2,3] if i > 5 %}{i}{% else %}none{% endfor %})KJ", kj_obj({}), R"KJ(none)KJ");
+    KJP("p7loopif032", R"KJ({% for i in [1,2,3]|select('odd') %}{loop.length}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(2False2True)KJ");
+    KJP("p7loopif033", R"KJ({% for i in [1,2,3]|select('odd') %}{loop.index}{loop.revindex}{loop.nextitem}{% endfor %})KJ", kj_obj({}), R"KJ(12321)KJ");
+    KJP("p7loopif034", R"KJ({% for i in range(3) %}{loop.length}{loop.revindex}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(33False32False31True)KJ");
+    KJP("p7loopif035", R"KJ({% for i in (1,2,3) %}{loop.length}{loop.revindex0}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(32False31False30True)KJ");
+    KJP("p7loopif036", R"KJ({% for c in 'abc' %}{loop.length}{loop.nextitem}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(3bFalse3cFalse3True)KJ");
+    KJP("p7loopif037", R"KJ({% for i in [1,2,3] %}{loop.nextitem}{loop.previtem}{% endfor %})KJ", kj_obj({}), R"KJ(2312)KJ");
+    KJP("p7loopif038", R"KJ({% for i in [1,2,3] %}{ loop }{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/3><LoopContext 2/3><LoopContext 3/3>)KJ");
+    KJP("p7loopif039", R"KJ({% for i in [1,2,3] if i is odd %}{ loop }{% endfor %})KJ", kj_obj({}), R"KJ(<LoopContext 1/2><LoopContext 2/2>)KJ");
+    KJP("p7loopif040", R"KJ({% for i in [1,2,3] %}{ loop|length }{ loop.cycle('a','b') }{% endfor %})KJ", kj_obj({}), R"KJ(3a3b3a)KJ");
+    KJP("p7loopif041", R"KJ({% set l = [1,2,3] %}{% for i in l %}{loop.length}{% set _ = l.append(0) if loop.first %}{% endfor %})KJ", kj_obj({}), R"KJ(3333)KJ");
+    KJP("p7loopif042", R"KJ({% set l = [1,2,3] %}{% for i in l %}{% set _ = l.append(0) if loop.first %}{loop.length}{% endfor %})KJ", kj_obj({}), R"KJ(4444)KJ");
+    KJP("p7loopif043", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.revindex}{% set _ = l.pop() if loop.first %}{% endfor %})KJ", kj_obj({}), R"KJ(1322)KJ");
+    KJP("p7loopif044", R"KJ({% set l = [1,2,3] %}{% for i in l|select %}{i}{loop.length}{% set _ = l.append(0) if loop.first %}{% endfor %})KJ", kj_obj({}), R"KJ(132333)KJ");
+    KJP("p7loopif045", R"KJ({% set l = [1,2,3] %}{% for i in l if i %}{loop.length}{i}{% set _ = l.append(4) if loop.first %}{% endfor %})KJ", kj_obj({}), R"KJ(313233)KJ");
+    KJP("p7loopif046", R"KJ({% set l = [1,2,3] %}{% for i in l if i %}{i}{% set _ = l.append(4) if loop.first %}{loop.length}{% endfor %})KJ", kj_obj({}), R"KJ(14243444)KJ");
+    KJP("p7loopif047", R"KJ({% set ns = namespace(s='') %}{% for i in [1,2,3] if (ns.s ~ i)|length < 3 %}{% set ns.s = ns.s ~ i %}{i}{% endfor %}{ns.s})KJ", kj_obj({}), R"KJ(1212)KJ");
+    KJP("p7loopif048", R"KJ({% set ns = namespace(c=0) %}{% for i in [1,2,3] if i is odd and (ns.c == 0 or i > 2) %}{i}{% set ns.c = ns.c + 1 %}{% endfor %})KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("p7loopif049", R"KJ({% macro f(n) %}{% for i in [1,2,3] if i != n %}{i}{% endfor %}{% endmacro %}{ f(2) })KJ", kj_obj({}), R"KJ(13)KJ");
+    KJP("p7loopif050", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{% for j in [1,2] if not ns.f %}{i}{j}{% set ns.f = (j == 1) %}{% endfor %}{% endfor %})KJ", kj_obj({}), R"KJ(11)KJ");
+    KJP("p7loopif051", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f recursive %}{i}{% set ns.f = true %}{% endfor %})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("p7loopif052", R"KJ({% set ns = namespace(f=false) %}{% for i in [[1,[2,3]],[4,[]]] if not ns.f recursive %}{i[0]}{{ loop(i[1]) }}{% set ns.f = (i[0] == 2) %}{% endfor %})KJ", kj_obj({}));
+    KJP("p7loopif053", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3] if not ns.f %}{% if i == 1 %}{% set ns.f = true %}{% endif %}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7loopif054", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3,4] if not ns.f %}{% if i == 2 %}{% set ns.f = true %}{% endif %}{loop.index}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(1False2True)KJ");
+    KJP("p7loopif055", R"KJ({% set ns = namespace(f=false) %}{% for i in [1,2,3,4] if not ns.f %}{% if i == 2 %}{% set ns.f = true %}{% endif %}{loop.index}{loop.length}{% endfor %})KJ", kj_obj({}), R"KJ(14243444)KJ");
+    // python: UndefinedError: 'loop' is undefined
+    KJP_ERR("p7loopif056", R"KJ({% set ns = namespace(k=0) %}{% for i in [1,2,3,4] if loop.index <= 3 or true %}{i}{% endfor %})KJ", kj_obj({}));
+}
+
+// ---- p7looplast: loop.last, loop.nextitem, loop.length and loop.revindex take the next item out of the iterator when they are read (one item of lookahead): a body that changes the list it iterates after reading them differs; an exhausted list iterator stays exhausted
+static void test_group_p7looplast() {
+    KJP("p7looplast000", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.last}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1False2True[3])KJ");
+    KJP("p7looplast001", R"KJ({% set l = [1,2,3] %}{% for i in l %}{loop.last}{i}{% set _ = l.clear() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(False1True2[])KJ");
+    KJP("p7looplast002", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.last}{% set _ = l.extend([7]) if loop.index == 3 %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1False2False3True[1, 2, 3, 7])KJ");
+    KJP("p7looplast003", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.extend([7]) if loop.last %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[1, 2, 3, 7])KJ");
+    KJP("p7looplast004", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.append(7) if loop.last %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[1, 2, 3, 7])KJ");
+    KJP("p7looplast005", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.append(7) if loop.nextitem is undefined %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[1, 2, 3, 7])KJ");
+    KJP("p7looplast006", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.append(7) if loop.index == 3 %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1237[1, 2, 3, 7])KJ");
+    KJP("p7looplast007", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.append(7) if loop.index == 3 and not loop.last %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123[1, 2, 3])KJ");
+    KJP("p7looplast008", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.nextitem}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(122[3])KJ");
+    KJP("p7looplast009", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.pop(0) %}{loop.nextitem}{% endfor %}{l})KJ", kj_obj({}), R"KJ(133[3])KJ");
+    KJP("p7looplast010", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.__setitem__(1, 9) %}{loop.nextitem}{% endfor %}{l})KJ", kj_obj({}), R"KJ(19933[1, 9, 3])KJ");
+    KJP("p7looplast011", R"KJ({% set l = [1,2,3] %}{% for i in l %}{loop.nextitem}{% set _ = l.__setitem__(1, 9) %}{i}{% endfor %}{l})KJ", kj_obj({}), R"KJ(21323[1, 9, 3])KJ");
+    KJP("p7looplast012", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.length}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1323[1])KJ");
+    KJP("p7looplast013", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.revindex}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1322[1])KJ");
+    KJP("p7looplast014", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.revindex0}{loop.length}{% set _ = l.append(0) if loop.first %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1232133030-13[1, 2, 3, 0])KJ");
+    KJP("p7looplast015", R"KJ({% set l = [1,2,3,4] %}{% for i in l %}{i}{loop.last}{% set _ = l.pop() %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1False2False3True[1])KJ");
+    KJP("p7looplast016", R"KJ({% set l = [1,2,3,4] %}{% for i in l %}{i}{loop.last}{% set _ = l.pop(0) %}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1False2True[])KJ");
+    KJP("p7looplast017", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.pop(0) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(13[3])KJ");
+    KJP("p7looplast018", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% set _ = l.append(i) if l|length < 6 %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(123123[1, 2, 3, 1, 2, 3])KJ");
+    KJP("p7looplast019", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{loop.index}{% set _ = l.append(i) if l|length < 5 %}{% endfor %})KJ", kj_obj({}), R"KJ(1122331425)KJ");
+    KJP("p7looplast020", R"KJ({% set l = [1,2] %}{% for i in l %}{i}{loop.last}{% set _ = l.append(3) if loop.first %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1False2False3True[1, 2, 3])KJ");
+    KJP("p7looplast021", R"KJ({% set l = [1,2] %}{% for i in l %}{loop.last}{i}{% set _ = l.append(3) if loop.first %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(False1False2True3[1, 2, 3])KJ");
+    KJP("p7looplast022", R"KJ({% set l = [1] %}{% for i in l %}{i}{loop.last}{% set _ = l.append(2) %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(1True[1, 2])KJ");
+    KJP("p7looplast023", R"KJ({% set l = [1] %}{% for i in l %}{i}{% set _ = l.append(2) if l|length < 3 %}{% endfor %}{l})KJ", kj_obj({}), R"KJ(122[1, 2, 2])KJ");
+    KJP("p7looplast024", R"KJ({% set l = [1,2,3] %}{% for i in l %}{loop.first}{i}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(True1FalseFalse2FalseFalse3True)KJ");
+    KJP("p7looplast025", R"KJ({% set l = [] %}{% for i in l %}{i}{% else %}empty{% endfor %})KJ", kj_obj({}), R"KJ(empty)KJ");
+    KJP("p7looplast026", R"KJ({% set l = [1,2,3] %}{% for i in l %}{% if loop.last %}!{% endif %}{i}{% endfor %})KJ", kj_obj({}), R"KJ(12!3)KJ");
+    KJP("p7looplast027", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{% if not loop.last %},{% endif %}{% endfor %})KJ", kj_obj({}), R"KJ(1,2,3)KJ");
+    // python: TemplateSyntaxError: expected token ':', got '}'
+    KJP_ERR("p7looplast028", R"KJ({% set l = [1,2,3] %}{% for i in l %}{i}{{ ',' if not loop.last }}{% endfor %})KJ", kj_obj({}));
+    KJP("p7looplast029", R"KJ({% set l = [1,2,3] %}{% for i in l %}{ loop.previtem }{ i }{ loop.nextitem }|{% endfor %})KJ", kj_obj({}), R"KJ(12|123|23|)KJ");
+    KJP("p7looplast030", R"KJ({% set l = [1,2,3] %}{% for i in l %}{% set l = [9] %}{i}{loop.last}{% endfor %})KJ", kj_obj({}), R"KJ(1False2False3True)KJ");
+    KJP("p7looplast031", R"KJ({% set ns = namespace(l=[1,2,3]) %}{% for i in ns.l %}{i}{loop.last}{% set ns.l = [7,8] %}{% endfor %})KJ", kj_obj({}), R"KJ(1False2False3True)KJ");
+    KJP("p7looplast032", R"KJ({% set l = [1,2,3] %}{% set ns = namespace(lp=none) %}{% for i in l %}{% set ns.lp = loop %}{% endfor %}{ ns.lp.index }{ ns.lp.first }{ ns.lp.length }{ ns.lp.last })KJ", kj_obj({}), R"KJ(3False3True)KJ");
+    KJP("p7looplast033", R"KJ({% set l = [1,2,3] %}{% set ns = namespace(lp=none) %}{% for i in l if i > 1 %}{% set ns.lp = loop %}{% endfor %}{ ns.lp.index }{ ns.lp.length }{ ns.lp.last }{ ns.lp.nextitem })KJ", kj_obj({}), R"KJ(22True)KJ");
+    KJP("p7looplast034", R"KJ({% set l = [1,2,3] %}{% set ns = namespace(lp=none) %}{% for i in l %}{% set ns.lp = loop %}{% endfor %}{ ns.lp.revindex }{ ns.lp.nextitem })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7looplast035", R"KJ({% set l = [1,2,3] %}{% set ns = namespace(lp=[]) %}{% for i in l %}{% set _ = ns.lp.append(loop) %}{% endfor %}{ ns.lp|map(attribute='index')|list }{ ns.lp|map(attribute='length')|list })KJ", kj_obj({}), R"KJ([3, 3, 3][3, 3, 3])KJ");
+    KJP("p7looplast036", R"KJ({% for i in [1,2,3] %}{% set lp = loop %}{% endfor %}{ lp is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+}
+
+// ---- p7evalorder: a method call evaluates its receiver expression before its arguments (a call, a subscript, a conditional or a filter as the receiver, an attribute of a literal)
+static void test_group_p7evalorder() {
+    KJP("p7evalorder000", R"KJ({% set l = [] %}{ (l.append(1) or [1]).append(l.append(2) or 4) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder001", R"KJ({% set l = [] %}{ (l.append(1) or 'x').replace('x', l.append(2) or 'y') }{l})KJ", kj_obj({}), R"KJ(y[1, 2])KJ");
+    KJP("p7evalorder002", R"KJ({% set l = [] %}{ (l.append(1) or {}).update({'a': l.append(2)}) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder003", R"KJ({% set l = [] %}{ (l.append(1) or [3, 4]).index(l.append(2) or 3) }{l})KJ", kj_obj({}), R"KJ(0[1, 2])KJ");
+    KJP("p7evalorder004", R"KJ({% set l = [] %}{ (l.append(1) or [3, 4]).count(l.append(2) or 3) }{l})KJ", kj_obj({}), R"KJ(1[1, 2])KJ");
+    KJP("p7evalorder005", R"KJ({% set l = [] %}{ (l.append(1) or [3, 4]).extend([l.append(2)]) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder006", R"KJ({% set l = [] %}{ (l.append(1) or [3, 4]).insert(0, l.append(2)) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder007", R"KJ({% set l = [] %}{ (l.append(1) or [3, 4]).pop(l.append(2) or 0) }{l})KJ", kj_obj({}), R"KJ(3[1, 2])KJ");
+    KJP("p7evalorder008", R"KJ({% set l = [] %}{ (l.append(1) or {'a': 1}).get('a', l.append(2)) }{l})KJ", kj_obj({}), R"KJ(1[1, 2])KJ");
+    KJP("p7evalorder009", R"KJ({% set l = [] %}{ (l.append(1) or {'a': 1}).setdefault('b', l.append(2)) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder010", R"KJ({% set l = [] %}{ (l.append(1) or {'a': 1}).pop('a', l.append(2)) }{l})KJ", kj_obj({}), R"KJ(1[1, 2])KJ");
+    KJP("p7evalorder011", R"KJ({% set l = [] %}{ (l.append(1) or 'abc').startswith(l.append(2) or 'a') }{l})KJ", kj_obj({}), R"KJ(True[1, 2])KJ");
+    KJP("p7evalorder012", R"KJ({% set l = [] %}{ (l.append(1) or ',').join([l.append(2) or 'a', 'b']) }{l})KJ", kj_obj({}), R"KJ(a,b[1, 2])KJ");
+    KJP("p7evalorder013", R"KJ({% set l = [] %}{ (l.append(1) or '{}').format(l.append(2)) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder014", R"KJ({% set l = [] %}{ (l.append(1) or 'a').center(l.append(2) or 5) }{l})KJ", kj_obj({}), R"KJ(  a  [1, 2])KJ");
+    KJP("p7evalorder015", R"KJ({% set l = [] %}{ (l.append(1) or 'a,b').split(l.append(2) or ',') }{l})KJ", kj_obj({}), R"KJ(['a', 'b'][1, 2])KJ");
+    KJP("p7evalorder016", R"KJ({% set l = [] %}{ ([[3, 4]][l.append(1) or 0]).index(l.append(2) or 3) }{l})KJ", kj_obj({}), R"KJ(0[1, 2])KJ");
+    KJP("p7evalorder017", R"KJ({% set l = [] %}{ (('x' if l.append(1) is none else 'y')).replace('x', l.append(2) or 'z') }{l})KJ", kj_obj({}), R"KJ(z[1, 2])KJ");
+    KJP("p7evalorder018", R"KJ({% set l = [] %}{ ('x'|upper ~ (l.append(1) or '')).replace('X', l.append(2) or 'z') }{l})KJ", kj_obj({}), R"KJ(z[1, 2])KJ");
+    KJP("p7evalorder019", R"KJ({% set l = [] %}{ ({'a': (l.append(1) or 'x')}.a).replace('x', l.append(2) or 'z') }{l})KJ", kj_obj({}), R"KJ(z[1, 2])KJ");
+    KJP("p7evalorder020", R"KJ({% macro m() %}{% set _ = ns.l.append(2) %}z{% endmacro %}{% set ns = namespace(s='xx', l=[]) %}{ ns.s.replace('x', m()) }{ ns.l })KJ", kj_obj({}), R"KJ(zz[2])KJ");
+    KJP("p7evalorder021", R"KJ({% macro m() %}{% set ns.s = 'yy' %}z{% endmacro %}{% set ns = namespace(s='xx') %}{ ns.s.replace('x', m()) })KJ", kj_obj({}), R"KJ(zz)KJ");
+    KJP("p7evalorder022", R"KJ({% macro m() %}{% set ns.s = 'yy' %}z{% endmacro %}{% set ns = namespace(s='xx') %}{ (ns.s).replace('x', m()) })KJ", kj_obj({}), R"KJ(zz)KJ");
+    KJP("p7evalorder023", R"KJ({% macro m() %}{% set ns.s = 'yy' %}z{% endmacro %}{% set ns = namespace(s='xx') %}{ ns.s|string|replace('x', m()) })KJ", kj_obj({}), R"KJ(zz)KJ");
+    KJP("p7evalorder024", R"KJ({% macro m() %}{% set ns.s = 'yy' %}z{% endmacro %}{% set ns = namespace(s='xx') %}{ [ns.s][0].replace('x', m()) })KJ", kj_obj({}), R"KJ(zz)KJ");
+    KJP("p7evalorder025", R"KJ({% macro m() %}{% set ns.s = 'yy' %}z{% endmacro %}{% set ns = namespace(s=['xx']) %}{ ns.s[0].replace('x', m()) })KJ", kj_obj({}), R"KJ(zz)KJ");
+    KJP("p7evalorder026", R"KJ({% set l = [] %}{ (l.append(1) or [1]).append(l.append(2) or 4) }{l}{ (l.append(3) or [1]).append(l.append(4) or 5) }{l})KJ", kj_obj({}), R"KJ(None[1, 2]None[1, 2, 3, 4])KJ");
+    KJP("p7evalorder027", R"KJ({% set l = [] %}{ (l.append(1) or {}).update(a=l.append(2)) }{l})KJ", kj_obj({}), R"KJ(None[1, 2])KJ");
+    KJP("p7evalorder028", R"KJ({% set l = [] %}{ (l.append(1) or 'a').ljust(l.append(2) or 3, l.append(3) or '-') }{l})KJ", kj_obj({}), R"KJ(a--[1, 2, 3])KJ");
+}
+
+// ---- p7subscript: a subscript is a comma-separated list of expressions and slices a:b:c with no trailing comma and at most three parts
+static void test_group_p7subscript() {
+    // python: TemplateSyntaxError: unexpected ']'
+    KJP_ERR("p7subscript000", R"KJ({ [1,2,3][1,] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: unexpected ']'
+    KJP_ERR("p7subscript001", R"KJ({ {(1,):5}[1,] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript002", R"KJ({ {(1,):5}[1,2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ()KJ");
+    KJP("p7subscript003", R"KJ({ {(1,2):5}[1,2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ(5)KJ");
+    // python: TemplateSyntaxError: unexpected ']'
+    KJP_ERR("p7subscript004", R"KJ({ {(1,2):5}[1,2,] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: unexpected ':'
+    KJP_ERR("p7subscript005", R"KJ({ x[:::] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got ':'
+    KJP_ERR("p7subscript006", R"KJ({ x[1:2:3:4] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got ':'
+    KJP_ERR("p7subscript007", R"KJ({ x[::-1:] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript008", R"KJ({ x[1::] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([20, 30, 40])KJ");
+    KJP("p7subscript009", R"KJ({ x[::] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 20, 30, 40])KJ");
+    KJP("p7subscript010", R"KJ({ x[:] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 20, 30, 40])KJ");
+    KJP("p7subscript011", R"KJ({ x[1:] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([20, 30, 40])KJ");
+    KJP("p7subscript012", R"KJ({ x[:2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 20])KJ");
+    KJP("p7subscript013", R"KJ({ x[::2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 30])KJ");
+    KJP("p7subscript014", R"KJ({ x[::-1] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([40, 30, 20, 10])KJ");
+    KJP("p7subscript015", R"KJ({ x[-1:] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([40])KJ");
+    KJP("p7subscript016", R"KJ({ x[1:3:1] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([20, 30])KJ");
+    KJP("p7subscript017", R"KJ({ x[1,2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ()KJ");
+    // python: SyntaxError: invalid syntax (<template>, line 12)
+    KJP_ERR("p7subscript018", R"KJ({ x[1:2, 3] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("p7subscript019", R"KJ({ x[,] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript020", R"KJ({ x[] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ()KJ");
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p7subscript021", R"KJ({ x[1 2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: expected token ',', got 'integer'
+    KJP_ERR("p7subscript022", R"KJ({ x[1:2 3] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript023", R"KJ({ x[:2:] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 20])KJ");
+    KJP("p7subscript024", R"KJ({ x[: :2] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 30])KJ");
+    KJP("p7subscript025", R"KJ({ x[1: :] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([20, 30, 40])KJ");
+    // python: TemplateSyntaxError: unexpected ']'
+    KJP_ERR("p7subscript026", R"KJ({ x[1:3,] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript027", R"KJ({ x[(1,2)] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ()KJ");
+    // python: TypeError: 'int' object is not subscriptable
+    KJP_ERR("p7subscript028", R"KJ({ x[0][0:1] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    // python: TemplateSyntaxError: unexpected ':'
+    KJP_ERR("p7subscript029", R"KJ({ s[1:] }{ s[::-1] }{ s[:::] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}));
+    KJP("p7subscript030", R"KJ({ x[2:1:-1] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([30])KJ");
+    KJP("p7subscript031", R"KJ({ x[ : ] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ([10, 20, 30, 40])KJ");
+    KJP("p7subscript032", R"KJ({ x[1:2][0] })KJ", kj_obj({{R"KJ(x)KJ", kj_arr({kj_int(10LL), kj_int(20LL), kj_int(30LL), kj_int(40LL)})}, {R"KJ(s)KJ", kj_str(R"KJ(abcd)KJ")}}), R"KJ(20)KJ");
+}
+
+// ---- p7callargs: call arguments: `*args` comes first among the unpackings, keywords may follow `*args`, `**kwargs` is last, no positional argument after a keyword or an unpacking, a keyword given twice is a TypeError
+static void test_group_p7callargs() {
+    KJP("p7callargs000", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1, b=5) })KJ", kj_obj({}), R"KJ(15)KJ");
+    KJP("p7callargs001", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], b=5) })KJ", kj_obj({}), R"KJ(15)KJ");
+    KJP("p7callargs002", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], **{'b':3}) })KJ", kj_obj({}), R"KJ(13)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs003", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**{'a':1}, b=5) })KJ", kj_obj({}));
+    KJP("p7callargs004", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**{'a':1}) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7callargs005", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1, 2]) })KJ", kj_obj({}), R"KJ(12)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs006", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], 5) })KJ", kj_obj({}));
+    KJP("p7callargs007", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(b=1, a=2) })KJ", kj_obj({}), R"KJ(21)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs008", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(a=1, 2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs009", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(b=1, 2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs010", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**{'a':1}, *[2]) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs011", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], *[2]) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs012", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**{'a':1}, **{'b':2}) })KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes not more than 2 argument(s)
+    KJP_ERR("p7callargs013", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1, 2, 3) })KJ", kj_obj({}));
+    // python: TypeError: jinja2.runtime.Context.call() got multiple values for keyword argument 'a'
+    KJP_ERR("p7callargs014", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(a=1, **{'a':2}) })KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'a'
+    KJP_ERR("p7callargs015", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1, **{'a':2}) })KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'a'
+    KJP_ERR("p7callargs016", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], a=2) })KJ", kj_obj({}));
+    // python: TypeError: macro 'm' takes no keyword argument 'a'
+    KJP_ERR("p7callargs017", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1], **{'a':2}) })KJ", kj_obj({}));
+    KJP("p7callargs018", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ dict(a=1, **{'b':2}) })KJ", kj_obj({}), R"KJ({'a': 1, 'b': 2})KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs019", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ dict(**{'a':1}, b=2) })KJ", kj_obj({}));
+    // python: TypeError: jinja2.runtime.Context.call() got multiple values for keyword argument 'a'
+    KJP_ERR("p7callargs020", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ dict(a=1, **{'a':2}) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs021", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ dict(**{'a':1}, **{'a':2}) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs022", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ dict(**{'a':1}, *[1]) })KJ", kj_obj({}));
+    KJP("p7callargs023", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ range(*[1,3]) })KJ", kj_obj({}), R"KJ(range(1, 3))KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs024", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ range(*[1,3], 1) })KJ", kj_obj({}));
+    KJP("p7callargs025", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ range(1, *[3]) })KJ", kj_obj({}), R"KJ(range(1, 3))KJ");
+    KJP("p7callargs026", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '%s %s'|format(*[1,2]) })KJ", kj_obj({}), R"KJ(1 2)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs027", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '%s %s'|format(*[1], 2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs028", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '{} {}'.format(*[1], 2) })KJ", kj_obj({}));
+    KJP("p7callargs029", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '{} {}'.format(1, *[2]) })KJ", kj_obj({}), R"KJ(1 2)KJ");
+    KJP("p7callargs030", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '{a} {b}'.format(a=1, **{'b': 2}) })KJ", kj_obj({}), R"KJ(1 2)KJ");
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs031", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ '{a} {b}'.format(**{'a':1}, b=2) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: invalid syntax for function call expression
+    KJP_ERR("p7callargs032", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ namespace(**{'a':1}, b=2) })KJ", kj_obj({}));
+    KJP("p7callargs033", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ namespace(a=1, **{'b':2}).b })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7callargs034", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ [1,2,3]|join(*[',']) })KJ", kj_obj({}), R"KJ(1,2,3)KJ");
+    KJP("p7callargs035", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ [1,2,3]|join(',', *[]) })KJ", kj_obj({}), R"KJ(1,2,3)KJ");
+    // python: TypeError: do_sort() got multiple values for argument 'reverse'
+    KJP_ERR("p7callargs036", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ [3,1,2]|sort(*[false], **{'reverse': true}) })KJ", kj_obj({}));
+    // python: TypeError: do_sort() got multiple values for argument 'reverse'
+    KJP_ERR("p7callargs037", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ [3,1,2]|sort(reverse=true, *[false]) })KJ", kj_obj({}));
+    KJP("p7callargs038", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1,) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7callargs039", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(a=1,) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7callargs040", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1, b=2,) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7callargs041", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1],) })KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7callargs042", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**{'a':1},) })KJ", kj_obj({}), R"KJ(12)KJ");
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("p7callargs043", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(,) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ','
+    KJP_ERR("p7callargs044", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(1,,) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ')'
+    KJP_ERR("p7callargs045", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*) })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected ')'
+    KJP_ERR("p7callargs046", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(**) })KJ", kj_obj({}));
+    // python: TypeError: can't multiply sequence by non-int of type 'list'
+    KJP_ERR("p7callargs047", R"KJ({% macro m(a, b=2) %}{ a }{ b }{% endmacro %}{ m(*[1] *[2]) })KJ", kj_obj({}));
+}
+
+// ---- p7macrosig: a macro or call-block signature takes no trailing comma; a call may
+static void test_group_p7macrosig() {
+    // python: TemplateSyntaxError: expected token 'name', got ')'
+    KJP_ERR("p7macrosig000", R"KJ({% macro m(a,) %}{a}{% endmacro %}{m(1)})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'name', got ')'
+    KJP_ERR("p7macrosig001", R"KJ({% macro m(a=1,) %}{a}{% endmacro %}{m()})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'name', got ')'
+    KJP_ERR("p7macrosig002", R"KJ({% macro m(a, b=2,) %}{a}{b}{% endmacro %}{m(1)})KJ", kj_obj({}));
+    KJP("p7macrosig003", R"KJ({% macro m() %}x{% endmacro %}{m()})KJ", kj_obj({}), R"KJ(x)KJ");
+    // python: TemplateSyntaxError: expected token 'name', got ','
+    KJP_ERR("p7macrosig004", R"KJ({% macro m(,) %}x{% endmacro %}{m()})KJ", kj_obj({}));
+    KJP("p7macrosig005", R"KJ({% macro m(a, b) %}{a}{b}{% endmacro %}{m(1, 2,)})KJ", kj_obj({}), R"KJ(12)KJ");
+    // python: TemplateSyntaxError: expected token 'name', got ')'
+    KJP_ERR("p7macrosig006", R"KJ({% macro m(a) %}{caller(a)}{% endmacro %}{% call(q,) m(1) %}{q}{% endcall %})KJ", kj_obj({}));
+    KJP("p7macrosig007", R"KJ({% macro m(a) %}{caller(a)}{% endmacro %}{% call(q) m(1) %}{q}{% endcall %})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7macrosig008", R"KJ({% macro m(a) %}{a}{% endmacro %}{ m(1,) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7macrosig009", R"KJ({% macro m(a) %}{a}{% endmacro %}{ m(a=1,) })KJ", kj_obj({}), R"KJ(1)KJ");
+}
+
+// ---- p7condchain: a conditional expression without else may be chained: `a if b if c` is `(a if b) if c`, an Undefined when a test fails; a keyword argument may be named with a word that is an operator
+static void test_group_p7condchain() {
+    KJP("p7condchain000", R"KJ({1 if true if false})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7condchain001", R"KJ({1 if true if true})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain002", R"KJ({1 if false if true})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7condchain003", R"KJ({(1 if true) if false})KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7condchain004", R"KJ({ 1 if true if true else 2 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain005", R"KJ({ 1 if true if false else 2 })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7condchain006", R"KJ({ (1 if false if true) is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7condchain007", R"KJ({ (1 if true if true) is defined })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7condchain008", R"KJ({ (1 if true if false) is defined })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7condchain009", R"KJ({ [1 if true if true, 2 if true if false] })KJ", kj_obj({}), R"KJ([1, Undefined])KJ");
+    KJP("p7condchain010", R"KJ({ 'a' if true if true if true })KJ", kj_obj({}), R"KJ(a)KJ");
+    KJP("p7condchain011", R"KJ({ 'a' if true if true if false })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7condchain012", R"KJ({ 1 if 1 if 2 if 3 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain013", R"KJ({ 1 if 1 else 2 if 3 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain014", R"KJ({ 1 if 0 else 2 if 0 else 3 })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p7condchain015", R"KJ({ 1 if 0 else 2 if 0 })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7condchain016", R"KJ({% set ns = namespace(not=1) %}{ns.not})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain017", R"KJ({% set ns = namespace(and=1, or=2, in=3, is=4, if=5, for=6) %}{ns.and}{ns.or}{ns.in}{ns.is}{ns.if}{ns.for})KJ", kj_obj({}), R"KJ(123456)KJ");
+    KJP("p7condchain018", R"KJ({ dict(not=1, if=2) })KJ", kj_obj({}), R"KJ({'not': 1, 'if': 2})KJ");
+    KJP("p7condchain019", R"KJ({ dict(not=1) })KJ", kj_obj({}), R"KJ({'not': 1})KJ");
+    KJP("p7condchain020", R"KJ({ dict(in=1)['in'] })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain021", R"KJ({% set ns = namespace(not=1, x=2) %}{ ns.x })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7condchain022", R"KJ({ namespace(not=1).not })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7condchain023", R"KJ({ namespace(is=1).is })KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: unexpected 'end of print statement'
+    KJP_ERR("p7condchain024", R"KJ({% macro m(not=1) %}{ not }{% endmacro %}{ m() })KJ", kj_obj({}));
+    // python: TemplateSyntaxError: unexpected '='
+    KJP_ERR("p7condchain025", R"KJ({ not=1 })KJ", kj_obj({}));
+    KJP("p7condchain026", R"KJ({ namespace(not = 1).not })KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: unexpected '=='
+    KJP_ERR("p7condchain027", R"KJ({ dict(not == 1) })KJ", kj_obj({}));
+    KJP("p7condchain028", R"KJ({ dict(true=1) })KJ", kj_obj({}), R"KJ({'true': 1})KJ");
+    KJP("p7condchain029", R"KJ({ dict(none=1) })KJ", kj_obj({}), R"KJ({'none': 1})KJ");
+    KJP("p7condchain030", R"KJ({ dict(None=1) })KJ", kj_obj({}), R"KJ({'None': 1})KJ");
+}
+
+// ---- p7lexmisc: `{#-#}` is `{#-` and a plain `#}`; `{-+` is the strip opener and a unary plus; Unicode spaces inside a tag are skipped like \s
+static void test_group_p7lexmisc() {
+    KJP("p7lexmisc000", R"KJ(a  {#-#}  b)KJ", kj_obj({}), R"KJ(a  b)KJ");
+    KJP("p7lexmisc001", R"KJ(a
+{#-#}
+b)KJ", kj_obj({}), R"KJ(a
+b)KJ");
+    KJP("p7lexmisc002", R"KJ(  {#-#}  )KJ", kj_obj({}), R"KJ(  )KJ");
+    KJP("p7lexmisc003", R"KJ(a{#- x -#}b)KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p7lexmisc004", R"KJ(a {# x -#} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("p7lexmisc005", R"KJ(a {#- x #} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("p7lexmisc006", R"KJ(a {#-#} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("p7lexmisc007", R"KJ(a {#--#} b)KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p7lexmisc008", R"KJ(a {#- -#} b)KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p7lexmisc009", R"KJ(a {#-x#} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("p7lexmisc010", R"KJ(a {#+#} b)KJ", kj_obj({}), R"KJ(a  b)KJ");
+    KJP("p7lexmisc011", R"KJ(a {#+ x -#} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    KJP("p7lexmisc012", R"KJ(a {#-
+#} b)KJ", kj_obj({}), R"KJ(a b)KJ");
+    // python: TypeError: bad operand type for unary +: 'str'
+    KJP_ERR("p7lexmisc013", R"KJ({-+"abc"})KJ", kj_obj({}));
+    KJP("p7lexmisc014", R"KJ({-+true})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: UndefinedError: 'nosuch' is undefined
+    KJP_ERR("p7lexmisc015", R"KJ({-+nosuch})KJ", kj_obj({}));
+    // python: TypeError: bad operand type for unary +: 'list'
+    KJP_ERR("p7lexmisc016", R"KJ({-+[1]})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got 'integer'
+    KJP_ERR("p7lexmisc017", R"KJ({-+not 1})KJ", kj_obj({}));
+    KJP("p7lexmisc018", R"KJ({+"abc"})KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: TypeError: bad operand type for unary +: 'str'
+    KJP_ERR("p7lexmisc019", R"KJ({ +"abc" })KJ", kj_obj({}));
+    // python: TypeError: bad operand type for unary +: 'str'
+    KJP_ERR("p7lexmisc020", R"KJ({(+"abc")})KJ", kj_obj({}));
+    KJP("p7lexmisc021", R"KJ({-1})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc022", R"KJ(a  {-1})KJ", kj_obj({}), R"KJ(a1)KJ");
+    KJP("p7lexmisc023", R"KJ(a  {-+1})KJ", kj_obj({}), R"KJ(a1)KJ");
+    KJP("p7lexmisc024", R"KJ(a  {+1}  b)KJ", kj_obj({}), R"KJ(a  1  b)KJ");
+    KJP("p7lexmisc025", R"KJ(a  {+-1}  b)KJ", kj_obj({}), R"KJ(a  -1  b)KJ");
+    // python: TemplateSyntaxError: unexpected 'end of print statement'
+    KJP_ERR("p7lexmisc026", R"KJ({-+})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: Expected an expression, got 'end of print statement'
+    KJP_ERR("p7lexmisc027", R"KJ({-})KJ", kj_obj({}));
+    KJP("p7lexmisc028", R"KJ({ 1 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc029", R"KJ({ 1})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc030", R"KJ({1 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc031", R"KJ({  1  + 2})KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p7lexmisc032", R"KJ({% if 1 %}x{% endif %})KJ", kj_obj({}), R"KJ(x)KJ");
+    KJP("p7lexmisc033", R"KJ(a  {- 1})KJ", kj_obj({}), R"KJ(a1)KJ");
+    KJP("p7lexmisc034", R"KJ({1　})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc035", "{\302\2051}", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc036", "{\0341}", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: unexpected char '\u200b' at 1
+    KJP_ERR("p7lexmisc037", R"KJ({​1})KJ", kj_obj({}));
+    // python: TemplateSyntaxError: expected token 'end of print statement', got 'integer'
+    KJP_ERR("p7lexmisc038", R"KJ({1  2})KJ", kj_obj({}));
+    KJP("p7lexmisc039", R"KJ({% set a = 5 %}{a})KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TemplateSyntaxError: Expected an expression, got 'end of print statement'
+    KJP_ERR("p7lexmisc040", R"KJ({ })KJ", kj_obj({}));
+    KJP("p7lexmisc041", R"KJ({ - 1 })KJ", kj_obj({}), R"KJ(-1)KJ");
+    KJP("p7lexmisc042", R"KJ({ 'a' ~ 'b' })KJ", kj_obj({}), R"KJ(ab)KJ");
+    KJP("p7lexmisc043", R"KJ({[1, 2]})KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7lexmisc044", "{\342\200\250 1}", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc045", R"KJ({ 1})KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc046", R"KJ({ 1})KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: TemplateSyntaxError: unexpected char '\u180e' at 1
+    KJP_ERR("p7lexmisc047", R"KJ({᠎1})KJ", kj_obj({}));
+    KJP("p7lexmisc048", R"KJ({ 1 })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7lexmisc049", R"KJ({%　raw　%}{x}{%　endraw　%})KJ", kj_obj({}), R"KJ({x})KJ");
+}
+
+// ---- p7strkw: a str method given the same parameter by position and by keyword, or too many arguments, is a TypeError
+static void test_group_p7strkw() {
+    // python: TypeError: argument for split() given by name ('sep') and position (1)
+    KJP_ERR("p7strkw000", R"KJ({ 'a,b,c'.split(',', sep=',') })KJ", kj_obj({}));
+    // python: TypeError: split() takes at most 2 arguments (3 given)
+    KJP_ERR("p7strkw001", R"KJ({ 'a,b,c'.split(',', 1, maxsplit=1) })KJ", kj_obj({}));
+    // python: TypeError: rsplit() takes at most 2 arguments (3 given)
+    KJP_ERR("p7strkw002", R"KJ({ 'a,b,c'.rsplit(',', 1, maxsplit=1) })KJ", kj_obj({}));
+    // python: TypeError: splitlines() takes at most 1 argument (2 given)
+    KJP_ERR("p7strkw003", R"KJ({ 'a b'.splitlines(true, keepends=true) })KJ", kj_obj({}));
+    // python: TypeError: expandtabs() takes at most 1 argument (2 given)
+    KJP_ERR("p7strkw004", R"KJ({ 'a,b,c'.expandtabs(4, tabsize=4) })KJ", kj_obj({}));
+    KJP("p7strkw005", R"KJ({ 'a,b,c'.split(',') })KJ", kj_obj({}), R"KJ(['a', 'b', 'c'])KJ");
+    KJP("p7strkw006", R"KJ({ 'a,b,c'.split(sep=',') })KJ", kj_obj({}), R"KJ(['a', 'b', 'c'])KJ");
+    KJP("p7strkw007", R"KJ({ 'a,b,c'.split(',', 1) })KJ", kj_obj({}), R"KJ(['a', 'b,c'])KJ");
+    KJP("p7strkw008", R"KJ({ 'a,b,c'.split(',', maxsplit=1) })KJ", kj_obj({}), R"KJ(['a', 'b,c'])KJ");
+    KJP("p7strkw009", R"KJ({ 'a,b,c'.split(maxsplit=1) })KJ", kj_obj({}), R"KJ(['a,b,c'])KJ");
+    KJP("p7strkw010", R"KJ({ 'a b'.splitlines(keepends=true) })KJ", kj_obj({}), R"KJ(['a b'])KJ");
+    KJP("p7strkw011", R"KJ({ 'a	b'.expandtabs(tabsize=4) })KJ", kj_obj({}), R"KJ(a   b)KJ");
+    KJP("p7strkw012", R"KJ({ 'a,b,c'.rsplit(sep=',', maxsplit=1) })KJ", kj_obj({}), R"KJ(['a,b', 'c'])KJ");
+    KJP("p7strkw013", R"KJ({ 'x'.center(5, 'a') })KJ", kj_obj({}), R"KJ(aaxaa)KJ");
+    // python: TypeError: str.center() takes no keyword arguments
+    KJP_ERR("p7strkw014", R"KJ({ 'x'.center(5, fillchar='a') })KJ", kj_obj({}));
+    // python: TypeError: str.center() takes no keyword arguments
+    KJP_ERR("p7strkw015", R"KJ({ 'x'.center(5, 'a', fillchar='a') })KJ", kj_obj({}));
+    // python: TypeError: str.center() takes no keyword arguments
+    KJP_ERR("p7strkw016", R"KJ({ 'x'.center(width=5) })KJ", kj_obj({}));
+    // python: TypeError: center expected at most 2 arguments, got 3
+    KJP_ERR("p7strkw017", R"KJ({ 'x'.center(5, 'a', 'b') })KJ", kj_obj({}));
+    // python: TypeError: startswith() takes no keyword arguments
+    KJP_ERR("p7strkw018", R"KJ({ 'abc'.startswith('a', 1, start=1) })KJ", kj_obj({}));
+    KJP("p7strkw019", R"KJ({ 'abc'.find('a', 0, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: TypeError: find() takes at most 3 arguments (4 given)
+    KJP_ERR("p7strkw020", R"KJ({ 'abc'.find('a', 0, 1, 2) })KJ", kj_obj({}));
+    // python: TypeError: str.strip() takes no keyword arguments
+    KJP_ERR("p7strkw021", R"KJ({ 'abc'.strip('a', chars='a') })KJ", kj_obj({}));
+    // python: TypeError: str.strip() takes no keyword arguments
+    KJP_ERR("p7strkw022", R"KJ({ 'abc'.strip(chars='a') })KJ", kj_obj({}));
+    KJP("p7strkw023", R"KJ({ 'abc'.count('a', 0, 1) })KJ", kj_obj({}), R"KJ(1)KJ");
+    KJP("p7strkw024", R"KJ({ 'abc'.index('a', 0, 1) })KJ", kj_obj({}), R"KJ(0)KJ");
+    // python: TypeError: str.replace() takes no keyword arguments
+    KJP_ERR("p7strkw025", R"KJ({ 'abc'.replace('a', 'b', 1, count=1) })KJ", kj_obj({}));
+    // python: TypeError: str.replace() takes no keyword arguments
+    KJP_ERR("p7strkw026", R"KJ({ 'abc'.replace('a', 'b', count=1) })KJ", kj_obj({}));
+    // python: TypeError: str.partition() takes no keyword arguments
+    KJP_ERR("p7strkw027", R"KJ({ 'abc'.partition('b', sep='b') })KJ", kj_obj({}));
+    // python: TypeError: str.partition() takes no keyword arguments
+    KJP_ERR("p7strkw028", R"KJ({ 'abc'.partition(sep='b') })KJ", kj_obj({}));
+    // python: TypeError: str.zfill() takes no keyword arguments
+    KJP_ERR("p7strkw029", R"KJ({ 'abc'.zfill(5, width=5) })KJ", kj_obj({}));
+    // python: TypeError: str.ljust() takes no keyword arguments
+    KJP_ERR("p7strkw030", R"KJ({ 'abc'.ljust(5, '-', fillchar='-') })KJ", kj_obj({}));
+    // python: TypeError: str.join() takes no keyword arguments
+    KJP_ERR("p7strkw031", R"KJ({ 'a-b'.join(['x', 'y'], iterable=['x']) })KJ", kj_obj({}));
+    // python: TypeError: str.join() takes no keyword arguments
+    KJP_ERR("p7strkw032", R"KJ({ 'a-b'.join(iterable=['x', 'y']) })KJ", kj_obj({}));
+    // python: TypeError: endswith() takes at most 3 arguments (4 given)
+    KJP_ERR("p7strkw033", R"KJ({ 'abc'.endswith('c', 0, 3, 4) })KJ", kj_obj({}));
+    // python: TypeError: str.removeprefix() takes no keyword arguments
+    KJP_ERR("p7strkw034", R"KJ({ 'abc'.removeprefix('a', prefix='a') })KJ", kj_obj({}));
+    // python: TypeError: str.removeprefix() takes no keyword arguments
+    KJP_ERR("p7strkw035", R"KJ({ 'abc'.removeprefix(prefix='a') })KJ", kj_obj({}));
+    KJP("p7strkw036", R"KJ({ 'abc'.format(1, 2) })KJ", kj_obj({}), R"KJ(abc)KJ");
+    // python: TypeError: str.upper() takes no arguments (1 given)
+    KJP_ERR("p7strkw037", R"KJ({ 'abc'.upper(1) })KJ", kj_obj({}));
+    // python: TypeError: str.upper() takes no keyword arguments
+    KJP_ERR("p7strkw038", R"KJ({ 'abc'.upper(x=1) })KJ", kj_obj({}));
+    // python: TypeError: str.isdigit() takes no arguments (1 given)
+    KJP_ERR("p7strkw039", R"KJ({ 'abc'.isdigit(1) })KJ", kj_obj({}));
+    // python: TypeError: str.lower() takes no arguments (1 given)
+    KJP_ERR("p7strkw040", R"KJ({ 'abc'.lower(1) })KJ", kj_obj({}));
+    // python: TypeError: str.title() takes no keyword arguments
+    KJP_ERR("p7strkw041", R"KJ({ 'abc'.title(x=1) })KJ", kj_obj({}));
+    // python: TypeError: str.casefold() takes no arguments (1 given)
+    KJP_ERR("p7strkw042", R"KJ({ 'abc'.casefold(1) })KJ", kj_obj({}));
+    // python: TypeError: str.rpartition() takes no keyword arguments
+    KJP_ERR("p7strkw043", R"KJ({ 'a.b'.rpartition('.', sep='.') })KJ", kj_obj({}));
+    KJP("p7strkw044", R"KJ({ 'a b'.split(None, 1) })KJ", kj_obj({}), R"KJ(['a', 'b'])KJ");
+    KJP("p7strkw045", R"KJ({ 'a b'.split(sep=None, maxsplit=1) })KJ", kj_obj({}), R"KJ(['a', 'b'])KJ");
+    // python: TypeError: argument for split() given by name ('sep') and position (1)
+    KJP_ERR("p7strkw046", R"KJ({ 'a b'.split(None, sep=None) })KJ", kj_obj({}));
+    KJP("p7strkw047", R"KJ({ ' a b '.strip(None) })KJ", kj_obj({}), R"KJ(a b)KJ");
+    // python: TypeError: str.lstrip() takes no keyword arguments
+    KJP_ERR("p7strkw048", R"KJ({ ' a b '.lstrip(chars=none) })KJ", kj_obj({}));
+    // python: TypeError: str.swapcase() takes no arguments (1 given)
+    KJP_ERR("p7strkw049", R"KJ({ 'abc'.swapcase(1) })KJ", kj_obj({}));
+    // python: TypeError: str.capitalize() takes no keyword arguments
+    KJP_ERR("p7strkw050", R"KJ({ 'abc'.capitalize(x=2) })KJ", kj_obj({}));
+    // python: TypeError: expandtabs() takes at most 1 argument (2 given)
+    KJP_ERR("p7strkw051", R"KJ({ 'a	b'.expandtabs(4, 4) })KJ", kj_obj({}));
+}
+
+// ---- p7viewcmp: keys() and items() views are set-like: two empty ones are equal whatever their kind, and a keys view equals an items view with the same elements
+static void test_group_p7viewcmp() {
+    KJP("p7viewcmp000", R"KJ({% set d = {'a':1} %}{% set _ = d.clear() %}{ d.items() == d.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp001", R"KJ({ {}.keys() == {}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp002", R"KJ({ {}.items() == {}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp003", R"KJ({ {}.keys() != {}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp004", R"KJ({ {}.keys() == {}.values() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp005", R"KJ({ {}.values() == {}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp006", R"KJ({ {}.keys() == {}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp007", R"KJ({ {}.items() == {}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp008", R"KJ({ {'a':1}.keys() == {'a':2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp009", R"KJ({ {(1,2):3}.keys() == {1:2}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp010", R"KJ({ {(1,2):3}.keys() != {1:2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp011", R"KJ({ {1:2}.items() == {(1,2):3}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp012", R"KJ({ {(1,2):3}.keys() == {1:2}.values() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp013", R"KJ({ {'a':1}.keys() == {'a':1}.keys() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp014", R"KJ({ {'a':1}.items() == {'a':1}.keys() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp015", R"KJ({ {}.keys() == [] })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp016", R"KJ({ {}.items() == () })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp017", R"KJ({ {}.keys() == {} })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp018", R"KJ({ {(1,2):3}.keys() <= {1:2}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp019", R"KJ({ {(1,2):3}.keys() < {1:2}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp020", R"KJ({ {}.keys() <= {}.items() })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp021", R"KJ({ {}.keys() < {}.items() })KJ", kj_obj({}), R"KJ(False)KJ");
+    KJP("p7viewcmp022", R"KJ({ {}.keys() in [{}.items()] })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp023", R"KJ({ [{}.keys()] == [{}.items()] })KJ", kj_obj({}), R"KJ(True)KJ");
+    KJP("p7viewcmp024", R"KJ({ ({}.keys(),) == ({}.items(),) })KJ", kj_obj({}), R"KJ(True)KJ");
+}
+
+// ---- p7caller: a macro takes the call block's caller only if its body LOADS the name caller (not `x.caller`, a set or for target, a keyword or a string); a macro that does not refuses the call block, one that collects kwargs gets it there; caller=... by keyword; a call block is an anonymous Macro
+static void test_group_p7caller() {
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller000", R"KJ({% macro m() %}x{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    KJP("p7caller001", R"KJ({% macro m(a=1) %}{ x.caller }{% endmacro %}{ m.caller }{ m.catch_kwargs }{ m.catch_varargs })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(FalseFalseFalse)KJ");
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller002", R"KJ({% macro m(a=1) %}{ x.caller }{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    KJP("p7caller003", R"KJ({% macro m(a=1) %}{ kwargs }{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ({'caller': <Macro anonymous>})KJ");
+    KJP("p7caller004", R"KJ({% macro m(a=1) %}{ kwargs }{% endmacro %}{ m(b=2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ({'b': 2})KJ");
+    KJP("p7caller005", R"KJ({% macro m(a=1) %}{ kwargs }{% endmacro %}{ m(b=2, caller=3) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ({'b': 2, 'caller': 3})KJ");
+    KJP("p7caller006", R"KJ({% macro m(a) %}{caller}{% endmacro %}{ m(1, caller=5) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(5)KJ");
+    KJP("p7caller007", R"KJ({% macro m(a) %}{caller()}{% endmacro %}{% call m(1) %}z{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(z)KJ");
+    KJP("p7caller008", R"KJ({% macro m() %}{caller}{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(<Macro anonymous>)KJ");
+    KJP("p7caller009", R"KJ({% macro m(caller=3) %}{caller}{% endmacro %}{% call m() %}x{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(<Macro anonymous>)KJ");
+    KJP("p7caller010", R"KJ({% macro m(caller=3) %}{caller}{% endmacro %}{ m() })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(3)KJ");
+    KJP("p7caller011", R"KJ({% macro m(a=1) %}{ caller|default(5) }{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(<Macro anonymous>)KJ");
+    KJP("p7caller012", R"KJ({% macro m(a=1) %}{ caller|default(5) }{% endmacro %}{ m() })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(5)KJ");
+    KJP("p7caller013", R"KJ({% macro m(a=1) %}{ caller is defined }{% endmacro %}{ m() }{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(FalseTrue)KJ");
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller014", R"KJ({% macro m(q) %}{% set caller = 1 %}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller015", R"KJ({% macro m(q) %}{% set caller = 1 %}{caller}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller016", R"KJ({% macro m(q) %}{% for caller in [1] %}{% endfor %}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller017", R"KJ({% macro m(q) %}{ {'caller': 1} }{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller018", R"KJ({% macro m(q) %}{ dict(caller=1) }{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller019", R"KJ({% macro m(q) %}{ 'caller' }{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller020", R"KJ({% macro m(q) %}{# caller #}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller021", R"KJ({% macro m(q) %}{% raw %}{caller}{% endraw %}{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' was invoked with two values for the special caller argument.  This is most likely a bug.
+    KJP_ERR("p7caller022", R"KJ({% macro m(q) %}{ namespace(caller=1).caller }{% endmacro %}{% call m(1) %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    KJP("p7caller023", R"KJ({% macro m() %}{ caller.arguments }{% endmacro %}{% call(q) m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(('q',))KJ");
+    KJP("p7caller024", R"KJ({% macro m() %}{ caller.arguments }{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(())KJ");
+    KJP("p7caller025", R"KJ({% macro m() %}{ caller.name }{% endmacro %}{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(None)KJ");
+    // python: TypeError: macro 'm' takes not more than 1 argument(s)
+    KJP_ERR("p7caller026", R"KJ({% macro m(a) %}{ x.varargs }{% endmacro %}{ m(1, 2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    KJP("p7caller027", R"KJ({% macro m(a) %}{ varargs }{% endmacro %}{ m(1, 2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ((2,))KJ");
+    KJP("p7caller028", R"KJ({% macro m(a) %}{ kwargs }{% endmacro %}{ m(1, b=2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ({'b': 2})KJ");
+    // python: TypeError: macro 'm' takes no keyword argument 'b'
+    KJP_ERR("p7caller029", R"KJ({% macro m(a) %}{ x.kwargs }{% endmacro %}{ m(1, b=2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' takes no keyword argument 'b'
+    KJP_ERR("p7caller030", R"KJ({% macro m(a) %}{% set kwargs = 1 %}{% endmacro %}{ m(1, b=2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: TypeError: macro 'm' takes not more than 1 argument(s)
+    KJP_ERR("p7caller031", R"KJ({% macro m(a) %}{% set varargs = 1 %}{% endmacro %}{ m(1, 2) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: UndefinedError: No caller defined
+    KJP_ERR("p7caller032", R"KJ({% macro m() %}{ caller() }{% endmacro %}{ m(caller=none) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    // python: ValueError: dictionary update sequence element #0 has length 1; 2 is required
+    KJP_ERR("p7caller033", R"KJ({% macro m() %}{ caller('a') }{% endmacro %}{ m(caller=namespace) })KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}));
+    KJP("p7caller034", R"KJ({% macro m() %}{% if caller %}Y{% else %}N{% endif %}{% endmacro %}{ m() }{% call m() %}c{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(NY)KJ");
+    KJP("p7caller035", R"KJ({% macro m() %}{ caller() }{% endmacro %}{% call m() %}a{% endcall %}{% call m() %}b{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(ab)KJ");
+    KJP("p7caller036", R"KJ({% macro m(x) %}{ caller(x) }{% endmacro %}{% call(v) m(3) %}<{v}>{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(<3>)KJ");
+    KJP("p7caller037", R"KJ({% macro m() %}{% for i in [1,2] %}{ caller(i) }{% endfor %}{% endmacro %}{% call(v) m() %}<{v}>{% endcall %})KJ", kj_obj({{R"KJ(x)KJ", kj_int(1LL)}}), R"KJ(<1><2>)KJ");
+}
+
+// ---- p7attrdigits: an attribute name that is str.isdigit() (any Unicode digit) is an int index in sort, map, sum, max, min, unique, groupby, join and selectattr; a superscript digit passes isdigit and then int() refuses it
+static void test_group_p7attrdigits() {
+    KJP("p7attrdigits000", R"KJ({ [{0:'b'},{0:'a'}]|map(attribute='٠')|list })KJ", kj_obj({}), R"KJ(['b', 'a'])KJ");
+    KJP("p7attrdigits001", R"KJ({ [{'٠':'b'}]|map(attribute='٠')|list })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+    KJP("p7attrdigits002", R"KJ({ [[5,6]]|map(attribute='１')|list })KJ", kj_obj({}), R"KJ([6])KJ");
+    KJP("p7attrdigits003", R"KJ({ [[5,6]]|map(attribute='1')|list })KJ", kj_obj({}), R"KJ([6])KJ");
+    KJP("p7attrdigits004", R"KJ({ [[5,6]]|map(attribute='١')|list })KJ", kj_obj({}), R"KJ([6])KJ");
+    KJP("p7attrdigits005", R"KJ({ [[2,1],[1,2]]|sort(attribute='٠')|list })KJ", kj_obj({}), R"KJ([[1, 2], [2, 1]])KJ");
+    KJP("p7attrdigits006", R"KJ({ [[2,1],[1,2]]|sort(attribute='0')|list })KJ", kj_obj({}), R"KJ([[1, 2], [2, 1]])KJ");
+    KJP("p7attrdigits007", R"KJ({ [{0:2},{0:1}]|sort(attribute='٠')|list })KJ", kj_obj({}), R"KJ([{0: 1}, {0: 2}])KJ");
+    KJP("p7attrdigits008", R"KJ({ [[2,1],[1,2]]|groupby('٠')|list|length })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7attrdigits009", R"KJ({ [[2,1],[2,2]]|unique(attribute='٠')|list })KJ", kj_obj({}), R"KJ([[2, 1]])KJ");
+    KJP("p7attrdigits010", R"KJ({ [[2,1],[1,2]]|selectattr('١')|list })KJ", kj_obj({}), R"KJ([[2, 1], [1, 2]])KJ");
+    KJP("p7attrdigits011", R"KJ({ [[2,0],[1,2]]|rejectattr('١')|list })KJ", kj_obj({}), R"KJ([[2, 0]])KJ");
+    KJP("p7attrdigits012", R"KJ({ [[2,1],[1,2]]|sum(attribute='١') })KJ", kj_obj({}), R"KJ(3)KJ");
+    KJP("p7attrdigits013", R"KJ({ [[2,1],[1,2]]|max(attribute='١') })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7attrdigits014", R"KJ({ [[2,1],[1,2]]|min(attribute='٠') })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7attrdigits015", R"KJ({ [[2,1],[1,2]]|join(',', attribute='١') })KJ", kj_obj({}), R"KJ(1,2)KJ");
+    KJP("p7attrdigits016", R"KJ({ [[[3,4]],[[5,6]]]|map(attribute='٠.١')|list })KJ", kj_obj({}), R"KJ([4, 6])KJ");
+    KJP("p7attrdigits017", R"KJ({ [[[3,4]],[[5,6]]]|map(attribute='0.1')|list })KJ", kj_obj({}), R"KJ([4, 6])KJ");
+    // python: ValueError: invalid literal for int() with base 10: '²'
+    KJP_ERR("p7attrdigits018", R"KJ({ [[5,6]]|map(attribute='²')|list })KJ", kj_obj({}));
+    KJP("p7attrdigits019", R"KJ({ [[5,6]]|map(attribute='a٠')|list })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+    KJP("p7attrdigits020", R"KJ({ [{'a٠': 1}]|map(attribute='a٠')|list })KJ", kj_obj({}), R"KJ([1])KJ");
+    KJP("p7attrdigits021", R"KJ({ [[5,6]]|map(attribute='०१')|list })KJ", kj_obj({}), R"KJ([6])KJ");
+    // python: ValueError: invalid literal for int() with base 10: '٠²'
+    KJP_ERR("p7attrdigits022", R"KJ({ [[5,6]]|map(attribute='٠²')|list })KJ", kj_obj({}));
+    KJP("p7attrdigits023", R"KJ({ [[5,6]]|map(attribute='')|list })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+    // python: UndefinedError: 'list object' has no attribute ''
+    KJP_ERR("p7attrdigits024", R"KJ({ [[5,6]]|map(attribute='.')|list })KJ", kj_obj({}));
+    KJP("p7attrdigits025", R"KJ({ [[5,6]]|map(attribute='0.')|list })KJ", kj_obj({}), R"KJ([Undefined])KJ");
+}
+
+// ---- p7viewfmt: a dict view or a generator is not subscriptable in a format field and, as the right operand of %, is one argument (not a mapping)
+static void test_group_p7viewfmt() {
+    // python: TypeError: 'dict_keys' object is not subscriptable
+    KJP_ERR("p7viewfmt000", R"KJ({ '{0[0]}'.format({'a':1}.keys()) })KJ", kj_obj({}));
+    // python: TypeError: 'dict_values' object is not subscriptable
+    KJP_ERR("p7viewfmt001", R"KJ({ '{0[0]}'.format({'a':1}.values()) })KJ", kj_obj({}));
+    // python: TypeError: 'dict_items' object is not subscriptable
+    KJP_ERR("p7viewfmt002", R"KJ({ '{0[0]}'.format({'a':1}.items()) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt003", R"KJ({ '' % {'a':1}.keys() })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt004", R"KJ({ '%%' % {'a':1}.keys() })KJ", kj_obj({}));
+    KJP("p7viewfmt005", R"KJ({ '%s' % {'a':1}.keys() })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt006", R"KJ({ '' % {'a':1}.values() })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt007", R"KJ({ '' % {'a':1}.items() })KJ", kj_obj({}));
+    KJP("p7viewfmt008", R"KJ({ '{0[0]}'.format(range(3)) })KJ", kj_obj({}), R"KJ(0)KJ");
+    KJP("p7viewfmt009", R"KJ({ '{0[0]}'.format([5]) })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p7viewfmt010", R"KJ({ '{0[0]}'.format((5,)) })KJ", kj_obj({}), R"KJ(5)KJ");
+    KJP("p7viewfmt011", R"KJ({ '' % [1] })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7viewfmt012", R"KJ({ '' % range(2) })KJ", kj_obj({}), R"KJ()KJ");
+    KJP("p7viewfmt013", R"KJ({ '%%' % [1] })KJ", kj_obj({}), R"KJ(%)KJ");
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt014", R"KJ({ '' % (1,) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt015", R"KJ({ '' % 1 })KJ", kj_obj({}));
+    // python: TypeError: format requires a mapping
+    KJP_ERR("p7viewfmt016", R"KJ({ '%(a)s' % {'a':1}.keys() })KJ", kj_obj({}));
+    // python: TypeError: list indices must be integers or slices, not str
+    KJP_ERR("p7viewfmt017", R"KJ({ '%(a)s' % [1] })KJ", kj_obj({}));
+    // python: TypeError: range indices must be integers or slices, not str
+    KJP_ERR("p7viewfmt018", R"KJ({ '%(a)s' % range(2) })KJ", kj_obj({}));
+    // python: TypeError: not all arguments converted during string formatting
+    KJP_ERR("p7viewfmt019", R"KJ({ '' % ([1]|select) })KJ", kj_obj({}));
+    // python: TypeError: 'generator' object is not subscriptable
+    KJP_ERR("p7viewfmt020", R"KJ({ '{0[0]}'.format([1]|select) })KJ", kj_obj({}));
+    // python: TypeError: 'list_reverseiterator' object is not subscriptable
+    KJP_ERR("p7viewfmt021", R"KJ({ '{0[0]}'.format([1]|reverse) })KJ", kj_obj({}));
+    // python: KeyError: 0
+    KJP_ERR("p7viewfmt022", R"KJ({ '{0[0]}'.format({'a':1}) })KJ", kj_obj({}));
+    // python: AttributeError: 'dict_keys' object has no attribute 'real'
+    KJP_ERR("p7viewfmt023", R"KJ({ '{0.real}'.format({'a':1}.keys()) })KJ", kj_obj({}));
+    KJP("p7viewfmt024", R"KJ({ '{0}'.format({'a':1}.keys()) })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    KJP("p7viewfmt025", R"KJ({ '%s' % ({'a':1}.keys(),) })KJ", kj_obj({}), R"KJ(dict_keys(['a']))KJ");
+    // python: TypeError: %d format: a real number is required, not dict_keys
+    KJP_ERR("p7viewfmt026", R"KJ({ '%d' % {'a':1}.keys() })KJ", kj_obj({}));
+}
+
+// ---- p7dictupdate: dict.update(iterable) takes items that are iterables of exactly two items, a 2-character str included, as dict() does; the class of a bad item is TypeError or ValueError as in CPython
+static void test_group_p7dictupdate() {
+    KJP("p7dictupdate000", R"KJ({% set d = {} %}{ d.update(['ab']) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 'b'})KJ");
+    KJP("p7dictupdate001", R"KJ({% set d = {} %}{ d.update(['ab','cd']) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 'b', 'c': 'd'})KJ");
+    // python: TypeError: cannot convert dictionary update sequence element #0 to a sequence
+    KJP_ERR("p7dictupdate002", R"KJ({% set d = {} %}{ d.update([1]) }{ d })KJ", kj_obj({}));
+    // python: ValueError: dictionary update sequence element #0 has length 1; 2 is required
+    KJP_ERR("p7dictupdate003", R"KJ({% set d = {} %}{ d.update(['a']) }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate004", R"KJ({% set d = {} %}{ d.update([[1,2]]) }{ d })KJ", kj_obj({}), R"KJ(None{1: 2})KJ");
+    KJP("p7dictupdate005", R"KJ({% set d = {} %}{ d.update([(1,2)]) }{ d })KJ", kj_obj({}), R"KJ(None{1: 2})KJ");
+    // python: ValueError: dictionary update sequence element #0 has length 3; 2 is required
+    KJP_ERR("p7dictupdate006", R"KJ({% set d = {} %}{ d.update(['abc']) }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate007", R"KJ({% set d = {} %}{ d.update([{'x':1,'y':2}]) }{ d })KJ", kj_obj({}), R"KJ(None{'x': 'y'})KJ");
+    KJP("p7dictupdate008", R"KJ({% set d = {} %}{ d.update([range(2)]) }{ d })KJ", kj_obj({}), R"KJ(None{0: 1})KJ");
+    // python: TypeError: 'int' object is not iterable
+    KJP_ERR("p7dictupdate009", R"KJ({% set d = {} %}{ d.update(5) }{ d })KJ", kj_obj({}));
+    // python: ValueError: dictionary update sequence element #0 has length 1; 2 is required
+    KJP_ERR("p7dictupdate010", R"KJ({% set d = {} %}{ d.update('ab') }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate011", R"KJ({% set d = {} %}{ d.update({'a':1}.items()) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 1})KJ");
+    // python: ValueError: dictionary update sequence element #0 has length 3; 2 is required
+    KJP_ERR("p7dictupdate012", R"KJ({% set d = {} %}{ d.update([[1,2,3]]) }{ d })KJ", kj_obj({}));
+    // python: ValueError: dictionary update sequence element #0 has length 0; 2 is required
+    KJP_ERR("p7dictupdate013", R"KJ({% set d = {} %}{ d.update([[]]) }{ d })KJ", kj_obj({}));
+    // python: TypeError: cannot convert dictionary update sequence element #0 to a sequence
+    KJP_ERR("p7dictupdate014", R"KJ({% set d = {} %}{ d.update([none]) }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate015", R"KJ({% set d = {} %}{ d.update(['ab'], c=1) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 'b', 'c': 1})KJ");
+    KJP("p7dictupdate016", R"KJ({% set d = {} %}{ d.update(c=1) }{ d })KJ", kj_obj({}), R"KJ(None{'c': 1})KJ");
+    KJP("p7dictupdate017", R"KJ({% set d = {'a':0} %}{ d.update([['a',1]]) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 1})KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p7dictupdate018", R"KJ({% set d = {} %}{ d.update([[[1],2]]) }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate019", R"KJ({% set d = {} %}{ d.update([['ab', 'cd']]) }{ d })KJ", kj_obj({}), R"KJ(None{'ab': 'cd'})KJ");
+    // python: TypeError: cannot convert dictionary update sequence element #0 to a sequence
+    KJP_ERR("p7dictupdate020", R"KJ({% set d = {} %}{ d.update([1, 2]) }{ d })KJ", kj_obj({}));
+    // python: TypeError: cannot convert dictionary update sequence element #1 to a sequence
+    KJP_ERR("p7dictupdate021", R"KJ({% set d = {} %}{ d.update(['ab', 1]) }{ d })KJ", kj_obj({}));
+    KJP("p7dictupdate022", R"KJ({% set d = {} %}{ d.update(([1,2],)) }{ d })KJ", kj_obj({}), R"KJ(None{1: 2})KJ");
+    KJP("p7dictupdate023", R"KJ({% set d = {} %}{ d.update(['ab']|select) }{ d })KJ", kj_obj({}), R"KJ(None{'a': 'b'})KJ");
+}
+
+// ---- p7popargs: list.pop checks its argument before the emptiness of the list, an empty dict never hashes the key it is asked to pop
+static void test_group_p7popargs() {
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("p7popargs000", R"KJ({ [].pop('a') })KJ", kj_obj({}));
+    // python: TypeError: 'NoneType' object cannot be interpreted as an integer
+    KJP_ERR("p7popargs001", R"KJ({ [].pop(none) })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p7popargs002", R"KJ({ [].pop(1.0) })KJ", kj_obj({}));
+    // python: IndexError: pop from empty list
+    KJP_ERR("p7popargs003", R"KJ({ [].pop() })KJ", kj_obj({}));
+    // python: IndexError: pop from empty list
+    KJP_ERR("p7popargs004", R"KJ({ [].pop(0) })KJ", kj_obj({}));
+    // python: TypeError: 'str' object cannot be interpreted as an integer
+    KJP_ERR("p7popargs005", R"KJ({ [1].pop('a') })KJ", kj_obj({}));
+    // python: TypeError: 'float' object cannot be interpreted as an integer
+    KJP_ERR("p7popargs006", R"KJ({ [1].pop(1.0) })KJ", kj_obj({}));
+    // python: IndexError: pop index out of range
+    KJP_ERR("p7popargs007", R"KJ({ [1].pop(true) })KJ", kj_obj({}));
+    // python: IndexError: pop from empty list
+    KJP_ERR("p7popargs008", R"KJ({ [].pop(true) })KJ", kj_obj({}));
+    KJP("p7popargs009", R"KJ({ [1,2].pop(-1) })KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: IndexError: pop index out of range
+    KJP_ERR("p7popargs010", R"KJ({ [1,2].pop(5) })KJ", kj_obj({}));
+    // python: KeyError: [1]
+    KJP_ERR("p7popargs011", R"KJ({ {}.pop([1]) })KJ", kj_obj({}));
+    KJP("p7popargs012", R"KJ({ {}.pop([1], 5) })KJ", kj_obj({}), R"KJ(5)KJ");
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p7popargs013", R"KJ({ {'a':1}.pop([1]) })KJ", kj_obj({}));
+    // python: TypeError: unhashable type: 'list'
+    KJP_ERR("p7popargs014", R"KJ({ {'a':1}.pop([1], 5) })KJ", kj_obj({}));
+    // python: KeyError: 'a'
+    KJP_ERR("p7popargs015", R"KJ({ {}.pop('a') })KJ", kj_obj({}));
+    KJP("p7popargs016", R"KJ({ {}.pop('a', 2) })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7popargs017", R"KJ({ {'a':1}.pop('a') })KJ", kj_obj({}), R"KJ(1)KJ");
+    // python: KeyError: {}
+    KJP_ERR("p7popargs018", R"KJ({ {}.pop({}) })KJ", kj_obj({}));
+    // python: TypeError: pop expected at least 1 argument, got 0
+    KJP_ERR("p7popargs019", R"KJ({ {}.pop() })KJ", kj_obj({}));
+    KJP("p7popargs020", R"KJ({ {'a':1}.pop('b', 3) })KJ", kj_obj({}), R"KJ(3)KJ");
+}
+
+// ---- p7genelems: the elements made by map('unique'|'batch'|'slice'|'select'|'reverse') are generators or iterators: no element 0, no concatenation with a list, one pass; unpacking them in a for target or a set works
+static void test_group_p7genelems() {
+    KJP("p7genelems000", R"KJ({ [[1,2],[3,4]]|map('unique')|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("p7genelems001", R"KJ({ [[1,2],[3,4]]|map('batch', 1)|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("p7genelems002", R"KJ({ [[1,2],[3,4]]|map('slice', 2)|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("p7genelems003", R"KJ({ [[1,2],[3,4]]|map('select')|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("p7genelems004", R"KJ({ [[1,2],[3,4]]|map('reverse')|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([Undefined, Undefined])KJ");
+    KJP("p7genelems005", R"KJ({ [[1,2],[3,4]]|map('list')|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p7genelems006", R"KJ({ [[1,2],[3,4]]|map('sort')|map(attribute=0)|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    // python: TypeError: can only concatenate list (not "generator") to list
+    KJP_ERR("p7genelems007", R"KJ({ [[1,2],[3,4]]|map('unique')|sum(start=[])|string })KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "generator") to list
+    KJP_ERR("p7genelems008", R"KJ({ [[1,2],[3,4]]|map('batch', 1)|sum(start=[])|string })KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "generator") to list
+    KJP_ERR("p7genelems009", R"KJ({ [[1,2],[3,4]]|map('select')|sum(start=[])|string })KJ", kj_obj({}));
+    // python: TypeError: can only concatenate list (not "list_reverseiterator") to list
+    KJP_ERR("p7genelems010", R"KJ({ [[1,2],[3,4]]|map('reverse')|sum(start=[])|string })KJ", kj_obj({}));
+    KJP("p7genelems011", R"KJ({ [[1,2],[3,4]]|map('list')|sum(start=[])|string })KJ", kj_obj({}), R"KJ([1, 2, 3, 4])KJ");
+    // python: UndefinedError: generator object has no element 0
+    KJP_ERR("p7genelems012", R"KJ({ [[1,2],[3,4]]|map('unique')|groupby(0)|list })KJ", kj_obj({}));
+    // python: UndefinedError: generator object has no element 0
+    KJP_ERR("p7genelems013", R"KJ({ [[1,2],[3,4]]|map('batch', 1)|groupby(0)|list })KJ", kj_obj({}));
+    KJP("p7genelems014", R"KJ({ [[1,2],[3,4]]|map('list')|groupby(0)|list })KJ", kj_obj({}), R"KJ([(1, [[1, 2]]), (3, [[3, 4]])])KJ");
+    KJP("p7genelems015", R"KJ({ [[2,1],[1,2]]|map('unique')|sort(attribute=0)|list|length })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7genelems016", R"KJ({ [[2,1],[1,2]]|map('list')|sort(attribute=0)|list|length })KJ", kj_obj({}), R"KJ(2)KJ");
+    KJP("p7genelems017", R"KJ({ [[1,2],[3,4]]|map('unique')|map('first')|list })KJ", kj_obj({}), R"KJ([1, 3])KJ");
+    KJP("p7genelems018", R"KJ({ [[1,2],[3,4]]|map('batch', 1)|map('first')|list })KJ", kj_obj({}), R"KJ([[1], [3]])KJ");
+    KJP("p7genelems019", R"KJ({ [[1,2],[3,4]]|map('reverse')|map('first')|list })KJ", kj_obj({}), R"KJ([2, 4])KJ");
+    KJP("p7genelems020", R"KJ({ [[1,2],[3,4]]|map('unique')|map('list')|list })KJ", kj_obj({}), R"KJ([[1, 2], [3, 4]])KJ");
+    KJP("p7genelems021", R"KJ({ [[1,2],[3,4]]|map('batch', 1)|map('list')|list })KJ", kj_obj({}), R"KJ([[[1], [2]], [[3], [4]]])KJ");
+    KJP("p7genelems022", R"KJ({ [[1,2],[3,4]]|map('reverse')|map('list')|list })KJ", kj_obj({}), R"KJ([[2, 1], [4, 3]])KJ");
+    KJP("p7genelems023", R"KJ({ [[1,2],[3,4]]|map('unique')|first|list })KJ", kj_obj({}), R"KJ([1, 2])KJ");
+    KJP("p7genelems024", R"KJ({ [[1,2],[3,4]]|map('reverse')|first|list })KJ", kj_obj({}), R"KJ([2, 1])KJ");
+    KJP("p7genelems025", R"KJ({% for a, b in [[1,2]]|map('reverse') %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ(21)KJ");
+    KJP("p7genelems026", R"KJ({% for a, b in [[1,2]]|map('batch', 1) %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ([1][2])KJ");
+    KJP("p7genelems027", R"KJ({% set d = {'a':1} %}{% for a, b in d.items()|map('reverse') %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ(1a)KJ");
+    KJP("p7genelems028", R"KJ({% for a, b in [[1,2]]|map('unique') %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7genelems029", R"KJ({% for a, b in [[1,2]]|map('slice', 2) %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ([1][2])KJ");
+    KJP("p7genelems030", R"KJ({% for a, b in [[1,2]]|map('select') %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ(12)KJ");
+    KJP("p7genelems031", R"KJ({% for a, b in [[1,2],[3,4]]|map('reverse') if a > 2 %}{ a }{ b }{% endfor %})KJ", kj_obj({}), R"KJ(43)KJ");
+    KJP("p7genelems032", R"KJ({% set a, b = [1,2]|reverse %}{ a }{ b })KJ", kj_obj({}), R"KJ(21)KJ");
+    KJP("p7genelems033", R"KJ({ [[1,2]]|map('reverse')|list|first|list })KJ", kj_obj({}), R"KJ([2, 1])KJ");
+    KJP("p7genelems034", R"KJ({ [[1,2]]|map('reverse')|first|first })KJ", kj_obj({}), R"KJ(2)KJ");
+    // python: TypeError: object of type 'list_reverseiterator' has no len()
+    KJP_ERR("p7genelems035", R"KJ({ [[1,2]]|map('reverse')|first|length })KJ", kj_obj({}));
+    KJP("p7genelems036", R"KJ({ [[1,2]]|map('reverse')|first is sequence })KJ", kj_obj({}), R"KJ(False)KJ");
+}
+
 void test_kjinja_py() {
     test_kjinja_py_bulk();
     test_group_repr();
@@ -15248,6 +16261,24 @@ void test_kjinja_py() {
     test_group_p6roundfloat();
     test_group_p6dictin();
     test_group_p6formatmap();
+    test_group_p7lazygen();
+    test_group_p7lazyerr();
+    test_group_p7loopif();
+    test_group_p7looplast();
+    test_group_p7evalorder();
+    test_group_p7subscript();
+    test_group_p7callargs();
+    test_group_p7macrosig();
+    test_group_p7condchain();
+    test_group_p7lexmisc();
+    test_group_p7strkw();
+    test_group_p7viewcmp();
+    test_group_p7caller();
+    test_group_p7attrdigits();
+    test_group_p7viewfmt();
+    test_group_p7dictupdate();
+    test_group_p7popargs();
+    test_group_p7genelems();
 }
 
 // printf: printf-style % formatting, specs sampled from flags x width x precision x conversion x value (seeded)
