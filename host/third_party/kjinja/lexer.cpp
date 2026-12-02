@@ -241,6 +241,8 @@ lexer_result lexer::tokenize(const std::string & source) {
                 is_rstrip_block = c0 == '-'
                                     && (c1 == '%' || c1 == '#')
                                     && c2 == '}';
+                // `{#-#}` is the opener `{#-` and a plain `#}`: the dash right after the opener is not a closing `-#}`
+                if (is_rstrip_block && last_token_type == token::comment && pos - 3 <= tokens.back().pos + 2) is_rstrip_block = false;
                 // kjinja: an expression closed by "-}" (the old "-}}") strips the same way
                 if (last_token_type == token::close_expression && tokens.back().value == "-}") {
                     is_rstrip_block = true;
@@ -328,22 +330,25 @@ lexer_result lexer::tokenize(const std::string & source) {
             continue;
         }
 
+        bool ate_dash = false;
         if (src[pos] == '-' && (
                 last_token_type == token::open_expression ||
                 last_token_type == token::open_statement)
         ) {
+            ate_dash = true;
             JJ_DEBUG("lexer main loop at pos %zu: '%s...'", pos, src.substr(pos, 10).c_str());
             pos++; // consume '-' in {%- or {{-
             if (pos >= src.size()) break;
         }
 
-        if (src[pos] == '+' && last_token_type == token::open_expression) {
+        if (src[pos] == '+' && last_token_type == token::open_expression && !ate_dash) {
             pos++; // "{+" is the no-strip form of the expression opener in Jinja2 (the same as "{%+"): the "+" is not an operator
             if (pos >= src.size()) break;
         }
 
         // Consume (and ignore) all whitespace inside Jinja statements or expressions
-        consume_while([](char c) { return std::isspace(static_cast<unsigned char>(c)); });
+        // (Jinja2's \s+ is Unicode: NBSP, U+2003 and the other Python spaces are skipped too)
+        while (size_t n = py_space_len(src, pos)) pos += n;
 
         if (pos >= src.size()) break;
 
