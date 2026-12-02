@@ -23,12 +23,13 @@ struct HostIssue {
     std::string code;  // "ph-nonascii-name", "ph-limit-line", "ph-limit-sections", ...
     Origin where;
     std::string text;
+    size_t count = 1;  // how many issues this entry stands for: > 1 only for the closing summary of a capped code ("N more ... not listed")
 };
 struct ReadStatus {
     enum Code { Ok, ParsingError, MissingSectionHeader, DuplicateSection, DuplicateOption } code = Ok;
     std::string text;             // Python's str(e); empty when Ok (not reproduced for the two duplicate codes: `loadVariables` replaces it)
     bool inexact = false;         // the text contains a repr of non-ASCII
-    std::vector<HostIssue> host;  // refusals of the host; parsing went on after each
+    std::vector<HostIssue> host;  // refusals of the host; parsing went on after each. ph-nonascii-name and ph-limit-line: at most 16 listed per buffer + a summary
 };
 
 class ParserCore {  // configparser.RawConfigParser._read, CPython 3.12.3

@@ -44,6 +44,9 @@ void test_parser_nonascii_name_is_host_issue_and_parsing_continues();
 void test_limit_sections_over_max_is_overflow();
 void test_limit_options_over_max_is_overflow();
 void test_limit_line_over_max_is_host_issue();
+void test_limit_nonascii_names_issues_are_capped();
+void test_limit_line_issues_are_capped();
+void test_limit_nonascii_issues_are_capped_per_load();
 void test_limit_arena_over_max_is_overflow();
 void test_store_freeze_drops_orphans_and_keeps_order();
 

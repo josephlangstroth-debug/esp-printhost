@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 namespace ph::cfg {
 
@@ -102,15 +103,17 @@ SavePlan AutoSave::plan(std::string_view main_path, FileSource& fs, const Clock&
         return p;
     }
     if (rc != kReadOk) return fail("save.unreadable", "Unable to read existing config on SAVE_CONFIG");
-    AutosaveSplit old = find_autosave_data(data);
+    AutosaveSplit old = find_autosave_data_inplace(std::move(data));
     std::string regular = strip_duplicates(old.regular, state_);
+    std::string().swap(old.regular);  // B2: release the intermediate copies of a large top file as soon as they are dead
     std::string merged(py_rstrip(regular));
+    std::string().swap(regular);
     merged += block;
     AutosaveSplit again = find_autosave_data(merged);
     if (again.autosave.empty()) return fail("save.corrupt", "Existing config autosave is corrupted. Can't complete SAVE_CONFIG");
     ConfigStore regular_store(limits);
     LoadReport rep;
-    build_fileconfig_with_includes(fs, again.regular, cfgname, regular_store, rep, limits);
+    build_fileconfig_with_includes_moved(fs, std::move(again.regular), cfgname, regular_store, rep, limits);
     for (const Diag& d : rep.diags) {
         if (d.sev != Sev::Error) continue;
         if (d.klipper_text.empty()) {  // a host limit: not a Klipper outcome

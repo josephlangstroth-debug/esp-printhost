@@ -16,6 +16,7 @@ namespace ph::cfg {
 namespace {
 
 constexpr size_t kNone = static_cast<size_t>(-1);
+constexpr size_t kMaxRepeatedIssues = 16;  // listed issues per code and buffer (B1)
 
 // line[index-1].isspace(), the code point that ends right before `index`.
 bool prev_is_space(std::string_view line, size_t index) {
@@ -82,6 +83,20 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
     auto issue = [&](const char* code, uint32_t lineno, std::string t) {
         rs.host.push_back(HostIssue{code, Origin{file, first_line + lineno - 1}, std::move(t)});
     };
+    // B1: the per-line host issues (non-ASCII names, over-long lines) are listed for the first kMaxRepeatedIssues of each code in this
+    // buffer; the rest are counted and ONE summary issue per code (HostIssue::count > 1) follows at the end, so the first issue never moves
+    // and a file of 50,000 such lines cannot grow the report without bound.
+    struct Capped { const char* code; size_t listed = 0, extra = 0; uint32_t first_line = 0; };
+    Capped capped[2] = {{"ph-nonascii-name"}, {"ph-limit-line"}};
+    auto capped_issue = [&](int k, uint32_t lineno, const char* t) {
+        Capped& c = capped[k];
+        if (c.listed < kMaxRepeatedIssues) {
+            ++c.listed;
+            issue(c.code, lineno, t);
+        } else if (c.extra++ == 0) {
+            c.first_line = lineno;
+        }
+    };
     auto flush = [&]() {
         if (!open) return;
         std::string_view v = py_rstrip(open_value);
@@ -125,7 +140,7 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
         pos = end;
         ++lineno;
         std::string_view body = (nl == std::string_view::npos) ? line : line.substr(0, line.size() - 1);
-        if (body.size() > lim_.max_line_bytes) issue("ph-limit-line", lineno, "line longer than the limit");
+        if (body.size() > lim_.max_line_bytes) capped_issue(1, lineno, "line longer than the limit");
 
         // strip inline comments (nested while of _read, ported literally)
         size_t comment_start = kNone;
@@ -171,7 +186,7 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
                 break;
             }
             cur_name.assign(header);
-            if (has_high_byte(header)) issue("ph-nonascii-name", lineno, "section name has a byte >= 0x80");
+            if (has_high_byte(header)) capped_issue(0, lineno, "section name has a byte >= 0x80");
             cursect = &store_.open_section(header, Origin{file, first_line + lineno - 1});
             note_overflow(lineno);
         } else if (!cursect) {
@@ -190,7 +205,7 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
                 dup = ReadStatus::DuplicateOption;
                 break;
             }
-            if (has_high_byte(oname)) issue("ph-nonascii-name", lineno, "option name has a byte >= 0x80");
+            if (has_high_byte(oname)) capped_issue(0, lineno, "option name has a byte >= 0x80");
             Origin where{file, first_line + lineno - 1};
             std::string_view v = py_strip(oval);
             if (lname.empty()) {
@@ -209,6 +224,12 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
     }
     flush();  // finally: _join_multiline_values()
     note_overflow(lineno);
+    for (const Capped& c : capped) {
+        if (c.extra == 0) continue;
+        HostIssue h{c.code, Origin{file, first_line + c.first_line - 1}, std::to_string(c.extra) + " more " + c.code + " issues in this buffer are not listed"};
+        h.count = c.extra;
+        rs.host.push_back(std::move(h));
+    }
     if (dup != ReadStatus::Ok) {
         rs.code = dup;  // Python raises at once: a pending ParsingError and the text are dropped
     } else if (missing) {

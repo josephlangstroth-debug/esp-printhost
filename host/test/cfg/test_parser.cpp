@@ -195,6 +195,42 @@ void test_limit_line_over_max_is_host_issue() {
     CHECK(q.rs.code == ReadStatus::ParsingError);  // a later parse error is still reported
 }
 
+// B1: a buffer of 5,000 non-ASCII section and option names lists the first 16 and one summary; the first issue is unchanged
+void test_limit_nonascii_names_issues_are_capped() {
+    std::string text;
+    for (int i = 0; i < 5000; ++i) text += "[\xC3\xA9]\nk\xC3\xA9 = 1\n";
+    Parsed p(text);
+    CHECK(p.rs.host.size() == 17);  // 16 listed (sections and options share the code's cap) + 1 summary
+    if (p.rs.host.size() >= 2) {
+        CHECK(p.rs.host[0].code == "ph-nonascii-name");
+        CHECK(p.rs.host[0].where.line == 1);
+        CHECK(p.rs.host[0].text == "section name has a byte >= 0x80");
+        CHECK(p.rs.host[0].count == 1);
+        const HostIssue& last = p.rs.host.back();
+        CHECK(last.code == "ph-nonascii-name");
+        CHECK(last.count == 10000 - 16);
+        CHECK(last.where.line == 17);  // the first line that was not listed (lines 1..16 were)
+    }
+    CHECK(p.rs.code == ReadStatus::Ok);
+}
+
+void test_limit_line_issues_are_capped() {
+    Limits l;
+    l.max_line_bytes = 4;
+    std::string text = "[a]\n";
+    for (int i = 0; i < 3000; ++i) text += "k = 123456\n";
+    Parsed p(text, l);
+    CHECK(p.rs.host.size() == 17);
+    if (p.rs.host.size() == 17) {
+        CHECK(p.rs.host[0].code == "ph-limit-line");
+        CHECK(p.rs.host[0].where.line == 2);
+        CHECK(p.rs.host[16].count == 3000 - 16);
+        CHECK(p.rs.host[16].where.line == 18);
+    }
+    Parsed few(text.substr(0, 4 + 16 * 11), l);  // exactly 16 offending lines: all listed, no summary
+    CHECK(few.rs.host.size() == 16);
+}
+
 void test_limit_arena_over_max_is_overflow() {
     Limits l;
     l.max_arena_bytes = 64;
