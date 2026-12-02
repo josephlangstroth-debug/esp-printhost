@@ -36,13 +36,13 @@ done
 printf '%s\n' "${TARGETS[*]:-}" | $SSH $H "cat > $S/$NAME/targets.txt"
 printf '%s\n' "$RUNCMD" | $SSH $H "cat > $S/$NAME/runcmd.sh; [ -n '$RUNCMD' ] || : > $S/$NAME/runcmd.sh; rm -f $S/$NAME/run.out"
 # Which node: the one this NAME last built on if it has room (its build dir makes the build incremental), otherwise the
-# first with room in order of speed (full build from scratch: jogewindows 79 s on 8 cores, jogelab-vm 106 s, beelink
-# 230 s); if none has room, queue on jogewindows. JOGELAB_NODE / JOGELAB_CPUS / JOGELAB_MEM override.
+# first with room in order of speed (full build from scratch: jogewindows 79 s on 8 cores, macstudio 95 s, jogelab-vm
+# 106 s, beelink 230 s); if none has room, queue on jogewindows. JOGELAB_NODE / JOGELAB_CPUS / JOGELAB_MEM override.
 PICK=$($SSH $H "S=$S NAME=$NAME bash -s" <<'PICKSCRIPT'
-declare -A C=( [jogewindows]=8 [jogelab-vm]=4 [beelink]=4 [mini-s]=4 )
-declare -A M=( [jogewindows]=9000 [jogelab-vm]=3000 [beelink]=5000 [mini-s]=2300 )
+declare -A C=( [jogewindows]=8 [macstudio]=5 [jogelab-vm]=4 [beelink]=4 [mini-s]=4 )
+declare -A M=( [jogewindows]=9000 [macstudio]=6000 [jogelab-vm]=3000 [beelink]=5000 [mini-s]=2300 )
 last=$(cat "$S/$NAME/lastnode" 2>/dev/null || true)
-for n in $last jogewindows jogelab-vm beelink mini-s; do
+for n in $last jogewindows macstudio jogelab-vm beelink mini-s; do
 	[ -n "${C[$n]:-}" ] || continue
 	i=$(sinfo -h -n "$n" -o "%C %t" | awk '{split($1,a,"/"); print ($2 ~ /^(idle|mix)/) ? a[2] : 0}')
 	p=$(squeue -h -t PD -O "ReqNodes:40,NumCPUs:8" | awk -v n="$n" '$1 == n {s += $2} END {print s + 0}')   # queued for it already
@@ -54,7 +54,7 @@ PICKSCRIPT
 read -r NODE CPUS MEM <<< "$PICK"
 NODE=${JOGELAB_NODE:-$NODE}; CPUS=${JOGELAB_CPUS:-$CPUS}; MEM=${JOGELAB_MEM:-$MEM}
 $SSH $H "echo $NODE > $S/$NAME/lastnode"
-JOB=$($SSH $H "sbatch --parsable -p x86 -w $NODE -c $CPUS --mem=$MEM --export=ALL,NAME=$NAME $S/$NAME/src/host/tools/jogelab-build.sbatch")
+JOB=$($SSH $H "sbatch --parsable -p all -w $NODE -c $CPUS --mem=$MEM --export=ALL,NAME=$NAME $S/$NAME/src/host/tools/jogelab-build.sbatch")
 echo "jogelab job $JOB (name $NAME, node $NODE, $CPUS cpus)"
 STATE=$($SSH $H "while :; do s=\$(sacct -j $JOB -X -n -o State | tr -d ' '); case \"\$s\" in ''|PENDING|RUNNING|COMPLETING) sleep 3 ;; *) break ;; esac; done; sacct -j $JOB -X -n -o State,Elapsed | tr -s ' '")
 echo "job $JOB: $STATE"

@@ -5,7 +5,8 @@
 # /shared/home/hpc/ratos-esp/<NAME>/src first. No sudo anywhere. Two ways to build:
 #   - jogewindows (bwrap and user namespaces work there): g++ from an Alpine rootfs entered through bwrap;
 #   - the other nodes (user namespaces are blocked there): the node's own g++ with cmake and ninja from
-#     /shared/home/hpc/ratos-esp/x86tools (PyPI wheels). Same tests, same counts (checked 2026-12-01).
+#     /shared/home/hpc/ratos-esp/x86tools (PyPI wheels); on macstudio (aarch64, no compiler) g++ 15.3, cmake and ninja
+#     from conda-forge in /shared/home/hpc/ratos-esp/arm64/env. Same tests, same counts (checked 2026-12-01).
 #
 #   NAME      which source copy to build (default "main"); build dir is kept per NAME on the
 #             node's /tmp so the next job is incremental
@@ -13,7 +14,7 @@
 #   <NAME>/runcmd.sh     run in the build dir after the build; without it, ctest runs.
 #                        $HOSTSRC is the host/ source dir. Its stdout is kept in <NAME>/run.out
 #SBATCH -J ratos-esp
-#SBATCH -p x86
+#SBATCH -p all
 #SBATCH -c 8
 #SBATCH --mem=9000
 #SBATCH --time=00:30:00
@@ -62,8 +63,13 @@ if [ ! -f "$ENVD/alpine/.ready" ]; then
 	touch "$ENVD/alpine/.ready"
 fi
 else
-enter() {  # native: the node's own g++, cmake and ninja from /shared (user namespaces are blocked on this node)
-	(cd "$W" && env HOME="$W" HOSTSRC="$W/src/host" PATH="$S/x86tools/bin:/usr/local/bin:/usr/bin:/bin" "$@")
+if [ "$(uname -m)" = aarch64 ]; then   # macstudio: g++, cmake and ninja from conda-forge on /shared (no compiler on the node)
+	TOOLS="$S/arm64/env/bin"; XENV="CC=$S/arm64/env/bin/gcc CXX=$S/arm64/env/bin/g++"
+else                                    # x86: the node's own g++, cmake and ninja from /shared
+	TOOLS="$S/x86tools/bin"; XENV=""
+fi
+enter() {  # native (user namespaces are blocked on this node)
+	(cd "$W" && env HOME="$W" HOSTSRC="$W/src/host" PATH="$TOOLS:/usr/local/bin:/usr/bin:/bin" $XENV "$@")
 }
 fi
 enter sh -c 'echo "mode '$MODE', compiler: $(g++ --version | head -1); cmake $(cmake --version | head -1 | cut -d" " -f3)"'
