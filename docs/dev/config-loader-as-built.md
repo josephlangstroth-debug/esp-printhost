@@ -609,3 +609,144 @@ Deviations and findings:
 - The default ctest count is 8; `JOGELAB_NODE=jogewindows` was set for every build.
 
 Results on the cluster (job name cfg17): `./cfg_tests interp` 99 passed, `./cfg_tests vars` 500 passed, `./cfg_tests parser` 216 passed, 0 failed each; default run `100% tests passed, 0 tests failed out of 8`.
+
+## Task 18: Fuzz, the gate, sanitizers, limits measurement, coverage, licence guard
+
+Files: `host/tools/cfg_oracle/gen_fuzz.py`, `gate.sh`, `cluster_coverage.sh`, `check_paths.sh`; `host/test/cfg/fuzz_apply.{h,cpp}`, `replay.{h,cpp}`, `test_fuzz.cpp`; `host/test/cfg/fuzz-seeds/{small.cfg,blocks.cfg,support.json}`;
+`host/test/cfg/vectors/fuzz-slice/{reader,getter,glob,pins,save}.jsonl` (300 cases each) and `vectors/unit/canon.jsonl` (44 cases, section `canon` of `gen_unit_vectors.py`, which also gained `--interp-diff <section>`);
+changed: `host/tools/cfg_diff.cpp` (commands `fuzz`, `explain`, `measure`, `fuzzcrash`, `gate`), `loader.h`/`loader.cpp` (`Loaded::stats`, `LoadStats`), `host/cmake/cfg.cmake` (options `CFG_SANITIZE`, `CFG_COVERAGE`, `cfg_diff` gets `CFGT_CFG_DIR`),
+`test_wrapper.cpp`, `test_pins.cpp`, `test_glob.cpp`, `test_savevars.cpp` (their vector replays now call the shared `replay.cpp`), `README.md`.
+
+Interfaces as built (namespace `cfgt` unless noted):
+- `fuzz_apply.h`: `std::string apply_edits(std::string, const json& edits)`, `std::string canon_json(const json&)`, `std::string canon_sha(const json&)`, `struct FuzzEnv {seeds_dir, chains_dir}`, `struct FuzzResult {Verdict, what}`, `FuzzResult fuzz_check(kind, line, env)`, `json fuzz_host_result(kind, line, env)`.
+- `replay.h`: `json run_wrapper_case(const json&)` (`{"load_failed": true}` when the host cannot load the file), `json run_pins_case`, `json pins_state_json(PinSpace&)`, `std::vector<std::string> run_glob_case`, `std::string vars_case_diff(const json&)`. These were moved out of the test files; `cfg_tests` and `cfg_diff` share them.
+- `ph::cfg::LoadStats {peak_open_text_bytes, files_read}` and `Loaded::stats`; `build_fileconfig_with_includes(..., LoadStats* = nullptr)`. `peak_open_text_bytes` is the most text the include walker holds at once (the sum of the open files of the include stack).
+- `Arena::compact(std::vector<Span*>&)` (in `store.h`): rebuilds the arena from the spans given, consuming and freeing the old chunks in offset order.
+- Result JSON of the test kit gained `host_first`: the first Error of the report is host-only.
+- `cfg_diff fuzz <kind> <file>... [--seeds-dir D] [--chains-dir D]`, `explain <kind> <file> <id>`, `measure <chains-dir> <name>`, `fuzzcrash <seconds> <seed>`, `gate <test/cfg dir>`; `gen_fuzz.py --kind K --seeds S --count N --seed S --out F | --jobs IN OUT | --make-jobs KIND SEEDS TOTAL PER OUT [BASE] | --slice | --check-slice | --explain F ID | --stats F | --selftest`.
+
+Deviations from the plan, with the reason:
+- The canonical JSON of the fuzz hashes sorts object keys on both sides (`json.dumps(..., sort_keys=True)` against `nlohmann::json`, whose objects are sorted); the plan wanted `ordered_json` with the oracle's insertion order. Arrays keep their order, so the comparison is as strict. Test `canon_json_matches_python` (44 vectors, astral characters and control characters included) covers the encoder.
+- Reader fuzz lines carry two more fields than the plan lists: `cls` (the Python error class) and `fsha` (SHA-256 of the files-read list), so an error case can be checked for class, text and the files read before the error without the full oracle result. A getter, glob, pins or save line has only the hash; `gen_fuzz.py --explain` and `cfg_diff explain` give the two full results for a diff.
+- The seeds are valid configurations. The plan said every construct of design 15.2 (4) appears in a seed line; the constructs that make a load fail (mutual and self includes, missing files, bad headers, a corrupted autosave header, the 17-deep chain) are in the generator's construct list and in the support tree `fuzz-seeds/support.json`, not in `small.cfg` and `blocks.cfg`, which would otherwise fail on their first line. Both seeds load clean (18 and 9 sections).
+- Real-chain mutation constructs contain no `/v/` (an absolute include of the synthetic seeds): `run_edit_case` writes the bytes as they are, so Klipper could not follow them.
+- Fuzz generation went through `tools/jogelab-shard.sh` (33 shards over the five nodes, one `--make-jobs` job file per file) instead of the laptop: 100000 + 25004 reader cases, 100000 getter, 50000 glob, 50000 pins, 20001 synthetic and 1000 real-chain save cases take a few minutes in all, most of it the copy of the tree. `cfg_diff gate` counts a file as real-chain when its name contains `-chain`.
+- Classification: an `inexact` verdict needs a non-ASCII repr on either side (the host sets its own flag), which is narrower than "the input contains a byte >= 0x80"; an ok=true case with non-ASCII bytes must be exact. After a host refusal that comes first in the report (`host_first`) the case is `host-refused` without a comparison of the later errors, because the refusal may have replaced Klipper's error at that point (a NUL path, a limit); Klipper's first error before any refusal is compared as usual.
+- Generator exclusions, each because the oracle's answer is not a loader input: glob patterns that leave `/v` by `..` (they read the scratch directory's parent, which holds other jobs' files, so the same case gave different answers on two runs); `claim` pin names that contain a space (`claim` is a one-name convenience, `update_command` is compared).
+- `check_paths.sh`: (a) is checked against the first merge (`37389c0`) as planned; (e) is checked against the `ratos-on-esp` side of the LATEST merge (`04cc19f^2`), because the later merges legitimately add lines to `host/CMakeLists.txt` (the merge of the other branch's `py_value.cpp`); check (c) allows `host/test/gcode_rt/scenarios/worlds/*.cfg` (the macro runtime's invented scenario worlds, committed by the other branch); check (d) exempts names that are public (Marlin M-codes, `RatOS`, `PAUSE`, `RESUME`), uses whole-word matching and covers the loader's own files (`host/test/cfg`, `host/tools/cfg_oracle`, `docs/dev/config-loader-*.md`, the loader's plan and design), because the other branch's macro-runtime documents and the older ratos-on-esp design legitimately list macro names.
+- The sanitizer and coverage builds instrument only the loader's own targets (`ph_cfg`, `ph_cfg_pc`, `ph_cfg_gcrt`, `ph_cfg_testkit`, `cfg_tests`, `cfg_diff`), not the macro runtime and the template engine.
+- `cfg_diff gate` also prints `G4 pin objects` (the `pins-chains` comparison) and the G3 save-sequence line separately; `gate.sh` adds the G7, G9, G10 and interpreter lines and the limit-test line of G8 (`./cfg_tests limit`, same job), which the in-process gate cannot run.
+- The gate's `G4 touched options` line counts tracker pairs whose option exists in the chain, with section names compared lower-cased (the tracker records them lower-cased; the golden chain keeps their case).
+
+Findings of the gate that changed the code (each has a test or a vector):
+- G8, peak heap: the first measurement of the baseline was 588287 bytes against the budget of 460800. Steady live heap after the load is 308950 bytes (arena 207691). The rest was transient: `freeze()` built a second arena beside the first, `read_config_file` held a file twice, the walker's line buffer was a second copy of each file, and `append_fileconfig` made a third copy to cut `#` comments the walker had already cut. Now: `Arena::compact` frees old chunks as it consumes them, newline translation is done in place, the walker packs its line buffer inside the file's own text (never past the read position), `append_fileconfig` skips its copy when the text has no `#`, and the store's arena chunks are 16 KB. Result 424713 bytes, `max_open_text` 105023 (budget 133120). All 34000 cfg_tests checks and the 293 reader vectors, 19 chains and the fuzz still equal Klipper afterwards.
+- Glob fuzz: `file/.` is not a path in POSIX (ENOTDIR) and Python's glob does not match it; `Vfs` dropped `.` lexically and said the file exists. `Vfs::resolve` now treats `.` like `..` (the directory it is applied to must exist). Test `vfs_dot_after_a_file_is_not_a_path`.
+- Reader fuzz: a NUL byte in an include path. Python raises `ValueError("embedded null byte")` for a magic pattern and says "does not exist" for a plain name; the host looked the NUL name up. It now refuses both with the host-only error `ph-nul-in-path` (counted `host-refused`) and goes on. Test `include_nul_in_path_is_host_refused`.
+
+## Phase 1 in short: what each task turned out to be
+
+One paragraph per task, in the style of `docs/dev/macro-runtime-as-built.md`: what the plan said, what was true, what changed. The full records
+(interfaces, counts, notes) are the per-task sections above and below; where a paragraph and a section disagree the section is right.
+
+- **Task 1 (reading, bring-up, notes, design amendments).** The plan expected a clean reading of the pinned Klipper and RatOS code. The pin had five more
+  files to fetch (`pins.py`, `board_pins.py`, `mcu.py`, `stepper.py`, `msgproto.py`; 58 in all), one line citation of `glob.py` was off (`105-109`, not
+  `126-130`), and a second merge of `ratos-on-esp` changed the baseline counts: the default run is 8 tests now, not the 5 and 6 that were quoted at different
+  times. The design gained 18 amendments (P1 to P8 and the rest); nothing about the loader's shape changed.
+- **Task 2 (oracle foundation, 293 hand-written reader vectors).** The plan's case format needed three additions: a file key ending in `/` (an empty directory),
+  the literal `/v/` in file text meaning the scratch root (so absolute includes work for Klipper), and `run_edit_case(..., main=...)`. `autosave.found` turned
+  out to mean "the block text of `_find_autosave_data` is non-empty", which is true with no header at all (Klipper returns `"\n\n"`); every later comparison is
+  built on that reading.
+- **Task 3 (real-chain corpus, Configurator variants, L2 spike).** The plan's `printer.cfg` section-count criterion (above 100) could not hold: the Configurator's
+  `printer.cfg` has 8 header lines and the rest comes in through includes (236 sections after loading). Each chain's `RatOS/` holds the 356 `.cfg` files, not the
+  919-file tree. All 8 Configurator variants generated; the L2 spike ran real `klippy.py` to `ready` on the cluster over `baseline` and `owner` (233 of 236
+  sections touched) on CPython 3.14.4, a cross-check of typed reads and not an authority for macro text.
+- **Task 4 (build wiring, pyrules, limits, harness).** The default ctest count is 7 after this task, not 6: the plan's count missed `gcode_rt_diff_synthetic`.
+  `py_rstrip` and `py_indent` stop at invalid UTF-8 (an invalid byte is never white space); real Klipper never sees such text because the file is refused first.
+- **Task 5 (paths, Vfs, backends).** The plan left the mount rules open; they were decided: the longest mount wins with no fall-through, mount points and the
+  directories above them are always directories, relative paths stat as None (the include walker joins against `/` first), a sink call on a mount without a sink
+  is `kFsIo`. `Vfs::list` order is unspecified by contract.
+- **Task 6 (glob, fnmatch).** A hand port of the regex semantics (atomic `.*?fixed`, sre class parsing), verified by 2768 oracle cases rather than the planned 480.
+  A relative magic pattern with no directory part lists the directory `""`, which a Vfs answers with false, so the walker must join against `/` first. The
+  exhaustive enumeration of every pattern of length 1 to 4 over `[ ] ! - a b` raised no Python exception, so no error-shaped expectation exists.
+- **Task 7 (store, arena, parser core).** 16 tests, not 15. The parser replays 136 of the 144 parser vectors; 8 follow an include or an unreadable main and wait
+  for Task 8. A line over the limit still parses and is stored (the plan did not say). Non-ASCII option names are host-refused: Python lower-cases beyond ASCII.
+- **Task 8 (includes, file reader, diagnostics, `load_main_config`).** The plan expected `host-refused=0` in the reader replay; the real count is 2
+  (`plain_unicode_names`, `inc_depth_17_chain`: Klipper has no depth limit). `error.class` is compared, which is stronger than the plan. The `+block` chains were
+  deferred to Task 9, then compared on every field. Several of the helper behaviours (the walker adds the top file itself, every read attempt is recorded in
+  `files()`, a refused file is not) are recorded in the Task 8 section.
+- **Task 9 (autosave split, strip duplicates, merge).** `Origin::file` of options merged from the block is the sentinel `kAutosaveFile` (0xFFFF), not an index into
+  `files()`; a parse error in the block skips the merge, as Klipper raises first; two headers in a row are valid block text (Klipper's `strip()` removes the newline
+  the second one needs), which the author first got wrong and the oracle corrected.
+- **Task 10 (PyVal, ConfigWrapper, tracker, deprecations, `check_unused`).** The plan quoted a message that the pinned `configfile.py` does not have: the real
+  texts are `Section '%s' is not a valid config section` and `Option '%s' is not valid in section '%s'`. `[DEFAULT]` keys of a block are exempt for every section the
+  block names. `py_eq` was added beside `same_as` (dictionary-key equality versus type-exact). 499 getter vectors, not the 220 planned.
+- **Task 11 (pins, `board_pins`, the `[mcu]` reads, module runner).** `load_mcu` takes the wrapper of one `mcu` section; the klippy loop is `load_pin_objects`.
+  The oracle's mcu getter sequence is a transcription of `mcu.py:550-600` (that file cannot be imported without `serialhdl` and `chelper`); the getters are the real
+  ones. A pre-existing link failure of `cfg_diff` (the test kit's `CHECK` needs `g_pass`/`g_fail`) was fixed here. 360 pins and 84 `board_pins` vectors.
+- **Task 12 (classification and the default-deny policy).** As planned, no deviation. `classify()` is explicit: it is not part of `load_main_config`.
+- **Task 13 (`plan_dump`).** The default ctest count rose to 8. The macstudio node (aarch64, GCC 15.3) trips `-Werror=free-nonheap-object` on a vector compare in
+  `test_autosave.cpp`, so default runs set `JOGELAB_NODE=jogewindows`.
+- **Task 14 (RPK1 pack).** `pick_slot` returns the chosen slot (0 or 1), not only -1. The pack holds no empty directories, so three reader cases are served from a
+  memory overlay in the via-pack replay; `oracle-root` has no `RatOS/` to shadow and is skipped (18 chains via pack, not 19). The index is not covered by the header
+  CRC: a flipped index byte that keeps the structure valid is caught only at the first file read or by the update-time SHA-256.
+- **Task 15 (snapshot, macro and delayed specs).** The oracle makes `ast.literal_eval` the identity and `is_traditional_gcode` constant False, so the literal and rename
+  checks belong to `MacroStore::load_macro` and are not compared. `make_corpus.py --macros` produces the goldens on the cluster. `macro_specs` calls `section_module` for
+  every section, so a whitespace-only section name yields `section.no-module-name` there and phase 2 must not duplicate it.
+- **Task 16 (`AutoSave`, SAVE_CONFIG bytes).** `AutoSave::set` returns -2 and -3 beyond the planned -1 and 0; `apply` follows D10 (atomic rename of the main file), not
+  Klipper's rename order. 251 vectors; the real-chain pending-set sequences moved to this task's fuzz (1000 of them, gate line `G3 save sequences`).
+- **Task 17 (`[save_variables]`).** `items()` order is `[DEFAULT]` first, the opposite of the plan's text; `a = 1 # x` is a valid Python literal and loads as 1. The oracle runs
+  the REAL `SaveVariables` class instead of a quoted copy. V1: `py_literal_eval` rejects sets, bytes, complex, tuple keys, ints beyond int64 and deep nesting.
+
+## G7 probe
+
+Run on jogewindows (Alpine g++ 15.2.0 inside bwrap, the node `jogelab-test.sh` picks by default) with the plan's command (`host/tools/jogelab-test.sh --name cfgprobe --target plan_dump --run '<probe>'`); it printed:
+
+```
+ASAN_UBSAN_OK
+UBSAN_ONLY_OK
+```
+
+So AddressSanitizer and UBSan are both in the cached rootfs and the first branch of the plan's step 5 applies: `-DCFG_SANITIZE=ON` adds `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer` to the loader's own targets (`ph_cfg`, `ph_cfg_pc`, `ph_cfg_gcrt`, `ph_cfg_testkit`, `cfg_tests`, `cfg_diff`). Results of that build (job name `cfgasan`): `cfg_tests` 34071 passed, 0 failed (before the coverage tests of Task 18's fix commit were added, then 34115 passed); `cfg_diff gate` `PASS` with every `mismatch=0` (the same table as the optimised build, the fuzz included); `cfg_diff fuzzcrash 600 7` (a separate job, the Slurm limit is 30 minutes): `fuzzcrash: 615022 cases, 0 crashes (127721 loaded, 77107 saved)`. The first `fuzzcrash` run found a heap-use-after-free in the TOOL itself (a range-for over a temporary `json::parse(l)["edits"]` while loading the construct pool), not in the loader; it was fixed in `cfg_diff.cpp` and the run repeated. The probe on `jogelab-vm` (the glibc node) was not needed: its job could not be submitted (the default 8 cpus exceed the node's 4; `JOGELAB_CPUS` would be needed).
+
+## Interpreter check
+
+Design G2: the expected values are CPython 3.12.3; RatOS images run CPython 3.11, which is neither on the laptop nor on the cluster; CPython 3.13.5 is on the cluster's head node (`ssh jogelab`, `python3.13`), so the stdlib-only oracles were run there on the copy of the tree (`gen_reader_vectors.py --interp-diff` and `gen_unit_vectors.py --interp-diff <section>`, a flag added in this task; `gen_fuzz.py --check-slice` too). 3.11 itself stays unchecked.
+
+| Result set | Cases | Differing under 3.13.5 |
+|---|---|---|
+| reader vectors (parser, include, autosave) | 293 | 0 |
+| pyrules | 219 | 0 |
+| paths | 1960 | 0 |
+| glob | 117 | 0 |
+| fnmatch | 2768 | 0 |
+| wrapper | 499 | 0 |
+| save | 251 | 2: `str_cr_73`, `str_last_cr_74` |
+| interp | 71 | 0 |
+| vars | 158 | 0 |
+| pins, board_pins, crc32, canon | 360, 84, 60, 44 | 0 |
+| fuzz slices (reader, getter, glob, pins, save) | 300 each | 0 (`--check-slice` reproduces them byte for byte) |
+
+The two ids are a value with a lone `\r` written by `ConfigAutoSave.cmd_SAVE_CONFIG`: `RawConfigParser._write_section` is `str(value).replace('\n', '\n\t')` at `configparser.py:910` in 3.12.3 and `.replace('\r', '\n').replace('\n', '\n\t')` at `configparser.py:971` in 3.13.5, so 3.13 writes `a\r b` as a continuation line, the saved block reloads cleanly, and 3.12 writes the bare `\r`, which reads back as a line break the next load rejects. The host follows 3.12 (the vectors). Not skipped: the Jinja2-dependent sections (`specs`) and the golden chains, which need the pinned Jinja2 2.11.3 venv; they are listed as not checked under 3.13. The gate prints one line: `G2 interpreter ... differ under 3.13.5: str_cr_73 str_last_cr_74 ...; 3.11 is not checked`.
+
+## Measured numbers of the gate
+
+| Item | Value |
+|---|---|
+| G8 peak heap, baseline (`alloc_count`, one `load_main_config` through `DirBackend`) | 424713 bytes (budget 460800; 588287 before the memory fixes of Task 18) |
+| G8 most text held open at once, baseline | 105023 bytes (budget 133120) |
+| G8 steady live heap after the load, baseline | 308950 bytes (arena 207691, 236 sections, 23 files) |
+| G8 bytes per second (20 loads, optimised build) | 88 to 129 MB/s measured over several runs on jogewindows (21 MB/s in the ASan build) |
+| G9 line coverage of `src/cfg` | 97.25% of 2651 lines; every file at least 90% (lowest `wrapper.cpp` 90.45%, `save.cpp` 91.43%, `store.cpp` 94.68%) |
+| G1 reader vectors | exact 287, host-refused 2, inexact 4, mismatch 0 (293) |
+| G1 chains via directory | 19 chains exact (owner, baseline, 2 variants, oracle-root, 8 generated, 6 derived) |
+| G2 reader fuzz | 100000 synthetic (50000 `small`, 50000 `blocks`) and 25004 real-chain cases: exact 122208, host-refused 1085, inexact 1711, mismatch 0; catalogue counts 14626 (Unable to open), 1980 (Include file), 734 (Recursive include), 23160 (parsing errors), 29626 (no section headers) |
+| G3 | getter 100000, glob 50000, pins 50000, save 20001 synthetic and 1000 real-chain pending-set sequences (against the real `cmd_SAVE_CONFIG`), vars 158: mismatch 0 |
+| G4 | macro specs oracle-root 188+5, baseline 189+5, owner 189+5 (19 chains), tracker mismatches 0; touched options owner 410 of 586, baseline 410 of 587, oracle-root 368 of 484 (the readers of Tasks 11 and 15 touch about 70% of a chain's options; the rest is phase 2) |
+| G5 | reader vectors through the pack: replayed 293, excluded 0; 18 chains via `PackBackend` exact |
+| G6 | `unlisted=[]` for 19 chains |
+| G7 | ASan+UBSan, see above |
+| G10 | `check_paths: ok (5 checks)` |
+
+## Owner decisions still open
+
+None of design section 18 is settled by phase 1; phase 1 followed the recommendations where it needed one and never asked: O1 (one USB reflash for a 16 MB image: needed from phase 3), O2 (extruder connector and hotend: the corpus uses both E0 and E1, so the owner's answer is still wanted), O3 (the section and option dispositions of design 11.2: every table row is `reviewed = false`, the policy gates default-deny), O4 (control-board and host temperature sensors: phase 4), O5 (10 backups kept: phase 3), O6 (`-seq000123` backup name without a clock: built as `SeqClock`), O7 (`SAVE=1` commands write the autosave block: phase 3), O8 (who regenerates the Configurator files: `ratos_pack.py` plus `generate.sh` on the laptop, as built), O9 (a `RatOS.cfg` that does not match its recorded hash: Warn, phase 3), O10 (no tree file overlay), O11 (committing the SKR 2 pin-name list: not done; `PinSpace` is built, the list is phase 2), O12 (CPython 3.12.3 recorded in every golden and manifest).

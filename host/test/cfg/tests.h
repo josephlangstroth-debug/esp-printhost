@@ -15,6 +15,7 @@ void test_limits_defaults_match_design_13();
 void test_path_vectors();
 void test_vfs_dotdot_leaves_only_existing_directories();
 void test_vfs_dot_after_a_file_is_not_a_path();
+void test_dir_backend_special_files_trailing_slash_root_and_io_errors();
 void test_vfs_longest_prefix_wins_and_mount_points_are_dirs();
 void test_vfs_list_merges_child_mount_points();
 void test_vfs_read_too_big_is_never_partial();
@@ -96,6 +97,10 @@ void test_check_unused_builds_settings_only_without_error();
 void test_deprecate_changed_message_replaces_in_place();
 void test_py_num_cmp_exact_int_vs_float();
 void test_pyval_repr_str_eq_and_same_as();
+void test_pyval_same_as_none_bool_and_tuple_branches();
+void test_pyval_py_eq_str_and_tuple_branches();
+void test_wrapper_where_finds_section_default_and_absent_options();
+void test_getfloat_above_and_below_error_texts();
 
 void test_pins_vectors();
 void test_board_pins_vectors();

@@ -322,4 +322,54 @@ void test_pyval_repr_str_eq_and_same_as() {
     CHECK(!py_eq(PyVal::str("1"), I(1)) && py_eq(PyVal::none(), PyVal::none()) && !py_eq(PyVal::none(), I(0)));
 }
 
+void test_pyval_same_as_none_bool_and_tuple_branches() {
+    CHECK(PyVal::none().same_as(PyVal::none()));
+    CHECK(!PyVal::none().same_as(PyVal::boolean(false)));
+    CHECK(PyVal::boolean(true).same_as(PyVal::boolean(true)) && !PyVal::boolean(true).same_as(PyVal::boolean(false)));
+    CHECK(!PyVal::boolean(true).same_as(I(1)));  // type-exact: True is not 1
+    const PyVal t1 = PyVal::tuple({I(1), PyVal::str("a")});
+    CHECK(t1.same_as(PyVal::tuple({I(1), PyVal::str("a")})));
+    CHECK(!t1.same_as(PyVal::tuple({I(1), PyVal::str("b")})));
+    CHECK(!t1.same_as(PyVal::tuple({I(1)})));
+    CHECK(PyVal::tuple({}).same_as(PyVal::tuple({})));
+    CHECK(!PyVal::tuple({PyVal::tuple({I(1)})}).same_as(PyVal::tuple({PyVal::tuple({PyVal::real(1.0)})})));
+}
+
+void test_pyval_py_eq_str_and_tuple_branches() {
+    CHECK(py_eq(PyVal::str("a"), PyVal::str("a")) && !py_eq(PyVal::str("a"), PyVal::str("b")));
+    CHECK(py_eq(PyVal::tuple({I(1), PyVal::real(2.0)}), PyVal::tuple({PyVal::boolean(true), I(2)})));  // 1 == True, 2.0 == 2, element by element
+    CHECK(!py_eq(PyVal::tuple({I(1)}), PyVal::tuple({I(1), I(2)})));
+    CHECK(!py_eq(PyVal::tuple({I(1)}), PyVal::tuple({I(2)})));
+    CHECK(!py_eq(PyVal::tuple({}), PyVal::str("")));  // different kinds are never equal
+    CHECK(py_eq(PyVal::tuple({}), PyVal::tuple({})));
+}
+
+void test_wrapper_where_finds_section_default_and_absent_options() {
+    MemBackend mem;
+    Vfs vfs;
+    vfs.mount("/v", &mem);
+    mem.put("/printer.cfg", "[DEFAULT]\ndflt: 1\n[a]\nx: 1\ny: 2\n[include i.cfg]\n");
+    mem.put("/i.cfg", "[a]\n\nz: 3\n");
+    Loaded l = load_main_config(vfs, "/v/printer.cfg");
+    CHECK(l.report.loaded());
+    AccessTracker tr;
+    ConfigWrapper w(*l.config, tr, "a");
+    CHECK(w.where("x").file == 0 && w.where("x").line == 4);
+    CHECK(w.where("Y").line == 5);                            // names are compared lower-cased
+    CHECK(w.where("z").file == 1 && w.where("z").line == 3);  // the true line of the included file
+    CHECK(w.where("dflt").line == 2);                         // a [DEFAULT] option is found for every section
+    CHECK(w.where("missing").file == 0 && w.where("missing").line == 0);
+    ConfigWrapper nosec(*l.config, tr, "nosuch");
+    CHECK(nosec.where("dflt").line == 2 && nosec.where("x").line == 0);
+}
+
+void test_getfloat_above_and_below_error_texts() {
+    Fx f("[a]\nx = 1.0\ny = 5\n");
+    ConfigWrapper w = f.w("a");
+    CHECK(err([&] { w.getfloat("x", std::nullopt, {}, {}, PyNum::real(1.0)); }) == "Option 'x' in section 'a' must be above 1.0");
+    CHECK(err([&] { w.getfloat("y", std::nullopt, {}, {}, {}, PyNum::integer(5)); }) == "Option 'y' in section 'a' must be below 5");
+    CHECK(err([&] { w.getfloat("y", std::nullopt, {}, {}, PyNum::integer(4), PyNum::integer(6)); }) == "<no throw>");
+    CHECK(err([&] { w.getfloat("y", std::nullopt, {}, {}, {}, PyNum::integer(4)); }) == "Option 'y' in section 'a' must be below 4");
+}
+
 }  // namespace cfgt

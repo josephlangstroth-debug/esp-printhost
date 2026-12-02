@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <csignal>
 #include <string>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -221,6 +223,61 @@ void test_dir_backend_matches_mem_backend() {
     for (const char* f : {"/a.cfg", "/sub/b.cfg", "/sub/deep/c.cfg"}) ::unlink((root + f).c_str());
     for (const char* dd : {"/sub/deep", "/sub", "/empty"}) ::rmdir((root + dd).c_str());
     ::rmdir(root.c_str());
+}
+
+void test_dir_backend_special_files_trailing_slash_root_and_io_errors() {
+    const char* tmpd = std::getenv("TMPDIR");
+    std::string tmpl = std::string(tmpd && *tmpd ? tmpd : "/tmp") + "/cfgt_dirx_XXXXXX";
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    if (!mkdtemp(buf.data())) {
+        std::printf("mkdtemp failed\n");
+        CHECK(false);
+        return;
+    }
+    const std::string root(buf.data());
+    wr(root + "/a.cfg", "alpha\n");
+    // a root written with trailing slashes is the same root
+    DirBackend slashed(root + "///");
+    std::string out;
+    CHECK(slashed.read("/a.cfg", out, 100) == kFsOk && out == "alpha\n");
+    DirBackend d(root);
+    // a node that is neither a regular file nor a directory is not a path (a FIFO here)
+    CHECK(::mkfifo((root + "/pipe").c_str(), 0600) == 0);
+    CHECK(d.stat("/pipe") == NodeKind::None);
+    CHECK(d.read("/pipe", out, 100) == kFsNotFound);
+    // the error codes of every operation on a missing or wrong node
+    CHECK(d.read("/missing", out, 100) == kFsNotFound);
+    CHECK(d.read("/", out, 100) == kFsIsDir);
+    CHECK(d.read("/a.cfg", out, 3) == kFsTooBig && out.empty());
+    CHECK(d.write_replace("/nodir/x.cfg", "x") == kFsNotFound);
+    CHECK(d.write_replace("/", "x") == kFsIsDir);
+    CHECK(d.copy("/missing", "/b.cfg") == kFsNotFound);
+    CHECK(d.rename("/missing", "/b.cfg") == kFsNotFound);
+    CHECK(d.remove("/missing") == kFsNotFound);
+    std::vector<std::string> names;
+    CHECK(!d.list("/a.cfg", names) && names.empty());
+    // a file whose st_size is 0 and whose content is larger than the limit (a /proc file): too big, never partial
+    DirBackend proc("/proc");
+    if (proc.stat("/self/status") == NodeKind::File) {
+        CHECK(proc.read("/self/status", out, 8) == kFsTooBig && out.empty());
+        CHECK(proc.read("/self/mem", out, 100) == kFsIo && out.empty());  // read(2) fails with EIO at offset 0
+    }
+    // a write that fails half way (the file size limit of the process) is kFsIo, leaves no .tmp file and keeps the old file
+    struct rlimit old;
+    if (::getrlimit(RLIMIT_FSIZE, &old) == 0) {
+        void (*prev)(int) = std::signal(SIGXFSZ, SIG_IGN);
+        struct rlimit small = old;
+        small.rlim_cur = 1024;
+        if (::setrlimit(RLIMIT_FSIZE, &small) == 0) {
+            const int rc = d.write_replace("/a.cfg", std::string(8192, 'x'));
+            ::setrlimit(RLIMIT_FSIZE, &old);
+            CHECK(rc == kFsIo);
+            CHECK(d.stat("/a.cfg.tmp") == NodeKind::None);
+            CHECK(d.read("/a.cfg", out, 100) == kFsOk && out == "alpha\n");
+        }
+        std::signal(SIGXFSZ, prev);
+    }
 }
 
 }  // namespace cfgt

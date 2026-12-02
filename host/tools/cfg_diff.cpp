@@ -573,9 +573,11 @@ int cmd_fuzzcrash(int argc, char** argv) {
         std::ifstream f(cfg + "/vectors/fuzz-slice/reader.jsonl", std::ios::binary);
         std::string l;
         while (std::getline(f, l))
-            if (!l.empty())
-                for (const json& e : json::parse(l)["edits"])
+            if (!l.empty()) {
+                const json line = json::parse(l);  // a named object: a range-for over json::parse(l)["edits"] would iterate a destroyed temporary
+                for (const json& e : line["edits"])
                     if (e.contains("text") || e.contains("hex")) pool.push_back(e.contains("text") ? json{{"text", e["text"]}} : json{{"hex", e["hex"]}});
+            }
     }
     if (pool.empty()) pool.push_back(json{{"text", "[a]\nx: 1\n"}});
     std::map<std::string, std::string> files;

@@ -677,7 +677,7 @@ def gen_save(seeds, rng, count, jid):
         if seeds.startswith('chain:'):
             name = seeds[6:]
             _, main = chain_paths(name)
-            secs = ['extruder', 'stepper_x', 'stepper_y', 'printer', 'heater_bed', 'fan', 'probe', 'bed_mesh', 'virtual_sdcard', 'mcu', 'gcode_macro START_PRINT']
+            secs = ['extruder', 'stepper_x', 'stepper_y', 'printer', 'heater_bed', 'fan', 'probe', 'bed_mesh', 'virtual_sdcard', 'mcu', 'gcode_macro INVENTED_MACRO']
             case = {'id': 'save-%s-%d' % (seeds, jid * 100000 + k), 'chain': name, 'main': main, 'ops': gen_save_ops(rng, secs)}
         else:
             case = synth_save_case(rng, jid, k, seeds)
