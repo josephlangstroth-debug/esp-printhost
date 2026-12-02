@@ -245,5 +245,85 @@
   "natives": [
    "P_B"
   ]
+ },
+ {
+  "id": "dup_delayed_ws",
+  "stage": "load",
+  "error": "mux command UPDATE_DELAYED_GCODE ID D1 already registered (",
+  "raw": {
+   "macros": [],
+   "delayed": [
+    {
+     "section": "delayed_gcode D1",
+     "gcode": "\nP_A WHO=a",
+     "initial_duration": 0.0
+    },
+    {
+     "section": "delayed_gcode  D1",
+     "gcode": "\nP_A WHO=b",
+     "initial_duration": 0.0
+    }
+   ],
+   "order": [
+    "delayed_gcode D1",
+    "delayed_gcode  D1"
+   ]
+  }
+ },
+ {
+  "id": "dup_mux_ws",
+  "stage": "load",
+  "error": "mux command SET_GCODE_VARIABLE MACRO Foo already registered (",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro Foo",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "FOO_O1",
+     "description": "G-Code macro"
+    },
+    {
+     "section": "gcode_macro  Foo",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "FOO_O2",
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": [],
+   "order": [
+    "gcode_macro Foo",
+    "gcode_macro  Foo"
+   ]
+  }
+ },
+ {
+  "id": "dup_mux_ws_tab",
+  "stage": "load",
+  "error": "mux command SET_GCODE_VARIABLE MACRO Foo already registered (",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro Foo",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "FOO_O1",
+     "description": "G-Code macro"
+    },
+    {
+     "section": "gcode_macro\tFoo",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "FOO_O2",
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": [],
+   "order": [
+    "gcode_macro Foo",
+    "gcode_macro\tFoo"
+   ]
+  }
  }
 ]

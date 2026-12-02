@@ -955,7 +955,7 @@ CONFIG_ERRORS_IN = os.path.join(SCEN_DIR, 'config_errors.json')
 CONFIG_ERRORS_OUT = os.path.join(EXPECTED_DIR, 'config_errors.json')
 # The reason text after these markers is Python's own (an address, a parser message) and is not reproduced by
 # the C++ side, so the expected text is stored cut right after the marker (Decision 6d).
-_CUT_MARKERS = ('is not a valid literal: ',)
+_CUT_MARKERS = ('is not a valid literal: ', ' already registered (')
 _CUT_PREFIX = "Error loading template '"
 
 

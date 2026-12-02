@@ -508,7 +508,13 @@ std::string check_config_case(const json& c) {
     const std::string want = c.at("error").get<std::string>();
     if (r.stage != want_stage) return id + ": stage '" + r.stage + "', want '" + want_stage + "'";
     const bool cut = want.size() >= 2 && want.compare(want.size() - 2, 2, ": ") == 0;
-    if (cut) {
+    // the duplicate-mux text holds a dict of Python function objects (gcode.py:158-161, an address): the expected text
+    // is cut after " already registered (" (Decision 6d), ours has to start with it
+    const std::string mark = " already registered (";
+    const bool cut_dict = want.size() >= mark.size() && want.compare(want.size() - mark.size(), mark.size(), mark) == 0;
+    if (cut_dict) {
+        if (r.error.compare(0, want.size(), want) != 0) return id + ": error '" + r.error + "', want '" + want + "...'";
+    } else if (cut) {
         if (r.error.compare(0, want.size(), want) != 0 || r.error.size() <= want.size())
             return id + ": error '" + r.error + "', want '" + want + "' and a reason after it";
     } else if (r.error != want) {

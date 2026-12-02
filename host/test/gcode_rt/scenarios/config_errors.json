@@ -43,5 +43,17 @@
   "id": "rename_target_native",
   "natives": ["P_B"],
   "cfg": "[gcode_macro P_A]\nrename_existing: P_B\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "dup_delayed_ws",
+  "cfg": "[delayed_gcode D1]\ngcode:\n    P_A WHO=a\n\n[delayed_gcode  D1]\ngcode:\n    P_A WHO=b\n"
+ },
+ {
+  "id": "dup_mux_ws",
+  "cfg": "[gcode_macro Foo]\nrename_existing: FOO_O1\ngcode:\n    P_A WHO=x\n\n[gcode_macro  Foo]\nrename_existing: FOO_O2\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "dup_mux_ws_tab",
+  "cfg": "[gcode_macro Foo]\nrename_existing: FOO_O1\ngcode:\n    P_A WHO=x\n\n[gcode_macro\tFoo]\nrename_existing: FOO_O2\ngcode:\n    P_A WHO=x\n"
  }
 ]

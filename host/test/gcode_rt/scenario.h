@@ -161,7 +161,7 @@ ConfigCaseResult run_config_case(const json& macros_raw, const std::vector<std::
 // One record of expected/config_errors.json ({id, stage, error, raw}) against what the runtime does with its `raw`:
 // "" when the stage and the error text agree, else a description of the difference. A text stored cut after ": "
 // carries Python's own reason (Decision 6d): only the part up to the cut is compared, and the runtime must give some
-// reason after it.
+// reason after it. A text stored cut after " already registered (" (a dict of function objects) is compared up to it.
 std::string check_config_case(const json& record);
 
 // The recorder rule: every command of the effects table (unless skip_global) and of the world's effects_extra and
