@@ -552,7 +552,7 @@ Results on the cluster (job name cfg15; the 20 chain goldens were produced with 
 
 ## Task 16: AutoSave, SavePlan and the SAVE_CONFIG bytes
 
-Files: `host/include/ph/cfg/save.h`, `host/src/cfg/save.cpp` (in `ph_cfg`); `ConfigStore::add_section`, `remove_section`, `write_config_string` in `store.h` and `store.cpp`; `host/test/cfg/test_save.cpp` (19 tests); `host/tools/cfg_oracle/oracle_save.py`; `host/test/cfg/vectors/unit/save.jsonl` (251 cases, manifest row in `unit.sha256`); changed: `host/cmake/cfg.cmake`, `host/test/cfg/{result_json.h,result_json.cpp,tests.h,main.cpp}`, `host/tools/cfg_oracle/{gen_unit_vectors.py,README.md}`.
+Files: `host/include/ph/cfg/save.h`, `host/src/cfg/save.cpp` (in `ph_cfg`); `ConfigStore::add_section`, `remove_section`, `write_config_string` in `store.h` and `store.cpp`; `host/test/cfg/test_save.cpp` (17 tests); `host/tools/cfg_oracle/oracle_save.py`; `host/test/cfg/vectors/unit/save.jsonl` (251 cases, manifest row in `unit.sha256`); changed: `host/cmake/cfg.cmake`, `host/test/cfg/{result_json.h,result_json.cpp,tests.h,main.cpp}`, `host/tools/cfg_oracle/{gen_unit_vectors.py,README.md}`.
 
 Interfaces as built (namespace `ph::cfg`), the plan's block with the additions listed below:
 - `ConfigStore`: `bool add_section(sv)` (false for `DEFAULT`, an existing name, or a limit), `bool remove_section(sv)`, `std::string write_config_string() const` (RawConfigParser.write then `str.strip()`, via `py_strip`, so a trailing space of the last `name = ` line is stripped too).
