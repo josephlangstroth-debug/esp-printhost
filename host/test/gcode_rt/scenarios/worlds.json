@@ -90,5 +90,12 @@
   "recorders": ["P_X"],
   "effects_extra": {},
   "skip_global": true
+ },
+ "tabbed": {
+  "cfg": "worlds/tabbed.cfg",
+  "ctx": "ctx_small.json",
+  "recorders": ["RA"],
+  "effects_extra": {},
+  "skip_global": true
  }
 }

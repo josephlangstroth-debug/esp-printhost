@@ -242,7 +242,12 @@ MacroStore::MacroStore(GCodeRuntime& rt, StatusRegistry& status, TemplateCache* 
     : rt_(rt), status_(status), cache_(cache) {
     // GCodeMacro.get_status returns the variable dict and GetStatusWrapper deep-copies it at the first access of an
     // object in a render (C4); the printer object caches what this builder returns, so every render gets a fresh copy.
-    status_.add_prefix("gcode_macro ", [this](const std::string& object, double) -> jinja::value {
+    // The section name is whatever the config wrote after "gcode_macro" (Klipper splits the header at any whitespace,
+    // printer.py load_config_prefix), so the prefix is the bare word and the next character must be a whitespace.
+    status_.add_prefix("gcode_macro", [this](const std::string& object, double) -> jinja::value {
+        const size_t n = std::string("gcode_macro").size();
+        const unsigned char c = object.size() > n ? static_cast<unsigned char>(object[n]) : 0;
+        if (!(c == ' ' || (c >= '\t' && c <= '\r') || (c >= 0x1c && c <= 0x1f))) return jinja::value();
         const MacroState* m = find(object);
         if (!m) return jinja::value();
         auto o = jinja::mk_val<jinja::value_object>();

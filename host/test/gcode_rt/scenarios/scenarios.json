@@ -1696,5 +1696,55 @@
     "to": 1010.0
    }
   ]
+ },
+ {
+  "id": "tabbed_lit",
+  "world": "tabbed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {"kind": "console", "text": "LIT"}
+  ]
+ },
+ {
+  "id": "tabbed_setvar",
+  "world": "tabbed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {"kind": "console", "text": "SET_GCODE_VARIABLE MACRO=Tabbed VARIABLE=v VALUE=9"},
+   {"kind": "console", "text": "LIT"},
+   {"kind": "console", "text": "Tabbed"}
+  ]
+ },
+ {
+  "id": "tabbed_override",
+  "world": "tabbed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {"gcode_macro\tTabbed": {"v": "11"}},
+  "injections": [],
+  "jobs": [
+   {"kind": "console", "text": "LIT"}
+  ]
+ },
+ {
+  "id": "tabbed_spaced",
+  "world": "tabbed",
+  "ready": true,
+  "start": 1000.0,
+  "ctx_patch": {},
+  "overrides": {},
+  "injections": [],
+  "jobs": [
+   {"kind": "console", "text": "LITSP"}
+  ]
  }
 ]

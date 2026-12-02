@@ -1,0 +1,21 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"vars","macro":"gcode_macro\tTabbed","changed":{"v":"9"}}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"LIT"}
+{"e":"cmd","cmd":"RA","line":"RA V=9","raw":"V=9","params":[["V","9"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"LIT"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"TABBED"}
+{"e":"cmd","cmd":"RA","line":"RA W=tabbed","raw":"W=tabbed","params":[["W","tabbed"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"TABBED"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{"gcode_macro\tTabbed":{"v":"9"}},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

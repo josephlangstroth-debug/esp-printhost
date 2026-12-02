@@ -1,0 +1,9 @@
+{"e":"say","text":"// Klipper state: Ready"}
+{"e":"mutex","op":"acquire"}
+{"e":"macro","phase":"enter","name":"LIT"}
+{"e":"cmd","cmd":"RA","line":"RA V=11","raw":"V=11","params":[["V","11"]],"depth":1,"fx":{}}
+{"e":"macro","phase":"exit","name":"LIT"}
+{"e":"say","text":"ok"}
+{"e":"mutex","op":"release"}
+{"e":"job","kind":"console","ok":true,"error":null}
+{"e":"final","vars":{},"status":{},"idle":{"mutex_held":false,"in_script":[]}}

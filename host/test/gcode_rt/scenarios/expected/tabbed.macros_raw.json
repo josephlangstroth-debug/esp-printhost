@@ -1,0 +1,43 @@
+{
+ "macros": [
+  {
+   "section": "gcode_macro\tTabbed",
+   "gcode": "\nRA W=tabbed",
+   "variables": [
+    [
+     "v",
+     "7"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro  Spaced",
+   "gcode": "\nRA W=spaced",
+   "variables": [
+    [
+     "v",
+     "8"
+    ]
+   ],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro LIT",
+   "gcode": "\nRA V={printer[\"gcode_macro\\tTabbed\"].v}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  },
+  {
+   "section": "gcode_macro LITSP",
+   "gcode": "\nRA V={printer[\"gcode_macro  Spaced\"].v}",
+   "variables": [],
+   "rename_existing": null,
+   "description": "G-Code macro"
+  }
+ ],
+ "delayed": []
+}
