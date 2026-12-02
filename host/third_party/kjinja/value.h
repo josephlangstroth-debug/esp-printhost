@@ -400,7 +400,10 @@ struct value_array_t : public value_t {
     value src;                    // a dict view: the dict it looks at (views are live in Python: they follow later changes of the dict)
     mutable bool lazy = false;    // a long range whose elements are not built until something needs them
     // the elements of a view or a long range are made on demand
-    void sync() const { if ((seq == SEQ_DICT_VIEW && src) || lazy) sync_impl(); }
+    // a generator made by |select, |map, ... : Jinja2's are generators that read their source when they are first consumed, so the
+    // work is kept here until something asks for the items (as_array, take_all); it fills val_arr
+    mutable std::function<void(value_array_t &)> pending;
+    void sync() const { if ((seq == SEQ_DICT_VIEW && src) || lazy || pending) sync_impl(); }
     void sync_impl() const;       // value.cpp
     int64_t range_len() const;    // the number of items of a range, without building them (saturated at INT64_MAX)
     __int128 range_len128() const;   // the exact number: range(5, -2**63 + 1, -1) has more than INT64_MAX items
@@ -445,7 +448,7 @@ struct value_array_t : public value_t {
     virtual bool is_immutable() const override { return false; }
     virtual const std::vector<value> & as_array() const override { sync(); return val_arr; }
     virtual string as_string() const override {
-        if (!(seq == SEQ_RANGE && lazy)) sync();
+        if (!(seq == SEQ_RANGE && lazy) && seq != SEQ_GENERATOR) sync();   // printing a generator does not run it
         const bool immutable = is_immutable();
         std::ostringstream ss;
         if (seq == SEQ_GENERATOR) {   // the address cannot match CPython's; the text has its length and shape
@@ -478,9 +481,10 @@ struct value_array_t : public value_t {
         return ss.str();
     }
     virtual bool as_bool() const override {
+        if (seq == SEQ_GENERATOR) return true;   // a generator object is true, even an empty or unstarted one
         if (seq == SEQ_RANGE && lazy) return range_len() > 0;
         sync();
-        return seq == SEQ_GENERATOR || !val_arr.empty();   // a generator object is always true, even an empty one
+        return !val_arr.empty();   // a generator object is always true, even an empty one
     }
     virtual value & at(int64_t index, value & default_val) override {
         sync();
@@ -600,6 +604,12 @@ struct value_object_t : public value_t {
     bool is_namespace = false; // the result of namespace(): attributes only, always true, not iterable, equal only to itself
     bool is_status = false;    // Klipper's GetStatusWrapper (the `printer` variable): item access, `in` and iteration only; no methods, no len, not a mapping
     bool is_loop = false;      // the `loop` variable of a for loop: prints as <LoopContext 1/3>
+    // the `loop` object only: called with the attribute name (or "" for all of them) before one is read, to work out the ones that
+    // need the iterator (length, revindex, last, nextitem: Jinja2 takes the item out of the iterator when they are read)
+    std::function<void(const std::string &)> on_read;
+    void touch(const value & key) {
+        if (on_read && key && key->kind == value_kind::STRING) on_read(key->as_string().str());
+    }
     value val_call;           // set on the `loop` object of a `recursive` for loop: calling the object calls this function
     value_object_t() : value_t(kind_id) {}
     value_object_t(value & v) : value_t(kind_id) {
@@ -623,10 +633,11 @@ struct value_object_t : public value_t {
     }
     virtual std::string type() const override { return "Object"; }
     virtual bool is_immutable() const override { return false; }
-    virtual const std::vector<std::pair<value, value>> & as_ordered_object() const override { return val_obj; }
+    virtual const std::vector<std::pair<value, value>> & as_ordered_object() const override { if (on_read) on_read(""); return val_obj; }
     virtual string as_string() const override {
         std::ostringstream ss;
         if (is_loop) {
+            if (on_read) on_read("length");
             ss << "<LoopContext " << val_obj[key_index.at(mk_val<value_string>("index"))].second->as_repr() << "/" << val_obj[key_index.at(mk_val<value_string>("length"))].second->as_repr() << ">";
             return ss.str();
         }
@@ -652,6 +663,7 @@ struct value_object_t : public value_t {
         if (!key->is_immutable() || !key->is_hashable()) {
             throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
+        touch(key);
         return key_index.find(key) != key_index.end();
     }
     virtual void insert(const value & key, const value & val) override {
@@ -672,6 +684,7 @@ struct value_object_t : public value_t {
         if (!key->is_immutable() || !key->is_hashable()) {
             throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
+        touch(key);
         const auto found = key_index.find(key);
         return found == key_index.end() ? default_val : val_obj[found->second].second;
     }
@@ -868,7 +881,7 @@ struct value_func_t : public value_t {
     }
     virtual std::string type() const override { return "Function"; }
     virtual std::string as_repr() const override {
-        if (is_macro) return "<Macro '" + name + "'>";
+        if (is_macro) return name.empty() ? std::string("<Macro anonymous>") : "<Macro '" + name + "'>";
         if (class_like()) {
             return std::string("<class '") + (name == "namespace" ? "jinja2.utils.Namespace" : name) + "'>";
         }

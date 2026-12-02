@@ -792,6 +792,12 @@ int64_t value_array_t::range_len() const {
 
 void value_array_t::sync_impl() const {
     auto * self = const_cast<value_array_t *>(this);
+    if (pending) {
+        auto work = std::move(pending);   // a generator that raised is finished: asked again it is empty
+        pending = nullptr;
+        work(*self);
+        return;
+    }
     if (seq == SEQ_DICT_VIEW && src) {   // keys(), values(), items() follow the dict as it is now
         std::vector<value> out;
         for (const auto & kv : src->as_ordered_object()) {
@@ -867,8 +873,49 @@ bool kj_test_known(const std::string & name) {
     return false;
 }
 
+static value apply_filter_now(context & ctx, std::string filter_id, value input, const func_args & args);
+
+// |select, |reject, |selectattr, |rejectattr, |map, |batch, |slice and |unique are generator functions in Jinja2 2.11: nothing of them
+// runs (not the check of the input, not the lookup of the test or filter, not the reading of the list) until the result is consumed,
+// and then it reads the container as it is at that moment. |reverse of a list is a list_reverseiterator that starts at the index
+// the last item had when it was made.
+static bool kj_lazy_filter(const std::string & id) {
+    return id == "select" || id == "reject" || id == "selectattr" || id == "rejectattr" || id == "map" || id == "batch" || id == "slice" || id == "unique";
+}
+
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args) {
     check_filter_signature(filter_id, args);
+    const bool plain_list_reverse = filter_id == "reverse" && is_val<value_array>(input) && !is_val<value_tuple>(input) && array_seq(input) == value_array_t::SEQ_LIST;
+    if (kj_lazy_filter(filter_id) || plain_list_reverse) {
+        auto g = mk_val<value_array>();
+        g->seq = value_array_t::SEQ_GENERATOR;
+        g->aux[0] = filter_id == "map" ? 1 : filter_id == "batch" ? 2 : filter_id == "slice" ? 3 : filter_id == "unique" ? 4 : filter_id == "reverse" ? 5 : 0;
+        if (plain_list_reverse) {
+            const int64_t start = static_cast<int64_t>(input->as_array().size()) - 1;
+            g->pending = [input, start](value_array_t & self) {
+                const auto & arr = input->as_array();
+                if (start >= static_cast<int64_t>(arr.size())) return;   // the list shrank: the iterator is past its end
+                for (int64_t i = start; i >= 0; --i) self.val_arr.push_back(arr[static_cast<size_t>(i)]);
+            };
+            return g;
+        }
+        // the filter runs in a scope of its own: the one it was written in may be gone when the generator is consumed
+        auto tctx = std::make_shared<context>(std::string());
+        tctx->current_time = ctx.current_time;
+        tctx->is_get_stats = ctx.is_get_stats;
+        auto targs = std::make_shared<func_args>(*tctx);
+        targs->func_name = args.func_name;
+        for (const auto & a : args.get_args()) targs->push_back(a);
+        g->pending = [tctx, targs, filter_id, input](value_array_t & self) {
+            value r = apply_filter_now(*tctx, filter_id, input, *targs);
+            self.val_arr = r->as_array();
+        };
+        return g;
+    }
+    return apply_filter_now(ctx, filter_id, input, args);
+}
+
+static value apply_filter_now(context & ctx, std::string filter_id, value input, const func_args & args) {
     if (filter_id == "map") {
         // do_map's prepare_map runs whatever the input is (even an Undefined or an empty list): with no positional argument only an
         // `attribute` keyword (and `default`) makes an attribute lookup, any other keyword is an error, and nothing at all is an error
@@ -976,6 +1023,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
         if (filter_id == "last") throw std::runtime_error("TypeError: 'generator' object is not reversible");
         if (filter_id == "first") {   // next(iter(g)): takes one item
             auto * g = cast_val<value_array>(input);
+            g->as_array();   // runs a pending generator
             if (g->val_arr.empty()) return mk_val<value_undefined>("No first item, sequence was empty.");
             value f = g->val_arr.front();
             g->val_arr.erase(g->val_arr.begin());
@@ -1150,7 +1198,7 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         throw std::runtime_error("FilterArgumentError: argument must be iterable");
     }
 
-    if (filter_id == "default" && is_val<value_object>(input)) {
+    if (filter_id == "default" && (is_val<value_object>(input) || is_val<value_func>(input))) {
         // the filter does not depend on the type of the value (a dict has no builtin methods of its own here)
         func_args dargs(ctx);
         dargs.push_back(input);

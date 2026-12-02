@@ -6,6 +6,7 @@
 #include "utils.h"
 
 #include <algorithm>
+#include <functional>
 #include <exception>
 #include <string>
 #include <vector>
@@ -170,6 +171,7 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             auto * g = static_cast<value_array_t *>(right_val.get());
             size_t n = 0;
             bool member = false;
+            g->as_array();   // runs a pending generator
             while (n < g->val_arr.size() && !member) { member = py_equal_elem(left_val, g->val_arr[n]); n++; }
             g->val_arr.erase(g->val_arr.begin(), g->val_arr.begin() + static_cast<std::ptrdiff_t>(n));
             return mk_val<value_bool>(op.value == "in" ? member : !member);
@@ -538,6 +540,10 @@ static void exec_call_args(context & ctx, const statements & arg_stmts, func_arg
                 if (!is_val<value_string>(pair.first)) {
                     throw std::runtime_error("Keyword argument key must be a string, got " + pair.first->type());
                 }
+                for (const auto & prev : args.get_args()) {
+                    if (const auto * pk = cast_val<value_kwarg>(prev); pk && pk->key == pair.first->as_string().str())
+                        throw std::runtime_error("TypeError: got multiple values for keyword argument '" + pk->key + "'");
+                }
                 args.push_back(mk_val<value_kwarg>(pair.first->as_string().str(), pair.second));
             }
         } else {
@@ -731,6 +737,65 @@ static value rebuild_target(const statement_ptr & target, const value & v) {
     return mk_val<value_tuple>(std::move(out));
 }
 
+// The iterator a for loop runs on (Jinja2's LoopContext wraps a Python iterator): `pull` gives the next item or false, an
+// exhausted iterator stays exhausted, and `after` holds the one item that loop.last, loop.nextitem or loop.length took out early
+struct loop_iter {
+    std::function<bool(value &)> pull;
+    bool done = false;
+    bool has_after = false;
+    value after;
+    bool raw_next(value & out) {
+        if (done) return false;
+        if (!pull(out)) { done = true; return false; }
+        return true;
+    }
+    bool next(value & out) {
+        if (has_after) { out = after; after = value(); has_after = false; return true; }
+        return raw_next(out);
+    }
+    bool peek() {   // LoopContext._peek_next
+        if (has_after) return true;
+        value v;
+        if (!raw_next(v)) return false;
+        after = v;
+        has_after = true;
+        return true;
+    }
+};
+struct loop_state {
+    loop_iter it;
+    bool alive = true;                 // false once the loop has ended (a loop object kept in a variable outlives it)
+    bool sized = false;                // the iterable has a len() (a list, tuple, range, dict, view, str); a generator or a filtered loop has none
+    std::function<int64_t()> size_fn;
+    bool have_length = false;
+    int64_t length = 0;
+    int64_t index0 = -1;
+};
+static bool loop_peek(loop_state & st) { return st.alive ? st.it.peek() : st.it.has_after; }
+// LoopContext.length: len(iterable) at its first use, or, for a generator, the rest of it taken out of the iterator
+static int64_t loop_length(loop_state & st) {
+    if (st.have_length) return st.length;
+    if (st.sized && st.alive) {
+        st.length = st.size_fn();
+    } else if (st.alive) {
+        auto rest = std::make_shared<std::vector<value>>();
+        value v;
+        while (st.it.raw_next(v)) rest->push_back(v);
+        st.length = static_cast<int64_t>(rest->size()) + (st.index0 + 1) + (st.it.has_after ? 1 : 0);
+        auto pos = std::make_shared<size_t>(0);
+        st.it.pull = [rest, pos](value & out) -> bool {
+            if (*pos >= rest->size()) return false;
+            out = (*rest)[(*pos)++];
+            return true;
+        };
+        st.it.done = false;
+    } else {
+        st.length = st.index0 + 1 + (st.it.has_after ? 1 : 0);
+    }
+    st.have_length = true;
+    return st.length;
+}
+
 value for_statement::execute_impl(context & ctx) const {
     return run(ctx, nullptr, 0);
 }
@@ -772,29 +837,6 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
         throw std::runtime_error("TypeError: '" + py_type_name(iterable_val) + "' object is not iterable: expected iterable or object type in for loop: got " + iterable_val->type());
     }
 
-    std::vector<value> items;
-    if (is_val<value_object>(iterable_val)) {
-        JJ_DEBUG("%s", "For loop over object keys");
-        auto & obj = iterable_val->as_ordered_object();
-        for (auto & p : obj) {
-            items.push_back(p.first);   // Python iterates the KEYS of a dict; `for k, v in d` unpacks each key, `d.items()` gives pairs
-        }
-        if (ctx.is_get_stats) {
-            value_t::stats_t::mark_used(iterable_val);
-            iterable_val->stats.ops.insert("object_access");
-        }
-    } else {
-        JJ_DEBUG("%s", "For loop over array items");
-        const std::vector<value> arr = array_seq(iterable_val) == value_array_t::SEQ_GENERATOR ? py_take_all(iterable_val)->as_array() : iterable_val->as_array();
-        for (const auto & item : arr) {
-            items.push_back(item);
-        }
-        if (ctx.is_get_stats) {
-            value_t::stats_t::mark_used(iterable_val);
-            iterable_val->stats.ops.insert("array_access");
-        }
-    }
-
     if (!is_stmt<identifier>(loopvar) && !is_stmt<tuple_literal>(loopvar)) {
         throw std::runtime_error("Invalid loop variable(s): " + loopvar->type());
     }
@@ -804,94 +846,154 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
         else assign_target(loopvar, item, c, "");
     };
 
-    // Python iterates a list as it is NOW (index by index): a body that appends, pops or sorts the list it loops over changes the loop.
-    // A filtered loop (`if`), a tuple, a range or a generator is a snapshot.
-    const bool live = is_val<value_array>(iterable_val) && !is_val<value_tuple>(iterable_val) && array_seq(iterable_val) == value_array_t::SEQ_LIST &&
-                      !(select_expr && test_expr);
-    // a dict, or a keys(), values() or items() view of one: Python raises when the dict's size changes during the loop, and a
-    // values() or items() view shows the value a key has NOW
-    value live_dict = is_val<value_object>(iterable_val) ? iterable_val : value();
-    int64_t view_kind = 0;
-    std::vector<value> view_keys;
-    if (const auto * va = cast_val<value_array>(iterable_val); va && va->seq == value_array_t::SEQ_DICT_VIEW && va->src) {
-        live_dict = va->src;
-        view_kind = va->aux[0];
-        if (view_kind != 0) for (const auto & kv : live_dict->as_ordered_object()) view_keys.push_back(kv.first);
+    // The loop runs on a Python-style iterator, as Jinja2's LoopContext does: one item is pulled when the body is about to run,
+    // an `if` filter is a generator that tests an item only when it is pulled (so it sees what the bodies before it changed),
+    // a list is read live by index (an exhausted list iterator stays exhausted), a dict raises when its size changes, and
+    // loop.last, loop.nextitem and loop.length take items out of the iterator early (one item of lookahead, kept for the next turn)
+    struct cursor { size_t pos = 0; bool fin = false; };
+    auto st = std::make_shared<loop_state>();
+    const bool filtered = select_expr && test_expr;
+    std::function<bool(value &)> base;
+    const auto as_view = cast_val<value_array>(iterable_val);
+    if (is_val<value_object>(iterable_val) || (as_view && as_view->seq == value_array_t::SEQ_DICT_VIEW && as_view->src)) {
+        // a dict, or a keys(), values() or items() view of one: Python raises when the dict's size changes during the loop, and a
+        // values() or items() view shows the value a key has when it is pulled
+        const value dict = is_val<value_object>(iterable_val) ? iterable_val : as_view->src;
+        const int64_t view_kind = is_val<value_object>(iterable_val) ? 0 : as_view->aux[0];
+        auto keys = std::make_shared<std::vector<value>>();
+        auto olds = std::make_shared<std::vector<value>>();
+        for (const auto & kv : dict->as_ordered_object()) { keys->push_back(kv.first); olds->push_back(kv.second); }
+        const size_t size0 = keys->size();
+        auto cur = std::make_shared<cursor>();
+        base = [=](value & out) -> bool {
+            if (cur->fin) return false;
+            if (dict->as_ordered_object().size() != size0) { cur->fin = true; throw std::runtime_error("RuntimeError: dictionary changed size during iteration"); }
+            if (cur->pos >= keys->size()) { cur->fin = true; return false; }
+            const size_t j = cur->pos++;
+            if (view_kind == 0) { out = (*keys)[j]; return true; }
+            value missing;
+            value now = dict->at((*keys)[j], missing);
+            if (!now) now = (*olds)[j];
+            out = view_kind == 1 ? now : value(mk_val<value_tuple>(std::pair<value, value>((*keys)[j], now)));
+            return true;
+        };
+        st->sized = !filtered;
+        st->size_fn = [dict, as_view_keep = iterable_val]() -> int64_t {
+            if (const auto * va = cast_val<value_array>(as_view_keep)) return static_cast<int64_t>(va->as_array().size());
+            return static_cast<int64_t>(dict->as_ordered_object().size());
+        };
+    } else if (is_val<value_array>(iterable_val) && !is_val<value_tuple>(iterable_val) && array_seq(iterable_val) == value_array_t::SEQ_LIST) {
+        auto cur = std::make_shared<cursor>();
+        const value live_list = iterable_val;
+        base = [=](value & out) -> bool {
+            if (cur->fin) return false;
+            const auto & arr = live_list->as_array();
+            if (cur->pos >= arr.size()) { cur->fin = true; return false; }
+            out = arr[cur->pos++];
+            return true;
+        };
+        st->sized = !filtered;
+        st->size_fn = [live_list]() -> int64_t { return static_cast<int64_t>(live_list->as_array().size()); };
+    } else {
+        // a tuple, a range, a str's characters or a generator: the items as they are when the loop starts
+        const bool is_gen = is_val<value_array>(iterable_val) && array_seq(iterable_val) == value_array_t::SEQ_GENERATOR;
+        auto snap = std::make_shared<std::vector<value>>(is_gen ? py_take_all(iterable_val)->as_array() : iterable_val->as_array());
+        auto cur = std::make_shared<cursor>();
+        base = [=](value & out) -> bool {
+            if (cur->pos >= snap->size()) return false;
+            out = (*snap)[cur->pos++];
+            return true;
+        };
+        st->sized = !filtered && !is_gen;
+        st->size_fn = [snap]() -> int64_t { return static_cast<int64_t>(snap->size()); };
     }
-    const size_t dict_size_at_start = live_dict ? live_dict->as_ordered_object().size() : 0;
-
-    std::vector<value> filtered_items;
-    if (!live) {
-        for (size_t i = 0; i < items.size(); ++i) {
-            value current = items[i];
-            if (is_stmt<tuple_literal>(loopvar)) {
-                context probe(scope);
-                assign_target(loopvar, current, probe, "");   // raises now, as Jinja2 does when it unpacks the item
-            }
-            if (select_expr && test_expr) {
+    if (ctx.is_get_stats) {
+        value_t::stats_t::mark_used(iterable_val);
+        iterable_val->stats.ops.insert(is_val<value_object>(iterable_val) ? "object_access" : "array_access");
+    }
+    if (filtered) {
+        // with an `if`, Jinja2 loops over (a, b) tuples rebuilt from the targets, so loop.previtem and nextitem are tuples
+        st->it.pull = [this, base, &scope, &bind_item, test_expr = &test_expr](value & out) -> bool {
+            value current;
+            while (base(current)) {
+                if (is_val<value_array>(current) && array_seq(current) == value_array_t::SEQ_GENERATOR) current = py_take_all(current);   // unpacked once
                 context loop_scope(scope);
-                bind_item(loop_scope, current);
-                value test_val = test_expr->execute(loop_scope);
-                if (!test_val->as_bool()) {
-                    continue;
-                }
+                bind_item(loop_scope, current);   // raises here, as Jinja2 does when its generator unpacks the item
+                value test_val = (*test_expr)->execute(loop_scope);
+                if (!test_val->as_bool()) continue;
+                out = is_stmt<tuple_literal>(loopvar) ? rebuild_target(loopvar, current) : current;
+                return true;
             }
-            // with an `if`, Jinja2 loops over (a, b) tuples rebuilt from the targets, so loop.previtem and nextitem are tuples
-            if (select_expr && test_expr && is_stmt<tuple_literal>(loopvar)) current = rebuild_target(loopvar, current);
-            filtered_items.push_back(current);
-        }
+            return false;
+        };
+    } else {
+        st->it.pull = base;
     }
-    const std::vector<value> & seq = live ? iterable_val->as_array() : filtered_items;
-    JJ_DEBUG("For loop: %zu items after filtering", seq.size());
+    struct alive_guard { std::shared_ptr<loop_state> s; ~alive_guard() { s->alive = false; } } guard{st};
 
     auto result = mk_val<value_array>();
 
     bool noIteration = true, broke = false;
-    const int64_t length0 = static_cast<int64_t>(seq.size());   // loop.length is read once (Jinja2 caches len() at its first use)
-    for (size_t i = 0; i < seq.size(); i++) {
-        if (live_dict && live_dict->as_ordered_object().size() != dict_size_at_start) {
-            throw std::runtime_error("RuntimeError: dictionary changed size during iteration");
-        }
-        // a values() or items() view: the key's value as it is now (also for loop.nextitem, which Jinja2 reads one step ahead)
-        auto item_now = [&](size_t j) -> value {
-            if (view_kind != 0 && j < view_keys.size() && !(select_expr && test_expr)) {
-                value missing;
-                value now = live_dict->at(view_keys[j], missing);
-                if (now) return view_kind == 1 ? now : value(mk_val<value_tuple>(std::pair<value, value>(view_keys[j], now)));
+    value current_item, before_item;
+    int64_t i = -1;
+    // Jinja2 has one LoopContext for the whole loop, whose properties follow the iteration: a reference kept in a list shows the
+    // state of the loop at the time it is read
+    value_object loop_obj = mk_val<value_object>();
+    loop_obj->has_builtins = false; // loop object has no builtins
+    loop_obj->is_loop = true;
+    loop_obj->insert("index", mk_val<value_int>(0));
+    loop_obj->insert("index0", mk_val<value_int>(0));
+    loop_obj->insert("revindex", mk_val<value_undefined>("revindex"));      // length-dependent and lookahead properties are
+    loop_obj->insert("revindex0", mk_val<value_undefined>("revindex0"));    // worked out when the body reads them (on_read)
+    loop_obj->insert("first", mk_val<value_bool>(true));
+    loop_obj->insert("last", mk_val<value_undefined>("last"));
+    loop_obj->insert("length", mk_val<value_undefined>("length"));
+    loop_obj->insert("depth", mk_val<value_int>(depth + 1));
+    loop_obj->insert("depth0", mk_val<value_int>(depth));
+    if (recursive) {
+        loop_obj->val_call = mk_val<value_func>("loop", [this, &ctx, depth](const func_args & a) -> value {
+            if (a.count() != 1 || is_val<value_kwarg>(a.get_pos(0))) throw std::runtime_error("TypeError: loop() takes exactly one argument");
+            if (depth + 1 >= JINJA_RECURSIVE_LIMIT) throw std::runtime_error("RecursionError: the loop is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
+            value it = a.get_pos(0);
+            return run(ctx, &it, depth + 1);
+        });
+    }
+    loop_obj->insert("previtem", mk_val<value_undefined>("previtem"));
+    loop_obj->insert("nextitem", mk_val<value_undefined>("nextitem"));
+    loop_obj->insert("cycle", mk_val<value_func>("cycle", [st](const func_args & a) -> value {
+        // loop.cycle(a, b, ...): the argument number (index0 % count)
+        if (a.count() == 0) throw std::runtime_error("TypeError: no items for cycling given");
+        return a.get_pos(static_cast<size_t>(st->index0) % a.count());
+    }));
+    {
+        value_object_t * self = loop_obj.get();
+        loop_obj->on_read = [st, self](const std::string & key) {
+            const bool all = key.empty();
+            if (all || key == "last") self->insert("last", mk_val<value_bool>(!loop_peek(*st)));
+            if (all || key == "nextitem") {
+                value rv = loop_peek(*st) ? st->it.after : value();
+                self->insert("nextitem", rv ? rv : value(mk_val<value_undefined>("there is no next item")));
             }
-            return seq[j];
+            if (all || key == "length" || key == "revindex" || key == "revindex0") {
+                const int64_t len = loop_length(*st);
+                self->insert("length", mk_val<value_int>(len));
+                self->insert("revindex", mk_val<value_int>(len - st->index0));
+                self->insert("revindex0", mk_val<value_int>(len - st->index0 - 1));
+            }
         };
-        value current_item = item_now(i);
+    }
+    while (st->it.next(current_item)) {
+        ++i;
+        st->index0 = i;
         context loop_scope(scope);
-        value_object loop_obj = mk_val<value_object>();
-        loop_obj->has_builtins = false; // loop object has no builtins
-        loop_obj->is_loop = true;
         loop_obj->insert("index", mk_val<value_int>(i + 1));
         loop_obj->insert("index0", mk_val<value_int>(i));
-        loop_obj->insert("revindex", mk_val<value_int>(length0 - static_cast<int64_t>(i)));
-        loop_obj->insert("revindex0", mk_val<value_int>(length0 - static_cast<int64_t>(i) - 1));
         loop_obj->insert("first", mk_val<value_bool>(i == 0));
-        loop_obj->insert("last", mk_val<value_bool>(i == seq.size() - 1));
-        loop_obj->insert("length", mk_val<value_int>(length0));
-        loop_obj->insert("depth", mk_val<value_int>(depth + 1));
-        loop_obj->insert("depth0", mk_val<value_int>(depth));
-        if (recursive) {
-            loop_obj->val_call = mk_val<value_func>("loop", [this, &ctx, depth](const func_args & a) -> value {
-                if (a.count() != 1 || is_val<value_kwarg>(a.get_pos(0))) throw std::runtime_error("TypeError: loop() takes exactly one argument");
-                if (depth + 1 >= JINJA_RECURSIVE_LIMIT) throw std::runtime_error("RecursionError: the loop is nested more than " + std::to_string(JINJA_RECURSIVE_LIMIT) + " levels deep");
-                value it = a.get_pos(0);
-                return run(ctx, &it, depth + 1);
-            });
-        }
-        loop_obj->insert("previtem", i > 0 ? seq[i - 1] : mk_val<value_undefined>("previtem"));
-        loop_obj->insert("nextitem", i < seq.size() - 1 ? item_now(i + 1) : mk_val<value_undefined>("nextitem"));
-        loop_obj->insert("cycle", mk_val<value_func>("cycle", [i](const func_args & a) -> value {
-            // loop.cycle(a, b, ...): the argument number (index0 % count)
-            if (a.count() == 0) throw std::runtime_error("TypeError: no items for cycling given");
-            return a.get_pos(i % a.count());
-        }));
+        for (const char * k : {"revindex", "revindex0", "last", "length", "nextitem"}) loop_obj->insert(k, mk_val<value_undefined>(k));   // not worked out yet
+        loop_obj->insert("previtem", i > 0 ? before_item : mk_val<value_undefined>("there is no previous item"));
         loop_scope.set_val("loop", loop_obj);
         bind_item(loop_scope, current_item);
+        before_item = current_item;
         try {
             for (auto & stmt : body) {
                 value val = exec_output_stmt(stmt, loop_scope);
@@ -905,11 +1007,8 @@ value for_statement::run(context & ctx, const value * iterable_override, int dep
         }
         noIteration = false;
     }
-
-    if (!broke && live_dict && live_dict->as_ordered_object().size() != dict_size_at_start) {
-        throw std::runtime_error("RuntimeError: dictionary changed size during iteration");   // raised by the iterator's last next() too
-    }
-    JJ_DEBUG("For loop complete, total iterations: %zu", seq.size());
+    (void) broke;
+    JJ_DEBUG("For loop complete, total iterations: %lld", static_cast<long long>(i + 1));
     if (noIteration) {
         context else_scope(ctx);   // the else body is in the loop's own scope in Jinja2: a set in it does not reach the enclosing one
         for (auto & stmt : default_block) {
@@ -966,7 +1065,7 @@ value set_statement::execute_impl(context & ctx) const {
 // Binds a call's arguments to the parameters of a macro the way Jinja2 does: positional arguments in order, keyword
 // arguments by name, a parameter that was not passed takes its default or is Undefined, a surplus positional argument, an
 // unknown keyword and a doubly given name are TypeErrors
-static inline void bind_parameters(const std::string & name, const statements & this_args, const func_args & args, context & ctx, bool uses_varargs = false, bool uses_kwargs = false) {
+static inline void bind_parameters(const std::string & name, const statements & this_args, const func_args & args, context & ctx, bool uses_varargs = false, bool uses_kwargs = false, bool uses_caller = false) {
     std::vector<value> pos;
     std::vector<std::pair<std::string, value>> kw;
     for (const auto & a : args.get_args()) {
@@ -998,6 +1097,8 @@ static inline void bind_parameters(const std::string & name, const statements & 
         auto extra = mk_val<value_object>();
         for (const auto & k : kw) {
             if (std::find(names.begin(), names.end(), k.first) == names.end()) {
+                if (k.first == "caller" && uses_caller) { ctx.set_val("caller", k.second); continue; }
+                if (k.first == "caller" && !uses_kwargs) throw std::runtime_error("TypeError: macro '" + name + "' was invoked with two values for the special caller argument. This is most likely a bug.");
                 if (!uses_kwargs) throw std::runtime_error("TypeError: macro '" + name + "' takes no keyword argument '" + k.first + "'");
                 extra->insert(k.first, k.second);
             }
@@ -1053,9 +1154,20 @@ value macro_statement::execute_impl(context & ctx) const {
         if (def_snap) {
             if (value self = self_box->lock()) macro_ctx.set_val(name, self);   // a nested macro can call itself
         }
-        if (args.ctx.pending_caller) macro_ctx.set_val("caller", args.ctx.pending_caller);
-
-        bind_parameters(name, this->args, args, macro_ctx, this->uses_varargs, this->uses_kwargs);
+        // a call block hands its caller to the macro as the keyword argument `caller` (so does a plain `m(caller=x)`): a macro that
+        // loads the name takes it, one that collects keyword arguments gets it in `kwargs`, any other refuses ("two values")
+        func_args kwcaller(args.ctx);
+        const func_args * bind_args = &args;
+        if (args.ctx.pending_caller) {
+            for (const auto & a : args.get_args()) {
+                if (const auto * k = cast_val<value_kwarg>(a); k && k->key == "caller") throw std::runtime_error("TypeError: got multiple values for keyword argument 'caller'");
+            }
+            kwcaller.func_name = args.func_name;
+            for (const auto & a : args.get_args()) kwcaller.push_back(a);
+            kwcaller.push_back(mk_val<value_kwarg>("caller", args.ctx.pending_caller));
+            bind_args = &kwcaller;
+        }
+        bind_parameters(name, this->args, *bind_args, macro_ctx, this->uses_varargs, this->uses_kwargs, this->uses_caller);
 
         // execute macro body
         JJ_DEBUG("Executing macro '%s' body with %zu statements", name.c_str(), this->body.size());
@@ -1110,8 +1222,12 @@ value call_statement::execute_impl(context & ctx) const {
     };
 
     context call_ctx(ctx);
-    value_func caller_fn = mk_val<value_func>("caller", func);
+    value_func caller_fn = mk_val<value_func>("", func);   // a call block is an anonymous Macro: <Macro anonymous>
     caller_fn->is_macro = true;
+    for (const auto & a : this->caller_args) {
+        if (const auto * id = cast_stmt<identifier>(a)) caller_fn->macro_args.push_back(id->val);
+        else if (const auto * kw = cast_stmt<keyword_argument_expression>(a)) { if (const auto * kid = cast_stmt<identifier>(kw->key)) caller_fn->macro_args.push_back(kid->val); }
+    }
     call_ctx.pending_caller = caller_fn;
 
     func_args args(call_ctx);
@@ -1340,11 +1456,11 @@ value member_expression::execute_member(context & ctx) const {
 }
 
 value call_expression::execute_impl(context & ctx) const {
-    // gather arguments
+    // Python evaluates the callee (the receiver of a method, with the attribute lookup) before the arguments: an argument that changes
+    // what the receiver read, or a receiver with a side effect, shows it
+    value callee_val = callee->execute(ctx);
     func_args args(ctx);
     exec_call_args(ctx, this->args, args);
-    // execute callee
-    value callee_val = callee->execute(ctx);
     if (is_val<value_object>(callee_val) && cast_val<value_object>(callee_val)->val_call) callee_val = cast_val<value_object>(callee_val)->val_call;   // loop(...)
     if (!is_val<value_func>(callee_val)) {
         throw std::runtime_error((callee_val->is_undefined() ? "UndefinedError: " : "TypeError: ") + std::string("Callee is not a function: got ") + callee_val->type());
