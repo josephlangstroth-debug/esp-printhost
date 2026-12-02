@@ -35,7 +35,9 @@ for d in docs/configs docs/bench; do
 done
 printf '%s\n' "${TARGETS[*]:-}" | $SSH $H "cat > $S/$NAME/targets.txt"
 printf '%s\n' "$RUNCMD" | $SSH $H "cat > $S/$NAME/runcmd.sh; [ -n '$RUNCMD' ] || : > $S/$NAME/runcmd.sh; rm -f $S/$NAME/run.out"
-JOB=$($SSH $H "sbatch --parsable --export=ALL,NAME=$NAME $S/$NAME/src/host/tools/jogelab-build.sbatch")
+# 8 of the node's 16 cores per job (JOGELAB_CPUS overrides): with -c 16 every job took the whole node, and on 2026-12-01
+# 312 jobs spent 6.0 h queued against 3.8 h running; most builds are incremental and take seconds
+JOB=$($SSH $H "sbatch --parsable -c ${JOGELAB_CPUS:-8} --mem=${JOGELAB_MEM:-9000} --export=ALL,NAME=$NAME $S/$NAME/src/host/tools/jogelab-build.sbatch")
 echo "jogelab job $JOB (name $NAME)"
 STATE=$($SSH $H "while :; do s=\$(sacct -j $JOB -X -n -o State | tr -d ' '); case \"\$s\" in ''|PENDING|RUNNING|COMPLETING) sleep 3 ;; *) break ;; esac; done; sacct -j $JOB -X -n -o State,Elapsed | tr -s ' '")
 echo "job $JOB: $STATE"
