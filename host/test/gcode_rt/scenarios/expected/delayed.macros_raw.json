@@ -36,5 +36,13 @@
    "gcode": "\nP_A X={params.X}",
    "initial_duration": 1.0
   }
+ ],
+ "order": [
+  "gcode_macro ARM",
+  "gcode_macro DISARM",
+  "delayed_gcode T_ONCE",
+  "delayed_gcode T_REPEAT",
+  "delayed_gcode T_SLIDE",
+  "delayed_gcode T_BAD"
  ]
 }

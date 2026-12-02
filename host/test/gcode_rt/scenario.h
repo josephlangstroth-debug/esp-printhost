@@ -145,6 +145,11 @@ StreamDiff check_scenario(const std::string& id, ChaosConfig);
 std::vector<MacroSpec> macro_specs(const json& macros_raw);
 // The [delayed_gcode] sections of a macros_raw.json, in config order
 std::vector<DelayedSpec> delayed_specs(const json& macros_raw);
+// The "order" of a macros_raw.json (section names of both kinds in config order; empty when the file has none, as the
+// RatOS file) and the loading of the two lists in that order (macros, then delayed ones, without an order).
+std::vector<std::string> raw_order(const json& macros_raw);
+void load_in_order(MacroStore& store, const std::vector<MacroSpec>& specs, const std::vector<DelayedSpec>& delayed,
+                   const std::vector<std::string>& order);
 
 // What loading a config does (the cases of config_errors.json): the macros of `macros_raw` are loaded into the world
 // `bare` and the runtime is connected. stage is "load" or "connect" when a ConfigError came, with its what() in

@@ -30,5 +30,13 @@
  {
   "id": "template_syntax_error",
   "cfg": "[gcode_macro T]\ngcode:\n    {% if %}\n"
+ },
+ {
+  "id": "alias_udg_no_rename",
+  "cfg": "[delayed_gcode D1]\ngcode:\n    P_A WHO=d\n\n[gcode_macro UPDATE_DELAYED_GCODE]\ngcode:\n    P_A WHO=x\n"
+ },
+ {
+  "id": "alias_udg_macro_first",
+  "cfg": "[gcode_macro UPDATE_DELAYED_GCODE]\ngcode:\n    P_A WHO=x\n\n[delayed_gcode D1]\ngcode:\n    P_A WHO=d\n"
  }
 ]

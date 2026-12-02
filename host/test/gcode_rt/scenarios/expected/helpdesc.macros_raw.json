@@ -22,5 +22,10 @@
    "description": ""
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro EMPTY_DESC",
+  "gcode_macro DEFAULT_DESC",
+  "gcode_macro P_B"
+ ]
 }

@@ -37,5 +37,10 @@
    "description": "G-Code macro"
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro SELF_L",
+  "gcode_macro SELF_D",
+  "gcode_macro SELF_T"
+ ]
 }

@@ -6,5 +6,8 @@
    "gcode": "\nP_X",
    "initial_duration": 1.0
   }
+ ],
+ "order": [
+  "delayed_gcode T1"
  ]
 }

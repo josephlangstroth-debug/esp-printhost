@@ -202,5 +202,30 @@
    "description": "G-Code macro"
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro LEAF",
+  "gcode_macro MID",
+  "gcode_macro TOP",
+  "gcode_macro FAIL_LEAF",
+  "gcode_macro FAIL_MID",
+  "gcode_macro FAIL_TOP",
+  "gcode_macro PRIM_LEAF",
+  "gcode_macro PRIM_MID",
+  "gcode_macro PRIM_TOP",
+  "gcode_macro NEEDS_PARAM",
+  "gcode_macro SELF_CALL",
+  "gcode_macro STOP_NOW",
+  "gcode_macro STOP_DEFAULT",
+  "gcode_macro VARS",
+  "gcode_macro SHOW_VARS",
+  "gcode_macro SNAP",
+  "gcode_macro MUTATE_FAIL",
+  "gcode_macro MOVER",
+  "gcode_macro CHECK_HOME",
+  "gcode_macro SAY",
+  "gcode_macro VIEW_MUT",
+  "gcode_macro BAD_INFO",
+  "gcode_macro READ_CTX"
+ ]
 }

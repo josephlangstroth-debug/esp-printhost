@@ -29,5 +29,11 @@
    "description": "G-Code macro"
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro READ_COMMANDS",
+  "gcode_macro WALK_COMMANDS",
+  "gcode_macro P_B",
+  "gcode_macro READ_RENAMED"
+ ]
 }

@@ -39,5 +39,11 @@
    "description": "G-Code macro"
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro CHAIN_CMD",
+  "gcode_macro chain_cmd",
+  "gcode_macro M104",
+  "gcode_macro CALL_M104"
+ ]
 }

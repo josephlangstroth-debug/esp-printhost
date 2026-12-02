@@ -915,31 +915,16 @@ def stream_text(stream):
 # macros_raw.json export, used by the C++ side instead of a config loader (Decision 4)
 # ----------------------------------------------------------------------------------------------
 
-def macros_raw_dict(cfg_path):
-    """The macros_raw structure of a cfg file, read with the real config reader."""
+def macros_raw_dict(cfg_path, with_order=True):
+    """The macros_raw structure of a cfg file, read with the real config reader. `order` (not in the RatOS file) lists
+    the section names of both kinds in config order, as Klipper loads them (a delayed_gcode section registers its
+    UPDATE_DELAYED_GCODE command before a gcode_macro section that follows it, and the other way round)."""
     configfile = klipper()[0]
     fileconfig = read_world_config(configfile, cfg_path)
-    macros, delayed = [], []
-    for section in fileconfig.sections():
-        prefix = section.split()[0]
-        if prefix == 'gcode_macro':
-            opts = fileconfig.options(section)
-            macros.append(collections.OrderedDict([
-                ('section', section),
-                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
-                ('variables', [[o[len('variable_'):], fileconfig.get(section, o, raw=True)]
-                               for o in opts if o.startswith('variable_')]),
-                ('rename_existing', fileconfig.get(section, 'rename_existing', raw=True)
-                 if fileconfig.has_option(section, 'rename_existing') else None),
-                ('description', fileconfig.get(section, 'description', raw=True)
-                 if fileconfig.has_option(section, 'description') else 'G-Code macro')]))
-        elif prefix == 'delayed_gcode':
-            delayed.append(collections.OrderedDict([
-                ('section', section),
-                ('gcode', fileconfig.get(section, 'gcode', raw=True)),
-                ('initial_duration', float(fileconfig.get(section, 'initial_duration', raw=True))
-                 if fileconfig.has_option(section, 'initial_duration') else 0.0)]))
-    return collections.OrderedDict([('macros', macros), ('delayed', delayed)])
+    out = ratos_macros_raw(fileconfig)
+    if with_order:
+        out['order'] = [s for s in fileconfig.sections() if s.split()[0] in ('gcode_macro', 'delayed_gcode')]
+    return out
 
 
 def macros_raw_text(raw):

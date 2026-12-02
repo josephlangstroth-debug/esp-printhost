@@ -102,6 +102,31 @@ std::vector<DelayedSpec> delayed_specs(const json& macros_raw) {
     return out;
 }
 
+std::vector<std::string> raw_order(const json& macros_raw) {
+    std::vector<std::string> out;
+    if (macros_raw.contains("order"))
+        for (const json& s : macros_raw.at("order")) out.push_back(s.get<std::string>());
+    return out;
+}
+
+void load_in_order(MacroStore& store, const std::vector<MacroSpec>& specs, const std::vector<DelayedSpec>& delayed,
+                   const std::vector<std::string>& order) {
+    if (order.empty()) {  // the RatOS file has no order: every gcode_macro, then every delayed_gcode
+        for (const MacroSpec& m : specs) store.load_macro(m);
+        for (const DelayedSpec& d : delayed) store.load_delayed(d);
+        return;
+    }
+    for (const std::string& section : order) {
+        bool found = false;
+        for (const MacroSpec& m : specs)
+            if (m.section == section) { store.load_macro(m); found = true; break; }
+        if (found) continue;
+        for (const DelayedSpec& d : delayed)
+            if (d.section == section) { store.load_delayed(d); found = true; break; }
+        if (!found) throw std::runtime_error("macros_raw order names an unknown section: " + section);
+    }
+}
+
 World World::from_json(const std::string& name, const json& spec) {
     World w;
     w.name = name;
@@ -171,6 +196,7 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
     std::vector<MacroSpec> specs;
     std::vector<DelayedSpec> delayed;
     std::set<std::string> rename_targets;
+    std::vector<std::string> section_order;
     if (opts.ratos) {
         specs = opts.ratos->specs;
         delayed = opts.ratos->delayed;
@@ -178,6 +204,7 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
         json raw = load_json_file(scen_path("expected/" + world.name + ".macros_raw.json"));
         specs = macro_specs(raw);
         delayed = delayed_specs(raw);
+        section_order = raw_order(raw);
     }
     if (opts.ratos || world.cfg) {
         for (const MacroSpec& m : specs)
@@ -213,8 +240,7 @@ Harness::Harness(const json& scenario, const World& world, const ChaosConfig& ch
             if (!state_.status.is_object() || !state_.status.contains(name)) return jinja::value();
             return json_to_value(state_.status.at(name));
         });
-        for (const MacroSpec& m : specs) macros_->load_macro(m);
-        for (const DelayedSpec& d : delayed) macros_->load_delayed(d);
+        load_in_order(*macros_, specs, delayed, section_order);
         if (scenario.contains("overrides") && !scenario.at("overrides").empty()) {
             std::map<std::string, std::map<std::string, std::string>> by_section;
             for (auto sec = scenario.at("overrides").begin(); sec != scenario.at("overrides").end(); ++sec)
@@ -439,6 +465,7 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
     RecordingHost host(base.constants, ChaosConfig{});
     GCodeRuntime rt(host, &host);
     std::vector<MacroSpec> specs = macro_specs(macros_raw);
+    std::vector<DelayedSpec> delayed = delayed_specs(macros_raw);
     std::set<std::string> rename_targets;
     for (const MacroSpec& m : specs)
         if (m.rename_existing) rename_targets.insert(*m.rename_existing);
@@ -448,7 +475,7 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
     MacroStore store(rt, status);
     ConfigCaseResult r;
     try {
-        for (const MacroSpec& m : specs) store.load_macro(m);
+        load_in_order(store, specs, delayed, raw_order(macros_raw));
     } catch (const ConfigError& e) {
         r.stage = "load";
         r.error = e.what();

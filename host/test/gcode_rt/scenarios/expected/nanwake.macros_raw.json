@@ -26,5 +26,11 @@
    "gcode": "\nP_A WHO=ok",
    "initial_duration": 0.0
   }
+ ],
+ "order": [
+  "gcode_macro UPD_NAN",
+  "gcode_macro UPD_BOTH",
+  "delayed_gcode T_NAN",
+  "delayed_gcode T_OK"
  ]
 }

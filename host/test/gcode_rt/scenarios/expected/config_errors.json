@@ -13,7 +13,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro NOPE_CMD"
+   ]
   }
  },
  {
@@ -30,7 +33,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro G1"
+   ]
   }
  },
  {
@@ -47,7 +53,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro P_A"
+   ]
   }
  },
  {
@@ -64,7 +73,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro A B"
+   ]
   }
  },
  {
@@ -81,7 +93,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro 1BAD"
+   ]
   }
  },
  {
@@ -103,7 +118,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro T"
+   ]
   }
  },
  {
@@ -125,7 +143,10 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro T"
+   ]
   }
  },
  {
@@ -142,7 +163,64 @@
      "description": "G-Code macro"
     }
    ],
-   "delayed": []
+   "delayed": [],
+   "order": [
+    "gcode_macro T"
+   ]
+  }
+ },
+ {
+  "id": "alias_udg_no_rename",
+  "stage": "load",
+  "error": "gcode command UPDATE_DELAYED_GCODE already registered",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro UPDATE_DELAYED_GCODE",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": [
+    {
+     "section": "delayed_gcode D1",
+     "gcode": "\nP_A WHO=d",
+     "initial_duration": 0.0
+    }
+   ],
+   "order": [
+    "delayed_gcode D1",
+    "gcode_macro UPDATE_DELAYED_GCODE"
+   ]
+  }
+ },
+ {
+  "id": "alias_udg_macro_first",
+  "stage": "load",
+  "error": "gcode command UPDATE_DELAYED_GCODE already registered",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro UPDATE_DELAYED_GCODE",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": null,
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": [
+    {
+     "section": "delayed_gcode D1",
+     "gcode": "\nP_A WHO=d",
+     "initial_duration": 0.0
+    }
+   ],
+   "order": [
+    "gcode_macro UPDATE_DELAYED_GCODE",
+    "delayed_gcode D1"
+   ]
   }
  }
 ]

@@ -27,5 +27,10 @@
    "description": "G-Code macro"
   }
  ],
- "delayed": []
+ "delayed": [],
+ "order": [
+  "gcode_macro READ_GHOST",
+  "gcode_macro ITER_GHOST",
+  "gcode_macro READ_REAL"
+ ]
 }
