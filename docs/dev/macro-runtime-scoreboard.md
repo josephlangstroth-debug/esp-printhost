@@ -62,7 +62,7 @@ Python prints the value; the C++ run reports a render error.
 
 None of the RatOS scenarios: no scenario of the RatOS goldens ends in a `kj_render` failure that Python does not also
 have. The macro-world probes of 2026-12-01 (testers' own worlds, compared with real Klipper through
-`runtime_oracle.py --probe`) found the engine causes below (E1 to E5 in the first round, E6 to E21 in the second, E22 to E27 in the third). Nothing was fixed here: the engine is being changed
+`runtime_oracle.py --probe`) found the engine causes below (E1 to E5 in the first round, E6 to E21 in the second, E22 to E27 in the third, E28 and E29 in the fourth). Nothing was fixed here: the engine is being changed
 in another worktree, and `host/third_party/kjinja` was not touched. Each template below is a bare Jinja2 template of
 mine; "Jinja2" is the real result under jinja2 2.11.3 (the oracle's venv), "engine" is what the C++ runtime did with the
 same text in a macro (`gcode_rt_diff --synthetic --dir`, probes `pf1` and `pf2`; E6 to E21 in the second round). The runtime's error unwinding was identical to
@@ -98,6 +98,8 @@ given for finding the cases again.
 | E25 | `{{ 10**20 }}`, `{{ 12345678901 * 1000000000 }}`, `{{ 1e22\|int }}`; and a status integer beyond int64 (`extruder/big` = 123456789012345678901234567890) read as `{{ printer.extruder.big }}` | `100000000000000000000`, `12345678901000000000`, `10000000000000000000000`, and the status integer as it is | the render fails: `OverflowError: integer overflow (kjinja integers are 64-bit)`, the same for the product, and `integer beyond 64 bits` for `1e22\|int`; the status integer is loaded as a float and prints `1.2345678901234568e+29`. Adds three triggers to E4 (the declared deviation "ints beyond int64") | c_expr_num, c_pa_floats, x_patch_hugeint to x_patch_hugeint4 |
 | E26 | `{{ not printer }}`, `{% if printer %}`, `{{ printer.get("toolhead")\|length }}` | `False`, the `if` branch is taken (`GetStatusWrapper` has no `__bool__` or `__len__`, so it is truthy); `get` is an `UndefinedError` (no attribute `get`) | `True`, the `else` branch (the engine treats the printer object as an empty mapping); `get("toolhead")` works and gives `3` (a dict method on the printer object). Like E12 | c_pa_printer_bool, c_pa_attr_methods, c_pa_wrapper_attr (`{printer.cache}`, `{printer.eventtime}`, `{printer.printer}`: Python's `GetStatusWrapper` attributes print a dict, `None` and an object repr with an address; the engine prints nothing) |
 | E27 | `{{ printer\|string }}`, `{{ (printer\|string)\|length > 10 }}`, and a bound method printed as text (`{{ printer["x"].keys }}` on a dict that has the key `keys`) | `<gcode_macro.GetStatusWrapper object at 0x...>` and `<built-in method keys of dict object at 0x...>` (an address, so no stable text; the length test is `True`) | `printer\|string` fails: `the filter 'string' does not apply to type Object`; the bound method prints `Function<keys>({...the whole dict...})` | c_pa_printer_str, c_pa_shadow2, c_pa_wrapper_method |
+| E28 | `{{ "\N{BULLET}"\|length }}`, `{{ "\N{BULLET}" }}` (a string literal with a `\N{NAME}` escape; Jinja2 decodes string literals with `unicode-escape`, so any Unicode character name works; `\t`, `\x41`, `\u00e9` and octal escapes are decoded correctly by the engine) | `1`, the bullet character U+2022 | `10`, the ten characters `\N{BULLET}` kept literally | tester's `we_00` (macro `ESC`), my `esc` (probe `pf5e`) |
+| E29 | `{{ "abc"\|indent("x") }}` (a string as the width; `{{ "abc"\|indent(2) }}` renders `abc` on both sides) | `TypeError: can't multiply sequence by non-int of type 'str'` | renders without an error: the macro goes on, and a line `ABC` that the engine produced is then dispatched as an unknown command | tester's `indent_bad_width` (world `mt`), `re66` (world `errA`), my `ind` (probe `pf5e`) |
 
 E6 matters most for RatOS-style macros: a variable that holds a dict (`variable_x: {}`) or `params|default({})` is ordinary
 macro style, and the engine stops the whole render at such a `default` filter. None of the RatOS goldens does it (no
@@ -107,6 +109,12 @@ container into itself, or Python features rarely used in macros. Also on the lis
 `'abc'|attr('upper')`, `printer|attr('toolhead')` (renders where Python fails) and `printer.nosuch|reverse` (prints `[]`
 where Python prints a generator repr). Ids of the form `p4_*`, `expr_*` and `s_*` are the testers' scenarios (probe
 directories, gitignored); `s_*` are mine (probe `pf2`).
+
+E28 and E29 (fourth round, probe `pf5e` of mine, one macro per template, which showed the same Jinja2 and engine results):
+neither is reached by a real macro as far as a text search of the 188 macros shows (no `\N{` and no `indent(` with a string
+argument). E29 is the same family as E1 to E3, a wrong argument type instead of a surplus argument; the other bad-argument
+filters the tester probed (`round`, `truncate`, `center`, `wordwrap`, `slice`, `batch`, `sum`, `replace`, `sort`, `format`)
+matched Jinja2.
 
 E22 to E27 (third round, probe worlds `p3-delayed` and `p3-context` of the testers, and a world of mine, `pf3e`, with one
 macro per template above, which showed the same Jinja2 and engine results): none of them is reached by a real macro that
@@ -123,6 +131,13 @@ of the five reaches the RatOS macro set as far as a text search shows (counts ov
 or `int(` filter call with arguments 0; `**` appears in 1 macro, PRIME_BLOB, whose scenarios match).
 
 ## History (one line of aggregates per step)
+
+- Probe findings, fourth round (2026-12-01): synthetic 101 to 106 scenarios (worlds timerempty and tabbed), config-error
+  cases 8 to 14; two runtime causes fixed (a timer failure with an empty message was reported as success; a macro object whose
+  section header separates the name with a tab), three test-kit or reference causes fixed (config-error cases and worlds
+  ignored delayed_gcode sections and their order; a rename onto a native command could not be said; the duplicate-mux text
+  with its address is compared up to ` already registered (`), engine causes E28 and E29 recorded. RatOS totals unchanged:
+  2199 of 2199, ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199.
 
 - Probe findings, third round (2026-12-01): synthetic 58 to 101 scenarios (the new world actions has 41, world
   delayed two more); six runtime or test-kit causes fixed (an empty `action_raise_error` message, the signatures of the four

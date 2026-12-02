@@ -494,7 +494,9 @@ scenarios 3  match 2  mismatch 1  state-violations 0  leaks 0
   sections are built) or `connect` (`klippy:connect`, where a `rename_existing` takes over), `error` is the text of
   the `configfile.error`, and `raw` is the macros_raw structure of that cfg (the C++ side loads it). The texts whose
   reason is Python's own (`Option ... is not a valid literal: <reason>`, `Error loading template '...': <reason>`)
-  are stored cut right after the colon and space, because the reason holds an object address or a parser message.
+  are stored cut right after the colon and space, because the reason holds an object address or a parser message. A duplicate-mux text is stored cut right after ` already registered (` (it formats a dict of bound methods). A case
+  may carry `"natives": [names]`: those recorders stay registered although a macro renames onto them ("rename target
+  already exists"); the record repeats `natives`.
 - `expected/<world>.macros_raw.json`: the macros_raw structure (below) of a world's cfg.
 - `effects.json` (next to the oracle): constants and the table `command -> [ops]`. Ops: `set`, `set_param`,
   `home`, `move`, `save_state`, `restore_state`, `fail`, `wait` (no effect in Python; the C++ side yields a
@@ -535,7 +537,9 @@ registers it, `gcode.py:131-133` would raise otherwise).
 
 `{"macros": [{"section", "gcode", "variables": [[name, raw text]...], "rename_existing": str | null,
 "description"}], "delayed": [{"section", "gcode", "initial_duration"}]}` in config order, read with
-`raw=True` from the same `configparser` object Klipper builds.
+`raw=True` from the same `configparser` object Klipper builds. The files of the synthetic worlds and the `raw` of
+the config-error records also hold `"order"`: the section names of both kinds in config order (a `delayed_gcode` section
+and a `gcode_macro` section interleave in Klipper's load order); the RatOS file has none.
 
 ### The RatOS world (`--ratos`)
 

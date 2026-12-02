@@ -120,3 +120,9 @@ yet (see the list at the end of the Phase 1 plan). Where it differs from Klipper
 - In the test kit the status tree is the whole world: an effect or a `ctx_patch` that names a path under an object the
   context does not hold creates that object, and templates see it (both the oracle and the C++ kit). Klipper's objects are
   fixed at config load. The real RatOS contexts hold every object a macro reads, so the case does not arise there.
+- The error text of a duplicate mux value (two `gcode_macro` sections whose names are the same word, or two
+  `delayed_gcode` sections that share an ID) is `mux command C K V already registered ({...})`. Klipper formats a dict of
+  bound methods there (`gcode.py:158-161`, with a memory address), the runtime a dict of the registered values, so the
+  text can never be equal byte for byte. The stage (`load`) and the text up to ` already registered (` are equal, and
+  the config-error comparison cuts at that marker (plan Decision 6, C8): cases `dup_mux_ws`, `dup_mux_ws_tab`,
+  `dup_delayed_ws`.

@@ -1111,3 +1111,30 @@ runtime (22 mismatches, then a segmentation fault).
   scenario of the testers' list that is a runtime or test-kit cause matches. The 27 scenarios that still differ are engine causes
   E6, E23 to E27 (`ctx_ctx_vars`, `ctx_ctx_names`, `c_pa_*`, `c_expr_num`, `x_patch_*`) or the declared ASCII-only deviation
   (Unicode whitespace and digits: `name_a`, `name_axa0b`, `ws_*`, `u_unicode_dig`, `num_39`, `num_40`, `c_ctrl_cmd6`), none new.
+
+## Probe findings, fourth round, 2026-12-01
+
+Testers' macro worlds again; every finding reproduced (probes `pf5` and `pf5e` of mine, run against the code before the
+fixes, 4 of 5 scenarios and 5 of 5 config cases differed, and both engine templates differed). One cause per commit:
+
+- `printer["gcode_macro<TAB>NAME"]`: the macro store's status provider was registered with the prefix `"gcode_macro "`,
+  so an object name with a tab (or any whitespace other than a space) never reached it. Klipper keys the object by the
+  section name as written and splits the header at any whitespace (`printer.py` load_config_prefix); the prefix is now
+  `"gcode_macro"` and the next character must be whitespace (the `str.split()` set). Runtime fix. World `tabbed` (a tab
+  header, `SET_GCODE_VARIABLE`, an override keyed by the tab name, a two-space header).
+- A timer whose script fails with an empty message was reported as success: `Observer::timer` took a plain string where
+  `""` meant "no error". It takes `std::optional<std::string>` now (set whenever the script failed, as the job event
+  has `ok`). Runtime API fix. World `timerempty`.
+- Config-error cases and worlds ignored `delayed_gcode` sections and their order. The reference writes `order` (section
+  names of both kinds, config order) into the synthetic `macros_raw` files and into the config-error records, and the kit
+  loads in that order (`load_in_order`); the RatOS file has no `order` and loads macros, then delayed ones. Test kit fix,
+  cases `alias_udg_no_rename` and `alias_udg_macro_first` (the text is the same in both orders).
+- A rename onto a native command could not be said (the recorder list is "every command minus the rename targets", needed
+  for the RatOS targets). A config-error case may list `"natives"`; they stay registered, the record carries them. Test kit
+  fix, case `rename_target_native` (`gcode command P_B already registered` at connect).
+- The duplicate-mux error text holds an address in Python: the stored text is cut after ` already registered (` (the plan's
+  C8) and the C++ comparison goes up to it. Cases `dup_mux_ws`, `dup_mux_ws_tab`, `dup_delayed_ws`; recorded in
+  `known-deviations.md`.
+- Not fixed, recorded in the scoreboard under "Engine causes": `\N{NAME}` in a string literal (E28), `indent("x")` (E29).
+- Totals: gcode_rt_tests 8750 passed (was 8726), ph_tests 13352 passed, `gcode_rt_diff --synthetic` 106 of 106 (was 101) and
+  14 config-error cases (was 8), RatOS 2199 of 2199, ratos_diff cases 936 match 936, `--effects-off` 2199 of 2199, ctest 100%.
