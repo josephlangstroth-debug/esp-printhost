@@ -28,7 +28,6 @@ struct Loaded {
     std::shared_ptr<const ConfigStore> config;    // regular text, includes flattened, the autosave block merged in (source '*AUTOSAVE*', Origin::file kAutosaveFile)
     std::shared_ptr<const ConfigStore> autosave;  // the block alone (file 0 = the top file); always set, empty when there is no block
     bool autosave_found = false;                  // the block text of find_autosave_data is non-empty (true with no header and no corruption)
-    std::string top_text;                         // top file as read_config_file returns it
     std::vector<std::string> warnings;            // the autosave corruption strings
     LoadReport report;
     LoadStats stats;
@@ -43,6 +42,10 @@ int read_config_file(FileSource&, std::string_view vpath, const Limits&, std::st
 // configfile.py:187-232 for one top file. The top file is added to the store's files() first. False when any Error was added to
 // `report` during the call. Explicit stack, no recursion.
 bool build_fileconfig_with_includes(FileSource&, std::string_view data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&,
+                                    LoadStats* stats = nullptr);
+
+// The same, taking the top text by move: the walker then holds the file once (no copy). Used by load_main_config.
+bool build_fileconfig_with_includes_moved(FileSource&, std::string&& data, std::string_view filename, ConfigStore&, LoadReport&, const Limits&,
                                     LoadStats* stats = nullptr);
 
 // configfile.py:301-313: the autosave block is split off first, strip_duplicates runs against the regular store, then the block is

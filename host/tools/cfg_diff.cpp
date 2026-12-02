@@ -24,6 +24,7 @@
 #include "result_json.h"
 #include "sha256.h"
 
+#include "ph/cfg/autosave.h"
 #include "ph/cfg/dir_backend.h"
 #include "ph/cfg/loader.h"
 #include "ph/cfg/modules.h"
@@ -38,6 +39,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <unistd.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -505,10 +507,13 @@ int cmd_explain(int argc, char** argv) {
 
 // cfg_diff measure <chains-dir> <name>: gate G8 for one chain.
 struct Measure {
-    size_t peak_heap = 0, max_open_text = 0, files = 0, live_after = 0, arena_bytes = 0, sections = 0;
+    size_t peak_heap = 0, max_open_text = 0, files = 0, live_after = 0, arena_bytes = 0, sections = 0, plan_peak = 0, top_bytes = 0;
+    bool plan_ok = false;
     double bytes_per_sec = 0;
     bool loaded = false;
 };
+
+void measure_plan(ph::cfg::Vfs& vfs, const std::string& main, Measure& m);
 
 Measure measure_chain(const fs::path& chains, const std::string& name) {
     Measure m;
@@ -542,7 +547,90 @@ Measure measure_chain(const fs::path& chains, const std::string& name) {
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     m.bytes_per_sec = secs > 0 ? double(bytes) * rounds / secs : 0;
+    measure_plan(vfs, main, m);
     return m;
+}
+
+// B2: the peak heap of SavePlan::plan (SAVE_CONFIG up to the write) over the loaded tree: one autosave option set, the plan built and kept.
+void measure_plan(ph::cfg::Vfs& vfs, const std::string& main, Measure& m) {
+    ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, main);
+    ph::cfg::AutoSave as(*l.autosave);
+    as.set("synth_probe", "value", "0.05");  // an invented section and value, no clash with any included option: only so that the plan is not a noop
+    const ph::cfg::FixedClock clock("-20260101_120000");
+    for (int i = 0; i < 3; ++i) {
+        ac_reset_peak();
+        const size_t base = ac_live();
+        ph::cfg::SavePlan p = as.plan(main, vfs, clock, ph::cfg::Limits{});
+        m.plan_ok = p.ok;
+        m.plan_peak = std::max(m.plan_peak, ac_peak() - base);
+    }
+}
+
+// B2: an INVENTED large top file (never RatOS text): [printer] plus synthetic gcode_macro sections of ~1.6 KB each up to `target` bytes,
+// then an autosave block. Written to a temp directory and loaded through DirBackend like a real SD-card file.
+std::string synthetic_top_file(size_t target) {
+    std::string t = "[printer]\nkinematics: cartesian\n";
+    for (int n = 0; t.size() < target; ++n) {
+        t += "[gcode_macro SYNTH_" + std::to_string(n) + "]\ndescription: invented macro " + std::to_string(n) + "\ngcode:\n";
+        for (int k = 0; k < 36; ++k) t += "    G1 X" + std::to_string(n % 200) + " Y" + std::to_string(k) + " F6000 ; synthetic move " + std::to_string(k) + "\n";
+        t += "    M117 done {params.N|default(" + std::to_string(n) + ")}\n";
+    }
+    t += std::string(ph::cfg::kAutosaveHeader.substr(1));  // the header starts with the newline that ends the last line
+    t += "#*# [extruder]\n#*# pressure_advance = 0.05\n";
+    return t;
+}
+
+Measure measure_big(size_t target) {
+    Measure m;
+    namespace fsys = std::filesystem;
+    const fsys::path dir = fsys::temp_directory_path() / ("cfg_big_" + std::to_string(::getpid()));
+    fsys::create_directories(dir);
+    const std::string text = synthetic_top_file(target);
+    {
+        std::ofstream(dir / "printer.cfg", std::ios::binary) << text;
+    }
+    m.top_bytes = text.size();
+    ph::cfg::DirBackend disk(dir.string());
+    ph::cfg::Vfs vfs;
+    vfs.mount("/v", &disk);
+    for (int i = 0; i < 3; ++i) {
+        ac_reset_peak();
+        const size_t base = ac_live();
+        ph::cfg::Loaded l = ph::cfg::load_main_config(vfs, "/v/printer.cfg");
+        m.loaded = l.report.loaded();
+        m.files = l.config->files().size();
+        m.arena_bytes = l.config->arena_bytes();
+        m.sections = l.config->sections().size();
+        m.live_after = ac_live() - base;
+        m.peak_heap = std::max(m.peak_heap, ac_peak() - base);
+        m.max_open_text = std::max(m.max_open_text, l.stats.peak_open_text_bytes);
+    }
+    measure_plan(vfs, "/v/printer.cfg", m);
+    std::error_code ec;
+    fsys::remove_all(dir, ec);
+    return m;
+}
+
+// Budget for the invented top file of S bytes (documented in docs/dev/config-loader-as-built.md, "Post-merge fixes B"):
+//   load peak   <= kBigLoadFactor * S + kBigSlack   (the text once, up to 2x capacity after the read's doubling growth, + the store arena; no 3rd/4th copy of the file)
+//   open text   <= S                                (the walker holds the top file once)
+//   plan peak   <= kBigPlanFactor * S + kBigSlack   (plan: the read text (cap up to 2x), the merged new text, the block-split copy the walker takes over, then the
+//                                                    store; the intermediate copies are released as soon as they are dead)
+// Measured on the invented 206,199-byte file: load 396,132 (1.9 x S), plan 751,766 (3.6 x S); before the fix 1,014,368 (4.9 x S) and 1,679,901 (8.1 x S).
+constexpr double kBigLoadFactor = 2.5, kBigPlanFactor = 4.0;
+constexpr size_t kBigSlack = 65536, kBigTarget = 200 * 1024;
+
+bool big_within_budget(const Measure& m, std::string* line) {
+    const double S = double(m.top_bytes);
+    const bool load_ok = m.loaded && double(m.peak_heap) <= kBigLoadFactor * S + kBigSlack && m.max_open_text <= m.top_bytes;
+    const bool plan_ok = m.plan_ok && double(m.plan_peak) <= kBigPlanFactor * S + kBigSlack;
+    if (line) {
+        char buf[300];
+        std::snprintf(buf, sizeof buf, "synthetic top file %zu bytes: peak_heap=%zu (<= %.0f) max_open_text=%zu (<= %zu) plan_peak=%zu (<= %.0f) arena=%zu", m.top_bytes, m.peak_heap,
+                      kBigLoadFactor * S + kBigSlack, m.max_open_text, m.top_bytes, m.plan_peak, kBigPlanFactor * S + kBigSlack, m.arena_bytes);
+        *line = buf;
+    }
+    return load_ok && plan_ok;
 }
 
 constexpr size_t kPeakHeapBudget = 460800, kOpenTextBudget = 133120;
@@ -552,10 +640,18 @@ int cmd_measure(int argc, char** argv) {
         std::printf("usage: cfg_diff measure <chains-dir> <name>\n");
         return 2;
     }
+    if (std::string(argv[1]) == "big") {  // cfg_diff measure <any dir> big: the invented 200 KB top file
+        const Measure b = measure_big(kBigTarget);
+        std::string line;
+        const bool ok = big_within_budget(b, &line);
+        std::printf("measure big: %s\n", line.c_str());
+        return ok ? 0 : 1;
+    }
     const Measure m = measure_chain(argv[0], argv[1]);
     std::printf("measure %s: peak_heap=%zu max_open_text=%zu bytes_per_sec=%.0f files=%zu\n", argv[1], m.peak_heap, m.max_open_text, m.bytes_per_sec, m.files);
     std::printf("  steady: live_after_load=%zu arena_bytes=%zu sections=%zu\n", m.live_after, m.arena_bytes, m.sections);
-    return !m.loaded || m.peak_heap > kPeakHeapBudget || m.max_open_text > kOpenTextBudget ? 1 : 0;
+    std::printf("  SavePlan::plan peak_heap=%zu (%s)\n", m.plan_peak, m.plan_ok ? "ok" : "NOT ok");
+    return !m.loaded || m.peak_heap > kPeakHeapBudget || m.max_open_text > kOpenTextBudget || !m.plan_ok || m.plan_peak > kPeakHeapBudget ? 1 : 0;
 }
 
 // cfg_diff fuzzcrash <seconds> <seed>: random mutations of the synthetic seeds through the loader and everything that reads its result,
@@ -851,6 +947,11 @@ int cmd_gate(int argc, char** argv) {
         char buf[200];
         std::snprintf(buf, sizeof buf, "baseline peak_heap=%zu (<= %zu) max_open_text=%zu (<= %zu); bytes_per_sec=%.0f", m.peak_heap, kPeakHeapBudget, m.max_open_text, kOpenTextBudget, m.bytes_per_sec);
         gate_line("G8 limits", buf, m.loaded && m.peak_heap <= kPeakHeapBudget && m.max_open_text <= kOpenTextBudget, "peak_heap <= 460800 and max_open_text <= 133120");
+        char pb[100];
+        std::snprintf(pb, sizeof pb, "baseline SavePlan::plan peak_heap=%zu", m.plan_peak);
+        std::string bl;
+        const bool big_ok = big_within_budget(measure_big(kBigTarget), &bl);
+        gate_line("G8 big top file", std::string(pb) + "; " + bl, m.plan_ok && m.plan_peak <= kPeakHeapBudget && big_ok, "baseline plan peak <= 460800; synthetic 200 KB top file within the documented budget");
     }
     std::printf("gate (cfg_diff): %s\n", g_gate_fail ? "FAIL" : "PASS");
     return g_gate_fail ? 1 : 0;

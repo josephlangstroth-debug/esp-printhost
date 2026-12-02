@@ -322,6 +322,29 @@ void test_limit_files_read_over_max() {
     CHECK(l.config->files().size() == 3);
 }
 
+// B1: the cap holds over a whole load, not per buffer: 3 files with 10 non-ASCII sections each (30 issues) list 16 and one summary
+void test_limit_nonascii_issues_are_capped_per_load() {
+    std::string bad;
+    for (int i = 0; i < 10; ++i) bad += "[\xC3\xA9]\n";
+    Tree t;
+    t.put("/main.cfg", bad + "[include a.cfg]\n[include b.cfg]\n").put("/a.cfg", bad).put("/b.cfg", bad);
+    Loaded l = t.load("/v/main.cfg");
+    size_t listed = 0, summaries = 0;
+    for (const Diag& d : l.report.diags) {
+        if (d.code != "ph-nonascii-name") continue;
+        if (d.text.find("further") != std::string::npos) ++summaries;
+        else ++listed;
+    }
+    CHECK(listed == 16);
+    CHECK(summaries == 1);
+    CHECK(l.report.diags.size() == 17);
+    if (!l.report.diags.empty()) {
+        CHECK(l.report.diags[0].where.line == 1);  // the first issue is unchanged
+        CHECK(l.report.diags[0].text == "[host] section name has a byte >= 0x80");
+        CHECK(l.report.diags.back().text == "[host] 14 further ph-nonascii-name issues are not listed");
+    }
+}
+
 void test_limit_include_depth_17_chain_is_ph_limit_depth() {
     Tree t;
     for (int i = 1; i <= 17; ++i) {

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
 #include <set>
 
 namespace ph::cfg {
@@ -39,6 +40,41 @@ int read_config_file(FileSource& fs, std::string_view vpath, const Limits& lim, 
 }
 
 namespace {
+
+// Host issues of the reader into the report (B1). The limit codes are reported once per load (the store stays full after the first hit);
+// every other code is listed up to kMaxListedPerCode times per load and the rest are counted into ONE closing summary diag, so a file
+// of 50,000 non-ASCII names adds a bounded number of Diags (each is five strings of heap). The first issue of a load is never dropped.
+constexpr size_t kMaxListedPerCode = 16;
+
+struct IssueGate {
+    std::set<std::string> seen_overflow;  // ph-limit-sections / -options / -text
+    std::map<std::string, size_t> listed;
+    struct Dropped { size_t n = 0; Origin first; };
+    std::map<std::string, Dropped> dropped;
+
+    bool admit(const HostIssue& h) {
+        if (h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text") return seen_overflow.insert(h.code).second;
+        size_t& n = listed[h.code];
+        if (n >= kMaxListedPerCode) {
+            Dropped& d = dropped[h.code];
+            if (d.n == 0) d.first = h.where;
+            d.n += h.count;
+            return false;
+        }
+        ++n;
+        return true;
+    }
+    void summarize(LoadReport& rep) {
+        for (const auto& kv : dropped) {
+            Diag d;
+            d.code = kv.first;
+            d.where = kv.second.first;
+            d.text = "[host] " + std::to_string(kv.second.n) + " further " + kv.first + " issues are not listed";
+            rep.add(std::move(d));
+        }
+        dropped.clear();
+    }
+};
 
 struct Frame {
     std::string text, filename, abspath;
@@ -69,10 +105,11 @@ class Walker {
   public:
     Walker(FileSource& fs, ConfigStore& st, LoadReport& rep, const Limits& lim, LoadStats* stats) : fs_(fs), st_(st), rep_(rep), lim_(lim), stats_(stats) {}
 
-    bool run(std::string_view data, std::string_view filename) {
+    // `data` is taken by value-move: the top file is held once from here on (no copy of it is made)
+    bool run(std::string&& data, std::string_view filename) {
         size_t errs_before = count_errors();
         Frame top;
-        top.text.assign(data);
+        top.text = std::move(data);
         top.filename.assign(filename);
         top.abspath = py_abspath(filename);
         top.file = st_.add_file(filename);
@@ -92,6 +129,7 @@ class Walker {
             }
             scan_lines(stack_[fi]);
         }
+        gate_.summarize(rep_);
         return count_errors() == errs_before;
     }
 
@@ -124,8 +162,7 @@ class Walker {
         if (f.be > f.bw) {
             ReadStatus rs = append_fileconfig(st_, lim_, std::string_view(f.text).substr(f.bw, f.be - f.bw), f.filename, f.file, f.buf_first);
             for (const HostIssue& h : rs.host) {
-                bool overflow = h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text";
-                if (overflow && !seen_overflow_.insert(h.code).second) continue;  // one report per limit, not per buffer
+                if (!gate_.admit(h)) continue;  // one report per limit, not per buffer; the repeating codes are capped
                 host_diag(h.code.c_str(), h.where, h.text);
             }
             if (rs.code == ReadStatus::ParsingError) klipper_diag("parse.errors", Origin{f.file, f.buf_first}, rs.text, rs.inexact);
@@ -239,23 +276,27 @@ class Walker {
     LoadStats* stats_;
     size_t open_text_ = 0;
     std::vector<Frame> stack_;
-    std::set<std::string> seen_overflow_;
+    IssueGate gate_;
 };
 
 }  // namespace
 
 bool build_fileconfig_with_includes(FileSource& fs, std::string_view data, std::string_view filename, ConfigStore& st, LoadReport& rep, const Limits& lim,
                                     LoadStats* stats) {
+    return build_fileconfig_with_includes_moved(fs, std::string(data), filename, st, rep, lim, stats);
+}
+
+bool build_fileconfig_with_includes_moved(FileSource& fs, std::string&& data, std::string_view filename, ConfigStore& st, LoadReport& rep, const Limits& lim,
+                                    LoadStats* stats) {
     Walker w(fs, st, rep, lim, stats);
-    return w.run(data, filename);
+    return w.run(std::move(data), filename);
 }
 
 namespace {
 
-void issue_diags(LoadReport& rep, const ReadStatus& rs, std::set<std::string>& seen) {
+void issue_diags(LoadReport& rep, const ReadStatus& rs, IssueGate& gate) {
     for (const HostIssue& h : rs.host) {
-        bool overflow = h.code == "ph-limit-sections" || h.code == "ph-limit-options" || h.code == "ph-limit-text";
-        if (overflow && !seen.insert(h.code).second) continue;
+        if (!gate.admit(h)) continue;
         Diag d;
         d.code = h.code;
         d.where = h.where;
@@ -276,8 +317,8 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
     std::string data;
     int rc = read_config_file(fs, path, opt.limits, data);
     if (rc == kReadOk) {
-        out.top_text = data;
-        AutosaveSplit split = find_autosave_data(data);
+        // B2: the top text is held once. The split truncates `data` in place (no second copy) and the regular part moves into the walker.
+        AutosaveSplit split = find_autosave_data_inplace(std::move(data));
         if (split.warning != 0) {
             Diag w;
             w.sev = Sev::Warn;
@@ -287,14 +328,14 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
             out.report.add(std::move(w));
             out.warnings.push_back(kAutosaveWarningText[split.warning]);
         }
-        build_fileconfig_with_includes(fs, split.regular, path, *st, out.report, opt.limits, &out.stats);
+        build_fileconfig_with_includes_moved(fs, std::move(split.regular), path, *st, out.report, opt.limits, &out.stats);
         out.autosave_found = !split.autosave.empty();
         std::string stripped = strip_duplicates(split.autosave, *st);
         // an error inside the block names the TOP file (the file is only a name here), line numbers count from the "\n..." text
         ast->add_file(path);
-        std::set<std::string> seen;
+        IssueGate gate;
         ReadStatus rs = append_fileconfig(*ast, opt.limits, stripped, path, 0, 1);
-        issue_diags(out.report, rs, seen);
+        issue_diags(out.report, rs, gate);
         if (rs.code != ReadStatus::Ok) {
             Diag d;
             d.code = rs.code == ReadStatus::ParsingError ? "parse.errors" : "parse.no-section-header";
@@ -306,9 +347,10 @@ Loaded load_main_config(FileSource& fs, std::string_view main_path, const LoadOp
         } else {
             ReadStatus ms = append_fileconfig(*st, opt.limits, stripped, "*AUTOSAVE*", kAutosaveFile, 1);
             for (const Diag& d : out.report.diags)  // a limit already reported by the walker is not reported twice
-                if (d.sev == Sev::Error) seen.insert(d.code);
-            issue_diags(out.report, ms, seen);
+                if (d.sev == Sev::Error) gate.seen_overflow.insert(d.code);
+            issue_diags(out.report, ms, gate);
         }
+        gate.summarize(out.report);
     } else {
         st->add_file(path);
         Diag d;
