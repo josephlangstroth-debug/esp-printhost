@@ -157,7 +157,7 @@ void load_in_order(MacroStore& store, const std::vector<MacroSpec>& specs, const
 struct ConfigCaseResult {
     std::string stage, error;
 };
-ConfigCaseResult run_config_case(const json& macros_raw);
+ConfigCaseResult run_config_case(const json& macros_raw, const std::vector<std::string>& natives = {});
 // One record of expected/config_errors.json ({id, stage, error, raw}) against what the runtime does with its `raw`:
 // "" when the stage and the error text agree, else a description of the difference. A text stored cut after ": "
 // carries Python's own reason (Decision 6d): only the part up to the cut is compared, and the runtime must give some
@@ -166,6 +166,8 @@ std::string check_config_case(const json& record);
 
 // The recorder rule: every command of the effects table (unless skip_global) and of the world's effects_extra and
 // recorders, except the names a macro of the world's cfg renames to (they get their entry at connect).
-std::vector<std::string> recorder_names(const EffectsTable& base, const World&, const std::set<std::string>& rename_targets);
+// `natives` stay registered although a macro renames onto them (config-error cases: "rename target already exists").
+std::vector<std::string> recorder_names(const EffectsTable& base, const World&, const std::set<std::string>& rename_targets,
+                                        const std::vector<std::string>& natives = {});
 
 }  // namespace ph::gc::testkit

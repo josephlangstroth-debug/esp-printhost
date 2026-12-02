@@ -38,5 +38,10 @@
  {
   "id": "alias_udg_macro_first",
   "cfg": "[gcode_macro UPDATE_DELAYED_GCODE]\ngcode:\n    P_A WHO=x\n\n[delayed_gcode D1]\ngcode:\n    P_A WHO=d\n"
+ },
+ {
+  "id": "rename_target_native",
+  "natives": ["P_B"],
+  "cfg": "[gcode_macro P_A]\nrename_existing: P_B\ngcode:\n    P_A WHO=x\n"
  }
 ]

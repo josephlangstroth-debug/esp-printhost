@@ -156,7 +156,8 @@ std::map<std::string, World> World::load_all() {
 }
 
 std::vector<std::string> recorder_names(const EffectsTable& base, const World& world,
-                                        const std::set<std::string>& rename_targets) {
+                                        const std::set<std::string>& rename_targets,
+                                        const std::vector<std::string>& natives) {
     EffectsTable t = base;
     if (world.skip_global) t.commands = json::object();
     t.add_extra(world.effects_extra);
@@ -166,9 +167,17 @@ std::vector<std::string> recorder_names(const EffectsTable& base, const World& w
         for (const std::string& n : names) have = have || n == r;
         if (!have) names.push_back(r);
     }
+    for (const std::string& n : natives) {
+        bool have = false;
+        for (const std::string& m : names) have = have || m == n;
+        if (!have) names.push_back(n);
+    }
     std::vector<std::string> out;
-    for (const std::string& n : names)
-        if (!rename_targets.count(n)) out.push_back(n);
+    for (const std::string& n : names) {
+        bool native = false;
+        for (const std::string& m : natives) native = native || m == n;
+        if (native || !rename_targets.count(n)) out.push_back(n);
+    }
     return out;
 }
 
@@ -459,7 +468,7 @@ StreamDiff check_scenario(const std::string& id, ChaosConfig chaos) {
     return StreamDiff{false, "no scenario " + id};
 }
 
-ConfigCaseResult run_config_case(const json& macros_raw) {
+ConfigCaseResult run_config_case(const json& macros_raw, const std::vector<std::string>& natives) {
     const EffectsTable& base = base_effects();
     const World bare = World::load_all().at("bare");
     RecordingHost host(base.constants, ChaosConfig{});
@@ -469,7 +478,7 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
     std::set<std::string> rename_targets;
     for (const MacroSpec& m : specs)
         if (m.rename_existing) rename_targets.insert(*m.rename_existing);
-    for (const std::string& name : recorder_names(base, bare, rename_targets))
+    for (const std::string& name : recorder_names(base, bare, rename_targets, natives))
         rt.registry().register_command(name, [](GCodeCommand&) { return Step::done(); });
     StatusRegistry status;
     MacroStore store(rt, status);
@@ -492,7 +501,9 @@ ConfigCaseResult run_config_case(const json& macros_raw) {
 
 std::string check_config_case(const json& c) {
     const std::string id = c.at("id").get<std::string>();
-    ConfigCaseResult r = run_config_case(c.at("raw"));
+    std::vector<std::string> natives;
+    for (const json& n : c.value("natives", json::array())) natives.push_back(n.get<std::string>());
+    ConfigCaseResult r = run_config_case(c.at("raw"), natives);
     const std::string want_stage = c.at("stage").get<std::string>();
     const std::string want = c.at("error").get<std::string>();
     if (r.stage != want_stage) return id + ": stage '" + r.stage + "', want '" + want_stage + "'";

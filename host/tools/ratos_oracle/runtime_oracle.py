@@ -689,8 +689,14 @@ class World:
         for n in world_spec.get('recorders', []):
             if n not in names:
                 names.append(n)
+        # `natives` (config-error cases only): names that stay registered although a macro renames onto them, so that
+        # "rename target already exists as a native command" can be said (Klipper: 'gcode command X already registered')
+        natives = set(world_spec.get('natives', []))
+        for n in natives:
+            if n not in names:
+                names.append(n)
         for name in names:
-            if name in rename_targets:
+            if name in rename_targets and name not in natives:
                 continue
             printer.gcode.register_command(name, self._make_recorder(name))
         # one real GCodeMacro / DelayedGcode per section, in config order
@@ -973,12 +979,17 @@ def run_config_case(case, worlds, effects_base):
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(case['cfg'])
         stage = {}
+        natives = case.get('natives', [])
+        spec = dict(worlds['bare'], natives=natives) if natives else worlds['bare']
         try:
-            World(worlds['bare'], {'jobs': [], 'start': 1000.0}, effects_base, cfg_path=path, stage_out=stage)
+            World(spec, {'jobs': [], 'start': 1000.0}, effects_base, cfg_path=path, stage_out=stage)
         except configfile.error as e:
-            return collections.OrderedDict([('id', case['id']), ('stage', stage['stage']),
-                                            ('error', cut_reason(str(e))),
-                                            ('raw', macros_raw_dict(path))])
+            rec = collections.OrderedDict([('id', case['id']), ('stage', stage['stage']),
+                                           ('error', cut_reason(str(e))),
+                                           ('raw', macros_raw_dict(path))])
+            if natives:
+                rec['natives'] = natives
+            return rec
     fail('config case %s raised no config error (every case of config_errors.json must fail to load; a cfg that '
          'loads belongs to a world of worlds.json)' % case['id'])
 

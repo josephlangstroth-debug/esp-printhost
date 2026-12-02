@@ -222,5 +222,28 @@
     "delayed_gcode D1"
    ]
   }
+ },
+ {
+  "id": "rename_target_native",
+  "stage": "connect",
+  "error": "gcode command P_B already registered",
+  "raw": {
+   "macros": [
+    {
+     "section": "gcode_macro P_A",
+     "gcode": "\nP_A WHO=x",
+     "variables": [],
+     "rename_existing": "P_B",
+     "description": "G-Code macro"
+    }
+   ],
+   "delayed": [],
+   "order": [
+    "gcode_macro P_A"
+   ]
+  },
+  "natives": [
+   "P_B"
+  ]
  }
 ]
