@@ -457,3 +457,18 @@ Behaviour:
 - `cfg_diff kinds` prints `<name>: kinds=<n> unlisted=[...]` per golden and exits 1 on any unlisted kind. Result: 19 chains, none unlisted; baseline and owner kinds=37; generated chains 37 to 39.
 
 Results (job cfg12): `./cfg_tests policy` 8 ok, `274 passed, 0 failed`; `cfg_diff kinds` as above; default run `100% tests passed, 0 tests failed out of 7`.
+
+## Task 13: plan_dump, the characterisation of today's board plan
+
+Files: `host/tools/plan_dump.cpp`, `host/test/cfg/plans/plan_characterisation.json` (committed, 6 plans, longest line 93 bytes), `host/cmake/cfg.cmake` (executable `plan_dump`, links `ph_core`, ctest entry `cfg_plan_characterisation`), `host/tools/jogelab-build.sbatch` (`plan_dump` added to the default `TARGETS`).
+
+Interfaces as built, exactly the plan's: `plan_dump --docs <dir>` prints the JSON document; `--check <file>` prints `ok: <n> plans` (exit 0), the first differing line (exit 1) or `cannot open <file>` (exit 2). The three `docs/configs/*.cfg` files are read by sorted name, then the three default configurations. Reads boardcfg only; `git status --short host/src host/include firmware` is empty.
+
+Golden: all six plans have `ok=true` (no first error to record). Two runs of the program give identical output (cmp), and the check passes twice.
+
+Notes:
+- The default ctest count is now 8 (the earlier 7 plus `cfg_plan_characterisation`), not the plan's 7.
+- `jogelab-test.sh` may pick the arm64 node macstudio (GCC 15.3). The full default build there fails in the existing `test_autosave.cpp` (`test_strip_duplicates_empty_section_name_tests_defaults`) with `-Werror=free-nonheap-object`, the same GCC 15 false positive Task 8 saw. It is not caused by this task. The green default run used `JOGELAB_NODE=jogewindows`. Later tasks should set it if macstudio is picked.
+- Red step: with no golden, the check exits 2 with `cannot open .../plan_characterisation.json`.
+
+Results (job name cfg13): `plan_dump --check` prints `ok: 6 plans` twice; default run `100% tests passed, 0 tests failed out of 8`.

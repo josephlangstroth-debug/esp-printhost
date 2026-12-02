@@ -1,0 +1,792 @@
+{
+ "format": 1,
+ "clock_freq": 12000000,
+ "dictionary": "SKR_PICO_DICT",
+ "plans": [
+  {
+   "name": "docs/configs/ender3-skr-pico.cfg",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 23,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_analog_in oid=3 pin=gpio26",
+    "config_digital_out oid=4 pin=gpio21 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=4 cycle_ticks=1200000",
+    "config_stepper oid=5 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=6",
+    "config_digital_out oid=7 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=8 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=9",
+    "config_digital_out oid=10 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=11 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=12",
+    "config_digital_out oid=13 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=14 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=15",
+    "config_digital_out oid=16 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=17 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=18 pin=gpio4 pull_up=1",
+    "config_endstop oid=19 pin=gpio3 pull_up=1",
+    "config_endstop oid=20 pin=gpio25 pull_up=1",
+    "config_digital_out oid=21 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000",
+    "config_digital_out oid=22 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=22 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 2,
+    "heaters": 2,
+    "fans": 2,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio21"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "hotend_fan",
+      "pin": "gpio18"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio25",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "EPCOS 100K B57560G104F"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio26",
+      "type": "EPCOS 100K B57560G104F"
+     }
+    ]
+   }
+  },
+  {
+   "name": "docs/configs/qidi-xsmart3-skr-pico.cfg",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 24,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_analog_in oid=3 pin=gpio26",
+    "config_digital_out oid=4 pin=gpio21 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=4 cycle_ticks=1200000",
+    "config_stepper oid=5 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=6",
+    "config_digital_out oid=7 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=8 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=9",
+    "config_digital_out oid=10 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=11 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=12",
+    "config_digital_out oid=13 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=14 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=15",
+    "config_digital_out oid=16 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=17 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=18 pin=gpio22 pull_up=1",
+    "config_endstop oid=19 pin=gpio4 pull_up=1",
+    "config_endstop oid=20 pin=gpio3 pull_up=1",
+    "config_digital_out oid=21 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000",
+    "config_digital_out oid=22 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=22 cycle_ticks=120000",
+    "config_digital_out oid=23 pin=gpio20 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=23 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 3,
+    "heaters": 2,
+    "fans": 3,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio21"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "hotend_fan",
+      "pin": "gpio18"
+     },
+     {
+      "name": "board_fan",
+      "pin": "gpio20"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio22",
+      "pullup": true,
+      "invert": true,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": 0
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": 1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "chamber",
+      "pin": "esp32:gpio7",
+      "type": "Generic 3950"
+     },
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "ATC Semitec 104GT-2"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio26",
+      "type": "NTC 100K MGB18-104F39050L32"
+     }
+    ]
+   }
+  },
+  {
+   "name": "docs/configs/tina2-skr-pico.cfg",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 24,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_analog_in oid=3 pin=gpio26",
+    "config_digital_out oid=4 pin=gpio21 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=4 cycle_ticks=1200000",
+    "config_stepper oid=5 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=6",
+    "config_digital_out oid=7 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=8 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=9",
+    "config_digital_out oid=10 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=11 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=12",
+    "config_digital_out oid=13 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=14 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=15",
+    "config_digital_out oid=16 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=17 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=18 pin=gpio25 pull_up=1",
+    "config_endstop oid=19 pin=gpio4 pull_up=1",
+    "config_endstop oid=20 pin=gpio3 pull_up=1",
+    "config_digital_out oid=21 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000",
+    "config_digital_out oid=22 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=22 cycle_ticks=120000",
+    "config_digital_out oid=23 pin=gpio20 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=23 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 2,
+    "heaters": 2,
+    "fans": 3,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio21"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "hotend_fan",
+      "pin": "gpio18"
+     },
+     {
+      "name": "fan3",
+      "pin": "gpio20"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio25",
+      "pullup": true,
+      "invert": false,
+      "tmc": 2
+     },
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": 0
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": 1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "EPCOS 100K B57560G104F"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio26",
+      "type": "Generic 3950"
+     }
+    ]
+   }
+  },
+  {
+   "name": "default_printer_cfg",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 24,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_analog_in oid=3 pin=gpio26",
+    "config_digital_out oid=4 pin=gpio21 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=4 cycle_ticks=1200000",
+    "config_stepper oid=5 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=6",
+    "config_digital_out oid=7 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=8 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=9",
+    "config_digital_out oid=10 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=11 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=12",
+    "config_digital_out oid=13 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=14 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=15",
+    "config_digital_out oid=16 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=17 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=18 pin=gpio4 pull_up=1",
+    "config_endstop oid=19 pin=gpio3 pull_up=1",
+    "config_endstop oid=20 pin=gpio25 pull_up=1",
+    "config_digital_out oid=21 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000",
+    "config_digital_out oid=22 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=22 cycle_ticks=120000",
+    "config_digital_out oid=23 pin=gpio20 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=23 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 2,
+    "heaters": 2,
+    "fans": 3,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio21"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "heatbreak_cooling_fan",
+      "pin": "gpio18"
+     },
+     {
+      "name": "controller_fan",
+      "pin": "gpio20"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio25",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "Generic 3950"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio26",
+      "type": "Generic 3950"
+     }
+    ]
+   }
+  },
+  {
+   "name": "default_printer_cfg_tina2",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 22,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_stepper oid=3 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=4",
+    "config_digital_out oid=5 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=6 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=7",
+    "config_digital_out oid=8 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=9 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=10",
+    "config_digital_out oid=11 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=12 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=13",
+    "config_digital_out oid=14 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=15 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=16 pin=gpio25 pull_up=1",
+    "config_endstop oid=17 pin=gpio4 pull_up=1",
+    "config_endstop oid=18 pin=gpio3 pull_up=1",
+    "config_digital_out oid=19 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=19 cycle_ticks=120000",
+    "config_digital_out oid=20 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=20 cycle_ticks=120000",
+    "config_digital_out oid=21 pin=gpio20 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 1,
+    "heaters": 1,
+    "fans": 3,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "hotend_fan",
+      "pin": "gpio18"
+     },
+     {
+      "name": "fan3",
+      "pin": "gpio20"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio25",
+      "pullup": true,
+      "invert": false,
+      "tmc": 2
+     },
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": 0
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": 1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "EPCOS 100K B57560G104F"
+     }
+    ]
+   }
+  },
+  {
+   "name": "default_printer_cfg_ender3",
+   "ok": true,
+   "errors": [],
+   "notes": [],
+   "skipped_sections": [],
+   "oid_count": 23,
+   "cmds": [
+    "config_neopixel oid=0 pin=gpio24 data_size=3 bit_max_ticks=48 reset_min_ticks=600",
+    "config_analog_in oid=1 pin=gpio27",
+    "config_digital_out oid=2 pin=gpio23 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=2 cycle_ticks=1200000",
+    "config_analog_in oid=3 pin=gpio26",
+    "config_digital_out oid=4 pin=gpio21 value=0 default_value=0 max_duration=60000000",
+    "set_digital_out_pwm_cycle oid=4 cycle_ticks=1200000",
+    "config_stepper oid=5 step_pin=gpio11 dir_pin=gpio10 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=6",
+    "config_digital_out oid=7 pin=gpio12 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=8 step_pin=gpio6 dir_pin=gpio5 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=9",
+    "config_digital_out oid=10 pin=gpio7 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=11 step_pin=gpio19 dir_pin=gpio28 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=12",
+    "config_digital_out oid=13 pin=gpio2 value=1 default_value=1 max_duration=0",
+    "config_stepper oid=14 step_pin=gpio14 dir_pin=gpio13 invert_step=0 step_pulse_ticks=24",
+    "config_trsync oid=15",
+    "config_digital_out oid=16 pin=gpio15 value=1 default_value=1 max_duration=0",
+    "config_tmcuart oid=17 rx_pin=gpio9 pull_up=0 tx_pin=gpio8 bit_time=300",
+    "config_endstop oid=18 pin=gpio4 pull_up=1",
+    "config_endstop oid=19 pin=gpio3 pull_up=1",
+    "config_endstop oid=20 pin=gpio25 pull_up=1",
+    "config_digital_out oid=21 pin=gpio17 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=21 cycle_ticks=120000",
+    "config_digital_out oid=22 pin=gpio18 value=0 default_value=0 max_duration=0",
+    "set_digital_out_pwm_cycle oid=22 cycle_ticks=120000"
+   ],
+   "counts": {
+    "neopixels": 1,
+    "sensors": 2,
+    "heaters": 2,
+    "fans": 2,
+    "steppers": 4,
+    "tmcs": 4,
+    "endstops": 3,
+    "output_pins": 0,
+    "macros": 0
+   },
+   "pins": {
+    "steppers": [
+     {
+      "name": "stepper_x",
+      "step_pin": "gpio11",
+      "dir_pin": "gpio10",
+      "enable_pin": "gpio12"
+     },
+     {
+      "name": "stepper_y",
+      "step_pin": "gpio6",
+      "dir_pin": "gpio5",
+      "enable_pin": "gpio7"
+     },
+     {
+      "name": "stepper_z",
+      "step_pin": "gpio19",
+      "dir_pin": "gpio28",
+      "enable_pin": "gpio2"
+     },
+     {
+      "name": "extruder",
+      "step_pin": "gpio14",
+      "dir_pin": "gpio13",
+      "enable_pin": "gpio15"
+     }
+    ],
+    "heaters": [
+     {
+      "name": "extruder",
+      "pin": "gpio23"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio21"
+     }
+    ],
+    "fans": [
+     {
+      "name": "fan",
+      "pin": "gpio17"
+     },
+     {
+      "name": "hotend_fan",
+      "pin": "gpio18"
+     }
+    ],
+    "endstops": [
+     {
+      "pin": "gpio4",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio3",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     },
+     {
+      "pin": "gpio25",
+      "pullup": true,
+      "invert": false,
+      "tmc": -1
+     }
+    ],
+    "sensors": [
+     {
+      "name": "extruder",
+      "pin": "gpio27",
+      "type": "EPCOS 100K B57560G104F"
+     },
+     {
+      "name": "heater_bed",
+      "pin": "gpio26",
+      "type": "EPCOS 100K B57560G104F"
+     }
+    ]
+   }
+  }
+ ]
+}
