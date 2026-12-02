@@ -603,7 +603,7 @@ Deviations and findings:
 - Plan said `items` gives "own options, then [DEFAULT]": corrected above (the oracle says [DEFAULT] first).
 - Plan said `vars` case `save "%(x)s"` has `code: reload`: it does when there is no `x`; with an existing `x` the reference resolves and the save is ok (both cases are in the vectors).
 - Counts: 71 interp cases (plan >= 40) and 158 vars cases (plan >= 90). The generator asserts both floors.
-- The test count is 16: the plan's 15 names plus `vars_vectors` is already among them; `interp_vectors` and `parser_strict_profile_duplicates` complete the list.
+- The test count is 16, every name the plan lists (the first two are the vector replays).
 - Not compared with Python (host-refused or out of scope): names with a byte >= 0x80, sets, bytes and complex literals, tuple dictionary keys and ints beyond int64 (all in the `py_literal_eval` deviation list), deep nesting. No vector contains them; hand tests cover the non-ASCII refusal.
 - Vectors were generated on the laptop (about 1 s each under `nice prlimit`, 229 small cases, no batch to split); `--check interp` and `--check vars` print `ok: interp 71 cases`, `ok: vars 158 cases`.
 - The default ctest count is 8; `JOGELAB_NODE=jogewindows` was set for every build.
