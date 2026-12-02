@@ -635,6 +635,13 @@ line3)KJ");
     KJ_ERR(R"KJ({10 ** 19})KJ", kj_obj({}));
     KJ_ERR(R"KJ({'1e30'|int})KJ", kj_obj({}));                      // Python: 1000000000000000019884624838656
     KJ_ERR(R"KJ({(-8) ** (1/3)})KJ", kj_obj({}));                 // Python: a complex number
+    // a lone surrogate escape (and a pair written as two escapes, which Python keeps as two code points) cannot live in a UTF-8 string:
+    // Python prints 'a\ud800b' with length 3, kjinja refuses the template instead of printing replacement bytes
+    KJ_ERR(R"KJ({"a\ud800b"})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({"a\udc00b"|length})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({'\ud83d\ude00'|length})KJ", kj_obj({}));
+    KJ_ERR(R"KJ({'\U0000d800'})KJ", kj_obj({}));
+    KJ("surr_ok", R"KJ({'\U0001F600'|length}{'\ud7ff\ue000'|length})KJ", kj_obj({}), R"KJ(12)KJ");   // the code points next to the surrogate range are fine
 
     // ---- formerly parked gaps, closed (expected strings from real Jinja2) ----
     // arith

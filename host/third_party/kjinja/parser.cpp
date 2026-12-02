@@ -34,6 +34,46 @@ class parser {
     };
 
     std::string source; // for error reporting
+    int for_depth = 0;  // for statements around the current position (a `loop` target inside one is an error)
+
+    struct for_guard {
+        parser & p;
+        for_guard(parser & p) : p(p) { p.for_depth++; }
+        ~for_guard() { p.for_depth--; }
+    };
+
+    // Jinja2's parse_assign_target(): a name (not true/false/none), a tuple of targets, and for `set` a `name.attr` of a namespace
+    static void check_const_name(const std::string & name) {
+        static const char * const consts[] = {"true", "false", "none", "True", "False", "None"};
+        for (const char * c : consts) if (name == c) throw std::runtime_error("TemplateSyntaxError: can't assign to constant '" + name + "'");
+    }
+    void check_target(const statement_ptr & t, bool allow_ns_attr) {
+        if (const auto * id = cast_stmt<identifier>(t)) {
+            check_const_name(id->val);
+            if (id->val == "loop" && for_depth > 0) throw std::runtime_error("TemplateAssertionError: Can't assign to special loop variable in for-loop target");
+            return;
+        }
+        if (const auto * tl = cast_stmt<tuple_literal>(t)) {
+            for (const auto & e : tl->val) check_target(e, false);
+            return;
+        }
+        if (allow_ns_attr) {
+            if (const auto * m = cast_stmt<member_expression>(t); m && !m->computed && is_type<identifier>(m->object) && is_type<identifier>(m->property)) return;
+        }
+        throw std::runtime_error("TemplateSyntaxError: can't assign to " + t->type());
+    }
+
+    // Jinja2 resolves filter and test names when it compiles the template: an unknown one is an error even in a branch that never runs
+    void check_filter_name(const statement_ptr & f) {
+        const identifier * id = cast_stmt<identifier>(f);
+        if (!id) { if (const auto * c = cast_stmt<call_expression>(f)) id = cast_stmt<identifier>(c->callee); }
+        if (id && !kj_filter_known(id->val)) throw std::runtime_error("TemplateAssertionError: no filter named '" + id->val + "'");
+    }
+    void check_test_name(const statement_ptr & f) {
+        const identifier * id = cast_stmt<identifier>(f);
+        if (!id) { if (const auto * c = cast_stmt<call_expression>(f)) id = cast_stmt<identifier>(c->callee); }
+        if (id && !kj_test_known(id->val)) throw std::runtime_error("TemplateAssertionError: no test named '" + id->val + "'");
+    }
 
 public:
     parser(const std::vector<token> & t, const std::string & src) : tokens(t), source(src) {}
@@ -165,20 +205,16 @@ private:
             expect_identifier("endfor");
             expect(token::close_statement, "Expected %}");
 
-        } else if (name == "break") {
-            expect(token::close_statement, "Expected %}");
-            result = mk_stmt<break_statement>(start_pos);
-
-        } else if (name == "continue") {
-            expect(token::close_statement, "Expected %}");
-            result = mk_stmt<continue_statement>(start_pos);
+        } else if (name == "break" || name == "continue") {
+            // Klipper's Environment has no loop-controls extension: Jinja2 raises TemplateSyntaxError for both
+            throw std::runtime_error("TemplateSyntaxError: Encountered unknown tag '" + name + "'");
 
         } else if (name == "call") {
             statements caller_args;
             // bool has_caller_args = false;
             if (is(token::open_paren)) {
                 // Optional caller arguments, e.g. {% call(user) dump_users(...) %}
-                caller_args = parse_args(false);
+                caller_args = parse_args(false); if (args_trailing_comma) throw std::runtime_error("TemplateSyntaxError: expected an argument name, got ')'");
                 // has_caller_args = true;
             }
             auto callee = parse_primary_expression();
@@ -200,9 +236,14 @@ private:
             result = mk_stmt<call_statement>(start_pos, std::move(call_expr), std::move(caller_args), std::move(body));
 
         } else if (name == "filter") {
-            auto filter_node = parse_primary_expression();
-            if (is_type<identifier>(filter_node) && is(token::open_paren)) {
-                filter_node = parse_call_expression(std::move(filter_node));
+            // {% filter a|b(1) %}: b(a(body)); each filter is an identifier or a call
+            std::vector<statement_ptr> chain;
+            while (true) {
+                auto filter_node = parse_filter_node();
+                check_filter_name(filter_node);
+                chain.push_back(std::move(filter_node));
+                if (!is(token::pipe)) break;
+                ++current;   // consume |
             }
             expect(token::close_statement, "Expected %}");
 
@@ -214,7 +255,13 @@ private:
             expect(token::open_statement, "Expected {%");
             expect_identifier("endfilter");
             expect(token::close_statement, "Expected %}");
-            result = mk_stmt<filter_statement>(start_pos, std::move(filter_node), std::move(body));
+            for (size_t fi = 0; fi < chain.size(); fi++) {
+                statements inner = std::move(body);
+                body.clear();
+                if (fi > 0) cast_stmt<filter_statement>(inner[0])->chained = true;   // every filter but the last (outermost) one
+                body.push_back(mk_stmt<filter_statement>(start_pos, std::move(chain[fi]), std::move(inner)));
+            }
+            result = std::move(body[0]);
 
         } else if (name == "generation" || name == "endgeneration") {
             // Ignore generation blocks (transformers-specific)
@@ -233,6 +280,8 @@ private:
         auto left = parse_expression_sequence();
         statement_ptr value = nullptr;
         statements body;
+        if (is(token::equals) && tokens[current - 1].t == token::comma) throw std::runtime_error("TemplateSyntaxError: unexpected '='");   // {% set a, = x %}
+        check_target(left, true);
 
         if (is(token::equals)) {
             ++current;
@@ -251,7 +300,7 @@ private:
     }
 
     statement_ptr parse_if_statement(size_t start_pos) {
-        auto test = parse_expression();
+        auto test = parse_expression_sequence(false, false);   // Jinja2: parse_tuple(with_condexpr=False): `{% if a if b else c %}` is an error
         expect(token::close_statement, "Expected %}");
 
         statements body;
@@ -283,38 +332,107 @@ private:
 
     statement_ptr parse_macro_statement(size_t start_pos) {
         auto name = parse_primary_expression();
+        {
+            const identifier * mid = cast_stmt<identifier>(name);
+            if (!mid) throw std::runtime_error("TemplateSyntaxError: expected a macro name");
+            check_const_name(mid->val);
+        }
         auto args = parse_args(false);
+        if (args_trailing_comma) throw std::runtime_error("TemplateSyntaxError: expected an argument name, got ')'");   // a macro signature has no trailing comma
+        {   // the signature: names only, no duplicates, no argument without a default after one with a default
+            std::vector<std::string> names;
+            bool seen_default = false;
+            for (const auto & a : args) {
+                const identifier * id = cast_stmt<identifier>(a);
+                if (const auto * kw = cast_stmt<keyword_argument_expression>(a)) { id = cast_stmt<identifier>(kw->key); seen_default = true; }
+                else if (seen_default) throw std::runtime_error("TemplateSyntaxError: non-default argument follows default argument");
+                if (!id) throw std::runtime_error("TemplateSyntaxError: expected a name in the macro signature");
+                check_const_name(id->val);
+                for (const auto & n : names) if (n == id->val) throw std::runtime_error("SyntaxError: duplicate argument '" + id->val + "' in function definition");
+                names.push_back(id->val);
+            }
+        }
         expect(token::close_statement, "Expected %}");
         statements body;
+        const size_t body_start = current;
         // Keep going until we hit {% endmacro
         while (!is_statement({"endmacro"})) {
             body.push_back(parse_any());
         }
-        return mk_stmt<macro_statement>(start_pos, std::move(name), std::move(args), std::move(body));
+        // Jinja2 gives a macro the names `varargs` and `kwargs` (the surplus positional and keyword arguments) only if its body mentions them
+        // (Jinja2 looks for a Name node that is LOADED: an attribute `x.caller`, a keyword `f(caller=1)`, a `set` or `for` target is not one)
+        bool uses_varargs = false, uses_kwargs = false, uses_caller = false;
+        {
+            bool in_for_target = false, in_set_target = false;
+            bool watch_varargs = true, watch_kwargs = true, watch_caller = true;
+            for (size_t i = body_start; i < current && i < tokens.size(); i++) {
+                const token & tk = tokens[i];
+                if (tk.t == token::close_statement) { in_for_target = in_set_target = false; continue; }
+                if (tk.t == token::equals) { in_set_target = false; continue; }
+                if (tk.t != token::identifier) continue;
+                const bool after_open = i > 0 && tokens[i - 1].t == token::open_statement;
+                if (after_open && tk.value == "for") { in_for_target = true; continue; }
+                if (after_open && tk.value == "set") { in_set_target = true; continue; }
+                if (in_for_target && tk.value == "in") { in_for_target = false; continue; }
+                if (in_for_target || in_set_target) {   // a store: Jinja2's UndeclaredNameVisitor stops looking for that name from here on
+                    if (tk.value == "varargs") watch_varargs = false;
+                    else if (tk.value == "kwargs") watch_kwargs = false;
+                    else if (tk.value == "caller") watch_caller = false;
+                    continue;
+                }
+                if (i > body_start && tokens[i - 1].t == token::dot) continue;                       // an attribute
+                if (i + 1 < tokens.size() && tokens[i + 1].t == token::equals) continue;             // a keyword argument name
+                if (tk.value == "varargs" && watch_varargs) uses_varargs = true;
+                else if (tk.value == "kwargs" && watch_kwargs) uses_kwargs = true;
+                else if (tk.value == "caller" && watch_caller) uses_caller = true;
+            }
+        }
+        if (uses_caller) {   // the special `caller` argument must be left out or have a default
+            for (const auto & a : args) {
+                if (const auto * id = cast_stmt<identifier>(a); id && id->val == "caller") {
+                    throw std::runtime_error("TemplateAssertionError: When defining macros or call blocks the special \"caller\" argument must be omitted or be given a default.");
+                }
+            }
+        }
+        auto ms = mk_stmt<macro_statement>(start_pos, std::move(name), std::move(args), std::move(body));
+        ms->uses_varargs = uses_varargs;
+        ms->uses_kwargs = uses_kwargs;
+        ms->uses_caller = uses_caller;
+        return ms;
     }
 
-    statement_ptr parse_expression_sequence(bool primary = false) {
+    statement_ptr parse_expression_sequence(bool primary = false, bool condexpr = true) {
         size_t start_pos = current;
         statements exprs;
-        exprs.push_back(primary ? parse_primary_expression() : parse_expression());
+        auto one = [&]() { return primary ? parse_primary_expression() : condexpr ? parse_expression() : parse_logical_or_expression(); };
+        exprs.push_back(one());
         bool is_tuple = is(token::comma);
         while (is(token::comma)) {
             ++current; // consume comma
             // a trailing comma ends the tuple: {a,} {% set a, = x %}
-            if (is(token::close_expression) || is(token::close_statement) || is(token::equals) || is_identifier("in")) break;
-            exprs.push_back(primary ? parse_primary_expression() : parse_expression());
+            if (is(token::close_expression) || is(token::close_statement) || is(token::equals)) break;   // `for a, in x`: Jinja2 reads `in` as a name there and then misses the keyword
+            exprs.push_back(one());
         }
         return is_tuple ? mk_stmt<tuple_literal>(start_pos, std::move(exprs)) : std::move(exprs[0]);
     }
 
     statement_ptr parse_for_statement(size_t start_pos) {
         // e.g., `message` in `for message in messages`
+        for_guard in_for(*this);   // a `loop` target here or anywhere in the body is an error
         auto loop_var = parse_expression_sequence(true); // should be an identifier/tuple
+        check_target(loop_var, false);
         if (!is_identifier("in")) throw std::runtime_error("Expected 'in'");
         ++current; // consume 'in'
 
-        // `messages` in `for message in messages`
-        auto iterable = parse_expression();
+        // `messages` in `for message in messages`; `if test` filters the items; a conditional expression is not allowed here
+        size_t iter_pos = current;
+        auto iterable = parse_expression_sequence(false, false);
+        if (is_identifier("if")) {
+            ++current;
+            iterable = mk_stmt<select_expression>(iter_pos, std::move(iterable), parse_expression());
+        }
+        bool recursive = false;
+        if (is_identifier("recursive")) { ++current; recursive = true; }   // {% for x in tree recursive %}
         expect(token::close_statement, "Expected %}");
 
         statements body;
@@ -333,10 +451,12 @@ private:
                 alternate.push_back(parse_any());
             }
         }
-        return mk_stmt<for_statement>(
+        auto fs = mk_stmt<for_statement>(
             start_pos,
             std::move(loop_var), std::move(iterable),
             std::move(body), std::move(alternate));
+        fs->recursive = recursive;
+        return fs;
     }
 
     statement_ptr parse_expression() {
@@ -347,7 +467,8 @@ private:
     statement_ptr parse_if_expression() {
         depth_guard guard(*this);
         auto a = parse_logical_or_expression();
-        if (is_identifier("if")) {
+        // Jinja2's parse_condexpr loops on `if`: `{1 if a if b}` is `(1 if a) if b`, each without an else an Undefined when false
+        while (is_identifier("if")) {
             // Ternary expression
             size_t start_pos = current;
             ++current; // consume 'if'
@@ -358,10 +479,9 @@ private:
                 ++current; // consume 'else'
                 auto false_expr = parse_if_expression(); // recurse to support chained ternaries
                 return mk_stmt<ternary_expression>(pos0, std::move(test), std::move(a), std::move(false_expr));
-            } else {
-                // Select expression on iterable
-                return mk_stmt<select_expression>(start_pos, std::move(a), std::move(test));
             }
+            // Select expression on iterable
+            a = mk_stmt<select_expression>(start_pos, std::move(a), std::move(test));
         }
         return a;
     }
@@ -472,15 +592,30 @@ private:
     }
 
     statement_ptr parse_test_expression() {
-        auto operand = parse_filter_expression();
-        while (is_identifier("is")) {
+        return parse_filter_expression();
+    }
+
+    // Jinja2's parse_filter_expr: filters and tests are ONE loop on an operand, so `a is divisibleby n | int` is
+    // `(a is divisibleby n) | int` and `x | length is odd` is `(x | length) is odd`
+    statement_ptr parse_filter_expression() {
+        // Filters/tests bind outside unary so -n|abs is (-n)|abs, not -(n|abs).
+        auto operand = parse_unary_expression();
+        while (is(token::pipe) || is_identifier("is")) {
+            if (is(token::pipe)) {
+                size_t start_pos = current;
+                ++current; // consume pipe
+                auto filter = parse_filter_node();
+                check_filter_name(filter);
+                operand = mk_stmt<filter_expression>(start_pos, std::move(operand), std::move(filter));
+                continue;
+            }
             size_t start_pos = current;
             ++current; // consume 'is'
             bool negate = false;
             if (is_identifier("not")) { ++current; negate = true; }
-            auto test_id = parse_primary_expression();
-            if (is(token::open_paren)) {
-                test_id = parse_call_expression(std::move(test_id));
+            auto test_id = parse_filter_node();
+            if (is_type<call_expression>(test_id)) {
+                // the name and its argument list are all a test takes; a `.x` or `[0]` after it ends the expression
             } else if (is(token::numeric_literal) || is(token::string_literal) || is(token::open_curly_bracket) || is(token::open_square_bracket) ||
                     (is(token::identifier) && !is_identifier("and") && !is_identifier("or") && !is_identifier("else"))) {
                 size_t call_pos = current;
@@ -488,20 +623,8 @@ private:
                 args.push_back(parse_unary_expression());
                 test_id = mk_stmt<call_expression>(call_pos, std::move(test_id), std::move(args));
             }
+            check_test_name(test_id);
             operand = mk_stmt<test_expression>(start_pos, std::move(operand), negate, std::move(test_id));
-        }
-        return operand;
-    }
-
-    statement_ptr parse_filter_expression() {
-        // Filters/tests bind outside unary so -n|abs is (-n)|abs, not -(n|abs).
-        auto operand = parse_unary_expression();
-        while (is(token::pipe)) {
-            size_t start_pos = current;
-            ++current; // consume pipe
-            auto filter = parse_primary_expression();
-            if (is(token::open_paren)) filter = parse_call_expression(std::move(filter));
-            operand = mk_stmt<filter_expression>(start_pos, std::move(operand), std::move(filter));
         }
         return operand;
     }
@@ -525,6 +648,19 @@ private:
             : std::move(member);
     }
 
+    // Jinja2's parse_filter / parse_test: a NAME, optionally with an argument list, and nothing after it
+    // (`3|default(3)[0]` and `1|5` are TemplateSyntaxErrors there; the node types below assert on anything else)
+    statement_ptr parse_filter_node() {
+        if (!is(token::identifier)) throw std::runtime_error("TemplateSyntaxError: expected token 'name', got '" + peek().value + "'");
+        auto node = parse_primary_expression();
+        if (!is_type<identifier>(node)) throw std::runtime_error("TemplateSyntaxError: expected token 'name', got '" + peek().value + "'");
+        if (is(token::open_paren)) {
+            size_t start_pos = current;
+            node = mk_stmt<call_expression>(start_pos, std::move(node), parse_args());
+        }
+        return node;
+    }
+
     statement_ptr parse_call_expression(statement_ptr callee) {
         size_t start_pos = current;
         auto expr = mk_stmt<call_expression>(start_pos, std::move(callee), parse_args());
@@ -540,7 +676,14 @@ private:
         // comma-separated arguments list
         expect(token::open_paren, "Expected (");
         statements args;
+        std::vector<std::string> seen_kw;
+        // Jinja2 2.11's parse_call: `*args` and `**kwargs` only come last (a `*` first, then keywords, then one `**`), a positional
+        // argument cannot follow a keyword argument, and a keyword cannot follow `**`
+        bool seen_star = false, seen_dstar = false, seen_kwarg = false;
+        const auto bad_call = []() { return std::runtime_error("TemplateSyntaxError: invalid syntax for function call expression"); };
+        bool trailing = false;
         while (!is(token::close_paren)) {
+            trailing = false;
             statement_ptr arg;
             // unpacking: *expr or **expr
             const auto & t = peek();
@@ -551,25 +694,50 @@ private:
                 size_t start_pos = current;
                 ++current; // consume * or **
                 bool is_kwargs = t.t == token::power_operator;
+                if (is_kwargs ? seen_dstar : (seen_star || seen_dstar)) throw bad_call();
+                (is_kwargs ? seen_dstar : seen_star) = true;
                 arg = mk_stmt<spread_expression>(start_pos, parse_expression(), is_kwargs);
             } else {
-                arg = parse_expression();
+                if (t.t == token::identifier && peek(1).t == token::equals) {   // `name=`: any name, `not=1` and `in=2` included (Jinja2 looks one token ahead)
+                    arg = mk_stmt<identifier>(current, t.value);
+                    ++current;
+                } else {
+                    arg = parse_expression();
+                }
                 if (is(token::equals)) {
                     // keyword argument
                     // e.g., func(x = 5, y = a or b)
                     size_t start_pos = current;
+                    // the name must be an identifier: dict(1=2) is a TemplateSyntaxError in Jinja2 (the node constructor asserts, so check first)
+                    if (!dynamic_cast<identifier *>(arg.get())) {
+                        throw std::runtime_error("TemplateSyntaxError: expected token ')', got '='");
+                    }
+                    const std::string kwname = static_cast<identifier *>(arg.get())->val;
+                    for (const std::string & seen : seen_kw) {
+                        if (seen == kwname) throw std::runtime_error("SyntaxError: keyword argument repeated: " + kwname);
+                    }
+                    seen_kw.push_back(kwname);
+                    if (seen_dstar) throw bad_call();
+                    seen_kwarg = true;
                     ++current; // consume equals
                     arg = mk_stmt<keyword_argument_expression>(start_pos, std::move(arg), parse_expression());
+                } else if (allow_spread && (seen_star || seen_dstar || seen_kwarg)) {
+                    throw bad_call();   // a positional argument after a keyword argument or an unpacking
                 }
             }
             args.push_back(std::move(arg));
             if (is(token::comma)) {
                 ++current; // consume comma
+                trailing = true;
+            } else if (!is(token::close_paren)) {
+                throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
             }
         }
         expect(token::close_paren, "Expected )");
+        args_trailing_comma = trailing;
         return args;
     }
+    bool args_trailing_comma = false;   // the argument list that parse_args just read ended with a comma
 
     statement_ptr parse_member_expression(statement_ptr object) {
         size_t start_pos = current;
@@ -581,6 +749,8 @@ private:
                 prop = parse_member_expression_arguments();
                 expect(token::close_square_bracket, "Expected ]");
             } else {
+                // Jinja2's parse_subscript: after a dot only a name or an integer ("x.(3)", "x.'a'" and "x.[0]" are syntax errors)
+                if (!is(token::identifier) && !(is(token::numeric_literal) && peek().value.find_first_of(".eE") == std::string::npos)) throw std::runtime_error("TemplateSyntaxError: expected name or number");
                 prop = parse_primary_expression();
             }
             object = mk_stmt<member_expression>(start_pos, std::move(object), std::move(prop), computed);
@@ -588,37 +758,42 @@ private:
         return object;
     }
 
+    // Jinja2's parse_subscript / parse_subscribed: `[` (item (`,` item)*) `]` where an item is an expression or a slice a:b:c with each
+    // part optional. No trailing comma (`x[1,]` is an error), at most three slice parts, and a slice part cannot be followed by `:`.
+    statement_ptr parse_subscribed() {
+        const size_t start_pos = current;
+        statement_ptr args[3];
+        if (is(token::colon)) {
+            ++current;
+        } else {
+            statement_ptr node = parse_expression();
+            if (!is(token::colon)) return node;
+            ++current;
+            args[0] = std::move(node);
+        }
+        const auto at_end = [this]() { return is(token::close_square_bracket) || is(token::comma); };
+        if (is(token::colon)) {
+            // the stop part is empty
+        } else if (!at_end()) {
+            args[1] = parse_expression();
+        }
+        if (is(token::colon)) {
+            ++current;
+            if (!at_end()) args[2] = parse_expression();
+        }
+        return mk_stmt<slice_expression>(start_pos, std::move(args[0]), std::move(args[1]), std::move(args[2]));
+    }
+
     statement_ptr parse_member_expression_arguments() {
-        // NOTE: This also handles slice expressions colon-separated arguments list
-        // e.g., ['test'], [0], [:2], [1:], [1:2], [1:2:3]
-        statements slices;
-        bool is_slice = false;
+        statements items;
         size_t start_pos = current;
         while (!is(token::close_square_bracket)) {
-            if (is(token::colon)) {
-                // A case where a default is used
-                // e.g., [:2] will be parsed as [undefined, 2]
-                slices.push_back(nullptr);
-                ++current; // consume colon
-                is_slice = true;
-            } else {
-                slices.push_back(parse_expression());
-                if (is(token::colon)) {
-                    ++current; // consume colon after expression, if it exists
-                    is_slice = true;
-                }
-            }
+            if (!items.empty()) expect(token::comma, "TemplateSyntaxError: expected token ','");
+            items.push_back(parse_subscribed());
         }
-        if (is_slice) {
-            statement_ptr start = slices.size() > 0 ? std::move(slices[0]) : nullptr;
-            statement_ptr stop = slices.size() > 1 ? std::move(slices[1]) : nullptr;
-            statement_ptr step = slices.size() > 2 ? std::move(slices[2]) : nullptr;
-            return mk_stmt<slice_expression>(start_pos, std::move(start), std::move(stop), std::move(step));
-        }
-        if (slices.empty()) {
-            return mk_stmt<blank_expression>(start_pos);
-        }
-        return std::move(slices[0]);
+        if (items.empty()) return mk_stmt<blank_expression>(start_pos);
+        if (items.size() == 1) return std::move(items[0]);
+        return mk_stmt<tuple_literal>(start_pos, std::move(items));   // d[1, 2] is d[(1, 2)]
     }
 
     statement_ptr parse_primary_expression() {
@@ -663,6 +838,7 @@ private:
                 while (!is(token::close_square_bracket)) {
                     vals.push_back(parse_expression());
                     if (is(token::comma)) ++current;
+                    else if (!is(token::close_square_bracket)) throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
                 }
                 ++current;
                 return mk_stmt<array_literal>(start_pos, std::move(vals));
@@ -674,6 +850,7 @@ private:
                     expect(token::colon, "Expected :");
                     pairs.push_back({std::move(key), parse_expression()});
                     if (is(token::comma)) ++current;
+                    else if (!is(token::close_curly_bracket)) throw std::runtime_error("TemplateSyntaxError: expected token ',', got '" + peek().value + "'");
                 }
                 ++current;
                 return mk_stmt<object_literal>(start_pos, std::move(pairs));

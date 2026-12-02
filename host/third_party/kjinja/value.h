@@ -168,8 +168,10 @@ const func_builtins & global_builtins();
 value find_builtin_func(context & ctx, const std::string & name, value & input);
 // returns value_undefined(name) if not found and undef_on_missing is set, throws otherwise
 value try_builtin_func(context & ctx, const std::string & name, value & input, bool undef_on_missing = false);
+func_args bind_test_args(const std::string & test_name, const func_args & args);
 value apply_filter_by_name(context & ctx, std::string filter_id, value input, const func_args & args);
 
+std::string value_to_json_unit(const value & val, const std::string * unit, const std::string_view item_sep, const std::string_view key_sep, bool sort_keys);
 std::string value_to_json(const value & val, int indent = -1, const std::string_view item_sep = ", ", const std::string_view key_sep = ": ", bool sort_keys = false);
 
 // Python's repr() of a value (strings quoted the way Python quotes them, containers as [..], (..), {..})
@@ -180,6 +182,7 @@ std::string value_to_py_str(const value & val);
 std::vector<std::string> utf8_chars(const std::string & s);
 // a float the way CPython prints it (shortest round-trip digits, 1e+16, 1e-05, inf, nan, -0.0)
 std::string float_repr(double val);
+bool py_cp_nonprintable(uint32_t cp);   // see value.cpp
 
 struct not_implemented_exception : public std::runtime_error {
     not_implemented_exception(const std::string & msg) : std::runtime_error("NotImplemented: " + msg) {}
@@ -224,16 +227,26 @@ inline int64_t float_to_int(double v) {
     return static_cast<int64_t>(v);
 }
 
+// Python compares an int and a float EXACTLY (no conversion of the int to a double): -1 if i < d, 0, 1 if i > d, 2 if d is nan
+inline int cmp_int_double(int64_t i, double d) {
+    if (std::isnan(d)) return 2;
+    if (d >= 9223372036854775808.0) return -1;
+    if (d < -9223372036854775808.0) return 1;
+    const double t = std::trunc(d);
+    const int64_t ti = static_cast<int64_t>(t);
+    if (i < ti) return -1;
+    if (i > ti) return 1;
+    const double f = d - t;
+    return f > 0 ? -1 : f < 0 ? 1 : 0;
+}
+
 struct value_int_t : public value_t {
     static constexpr auto kind_id = value_kind::INTEGER;
     int64_t val_int;
     double val_flt;
     value_int_t(int64_t v) : value_t(kind_id) {
         val_int = v;
-        val_flt = static_cast<double>(v);
-        if (float_to_int(val_flt) != v) {
-            val_flt = v < 0 ? -INFINITY : INFINITY;
-        }
+        val_flt = static_cast<double>(v);   // rounded to nearest, as Python's int -> float for a value above 2**53
     }
     virtual std::string type() const override { return "Integer"; }
     virtual int64_t as_int() const override { return val_int; }
@@ -252,7 +265,9 @@ struct value_int_t : public value_t {
     }
 protected:
     virtual bool equivalent(const value_t & other) const override {
-        return other.is_numeric() && val_int == other.as_int() && val_flt == other.as_float();
+        if (!other.is_numeric()) return false;
+        if (other.kind == value_kind::REAL) return cmp_int_double(val_int, other.as_float()) == 0;
+        return val_int == other.as_int();
     }
     virtual bool nonequal(const value_t & other) const override {
         return !(kind == other.kind && val_int == other.as_int());
@@ -292,7 +307,9 @@ struct value_float_t : public value_t {
     }
 protected:
     virtual bool equivalent(const value_t & other) const override {
-        return other.is_numeric() && val_int == other.as_int() && val_flt == other.as_float();
+        if (!other.is_numeric()) return false;
+        if (other.kind == value_kind::REAL) return val_flt == other.as_float();
+        return cmp_int_double(other.as_int(), val_flt) == 0;
     }
     virtual bool nonequal(const value_t & other) const override {
         return !(kind == other.kind && val_flt == other.as_float());
@@ -373,6 +390,23 @@ using value_bool = std::shared_ptr<value_bool_t>;
 struct value_array_t : public value_t {
     static constexpr auto kind_id = value_kind::ARRAY;
     std::vector<value> val_arr;
+    // What Python object this array stands for. A plain list is SEQ_LIST. The others exist because Jinja2 2.11 returns them
+    // from filters and methods and they behave differently from a list: a generator (|select, |map, ... : always true, one
+    // pass only, no len, no subscript), a dict view (d.keys(): has len, not subscriptable, not a sequence), a range
+    // (has len and subscripts, but is not equal to a list). A tuple is a separate class and is always SEQ_LIST here.
+    enum seq_t : uint8_t { SEQ_LIST = 0, SEQ_GENERATOR, SEQ_DICT_VIEW, SEQ_RANGE };
+    seq_t seq = SEQ_LIST;
+    int64_t aux[3] = {0, 0, 0};   // a range: start, stop, step; a dict view: aux[0] is 0 keys, 1 values, 2 items; a generator: which one (gen_name)
+    value src;                    // a dict view: the dict it looks at (views are live in Python: they follow later changes of the dict)
+    mutable bool lazy = false;    // a long range whose elements are not built until something needs them
+    // the elements of a view or a long range are made on demand
+    // a generator made by |select, |map, ... : Jinja2's are generators that read their source when they are first consumed, so the
+    // work is kept here until something asks for the items (as_array, take_all); it fills val_arr
+    mutable std::function<void(value_array_t &)> pending;
+    void sync() const { if ((seq == SEQ_DICT_VIEW && src) || lazy || pending) sync_impl(); }
+    void sync_impl() const;       // value.cpp
+    int64_t range_len() const;    // the number of items of a range, without building them (saturated at INT64_MAX)
+    __int128 range_len128() const;   // the exact number: range(5, -2**63 + 1, -1) has more than INT64_MAX items
 
     value_array_t() : value_t(kind_id) {}
     value_array_t(value & v) : value_t(kind_id), val_arr(v->as_array()) {}
@@ -412,10 +446,27 @@ struct value_array_t : public value_t {
     }
     virtual std::string type() const override { return "Array"; }
     virtual bool is_immutable() const override { return false; }
-    virtual const std::vector<value> & as_array() const override { return val_arr; }
+    virtual const std::vector<value> & as_array() const override { sync(); return val_arr; }
     virtual string as_string() const override {
+        if (!(seq == SEQ_RANGE && lazy) && seq != SEQ_GENERATOR) sync();   // printing a generator does not run it
         const bool immutable = is_immutable();
         std::ostringstream ss;
+        if (seq == SEQ_GENERATOR) {   // the address cannot match CPython's; the text has its length and shape
+            static const char * const names[] = {"<generator object select_or_reject at 0x7f0000000000>", "<generator object do_map at 0x7f0000000000>",
+                "<generator object do_batch at 0x7f0000000000>", "<generator object do_slice at 0x7f0000000000>", "<generator object do_unique at 0x7f0000000000>",
+                "<list_reverseiterator object at 0x7f0000000000>", "<reversed object at 0x7f0000000000>", "<range_iterator object at 0x7f0000000000>",
+                "<dict_reversekeyiterator object at 0x7f0000000000>", "<dict_reversevalueiterator object at 0x7f0000000000>",
+                "<dict_reverseitemiterator object at 0x7f0000000000>"};
+            const int64_t k = aux[0] >= 0 && aux[0] < 11 ? aux[0] : 0;
+            return string(std::string(names[k]));
+        }
+        if (seq == SEQ_RANGE) {
+            ss << "range(" << aux[0] << ", " << aux[1];
+            if (aux[2] != 1) ss << ", " << aux[2];
+            ss << ")";
+            return ss.str();
+        }
+        if (seq == SEQ_DICT_VIEW) ss << (aux[0] == 0 ? "dict_keys(" : aux[0] == 1 ? "dict_values(" : "dict_items(");
         ss << (immutable ? "(" : "[");
         for (size_t i = 0; i < val_arr.size(); i++) {
             if (i > 0) ss << ", ";
@@ -426,12 +477,17 @@ struct value_array_t : public value_t {
             ss << ",";
         }
         ss << (immutable ? ")" : "]");
+        if (seq == SEQ_DICT_VIEW) ss << ")";
         return ss.str();
     }
     virtual bool as_bool() const override {
-        return !val_arr.empty();
+        if (seq == SEQ_GENERATOR) return true;   // a generator object is true, even an empty or unstarted one
+        if (seq == SEQ_RANGE && lazy) return range_len() > 0;
+        sync();
+        return !val_arr.empty();   // a generator object is always true, even an empty one
     }
     virtual value & at(int64_t index, value & default_val) override {
+        sync();
         if (index < 0) {
             index += val_arr.size();
         }
@@ -441,6 +497,7 @@ struct value_array_t : public value_t {
         return val_arr[index];
     }
     virtual value & at(int64_t index) override {
+        sync();
         if (index < 0) {
             index += val_arr.size();
         }
@@ -457,6 +514,7 @@ struct value_array_t : public value_t {
     }
     virtual const func_builtins & get_builtins() const override;
     virtual bool is_hashable() const override {
+        sync();
         if (std::all_of(val_arr.begin(), val_arr.end(), [&](auto & val) -> bool {
             return val->is_immutable() && val->is_hashable();
         })) {
@@ -466,6 +524,7 @@ struct value_array_t : public value_t {
     }
     virtual hasher unique_hash() const noexcept override {
         auto hash = hasher(typeid(*this));
+        sync();
         for (const auto & val : val_arr) {
             // must use digest to prevent problems from "concatenation" property of hasher
             // for ex. hash of [ "ab", "c" ] should be different from [ "a", "bc" ]
@@ -478,14 +537,28 @@ protected:
     explicit value_array_t(value_kind kind) : value_t(kind) {}
 
     virtual bool equivalent(const value_t & other) const override {
+        sync();
         return kind == other.kind && is_hashable() && other.is_hashable() && std::equal(val_arr.begin(), val_arr.end(), other.as_array().begin(), other.as_array().end(), value_equivalence());
     }
 };
 using value_array = std::shared_ptr<value_array_t>;
 
+// the Python class behind an array value (SEQ_LIST for everything that is not a value_array_t or is a plain list/tuple)
+inline value_array_t::seq_t array_seq(const value_t * v) {
+    if (v && v->kind == value_kind::ARRAY) return static_cast<const value_array_t *>(v)->seq;
+    return value_array_t::SEQ_LIST;
+}
+inline value_array_t::seq_t array_seq(const value & v) { return array_seq(v.get()); }
+// the same elements as a fresh plain list (a generator is emptied: one pass only)
+value py_take_all(const value & v);
+// is `name` a filter / test of Jinja2 2.11 (the parser rejects the others)
+bool kj_filter_known(const std::string & name);
+bool kj_test_known(const std::string & name);
+
 
 struct value_tuple_t : public value_array_t {
     static constexpr auto kind_id = value_kind::TUPLE;
+    std::vector<std::string> field_names;   // a namedtuple (the pairs |groupby yields: grouper, list); empty for a plain tuple
     value_tuple_t(value & v) : value_array_t(kind_id) {
         val_arr = v->as_array();
     }
@@ -505,11 +578,39 @@ struct value_tuple_t : public value_array_t {
 using value_tuple = std::shared_ptr<value_tuple_t>;
 
 
+// true when `v` hashes in Python but this value model cannot store it as a dict key: a range, a generator, a values() view, or a
+// tuple whose items are all hashable and at least one of them is such an object
+inline bool kj_hashes_but_unstorable(const value & v) {
+    if (v->kind == value_kind::TUPLE) {
+        bool any = false;
+        for (const auto & it : v->as_array()) {
+            if (kj_hashes_but_unstorable(it)) any = true;
+            else if (!(it->is_immutable() && it->is_hashable())) return false;
+        }
+        return any;
+    }
+    if (v->kind != value_kind::ARRAY) return false;
+    const auto sq = array_seq(v);
+    if (sq == value_array_t::SEQ_RANGE || sq == value_array_t::SEQ_GENERATOR ||
+        (sq == value_array_t::SEQ_DICT_VIEW && static_cast<const value_array_t *>(v.get())->aux[0] == 1)) return true;
+    return false;
+}
+
 struct value_object_t : public value_t {
     static constexpr auto kind_id = value_kind::OBJECT;
     std::vector<std::pair<value, value>> val_obj;
     std::unordered_map<value, size_t, value_hasher, value_equivalence> key_index; // key -> index in val_obj
     bool has_builtins = true; // context and loop objects do not have builtins
+    bool is_namespace = false; // the result of namespace(): attributes only, always true, not iterable, equal only to itself
+    bool is_status = false;    // Klipper's GetStatusWrapper (the `printer` variable): item access, `in` and iteration only; no methods, no len, not a mapping
+    bool is_loop = false;      // the `loop` variable of a for loop: prints as <LoopContext 1/3>
+    // the `loop` object only: called with the attribute name (or "" for all of them) before one is read, to work out the ones that
+    // need the iterator (length, revindex, last, nextitem: Jinja2 takes the item out of the iterator when they are read)
+    std::function<void(const std::string &)> on_read;
+    void touch(const value & key) {
+        if (on_read && key && key->kind == value_kind::STRING) on_read(key->as_string().str());
+    }
+    value val_call;           // set on the `loop` object of a `recursive` for loop: calling the object calls this function
     value_object_t() : value_t(kind_id) {}
     value_object_t(value & v) : value_t(kind_id) {
         val_obj = v->as_ordered_object();
@@ -532,9 +633,16 @@ struct value_object_t : public value_t {
     }
     virtual std::string type() const override { return "Object"; }
     virtual bool is_immutable() const override { return false; }
-    virtual const std::vector<std::pair<value, value>> & as_ordered_object() const override { return val_obj; }
+    virtual const std::vector<std::pair<value, value>> & as_ordered_object() const override { if (on_read) on_read(""); return val_obj; }
     virtual string as_string() const override {
         std::ostringstream ss;
+        if (is_loop) {
+            if (on_read) on_read("length");
+            ss << "<LoopContext " << val_obj[key_index.at(mk_val<value_string>("index"))].second->as_repr() << "/" << val_obj[key_index.at(mk_val<value_string>("length"))].second->as_repr() << ">";
+            return ss.str();
+        }
+        if (is_status) return string(std::string("<gcode_macro.GetStatusWrapper object at 0x7f0000000000>"));
+        if (is_namespace) ss << "<Namespace ";
         ss << "{";
         for (size_t i = 0; i < val_obj.size(); i++) {
             if (i > 0) ss << ", ";
@@ -542,15 +650,20 @@ struct value_object_t : public value_t {
             ss << value_to_string_repr(key) << ": " << value_to_string_repr(val);
         }
         ss << "}";
+        if (is_namespace) ss << ">";
         return ss.str();
     }
     virtual bool as_bool() const override {
-        return !val_obj.empty();
+        return is_namespace || is_status || !val_obj.empty();
     }
     virtual bool has_key(const value & key) override {
+        // a range, a generator and a values() view hash in Python (so `range(2) in {1: 2}` is False, also inside a tuple), but
+        // insert() refuses them as keys here, so no dict holds one
+        if (kj_hashes_but_unstorable(key)) return false;
         if (!key->is_immutable() || !key->is_hashable()) {
             throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
+        touch(key);
         return key_index.find(key) != key_index.end();
     }
     virtual void insert(const value & key, const value & val) override {
@@ -571,6 +684,7 @@ struct value_object_t : public value_t {
         if (!key->is_immutable() || !key->is_hashable()) {
             throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }
+        touch(key);
         const auto found = key_index.find(key);
         return found == key_index.end() ? default_val : val_obj[found->second].second;
     }
@@ -667,6 +781,7 @@ struct value_undefined_t : public value_t {
     value_undefined_t(const std::string & h = "") : value_t(kind_id), hint(h) {}
     virtual std::string type() const override { return hint.empty() ? "Undefined" : "Undefined (hint: '" + hint + "')"; }
     virtual bool is_undefined() const override { return true; }
+    virtual bool is_hashable() const override { return true; }   // Undefined.__hash__ is id(type(self)): a dict key, equal to every other Undefined
     virtual bool as_bool() const override { return false; }
     virtual std::string as_repr() const override { return type(); }
     virtual const func_builtins & get_builtins() const override;
@@ -745,12 +860,17 @@ struct value_func_t : public value_t {
     func_handler val_func;
     std::string name;
     value arg0; // bound "this" argument, if any
+    // set for a macro (and a call block's caller): Jinja2's Macro object, which prints as <Macro 'name'> and has attributes
+    bool is_class = false;   // a class object (`l.__class__`, `namespace`, `range`): prints as <class 'list'>
+    bool is_macro = false, macro_catch_kwargs = false, macro_catch_varargs = false, macro_caller = false;
+    std::vector<std::string> macro_args;
     value_func_t(const std::string & name, const func_handler & func) : value_t(kind_id), name(name) {
         val_func = func;
     }
     value_func_t(const std::string & name, const func_handler & func, const value & arg_this) : value_t(kind_id), name(name), arg0(arg_this) {
         val_func = func;
     }
+    bool class_like() const { return is_class || (!arg0 && !is_macro && (name == "range" || name == "namespace" || name == "dict")); }
     virtual value invoke(const func_args & args) const override {
         func_args new_args(args); // copy
         new_args.func_name = name;
@@ -760,8 +880,15 @@ struct value_func_t : public value_t {
         return val_func(new_args);
     }
     virtual std::string type() const override { return "Function"; }
-    virtual std::string as_repr() const override { return type() + "<" + name + ">(" + (arg0 ? arg0->as_repr() : "") + ")"; }
+    virtual std::string as_repr() const override {
+        if (is_macro) return name.empty() ? std::string("<Macro anonymous>") : "<Macro '" + name + "'>";
+        if (class_like()) {
+            return std::string("<class '") + (name == "namespace" ? "jinja2.utils.Namespace" : name) + "'>";
+        }
+        return type() + "<" + name + ">(" + (arg0 ? arg0->as_repr() : "") + ")";
+    }
     virtual bool is_hashable() const override { return false; }
+    virtual bool as_bool() const override { return true; }   // a macro or caller is true (`{% if caller %}`)
     virtual hasher unique_hash() const noexcept override {
         // Note: this is unused for now, we don't support function as object keys
         // use function pointer as unique identifier
@@ -776,6 +903,9 @@ protected:
         if (kind != other.kind) {
             return false;
         }
+        if (this == &other) return true;
+        const auto & of = static_cast<const value_func_t &>(other);
+        if (class_like() || of.class_like()) return class_like() && of.class_like() && name == of.name;   // `l.__class__ == [].__class__`
         const auto target_this  = this->val_func.target<func_hptr>();
         const auto target_other = static_cast<const value_func_t &>(other).val_func.target<func_hptr>();
         return target_this == target_other;

@@ -88,6 +88,13 @@ inline jinja::value_object kj_obj(std::initializer_list<std::pair<std::string, j
     for (const auto& m : members) o->insert(m.first, m.second);
     return o;
 }
+// Klipper's `printer` is a GetStatusWrapper, not a dict: item access (printer["toolhead"], with the key stripped), `in` and iteration work,
+// and everything else a dict has (.get, .keys, |length, |tojson, mutation) fails as it does in Klipper. Wrap the object holding the status
+// objects with this before handing it over as the `printer` global.
+inline jinja::value kj_status_wrapper(const jinja::value_object& status) {
+    status->is_status = true;
+    return status;
+}
 inline jinja::value kj_func(const std::string& name, const jinja::func_handler& fn) {
     return jinja::mk_val<jinja::value_func>(name, fn);
 }

@@ -24,13 +24,13 @@ golden `exception` cases fail in the engine for the reason Python failed: `ratos
 case as WRONG_REASON unless the engine's error names the exception class Python raised (84 `UndefinedError` from
 `Undefined.__int__` / an attribute of an Undefined, 6 `UndefinedError` on a missing printer object's attribute,
 6 `UndefinedError` on a name that is undefined, 3 more on a missing sensor, 3 `KeyError`). No parse failure and no unrelated
-gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 13318 passed,
+gap is hiding among them (the "vacuous match" count is 0 by construction). `ph_tests` and `ph_tests_fixed`: 35781 passed after probe round 7 (35034 after round 6, 29586 after round 5, 27051 after round 4, 25684 after round 3, 23866 after round 2, 13318 after the review round),
 0 failed (12916 before the review round below). `ratos_diff` is in `ctest` (skipped with a message when the gitignored `test/ratos/golden` is absent).
 
 What this does and does not say: the golden set is 936 renders of 193 templates in three contexts, a floor. Branches
 that need other parameter values or printer objects than those contexts have are untested by it (see "What the numbers do
 not say" below). The engine's Python semantics are checked well beyond the golden set by `test/test_kjinja_py.cpp`
-(generated from real Jinja2 2.11.3, about 11,100 cases including operator, printf and filter tables); the known limits
+(generated from real Jinja2 2.11.3, about 24,000 cases including operator, printf and filter tables); the known limits
 are listed under "Known gaps" in `host/third_party/kjinja/VENDORED.md` (int64 integers, dict views as lists, case mapping
 beyond Latin-1/Greek/Cyrillic).
 
@@ -50,6 +50,12 @@ Each row is one commit on `ratos-on-esp` and the whole scoreboard re-run after i
 | 2026-11-26 | `f429a43` | 936 / 0 | oracle: tuples carried faithfully (`{"__tuple__": [...]}`); lossy cases 3 -> 0; whole scoreboard re-run, still 0 |
 | 2026-11-26 | (the closing commit) | 936 / 0 | `WRONG_REASON` check of the 102 exception cases, `ratos_diff` in ctest |
 | 2026-11-26 | review round, see below | 936 / 0 | `sort`/`unique`/`min`/`max`, Python operators and tests, macro arguments, more filters, `tojson`, `{% raw %}`; 12916 -> 13318 tests; golden unchanged |
+| 2026-11-26 | probe round 2, see below | 936 / 0 | a second independent probe: 25 silently wrong findings, 19 fail-closed, 11 wrong-error-class; `(-b) ** n`, slices, ints above 2**53, trim/int whitespace, `indent`, `format` specs, `sum`, `{+`; 13318 -> 23866 tests; golden unchanged |
+| 2026-12-01 | probe round 3, see below | 936 / 0 | a third independent probe (containers and control flow): about 30 silently wrong findings, 19 fail-closed, 8 wrong-kind; generators/iterators/ranges/dict views as classes, macro scope, loop mutation, unpacking, `recursive`, `varargs`, filter and test signatures, parse-time checks, whitespace/line endings, namespace, `printer` as GetStatusWrapper, Undefined as a value; 23866 -> 25684 tests; golden unchanged |
+| 2026-12-01 | probe round 4, see below | 936 / 0 | a fourth independent probe (undefined values, idioms): 10 silently wrong findings, 15 fail-closed, 16 wrong-kind (the process abort is listed in the last two classes); filter/test parsing, `Undefined[Undefined]`, `replace`/`map`/`tojson`/`truncate`/`trim` arguments, range and dict-view classes, numeric dunders, folding of constant subscripts, the `action_*` calling conventions; 25684 -> 27051 tests; golden unchanged |
+| 2026-12-01 | probe round 5, see below | 936 / 0 | a fifth independent probe (filters and tests): 11 silently wrong findings, 11 fail-closed, 8 wrong-kind (the testers' template count is not given); test keywords (`sameas(other=)`, `divisibleby(num=)`, `in(seq=)`), a parameter given twice, `select`/`reject` families (`test=`, lazy names), `replace` keywords, `tojson` of ranges/views/generators, string filters on ranges and views, `values()` view equality, `reverse` of an Undefined, `|attr` on ranges, the loop object, `striptags` entities, Unicode digits in `int`/`float`/`isdigit`; 27051 -> 29586 tests; golden unchanged |
+| 2026-12-01 | probe round 6, see below | 936 / 0 | a sixth independent probe (numbers and strings; the testers ran a 121k-template numbers batch, a 41k strings sweep and more, the total is not stated; 9 silently wrong findings, 12 fail-closed, 6 wrong-kind): `Test` nodes folded like filters (`-2 ** (3 is even)`), `filesizeformat` of 1e24, `format`/`safe` of ranges and views, huge star widths, tab sizes and indents, `count` of an empty needle in an inverted range, Final_Sigma in every case method, `map`/`select` of method names, the llama.cpp globals, float `round` precision, `format_map`, `range in dict`; 29586 -> 35034 tests; golden unchanged |
+| 2026-12-01 | probe round 7, see below | 936 / 0 | a seventh independent probe (containers and control flow; about 154,000 container templates, a 1510-template loop-filter family, a 1745-template method/keyword probe and fuzz batches; the total is not stated): 21 silently wrong findings, 13 fail-closed, 10 wrong-kind; generators that read their source when consumed (`select`/`reject`/`map`/`unique`/`batch`/`slice`/`reverse` of a list), the for loop as an iterator (the inline `if` runs when an item is pulled, `loop.last`/`nextitem`/`length` look ahead), receiver before arguments, subscript/call/macro-signature parse rules, `{#-#}`, `{-+`, Unicode spaces in tags, str-method duplicate keywords, view equality, Unicode digit attribute names, the `caller` rules; 35034 -> 35781 tests; golden unchanged |
 
 ## Review round (final reviewer's blocking findings)
 
@@ -94,6 +100,203 @@ Causes found that the first measurement did not list: the `float` filter of a `N
 (`pprint`); six cases where Klipper raises `UndefinedError` and the engine rendered (an attribute of an Undefined); dict
 keys named like filters (`max`, `first`, ...) were shadowed by the filter; statement results were printed at the end, not
 when they ran; `'a' + 1` and `'a' + none` were accepted.
+
+
+## Probe round 2 (a second independent probe, then fixes)
+
+A second set of independent testers compared kjinja with Jinja2 2.11.3 on numbers and strings and handed over 55 findings
+(25 silently wrong renders, 19 where kjinja raised and Jinja2 renders, 11 where the error class differs). Their reports cite
+batches of 40 to 2000 variants each; the number of templates tried in total was not given. The representative templates of every
+finding and their neighbours went into generated tests whose expected strings come from Jinja2 (972 of the new checks failed on the
+old engine, 0 now); the findings were taken as reported except two that needed correcting: `{+true}` is not an arithmetic unary plus
+(`{+` is Jinja2's no-strip opener, so it prints `True`), and the slice with a float bound renders an empty string only when the whole
+subscript is made of literals (Jinja2 folds it at compile time); with a variable both engines raise TypeError.
+
+The one that matters most, a silent difference in a plausible idiom: Jinja2 constant-folds `(-1)` to the literal `-1` and writes it
+into the generated Python without parentheses, so `(-1) ** i` with a run-time `i` is `-(1 ** i)` on Klipper (-1 for every i, and
+`(-2) ** 2` is -4). kjinja now computes exactly that, and only when Jinja2 would have folded the base (a literal, `(0-2)`,
+`('-2'|int)`, `(-2 if true else m)`, `([-2, 3][0])`, ...) and the exponent is not constant. The other silent ones that a macro could
+meet: a slice with an explicit negative stop and a negative step (`s[n-1:-1:-1]` is `''` in Python, kjinja gave the reversed string),
+an int above 2**53 mixed with a float (kjinja printed `inf`; conversion now rounds, `int / int` is correctly rounded, int and float
+compare exactly), `|trim`, `int()` and `float()` with non-breaking and other Unicode spaces (and `\x1c`-`\x1f`, which `int()` refuses and
+`trim` strips), `|indent` (Jinja2 uses `splitlines`, so a leading newline and CRLF behave differently), `format` with the `0` flag and
+an alignment (`'{:<06d}'` is `500000`), `{:_x}`, `{:.0}`, `{:#}`, `sum` of ints (it was computed in double), the `le`/`ge` tests with nan,
+`{+true}` (the `{+` opener), `\U00110000`, `tojson` of DEL, and a handful of Latin-1 and Latin Extended-A case and class results.
+
+Fail-closed findings fixed because a macro could write them: `sum` of bools (and any `start`, lists, attributes), `round(x, none)`,
+`range(true)`, `batch` with a float or none size, `truncate` of a list, `|default` of a dict, `isprintable`, `a is divisibleby n|int` (filters
+after a test argument: one loop, as Jinja2 parses), `escaped`, `indent(-1)` and its 4-argument form, `filesizeformat` of `'1_000'`, every
+zero-padded grouped format spec, `0 ** -inf` and the other float `**` special values (a port of CPython's `float_pow`). Two
+things were found on the way and fixed too: `'ab' * 10**11` was killed by the kernel (now MemoryError above 100 MB), and
+`round(int, p, 'floor')` overflowed in int arithmetic.
+
+Narrowed or left as they are, each documented under "Known gaps" in `VENDORED.md` with what Jinja2 prints and what kjinja does:
+a subscript of literals alone folds to an empty string in Jinja2 and raises here (with a variable both raise); a constant `inf`/`nan` as
+a call argument (Jinja2 NameError); `is sameas` of equal string literals; no Markup type; nan in `sort`/`min`/`max`; `\N{NAME}`
+(now a lexer error instead of kept as 17 characters); `round(x, p>22, 'floor')` (Jinja2 does it in big integers, kjinja raises); case
+mapping beyond Latin-1/Latin Extended-A/Greek/Cyrillic, `repr` of unassigned code points; and the error class of eleven failures that both
+engines reject.
+
+My own check after the fixes: 7500 random templates (numbers, strings, filters, methods, format specs, in a constant and a
+variable form), 56 differ, every one a documented gap (int64, complex `**`, a subscript of literals, no Markup, CPython 3.12 `sum`).
+The first batch of 1500 found two more silent differences that were fixed (`casefold` of `µ` and `ŉ`, `round(int, 2, 'floor')` of a
+huge int); the next 6000 found none.
+
+Result: `cases 936  match 936  mismatch 0`, the four failure classes 0, 193 of 193 macros, 102 matched exception cases;
+`ph_tests` and `ph_tests_fixed` 23866 passed, 0 failed (13318 before); `ctest` 4 of 4. New generated groups: `powfold`, `floatspecial`,
+`bigint`, `sumfilter`, `slicing`, `numfilters2`, `trimspace`, `formatzero`, `floatformat`, `formatgroup`, `formatinvalid`, `strfmtmore`,
+`isdivisible`, `plusopen`, `lexescape`, `jsonctl`, `escapedtest`, `latin1`, `truncatemisc`, `nanorder`, and the bulks `bigdiv`, `powfold`, `slices`,
+`fmtspec` (the generator now writes one function per group: one function of 24,000 checks needs more than 12 GB to compile).
+
+## Probe round 3 (a third independent probe, containers and control flow)
+
+Testers aimed at lists, dicts, tuples, namespaces, generators, scopes and loops. They reported batches of 100 to 3500 templates each
+(3500 random scope programs, 505 targeted scope templates, about 160 dict-subscript variants, about 100 invalid templates; the total is not
+given) and handed over about 30 silently wrong findings, 19 where kjinja raises and Jinja2 renders, and 8 where the error class differs.
+All were reproduced against the oracle before anything was changed; none was rejected, though a few examples in the reports were
+address-dependent (`repr` of a bound method) or missing a method Python lacks (`list.__radd__`) and were corrected in the tests.
+
+The ones that matter for a printer, because a plausible macro idiom renders differently on Klipper:
+
+* `{% if l|select(..) %}`, `|map`, `|reject`, `|batch`, `|slice`, `|unique`, `|reverse`: Jinja2 returns a generator, which is true even when empty
+  and gives its items once. A stored result used twice is empty the second time, a macro handed one sees it exhausted. kjinja returned lists.
+  Now a one-pass generator class (no `len`, `last` or subscript either), dict views are live views of their dict (`d.keys()[0]` is Undefined), and
+  `range` is its own class (`range(3) == [0,1,2]` is False, `.start .stop .step`, a long range is not built).
+* Macros were dynamically scoped: a helper macro read the caller's parameter instead of the global (`speed`, `i`, `count`). Now lexical, as Jinja2.
+  A `set` in the `else` of a for loop, in a filter block or in a block `set` does not leak (171 of 3500 random scope programs traced to these two).
+* `'x'|int(missing)` printed `0` where Jinja2 prints nothing: an Undefined given as an argument is a value (`float`, `round`, `sum`, `map(attribute=..)`,
+  `d.get(missing)`, a dict key).
+* The `-` whitespace markers strip Python's whole `\s` set (NBSP in a copied indent), template text takes Jinja2's `splitlines` line endings.
+
+The rest, also fixed: lists followed during a loop that changes them, dict size change during iteration, dict iterated with two loop variables,
+nested, string and dict unpacking targets, `{% for .. recursive %}` with `loop(..)`/`loop.depth`, `varargs`/`kwargs` and star calls,
+`{% if caller %}`, macro attributes, `{% filter a|b %}`, `groupby` named tuples and attribute lookup on ints, `printer` as Klipper's GetStatusWrapper
+(`printer.get`, `.keys`, `|length`, mutation fail as on Klipper), `namespace()` as its own class, filter and test signatures (a surplus argument is a
+TypeError), unknown filters and tests, assignment to `true`/`loop`, macro signature checks, `{% if a if b else c %}`, `break`/`continue` as unknown tags,
+dunder methods and `__class__`/`__name__` of containers, `|random`, `|items`, constant folding of `[[0]] * 3`, repr of format and private-use
+characters, `tojson` keys, recursive containers, large ranges, a keyword argument whose name is not an identifier (an abort of the process before,
+a syntax error now: the one finding that crashed rather than rendered).
+
+Left and documented under "Known gaps" in `VENDORED.md` (each with what Jinja2 prints and what kjinja does): loops with an `if` over a changing
+`values()` view, the `keys changed` check, `loop.nextitem` read ahead of the body; subscript, slice and `in` of a range above 20 million items;
+`is sameas` of equal ints, floats and `()`; `__doc__`; addresses in generator and method reprs; `wordwrap`, `urlize`, `xmlattr`, `lipsum`, `cycler`,
+`autoescape`, `self`; calling a filter result; macro recursion above 128 levels; `.fromkeys`; an Undefined slice bound.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 25684 passed, 0 failed (23866 before; 1818 new checks,
+generated from Jinja2 by `tools/kjinja_gen_py_tests.py`); `ctest` 4 of 4. A re-probe of the reports' own templates (about 330 of them, oracle against
+kjinja on the cluster) leaves only the documented gaps.
+
+## Probe round 4 (a fourth independent probe, undefined values and macro idioms)
+
+Testers aimed at Undefined values and at the idioms a macro uses. They quoted families of 23 to 4,689 templates (4,689 mutation-fuzz
+templates, about 300 reflection-style calls, 235 big-integer, 190 `slice`/`center`/`indent`, 176 `sum(start=)`, 110 odd/even tests, 101 conditional-expression
+shapes, 75 dict slices, 73 `dictsort`, 60 `truncate`; the grand total is not given) and handed over 10 silently wrong findings, 15 where kjinja
+raises and Jinja2 renders, and 16 where the error KIND differs (the process abort is listed in both of those). Every finding was reproduced with the oracle before anything
+was changed (167 templates, 112 differed on the first cluster run); none was rejected.
+
+The abort first, because it is the one that can take a printer down: `{3|default(3)[0]}`, `{1|5}`, `{'abc'|replace("a","b").x}` and 260 of the
+4,689 fuzz templates ended in `Assertion failed: dynamic_cast<T *>(ptr.get()) != nullptr` (SIGABRT) because the parser read a filter as a call with
+a member postfix and `filter_expression` asserts its type. A filter or test is now a name with an optional argument list and nothing after it
+(`parse_filter_node`), and a fresh mutation fuzz (21 seeds, 3129 templates, one to two edits each) finds no crash. The same fuzz found that the
+parser accepted `[1 2]`, `f(1 2)` and `x.(3)`; all three are syntax errors now.
+
+Silently wrong, fixed: `nosuch[nosuch]` (and the `default`, `if`, `~` and `|length` forms of it) rendered blank where Jinja2 raises;
+`|replace` ignored an Undefined count; `|map(x='y')` gave `[Undefined]`; `range(3).append(1)`, `.pop()`, `.copy()` and the same on dict views rendered
+(a range, a view and a generator have no list methods); `range(3) < range(4)` was True (and a dict view compared lexicographically; keys and items views
+now compare as sets, ranges and generators do not order); surplus arguments to zero-argument methods were ignored; `|tojson(indent=..)` ignored
+its argument (None, bool, int, negative, str indent, TypeError for others); `{% set v = (10**3)[1:] %}` and the `if`/`for` forms folded to an
+Undefined where Jinja2 raises (the fold happens only for a whole constant output expression now, and a constant `and`/`or`/conditional on the left
+of it is evaluated as Jinja2 does: this also cured a stack overflow the first version of the fix had on `{(1)[1:] or 'd'}`); the `action_*`
+functions of the harness took `method=` twice and recorded an int for the emergency stop; a lone surrogate escape printed three bytes of garbage
+(now a lexer error).
+
+Fail-closed, fixed because a macro could write them or they were cheap: `|trim(chars=..)`, `|truncate` with an Undefined or odd `end`, `leeway`,
+`length` (evaluated lazily in Jinja2's order), `m(*nosuch)`, `map`/`select`/`reject`/`selectattr`/`rejectattr` of a falsy number, keyword arguments of
+the `action_*` functions (`msg=`), `joiner()`, `int.bit_count` and about 30 numeric, None and Undefined dunder methods.
+
+Left and documented under "Known gaps" in `VENDORED.md` (each with what Jinja2 prints and what kjinja does): ints beyond int64, reflection calls with no
+object to return (`encode`, `to_bytes`, `translate`, `float.hex`, bound-method and iterator addresses, `NotImplemented` results), unstarted generators
+for bad arguments, a filter given a keyword twice, folding through a filter or test outside an output, `cycler`, `lipsum`, `wordwrap`, `urlize`,
+`xmlattr`, and the error-kind differences (both engines refuse).
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 27051 passed, 0 failed (25684 before; 1354 new generated checks in 15 groups plus the hand-written ones); `ctest` 5 of 5 (a new test, `ratos_diff_actions`, replays 52
+`action_*` calls from the oracle). The new checks come from `tools/kjinja_gen_py_tests.py` (15 groups `p4*`, 1354 templates, expected strings
+computed by Jinja2) and `tools/gen_action_cases.py`.
+
+## Probe round 5 (a fifth independent probe, filters and tests)
+
+The testers worked the filter and test tables and the comparison of Jinja2 call conventions. They handed over 11 silently wrong findings (the
+quoted templates stand for families: about 40 doubled parameters, about 100 selectattr/rejectattr variants on a non-mapping, and the like), 11 where
+kjinja raises and Jinja2 renders, and 8 where the error kind differs; the number of templates they tried is not stated. All 11 silent findings
+and all the fail-closed ones that were reported with a template reproduced: 299 templates (the findings and their neighbours) were run through
+the oracle and kjinja, 196 differed before any change and 26 do now, all of them listed in `VENDORED.md` (addresses in reprs, the loop object as an
+iterator, calling the result of a filter, ints beyond int64, a mappingproxy). None was rejected.
+
+Silently wrong, fixed: a test's keywords (`3 is sameas(other=3)` was False, `3 is eq(zzz=1)` rendered where `operator.eq` takes none; the
+signatures now come from Jinja2's own and bind by name, a doubled or unknown name is a TypeError); a parameter given both by position and by name (about
+40 filters) now raises; `selectattr`/`rejectattr` without an attribute name (also for an Undefined or None input); `tojson` of a range, a dict view, a
+generator or an iterator (also nested); `truncate` of an iterator and the string filters of a range or dict view (`range(3)|upper` is `RANGE(0, 3)`,
+`dict_keys(['b'])|e`, ...; `truncate` returns the object or raises as `do_truncate` does, including its `length >= len(end)` assertion);
+`pprint` of a range or view; `d.values() == d.values()` (True here, False in Python, which compares views by identity; keys and items views now compare
+as sets in any order); `nosuch|reverse|length` (a `reversed` object has no length); `range(1)|attr('stop')` and `|attr('__class__')`; the loop object
+(`loop is sequence`/`callable`, `|attr('index')`, `|length`, `__class__`, `cycle.__name__`; iterating it was printing its key names and now raises);
+`striptags` of every HTML 4 entity (253 names from markupsafe's table) and of any numeric reference; `int()`, `float()`, `filesizeformat` and
+`isdigit`/`isdecimal`/`isnumeric` of Unicode digits (`'١٢'|int` is 12; the ranges come from the interpreter's Unicode 15.0 database).
+
+Fail-closed, fixed: `replace` by keyword (`old=`, `new=`, `count=`), `select(test='odd')` (Jinja2 ignores the keyword without a test name and tests truth),
+`select('divisibleby', num=3)`, an unknown or odd test or filter name on an empty or falsy input (looked up per item in Jinja2), `dict(['ab','cd'])` and
+every iterable of two-item iterables, `divisibleby`/`odd`/`even` of a str (`str % x`), `{}|random` and `random` of a dict, `[range(3)]|unique`,
+`nosuch|attr('__class__')`.
+
+Left and documented under "Known gaps" in `VENDORED.md`: iterating the loop object (it raises here), lazy generator errors, reprs with addresses,
+`is sameas` of equal strings, the error-kind differences.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 29586 passed, 0 failed (27051 before; 16 groups `p5*` in
+`tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2). The generated tables are `tools/kjinja_gen_filter_sigs.py` (test keyword names) and
+`tools/kjinja_gen_tables.py` (HTML entities, Unicode numeric ranges).
+
+## Probe round 6 (a sixth independent probe, numbers and strings)
+
+The testers swept numbers (about 121,000 generated templates: random expressions, bounds, formats, Unicode ranges) and strings (a 41,000 template
+bounds sweep and others). They reported 9 silently wrong findings, 12 where kjinja raises and Jinja2 renders, and 6 where the error kind differs.
+All the silent ones reproduced except one: `9007199254740991.0 ** -1` differs in the last digit, but CPython 3.12 on the cluster prints
+`1.1102230246251568e-16` and on the laptop (same glibc version, other CPU) `...565e-16`, which is what kjinja prints, so the difference is the C
+library's `pow`, not the engine (documented). The rest was fixed, each as a family generated from Jinja2 2.11.3: `Test` folded at compile time like
+a filter (`-2 ** (3 is even)` is 1); `filesizeformat` of 1e24; `format` and `safe` of a range or dict view; a huge star width or precision, tab size,
+pad width or indent (OverflowError or MemoryError, no more OOM kill of a whole batch); `str.count` of an empty needle in an inverted range; Final_Sigma
+in `capitalize`, `title`, `swapcase`, `|title` and across case-ignorable characters (a 3-4 character bulk of 2800 strings); `map`/`select`/`reject`
+of a method name or the Jinja 3 test `test`; the hidden globals `strftime_now`, `tojson`, `raise_exception`.
+Fail-closed, fixed: `round` with a float precision and `floor`/`ceil`, `str.format_map`, `range(2) in {1:2}` (also inside a tuple), `'' * 2**40`,
+the Undefined operand of `round(.., 'floor')` and `indent(nosuch)` (UndefinedError), and ranges longer than int64.
+Left and documented under "Known gaps" in `VENDORED.md`: the libm last digit, non-ASCII identifiers, the integer dunder methods, int64, complex
+`**` results, the error kinds.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 35034 passed, 0 failed (29586 before; 14 groups `p6*`
+and the `p6sigma` bulk in `tools/kjinja_gen_py_tests.py`, expected strings computed by Jinja2).
+
+## Probe round 7 (a seventh independent probe, containers and control flow)
+
+The testers ran about 154,000 container templates (21k of them failing in both engines, 1,900 failing only in kjinja), a 1510-template family of loops with an
+inline `if`, a 1745-template method and keyword probe, a 5643-template error-class comparison and several fuzz batches. They reported 21 silently wrong
+findings, 13 where kjinja raises and Jinja2 renders, and 10 where the error kind differs. Every finding's template (and a family of neighbours around it, about
+650 templates in 15 groups `p7*`) is in `tools/kjinja_gen_py_tests.py` with the expected string computed by Jinja2 2.11.3; all of them reproduced.
+The only one a macro could plausibly write was the lazy inline `if` of a `for` loop (`for p in pts if not ns.found`): Jinja2 tests each item when the loop asks for it,
+kjinja tested all of them first, so the find-first idiom printed every item. Fixed together with its relatives:
+
+* the `for` loop now runs on a Python-style iterator: the filter runs per item, a list is read live and a finished list iterator stays finished, a dict or view
+  raises when its size changes, and `loop.last`, `loop.nextitem`, `loop.length`, `loop.revindex` take the next item out of the iterator early as Jinja2 does (which also
+  ends the `append ... if loop.last` infinite loop); there is one `loop` object per loop;
+* `select`, `reject`, `selectattr`, `rejectattr`, `map`, `batch`, `slice`, `unique` and `reverse` of a list are lazy generators that read their source when consumed
+  (later changes show; nothing raises until consumed; `not 2|unique` and `[[1]]|unique` unconsumed are fine);
+* a method call evaluates its receiver before its arguments; `{#-#}`, `{-+`, NBSP and the other Python spaces inside a tag; subscripts without a trailing comma and
+  with at most three slice parts; `*`/`**` argument order, a positional after a keyword, a keyword given twice through `**`, trailing comma in a macro signature;
+  `a if b if c`; `namespace(not=1)`; str methods with a parameter given twice; empty keys/items views equal; Unicode digit attribute names; `format`/`%` of dict views;
+  `dict.update` of 2-character strings; `pop` argument order; the `caller` rules (only a loaded name counts, `caller=` by keyword, `<Macro anonymous>`, `|default` of a macro).
+
+Left and documented under "Round 7 leftovers" in `VENDORED.md`: a loop over `l|select` (and the other lazy filters) whose body changes `l`, call blocks that forward the
+outer `caller`, `'nan'|float` as a constant outside a call argument, dunders and `format_map` of a non-mapping, `random` of a view, and a handful of error classes.
+
+Result: `cases 936  match 936  mismatch 0`, 193 of 193 macros; `ph_tests` and `ph_tests_fixed` 35781 passed, 0 failed (35034 before).
 
 ## What the first measurement said
 

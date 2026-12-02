@@ -74,6 +74,15 @@ struct context {
 
     int macro_depth = 0;
 
+    // the output expression ({ x } in the template text) that is being executed in this scope, or null: Jinja2 folds an output
+    // child that is a constant as a whole, which changes what a failing subscript of constants does (member_expression)
+    const statement * output_root = nullptr;
+
+    // set only on the scope of a {% call %} statement and not inherited: the caller() the macro it calls receives
+    value pending_caller;
+    // the outermost scope of a render (the template's own variables): macros defined there look their free names up in it
+    bool is_root() const { return parent == nullptr; }
+
     visitor_fn visitor;
 
     // src is optional, used for error reporting
@@ -88,7 +97,12 @@ struct context {
         env->insert("None",  mk_val<value_none>());
         current_time = std::time(nullptr);
     }
-    ~context() = default;
+    ~context() { if (alive_) *alive_ = false; }
+    // a macro defined in this scope asks for the token to find out later whether the scope still exists
+    std::weak_ptr<bool> alive_token() const {
+        if (!alive_) alive_ = std::make_shared<bool>(true);
+        return alive_;
+    }
 
     context(const context & parent) :
         limits(parent.limits),
@@ -150,6 +164,7 @@ struct context {
 private:
     const context * parent = nullptr;
     value_object env;
+    mutable std::shared_ptr<bool> alive_;
 };
 
 // values cached in the AST are shared across renders, but stats mutate values, so stats mode gets a fresh copy
@@ -213,6 +228,12 @@ struct expression : public statement {
 
 // Statements
 
+// runs one statement of a body; an expression there is an output child of the template
+static inline value exec_output_stmt(const statement_ptr & stmt, context & ctx) {
+    ctx.output_root = dynamic_cast<const expression *>(stmt.get()) ? stmt.get() : nullptr;
+    return stmt->execute(ctx);
+}
+
 struct program : public statement {
     statements body;
 
@@ -257,6 +278,9 @@ struct for_statement : public statement {
     statement_ptr iterable;
     statements body;
     statements default_block; // if no iteration took place
+    bool recursive = false;   // {% for x in tree recursive %}: loop(children) renders the body again for the children
+
+    value run(context & ctx, const value * iterable_override, int depth) const;
 
     for_statement(statement_ptr && loopvar, statement_ptr && iterable, statements && body, statements && default_block)
         : loopvar(std::move(loopvar)), iterable(std::move(iterable)),
@@ -339,6 +363,9 @@ struct macro_statement : public statement {
     statement_ptr name;
     statements args;
     statements body;
+    bool uses_varargs = false;   // the body mentions `varargs`: the surplus positional arguments, as a tuple
+    bool uses_kwargs = false;    // the body mentions `kwargs`: the unknown keyword arguments, as a dict
+    bool uses_caller = false;    // the body mentions `caller` (the macro's `caller` attribute)
 
     macro_statement(statement_ptr && name, statements && args, statements && body)
         : name(std::move(name)), args(std::move(args)), body(std::move(body)) {
@@ -385,6 +412,7 @@ struct member_expression : public expression {
     member_expression(statement_ptr && object, statement_ptr && property, bool computed);
     std::string type() const override { return "MemberExpression"; }
     value execute_impl(context & ctx) const override;
+    value execute_member(context & ctx) const;
     void visit(context & ctx) const override {
         ctx.visitor(false, this, {
             {"object", {object.get()}},
@@ -574,6 +602,7 @@ struct filter_expression : public expression {
 struct filter_statement : public statement {
     statement_ptr filter;
     statements body;
+    bool chained = false;   // an inner filter of {% filter a|b %}: its result goes to the next filter as it is
 
     filter_statement(statement_ptr && filter, statements && body)
         : filter(std::move(filter)), body(std::move(body)) {
@@ -837,7 +866,7 @@ struct runtime {
     value_array execute(const program & prog) {
         value_array results = mk_val<value_array>();
         for (const auto & stmt : prog.body) {
-            value res = stmt->execute(ctx);
+            value res = exec_output_stmt(stmt, ctx);
             results->push_back(output_value(std::move(res)));
         }
         return results;

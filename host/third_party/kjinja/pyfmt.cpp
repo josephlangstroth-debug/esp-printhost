@@ -3,13 +3,16 @@
 // the tests compare with the real thing (host/tools/kjinja_gen_py_tests.py).
 #include "pyfmt.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <vector>
 
 #include "unicode_min.h"
+#include "unicode_numeric.h"
 
 namespace jinja {
 
@@ -93,6 +96,7 @@ std::string fmt_integer(const spec & sp, const value & arg) {
             snprintf(buf, sizeof(buf), "%.0f", std::fabs(t));   // exact decimal expansion, also beyond int64
             digits = buf;
         } else {
+            if (arg->is_undefined()) fail("UndefinedError: an undefined value cannot be formatted with %" + std::string(1, c));
             fail(std::string("TypeError: %") + c + " format: a real number is required, not " + arg->type());
         }
     } else {
@@ -111,6 +115,7 @@ std::string fmt_integer(const spec & sp, const value & arg) {
 }
 
 std::string fmt_real(const spec & sp, const value & arg) {
+    if (arg->is_undefined()) fail("UndefinedError: an undefined value cannot be formatted as a number");
     if (!is_intlike(arg) && !is_val<value_float>(arg)) fail("TypeError: must be real number, not " + arg->type());
     const double v = arg->as_float();
     const bool upper = sp.conv == 'E' || sp.conv == 'F' || sp.conv == 'G';
@@ -140,7 +145,8 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
     std::vector<value> args;
     if (is_tuple) args = arg->as_array(); else args.push_back(arg);
     // CPython treats any non-tuple, non-str object with __getitem__ as a mapping: a dict, a list, an Undefined
-    const bool mapping_arg = !is_tuple && (is_val<value_object>(arg) || is_val<value_array>(arg) || arg->is_undefined());
+    // (a dict view and a generator have no __getitem__: they are plain arguments, `'' % d.keys()` has an argument too many)
+    const bool mapping_arg = !is_tuple && (is_val<value_object>(arg) || (is_val<value_array>(arg) && array_seq(arg) != value_array_t::SEQ_GENERATOR && array_seq(arg) != value_array_t::SEQ_DICT_VIEW) || arg->is_undefined());
     size_t idx = 0;
     auto next_arg = [&]() -> value {
         if (idx >= args.size()) fail("TypeError: not enough arguments for format string");
@@ -149,7 +155,12 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
     auto star_int = [&]() -> long {
         value v = next_arg();
         if (!is_intlike(v)) fail("TypeError: * wants int");
-        return static_cast<long>(v->as_int());
+        // PyLong_AsInt: beyond a C int is OverflowError; a width or precision that fits but is absurd is the MemoryError Python
+        // would reach (kjinja stops at 100 MB, like a repetition) instead of allocating it
+        const int64_t w = v->as_int();
+        if (w > INT32_MAX || w < INT32_MIN) fail("OverflowError: Python int too large to convert to C int");
+        if (w > 100000000 || w < -100000000) fail("MemoryError: the formatted field is too large (kjinja stops at 100 MB)");
+        return static_cast<long>(w);
     };
 
     std::string out;
@@ -166,7 +177,7 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
             if (depth > 0) fail("ValueError: incomplete format key");
             const std::string key = fmt.substr(i + 1, j - i - 2);
             if (!is_val<value_object>(arg)) {
-                if (is_val<value_array>(arg) && !is_tuple) fail("TypeError: list indices must be integers or slices, not str");
+                if (is_val<value_array>(arg) && !is_tuple && mapping_arg) fail("TypeError: list indices must be integers or slices, not str");
                 if (arg->is_undefined()) fail("UndefinedError: the value is undefined");
                 fail("TypeError: format requires a mapping");
             }
@@ -205,7 +216,7 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
                 while (i < n && fmt[i] >= '0' && fmt[i] <= '9') { sp.prec = sp.prec * 10 + (fmt[i] - '0'); if (sp.prec > 100000000) fail("ValueError: precision too big"); i++; }
             }
         }
-        while (i < n && (fmt[i] == 'h' || fmt[i] == 'l' || fmt[i] == 'L')) i++;
+        if (i < n && (fmt[i] == 'h' || fmt[i] == 'l' || fmt[i] == 'L')) i++;
         if (i >= n) fail("ValueError: incomplete format");
         sp.conv = fmt[i];
         const char c = sp.conv;
@@ -313,9 +324,45 @@ value py_num_floordiv(const value & a, const value & b) {
     return mk_val<value_float>(q);
 }
 
+namespace {
+// int / int the way Python does it: the exactly rounded quotient, not double(a) / double(b) (they differ for an operand above 2**53)
+double exact_int_div(int64_t a, int64_t b) {
+    const bool neg = (a < 0) != (b < 0);
+    const uint64_t A = a < 0 ? 0 - static_cast<uint64_t>(a) : static_cast<uint64_t>(a);
+    const uint64_t B = b < 0 ? 0 - static_cast<uint64_t>(b) : static_cast<uint64_t>(b);
+    if (A == 0) return neg ? -0.0 : 0.0;
+    auto bits = [](uint64_t v) { int n = 0; while (v) { n++; v >>= 1; } return n; };
+    uint64_t mant = A / B, R = A % B;
+    int frac = 0;
+    while (bits(mant) < 55 && R != 0) {   // long division, one more bit at a time (R < B <= 2**63, so R << 1 fits)
+        R <<= 1;
+        mant <<= 1;
+        if (R >= B) { R -= B; mant |= 1; }
+        frac++;
+    }
+    const bool sticky = R != 0;
+    const int shift = bits(mant) - 53;
+    if (shift > 0) {
+        const uint64_t low = mant & ((uint64_t(1) << shift) - 1), half = uint64_t(1) << (shift - 1);
+        mant >>= shift;
+        if (low > half || (low == half && (sticky || (mant & 1)))) mant++;
+        const double r = std::ldexp(static_cast<double>(mant), shift - frac);
+        return neg ? -r : r;
+    }
+    const double r = std::ldexp(static_cast<double>(mant), -frac);
+    return neg ? -r : r;
+}
+} // namespace
+
 value py_num_truediv(const value & a, const value & b) {
     const double y = b->as_float();
     if (y == 0.0) fail("ZeroDivisionError: division by zero");
+    if (both_int(a, b)) {
+        const int64_t x = a->as_int(), z = b->as_int();
+        const uint64_t lim = uint64_t(1) << 53;
+        const uint64_t ax = x < 0 ? 0 - static_cast<uint64_t>(x) : static_cast<uint64_t>(x), az = z < 0 ? 0 - static_cast<uint64_t>(z) : static_cast<uint64_t>(z);
+        if (ax > lim || az > lim) return mk_val<value_float>(exact_int_div(x, z));
+    }
     return mk_val<value_float>(a->as_float() / y);
 }
 
@@ -337,12 +384,36 @@ value py_num_pow(const value & a, const value & b) {
         if (x == 0) fail("ZeroDivisionError: 0.0 cannot be raised to a negative power");
         return mk_val<value_float>(std::pow(static_cast<double>(x), static_cast<double>(y)));
     }
-    const double x = a->as_float(), y = b->as_float();
-    if (x == 0.0 && y < 0.0) fail("ZeroDivisionError: 0.0 cannot be raised to a negative power");
-    if (x < 0.0 && std::isfinite(y) && y != std::floor(y)) fail("ValueError: a negative number raised to a fractional power is complex in Python, which kjinja does not have");
+    // CPython's float_pow, special values first (nan, infinities, zero, a negative base)
+    double x = a->as_float(), y = b->as_float();
+    auto odd_integer = [](double w) { return std::isfinite(w) && w == std::floor(w) && std::fabs(std::fmod(w, 2.0)) == 1.0; };
+    if (y == 0.0) return mk_val<value_float>(1.0);
+    if (std::isnan(x)) return mk_val<value_float>(x);
+    if (std::isnan(y)) return mk_val<value_float>(x == 1.0 ? 1.0 : y);
+    if (std::isinf(y)) {
+        const double ax = std::fabs(x);
+        if (ax == 1.0) return mk_val<value_float>(1.0);
+        return mk_val<value_float>((y > 0.0) == (ax > 1.0) ? std::fabs(y) : 0.0);
+    }
+    if (std::isinf(x)) {
+        const bool o = odd_integer(y);
+        if (y > 0.0) return mk_val<value_float>(o ? x : std::fabs(x));
+        return mk_val<value_float>(o ? std::copysign(0.0, x) : 0.0);
+    }
+    if (x == 0.0) {
+        if (y < 0.0) fail("ZeroDivisionError: 0.0 cannot be raised to a negative power");
+        return mk_val<value_float>(odd_integer(y) ? x : 0.0);
+    }
+    bool negate = false;
+    if (x < 0.0) {
+        if (y != std::floor(y)) fail("ValueError: a negative number raised to a fractional power is complex in Python, which kjinja does not have");
+        x = -x;
+        negate = odd_integer(y);
+    }
+    if (x == 1.0) return mk_val<value_float>(negate ? -1.0 : 1.0);
     const double r = std::pow(x, y);
-    if (std::isinf(r) && std::isfinite(x) && std::isfinite(y)) fail("OverflowError: (34, 'Numerical result out of range')");
-    return mk_val<value_float>(r);
+    if (std::isinf(r)) fail("OverflowError: (34, 'Numerical result out of range')");
+    return mk_val<value_float>(negate ? -r : r);
 }
 
 } // namespace jinja
@@ -353,12 +424,47 @@ namespace jinja {
 
 namespace {
 
-bool py_space(unsigned char c) { return c == ' ' || (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x1f); }
+// What int() and float() strip around a number: the ASCII whitespace (not \x1c-\x1f) and the Unicode spaces (U+0085, U+00A0,
+// U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000); str.strip() and |trim also remove \x1c-\x1f, int() does not
+bool py_num_space(uint32_t c) {
+    return c == ' ' || (c >= 9 && c <= 13) || c == 0x85 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+           c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
+}
+
+// int() and float() read every Unicode decimal digit (category Nd: Arabic-Indic, Devanagari, fullwidth, ...) as the ASCII digit of the same
+// value (CPython's _PyUnicode_TransformDecimalAndSpaceToASCII); every other non-ASCII character stays and makes the text invalid
+std::string decimal_digits_to_ascii(const std::string & s) {
+    bool ascii = true;
+    for (unsigned char c : s) if (c >= 0x80) { ascii = false; break; }
+    if (ascii) return s;
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        const auto r = common_parse_utf8_codepoint(s, i);
+        if (r.status != utf8_parse_result::SUCCESS) { out += s[i++]; continue; }
+        if (r.codepoint >= 0x80 && in_cp_ranges(kDecimal, r.codepoint)) {
+            const cp_range * it = std::upper_bound(std::begin(kDecimal), std::end(kDecimal), r.codepoint, [](uint32_t v, const cp_range & x) { return v < x.first; });
+            out += static_cast<char>('0' + (r.codepoint - (it - 1)->first) % 10);   // every range starts at a zero and holds whole sets of ten
+        } else out.append(s, i, r.bytes_consumed);
+        i += r.bytes_consumed;
+    }
+    return out;
+}
 
 std::string py_strip(const std::string & s) {
     size_t a = 0, b = s.size();
-    while (a < b && py_space(static_cast<unsigned char>(s[a]))) a++;
-    while (b > a && py_space(static_cast<unsigned char>(s[b - 1]))) b--;
+    for (;;) {   // leading
+        if (a >= b) break;
+        const auto p = common_parse_utf8_codepoint(s, a);
+        if (p.status != utf8_parse_result::SUCCESS || p.bytes_consumed == 0 || !py_num_space(p.codepoint)) break;
+        a += p.bytes_consumed;
+    }
+    while (b > a) {   // trailing: step back to the start of the last character
+        size_t q = b - 1;
+        while (q > a && (static_cast<unsigned char>(s[q]) & 0xC0) == 0x80) q--;
+        const auto p = common_parse_utf8_codepoint(s, q);
+        if (p.status != utf8_parse_result::SUCCESS || p.bytes_consumed != b - q || !py_num_space(p.codepoint)) break;
+        b = q;
+    }
     return s.substr(a, b - a);
 }
 
@@ -380,7 +486,7 @@ bool digit_run(const std::string & s, size_t & i, int base, std::string & out) {
 
 // Python's int(text, base): nullopt for a ValueError; throws for an integer beyond int64
 bool py_int_from_string(const std::string & text, int base, int64_t & result) {
-    std::string s = py_strip(text);
+    std::string s = py_strip(decimal_digits_to_ascii(text));
     if (s.empty() || (base != 0 && (base < 2 || base > 36))) return false;
     size_t i = 0;
     bool neg = false;
@@ -415,7 +521,7 @@ bool py_int_from_string(const std::string & text, int base, int64_t & result) {
 
 // Python's float(text): false for a ValueError
 bool py_float_from_string(const std::string & text, double & result) {
-    std::string s = py_strip(text);
+    std::string s = py_strip(decimal_digits_to_ascii(text));
     size_t i = 0;
     bool neg = false;
     if (i < s.size() && (s[i] == '+' || s[i] == '-')) { neg = s[i] == '-'; i++; }
@@ -458,16 +564,29 @@ bool py_int_from_float(double f, int64_t & result) {
 
 } // namespace
 
+std::string py_decimal_digits_to_ascii(const std::string & s) { return decimal_digits_to_ascii(s); }
+
+bool py_parse_float(const std::string & text, double & result) { return py_float_from_string(text, result); }
+bool py_parse_int(const std::string & text, int base, int64_t & result) { return py_int_from_string(text, base, result); }
+
+value py_arg_or_null(const func_args & args, const char * key, size_t pos) {
+    if (value k = args.get_kwarg(key, nullptr)) return k;
+    if (pos < args.count() && !is_val<value_kwarg>(args.get_args()[pos])) return args.get_args()[pos];
+    return nullptr;
+}
+
 value py_filter_int(const value & input, const func_args & args) {
-    value dflt = args.get_kwarg_or_pos("default", 0);
-    if (dflt->is_undefined()) dflt = mk_val<value_int>(0);
+    value dflt = py_arg_or_null(args, "default", 0);
+    if (!dflt) dflt = mk_val<value_int>(0);
     value vbase = args.get_kwarg_or_pos("base", 1);
-    const int base = vbase->is_undefined() ? 10 : static_cast<int>(vbase->as_int());
+    // the base only matters for a str, and a base that is not an int is a TypeError there, which falls through to int(float(value))
+    const bool base_ok = vbase->is_undefined() || is_val<value_int>(vbase) || is_val<value_bool>(vbase);
+    const int base = vbase->is_undefined() || !base_ok ? 10 : static_cast<int>(vbase->as_int());
     if (input->is_undefined()) undefined_error(input);
     int64_t r;
     if (is_val<value_string>(input)) {
         const std::string s = input->as_string().str();
-        if (py_int_from_string(s, base, r)) return mk_val<value_int>(r);
+        if (base_ok && py_int_from_string(s, base, r)) return mk_val<value_int>(r);
         double f;
         if (py_float_from_string(s, f) && py_int_from_float(f, r)) return mk_val<value_int>(r);
         return dflt;
@@ -481,8 +600,8 @@ value py_filter_int(const value & input, const func_args & args) {
 }
 
 value py_filter_float(const value & input, const func_args & args) {
-    value dflt = args.get_kwarg_or_pos("default", 0);
-    if (dflt->is_undefined()) dflt = mk_val<value_float>(0.0);
+    value dflt = py_arg_or_null(args, "default", 0);
+    if (!dflt) dflt = mk_val<value_float>(0.0);
     if (input->is_undefined()) undefined_error(input);
     if (is_val<value_string>(input)) {
         double f;
@@ -548,19 +667,39 @@ double round_double(double x, long nd) {
 } // namespace
 
 value py_filter_round(const value & input, const func_args & args) {
-    value vprec = args.get_kwarg_or_pos("precision", 0);
-    value vmeth = args.get_kwarg_or_pos("method", 1);
-    if (!vprec->is_undefined() && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
-    const long nd = vprec->is_undefined() ? 0 : static_cast<long>(vprec->as_int());
+    value vprec = py_arg_or_null(args, "precision", 0);
+    const bool prec_undef = vprec && vprec->is_undefined();   // round(x, undef)
+    if (!vprec) vprec = mk_val<value_undefined>();
+    value vmeth = py_arg_or_null(args, "method", 1);
+    if (!vmeth) vmeth = mk_val<value_undefined>();
+    else if (vmeth->is_undefined()) fail("FilterArgumentError: method must be common, ceil or floor");
+    const bool prec_none = vprec->is_none();   // round(x, None) is the int nearest to x (a tie goes to the even one)
+    // a float precision is fine for ceil and floor (they only compute 10 ** precision, a float power) and a TypeError for round()
+    const bool prec_float = is_val<value_float>(vprec);
+    if (!vprec->is_undefined() && !prec_none && !prec_float && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
     std::string method = "common";
     if (!vmeth->is_undefined()) {
         if (!is_val<value_string>(vmeth)) fail("FilterArgumentError: method must be common, ceil or floor");
         method = vmeth->as_string().str();
     }
     if (method != "common" && method != "ceil" && method != "floor") fail("FilterArgumentError: method must be common, ceil or floor");
+    if (method != "common" && (prec_undef || input->is_undefined())) fail("UndefinedError: an undefined value used in `value * 10 ** precision`");
+    if (prec_undef) fail("TypeError: type Undefined cannot be interpreted as an integer");
+    if (prec_float && method == "common") fail("TypeError: 'float' object cannot be interpreted as an integer");
+    const long nd = vprec->is_undefined() || prec_none || prec_float ? 0 : static_cast<long>(vprec->as_int());
     if (input->is_undefined()) fail("TypeError: type Undefined doesn't define __round__ method");
     if (!is_intlike(input) && !is_val<value_float>(input)) fail("TypeError: type " + input->type() + " doesn't define __round__ method");
 
+    if (method != "common" && prec_none) fail("TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'NoneType'");
+    if (method == "common" && prec_none) {
+        if (is_intlike(input)) return mk_val<value_int>(input->as_int());
+        const double f = input->as_float();
+        if (std::isnan(f)) fail("ValueError: cannot convert float NaN to integer");
+        if (std::isinf(f)) fail("OverflowError: cannot convert float infinity to integer");
+        const double r = std::nearbyint(f);
+        if (r >= 9223372036854775808.0 || r < -9223372036854775808.0) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
+        return mk_val<value_int>(static_cast<int64_t>(r));
+    }
     if (method == "common") {
         if (is_val<value_float>(input)) return mk_val<value_float>(round_double(input->as_float(), nd));
         const int64_t x = input->as_int();
@@ -578,14 +717,24 @@ value py_filter_round(const value & input, const func_args & args) {
     }
     // ceil / floor: func(value * 10 ** precision) / 10 ** precision, a true division, so always a float
     const bool ceil_mode = method == "ceil";
-    if (is_intlike(input) && nd >= 0 && nd <= 18) {
-        int64_t scale = 1;
-        for (long i = 0; i < nd; i++) scale *= 10;
-        int64_t prod;
-        if (__builtin_mul_overflow(input->as_int(), scale, &prod)) fail("OverflowError: integer beyond 64 bits (kjinja integers are int64)");
-        return mk_val<value_float>(static_cast<double>(prod) / static_cast<double>(scale));
+    // an int with nd >= 0: v * 10**nd / 10**nd is exactly v in Python's big integers, and the true division rounds to the double nearest to v
+    if (prec_float) {   // 10 ** 1.5 is the float power; value * it, math.ceil / math.floor of that (an int), divided by it
+        const double p = vprec->as_float();
+        double scale;
+        if (std::isnan(p)) scale = p;
+        else if (p == std::floor(p) && p >= -22 && p <= 22) scale = std::strtod(("1e" + std::to_string(static_cast<long>(p))).c_str(), nullptr);
+        else scale = std::pow(10.0, p);
+        if (std::isinf(scale) && std::isfinite(p)) fail("OverflowError: (34, 'Numerical result out of range')");
+        const double prod = input->as_float() * scale;
+        if (std::isnan(prod)) fail("ValueError: cannot convert float NaN to integer");
+        if (std::isinf(prod)) fail("OverflowError: cannot convert float infinity to integer");
+        const double r = ceil_mode ? std::ceil(prod) : std::floor(prod);
+        if (scale == 0.0) fail("ZeroDivisionError: float division by zero");
+        return mk_val<value_float>((r == 0.0 ? 0.0 : r) / scale);
     }
-    if (is_intlike(input) && nd > 18) return mk_val<value_float>(input->as_float());   // v * 10**nd / 10**nd is v exactly
+    if (is_intlike(input) && nd >= 0) return mk_val<value_float>(input->as_float());
+    // Python multiplies and divides by the exact 10 ** nd (a float only when nd < 0); a double holds 10 ** nd exactly up to 10 ** 22
+    if (nd > 22) fail("OverflowError: round(.., " + std::to_string(nd) + ", '" + method + "') needs integers beyond 64 bits (kjinja integers are int64)");
     const double scale = std::strtod(("1e" + std::to_string(nd)).c_str(), nullptr);
     const double prod = input->as_float() * scale;
     if (std::isnan(prod)) fail("ValueError: cannot convert float NaN to integer");
