@@ -78,6 +78,14 @@ add_test(NAME cfg_plan_characterisation COMMAND plan_dump --docs ${CMAKE_CURRENT
 option(CFG_SANITIZE "build the loader and its tests with AddressSanitizer and UBSan" OFF)
 option(CFG_COVERAGE "build the loader with gcov instrumentation at -O0 (src/cfg line coverage)" OFF)
 set(CFG_OWN_TARGETS ph_cfg ph_cfg_pc ph_cfg_gcrt ph_cfg_testkit cfg_tests cfg_diff)
+# GCC >= 15 reports -Wfree-nonheap-object for inlined std::vector<std::string> destructors (a known false positive, seen on the arm64
+# macstudio node: "operator delete called on pointer '__result' with nonzero offset 32"). Keep the warning, only stop it failing the build,
+# and only for the loader's own targets; -Werror stays on everywhere else.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+    foreach(t ${CFG_OWN_TARGETS})
+        target_compile_options(${t} PRIVATE -Wno-error=free-nonheap-object)
+    endforeach()
+endif()
 if(CFG_SANITIZE)
     foreach(t ${CFG_OWN_TARGETS})
         target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)

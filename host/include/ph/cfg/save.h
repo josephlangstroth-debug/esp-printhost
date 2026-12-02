@@ -50,11 +50,11 @@ struct SavePlan {
 };
 
 // Codes of SavePlan::error: save.unreadable, save.corrupt, save.unparsable, save.conflict (Klipper's four texts), ph-limit-file and the
-// limit codes of the include walker (host-only).
+// limit codes of the include walker (host-only). ph-limit-file is also returned when the merged text would exceed limits.max_file_bytes.
 class AutoSave {
   public:
     explicit AutoSave(const ConfigStore& loaded_autosave);  // copies the autosave store of Loaded
-    // 0; -1 for section "DEFAULT" (Klipper: ValueError from add_section, an internal error); -2 when a store limit is hit; -3 when the
+    // 0; -1 for section "DEFAULT" (Klipper: ValueError from add_section, an internal error); -2 when a store limit is hit (set() frees orphaned arena bytes itself, so repeated replacements never exhaust the arena); -3 when the
     // option name has a byte >= 0x80 (Python's lower() is not reproduced). Nothing changes on a nonzero result. `value` is str(value).
     int set(std::string_view section, std::string_view option, std::string value);
     void remove_section(std::string_view section);

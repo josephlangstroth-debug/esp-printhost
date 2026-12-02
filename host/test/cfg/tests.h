@@ -162,6 +162,12 @@ void test_autosave_set_default_section_refused();
 void test_autosave_set_lowercases_option_and_keeps_section();
 void test_autosave_pending_status_shapes();
 void test_store_write_config_string_default_first_and_tab_continuation();
+void test_autosave_failed_set_changes_nothing();
+void test_autosave_replace_same_option_100k_times_keeps_arena_bounded();
+void test_save_plan_refuses_merged_text_over_file_limit();
+void test_store_get_raw_empty_section_is_no_section();
+void test_wrapper_empty_section_get_is_no_section();
+void test_snapshot_refused_for_failed_load();
 
 void test_interp_vectors();
 void test_vars_vectors();

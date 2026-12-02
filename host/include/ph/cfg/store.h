@@ -77,7 +77,7 @@ class ConfigStore {  // = RawConfigParser state
     bool has_section(std::string_view s) const;              // false for "DEFAULT"
     // RawConfigParser.has_option: an EMPTY section name or "DEFAULT" tests [DEFAULT] only; else own options then [DEFAULT]; the option is ASCII lower-cased.
     bool has_option(std::string_view section, std::string_view option) const;
-    std::optional<std::string_view> get_raw(std::string_view section, std::string_view option) const;  // own, then [DEFAULT]
+    std::optional<std::string_view> get_raw(std::string_view section, std::string_view option) const;  // own, then [DEFAULT]; "DEFAULT" tests [DEFAULT]; nullopt for a missing section, "" included (NoSectionError)
     void options(std::string_view section, std::vector<std::string_view>& out) const;  // own in order, then [DEFAULT] keys not already present
     std::string_view name_of(const SectionRec&) const;
     std::string_view name_of(const OptionRec&) const;
@@ -87,6 +87,10 @@ class ConfigStore {  // = RawConfigParser state
     // Replaces in its FIRST position (value and origin), else appends. Stores nothing once overflow() is set.
     void set_value(SectionRec& s, std::string_view lower_name, std::string_view value, Origin where);
     std::string_view overflow() const { return overflow_ ? overflow_ : ""; }  // "" or "ph-limit-sections" / "ph-limit-options" / "ph-limit-text"
+    // add_section(section) when absent + set(section, option, value) of RawConfigParser (""/"DEFAULT" write into [DEFAULT]), ALL OR NOTHING:
+    // every limit is checked first and false is returned with the store untouched (overflow() is NOT set). Orphaned arena bytes are
+    // reclaimed with freeze() when they exceed kGarbageCompact or when the value would not fit otherwise (views taken earlier are invalidated).
+    bool set_checked(std::string_view section, std::string_view lower_name, std::string_view value, Origin where);
     // RawConfigParser.add_section: false for "DEFAULT", for an existing name, and when a store limit is hit (overflow() is then set).
     bool add_section(std::string_view name);
     // RawConfigParser.remove_section: true when the section existed. Its options leave the count; the arena bytes stay until freeze().
@@ -107,7 +111,9 @@ class ConfigStore {  // = RawConfigParser state
     SectionRec defaults_;
     SectionRec scratch_;
     std::unordered_map<std::string, uint32_t> index_;
+    static constexpr size_t kGarbageCompact = 64 * 1024;
     size_t option_count_ = 0;
+    size_t garbage_ = 0;  // orphaned arena bytes since the last freeze()
     const char* overflow_ = nullptr;
 };
 

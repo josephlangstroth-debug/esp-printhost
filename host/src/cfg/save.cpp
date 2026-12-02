@@ -16,13 +16,8 @@ AutoSave::AutoSave(const ConfigStore& loaded_autosave) : state_(loaded_autosave)
 int AutoSave::set(std::string_view section, std::string_view option, std::string value) {
     if (section == "DEFAULT") return -1;
     if (!is_ascii(option)) return -3;
-    if (!state_.has_section(section)) {
-        if (!state_.add_section(section)) return -2;
-    }
-    // RawConfigParser.set: an empty section name means [DEFAULT]
-    SectionRec& rec = section.empty() ? state_.open_section("DEFAULT", Origin{}) : state_.open_section(section, Origin{});
-    state_.set_value(rec, ascii_lower(option), value, Origin{});
-    if (!state_.overflow().empty()) return -2;
+    // all or nothing: a limit leaves the state exactly as it was (see ConfigStore::set_checked)
+    if (!state_.set_checked(section, ascii_lower(option), value, Origin{})) return -2;
     // pending: a section that is absent or None starts over, an existing one keeps its position
     std::string sec(section), opt(option);
     auto it = std::find_if(pending_.items.begin(), pending_.items.end(), [&](const auto& p) { return p.first == sec; });
@@ -106,6 +101,12 @@ SavePlan AutoSave::plan(std::string_view main_path, FileSource& fs, const Clock&
     std::string regular = strip_duplicates(old.regular, state_);
     std::string merged(py_rstrip(regular));
     merged += block;
+    if (merged.size() > limits.max_file_bytes) {  // the loader would refuse to read it back (kReadTooBig)
+        SavePlan p;
+        p.error.code = "ph-limit-file";
+        p.error.text = "[host] config file '" + cfgname + "' is larger than " + std::to_string(limits.max_file_bytes) + " bytes";
+        return p;
+    }
     AutosaveSplit again = find_autosave_data(merged);
     if (again.autosave.empty()) return fail("save.corrupt", "Existing config autosave is corrupted. Can't complete SAVE_CONFIG");
     ConfigStore regular_store(limits);

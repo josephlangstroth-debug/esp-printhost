@@ -4,6 +4,7 @@
 namespace ph::cfg {
 
 std::shared_ptr<const ConfigSnapshot> build_snapshot(const Loaded& loaded, const std::vector<SettingEntry>& settings, const DeprecationLog& dep) {
+    if (!loaded.report.loaded()) return nullptr;
     auto s = std::make_shared<ConfigSnapshot>();
     s->store = loaded.config;
     s->settings = settings;
