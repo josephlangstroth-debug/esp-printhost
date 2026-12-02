@@ -84,6 +84,13 @@ class ConfigStore {  // = RawConfigParser state
     // Replaces in its FIRST position (value and origin), else appends. Stores nothing once overflow() is set.
     void set_value(SectionRec& s, std::string_view lower_name, std::string_view value, Origin where);
     std::string_view overflow() const { return overflow_ ? overflow_ : ""; }  // "" or "ph-limit-sections" / "ph-limit-options" / "ph-limit-text"
+    // RawConfigParser.add_section: false for "DEFAULT", for an existing name, and when a store limit is hit (overflow() is then set).
+    bool add_section(std::string_view name);
+    // RawConfigParser.remove_section: true when the section existed. Its options leave the count; the arena bytes stay until freeze().
+    bool remove_section(std::string_view name);
+    // build_config_string (configfile.py:158-161): RawConfigParser.write, then str.strip(). [DEFAULT] first when it has options, each section
+    // "[name]\n", each option "name = value" (every '\n' of the value followed by a tab), a blank line after each section.
+    std::string write_config_string() const;
     void freeze();  // rebuilds the arena from live records only (orphans dropped), rewrites the Spans
     size_t arena_bytes() const { return arena_.bytes(); }
 

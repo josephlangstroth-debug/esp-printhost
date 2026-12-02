@@ -179,6 +179,46 @@ void ConfigStore::set_value(SectionRec& s, std::string_view lower_name, std::str
     ++option_count_;
 }
 
+bool ConfigStore::add_section(std::string_view name) {
+    if (name == "DEFAULT" || lookup(name)) return false;
+    const size_t before = sections_.size();
+    open_section(name, Origin{});
+    return sections_.size() == before + 1;
+}
+
+bool ConfigStore::remove_section(std::string_view name) {
+    auto it = index_.find(std::string(name));
+    if (it == index_.end()) return false;
+    const uint32_t at = it->second;
+    option_count_ -= sections_[at].opts.size();
+    sections_.erase(sections_.begin() + at);
+    index_.clear();
+    for (uint32_t i = 0; i < sections_.size(); ++i) index_.emplace(std::string(name_of(sections_[i])), i);
+    return true;
+}
+
+std::string ConfigStore::write_config_string() const {
+    std::string out;
+    auto section = [&](std::string_view name, const SectionRec& s) {
+        out += '[';
+        out += name;
+        out += "]\n";
+        for (const OptionRec& r : s.opts) {
+            out += name_of(r);
+            out += " = ";
+            for (char c : value_of(r)) {
+                out += c;
+                if (c == '\n') out += '\t';
+            }
+            out += '\n';
+        }
+        out += '\n';
+    };
+    if (!defaults_.opts.empty()) section("DEFAULT", defaults_);
+    for (const SectionRec& s : sections_) section(name_of(s), s);
+    return std::string(py_strip(out));
+}
+
 void ConfigStore::freeze() {
     Arena n(alloc_);
     auto redo = [&](SectionRec& s, bool named) {

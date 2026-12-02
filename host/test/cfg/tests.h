@@ -138,4 +138,22 @@ void test_specs_delayed_name_allows_extra_words();
 void test_section_whitespace_only_name_is_index_error();
 void test_snapshot_settings_order_is_first_access();
 
+void test_save_vectors();
+void test_save_noop_when_no_autosave_sections();
+void test_save_strip_duplicates_in_top_file_only();
+void test_save_conflict_with_included_value_text();
+void test_save_corrupt_existing_autosave_text();
+void test_save_unable_to_read_main_text();
+void test_save_unable_to_parse_after_merge_text();
+void test_save_backup_and_temp_names_for_cfg_and_other_names();
+void test_save_blank_lines_become_bare_marker();
+void test_save_multiline_value_uses_tab_continuation();
+void test_save_seq_clock_names_by_scanning_backups();
+void test_save_apply_final_state_equals_klipper();
+void test_save_apply_power_cut_old_or_new();
+void test_autosave_set_default_section_refused();
+void test_autosave_set_lowercases_option_and_keeps_section();
+void test_autosave_pending_status_shapes();
+void test_store_write_config_string_default_first_and_tab_continuation();
+
 }  // namespace cfgt

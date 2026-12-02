@@ -4,6 +4,7 @@
 #include "ph/cfg/diag.h"
 #include "ph/cfg/loader.h"
 #include "ph/cfg/pyval.h"
+#include "ph/cfg/save.h"
 #include "ph/cfg/snapshot.h"
 #include "ph/cfg/store.h"
 #include "ph/cfg/wrapper.h"
@@ -36,6 +37,15 @@ nlohmann::json store_raw_config_json(const ph::cfg::ConfigStore& st);
 nlohmann::json run_reader_case(const nlohmann::json& c, bool via_pack = false);
 // The same fields for a loader result.
 nlohmann::json result_json(const ph::cfg::Loaded& loaded);
+
+// A save case ({"files", "main", "ops", "after_load"?}): load_main_config over a MemBackend mounted at /v, AutoSave from Loaded::autosave,
+// the ops (set: PyVal::to_str of the tagged value; remove_section), then `after_load` ({path: text | null}: rewritten or deleted
+// between the load and SAVE_CONFIG), plan with FixedClock("-20260101_120000"), apply, and the load of the main file afterwards.
+// Result in the shape of oracle_save.run_case: {"ok", "error" (text or null), "set_results" ([0 | -1] per op), "pending" {"pending",
+// "items"}, "files" ({path: text} of every file below /v), "restart", "reload" (result_json of the second load)}.
+nlohmann::json run_save_case(const nlohmann::json& c);
+// The pending status as {"pending", "items": [[section, [[k, v]...] | null]]}.
+nlohmann::json pending_json(const ph::cfg::PendingStatus& p);
 
 // Tagged JSON of getter values (plan decision 9): {"none": true}, {"bool": true}, {"int": "-12"}, {"float": "0.0"} (the repr text, so 0 and
 // 0.0 differ and nan and inf survive), {"str": ".."}, {"tuple": [..]}. PyNum is {"int": "0"} or {"float": "0.0"}; null is "no bound".

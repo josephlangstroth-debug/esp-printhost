@@ -137,6 +137,23 @@ const TestEntry kTests[] = {
     {"specs_delayed_name_allows_extra_words", cfgt::test_specs_delayed_name_allows_extra_words},
     {"section_whitespace_only_name_is_index_error", cfgt::test_section_whitespace_only_name_is_index_error},
     {"snapshot_settings_order_is_first_access", cfgt::test_snapshot_settings_order_is_first_access},
+    {"save_vectors", cfgt::test_save_vectors},
+    {"save_noop_when_no_autosave_sections", cfgt::test_save_noop_when_no_autosave_sections},
+    {"save_strip_duplicates_in_top_file_only", cfgt::test_save_strip_duplicates_in_top_file_only},
+    {"save_conflict_with_included_value_text", cfgt::test_save_conflict_with_included_value_text},
+    {"save_corrupt_existing_autosave_text", cfgt::test_save_corrupt_existing_autosave_text},
+    {"save_unable_to_read_main_text", cfgt::test_save_unable_to_read_main_text},
+    {"save_unable_to_parse_after_merge_text", cfgt::test_save_unable_to_parse_after_merge_text},
+    {"save_backup_and_temp_names_for_cfg_and_other_names", cfgt::test_save_backup_and_temp_names_for_cfg_and_other_names},
+    {"save_blank_lines_become_bare_marker", cfgt::test_save_blank_lines_become_bare_marker},
+    {"save_multiline_value_uses_tab_continuation", cfgt::test_save_multiline_value_uses_tab_continuation},
+    {"save_seq_clock_names_by_scanning_backups", cfgt::test_save_seq_clock_names_by_scanning_backups},
+    {"save_apply_final_state_equals_klipper", cfgt::test_save_apply_final_state_equals_klipper},
+    {"save_apply_power_cut_old_or_new", cfgt::test_save_apply_power_cut_old_or_new},
+    {"autosave_set_default_section_refused", cfgt::test_autosave_set_default_section_refused},
+    {"autosave_set_lowercases_option_and_keeps_section", cfgt::test_autosave_set_lowercases_option_and_keeps_section},
+    {"autosave_pending_status_shapes", cfgt::test_autosave_pending_status_shapes},
+    {"store_write_config_string_default_first_and_tab_continuation", cfgt::test_store_write_config_string_default_first_and_tab_continuation},
 };
 }  // namespace
 

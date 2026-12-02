@@ -202,6 +202,95 @@ json run_reader_case(const json& c, bool via_pack) {
     return result_json(l);
 }
 
+json pending_json(const PendingStatus& p) {
+    json items = json::array();
+    for (const auto& it : p.items) {
+        json v = nullptr;
+        if (it.second) {
+            v = json::array();
+            for (const auto& kv : *it.second) v.push_back(json::array({kv.first, kv.second}));
+        }
+        items.push_back(json::array({it.first, v}));
+    }
+    return {{"pending", p.pending}, {"items", items}};
+}
+
+namespace {
+void walk_files(const FileSource& fs, const std::string& dir, json& out, MemBackend& mem) {
+    std::vector<std::string> names;
+    if (!fs.list(dir, names)) return;
+    std::sort(names.begin(), names.end());
+    for (const std::string& n : names) {
+        const std::string p = (dir == "/" ? "" : dir) + "/" + n;
+        const NodeKind k = fs.stat(p);
+        if (k == NodeKind::Dir) walk_files(fs, p, out, mem);
+        else if (k == NodeKind::File) {
+            std::string data;
+            mem.read(p.substr(2), data, size_t(1) << 28);  // p starts with "/v"
+            out[p] = data;
+        }
+    }
+}
+}  // namespace
+
+json run_save_case(const json& c) {
+    MemBackend mem;
+    for (auto it = c["files"].begin(); it != c["files"].end(); ++it) {
+        const std::string key = it.key();
+        if (key.compare(0, 3, "/v/") != 0) continue;
+        std::string rel = key.substr(2);
+        if (rel.size() > 1 && rel.back() == '/') mem.mkdir(rel.substr(0, rel.size() - 1));
+        else mem.put(rel, it.value().is_object() ? hex_decode(it.value()["hex"]) : it.value().get<std::string>());
+    }
+    Vfs vfs;
+    vfs.mount("/v", &mem, &mem);
+    const std::string main = c.value("main", std::string("/v/printer.cfg"));
+    Loaded l = load_main_config(vfs, main);
+    json r;
+    json set_results = json::array();
+    AutoSave as(*l.autosave);
+    for (const json& op : c["ops"]) {
+        if (op["op"] == "set") {
+            PyVal v = pyval_from_json(op["value"]);
+            set_results.push_back(as.set(op["section"].get<std::string>(), op["option"].get<std::string>(), v.to_str()) == 0 ? 0 : -1);
+        } else {
+            as.remove_section(op["section"].get<std::string>());
+            set_results.push_back(0);
+        }
+    }
+    if (c.contains("after_load")) {
+        for (auto it = c["after_load"].begin(); it != c["after_load"].end(); ++it) {
+            const std::string rel = it.key().substr(2);
+            if (it.value().is_null()) mem.remove(rel);
+            else mem.put(rel, it.value().get<std::string>());
+        }
+    }
+    SavePlan p = as.plan(main, vfs, FixedClock("-20260101_120000"), Limits{});
+    bool ok = p.ok || p.noop;
+    json error = nullptr;
+    bool restart = false;
+    if (!p.ok && !p.noop) {
+        error = p.error.klipper_text.empty() ? p.error.text : p.error.klipper_text;
+    } else if (p.ok) {
+        if (as.apply(p, vfs) != 0) {
+            ok = false;
+            error = "Unable to write config file during SAVE_CONFIG";
+        } else {
+            restart = true;
+        }
+    }
+    json files = json::object();
+    walk_files(vfs, "/v", files, mem);
+    r["ok"] = ok;
+    r["error"] = error;
+    r["set_results"] = set_results;
+    r["pending"] = pending_json(as.pending());
+    r["files"] = files;
+    r["restart"] = restart;
+    r["reload"] = result_json(load_main_config(vfs, main));
+    return r;
+}
+
 json pyval_to_json(const PyVal& v) {
     switch (v.kind) {
         case PyVal::Kind::None: return {{"none", true}};

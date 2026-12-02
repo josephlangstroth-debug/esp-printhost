@@ -890,8 +890,208 @@ def files_pack():
     return [('vectors/pack/small.rpk', image), ('vectors/pack/small.json', js)]
 
 
+def section_save():
+    """AutoSave / SAVE_CONFIG cases: the REAL ConfigAutoSave over a scratch tree (oracle_save.py). Invented names only."""
+    import random
+    sys.path.insert(0, HERE)
+    import common
+    import oracle_save
+    hdr = common.load_klipper('configfile').AUTOSAVE_HEADER
+    cases = []
+
+    def blk(text):
+        """The autosave block of a top file: header plus every line of `text` behind '#*# '."""
+        lines = text.split('\n')
+        if lines and lines[-1] == '':
+            lines.pop()
+        return hdr + ''.join(('#*# ' + l if l else '#*#') + '\n' for l in lines)
+
+    def S(sec, opt, val):
+        return {'op': 'set', 'section': sec, 'option': opt, 'value': {'str': val}}
+
+    def I(sec, opt, val):
+        return {'op': 'set', 'section': sec, 'option': opt, 'value': {'int': str(val)}}
+
+    def F(sec, opt, rep):
+        return {'op': 'set', 'section': sec, 'option': opt, 'value': {'float': rep}}
+
+    def B(sec, opt, val):
+        return {'op': 'set', 'section': sec, 'option': opt, 'value': {'bool': val}}
+
+    def R(sec):
+        return {'op': 'remove_section', 'section': sec}
+
+    def add(name, top, ops, extra=None, main='/v/printer.cfg', after_load=None):
+        files = {main: top}
+        files.update(extra or {})
+        case = {'id': '%s_%d' % (name, len(cases)), 'files': files, 'ops': ops}
+        if main != '/v/printer.cfg':
+            case['main'] = main
+        if after_load:
+            case['after_load'] = after_load
+        case['expect'] = oracle_save.run_case(case)
+        cases.append(case)
+
+    plain = '[stepper_x]\nstep_pin: PA1\n\n[extruder]\nnozzle_diameter: 0.4\n'
+    # no state, one set, several
+    add('noop_no_ops', plain, [])
+    add('noop_remove_missing', plain, [R('nothing')])
+    add('set_plain', plain, [F('extruder', 'pressure_advance', '0.05')])
+    add('set_two_options', plain, [F('extruder', 'pressure_advance', '0.05'), F('extruder', 'rotation_distance', '33.5')])
+    add('set_two_sections', plain, [I('stepper_x', 'position_endstop', 0), I('extruder', 'max_extrude_only_distance', 100)])
+    add('set_same_twice_keeps_position_last_value', plain, [S('a', 'k', '1'), S('a', 'm', '2'), S('a', 'k', '3')])
+    add('set_empty_top_file', '', [S('a', 'k', 'v')])
+    add('set_top_file_without_trailing_newline', '[a]\nx = 1', [S('a', 'k', 'v')])
+    add('set_top_file_trailing_blank_lines', '[a]\nx = 1\n\n\n\n', [S('a', 'k', 'v')])
+    add('set_top_file_trailing_spaces', '[a]\nx = 1\n   \n\t\n', [S('a', 'k', 'v')])
+    add('set_top_file_only_comments', '# nothing here\n; or here\n', [S('a', 'k', 'v')])
+    add('set_section_not_in_top', plain, [S('fan', 'max_power', '0.8')])
+    # value shapes
+    for rep in ['0.1', '1e-05', '1e+16', '1e+22', '123456789.125', '-0.0', '0.0', '5e-324', '1.7976931348623157e+308', 'inf', '-inf', 'nan',
+                '0.30000000000000004', '100.0', '2.5e-07']:
+        add('float_' + ''.join(ch if ch.isalnum() else '_' for ch in rep), plain, [F('extruder', 'v', rep)])
+    for v in [0, 1, -1, 123456789012345678, -9223372036854775808, 9223372036854775807]:
+        add('int_%d' % v, plain, [I('extruder', 'v', v)])
+    add('bool_true', plain, [B('a', 'k', True)])
+    add('bool_false', plain, [B('a', 'k', False)])
+    for name, v in [('empty', ''), ('spaces_inside', 'a b  c'), ('leading_space', '  lead'), ('trailing_space', 'trail  '),
+                    ('only_spaces', '   '), ('newline', 'one\ntwo'), ('newlines', 'a\nb\nc\n'), ('trailing_newline', 'x\n'),
+                    ('leading_newline', '\nx'), ('blank_line_inside', 'a\n\nb'), ('two_blank_lines', 'a\n\n\nb'),
+                    ('tab', 'a\tb'), ('hash', 'a # b'), ('semicolon', 'a ; b'), ('equals', 'a = b'), ('colon', 'a: b'),
+                    ('bracket', '[x]'), ('marker', '#*# x'), ('crlf', 'a\r\nb'), ('cr', 'a\rb'), ('formfeed', 'a\x0cb'),
+                    ('fs_char', 'a\x1cb'), ('nbsp_end', 'x '), ('nbsp_inside', 'x y'), ('unicode', 'café ☃'),
+                    ('astral', 'x\U0001F600y'), ('percent', '100%'), ('long', 'x' * 400), ('quote', 'say "hi"')]:
+        add('str_' + name, plain, [S('a', 'k', v), S('a', 'z', 'last')])
+        add('str_last_' + name, plain, [S('a', 'k', v)])
+    # names
+    add('option_name_capitals', plain, [S('a', 'Rotation_Distance', '1'), S('a', 'ROTATION_distance', '2')])
+    add('option_capitals_two_keys_in_pending', plain, [S('a', 'K', '1'), S('a', 'k', '2')])
+    add('section_with_spaces', plain, [S('gcode_macro my macro', 'gcode', 'G28'), S('tmc2209 stepper_x', 'run_current', '0.8')])
+    add('section_with_capitals', plain, [S('Stepper_X', 'k', '1'), S('stepper_x', 'k', '2')])
+    add('section_default_refused', plain, [S('DEFAULT', 'k', '1')])
+    add('section_default_refused_then_ok', plain, [S('DEFAULT', 'k', '1'), S('a', 'k', '2')])
+    add('section_empty_name', plain, [S('', 'k', '1')])
+    add('option_empty_name', plain, [S('a', '', '1')])
+    add('section_with_bracket', plain, [S('a]b', 'k', '1')])
+    add('option_with_equals', plain, [S('a', 'k=1', '1')])
+    add('option_with_space', plain, [S('a', 'k 1', '1')])
+    # top file defines the option (commented out in the top file only)
+    add('top_defines_option', '[a]\nk = 1\nm = 2\n', [S('a', 'k', '9')])
+    add('top_defines_option_continuation', '[a]\nk = line1\n   line2\n  line3\nm = 2\n', [S('a', 'k', '9')])
+    add('top_defines_option_inline_comment', '[a]\nk = 1 ; note\nm = 2\n', [S('a', 'k', '9')])
+    add('top_defines_option_colon', '[a]\nk: 1\n', [S('a', 'k', '9')])
+    add('top_defines_option_capitals', '[a]\nK = 1\n', [S('a', 'k', '9')])
+    add('top_defines_option_other_section_untouched', '[a]\nk = 1\n[b]\nk = 2\n', [S('a', 'k', '9')])
+    add('top_defines_option_in_default', '[DEFAULT]\nk = 1\n[a]\nm = 2\n', [S('a', 'k', '9')])
+    add('top_defines_option_header_spaces', '[ a ]\nk = 1\n', [S('a', 'k', '9')])
+    add('top_defines_default_option_autosave_default', '[DEFAULT]\nk = 1\n[a]\nm = 2\n', [S('a', 'm', '9')])
+    # existing block
+    add('block_replaced', '[a]\nx = 1\n' + blk('[a]\nk = 9\n'), [S('a', 'k', '5'), S('b', 'q', '7')])
+    add('block_kept_and_extended', '[a]\nx = 1\n' + blk('[a]\nk = 9\n'), [S('a', 'm', '5')])
+    add('block_value_replaced_in_place', '[a]\nx = 1\n' + blk('[a]\nk = 9\nm = 8\n'), [S('a', 'k', '5')])
+    add('block_with_two_sections_remove_first', '[a]\nx = 1\n' + blk('[a]\nk = 9\n\n[b]\nq = 2\n'), [R('a')])
+    add('block_with_two_sections_remove_second', '[a]\nx = 1\n' + blk('[a]\nk = 9\n\n[b]\nq = 2\n'), [R('b')])
+    add('block_remove_only_section_is_noop', '[a]\nx = 1\n' + blk('[a]\nk = 9\n'), [R('a')])
+    add('block_remove_then_set_other', '[a]\nx = 1\n' + blk('[a]\nk = 9\n'), [R('a'), S('c', 'z', '1')])
+    add('block_remove_then_set_same', '[a]\nx = 1\n' + blk('[a]\nk = 9\n'), [R('a'), S('a', 'k', '4')])
+    add('block_with_default_section', '[a]\nx = 1\n' + blk('[DEFAULT]\nd = 1\n\n[a]\nk = 9\n'), [S('a', 'm', '2')])
+    add('block_default_only_set_new_section', '[a]\nx = 1\n' + blk('[DEFAULT]\nd = 1\n'), [S('b', 'k', '2')])
+    add('block_default_only_no_ops', '[a]\nx = 1\n' + blk('[DEFAULT]\nd = 1\n'), [])
+    add('block_multiline_value', '[a]\nx = 1\n' + blk('[a]\nk = l1\n\tl2\n'), [S('b', 'q', '1')])
+    add('block_blank_line_value', '[a]\nx = 1\n' + blk('[a]\nk = l1\n\t\n\tl3\n'), [S('b', 'q', '1')])
+    add('block_empty_header_only', '[a]\nx = 1\n' + hdr, [S('b', 'q', '1')])
+    add('block_regular_before_has_duplicate_with_new', '[a]\nk = 1\n' + blk('[a]\nm = 9\n'), [S('a', 'k', '5')])
+    add('block_header_without_trailing_newline', '[a]\nx = 1\n' + blk('[a]\nk = 9\n').rstrip('\n'), [S('a', 'm', '2')])
+    add('block_followed_by_blank_lines', '[a]\nx = 1\n' + blk('[a]\nk = 9\n') + '\n\n\n', [S('a', 'm', '2')])
+    add('block_many_sections', '[a]\nx = 1\n' + blk('[s1]\na = 1\n\n[s2]\nb = 2\n\n[s3]\nc = 3\n'), [S('s2', 'b', '20'), R('s1')])
+    # corrupt blocks and odd headers
+    add('corrupt_marker_without_space', '[a]\nx = 1\n' + blk('[a]\nk = 9\n') + '#*#x\n', [S('a', 'm', '2')])
+    add('corrupt_junk_after_block', '[a]\nx = 1\n' + blk('[a]\nk = 9\n') + 'junk = 1\n', [S('a', 'm', '2')])
+    add('corrupt_junk_between_block_lines', '[a]\nx = 1\n' + hdr + '#*# [a]\nplain = 1\n#*# k = 9\n', [S('a', 'm', '2')])
+    add('corrupt_prefixed_line_before_header', '[a]\nx = 1\n#*# stray\n' + blk('[a]\nk = 9\n'), [S('a', 'm', '2')])
+    add('corrupt_two_headers', '[a]\nx = 1\n' + blk('[a]\nk = 9\n') + blk('[b]\nq = 1\n'), [S('a', 'm', '2')])
+    add('corrupt_two_headers_noop', '[a]\nx = 1\n' + blk('[a]\nk = 9\n') + blk('[b]\nq = 1\n'), [])
+    add('corrupt_header_on_line_one', hdr.lstrip('\n') + '#*# [a]\n#*# k = 9\n', [S('b', 'q', '1')])
+    add('corrupt_header_only_marker_lines', '[a]\nx = 1\n#*# <---------------------- SAVE_CONFIG ---------------------->\n', [S('b', 'q', '1')])
+    add('corrupt_marker_text_in_regular_part', '[a]\nx = 1\n\n#*# not a block\n', [S('b', 'q', '1')])
+    add('header_inside_value_text', '[a]\nx = 1\n', [S('a', 'k', hdr)])
+    add('value_with_marker_lines', '[a]\nx = 1\n', [S('a', 'k', 'one\n#*# two\n#*#')])
+    # includes
+    inc = {'/v/inc.cfg': '[a]\nk = 1\n[b]\nq = 2\n'}
+    add('include_conflict_same_option', '[include inc.cfg]\n[a]\nx = 1\n', [S('a', 'k', '9')], extra=inc)
+    add('include_conflict_second_section', '[include inc.cfg]\n', [S('a', 'zz', '9'), S('b', 'q', '9')], extra=inc)
+    add('include_conflict_first_wins_in_state_order', '[include inc.cfg]\n', [S('b', 'q', '9'), S('a', 'k', '9')], extra=inc)
+    add('include_conflict_capitals', '[include inc.cfg]\n', [S('a', 'K', '9')], extra=inc)
+    add('include_no_conflict_other_option', '[include inc.cfg]\n[a]\nx = 1\n', [S('a', 'm', '9')], extra=inc)
+    add('include_no_conflict_new_section', '[include inc.cfg]\n', [S('c', 'k', '9')], extra=inc)
+    add('include_conflict_via_default', '[include inc.cfg]\n', [S('a', 'm', '9')], extra={'/v/inc.cfg': '[DEFAULT]\nm = 1\n[a]\nk = 1\n'})
+    add('include_conflict_autosave_default_key', '[include inc.cfg]\n' + blk('[DEFAULT]\nd = 1\n\n[a]\nk = 9\n'), [S('a', 'm', '3')],
+        extra={'/v/inc.cfg': '[a]\nd = 5\n'})
+    add('include_conflict_with_block_in_top', '[include inc.cfg]\n' + blk('[b]\nq = 9\n'), [S('a', 'zz', '1')], extra=inc)
+    add('include_glob_conflict', '[include conf.d/*.cfg]\n', [S('b', 'q', '1')], extra={'/v/conf.d/a.cfg': '[a]\nk = 1\n', '/v/conf.d/b.cfg': '[b]\nq = 2\n'})
+    add('include_glob_no_conflict', '[include conf.d/*.cfg]\n', [S('c', 'q', '1')], extra={'/v/conf.d/a.cfg': '[a]\nk = 1\n'})
+    add('include_empty_glob_ok', '[include none/*.cfg]\n[a]\nx = 1\n', [S('a', 'k', '1')])
+    add('include_nested', '[include one.cfg]\n', [S('b', 'k', '1')], extra={'/v/one.cfg': '[include two.cfg]\n[a]\nx = 1\n', '/v/two.cfg': '[b]\nj = 2\n'})
+    add('include_nested_conflict', '[include one.cfg]\n', [S('b', 'j', '1')], extra={'/v/one.cfg': '[include two.cfg]\n[a]\nx = 1\n', '/v/two.cfg': '[b]\nj = 2\n'})
+    add('include_after_header_in_top_block_top_defines', '[include inc.cfg]\n[b]\nq = 4\n', [S('b', 'q', '1')], extra=inc)
+    add('include_in_block_part_is_text', '[a]\nx = 1\n', [S('a', 'k', '[include inc.cfg]')], extra=inc)
+    add('after_load_include_deleted', '[include inc.cfg]\n[a]\nx = 1\n', [S('a', 'k', '1')], extra=inc, after_load={'/v/inc.cfg': None})
+    add('after_load_include_replaced_conflicting', '[include inc.cfg]\n[a]\nx = 1\n', [S('a', 'k', '1')], extra={'/v/inc.cfg': '[b]\nq = 2\n'},
+        after_load={'/v/inc.cfg': '[a]\nk = 7\n'})
+    add('after_load_include_broken', '[include inc.cfg]\n', [S('a', 'k', '1')], extra={'/v/inc.cfg': '[b]\nq = 2\n'},
+        after_load={'/v/inc.cfg': 'no section header\n'})
+    add('after_load_main_deleted', plain, [S('a', 'k', '1')], after_load={'/v/printer.cfg': None})
+    add('after_load_main_deleted_noop', plain, [], after_load={'/v/printer.cfg': None})
+    add('after_load_main_gets_second_header', plain, [S('a', 'k', '1')], after_load={'/v/printer.cfg': plain + blk('[x]\ny = 1\n') + blk('[z]\nw = 1\n')})
+    add('after_load_main_gets_block', plain, [S('a', 'k', '1')], after_load={'/v/printer.cfg': plain + blk('[x]\ny = 1\n')})
+    add('after_load_main_changed_top', plain, [S('extruder', 'nozzle_diameter', '0.6')], after_load={'/v/printer.cfg': '[extruder]\nnozzle_diameter = 0.5\n'})
+    add('after_load_main_empty', plain, [S('a', 'k', '1')], after_load={'/v/printer.cfg': ''})
+    add('after_load_main_is_broken', plain, [S('a', 'k', '1')], after_load={'/v/printer.cfg': 'x = 1\n[a]\n'})
+    # remove and pending shapes
+    add('pending_set_remove_is_noop', plain, [S('a', 'k', '1'), R('a')])
+    add('pending_set_remove_set', plain, [S('a', 'k', '1'), R('a'), S('a', 'm', '2')])
+    add('pending_set_remove_remove', plain, [S('a', 'k', '1'), R('a'), R('a')])
+    add('pending_set_remove_other_missing', plain, [S('a', 'k', '1'), R('b')])
+    add('pending_two_sections_remove_first', plain, [S('a', 'k', '1'), S('b', 'k', '2'), R('a')])
+    add('pending_two_sections_remove_first_set_again', plain, [S('a', 'k', '1'), S('b', 'k', '2'), R('a'), S('a', 'k', '3')])
+    add('pending_remove_default_noop', plain, [R('DEFAULT')])
+    add('pending_remove_block_section_twice', '[a]\nx = 1\n' + blk('[a]\nk = 9\n\n[b]\nq = 1\n'), [R('a'), R('a')])
+    add('pending_order_by_first_set', plain, [S('c', 'k', '1'), S('a', 'k', '2'), S('b', 'k', '3'), S('c', 'm', '4')])
+    # names of the new files
+    add('main_name_conf', plain, [S('a', 'k', '1')], main='/v/printer.conf')
+    add('main_name_no_extension', plain, [S('a', 'k', '1')], main='/v/printer')
+    add('main_name_nested_dir', plain, [S('a', 'k', '1')], main='/v/sub/dir/printer.cfg')
+    add('main_name_dots', plain, [S('a', 'k', '1')], main='/v/a.b.cfg')
+    add('main_name_cfg_bak', plain, [S('a', 'k', '1')], main='/v/printer.cfg.bak')
+    add('main_name_upper_cfg', plain, [S('a', 'k', '1')], main='/v/PRINTER.CFG')
+    add('main_name_dot_cfg_only', plain, [S('a', 'k', '1')], main='/v/.cfg')
+    add('backup_name_already_exists', plain, [S('a', 'k', '1')], extra={'/v/printer-20260101_120000.cfg': 'old backup\n'})
+    add('temp_name_already_exists', plain, [S('a', 'k', '1')], extra={'/v/printer_autosave.cfg': 'stale temp\n'})
+    add('other_files_untouched', plain, [S('a', 'k', '1')], extra={'/v/other.cfg': '[o]\nz = 1\n', '/v/sub/x.txt': 'x\n'})
+    add('main_with_crlf_top', '[a]\r\nx = 1\r\n', [S('a', 'k', '1')])
+    add('main_with_lone_cr_top', '[a]\rx = 1\r', [S('a', 'k', '1')])
+    add('top_with_unicode_comment', '# café ☃\n[a]\nx = 1\n', [S('a', 'k', '1')])
+    add('top_with_tabs_indented_continuation', '[a]\nx = 1\n\t2\n', [S('a', 'x', '1')])
+    # random sequences over small alphabets (deterministic)
+    rnd = random.Random(16)
+    tops = [plain, '[a]\nk = 1\nm = 2\n[b]\nq = 3\n', '[a]\nx = 1\n' + blk('[a]\nk = 9\n\n[c d]\nz = 1\n'), '[DEFAULT]\nk = 0\n[a]\nm = 1\n',
+            '[include inc.cfg]\n[b]\nw = 1\n']
+    secs = ['a', 'b', 'c d', 'extruder', 'DEFAULT']
+    opts = ['k', 'm', 'Z', 'q', 'x']
+    vals = [{'str': 'v'}, {'str': ''}, {'str': 'a\nb'}, {'int': '3'}, {'float': '0.25'}, {'float': '1e-05'}, {'bool': True}, {'str': ' sp '}]
+    for n in range(60):
+        ops = []
+        for _ in range(rnd.randint(1, 6)):
+            if rnd.random() < 0.25:
+                ops.append(R(rnd.choice(secs)))
+            else:
+                ops.append({'op': 'set', 'section': rnd.choice(secs), 'option': rnd.choice(opts), 'value': rnd.choice(vals)})
+        add('random', rnd.choice(tops), ops, extra=inc)
+    return cases
+
+
 SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
-            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs}
+            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs, 'save': section_save}
 FILE_SECTIONS = {'pack': files_pack}  # sections that write several files (binary allowed)
 
 

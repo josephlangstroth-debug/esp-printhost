@@ -549,3 +549,34 @@ Results on the cluster (job name cfg15; the 20 chain goldens were produced with 
 - `./cfg_tests specs` 215 passed, 0 failed; `./cfg_tests snapshot` 16 passed; `./cfg_tests section_` 54 passed.
 - `cfg_diff macros` over the oracle root with `host/test/ratos/golden/macros_raw.json`: `macros: 188 delayed: 5 mismatches: 0`; over `baseline` with its tracker: `macros: 189 delayed: 5 mismatches: 0` and `tracker: 554 touched of 407 options, mismatches: 0`. The same holds for all 18 other chains (every chain has 189 macros, 5 delayed, 554 tracker entries; the oracle root has 512).
 - Default run: `100% tests passed, 0 tests failed out of 8`.
+
+## Task 16: AutoSave, SavePlan and the SAVE_CONFIG bytes
+
+Files: `host/include/ph/cfg/save.h`, `host/src/cfg/save.cpp` (in `ph_cfg`); `ConfigStore::add_section`, `remove_section`, `write_config_string` in `store.h` and `store.cpp`; `host/test/cfg/test_save.cpp` (19 tests); `host/tools/cfg_oracle/oracle_save.py`; `host/test/cfg/vectors/unit/save.jsonl` (251 cases, manifest row in `unit.sha256`); changed: `host/cmake/cfg.cmake`, `host/test/cfg/{result_json.h,result_json.cpp,tests.h,main.cpp}`, `host/tools/cfg_oracle/{gen_unit_vectors.py,README.md}`.
+
+Interfaces as built (namespace `ph::cfg`), the plan's block with the additions listed below:
+- `ConfigStore`: `bool add_section(sv)` (false for `DEFAULT`, an existing name, or a limit), `bool remove_section(sv)`, `std::string write_config_string() const` (RawConfigParser.write then `str.strip()`, via `py_strip`, so a trailing space of the last `name = ` line is stripped too).
+- `save.h`: `PendingStatus`, `Clock`, `FixedClock`, `SeqClock`, `SavePlan`, `AutoSave` exactly as the plan; `AutoSave::state()` (the working copy of the autosave store) was added.
+- `AutoSave::set(section, option, value)`: 0; -1 for `DEFAULT`; -2 when a store limit is hit; -3 when the option name has a byte >= 0x80 (Python's `lower()` is not reproduced, the same rule as the reader). Nothing changes on a nonzero result.
+- Diag codes of `SavePlan::error` (all Klipper-class, `klipper_text` is the exact `gcmd.error` text): `save.unreadable`, `save.corrupt`, `save.unparsable`, `save.conflict` (with `section` and `option` set); host-only: `ph-limit-file` and the limit codes of the include walker.
+- Test kit (`cfgt`): `run_save_case(json)` and `pending_json(PendingStatus)` in `result_json.h`.
+
+Behaviour that later tasks need:
+- The pending status keeps the option key AS GIVEN to `set` (Klipper's `pending[section][option]` is not lower-cased), while the store lower-cases it. Two sets with `K` and `k` give two pending keys and one stored option.
+- `set("", option, v)` follows `RawConfigParser`: the section `""` is created (empty) and the option goes to `[DEFAULT]`. The new file then fails to read back (`[]` is not a header); vectors `section_empty_name` and `option_empty_name` record that Klipper does the same.
+- `remove_section` of a section that came from the loaded block counts as an existing section (pending item `None`).
+- `plan` joins a relative main path against `/` (as `load_main_config` does) and returns `main_name` joined. The include-conflict check iterates `AutoSave` sections in store order and `options()` order (own options, then `[DEFAULT]` keys), so the first conflict in that order is the reported one.
+- `apply` is D10: copy main to backup, write_replace temp, rename temp over main. Klipper renames main to backup first, so there is a moment with no main file; here the main file is always old or new. An existing backup of the same stamp is replaced (as `os.rename` does).
+- `SeqClock` scans the directory of the main file with `FileSource::list`; the digits after `-seq` may be 1 to 9 long; `<stem>-seqN.cfg` for a `.cfg` main, `<name>-seqN` otherwise.
+
+Oracle and vector format (`oracle_save.py`): the case is `{"id", "files", "main" (default /v/printer.cfg), "ops", "after_load"}`; `after_load` (an addition to the plan's format) maps a path to new text or `null` and is applied between the load and SAVE_CONFIG. It is how the vectors produce the cases the plan lists as "an unreadable main file" and "an include that does not exist": a real `load_main_config` cannot succeed on such a case, so the file is damaged after the load. `expect` is `{ok, error, set_results, pending, files, restart, reload}`; `set_results` (addition) is 0 per op, or -1 where `add_section("DEFAULT")` raised `ValueError`; `reload` is the full `oracle_reader.load_real` result of the main file after the call. `time.strftime` is replaced by a function returning `-20260101_120000`. The C++ test compares `ok`, `error`, `set_results`, `pending`, `files` (byte for byte, every file below `/v`), `restart`, and from `reload` the fields `ok`, `sections`, `defaults` and, when the reload fails, the error class and text.
+
+Deviations and findings:
+- The red step ran after the implementation was written, with `save.h` hidden and a fresh name (`cfg16red`): `fatal error: ph/cfg/save.h: No such file or directory`, as in Tasks 5 to 15.
+- The plan asks for `>= 120` cases; there are 251: 60 fixed-seed random `set`/`remove_section` sequences over five top files, the rest hand-written (value shapes, existing and corrupt blocks, includes, name rules, pending shapes, `after_load` damage).
+- Cases found while writing the vectors that differ from what one would assume: a header on line 1 makes the existing block corrupt in `cmd_SAVE_CONFIG` too (its lines 2 and 3 start with `\n#*# `); a CR inside a value is written as it is and the file does not read back (Klipper's text-mode open turns it into a newline, so the reload error is `ParsingError`); two headers in the top file give the corruption error, also for a state that has sections.
+- The vectors were first generated on the laptop (one run of 0.6 s under `nice prlimit`, after two cluster attempts failed on two invalid cases of mine: a BOM first line and an option before the first header), then `--check save` was run on the cluster (`jogelab-py.sh`, native on jogewindows): `ok: save 251 cases`.
+- The default ctest count is 8 (Task 13).
+- `JOGELAB_NODE=jogewindows` was set for every build (the macstudio GCC 15 `-Werror=free-nonheap-object` problem recorded in Task 13).
+
+Results on the cluster (job name cfg16): `./cfg_tests save`, `autosave` and `store`: 2563 passed, 0 failed for the first filter (the vector replay is 2550 of them), 144 passed for `autosave`, 12 passed for `store`; default run `100% tests passed, 0 tests failed out of 8`.
