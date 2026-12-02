@@ -14,6 +14,7 @@
 //   cfg_diff explain <kind> <file> <id>             the host's full result for one fuzz line, to diff against gen_fuzz.py --explain
 //   cfg_diff measure <chains-dir> <name>            gate G8: peak heap (allocation counter), the most text open at once and bytes per second of 20 loads
 //   cfg_diff fuzzcrash <seconds> <seed>             random mutations of the synthetic seeds through the loader and its readers, no oracle
+//   cfg_diff selftest                               the judging of the host-refused class on made-up counts (gate C1)
 //   cfg_diff gate <test/cfg dir>                    every comparison of tasks 8-17 over the files found below the directory, printed as the gate table (G1-G6, G8)
 // Last line: class counts: exact=<n> host-refused=<n> inexact=<n> mismatch=<n>; exit status 1 on any mismatch.
 #include "alloc_count.h"
@@ -80,9 +81,50 @@ struct Counts {
     }
 };
 
+// The host-only error codes of the cases the host refused (Verdict::HostRefused): the `what` of such a verdict is the JSON array of the codes
+// (possibly cut off at a few hundred bytes, so the codes are read as text, not parsed). A case counts once for each distinct code it carries.
+struct Refusals {
+    std::map<std::string, size_t> by_code;
+    void add(const std::string& what) {
+        std::set<std::string> seen;
+        for (size_t p = what.find("\"ph-"); p != std::string::npos; p = what.find("\"ph-", p + 1)) {
+            const size_t q = what.find('"', p + 1);
+            if (q == std::string::npos) break;
+            seen.insert(what.substr(p + 1, q - p - 1));
+        }
+        if (seen.empty()) seen.insert("<no code>");
+        for (const std::string& c : seen) ++by_code[c];
+    }
+    std::string list() const {
+        std::string t;
+        for (const auto& kv : by_code) t += (t.empty() ? "" : ",") + kv.first + "=" + std::to_string(kv.second);
+        return t.empty() ? "none" : t;
+    }
+    // codes outside kRefusalAllowList, "" when every code is allowed
+    std::string outside_allow_list() const;
+    void merge(const Refusals& o) {
+        for (const auto& kv : o.by_code) by_code[kv.first] += kv.second;
+    }
+};
+
+// The host-only refusals that may occur on valid-for-Klipper input: a name or path the host cannot carry (non-ASCII section or option
+// names, a NUL in a path) and the documented limits of ph::cfg::Limits. Any other code (or none) fails the gate.
+const char* const kRefusalAllowList[] = {"ph-nonascii-name", "ph-nul-in-path", "ph-limit-depth", "ph-limit-file", "ph-limit-files",
+                                         "ph-limit-glob",    "ph-limit-line",   "ph-limit-options", "ph-limit-sections", "ph-limit-text"};
+
+std::string Refusals::outside_allow_list() const {
+    std::string t;
+    for (const auto& kv : by_code) {
+        bool ok = false;
+        for (const char* a : kRefusalAllowList) ok = ok || kv.first == a;
+        if (!ok) t += (t.empty() ? "" : ",") + kv.first;
+    }
+    return t;
+}
+
 const std::vector<std::string> kFields = {"files", "sections", "defaults", "raw_config", "autosave", "warnings"};
 
-int cmd_reader(int argc, char** argv, Counts* counts_out = nullptr, int* total_out = nullptr) {
+int cmd_reader(int argc, char** argv, Counts* counts_out = nullptr, int* total_out = nullptr, Refusals* refs_out = nullptr) {
     Counts n;
     int total = 0;
     bool via_pack = false;
@@ -105,7 +147,10 @@ int cmd_reader(int argc, char** argv, Counts* counts_out = nullptr, int* total_o
             cfgt::Mismatch m = cfgt::compare_result(c["expect"], r, kFields);
             n.add(m.verdict);
             if (m.verdict == cfgt::Verdict::Mismatch) std::printf("%s: MISMATCH %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
-            if (m.verdict == cfgt::Verdict::HostRefused) OUT("%s: host-refused %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
+            if (m.verdict == cfgt::Verdict::HostRefused) {
+                OUT("%s: host-refused %s\n", c["id"].get<std::string>().c_str(), m.what.c_str());
+                if (refs_out) refs_out->add(m.what);
+            }
         }
     }
     OUT("%d cases%s\n", total, via_pack ? " via pack" : "");
@@ -115,7 +160,7 @@ int cmd_reader(int argc, char** argv, Counts* counts_out = nullptr, int* total_o
     return n.mismatch ? 1 : 0;
 }
 
-int cmd_chains(int argc, char** argv, Counts* counts_out = nullptr, size_t* chains_out = nullptr) {
+int cmd_chains(int argc, char** argv, Counts* counts_out = nullptr, size_t* chains_out = nullptr, Refusals* refs_out = nullptr) {
     std::string image, pack_path;
     bool via_pack = false;
     if (argc >= 2 && std::string(argv[0]) == "--pack") {
@@ -180,6 +225,10 @@ int cmd_chains(int argc, char** argv, Counts* counts_out = nullptr, size_t* chai
         cfgt::Mismatch m = cfgt::compare_result(expected, r, kFields);
         n.add(m.verdict);
         ++compared;
+        if (m.verdict == cfgt::Verdict::HostRefused) {
+            std::printf("%s: host-refused %s\n", name.c_str(), m.what.c_str());  // never expected on a real chain: always printed
+            if (refs_out) refs_out->add(m.what);
+        }
         if (m.verdict == cfgt::Verdict::Mismatch) {
             std::printf("%s: MISMATCH %s\n", name.c_str(), m.what.c_str());
         } else if (g_quiet) {
@@ -347,25 +396,34 @@ int cmd_macros(int argc, char** argv, size_t* nmacros = nullptr, size_t* ndelaye
     auto mismatch = [&](const std::string& what) {
         if (++bad <= 10) std::printf("MISMATCH %s\n", what.c_str());
     };
+    std::vector<std::string> host_errors;  // the Klipper-class error texts of the host's macro_specs, in order
     for (const ph::cfg::Diag& d : report.diags)
-        if (d.sev == ph::cfg::Sev::Error) mismatch("error in section '" + d.section + "': " + d.klipper_text);
+        if (d.sev == ph::cfg::Sev::Error) host_errors.push_back(d.klipper_text);
     const json got = cfgt::specs_json(macros, delayed);
-    for (const char* kind : {"macros", "delayed"}) {
-        const json& e = expected[kind];
-        const json& g = got[kind];
-        if (e.size() != g.size()) {
-            mismatch(std::string(kind) + " count: expected " + std::to_string(e.size()) + " got " + std::to_string(g.size()));
-            continue;
-        }
-        for (size_t i = 0; i < e.size(); ++i) {
-            for (auto it = e[i].begin(); it != e[i].end(); ++it) {
-                const std::string field = it.key();
-                bool same = g[i].contains(field);
-                if (same && field == "initial_duration") same = it.value().get<double>() == g[i][field].get<double>();
-                else if (same) same = it.value() == g[i][field];
-                if (!same) mismatch(std::string(kind) + "[" + std::to_string(i) + "] " + e[i]["section"].get<std::string>() + " field " + field);
+    // `expect` holds {"macros": [...], "delayed": [...]}: the macros_raw golden (a hand extraction) and, below, the specs of the real
+    // GCodeMacro and DelayedGcode classes from the tracker file. Every field of the expected entries must equal the host's.
+    auto compare_specs = [&](const json& expect, const std::string& what) {
+        for (const char* kind : {"macros", "delayed"}) {
+            const json& e = expect[kind];
+            const json& g = got[kind];
+            if (e.size() != g.size()) {
+                mismatch(what + " " + kind + " count: expected " + std::to_string(e.size()) + " got " + std::to_string(g.size()));
+                continue;
+            }
+            for (size_t i = 0; i < e.size(); ++i) {
+                for (auto it = e[i].begin(); it != e[i].end(); ++it) {
+                    const std::string field = it.key();
+                    bool same = g[i].contains(field);
+                    if (same && field == "initial_duration") same = it.value().get<double>() == g[i][field].get<double>();
+                    else if (same) same = it.value() == g[i][field];
+                    if (!same) mismatch(what + " " + kind + "[" + std::to_string(i) + "] " + e[i]["section"].get<std::string>() + " field " + field);
+                }
             }
         }
+    };
+    compare_specs(expected, "macros_raw");
+    if (argc == 3) {
+        for (const std::string& t : host_errors) mismatch("error: " + t);
     }
     OUT("macros: %zu delayed: %zu mismatches: %d\n", macros.size(), delayed.size(), bad);
     if (nmacros) *nmacros = macros.size();
@@ -377,6 +435,9 @@ int cmd_macros(int argc, char** argv, size_t* nmacros = nullptr, size_t* ndelaye
             return 2;
         }
         const json t = json::parse(tf);
+        // the real classes' specs and errors (oracle_specs.py --chain), not only the tracker
+        compare_specs(t["specs"], "real classes");
+        if (json(host_errors) != t["errors"]) mismatch("errors: the real classes report " + t["errors"].dump() + ", the host " + json(host_errors).dump());
         const json want = t["tracker"], have = cfgt::tracker_json(tracker);
         int tbad = 0;
         if (want.size() != have.size()) {
@@ -426,7 +487,8 @@ const char* kind_of_file(const std::string& name) {
 }
 
 // Replays one fuzz file; returns the number of lines. `catalogue` (reader files) counts the Klipper error texts of the design catalogue.
-size_t fuzz_file(const std::string& kind, const std::string& path, const cfgt::FuzzEnv& env, Counts& n, std::map<std::string, size_t>* catalogue, int& printed) {
+size_t fuzz_file(const std::string& kind, const std::string& path, const cfgt::FuzzEnv& env, Counts& n, std::map<std::string, size_t>* catalogue, int& printed,
+                 Refusals* refs = nullptr) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         std::printf("cannot open %s\n", path.c_str());
@@ -443,6 +505,7 @@ size_t fuzz_file(const std::string& kind, const std::string& path, const cfgt::F
         ++lines;
         const cfgt::FuzzResult r = cfgt::fuzz_check(kind, line, env);
         n.add(r.verdict);
+        if (r.verdict == cfgt::Verdict::HostRefused && refs) refs->add(r.what);
         if (r.verdict == cfgt::Verdict::Mismatch && printed < 20) {
             ++printed;
             std::printf("%s: MISMATCH %s\n", line["id"].get<std::string>().c_str(), r.what.c_str());
@@ -474,9 +537,11 @@ int cmd_fuzz(int argc, char** argv) {
     Counts n;
     int printed = 0;
     size_t total = 0;
-    for (const std::string& p : files) total += fuzz_file(kind, p, env, n, nullptr, printed);
+    Refusals refs;
+    for (const std::string& p : files) total += fuzz_file(kind, p, env, n, nullptr, printed, &refs);
     std::printf("fuzz %s: %zu cases\n", kind.c_str(), total);
     n.print();
+    std::printf("host-refused by code: %s\n", refs.list().c_str());
     return n.mismatch ? 1 : 0;
 }
 
@@ -767,6 +832,7 @@ int cmd_fuzzcrash(int argc, char** argv) {
 
 // ---- the gate
 int g_gate_fail = 0;
+Counts g_vector_counts;  // the class counts of the G1 reader vectors: the pack path (G5) must reproduce them
 
 void gate_line(const char* id, const std::string& text, bool pass, const std::string& criterion) {
     std::printf("%-24s %s   [%s]\n", id, text.c_str(), pass ? "ok" : ("FAIL: " + criterion).c_str());
@@ -777,6 +843,25 @@ std::string cnt(const Counts& c) {
     return "exact=" + std::to_string(c.exact) + " host-refused=" + std::to_string(c.host_refused) + " inexact=" + std::to_string(c.inexact) +
            " mismatch=" + std::to_string(c.mismatch);
 }
+
+// Gate C1: the bounds on the host-refused class. The comparison itself stops at the first host-only error, so these counts are the only
+// thing that notices a loader that refuses what Klipper accepts. Returns "" when the class is within bounds, else what is wrong.
+//   refused_exact / inexact_exact < 0: no bound; otherwise the counts must equal them.
+//   ceiling_ppm >= 0: host-refused cases must be at most this many per million cases (rounded down, 0 means none).
+std::string refusal_problem(const Counts& c, const Refusals& r, size_t total, long refused_exact, long inexact_exact, long ceiling_ppm) {
+    std::string why;
+    if (refused_exact >= 0 && c.host_refused != refused_exact) why += " host-refused=" + std::to_string(c.host_refused) + " (must be " + std::to_string(refused_exact) + ")";
+    if (inexact_exact >= 0 && c.inexact != inexact_exact) why += " inexact=" + std::to_string(c.inexact) + " (must be " + std::to_string(inexact_exact) + ")";
+    if (ceiling_ppm >= 0 && static_cast<unsigned long long>(c.host_refused) * 1000000ULL > static_cast<unsigned long long>(ceiling_ppm) * total)
+        why += " host-refused " + std::to_string(c.host_refused) + " of " + std::to_string(total) + " is above the ceiling of " + std::to_string(ceiling_ppm) + " per million";
+    const std::string out = r.outside_allow_list();
+    if (!out.empty()) why += " refusal code outside the allow-list: " + out;
+    return why;
+}
+
+// The ceilings of the host-refused share, per million cases, just above what the committed seeds give today: reader small+blocks 1037 of 100000
+// (10370 per million), reader chain 48 of 25004 (1920 per million, all ph-nonascii-name); getter, glob, pins and save 0 (ceiling 0).
+constexpr long kReaderRefusedPpm = 11000, kReaderChainRefusedPpm = 2100;
 
 int cmd_gate(int argc, char** argv) {
     if (argc != 1) {
@@ -791,21 +876,30 @@ int cmd_gate(int argc, char** argv) {
     {  // G1 reader vectors
         Counts c;
         int total = 0;
+        Refusals refs;
         std::string a = D + "/vectors/reader/parser.jsonl", b = D + "/vectors/reader/include.jsonl", d = D + "/vectors/reader/autosave.jsonl";
         char* av[] = {a.data(), b.data(), d.data()};
-        cmd_reader(3, av, &c, &total);
-        gate_line("G1 reader vectors", cnt(c) + " cases=" + std::to_string(total), c.mismatch == 0 && total > 0, "mismatch must be 0");
+        cmd_reader(3, av, &c, &total, &refs);
+        // today's values: 2 host-refused (a non-ASCII name, a NUL in a path), 4 inexact (both fail, the Klipper text has a non-ASCII repr)
+        const std::string why = refusal_problem(c, refs, static_cast<size_t>(total), 2, 4, -1);
+        gate_line("G1 reader vectors", cnt(c) + " cases=" + std::to_string(total) + " refused by code: " + refs.list(), c.mismatch == 0 && total > 0 && why.empty(),
+                  "mismatch must be 0, host-refused exactly 2, inexact exactly 4;" + why);
+        g_vector_counts = c;
     }
     {  // G1 chains via the directory
         Counts c;
         size_t k = 0;
+        Refusals refs;
         std::string g = golden, ch = chains;
         char* av[] = {g.data(), ch.data()};
-        cmd_chains(2, av, &c, &k);
-        gate_line("G1 chains (via dir)", std::to_string(k) + " chains " + cnt(c), c.mismatch == 0 && k >= 17, "mismatch must be 0 and chains >= 17");
+        cmd_chains(2, av, &c, &k, &refs);
+        const std::string why = refusal_problem(c, refs, k, 0, 0, -1);
+        gate_line("G1 chains (via dir)", std::to_string(k) + " chains " + cnt(c), c.mismatch == 0 && k >= 17 && why.empty(),
+                  "mismatch must be 0 and chains >= 17, host-refused and inexact must be 0;" + why);
     }
     {  // G2 reader fuzz
         Counts small, chain;
+        Refusals small_refs, chain_refs;
         std::map<std::string, size_t> catalogue;
         size_t ns = 0, nc = 0;
         int printed = 0;
@@ -819,13 +913,20 @@ int cmd_gate(int argc, char** argv) {
             if (const char* k = kind_of_file(p.filename().string())) by_kind[k].push_back(p);
         for (const fs::path& p : by_kind["reader"]) {
             const bool is_chain = p.filename().string().find("-chain") != std::string::npos;
-            const size_t lines = fuzz_file("reader", p.string(), env, is_chain ? chain : small, &catalogue, printed);
+            const size_t lines = fuzz_file("reader", p.string(), env, is_chain ? chain : small, &catalogue, printed, is_chain ? &chain_refs : &small_refs);
             (is_chain ? nc : ns) += lines;
         }
         Counts sum = small;
         sum.exact += chain.exact, sum.host_refused += chain.host_refused, sum.inexact += chain.inexact, sum.mismatch += chain.mismatch;
         gate_line("G2 reader fuzz", "small+blocks " + std::to_string(ns) + " chain " + std::to_string(nc) + " " + cnt(sum), sum.mismatch == 0 && ns >= 100000 && nc >= 25000,
                   "mismatch 0, n >= 100000 and 25000");
+        {  // C1: the host-refused share and the codes (the comparison stops at the first host-only error, so only this bounds the class)
+            const std::string w1 = refusal_problem(small, small_refs, ns, -1, -1, kReaderRefusedPpm);
+            const std::string w2 = refusal_problem(chain, chain_refs, nc, -1, -1, kReaderChainRefusedPpm);
+            gate_line("G2 host-refused", "small+blocks " + std::to_string(small.host_refused) + " of " + std::to_string(ns) + " by code: " + small_refs.list() + "; chain " +
+                                             std::to_string(chain.host_refused) + " of " + std::to_string(nc) + " by code: " + chain_refs.list(),
+                      w1.empty() && w2.empty(), "host-refused share or code out of bounds:" + w1 + w2);
+        }
         static const char* kCat[] = {"Unable to open config file", "Include file '", "Recursive include of config file", "Source contains parsing errors",
                                      "File contains no section headers"};
         for (const char* k : kCat) gate_line("G2 catalogue", std::string(k) + ": " + std::to_string(catalogue[k]), catalogue[k] >= 20, "every count >= 20");
@@ -834,21 +935,29 @@ int cmd_gate(int argc, char** argv) {
         bool pass = true;
         const std::map<std::string, size_t> need = {{"getter", 100000}, {"glob", 50000}, {"pins", 50000}, {"save", 20000}};
         Counts all;
+        Refusals refs_all;
+        std::string refused_detail, refused_why;
         size_t chain_saves = 0;
         for (const char* k : {"getter", "glob", "pins", "save"}) {
             size_t n = 0;
             Counts c;
+            Refusals refs;
+            size_t all_lines = 0;
             for (const fs::path& p : by_kind[k]) {
                 const bool is_chain = p.filename().string().find("-chain") != std::string::npos;
-                const size_t lines = fuzz_file(k, p.string(), env, c, nullptr, printed);
+                const size_t lines = fuzz_file(k, p.string(), env, c, nullptr, printed, &refs);
+                all_lines += lines;
                 if (is_chain) chain_saves += lines;
                 else n += lines;
             }
+            refused_detail += std::string(k) + " " + std::to_string(c.host_refused) + " of " + std::to_string(all_lines) + " (" + refs.list() + "); ";
+            refused_why += refusal_problem(c, refs, all_lines, -1, -1, 0);
             detail += std::string(k) + "=" + std::to_string(n) + " ";
             pass = pass && n >= need.at(k);
             all.exact += c.exact, all.host_refused += c.host_refused, all.inexact += c.inexact, all.mismatch += c.mismatch;
         }
         gate_line("G3 getters/glob/pins/save", detail + cnt(all), pass && all.mismatch == 0, "mismatch 0, n >= 100000 / 50000 / 50000 / 20000");
+        gate_line("G3 host-refused", refused_detail + "ceiling 0 for every kind", refused_why.empty(), "a getter, glob, pins or save case was refused by the host:" + refused_why);
         gate_line("G3 save sequences", std::to_string(chain_saves) + " pending-set sequences on real chains", chain_saves >= 1000 && all.mismatch == 0, ">= 1000, mismatch 0");
     }
     {  // G3 vars
@@ -923,17 +1032,21 @@ int cmd_gate(int argc, char** argv) {
     }
     {  // G5 pack path
         Counts cr, cc;
+        Refusals rr, rc_refs;
         int total = 0;
         size_t k = 0;
         const std::string rpk = D + "/../ratos/pack/ratos.rpk";
         std::string a = D + "/vectors/reader/parser.jsonl", b = D + "/vectors/reader/include.jsonl", d = D + "/vectors/reader/autosave.jsonl", p = "--pack";
         char* av[] = {p.data(), a.data(), b.data(), d.data()};
-        cmd_reader(4, av, &cr, &total);
+        cmd_reader(4, av, &cr, &total, &rr);
         std::string r = rpk, g = golden, ch = chains;
         char* cv[] = {p.data(), r.data(), g.data(), ch.data()};
-        cmd_chains(4, cv, &cc, &k);
+        cmd_chains(4, cv, &cc, &k, &rc_refs);
+        const bool same_class_counts = cr.exact == g_vector_counts.exact && cr.host_refused == g_vector_counts.host_refused && cr.inexact == g_vector_counts.inexact;
+        const std::string why_chains = refusal_problem(cc, rc_refs, k, 0, 0, -1);
         gate_line("G5 pack path", "reader vectors (replayed=" + std::to_string(total) + " excluded=0, bytes kept) " + cnt(cr) + "; chains via PackBackend " + std::to_string(k) + " " + cnt(cc),
-                  cr.mismatch == 0 && cc.mismatch == 0 && total > 0 && k >= 17, "mismatch 0");
+                  cr.mismatch == 0 && cc.mismatch == 0 && total > 0 && k >= 17 && same_class_counts && why_chains.empty() && rr.outside_allow_list().empty(),
+                  "mismatch 0; the vectors must give the class counts of G1 (" + cnt(g_vector_counts) + "); chains host-refused and inexact 0;" + why_chains);
     }
     {  // G6 kinds
         size_t k = 0;
@@ -957,9 +1070,51 @@ int cmd_gate(int argc, char** argv) {
     return g_gate_fail ? 1 : 0;
 }
 
+// cfg_diff selftest: the judging of the host-refused class (gate C1) on made-up counts. The negative runs over real inputs are in
+// host/tools/cfg_oracle/gate_negative.sh.
+int cmd_selftest() {
+    int bad = 0;
+    auto expect = [&](bool cond, const char* what) {
+        if (!cond) {
+            std::printf("selftest FAIL: %s\n", what);
+            ++bad;
+        }
+    };
+    Counts c;
+    c.exact = 90, c.host_refused = 2, c.inexact = 4;
+    Refusals ok_refs;
+    ok_refs.add("[\"ph-nonascii-name\"]");
+    ok_refs.add("[\"ph-nul-in-path\",\"ph-limit-text\"]");
+    expect(ok_refs.by_code.size() == 3 && ok_refs.by_code["ph-limit-text"] == 1, "codes are read from the host array");
+    expect(refusal_problem(c, ok_refs, 100, 2, 4, -1).empty(), "today's vector counts pass");
+    expect(!refusal_problem(c, ok_refs, 100, 1, 4, -1).empty(), "a different host-refused count fails");
+    expect(!refusal_problem(c, ok_refs, 100, 2, 3, -1).empty(), "a different inexact count fails");
+    expect(!refusal_problem(c, ok_refs, 100, 0, 0, -1).empty(), "chains: any refusal or inexact fails");
+    expect(refusal_problem(c, ok_refs, 1000, -1, -1, 2000).empty(), "2 of 1000 is at the ceiling of 2000 per million");
+    expect(!refusal_problem(c, ok_refs, 1000, -1, -1, 1999).empty(), "2 of 1000 is above 1999 per million");
+    Counts none;
+    none.exact = 100;
+    expect(refusal_problem(none, Refusals(), 100, -1, -1, 0).empty(), "no refusal passes a ceiling of 0");
+    Counts one = none;
+    one.host_refused = 1;
+    Refusals spurious;
+    spurious.add("[\"ph-limit-depth\"]");
+    expect(!refusal_problem(one, spurious, 100000, -1, -1, 0).empty(), "one refusal fails a ceiling of 0");
+    Refusals odd;
+    odd.add("[\"ph-made-up\"]");
+    expect(odd.outside_allow_list() == "ph-made-up", "a code outside the allow-list is named");
+    expect(!refusal_problem(one, odd, 100000, -1, -1, 100000).empty(), "a code outside the allow-list fails even below the ceiling");
+    Refusals cut;
+    cut.add("[\"ph-limit-text\",\"ph-lim");  // a cut-off array: the code that is whole is read, the cut one is not a code
+    expect(cut.by_code.size() == 1 && cut.by_code.count("ph-limit-text") == 1, "a cut-off array does not invent a code");
+    std::printf("selftest: %s\n", bad ? "FAIL" : "ok");
+    return bad ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "selftest") return cmd_selftest();
     if (argc >= 2 && std::string(argv[1]) == "reader") return cmd_reader(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "chains") return cmd_chains(argc - 2, argv + 2);
     if (argc >= 2 && std::string(argv[1]) == "kinds") return cmd_kinds(argc - 2, argv + 2);

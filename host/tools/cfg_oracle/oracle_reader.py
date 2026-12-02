@@ -60,6 +60,10 @@ def load_real(main_real, to_v):
     cap = _Capture()
     root = logging.getLogger()
     old_level = root.level
+    # Several oracle modules call logging.disable(CRITICAL) at import (to keep Klipper's logging.exception quiet), which also stops
+    # every record from reaching this handler; the real warnings must be captured whichever module was imported first.
+    old_disable = logging.root.manager.disable
+    logging.disable(logging.NOTSET)
     root.addHandler(cap)
     root.setLevel(logging.DEBUG)
     _state['files'] = []
@@ -85,6 +89,7 @@ def load_real(main_real, to_v):
     finally:
         root.removeHandler(cap)
         root.setLevel(old_level)
+        logging.disable(old_disable)
         _state['files'] = None
     return res
 
@@ -128,6 +133,13 @@ def _selftest():
                                  '#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n'
                                  '#*# [b]\n#*# q = 3\n'}, 'main': '/v/p.cfg'},
     ]
+    # a module that disables logging at import (oracle_pins does) must not blind the capture: the corruption warning is still seen
+    import oracle_pins  # noqa: F401
+    assert logging.root.manager.disable == logging.CRITICAL
+    corrupt = {'id': 'corrupt', 'files': {'/v/p.cfg': '[a]\nx: 1\n#*# stray autosave line\n'}, 'main': '/v/p.cfg'}
+    rc = run_case(corrupt)
+    assert rc['warnings'] == ["Can't read autosave from config file - autosave state corrupted"], rc
+    assert logging.root.manager.disable == logging.CRITICAL   # restored after the capture
     r = [run_case(c) for c in cases]
     assert r[0]['ok'] and r[0]['sections'] == [{'name': 'a', 'options': [['x', '1'], ['y', '2']]}], r[0]
     assert r[1]['files'] == ['/v/p.cfg', '/v/i.cfg'] and r[1]['sections'][0]['options'] == [['x', '1'], ['z', '5']], r[1]
