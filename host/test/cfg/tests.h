@@ -156,4 +156,21 @@ void test_autosave_set_lowercases_option_and_keeps_section();
 void test_autosave_pending_status_shapes();
 void test_store_write_config_string_default_first_and_tab_continuation();
 
+void test_interp_vectors();
+void test_vars_vectors();
+void test_vars_percent_in_repr_is_set_value_error();
+void test_vars_percent_percent_changes_on_reload();
+void test_vars_missing_interpolation_reference_fails_reload();
+void test_vars_uppercase_name_collides_with_old_lowercase();
+void test_vars_names_lowercased_by_set();
+void test_vars_read_duplicate_key_is_failure();
+void test_vars_read_duplicate_section_is_failure();
+void test_vars_read_missing_section_is_empty_ok();
+void test_vars_read_inline_semicolon_stays_in_value();
+void test_vars_sorted_by_name_byte_order();
+void test_vars_write_format();
+void test_vars_literal_rejected_covers_value_and_syntax_errors();
+void test_vars_nonascii_name_is_host_refused();
+void test_parser_strict_profile_duplicates();
+
 }  // namespace cfgt

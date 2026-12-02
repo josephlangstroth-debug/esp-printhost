@@ -13,7 +13,11 @@
 namespace ph::cfg {
 
 struct ParserProfile {
-    bool inline_prefixes = true;  // Task 17 adds `strict`
+    bool inline_prefixes = true;  // Klipper: inline_comment_prefixes=(';', '#'); configparser.ConfigParser(): none
+    // configparser strict=True: a section header seen twice in one buffer and an option seen twice in one section of one buffer
+    // stop the read at once with DuplicateSection / DuplicateOption (a pending ParsingError is dropped, as Python raises instead).
+    // [DEFAULT] may be repeated; its options may not. Klipper's own parser is not strict (the default).
+    bool strict = false;
 };
 struct HostIssue {
     std::string code;  // "ph-nonascii-name", "ph-limit-line", "ph-limit-sections", ...
@@ -21,8 +25,8 @@ struct HostIssue {
     std::string text;
 };
 struct ReadStatus {
-    enum Code { Ok, ParsingError, MissingSectionHeader } code = Ok;
-    std::string text;             // Python's str(e); empty when Ok
+    enum Code { Ok, ParsingError, MissingSectionHeader, DuplicateSection, DuplicateOption } code = Ok;
+    std::string text;             // Python's str(e); empty when Ok (not reproduced for the two duplicate codes: `loadVariables` replaces it)
     bool inexact = false;         // the text contains a repr of non-ASCII
     std::vector<HostIssue> host;  // refusals of the host; parsing went on after each
 };

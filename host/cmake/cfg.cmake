@@ -20,6 +20,7 @@ add_library(ph_cfg STATIC
     src/cfg/pack.cpp
     src/cfg/snapshot.cpp
     src/cfg/save.cpp
+    src/cfg/interp.cpp
     # py_num.cpp is compiled into ph_cfg directly (it includes only py_num.h and the standard library), so ph_cfg stays free of kjinja.
     # A target that links ph_gcode_rt as well sees the same source twice: the first archive in link order wins, which is harmless.
     src/gcode_rt/py_num.cpp)
@@ -28,7 +29,7 @@ target_include_directories(ph_cfg PUBLIC include)
 add_library(ph_cfg_pc STATIC src/cfg/dir_backend.cpp)
 target_link_libraries(ph_cfg_pc PUBLIC ph_cfg)
 # ph_cfg_gcrt: the part of the loader that needs the macro runtime's spec types (ph_gcode_rt, and through it the template engine).
-add_library(ph_cfg_gcrt STATIC src/cfg/specs.cpp)
+add_library(ph_cfg_gcrt STATIC src/cfg/specs.cpp src/cfg/savevars.cpp)
 target_link_libraries(ph_cfg_gcrt PUBLIC ph_cfg ph_gcode_rt)
 # ph_cfg_testkit: test-side helpers that turn loader state into the JSON of the oracle results (nlohmann/json is test-only and a SYSTEM header).
 add_library(ph_cfg_testkit STATIC test/cfg/result_json.cpp test/cfg/compare.cpp test/cfg/pack_writer.cpp test/cfg/sha256.cpp)
@@ -50,7 +51,8 @@ add_executable(cfg_tests test/cfg/main.cpp
     test/cfg/test_policy.cpp
     test/cfg/test_pack.cpp
     test/cfg/test_specs.cpp
-    test/cfg/test_save.cpp)
+    test/cfg/test_save.cpp
+    test/cfg/test_savevars.cpp)
 target_link_libraries(cfg_tests ph_cfg_testkit ph_cfg_gcrt ph_cfg_pc ph_cfg)
 target_include_directories(cfg_tests SYSTEM PRIVATE third_party)
 target_compile_definitions(cfg_tests PRIVATE CFGT_VECTOR_DIR="${CMAKE_CURRENT_LIST_DIR}/../test/cfg/vectors")

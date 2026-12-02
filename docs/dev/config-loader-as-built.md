@@ -580,3 +580,32 @@ Deviations and findings:
 - `JOGELAB_NODE=jogewindows` was set for every build (the macstudio GCC 15 `-Werror=free-nonheap-object` problem recorded in Task 13).
 
 Results on the cluster (job name cfg16): `./cfg_tests save`, `autosave` and `store`: 2563 passed, 0 failed for the first filter (the vector replay is 2550 of them), 144 passed for `autosave`, 12 passed for `store`; default run `100% tests passed, 0 tests failed out of 8`.
+
+## Task 17: [save_variables]: strict parser profile, BasicInterpolation and VariablesFile
+
+Files: `host/include/ph/cfg/interp.h`, `host/src/cfg/interp.cpp` (in `ph_cfg`, strings only); `host/include/ph/cfg/savevars.h`, `host/src/cfg/savevars.cpp` (in `ph_cfg_gcrt`); `ParserProfile::strict` in `reader.h` and `reader.cpp`; `host/test/cfg/test_savevars.cpp` (16 tests); `host/tools/cfg_oracle/oracle_vars.py`; `host/test/cfg/vectors/unit/interp.jsonl` (71 cases) and `vars.jsonl` (158 cases: 79 `read`, 79 `save`), manifest rows in `unit.sha256`; changed: `host/cmake/cfg.cmake`, `host/test/cfg/{tests.h,main.cpp}`, `host/tools/cfg_oracle/{gen_unit_vectors.py,README.md}`.
+
+Interfaces as built (namespace `ph::cfg`), the plan's block with the additions listed below:
+- `ParserProfile::strict` (default false). `ReadStatus::Code` gained `DuplicateSection` and `DuplicateOption`; `ReadStatus::text` is empty for both (Python's text is not observable through `loadVariables`). The profile of `configparser.ConfigParser()` is `{inline_prefixes = false, strict = true}`.
+- `bool interp_before_set_ok(string_view)`, `bool interp_before_get(string_view, const std::function<std::optional<std::string>(string_view)>& lookup, std::string& out)`. `lookup` receives the ASCII-lower-cased name and returns the RAW text of the option (Python's `map[var]`), which is interpolated in turn only when it contains a `%`.
+- `savevars.h`: `VarEntry`, `VarsRead`, `variables_read`, `SaveVarCode`, `SaveVarResult`, `variables_save` exactly as the plan. Addition: `VarsRead::host_refused`, true when a section or option name, or the name of a `%(name)s` reference, has a byte >= 0x80 (Python lower-cases with Unicode rules, the host with ASCII rules). Any `ReadStatus::host` issue sets it. `variables_save` returns `HostRefusedName` when ANY name of the new dictionary (an old one too) has a byte >= 0x80.
+
+Behaviour that later tasks need:
+- Strict mode follows `_read` exactly: a second non-DEFAULT header in one buffer fails at once; `[DEFAULT]` may be repeated but its options may not repeat (also across two `[DEFAULT]` headers); the duplicate test runs after `optionxform` (`A` then `a` fails); a duplicate stops the read and drops a pending `ParsingError`.
+- `ConfigParser.items('Variables')` order is [DEFAULT] options FIRST (a section option that overrides a default keeps the default's position), then the section's own others. The plan's text said "own options, then [DEFAULT]": that is wrong, the vectors (`read_default_overridden_by_section`, `read_same_name_in_default_and_section_order`) record the real order and `VarsRead::vars` follows it. The order is only visible in `vars` order, since the dictionary is keyed by name.
+- `variables_read` takes the file text; text mode is reproduced inside it (invalid UTF-8 fails, CRLF and lone CR become LF). The caller must not translate. A missing file is the empty text.
+- A value such as `1 # x` is a valid Python literal (Python's own comment), so `a = 1 # x` loads as 1; `a = 1 ; x` fails. Values are not cut at `#` or `;` (no inline prefixes).
+- `save` with a name that sorts equal after lower-casing (`Foo` and `foo`): the later pair in sorted byte order wins, i.e. the OLD lower-case value. A name starting with `#` or `;` is written as a comment line and the variable disappears on reload (`ok`, but absent); a name like `[a]` becomes a section header on reload (`ok`, absent); an empty name, a newline in a name, make the reload fail.
+- The oracle runs the REAL `SaveVariables` class (not a quoted copy): `read` writes the text to a scratch file and constructs it, `save` constructs it over an empty file, sets `allVariables` from `current` and calls the real `cmd_SAVE_VARIABLE` with a gcmd whose `get` returns the case's name and value. `common.load_klipper('save_variables')` already verifies the file against `refs.sha256`, so no line-range hash is needed. The exception classes of `ast.literal_eval` are learned first, so a `SyntaxError` is recorded as `{"code": "literal", "python_class": "SyntaxError"}`; the C++ test accepts `LiteralRejected` for both (deviation V1). The vectors contain no case where Python accepts a literal that `py_literal_eval` rejects.
+
+Deviations and findings:
+- The red step ran after the implementation was written, with `interp.h` hidden and a fresh name (`cfg17red`): `fatal error: ph/cfg/interp.h: No such file or directory`, as in Tasks 5 to 16.
+- Plan said `items` gives "own options, then [DEFAULT]": corrected above (the oracle says [DEFAULT] first).
+- Plan said `vars` case `save "%(x)s"` has `code: reload`: it does when there is no `x`; with an existing `x` the reference resolves and the save is ok (both cases are in the vectors).
+- Counts: 71 interp cases (plan >= 40) and 158 vars cases (plan >= 90). The generator asserts both floors.
+- The test count is 16: the plan's 15 names plus `vars_vectors` is already among them; `interp_vectors` and `parser_strict_profile_duplicates` complete the list.
+- Not compared with Python (host-refused or out of scope): names with a byte >= 0x80, sets, bytes and complex literals, tuple dictionary keys and ints beyond int64 (all in the `py_literal_eval` deviation list), deep nesting. No vector contains them; hand tests cover the non-ASCII refusal.
+- Vectors were generated on the laptop (about 1 s each under `nice prlimit`, 229 small cases, no batch to split); `--check interp` and `--check vars` print `ok: interp 71 cases`, `ok: vars 158 cases`.
+- The default ctest count is 8; `JOGELAB_NODE=jogewindows` was set for every build.
+
+Results on the cluster (job name cfg17): `./cfg_tests interp` 99 passed, `./cfg_tests vars` 500 passed, `./cfg_tests parser` 216 passed, 0 failed each; default run `100% tests passed, 0 tests failed out of 8`.

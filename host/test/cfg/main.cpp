@@ -154,6 +154,22 @@ const TestEntry kTests[] = {
     {"autosave_set_lowercases_option_and_keeps_section", cfgt::test_autosave_set_lowercases_option_and_keeps_section},
     {"autosave_pending_status_shapes", cfgt::test_autosave_pending_status_shapes},
     {"store_write_config_string_default_first_and_tab_continuation", cfgt::test_store_write_config_string_default_first_and_tab_continuation},
+    {"interp_vectors", cfgt::test_interp_vectors},
+    {"vars_vectors", cfgt::test_vars_vectors},
+    {"vars_percent_in_repr_is_set_value_error", cfgt::test_vars_percent_in_repr_is_set_value_error},
+    {"vars_percent_percent_changes_on_reload", cfgt::test_vars_percent_percent_changes_on_reload},
+    {"vars_missing_interpolation_reference_fails_reload", cfgt::test_vars_missing_interpolation_reference_fails_reload},
+    {"vars_uppercase_name_collides_with_old_lowercase", cfgt::test_vars_uppercase_name_collides_with_old_lowercase},
+    {"vars_names_lowercased_by_set", cfgt::test_vars_names_lowercased_by_set},
+    {"vars_read_duplicate_key_is_failure", cfgt::test_vars_read_duplicate_key_is_failure},
+    {"vars_read_duplicate_section_is_failure", cfgt::test_vars_read_duplicate_section_is_failure},
+    {"vars_read_missing_section_is_empty_ok", cfgt::test_vars_read_missing_section_is_empty_ok},
+    {"vars_read_inline_semicolon_stays_in_value", cfgt::test_vars_read_inline_semicolon_stays_in_value},
+    {"vars_sorted_by_name_byte_order", cfgt::test_vars_sorted_by_name_byte_order},
+    {"vars_write_format", cfgt::test_vars_write_format},
+    {"vars_literal_rejected_covers_value_and_syntax_errors", cfgt::test_vars_literal_rejected_covers_value_and_syntax_errors},
+    {"vars_nonascii_name_is_host_refused", cfgt::test_vars_nonascii_name_is_host_refused},
+    {"parser_strict_profile_duplicates", cfgt::test_parser_strict_profile_duplicates},
 };
 }  // namespace
 

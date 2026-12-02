@@ -7,7 +7,9 @@
 #include "ph/cfg/pyrules.h"
 
 #include <cstdio>
+#include <set>
 #include <string>
+#include <utility>
 
 namespace ph::cfg {
 
@@ -111,6 +113,11 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
     uint32_t lineno = 0;
     size_t pos = 0;
     bool missing = false;
+    // strict profile: elements_added of _read (sections other than [DEFAULT], and (section, option) pairs)
+    ReadStatus::Code dup = ReadStatus::Ok;
+    std::set<std::string> sections_added;
+    std::set<std::pair<std::string, std::string>> options_added;
+    std::string cur_name;
     while (pos < text.size()) {
         size_t nl = text.find('\n', pos);
         size_t end = nl == std::string_view::npos ? text.size() : nl + 1;
@@ -159,6 +166,11 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
         std::string_view oname, oval;
         if (match_header(value, header)) {
             flush();
+            if (prof_.strict && header != "DEFAULT" && !sections_added.emplace(header).second) {
+                dup = ReadStatus::DuplicateSection;
+                break;
+            }
+            cur_name.assign(header);
             if (has_high_byte(header)) issue("ph-nonascii-name", lineno, "section name has a byte >= 0x80");
             cursect = &store_.open_section(header, Origin{file, first_line + lineno - 1});
             note_overflow(lineno);
@@ -174,6 +186,10 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
             flush();
             if (oname.empty()) bad_line(lineno, line);
             std::string lname = ascii_lower(oname);
+            if (prof_.strict && !options_added.emplace(cur_name, lname).second) {
+                dup = ReadStatus::DuplicateOption;
+                break;
+            }
             if (has_high_byte(oname)) issue("ph-nonascii-name", lineno, "option name has a byte >= 0x80");
             Origin where{file, first_line + lineno - 1};
             std::string_view v = py_strip(oval);
@@ -193,14 +209,16 @@ ReadStatus ParserCore::read(std::string_view text, std::string_view source, uint
     }
     flush();  // finally: _join_multiline_values()
     note_overflow(lineno);
-    if (missing) {
+    if (dup != ReadStatus::Ok) {
+        rs.code = dup;  // Python raises at once: a pending ParsingError and the text are dropped
+    } else if (missing) {
         rs.code = ReadStatus::MissingSectionHeader;
         rs.text = err_text;
     } else if (have_err) {
         rs.code = ReadStatus::ParsingError;
         rs.text = err_text;
     }
-    rs.inexact = inexact && rs.code != ReadStatus::Ok;
+    rs.inexact = inexact && rs.code != ReadStatus::Ok && dup == ReadStatus::Ok;
     return rs;
 }
 

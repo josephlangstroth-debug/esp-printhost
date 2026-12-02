@@ -1090,8 +1090,241 @@ def section_save():
     return cases
 
 
+def section_interp():
+    """configparser.BasicInterpolation before_set / before_get (the real class, oracle_vars.py). Invented names only."""
+    sys.path.insert(0, HERE)
+    import oracle_vars
+    cases = []
+
+    def add(name, op, value, section=None, defaults=None):
+        case = {'id': '%s_%d' % (name, len(cases)), 'op': op, 'value': value}
+        if op == 'get':
+            case['section'] = section or {}
+            if defaults:
+                case['defaults'] = defaults
+        case['expect'] = oracle_vars.run_case(case)
+        cases.append(case)
+
+    for name, v in [('plain', 'abc'), ('empty', ''), ('single_percent', '100%'), ('double_percent', '100%%'), ('triple_percent', '%%%'),
+                    ('four_percent', '%%%%'), ('reference', '%(a)s'), ('reference_wrong_end', '%(a)x'), ('reference_no_end', '%(a'),
+                    ('reference_no_s', '%(a)'), ('reference_empty', '%()s'), ('lone_percent_end', 'x%'), ('percent_space', '% d'),
+                    ('percent_newline', '%\n'), ('reference_then_percent', '%(a)s%'), ('reference_then_escape', '%(a)s%%'),
+                    ('two_references', '%(a)s%(b)s'), ('escape_before_paren', '%%(a)s'), ('reference_extra_s', '%(a)ss'),
+                    ('reference_space_name', '%(a b)s'), ('reference_newline_name', '%(a\nb)s'), ('reference_capital', '%(A)s'),
+                    ('percent_inside_name', '%(%%a)s'), ('nested_paren', '%(a(b)s)s'), ('quote_value', "'50%'"), ('quote_value_ok', "'50%%'"),
+                    ('unicode_reference', 'é%(a)s'), ('unicode_percent', 'é%é'), ('only_paren', '(a)s'), ('percent_paren_only', '%('),
+                    ('percent_digit', '%1'), ('percent_s', '%s'), ('percent_d_paren', '%d(a)s')]:
+        add('set_' + name, 'set', v)
+
+    sec = {'a': 'one', 'b': 'two%%', 'c': '%(a)s-%(b)s', 'loop1': '%(loop2)s', 'loop2': '%(loop1)s', 'self': '%(self)s',
+           'pct': '100%%', 'raw': '5%', 'bad': '%(missing)s', 'x1': '%(x2)s', 'x2': '%(x3)s', 'x3': '%(x4)s', 'x4': '%(x5)s',
+           'x5': '%(x6)s', 'x6': '%(x7)s', 'x7': '%(x8)s', 'x8': '%(x9)s', 'x9': '%(x10)s', 'x10': 'end', 'y10': '%(x1)s',
+           'nl': 'a\nb', 'emp': ''}
+    for name, v in [('plain', 'abc'), ('empty', ''), ('escape', '100%%'), ('escape_run', '%%%%%%'), ('reference', '%(a)s'),
+                    ('reference_twice', '%(a)s%(a)s'), ('reference_text', '<%(a)s>'), ('reference_capital', '%(A)s'),
+                    ('reference_mixed_case', '%(aB)s'), ('nested', '%(c)s'), ('nested_with_escape', '%(b)s'), ('escape_then_reference', '%%%(a)s'),
+                    ('loop', '%(loop1)s'), ('self_reference', '%(self)s'), ('missing', '%(missing)s'), ('missing_via_other', '%(bad)s'),
+                    ('lone_percent', '%'), ('percent_x', '%x'), ('percent_paren', '%('), ('percent_paren_empty', '%()s'),
+                    ('percent_no_s', '%(a)'), ('raw_percent_in_referenced', '%(raw)s'), ('escape_in_referenced', '%(pct)s'),
+                    ('depth_chain_10', '%(x1)s'), ('depth_chain_via_y', '%(y10)s'), ('newline_in_name', '%(nl)s'), ('empty_referenced', '[%(emp)s]'),
+                    ('reference_name_with_space', '%(a b)s'), ('lone_percent_after_reference', '%(a)s%'), ('only_escape', '%%'),
+                    ('unicode_text', 'é%(a)s€'), ('percent_digit', '%1')]:
+        add('get_' + name, 'get', v, sec)
+    add('get_reference_into_default', 'get', '%(d)s', {'a': '1'}, {'d': 'dv'})
+    add('get_section_overrides_default', 'get', '%(a)s', {'a': 'sec'}, {'a': 'dflt'})
+    add('get_default_nested', 'get', '%(d)s', {'a': '1'}, {'d': '%(a)s!'})
+    add('get_default_raw_percent', 'get', '%(d)s', {}, {'d': '5%'})
+    add('get_depth_chain_9', 'get', '%(x2)s', sec)
+    add('get_two_loop_via_values', 'get', 'q%(loop2)s', sec)
+    assert len(cases) >= 40
+    return cases
+
+
+def section_vars():
+    """save_variables.py: loadVariables (op read) and cmd_SAVE_VARIABLE (op save) of the real SaveVariables (oracle_vars.py)."""
+    sys.path.insert(0, HERE)
+    import oracle_vars
+    cases = []
+
+    def read(name, text):
+        case = {'id': 'read_%s_%d' % (name, len(cases)), 'op': 'read', 'text': text}
+        case['expect'] = oracle_vars.run_case(case)
+        cases.append(case)
+
+    def save(name, current, varname, value):
+        case = {'id': 'save_%s_%d' % (name, len(cases)), 'op': 'save', 'current': [list(c) for c in current], 'name': varname, 'value': value}
+        case['expect'] = oracle_vars.run_case(case)
+        cases.append(case)
+
+    V = '[Variables]\n'
+    # --- read ---
+    read('empty_text', '')
+    read('only_newline', '\n')
+    read('no_section', '# nothing\n')
+    read('other_section_only', '[Other]\na = 1\n')
+    read('section_name_case_differs', '[variables]\na = 1\n')
+    read('section_name_with_spaces', '[ Variables ]\na = 1\n')
+    read('empty_section', V)
+    read('one_int', V + 'a = 1\n')
+    read('several', V + 'a = 1\nb = \'two\'\nc = [1, 2]\nd = {\'k\': 3}\ne = (1, 2)\nf = None\ng = True\nh = -4\ni = 2.5\n')
+    read('colon_delimiter', V + 'a: 7\nb:8\n')
+    read('upper_case_key_lowered', V + 'MixedName = 5\n')
+    read('duplicate_key', V + 'a = 1\na = 2\n')
+    read('duplicate_key_case', V + 'a = 1\nA = 2\n')
+    read('duplicate_key_in_other_section_ok', '[Other]\na = 1\n' + V + 'a = 2\n')
+    read('duplicate_key_in_other_section_fails', '[Other]\nq = 1\nq = 2\n' + V + 'a = 2\n')
+    read('duplicate_section', V + 'a = 1\n' + V + 'b = 2\n')
+    read('duplicate_other_section', '[Other]\nq = 1\n[Other]\nq = 2\n' + V + 'a = 1\n')
+    read('duplicate_default_section_ok', '[DEFAULT]\nd = 1\n' + V + 'a = 2\n[DEFAULT]\ne = 3\n')
+    read('duplicate_default_option_in_one_default', '[DEFAULT]\nd = 1\nd = 2\n' + V + 'a = 2\n')
+    read('duplicate_default_option_across_defaults', '[DEFAULT]\nd = 1\n' + V + 'a = 2\n[DEFAULT]\nd = 3\n')
+    read('default_only_visible_in_items', '[DEFAULT]\nd = 9\n' + V + 'a = 1\n')
+    read('default_after_section', V + 'a = 1\n[DEFAULT]\nd = 9\n')
+    read('default_overridden_by_section', '[DEFAULT]\na = 9\nz = 8\n' + V + 'a = 1\nb = 2\n')
+    read('default_without_variables_section', '[DEFAULT]\nd = 9\n')
+    read('comment_hash_full_line', V + '# note\na = 1\n')
+    read('comment_semicolon_full_line', V + '; note\na = 1\n')
+    read('comment_indented_full_line', V + 'a = 1\n   # note\nb = 2\n')
+    read('inline_semicolon_stays_in_value', V + 'a = 1 ; x\n')
+    read('inline_hash_stays_in_value', V + 'a = 1 # x\n')
+    read('inline_hash_inside_string_ok', V + "a = 'x # y'\n")
+    read('value_not_a_literal', V + 'a = abc\n')
+    read('value_expression_not_literal', V + 'a = 1+1\n')
+    read('value_empty', V + 'a =\n')
+    read('value_whitespace_only', V + 'a =    \n')
+    read('value_list', V + 'a = [1, [2, 3], {}]\n')
+    read('value_dict', V + "a = {'x': [1], 2: 'y', None: 3, True: 4}\n")
+    read('value_tuple', V + 'a = (1,)\nb = ()\n')
+    read('value_negative_number', V + 'a = -5\nb = -2.5\nc = +3\n')
+    read('value_none_true_false', V + 'a = None\nb = True\nc = False\n')
+    read('value_floats', V + 'a = 1e3\nb = .5\nc = 1.\nd = 1e100\ne = 0.1\nf = -0.0\n')
+    read('value_string_escapes', V + "a = 'tab\\there'\nb = \"q\\\"uote\"\nc = 'it\\'s'\n")
+    read('value_string_unicode', V + "a = 'café €'\n")
+    read('value_string_percent_escape', V + "a = '100%%'\n")
+    read('value_string_lone_percent_fails', V + "a = '100%'\n")
+    read('value_reference_to_other_option', V + "a = 5\nb = '%(a)s'\n")
+    read('value_reference_nested', V + "a = 5\nb = %(a)s\nc = [%(b)s, %(a)s]\n")
+    read('value_reference_missing_fails', V + "a = '%(nope)s'\n")
+    read('value_reference_capital_name', V + "a = 5\nb = %(A)s\n")
+    read('value_reference_loop_fails', V + "a = %(b)s\nb = %(a)s\n")
+    read('value_reference_into_default', '[DEFAULT]\nd = 4\n' + V + 'a = %(d)s\n')
+    read('value_reference_to_default_with_percent', '[DEFAULT]\nd = %%\n' + V + "a = '%(d)s'\n")
+    read('value_multiline_list', V + 'a = [1,\n  2,\n  3]\n')
+    read('value_multiline_string_join', V + "a = ('x'\n  'y')\n")
+    read('value_continuation_with_blank_line', V + 'a = [1,\n\n  2]\nb = 3\n')
+    read('value_trailing_spaces', V + 'a = 1   \n')
+    read('option_without_delimiter', V + 'a\n')
+    read('option_with_empty_name', V + ' = 5\n')
+    read('line_before_any_section', 'a = 1\n' + V)
+    read('junk_line_after_ok_lines', V + 'a = 1\nthis is junk\nb = 2\n')
+    read('two_junk_lines', V + 'junk one\nb = 2\njunk two\n')
+    read('crlf_line_ends', '[Variables]\r\na = 1\r\nb = [1,\r\n  2]\r\n')
+    read('lone_cr_line_ends', '[Variables]\ra = 1\rb = 2\r')
+    read('cr_inside_value_splits_line', V + 'a = 1\rjunk\n')
+    read('no_final_newline', V + 'a = 1')
+    read('utf8_bom_first_line', '﻿' + V + 'a = 1\n')
+    read('invalid_utf8', {'hex': '5b5661726961626c65735d0a61203d2027ff270a'})
+    read('invalid_utf8_in_other_section', {'hex': '5b4f746865725d0a78203d20ff0a5b5661726961626c65735d0a61203d20310a'})
+    read('header_with_trailing_text', V.rstrip('\n') + ' x\na = 1\n')
+    read('header_in_bracket_name', '[Variables]]\na = 1\n')
+    read('long_names', V + ('n' * 200) + ' = 1\n')
+    read('key_with_spaces', V + 'my var = 1\n')
+    read('key_with_percent', V + '%k = 1\n')
+    read('same_name_in_default_and_section_order', '[DEFAULT]\nb = 1\nc = 2\n' + V + 'a = 0\nc = 9\n')
+    read('delimiter_in_value', V + "a = 'x=y:z'\n")
+    read('colon_before_equals', V + 'a:b = 1\n')
+    read('tab_indented_option_line', V + '\ta = 1\n')
+    read('indented_first_option', V + '  a = 1\nb = 2\n')
+
+    # --- save ---
+    save('new_name_int', [], 'a', '1')
+    save('new_name_str', [], 'name', "'text'")
+    save('replace_existing', [('a', '1'), ('b', '2')], 'a', '3')
+    save('add_to_existing', [('a', '1')], 'b', '2')
+    save('list_value', [], 'l', '[1, 2, 3]')
+    save('dict_value', [], 'd', "{'k': [1, 2], 'j': None}")
+    save('tuple_value', [], 't', '(1, 2)')
+    save('tuple_single', [], 't', '(1,)')
+    save('empty_containers', [('l', '[]'), ('d', '{}'), ('t', '()')], 'x', '0')
+    save('string_with_quotes', [], 's', '"it\'s"')
+    save('string_with_both_quotes', [], 's', '\'say "hi" it\\\'s\'')
+    save('string_unicode', [], 's', "'café €'")
+    save('string_control_char', [], 's', "'a\\x01b'")
+    save('string_newline_escape', [], 's', "'a\\nb'")
+    save('string_backslash', [], 's', "'a\\\\b'")
+    save('float_simple', [], 'f', '0.1')
+    save('float_exponent', [], 'f', '1e100')
+    save('float_small', [], 'f', '1e-7')
+    save('float_negative_zero', [], 'f', '-0.0')
+    save('float_integer_valued', [], 'f', '3.0')
+    save('bool_true', [], 'b', 'True')
+    save('bool_false', [], 'b', 'False')
+    save('none_value', [], 'n', 'None')
+    save('negative_int', [], 'n', '-12')
+    save('int_value_with_plus', [], 'n', '+3')
+    save('percent_single_is_set_value_error', [], 'a', "'100%'")
+    save('percent_single_in_list_is_set_value_error', [], 'a', "['50%']")
+    save('percent_single_in_dict_is_set_value_error', [], 'a', "{'k': '5%'}")
+    save('percent_double_changes_on_reload', [], 'a', "'100%%'")
+    save('percent_quad_changes_on_reload', [], 'a', "'a%%%%b'")
+    save('percent_triple_is_set_value_error', [], 'a', "'a%%%b'")
+    save('percent_in_existing_value_blocks_every_save', [('p', "'7%'")], 'a', '1')
+    save('percent_escaped_in_existing_value_survives', [('p', "'7%%'")], 'a', '1')
+    save('reference_without_target_fails_reload', [], 'a', "'%(x)s'")
+    save('reference_with_target_resolves', [('x', '5')], 'a', "'%(x)s'")
+    save('reference_with_target_resolves_string', [('x', "'v'")], 'a', "'<%(x)s>'")
+    save('reference_to_itself_fails_reload', [], 'a', "'%(a)s'")
+    save('reference_capital_to_lowercase_target', [('x', '5')], 'a', "'%(X)s'")
+    save('reference_then_lone_percent_is_set_value_error', [('x', '5')], 'a', "'%(x)s%'")
+    save('reference_and_escape', [('x', '5')], 'a', "'%(x)s%%'")
+    save('reference_unterminated_is_set_value_error', [], 'a', "'%(x'")
+    save('reference_in_list_resolves', [('x', '1')], 'a', "['%(x)s', '%%']")
+    save('uppercase_name_new', [], 'Foo', '1')
+    save('uppercase_name_collides_with_old_lowercase', [('foo', '1')], 'Foo', '2')
+    save('uppercase_name_collides_other_way', [('Foo', '1')], 'foo', '2')
+    save('uppercase_both_ways', [('FOO', '1'), ('foo', '2')], 'Foo', '3')
+    save('sorted_by_byte_order', [('B', '1'), ('a', '2'), ('_x', '3')], 'C', '4')
+    save('sorted_digits_and_underscore', [('b2', '1'), ('b10', '2'), ('b_1', '3')], 'b1', '4')
+    save('many_existing', [('v%d' % i, str(i)) for i in range(12)], 'v5', '55')
+    save('value_text_empty', [], 'a', '')
+    save('value_text_spaces', [], 'a', '   ')
+    save('value_text_abc', [], 'a', 'abc')
+    save('value_text_incomplete_expression', [], 'a', '1+')
+    save('value_text_unclosed_list', [], 'a', '[1, 2')
+    save('value_text_call', [], 'a', 'print(1)')
+    save('value_text_name_none_lowercase', [], 'a', 'none')
+    save('value_text_assignment', [], 'a', 'x=1')
+    save('value_text_expression_sum', [], 'a', '1 + 2')
+    save('value_text_string_concat', [], 'a', "'a' 'b'")
+    save('value_text_trailing_newline', [], 'a', '1\n')
+    save('value_text_trailing_spaces', [], 'a', '1  ')
+    save('value_text_negative_float', [], 'a', '-1.5e-3')
+    save('value_text_nested', [], 'a', "[[1, (2, 3)], {'k': {'j': [None, True]}}]")
+    save('name_with_space', [], 'my var', '1')
+    save('name_with_equals', [], 'a=b', '1')
+    save('name_with_colon', [], 'a:b', '1')
+    save('name_empty', [], '', '1')
+    save('name_leading_space', [], ' a', '1')
+    save('name_trailing_space', [], 'a ', '1')
+    save('name_starts_with_hash', [], '#a', '1')
+    save('name_starts_with_semicolon', [], ';a', '1')
+    save('name_with_hash_inside', [], 'a#b', '1')
+    save('name_with_newline', [], 'a\nb', '1')
+    save('name_bracket', [], '[a]', '1')
+    save('name_with_percent', [], 'a%b', '1')
+    save('name_digits', [], '123', '1')
+    save('name_default_section_word', [], 'DEFAULT', '1')
+    save('name_variables_word', [], 'Variables', '1')
+    save('existing_name_leading_space_blocks_reload', [(' a', '1')], 'b', '2')
+    save('large_list', [], 'l', '[' + ', '.join(str(i) for i in range(60)) + ']')
+    save('long_string_value', [], 's', repr('x' * 300))
+    assert len(cases) >= 90
+    return cases
+
+
 SECTIONS = {'pyrules': section_pyrules, 'paths': section_paths, 'fnmatch': section_fnmatch, 'glob': section_glob, 'wrapper': section_wrapper,
-            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs, 'save': section_save}
+            'pins': section_pins, 'board_pins': section_board_pins, 'crc32': section_crc32, 'specs': section_specs, 'save': section_save,
+            'interp': section_interp, 'vars': section_vars}
 FILE_SECTIONS = {'pack': files_pack}  # sections that write several files (binary allowed)
 
 
