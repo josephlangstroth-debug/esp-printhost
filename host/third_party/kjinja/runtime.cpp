@@ -96,7 +96,11 @@ value identifier::execute_impl(context & ctx) const {
     }
     const auto & builtins = global_builtins();
     auto builtin = builtins.find(val);
-    if (builtin != builtins.end()) {
+    // the table also holds the llama.cpp chat-template globals (raise_exception, strftime_now, tojson: Jinja2 2.11 has tojson as a
+    // filter only) and the tests as `test_is_NAME` entries; none of them is a name a template can read (Klipper's globals are range,
+    // dict, lipsum, cycler, joiner and namespace)
+    const bool hidden = val == "raise_exception" || val == "strftime_now" || val == "tojson" || val.compare(0, 8, "test_is_") == 0;
+    if (builtin != builtins.end() && !hidden) {
         JJ_DEBUG("Identifier '%s' found in builtins", val.c_str());
         return mk_val<value_func>(val, builtin->second);
     }
@@ -295,6 +299,7 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
             if (repeat > 0 && seq->as_string().str().size() * static_cast<uint64_t>(repeat) > 100000000ULL) {
                 throw std::runtime_error("MemoryError: the repeated string is too large (kjinja stops at 100 MB)");
             }
+            if (seq->as_string().str().empty()) return res;   // '' * 2**40 is '' and must not loop (or allocate) 2**40 times
             for (int64_t i = 0; i < repeat; ++i) res->val_str.append(seq->as_string());
             return res;
         }
@@ -302,6 +307,7 @@ static value exec_binary_op(context & ctx, const token & op, value left_val, val
         if (repeat > 0 && seq->as_array().size() * static_cast<uint64_t>(repeat) > 100000000ULL) {
             throw std::runtime_error("MemoryError: the repeated sequence is too large");
         }
+        if (seq->as_array().empty()) return is_val<value_tuple>(seq) ? value(mk_val<value_tuple>(std::move(items))) : value(mk_val<value_array>(std::move(items)));
         for (int64_t i = 0; i < repeat; ++i) items.insert(items.end(), seq->as_array().begin(), seq->as_array().end());
         if (is_val<value_tuple>(seq)) return mk_val<value_tuple>(std::move(items));
         return mk_val<value_array>(std::move(items));
@@ -421,6 +427,17 @@ static bool kj_is_const_expr(const statement * st, context & ctx) {
             const statement * as = a.get();
             if (auto k = dynamic_cast<const keyword_argument_expression *>(as)) as = k->val.get();
             if (!kj_is_const_expr(as, ctx)) return false;
+        }
+        return true;   // (Jinja2: a filter that raises on its constants is Impossible, but the one place that asks, `**`, has evaluated both operands already)
+    }
+    if (auto t = dynamic_cast<const test_expression *>(st)) {   // Test.as_const: folds like a filter (the `not` of "is not" folds with it)
+        if (!kj_is_const_expr(t->operand.get(), ctx)) return false;
+        if (auto c = dynamic_cast<const call_expression *>(t->test.get())) {
+            for (const auto & a : c->args) {
+                const statement * as = a.get();
+                if (auto k = dynamic_cast<const keyword_argument_expression *>(as)) as = k->val.get();
+                if (!kj_is_const_expr(as, ctx)) return false;
+            }
         }
         return true;
     }

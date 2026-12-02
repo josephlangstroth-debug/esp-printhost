@@ -188,14 +188,39 @@ std::u32string upper32(const std::u32string & s) {
     for (char32_t c : s) { if (c == 0xdf) { out += U"SS"; } else if (c == 0x149) { out += U"\u02bcN"; } else { out += to_upper(c); } }
     return out;
 }
+// Unicode Case_Ignorable (Word_Break MidLetter, MidNumLet, Single_Quote, and the categories Mn, Me, Cf, Lm, Sk) for the code points kjinja knows:
+// ASCII, Latin-1, the spacing and combining diacritics, Greek and Cyrillic marks, the general punctuation and format characters, variation
+// selectors and tags. Marks of other scripts are not in the table (a Final_Sigma context needs only the ones between two Greek letters).
+bool case_ignorable(char32_t c) {
+    switch (c) {
+        case 0x27: case 0x2e: case 0x3a: case 0x5e: case 0x60: case 0xa8: case 0xad: case 0xaf: case 0xb4: case 0xb7: case 0xb8:
+        case 0x374: case 0x375: case 0x37a: case 0x384: case 0x385: case 0x387: case 0x559: case 0x55f: case 0x5f4: case 0x61c: case 0x180e:
+        case 0x2018: case 0x2019: case 0x2024: case 0x2027: case 0xfeff: case 0xfe13: case 0xfe52: case 0xfe55: case 0xff07: case 0xff0e: case 0xff1a:
+        case 0xe0001: return true;
+        default: break;
+    }
+    return (c >= 0x2b0 && c <= 0x36f) || (c >= 0x483 && c <= 0x489) || (c >= 0x1ab0 && c <= 0x1aff) || (c >= 0x1dc0 && c <= 0x1dff) ||
+           (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x2066 && c <= 0x206f) ||
+           (c >= 0x20d0 && c <= 0x20f0) || (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0xfe20 && c <= 0xfe2f) || (c >= 0xe0020 && c <= 0xe007f) ||
+           (c >= 0xe0100 && c <= 0xe01ef);
+}
+// the lower case of s[i] inside the whole string s (CPython lower_ucs4): a capital sigma is the final sigma U+03C2 when a cased letter
+// comes before it and no cased letter after it, case-ignorable characters being skipped on both sides
+void lower_at(const std::u32string & s, size_t i, std::u32string & out) {
+    if (s[i] == 0x3a3) {
+        size_t j = i;
+        bool before = false, after = false;
+        while (j > 0) { j--; if (!case_ignorable(s[j])) { before = is_cased(s[j]); break; } }
+        if (before) {
+            for (j = i + 1; j < s.size(); j++) if (!case_ignorable(s[j])) { after = is_cased(s[j]); break; }
+        }
+        out += static_cast<char32_t>(before && !after ? 0x3c2 : 0x3c3);
+    } else if (s[i] == 0x130) out += U"i\u0307";
+    else out += to_lower(s[i]);
+}
 std::u32string lower32(const std::u32string & s) {
     std::u32string out;
-    for (size_t i = 0; i < s.size(); i++) {
-        // a capital sigma at the end of a word (after a letter, not before one) is the final sigma
-        if (s[i] == 0x3a3 && i > 0 && is_cased(s[i - 1]) && !(i + 1 < s.size() && is_cased(s[i + 1]))) out += static_cast<char32_t>(0x3c2);
-        else if (s[i] == 0x130) out += U"i\u0307";
-        else out += to_lower(s[i]);
-    }
+    for (size_t i = 0; i < s.size(); i++) lower_at(s, i, out);
     return out;
 }
 // the title case of a character (str.title, str.capitalize): U+00DF is "Ss"; the rest as the upper case
@@ -433,14 +458,18 @@ value py_filter_abs(const value & input) {
 }
 
 value py_filter_title(const value & input) {
+    // do_title: "".join(item[0].upper() + item[1:].lower() for item in re.split(r"([-\s(\{\[<]+)", s) if item): the lower case of a
+    // word's tail is taken on the tail alone, so a Final_Sigma context never reaches back over the first letter of the word
     const std::u32string s = to32(value_to_py_str(input));
     std::u32string out;
-    bool word_start = true;
-    for (char32_t c : s) {
-        const bool sep = c == '-' || c == '(' || c == '{' || c == '[' || c == '<' || is_space(c);
-        if (sep) { out += c; word_start = true; continue; }
-        out += word_start ? upper32(std::u32string(1, c)) : lower32(std::u32string(1, c));
-        word_start = false;
+    size_t i = 0;
+    while (i < s.size()) {
+        const bool sep = s[i] == '-' || s[i] == '(' || s[i] == '{' || s[i] == '[' || s[i] == '<' || is_space(s[i]);
+        size_t j = i;
+        while (j < s.size() && (s[j] == '-' || s[j] == '(' || s[j] == '{' || s[j] == '[' || s[j] == '<' || is_space(s[j])) == sep) j++;
+        const std::u32string item = s.substr(i, j - i);
+        out += upper32(item.substr(0, 1)) + lower32(item.substr(1));
+        i = j;
     }
     return mk_val<value_string>(to8(out));
 }
@@ -586,10 +615,16 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         auto fmt = [&](const std::string & f, std::vector<value> v) { return py_percent_format(f, tuple_of(std::move(v))); };
         if (bytes == 1) { out = mk_str("1 Byte"); return true; }
         if (bytes < base) { out = mk_str(fmt("%d Bytes", {mk_val<value_float>(bytes)})); return true; }
+        // Python: `unit = base ** (i + 2)` is an exact int and `bytes < unit` compares the float with it exactly; the double
+        // nearest 10**24 is 999999999999999983222784, BELOW it, so a float equal to that double is still less than the unit
+        // (1e24|filesizeformat is '1000.0 ZB'). The other units are exact doubles (10**6 .. 10**21, every power of 1024) or the
+        // last one, which is not compared. `base * bytes / unit` divides by the int converted to the nearest double.
+        static const double decunit[] = {1e6, 1e9, 1e12, 1e15, 1e18, 1e21, 1e24, 1e27};
         double unit = 1;
         for (int i = 0; i < 8; i++) {
-            unit = std::pow(base, i + 2);
-            if (bytes < unit || i == 7) { out = mk_str(fmt("%.1f %s", {mk_val<value_float>(base * bytes / unit), mk_str(binary ? bin[i] : dec[i])})); return true; }
+            unit = binary ? std::ldexp(1.0, 10 * (i + 2)) : decunit[i];
+            const bool less = (!binary && i == 6) ? bytes <= unit : bytes < unit;
+            if (less || i == 7) { out = mk_str(fmt("%.1f %s", {mk_val<value_float>(base * bytes / unit), mk_str(binary ? bin[i] : dec[i])})); return true; }
         }
     }
     if (name == "safe") {   // Markup(value): the text of str(value) (a Markup type is not kept)
@@ -607,8 +642,10 @@ bool py_apply_filter(const std::string & name, const value & input, const func_a
         bool first = vf && vf->as_bool();
         if (vi && !vi->is_none()) first = vi->as_bool();
         const bool blank = vb && vb->as_bool();
+        if (vw && vw->is_undefined()) fail("UndefinedError: an undefined width cannot multiply ' '");   // ' ' * Undefined: Undefined.__rmul__ raises
         if (vw && !is_intlike(vw)) fail("TypeError: can't multiply sequence by non-int of type '" + py_type_name(vw) + "'");
         const int64_t width = vw ? std::max<int64_t>(vw->as_int(), 0) : 4;
+        if (width > 100000000) fail("MemoryError: the indent is too large (kjinja stops at 100 MB)");
         if (input->is_undefined()) fail("UndefinedError: an undefined value cannot be indented");
         if (is_val<value_array>(input)) fail("AttributeError: 'list' object has no attribute 'splitlines'");
         if (!is_val<value_string>(input)) fail("TypeError: unsupported operand type(s) for +=: '" + py_type_name(input) + "' and 'str'");
@@ -1306,13 +1343,14 @@ value str_method(const value & self, const std::string & name) {
             std::u32string out;
             if (name == "upper") out = upper32(s);
             else if (name == "lower") out = lower32(s);
-            else if (name == "swapcase") { for (char32_t c : s) out += is_lower_c(c) ? upper32(std::u32string(1, c)) : lower32(std::u32string(1, c)); }
+            else if (name == "swapcase") { for (size_t i = 0; i < s.size(); i++) { if (is_lower_c(s[i])) out += upper32(std::u32string(1, s[i])); else lower_at(s, i, out); } }
             else if (name == "capitalize") {
-                for (size_t i = 0; i < s.size(); i++) out += i == 0 ? title_of(s[i]) : lower32(std::u32string(1, s[i]));
+                for (size_t i = 0; i < s.size(); i++) { if (i == 0) out += title_of(s[i]); else lower_at(s, i, out); }
             } else {
                 bool prev = false;
-                for (char32_t c : s) {
-                    if (is_cased(c)) { out += prev ? lower32(std::u32string(1, c)) : title_of(c); prev = true; } else { out += c; prev = false; }
+                for (size_t i = 0; i < s.size(); i++) {
+                    const char32_t c = s[i];
+                    if (is_cased(c)) { if (prev) lower_at(s, i, out); else out += title_of(c); prev = true; } else { out += c; prev = false; }
                 }
             }
             return mk_str(to8(out));
@@ -1411,7 +1449,7 @@ value str_method(const value & self, const std::string & name) {
         int64_t end = a.pos.size() > 2 && !a.pos[2]->is_none() ? need_int(a.pos[2]) : static_cast<int64_t>(s.size());
         if (name == "count") {
             clamp_bounds(static_cast<int64_t>(s.size()), start, end);
-            if (start > static_cast<int64_t>(s.size())) return mk_int(0);
+            if (start > static_cast<int64_t>(s.size()) || end < start) return mk_int(0);   // an empty needle in an empty or inverted range: 0, not 1
             const std::u32string w = s.substr(static_cast<size_t>(start), static_cast<size_t>(end > start ? end - start : 0));
             if (sub.empty()) return mk_int(static_cast<int64_t>(w.size()) + 1);
             int64_t n = 0;
@@ -1426,11 +1464,16 @@ value str_method(const value & self, const std::string & name) {
         Args a(fa); a.check("expandtabs", 0, 1, {"tabsize"});
         const value ts = a.get(0, "tabsize");
         const int64_t tab = ts ? need_int(ts) : 8;
+        if (tab > INT32_MAX || tab < INT32_MIN) fail("OverflowError: Python int too large to convert to C int");   // tabsize is a C int
         std::u32string out;
         int64_t col = 0;
         for (char32_t c : self32(a.self)) {
             if (c == '\t') {
-                if (tab > 0) { const int64_t n = tab - col % tab; out += std::u32string(static_cast<size_t>(n), U' '); col += n; }
+                if (tab > 0) {
+                    const int64_t n = tab - col % tab;
+                    if (n > 100000000 || static_cast<int64_t>(out.size()) + n > 100000000) fail("MemoryError: the expanded string is too large (kjinja stops at 100 MB)");
+                    out += std::u32string(static_cast<size_t>(n), U' '); col += n;
+                }
             } else {
                 out += c;
                 col++;
@@ -1472,6 +1515,7 @@ value str_method(const value & self, const std::string & name) {
         const std::u32string s = self32(a.self);
         const int64_t w = need_int(a.pos[0]);
         if (static_cast<int64_t>(s.size()) >= w) return mk_str(to8(s));
+        if (w > 100000000) fail("MemoryError: the padded string is too large (kjinja stops at 100 MB)");
         const size_t pad = static_cast<size_t>(w) - s.size();
         const size_t sign = !s.empty() && (s[0] == '+' || s[0] == '-') ? 1 : 0;
         return mk_str(to8(s.substr(0, sign) + std::u32string(pad, U'0') + s.substr(sign)));
@@ -1483,6 +1527,7 @@ value str_method(const value & self, const std::string & name) {
         if (a.pos.size() > 1) { fill = to32(need_str(a.pos[1])); if (fill.size() != 1) fail("TypeError: The fill character must be exactly one character long"); }
         const int64_t w = need_int(a.pos[0]);
         if (static_cast<int64_t>(s.size()) >= w) return mk_str(to8(s));
+        if (w > 100000000) fail("MemoryError: the padded string is too large (kjinja stops at 100 MB)");
         const int64_t marg = w - static_cast<int64_t>(s.size());
         int64_t left = name == "rjust" ? marg : name == "ljust" ? 0 : marg / 2 + (marg & w & 1);
         return mk_str(to8(std::u32string(static_cast<size_t>(left), fill[0]) + s + std::u32string(static_cast<size_t>(marg - left), fill[0])));
@@ -1531,6 +1576,15 @@ value str_method(const value & self, const std::string & name) {
     if (name == "format") return bind([](const func_args & fa) -> value {
         Args a(fa);
         return mk_str(py_str_format(a.self->as_string().str(), a.pos, a.kw));
+    });
+    if (name == "format_map") return bind([](const func_args & fa) -> value {   // format() with the fields looked up in one mapping
+        Args a(fa); a.check("format_map", 1, 1);
+        const value & m = a.pos[0];
+        if (!is_val<value_object>(m) || cast_val<value_object>(m)->is_status || cast_val<value_object>(m)->is_namespace)
+            fail("TypeError: '" + py_type_name(m) + "' object is not subscriptable");
+        std::vector<std::pair<std::string, value>> kw;
+        for (const auto & kv : m->as_ordered_object()) if (is_val<value_string>(kv.first)) kw.emplace_back(kv.first->as_string().str(), kv.second);
+        return mk_str(py_str_format(a.self->as_string().str(), {}, kw));
     });
     if (name == "__len__") return bind([](const func_args & fa) -> value { Args a(fa); a.check("__len__", 0, 0); return mk_int(static_cast<int64_t>(self32(a.self).size())); });
     if (name == "__contains__") return bind([](const func_args & fa) -> value {

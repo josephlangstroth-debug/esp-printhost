@@ -402,7 +402,8 @@ struct value_array_t : public value_t {
     // the elements of a view or a long range are made on demand
     void sync() const { if ((seq == SEQ_DICT_VIEW && src) || lazy) sync_impl(); }
     void sync_impl() const;       // value.cpp
-    int64_t range_len() const;    // the number of items of a range, without building them
+    int64_t range_len() const;    // the number of items of a range, without building them (saturated at INT64_MAX)
+    __int128 range_len128() const;   // the exact number: range(5, -2**63 + 1, -1) has more than INT64_MAX items
 
     value_array_t() : value_t(kind_id) {}
     value_array_t(value & v) : value_t(kind_id), val_arr(v->as_array()) {}
@@ -573,6 +574,24 @@ struct value_tuple_t : public value_array_t {
 using value_tuple = std::shared_ptr<value_tuple_t>;
 
 
+// true when `v` hashes in Python but this value model cannot store it as a dict key: a range, a generator, a values() view, or a
+// tuple whose items are all hashable and at least one of them is such an object
+inline bool kj_hashes_but_unstorable(const value & v) {
+    if (v->kind == value_kind::TUPLE) {
+        bool any = false;
+        for (const auto & it : v->as_array()) {
+            if (kj_hashes_but_unstorable(it)) any = true;
+            else if (!(it->is_immutable() && it->is_hashable())) return false;
+        }
+        return any;
+    }
+    if (v->kind != value_kind::ARRAY) return false;
+    const auto sq = array_seq(v);
+    if (sq == value_array_t::SEQ_RANGE || sq == value_array_t::SEQ_GENERATOR ||
+        (sq == value_array_t::SEQ_DICT_VIEW && static_cast<const value_array_t *>(v.get())->aux[0] == 1)) return true;
+    return false;
+}
+
 struct value_object_t : public value_t {
     static constexpr auto kind_id = value_kind::OBJECT;
     std::vector<std::pair<value, value>> val_obj;
@@ -627,6 +646,9 @@ struct value_object_t : public value_t {
         return is_namespace || is_status || !val_obj.empty();
     }
     virtual bool has_key(const value & key) override {
+        // a range, a generator and a values() view hash in Python (so `range(2) in {1: 2}` is False, also inside a tuple), but
+        // insert() refuses them as keys here, so no dict holds one
+        if (kj_hashes_but_unstorable(key)) return false;
         if (!key->is_immutable() || !key->is_hashable()) {
             throw std::runtime_error("TypeError: unhashable type: " + key->type());
         }

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -153,7 +154,12 @@ std::string py_percent_format(const std::string & fmt, const value & arg) {
     auto star_int = [&]() -> long {
         value v = next_arg();
         if (!is_intlike(v)) fail("TypeError: * wants int");
-        return static_cast<long>(v->as_int());
+        // PyLong_AsInt: beyond a C int is OverflowError; a width or precision that fits but is absurd is the MemoryError Python
+        // would reach (kjinja stops at 100 MB, like a repetition) instead of allocating it
+        const int64_t w = v->as_int();
+        if (w > INT32_MAX || w < INT32_MIN) fail("OverflowError: Python int too large to convert to C int");
+        if (w > 100000000 || w < -100000000) fail("MemoryError: the formatted field is too large (kjinja stops at 100 MB)");
+        return static_cast<long>(w);
     };
 
     std::string out;
@@ -659,20 +665,25 @@ double round_double(double x, long nd) {
 
 value py_filter_round(const value & input, const func_args & args) {
     value vprec = py_arg_or_null(args, "precision", 0);
+    const bool prec_undef = vprec && vprec->is_undefined();   // round(x, undef)
     if (!vprec) vprec = mk_val<value_undefined>();
-    else if (vprec->is_undefined()) fail("TypeError: type Undefined cannot be interpreted as an integer");   // round(x, undef)
     value vmeth = py_arg_or_null(args, "method", 1);
     if (!vmeth) vmeth = mk_val<value_undefined>();
     else if (vmeth->is_undefined()) fail("FilterArgumentError: method must be common, ceil or floor");
     const bool prec_none = vprec->is_none();   // round(x, None) is the int nearest to x (a tie goes to the even one)
-    if (!vprec->is_undefined() && !prec_none && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
-    const long nd = vprec->is_undefined() || prec_none ? 0 : static_cast<long>(vprec->as_int());
+    // a float precision is fine for ceil and floor (they only compute 10 ** precision, a float power) and a TypeError for round()
+    const bool prec_float = is_val<value_float>(vprec);
+    if (!vprec->is_undefined() && !prec_none && !prec_float && !is_intlike(vprec)) fail("TypeError: '" + vprec->type() + "' object cannot be interpreted as an integer");
     std::string method = "common";
     if (!vmeth->is_undefined()) {
         if (!is_val<value_string>(vmeth)) fail("FilterArgumentError: method must be common, ceil or floor");
         method = vmeth->as_string().str();
     }
     if (method != "common" && method != "ceil" && method != "floor") fail("FilterArgumentError: method must be common, ceil or floor");
+    if (method != "common" && (prec_undef || input->is_undefined())) fail("UndefinedError: an undefined value used in `value * 10 ** precision`");
+    if (prec_undef) fail("TypeError: type Undefined cannot be interpreted as an integer");
+    if (prec_float && method == "common") fail("TypeError: 'float' object cannot be interpreted as an integer");
+    const long nd = vprec->is_undefined() || prec_none || prec_float ? 0 : static_cast<long>(vprec->as_int());
     if (input->is_undefined()) fail("TypeError: type Undefined doesn't define __round__ method");
     if (!is_intlike(input) && !is_val<value_float>(input)) fail("TypeError: type " + input->type() + " doesn't define __round__ method");
 
@@ -704,6 +715,20 @@ value py_filter_round(const value & input, const func_args & args) {
     // ceil / floor: func(value * 10 ** precision) / 10 ** precision, a true division, so always a float
     const bool ceil_mode = method == "ceil";
     // an int with nd >= 0: v * 10**nd / 10**nd is exactly v in Python's big integers, and the true division rounds to the double nearest to v
+    if (prec_float) {   // 10 ** 1.5 is the float power; value * it, math.ceil / math.floor of that (an int), divided by it
+        const double p = vprec->as_float();
+        double scale;
+        if (std::isnan(p)) scale = p;
+        else if (p == std::floor(p) && p >= -22 && p <= 22) scale = std::strtod(("1e" + std::to_string(static_cast<long>(p))).c_str(), nullptr);
+        else scale = std::pow(10.0, p);
+        if (std::isinf(scale) && std::isfinite(p)) fail("OverflowError: (34, 'Numerical result out of range')");
+        const double prod = input->as_float() * scale;
+        if (std::isnan(prod)) fail("ValueError: cannot convert float NaN to integer");
+        if (std::isinf(prod)) fail("OverflowError: cannot convert float infinity to integer");
+        const double r = ceil_mode ? std::ceil(prod) : std::floor(prod);
+        if (scale == 0.0) fail("ZeroDivisionError: float division by zero");
+        return mk_val<value_float>((r == 0.0 ? 0.0 : r) / scale);
+    }
     if (is_intlike(input) && nd >= 0) return mk_val<value_float>(input->as_float());
     // Python multiplies and divides by the exact 10 ** nd (a float only when nd < 0); a double holds 10 ** nd exactly up to 10 ** 22
     if (nd > 22) fail("OverflowError: round(.., " + std::to_string(nd) + ", '" + method + "') needs integers beyond 64 bits (kjinja integers are int64)");

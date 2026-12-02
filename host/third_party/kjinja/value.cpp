@@ -201,6 +201,7 @@ static bool mod_equals(const value & a, const value & b, double want) {
         (void) py_percent_format(a->as_string().str(), b);
         return false;
     }
+    if (a->is_undefined() || b->is_undefined()) throw std::runtime_error("UndefinedError: an undefined value used with %");   // Undefined.__mod__ and __rmod__ raise
     if (!num(a) || !num(b)) throw std::runtime_error("TypeError: unsupported operand type(s) for %: '" + py_type_name(a) + "' and '" + py_type_name(b) + "'");
     return py_num_mod(a, b)->as_float() == want;
 }
@@ -407,7 +408,7 @@ static value select_or_reject(const func_args & args) {
         const value & nm = pos[test_pos];
         if (is_val<value_string>(nm)) {
             test_name = nm->as_string().str();
-            test_it = builtins.find("test_is_" + test_name);
+            test_it = kj_test_known(test_name) ? builtins.find("test_is_" + test_name) : builtins.end();   // only Jinja2 2.11's own tests (no Jinja 3 `test`)
         }
         if (test_it == builtins.end()) throw std::runtime_error("TemplateRuntimeError: no test named " + (is_val<value_string>(nm) ? "'" + test_name + "'" : value_to_string_repr(nm)));
     }
@@ -625,6 +626,7 @@ const func_builtins & global_builtins() {
             if (is_val<value_object>(v) && (cast_val<value_object>(v)->is_namespace || cast_val<value_object>(v)->is_status || cast_val<value_object>(v)->is_loop)) return mk_val<value_bool>(false);
             const auto sq = array_seq(v);
             if (sq == value_array_t::SEQ_GENERATOR || sq == value_array_t::SEQ_DICT_VIEW) return mk_val<value_bool>(false);
+            if (sq == value_array_t::SEQ_RANGE && static_cast<const value_array_t *>(v.get())->range_len128() > INT64_MAX) return mk_val<value_bool>(false);   // len() raises OverflowError
             return mk_val<value_bool>(is_val<value_object>(v) || is_val<value_array>(v) || is_val<value_string>(v) || is_val<value_undefined>(v));
         }},
         {"test_is_mapping", [](const func_args & args) -> value {
@@ -777,10 +779,15 @@ value try_builtin_func(context & ctx, const std::string & name, value & input, b
 
 static value apply_filter_impl(context & ctx, std::string filter_id, value input, const func_args & args);
 
-int64_t value_array_t::range_len() const {
+__int128 value_array_t::range_len128() const {
     const __int128 a = aux[0], b = aux[1], s = aux[2];
-    if (s > 0) return b > a ? static_cast<int64_t>((b - a - 1) / s + 1) : 0;
-    return a > b ? static_cast<int64_t>((a - b - 1) / -s + 1) : 0;
+    if (s > 0) return b > a ? (b - a - 1) / s + 1 : 0;
+    return a > b ? (a - b - 1) / -s + 1 : 0;
+}
+
+int64_t value_array_t::range_len() const {
+    const __int128 n = range_len128();
+    return n > INT64_MAX ? INT64_MAX : static_cast<int64_t>(n);
 }
 
 void value_array_t::sync_impl() const {
@@ -903,9 +910,12 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
     if (seq == value_array_t::SEQ_RANGE) {   // length, first and last of a range are arithmetic (range(2**40) has no items to build)
         const auto * r = static_cast<const value_array_t *>(input.get());
         const int64_t n = r->range_len();
-        if (filter_id == "length" || filter_id == "count") return mk_val<value_int>(n);
+        if (filter_id == "length" || filter_id == "count") {
+            if (r->range_len128() > INT64_MAX) throw std::runtime_error("OverflowError: Python int too large to convert to C ssize_t");   // len() of that range
+            return mk_val<value_int>(n);
+        }
         if (filter_id == "first") return n > 0 ? value(mk_val<value_int>(r->aux[0])) : value(mk_val<value_undefined>("No first item, sequence was empty."));
-        if (filter_id == "last") return n > 0 ? value(mk_val<value_int>(r->aux[0] + (n - 1) * r->aux[2])) : value(mk_val<value_undefined>("No last item, sequence was empty."));
+        if (filter_id == "last") return n > 0 ? value(mk_val<value_int>(static_cast<int64_t>(r->aux[0] + (r->range_len128() - 1) * r->aux[2]))) : value(mk_val<value_undefined>("No last item, sequence was empty."));
     }
     // which Python generator or iterator a result stands for (only its printed text depends on it)
     int64_t gen_code = filter_id == "map" ? 1 : filter_id == "batch" ? 2 : filter_id == "slice" ? 3 : filter_id == "unique" ? 4 : 0;
@@ -928,7 +938,7 @@ value apply_filter_by_name(context & ctx, std::string filter_id, value input, co
     if (seq != value_array_t::SEQ_LIST && is_val<value_array>(input) &&
         (filter_id == "upper" || filter_id == "lower" || filter_id == "capitalize" || filter_id == "title" || filter_id == "e" || filter_id == "escape" ||
          filter_id == "forceescape" || filter_id == "center" || filter_id == "wordcount" || filter_id == "replace" || filter_id == "trim" ||
-         filter_id == "striptags" || filter_id == "truncate" || filter_id == "pprint")) {
+         filter_id == "striptags" || filter_id == "truncate" || filter_id == "pprint" || filter_id == "format" || filter_id == "safe")) {
         // these filters work on str(value) (or print repr(value), pprint) and so see `range(0, 3)`, `dict_keys(['b'])`, `<generator object ..>`, not a list
         const std::string text = value_to_py_str(input);
         if (filter_id == "pprint") return mk_val<value_string>(text);
@@ -1055,7 +1065,12 @@ static value apply_filter_impl(context & ctx, std::string filter_id, value input
         std::string unit;
         bool indented = true;
         if (indent->is_none()) indented = false;
-        else if (is_val<value_int>(indent) || is_val<value_bool>(indent)) { const int64_t n = indent->as_int(); if (n > 0) unit.assign(static_cast<size_t>(std::min<int64_t>(n, 1 << 20)), ' '); }
+        else if (is_val<value_int>(indent) || is_val<value_bool>(indent)) {
+            const int64_t n = indent->as_int();   // json.dumps builds ' ' * indent first: a huge one is a MemoryError there (a clamp would print the wrong text)
+            // (JSONEncoder.encode answers a str before it looks at the indent, so a str value never builds ' ' * indent)
+            if (n > (1 << 20) && !is_val<value_string>(input)) throw std::runtime_error("MemoryError: the tojson indent is too large (kjinja stops at 1 MiB)");
+            if (n > 0 && !is_val<value_string>(input)) unit.assign(static_cast<size_t>(n), ' ');
+        }
         else if (is_val<value_string>(indent)) unit = indent->as_string().str();
         else if (!is_val<value_string>(input)) {
             if (indent->is_undefined()) throw std::runtime_error("UndefinedError: " + indent->type() + " is undefined");
@@ -1718,6 +1733,7 @@ const func_builtins & value_array_t::get_builtins() const {
                     filter_args.push_back(all_args[i]);
                 }
                 const std::string filter_id = filter->as_string().str();
+                if (!kj_filter_known(filter_id)) throw std::runtime_error("TemplateRuntimeError: no filter named '" + filter_id + "'");   // not a method name of the item
                 auto arr = val->as_array();
                 for (const auto & item : arr) {
                     out->push_back(apply_filter_by_name(args.ctx, filter_id, item, filter_args));
