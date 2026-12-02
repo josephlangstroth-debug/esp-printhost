@@ -126,7 +126,8 @@ std::optional<std::string_view> ConfigStore::get_raw(std::string_view section, s
             if (name_of(r) == o) return value_of(r);
         return std::nullopt;
     };
-    if (section.empty() || section == "DEFAULT") return in(defaults_);
+    // RawConfigParser.get: only "DEFAULT" or an existing section is valid; "" is NoSectionError unless a section named "" was add_section'ed
+    if (section == "DEFAULT") return in(defaults_);
     const SectionRec* s = lookup(section);
     if (!s) return std::nullopt;
     if (auto v = in(*s)) return v;
@@ -177,6 +178,7 @@ void ConfigStore::set_value(SectionRec& s, std::string_view lower_name, std::str
                 overflow_ = "ph-limit-text";
                 return;
             }
+            garbage_ += r.value.len;
             r.value = arena_.put(value);
             r.origin = where;
             return;
@@ -205,11 +207,44 @@ bool ConfigStore::add_section(std::string_view name) {
     return sections_.size() == before + 1;
 }
 
+bool ConfigStore::set_checked(std::string_view section, std::string_view lower_name, std::string_view value, Origin where) {
+    if (overflow_) return false;
+    // RawConfigParser.add_section(section) when it is absent (also for ""), then set(): "" and "DEFAULT" write into [DEFAULT]
+    const bool new_section = section != "DEFAULT" && !lookup(section);
+    SectionRec* target = nullptr;
+    if (section.empty() || section == "DEFAULT") target = &defaults_;
+    else if (!new_section) target = &sections_[index_.find(std::string(section))->second];
+    size_t need = 0, new_opts = 0;
+    if (new_section) {
+        if (sections_.size() >= lim_.max_sections) return false;
+        need += section.size();
+    }
+    bool exists = false;
+    if (target)
+        for (const OptionRec& r : target->opts)
+            if (arena_.view(r.name) == lower_name) exists = true;
+    if (exists) need += value.size();
+    else {
+        new_opts = 1;
+        need += lower_name.size() + value.size();
+    }
+    if (option_count_ + new_opts > lim_.max_options) return false;
+    if (garbage_ > kGarbageCompact || arena_.bytes() + need > lim_.max_arena_bytes) freeze();
+    if (arena_.bytes() + need > lim_.max_arena_bytes) return false;
+    // everything fits: the calls below cannot hit a limit, so nothing is half done
+    if (new_section) open_section(section, where);  // also the empty section "" that Klipper's add_section('') creates
+    SectionRec& rec = (section.empty() || section == "DEFAULT") ? defaults_ : open_section(section, where);
+    set_value(rec, lower_name, value, where);
+    return true;
+}
+
 bool ConfigStore::remove_section(std::string_view name) {
     auto it = index_.find(std::string(name));
     if (it == index_.end()) return false;
     const uint32_t at = it->second;
     option_count_ -= sections_[at].opts.size();
+    garbage_ += sections_[at].name.len;
+    for (const OptionRec& r : sections_[at].opts) garbage_ += r.name.len + r.value.len;
     sections_.erase(sections_.begin() + at);
     index_.clear();
     for (uint32_t i = 0; i < sections_.size(); ++i) index_.emplace(std::string(name_of(sections_[i])), i);
@@ -251,6 +286,7 @@ void ConfigStore::freeze() {
     add(defaults_, false);
     for (SectionRec& s : sections_) add(s, true);
     arena_.compact(refs);
+    garbage_ = 0;
 }
 
 }  // namespace ph::cfg

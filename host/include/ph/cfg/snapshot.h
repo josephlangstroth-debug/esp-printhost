@@ -17,6 +17,7 @@ struct ConfigSnapshot {
     std::vector<DeprecationLog::Warning> warnings;  // DeprecationLog::status_warnings(): runtime warnings, then the deprecation records
 };
 
+// nullptr when the load did not succeed (!loaded.report.loaded()): the store of a failed load must never reach the printer.
 std::shared_ptr<const ConfigSnapshot> build_snapshot(const Loaded&, const std::vector<SettingEntry>& settings, const DeprecationLog&);
 
 }  // namespace ph::cfg

@@ -372,4 +372,11 @@ void test_getfloat_above_and_below_error_texts() {
     CHECK(err([&] { w.getfloat("y", std::nullopt, {}, {}, {}, PyNum::integer(4)); }) == "Option 'y' in section 'a' must be below 4");
 }
 
+void test_wrapper_empty_section_get_is_no_section() {
+    Fx fx("[DEFAULT]\nd = 1\n[a]\nk = 2\n");
+    ConfigWrapper w = fx.w("a").getsection("");
+    CHECK(err([&] { w.get("d"); }) == "No section: ''");
+    CHECK(err([&] { w.getint("d"); }) == "No section: ''");
+}
+
 }  // namespace cfgt

@@ -168,4 +168,17 @@ void test_snapshot_settings_order_is_first_access() {
     CHECK(build_snapshot(r.l, settings, dep)->warnings.size() == 1);
 }
 
+void test_snapshot_refused_for_failed_load() {
+    MemBackend mem;
+    Vfs vfs;
+    vfs.mount("/v", &mem);
+    mem.put("/printer.cfg", "[a\nk: 1\n");  // not parsable: the load fails
+    Loaded l = load_main_config(vfs, "/v/printer.cfg");
+    CHECK(!l.report.loaded());
+    DeprecationLog dep;
+    CHECK(build_snapshot(l, {}, dep) == nullptr);
+    Loaded missing = load_main_config(vfs, "/v/nothere.cfg");
+    CHECK(!missing.report.loaded() && build_snapshot(missing, {}, dep) == nullptr);
+}
+
 }  // namespace cfgt

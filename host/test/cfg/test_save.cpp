@@ -327,4 +327,86 @@ void test_store_write_config_string_default_first_and_tab_continuation() {
     CHECK(empty.write_config_string() == "");
 }
 
+void test_autosave_failed_set_changes_nothing() {
+    Limits lim;
+    lim.max_options = 2;
+    ConfigStore base(lim);
+    MemBackend mem;
+    Vfs vfs;
+    vfs.mount("/v", &mem, &mem);
+    mem.put("/printer.cfg", "[x]\nk: 1\n");
+    AutoSave as(base);
+    CHECK(as.set("a", "k1", "1") == 0 && as.set("a", "k2", "2") == 0);
+    SavePlan before = as.plan("/v/printer.cfg", vfs, kClock, Limits{});
+    CHECK(before.ok);
+    const PendingStatus pend = as.pending();
+    // a new option in a NEW section hits ph-limit-options: no empty section may be left behind, no sticky overflow
+    CHECK(as.set("b", "k", "1") == -2);
+    CHECK(!as.state().has_section("b") && as.state().overflow().empty());
+    CHECK(as.pending().items.size() == pend.items.size());
+    SavePlan after = as.plan("/v/printer.cfg", vfs, kClock, Limits{});
+    CHECK(after.ok && after.new_text == before.new_text);
+    CHECK(as.set("a", "k1", "3") == 0);  // later valid sets still work
+    CHECK(as.state().get_raw("a", "k1") && *as.state().get_raw("a", "k1") == "3");
+    // the arena limit as well
+    Limits tiny;
+    tiny.max_arena_bytes = 64;
+    ConfigStore base2(tiny);
+    AutoSave as2(base2);
+    CHECK(as2.set("a", "k", "v") == 0);
+    SavePlan p2 = as2.plan("/v/printer.cfg", vfs, kClock, Limits{});
+    CHECK(as2.set("newsection", "k", std::string(100, 'x')) == -2);
+    CHECK(!as2.state().has_section("newsection") && as2.state().overflow().empty());
+    SavePlan p3 = as2.plan("/v/printer.cfg", vfs, kClock, Limits{});
+    CHECK(p3.ok && p3.new_text == p2.new_text);
+    CHECK(as2.set("a", "k", "w") == 0);
+}
+
+void test_autosave_replace_same_option_100k_times_keeps_arena_bounded() {
+    ConfigStore base;
+    AutoSave as(base);
+    for (int i = 0; i < 100000; ++i) {
+        std::string v = "value-" + std::to_string(i) + std::string(40, 'p');
+        if (as.set("s", "opt", v) != 0) {
+            CHECK(false);
+            return;
+        }
+    }
+    CHECK(as.state().arena_bytes() <= 200 * 1024);
+    auto v = as.state().get_raw("s", "opt");
+    CHECK(v && v->substr(0, 12) == "value-99999p");
+    CHECK(as.pending().items.size() == 1);
+}
+
+void test_save_plan_refuses_merged_text_over_file_limit() {
+    Fx fx("[a]\nk: 1\n");
+    CHECK(fx.as->set("a2", "k", "1") == 0);
+    SavePlan big = fx.plan();
+    CHECK(big.ok);
+    const size_t n = big.new_text.size();
+    Limits fit;
+    fit.max_file_bytes = n;  // exactly the merged size: fine
+    SavePlan ok = fx.as->plan("/v/printer.cfg", fx.vfs, kClock, fit);
+    CHECK(ok.ok && ok.new_text == big.new_text);
+    Limits over;
+    over.max_file_bytes = n - 1;  // one byte less: the loader could not read the result back
+    SavePlan bad = fx.as->plan("/v/printer.cfg", fx.vfs, kClock, over);
+    CHECK(!bad.ok && bad.error.code == "ph-limit-file");
+    CHECK(bad.error.text == "[host] config file '/v/printer.cfg' is larger than " + std::to_string(n - 1) + " bytes");
+}
+
+void test_store_get_raw_empty_section_is_no_section() {
+    ConfigStore st;
+    uint16_t f = st.add_file("x");
+    st.set_value(st.open_section("DEFAULT", Origin{f, 1}), "d", "1", Origin{f, 1});
+    st.set_value(st.open_section("a", Origin{f, 1}), "k", "2", Origin{f, 2});
+    CHECK(!st.get_raw("", "d"));  // CPython 3.12 RawConfigParser.get('', 'd'): NoSectionError
+    CHECK(st.get_raw("DEFAULT", "d") && *st.get_raw("DEFAULT", "d") == "1");
+    CHECK(st.get_raw("a", "d") && *st.get_raw("a", "d") == "1");
+    CHECK(st.has_option("", "d"));  // has_option('') legitimately tests [DEFAULT]
+    // a section really named "" (add_section('')) is a real section
+    CHECK(st.add_section(""));
+    CHECK(st.get_raw("", "d") && *st.get_raw("", "d") == "1");
+}
+
 }  // namespace cfgt
