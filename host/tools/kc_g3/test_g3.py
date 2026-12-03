@@ -34,10 +34,34 @@ EXPECT = {'t01_order_equal_wake': ('1564231d8e5229a3', 42), 't02_register_during
 LAST_LINE = re.compile(r'^g3 python (\d+) traces, (\d+) seeds, (\d+) failures, (\d+) events$')
 
 
-def trace_cmd(trace, klippy=None, fakepipe=None):
+# two stub reactor classes for --reactor-class: neither overrides _setup_async_callbacks; the second overrides _sys_pause
+STUB_PLAIN = '''import reactor
+
+
+class PlainReactor(reactor.PollReactor):
+    def __init__(self, gc_checking=False):
+        reactor.PollReactor.__init__(self, gc_checking=gc_checking)
+        self.now = 0.
+        self.monotonic = self.read_now
+
+    def read_now(self):
+        return self.now
+'''
+STUB_OWN = STUB_PLAIN.replace('PlainReactor', 'OwnPauseReactor') + '''
+    def _sys_pause(self, waketime):
+        import sys
+        sys.stderr.write('own _sys_pause\\n')
+        self.now = max(self.now, waketime)
+        return self.now
+'''
+
+
+def trace_cmd(trace, klippy=None, fakepipe=None, reactor_class=None):
     cmd = [sys.executable, G3_TRACE, '--klippy', klippy or KLIPPY]
     if fakepipe is not None:
         cmd += ['--fakepipe', str(fakepipe)]
+    if reactor_class is not None:
+        cmd += ['--reactor-class', reactor_class]
     return cmd + [trace]
 
 
@@ -97,6 +121,25 @@ class G3Harness(unittest.TestCase):
         self.assertEqual((rc0, rc1), (0, 0), (err0 + err1).decode()[-300:])
         self.assertTrue(out0)
         self.assertEqual(out0, out1)
+
+    def test_reactor_class_stub(self):
+        # --reactor-class loads a PollReactor subclass from <dir>:<module>:<Class>; its own `now` attribute is the clock. A class without
+        # _sys_pause/_setup_async_callbacks gets the harness ones (outputs equal the table); a class that defines _sys_pause keeps it.
+        d = tmpdir(self)
+        with open(os.path.join(d, 'g3stub_plain.py'), 'w') as f:
+            f.write(STUB_PLAIN)
+        with open(os.path.join(d, 'g3stub_own.py'), 'w') as f:
+            f.write(STUB_OWN)
+        for name in ('t01_order_equal_wake', 't05_pause_from_timer_handoff', 't14_sys_pause_before_run'):
+            rc, out, err = run_trace(os.path.join(TRACES, name + '.trace'), reactor_class='%s:g3stub_plain:PlainReactor' % d)
+            self.assertEqual(rc, 0, '%s: %s' % (name, err.decode()[-300:]))
+            self.assertEqual(hashlib.sha256(out).hexdigest()[:16], EXPECT[name][0], name)
+            self.assertNotIn(b'own _sys_pause', err, name)
+        t14 = os.path.join(TRACES, 't14_sys_pause_before_run.trace')
+        rc, out, err = run_trace(t14, reactor_class='%s:g3stub_own:OwnPauseReactor' % d)
+        self.assertEqual(rc, 0, err.decode()[-300:])
+        self.assertIn(b'own _sys_pause', err)
+        self.assertTrue(out)
 
     def test_generator_is_deterministic(self):
         outs = [subprocess.run([sys.executable, G3_GEN, '7'], capture_output=True, timeout=60) for _ in range(2)]

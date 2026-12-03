@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 # g3_trace.py: run a G3 trace script through Klipper's REAL klippy/reactor.py (unmodified) on a virtual clock.
-#   python g3_trace.py --klippy <dir holding reactor.py and util.py> [--fakepipe 0|1] script.trace > script.out
+#   python g3_trace.py --klippy <dir holding reactor.py and util.py> [--fakepipe 0|1] [--reactor-class DIR:MODULE:CLASS] script.trace > script.out
 # Needs: CPython 3.12 + greenlet 3.0.3 (the s2u venv). No cffi, no c_helper.so, no real fds (with --fakepipe 1).
 # What is stubbed: module `chelper` (reactor.py imports it for get_monotonic only), the poll object, the async pipe
 # (fake fds), reactor._sys_pause (reactor.py:202 sleeps for real). Everything else in reactor.py runs as shipped.
-import sys, os, types, math, select, struct, argparse
+# --reactor-class: the harness reactor subclasses CLASS (module MODULE found in DIR, built with gc_checking=False) instead of
+# reactor.PollReactor, and the virtual clock is that reactor's own `now` attribute. The poll object stays the harness FakePoll. A class that
+# defines _sys_pause or _setup_async_callbacks (an attribute that is not the one of reactor.SelectReactor) keeps its own; --fakepipe then
+# applies only when the class does not define _setup_async_callbacks.
+import sys, os, types, math, select, struct, argparse, importlib
 sys.dont_write_bytecode = True
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--klippy', required=True)
 ap.add_argument('--fakepipe', type=int, default=1)
+ap.add_argument('--reactor-class', default=None)
 ap.add_argument('script')
 args = ap.parse_args()
 
@@ -70,24 +75,64 @@ class FakePoll:
         R.pending_fd = []
         return ev
 
-class VirtualReactor(reactor.PollReactor):
-    def __init__(self, vt, tr, fakepipe):
-        reactor.PollReactor.__init__(self, gc_checking=False)
-        self.vt, self.tr, self.fakepipe = vt, tr, fakepipe
+class RClock:
+    """The clock of a --reactor-class run: `now` is the attribute `now` of the reactor (bound right after its construction)."""
+    def __init__(self, t0):
+        self.t0, self.R = t0, None
+    @property
+    def now(self):
+        return self.t0 if self.R is None else self.R.now
+    @now.setter
+    def now(self, v):
+        self.R.now = v
+    def monotonic(self):
+        return self.now
+    def bind(self, R):
+        self.R = R
+        R.now = self.t0
+
+def load_reactor_class(spec):
+    parts = spec.split(':')
+    if len(parts) != 3 or not all(parts):
+        raise SystemExit('g3_trace.py: --reactor-class needs DIR:MODULE:CLASS, got %r' % spec)
+    sys.path.append(os.path.abspath(parts[0]))      # after the Klipper directory: the module never shadows reactor.py or util.py
+    return getattr(importlib.import_module(parts[1]), parts[2])
+
+BASE = load_reactor_class(args.reactor_class) if args.reactor_class else reactor.PollReactor
+
+def own(name):
+    """A reactor-class run keeps a method the class defines itself (every PollReactor subclass inherits both names from SelectReactor)."""
+    return args.reactor_class is not None and getattr(BASE, name) is not getattr(reactor.SelectReactor, name)
+
+def _init(self, vt, tr, fakepipe):
+    BASE.__init__(self, gc_checking=False)
+    self.vt, self.tr, self.fakepipe = vt, tr, fakepipe
+    if args.reactor_class:
+        vt.bind(self)
+    else:
         self.monotonic = vt.monotonic
-        self._poll = FakePoll(self)
-        self.injections, self.maxpoll, self.pending_fd = {}, 10000, []
-    def _setup_async_callbacks(self):
-        if self.fakepipe:
-            self._pipe_fds = (-2, -3)          # os.read/os.write on these raise OSError, which reactor.py catches
-            self.register_fd(self._pipe_fds[0], self._got_pipe_signal)
-        else:
-            reactor.PollReactor._setup_async_callbacks(self)
-    def _sys_pause(self, waketime):             # reactor.py:202-207 minus time.sleep
-        delay = waketime - self.monotonic()
-        if delay > 0.:
-            self.vt.now = self.vt.now + delay
-        return self.monotonic()
+    self._poll = FakePoll(self)
+    self.injections, self.maxpoll, self.pending_fd = {}, 10000, []
+
+def _setup_async_callbacks(self):
+    if self.fakepipe:
+        self._pipe_fds = (-2, -3)          # os.read/os.write on these raise OSError, which reactor.py catches
+        self.register_fd(self._pipe_fds[0], self._got_pipe_signal)
+    else:
+        reactor.PollReactor._setup_async_callbacks(self)
+
+def _sys_pause(self, waketime):             # reactor.py:202-207 minus time.sleep
+    delay = waketime - self.monotonic()
+    if delay > 0.:
+        self.vt.now = self.vt.now + delay
+    return self.monotonic()
+
+_methods = {'__init__': _init}
+if not own('_setup_async_callbacks'):
+    _methods['_setup_async_callbacks'] = _setup_async_callbacks
+if not own('_sys_pause'):
+    _methods['_sys_pause'] = _sys_pause
+VirtualReactor = type('VirtualReactor', (BASE,), _methods)
 
 # ---- script parsing
 def parse(path):
@@ -113,7 +158,7 @@ def main():
     for tok in setup:
         if tok[0] == 'clock':
             t0 = float(tok[1])
-    vt = VClock(t0); _clock_cell[0] = vt
+    vt = RClock(t0) if args.reactor_class else VClock(t0); _clock_cell[0] = vt
     tr = Out(vt)
     R = VirtualReactor(vt, tr, args.fakepipe)
     timers, comps, mutexes, labels, unregd = {}, {}, {}, {}, set()
