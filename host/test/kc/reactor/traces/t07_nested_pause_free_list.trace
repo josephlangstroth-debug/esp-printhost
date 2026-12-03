@@ -1,0 +1,45 @@
+# T07: nested pauses create dispatch greenlets; finished ones are parked on the free list (LIFO) and reused
+clock 0.0
+timer A @0.010 BA
+timer B @0.011 BB
+timer C @0.012 BC
+timer D @0.080 BD
+timer E @0.090 BE
+timer STOP @0.300 BSTOP
+body BA
+log a
+pause @0.030
+log a-woke
+state
+return never
+end_body
+body BB
+log b
+pause @0.025
+log b-woke
+state
+return never
+end_body
+body BC
+log c
+pause @0.020
+log c-woke
+state
+return never
+end_body
+body BD
+log d-after-all-finished
+state
+pause @0.100
+state
+return never
+end_body
+body BE
+log e
+state
+return never
+end_body
+body BSTOP
+end
+return never
+end_body
