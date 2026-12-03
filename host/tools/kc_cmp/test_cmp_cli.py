@@ -408,6 +408,30 @@ class Case(unittest.TestCase):
         self.assertEqual(rc, 3)
         self.assertIn('MISSING ref/x/m.jsonl', out)
 
+    def test_default_manifest_checks_only_committed_refs(self):
+        """Without --manifest the default manifest checks a --ref under <manifest dir>/ref/ only: a scratch run dir that shares a scenario's
+        name (G0 compares a real-time run against a committed serial) is never STALE; an explicit --manifest still checks any --ref."""
+        ref, got = self.pair()
+        mdir = os.path.join(self.tmp, 'kcdir')
+        os.makedirs(os.path.join(mdir, 'ref'))
+        man = os.path.join(mdir, 'refs.sha256')
+        with open(man, 'w') as f:
+            f.write('# python 3.12.3\n%s  ref/w1/m.jsonl\n%s  ref/w1/meta.json\n' % ('0' * 64, '1' * 64))
+        old = kc_cmp.DEFAULT_MANIFEST
+        kc_cmp.DEFAULT_MANIFEST = man
+        self.addCleanup(setattr, kc_cmp, 'DEFAULT_MANIFEST', old)
+        scratch = os.path.join(self.tmp, 'run1', 'w1')                                     # not under <manifest dir>/ref/
+        shutil.copytree(ref, scratch)
+        self.assertEqual(self.cmp(scratch, got)[0], 0)
+        committed = os.path.join(mdir, 'ref', 'w1')                                        # a committed reference with the same name
+        shutil.copytree(ref, committed)
+        rc, out = self.cmp(committed, got)
+        self.assertEqual(rc, 3, out)
+        self.assertIn('STALE ref/w1/m.jsonl', out)
+        rc, out = self.cmp(scratch, got, '--manifest', man)                                # explicit manifest: checked wherever it is
+        self.assertEqual(rc, 3, out)
+        self.assertIn('STALE ref/w1/m.jsonl', out)
+
     # ---- channels ---------------------------------------------------------------------------------------------------------------
 
     def test_channel_absent_on_both_sides(self):

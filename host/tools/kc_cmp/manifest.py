@@ -321,11 +321,17 @@ def run(mode, manifest_path, inputs=None, keys=()):
     return out + ['manifest: updated (%d keys changed, %d unchecked)' % (changed, unchecked)], 0
 
 
-def check_ref(manifest_path, ref_dir, wanted=()):
+def check_ref(manifest_path, ref_dir, wanted=(), strict=False):
     """STALE / MISSING lines for the entries of the manifest that name the files of one reference directory (`ref/<dir name>/<f>`, and
     `tape/<dir name>.tape.jsonl` against `t.tape.jsonl`). A file the directory holds is always checked; an absent one is `MISSING` only when
-    its file name is in `wanted` (the channel files the caller is about to read; an unlisted absent file such as meta.json is optional)."""
+    its file name is in `wanted` (the channel files the caller is about to read; an unlisted absent file such as meta.json is optional).
+    Unless `strict` (the caller named the manifest explicitly), only a directory whose realpath is under <manifest dir>/ref/ is checked: a
+    scratch run directory that merely shares a scenario's name (a real-time run compared against a committed serial) is not a stale reference."""
     _, entries = read(manifest_path)
+    if not strict:
+        base = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(manifest_path))), 'ref') + os.sep
+        if not (os.path.realpath(ref_dir) + os.sep).startswith(base):
+            return []
     ref_dir = os.path.normpath(ref_dir)
     rid = os.path.basename(ref_dir)
     out = []

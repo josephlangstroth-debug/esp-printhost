@@ -21,7 +21,8 @@ both sides), whole-channel rule lines, informational `[info]` lines (never decid
 --classes: channels m and m2 are restricted to the named classes (per-class rules and lines only; P5, P6 and the partition check need every
 class and are skipped); a named class that is absent on both sides fails at class index 0 as `P2 count`, and so does a named class
 when channel m is requested and absent on both sides (the filter must never select nothing silently).
-The reference directory is checked first against --manifest (default host/test/kc/refs.sha256 when that file exists): the `ref/<dir name>/<f>`
+The reference directory is checked first against --manifest (default host/test/kc/refs.sha256 when that file exists; by default only a --ref
+under <manifest dir>/ref/ is checked, so a scratch run dir named like a scenario is not; an explicit --manifest checks any --ref): the `ref/<dir name>/<f>`
 entries of files it holds or of channels being compared; a mismatch prints `STALE <key>`, an absent file `MISSING <key>`, exit 3.
 
 Exit codes: 0 pass; 1 differences; 2 usage; 3 stale reference or manifest; 4 malformed input (unparsable JSON, a channel file on one side
@@ -230,11 +231,11 @@ def _blocks(d):
 
 
 def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_path=None, gate=None, manifest=None, context=20,
-            canonical=False):
+            canonical=False, strict_manifest=False):
     """Returns (stdout lines, exit code). Raises Usage, Stale, kc_chan.ChanError, allow.AllowError, manifest.ManifestError."""
     out, nfail = [], 0
     if manifest is not None:
-        stale = manifest_mod.check_ref(manifest, ref, {FILES[c] for c in channels})
+        stale = manifest_mod.check_ref(manifest, ref, {FILES[c] for c in channels}, strict_manifest)
         if stale:
             raise Stale(stale)
     data = {}
@@ -398,7 +399,8 @@ def main(argv=None):
         if a.manifest is not None and not os.path.isfile(a.manifest):
             raise Usage('cannot read %s' % a.manifest)
         manifest = a.manifest if a.manifest is not None else (DEFAULT_MANIFEST if os.path.isfile(DEFAULT_MANIFEST) else None)
-        lines, rc = compare(a.ref, a.got, channels, classes, a.p1_only, a.diff_count, a.allow, a.gate, manifest, a.context)
+        lines, rc = compare(a.ref, a.got, channels, classes, a.p1_only, a.diff_count, a.allow, a.gate, manifest, a.context,
+                             strict_manifest=a.manifest is not None)
         _emit(lines)
         return rc
     except Usage as e:
