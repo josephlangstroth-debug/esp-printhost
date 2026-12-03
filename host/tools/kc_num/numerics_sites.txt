@@ -152,10 +152,10 @@ extras/adxl345.py:150	mod	filename = "/tmp/%s-%s.csv" % (self.base_name, name)	n
 extras/adxl345.py:152	mod	filename = "/tmp/%s-%s-%s.csv" % (self.base_name, self.name, name)	none	yes
 extras/adxl345.py:155	mod	% (filename,))	none	yes
 extras/adxl345.py:166	mod	% (accel_x, accel_y, accel_z))	none	yes
-extras/adxl345.py:169	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	py_int	yes
+extras/adxl345.py:169	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	none	yes
 extras/adxl345.py:171	mod	gcmd.respond_info("Accelerometer REG[0x%x] = 0x%x" % (reg, val))	none	yes
-extras/adxl345.py:174	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	py_int	yes
-extras/adxl345.py:175	int	val = gcmd.get("VAL", minval=0, maxval=255, parser=lambda x: int(x, 0))	py_int	yes
+extras/adxl345.py:174	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	none	yes
+extras/adxl345.py:175	int	val = gcmd.get("VAL", minval=0, maxval=255, parser=lambda x: int(x, 0))	none	yes
 extras/adxl345.py:197	mod	raise config.error("Invalid rate parameter: %d" % (self.data_rate,))	none	yes
 extras/adxl345.py:204	mod	% (oid, self.spi.get_oid()))	none	yes
 extras/adxl345.py:206	mod	% (oid,), on_restart=True)	none	yes
@@ -175,7 +175,7 @@ extras/aht10.py:154	round	'temperature': round(self.temp, 2),	py_round	no
 extras/bed_mesh.py:48	mod	% (option, config.get(option)))	none	yes
 extras/bed_mesh.py:54	mod	% (option, str(minval)))	none	yes
 extras/bed_mesh.py:59	mod	% (option, str(maxval)))	none	yes
-extras/bed_mesh.py:65	int	pair = [int(v.strip()) for v in gcmd.get(name).split(',')]	py_int	yes
+extras/bed_mesh.py:65	int	pair = [int(v.strip()) for v in gcmd.get(name).split(',')]	none	yes
 extras/bed_mesh.py:67	mod	raise gcmd.error("Unable to parse parameter '%s'" % (name,))	none	yes
 extras/bed_mesh.py:70	mod	raise gcmd.error("Unable to parse parameter '%s'" % (name,))	none	yes
 extras/bed_mesh.py:75	mod	% (name, minval))	none	yes
@@ -400,10 +400,10 @@ extras/homing.py:112	mod	error = "Error during homing %s: %s" % (name, str(e))	n
 extras/homing.py:117	mod	error = "No trigger on %s after full movement" % (name,)	none	yes
 extras/homing.py:205	sum	move_d = math.sqrt(sum([d*d for d in axes_d[:3]]))	py_sum	yes
 extras/homing.py:219	mod	% (hmove.check_no_movement(),))	none	yes
-extras/htu21d.py:39	int	'TEMP14_HUM12':int('00000000',2),	py_int	no
-extras/htu21d.py:40	int	'TEMP13_HUM10':int('10000000',2),	py_int	no
-extras/htu21d.py:41	int	'TEMP12_HUM08':int('00000001',2),	py_int	no
-extras/htu21d.py:42	int	'TEMP11_HUM11':int('10000001',2)	py_int	no
+extras/htu21d.py:39	int	'TEMP14_HUM12':int('00000000',2),	none	no
+extras/htu21d.py:40	int	'TEMP13_HUM10':int('10000000',2),	none	no
+extras/htu21d.py:41	int	'TEMP12_HUM08':int('00000001',2),	none	no
+extras/htu21d.py:42	int	'TEMP11_HUM11':int('10000001',2)	none	no
 extras/htu21d.py:93	mod	% '|'.join(HTU21D_RESOLUTIONS.keys()))	none	no
 extras/htu21d.py:136	mod	logging.info("htu21d: Found Device Type %s" % deviceId_list[0])	none	no
 extras/htu21d.py:138	mod	logging.warning("htu21d: Unknown Device ID %#x " % rdevId)	none	no
@@ -534,7 +534,7 @@ extras/spi_temperature.py:244	int	adc = int( ( temp / MAX6675_MULT ) + 0.5 )	py_
 extras/spi_temperature.py:317	pow2	discriminant = math.sqrt(CVD_A**2 - 4. * CVD_B * (1. - R_div_nominal))	py_pow2	no
 extras/spi_temperature.py:325	int	adc = int(R_div_nominal / self.adc_to_resist_div_nominal + 0.5)	py_int	no
 extras/statistics.py:32	mod	msg = "sysload=%.2f cputime=%.3f" % (self.last_load_avg,	none	yes
-extras/statistics.py:41	int	self.last_mem_avail = int(line.split()[1])	py_int	yes
+extras/statistics.py:41	int	self.last_mem_avail = int(line.split()[1])	none	yes
 extras/statistics.py:42	mod	msg = "%s memavail=%d" % (msg, self.last_mem_avail)	none	yes
 extras/stepper_enable.py:125	mod	% (stepper_name,))	none	yes
 extras/stepper_enable.py:131	mod	raise self.printer.config_error("Unknown stepper '%s'" % (name,))	none	yes
@@ -620,7 +620,7 @@ kinematics/idex_modes.py:177	mod	"Mode=%s is not supported for carriage=0" % (mo
 kinematics/idex_modes.py:183	mod	"Axis %s must be homed prior to enabling mode=%s" %	none	yes
 kinematics/idex_modes.py:201	mod	raise gcmd.error("Unknown DUAL_CARRIAGE state: %s" % (state_name,))	none	yes
 kinematics/idex_modes.py:279	mathfn	self.scale = math.copysign(new_scale, self.scale)	none	yes
-msgproto.py:59	int	v = int(v & 0xffffffff)	py_int	yes
+msgproto.py:59	int	v = int(v & 0xffffffff)	none	yes
 msgproto.py:92	mod	% (value, enum_name))	none	yes
 msgproto.py:114	mod	tv = "?%d" % (v,)	none	yes
 msgproto.py:152	mod	raise error("Invalid output format for '%s'" % (msgformat,))	none	yes
@@ -631,10 +631,10 @@ msgproto.py:224	mod	return "#unknown %s" % (repr(params['#msg']),)	none	yes
 msgproto.py:242	mod	raise error(self.warn_prefix + (msg % params))	none	yes
 msgproto.py:265	mod	out = ["seq: %02x" % (msgseq,)]	none	yes
 msgproto.py:282	mod	return "%s %s" % (name, msg)	none	yes
-msgproto.py:302	int	tval = int(value, 16)	py_int	yes
+msgproto.py:302	int	tval = int(value, 16)	none	yes
 msgproto.py:304	floordiv	for i in range(len(value) // 2):	py_floordiv_i	yes
-msgproto.py:339	int	tval = int(value, 0)	py_int	yes
-msgproto.py:370	int	start_enum = int(enum[len(enum_root):])	py_int	yes
+msgproto.py:339	int	tval = int(value, 0)	none	yes
+msgproto.py:370	int	start_enum = int(enum[len(enum_root):])	none	yes
 pins.py:26	mod	raise error("Pin %s reserved for %s - can't reserve for %s" % (	none	yes
 pins.py:31	mod	raise error("Alias %s mapped to %s - can't alias to %s" % (	none	yes
 pins.py:34	mod	raise error("Invalid pin alias '%s'\n" % (pin,))	none	yes
@@ -651,7 +651,7 @@ pins.py:129	mod	raise error("Duplicate chip name '%s'" % (chip_name,))	none	yes
 pins.py:134	mod	share_name = "%s:%s" % (pin_params['chip_name'], pin_params['pin'])	none	yes
 serialhdl.py:61	mod	raise error(self.warn_prefix + (msg % params))	none	yes
 serialhdl.py:66	mod	msg = "identify offset=%d count=%d" % (len(identify_data), 40)	none	yes
-serialhdl.py:117	int	uuid = int(canbus_uuid, 16)	py_int	yes
+serialhdl.py:117	int	uuid = int(canbus_uuid, 16)	none	yes
 serialhdl.py:269	mod	out.append("Dumping serial stats: %s" % (	none	yes
 serialhdl.py:277	mod	out.append("Dumping send queue %d messages" % (scount,))	none	yes
 serialhdl.py:281	mod	out.append("Sent %d %f %f %d: %s" % (	none	yes
