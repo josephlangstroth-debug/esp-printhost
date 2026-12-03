@@ -30,3 +30,39 @@ if(KC_CHELPER_LTO)
     target_link_options(ph_kc_chelper PUBLIC -flto)
 endif()
 target_link_libraries(ph_kc INTERFACE ph_kc_chelper)
+
+# ph_kc_libm: musl v1.2.6 pow/exp/log/fma (host/third_party/klipper_libm, MIT) plus the first-party glue. Contract 2.2 and 3.1.
+# Every defined symbol of the archive starts with kc_: pow exp log fma are renamed in kc_musl_compat.h (after the host headers, which
+# the host's own declarations need unrenamed) and the __math_* helpers and data tables by -D, so the node's libm is never called or clashed
+# with. musl picks its algorithm by compiler macros: -U__FP_FAST_FMA(F) keeps the fused branches out on aarch64 (GCC predefines the macro
+# there) and -ffp-contract=off keeps the compiler from fusing; the arch/generic fp_arch.h is used on every CPU, so TOINT_INTRINSICS stays 0.
+set(KC_LIBM_DIR third_party/klipper_libm)
+add_library(ph_kc_libm STATIC
+    ${KC_LIBM_DIR}/src/math/pow.c
+    ${KC_LIBM_DIR}/src/math/pow_data.c
+    ${KC_LIBM_DIR}/src/math/exp.c
+    ${KC_LIBM_DIR}/src/math/exp_data.c
+    ${KC_LIBM_DIR}/src/math/log.c
+    ${KC_LIBM_DIR}/src/math/log_data.c
+    ${KC_LIBM_DIR}/src/math/fma.c
+    ${KC_LIBM_DIR}/src/math/__math_divzero.c
+    ${KC_LIBM_DIR}/src/math/__math_invalid.c
+    ${KC_LIBM_DIR}/src/math/__math_oflow.c
+    ${KC_LIBM_DIR}/src/math/__math_uflow.c
+    ${KC_LIBM_DIR}/src/math/__math_xflow.c
+    src/kc/pynum/kc_libm_glue.c)
+kc_target(ph_kc_libm)
+target_include_directories(ph_kc_libm PRIVATE ${KC_LIBM_DIR}/src/internal ${KC_LIBM_DIR}/arch/generic)
+# after the global -Wall -Wextra -Werror (and kc_apply_flags' -O2 -ffp-contract=off -fno-fast-math)
+target_compile_options(ph_kc_libm PRIVATE -std=gnu99 -Wno-error -ffp-contract=off -U__FP_FAST_FMA -U__FP_FAST_FMAF -DTOINT_INTRINSICS=0
+    -Wno-unused-but-set-variable -Wno-unknown-pragmas -Wno-parentheses   # warnings of the unchanged musl sources only
+    -include ${CMAKE_CURRENT_SOURCE_DIR}/src/kc/pynum/kc_musl_compat.h)
+target_compile_definitions(ph_kc_libm PRIVATE
+    __math_divzero=kc_musl___math_divzero __math_invalid=kc_musl___math_invalid __math_oflow=kc_musl___math_oflow
+    __math_uflow=kc_musl___math_uflow __math_xflow=kc_musl___math_xflow
+    __pow_log_data=kc_musl___pow_log_data __exp_data=kc_musl___exp_data __log_data=kc_musl___log_data)
+target_link_libraries(ph_kc INTERFACE ph_kc_libm)
+
+# kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_).
+# Later tasks append their libraries to LIBS.
+kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_libm)
