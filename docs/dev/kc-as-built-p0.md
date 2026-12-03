@@ -305,6 +305,23 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 - P0.9 `test_realtime.py` has 10 tests (the brief named four and, in the Produces line, `test_summarize_committed`; the rest pin the divergence-as-data exit 0, the
   harness-error exit 3, the usage rules, the wall-clock limit and the malformed `screen.json`). `test_kc_ref_w1.py`: the `--real-time` exit-2 assertion is gone
   (`test_variants_exit_2` keeps the variant ones).
+- P0.10 `variants.py make --variant V --inputs I --dest D` copies only `$KC_INPUTS/klipper/klippy` to `D/klippy` (noble has no git, so `.git` and `lib` add nothing; the nine RatOS
+  symlinks are kept as symlinks) and writes `D/.kc_variant.json` (variant, sha256 of `variants.py`, `input:klipper-tree`). kc_ref uses `$KC_VARIANTS/V/klipper` (default `$KC_WORK/variants`),
+  made on first use through a temporary sibling and one rename; an existing copy whose marker differs is exit 5 `STALE variant ...`. `base` is still `$KC_INPUTS/klipper` itself.
+  `$KC_WORK` is per `kc_noble.sh` job, so each job of a batch builds its own copy (the `fma` and `all` copies run one LTO chelper build); a batch that wants one shared copy sets
+  `KC_VARIANTS` to a shared directory (`kc_noble.sh` does not forward it, so it has to be set in the job's command line).
+- P0.10 SITES holds 39 rows: the SPEC 5.7 sites, the bed_mesh `**2` sqrt terms (558, 559, 564, 565; spelled `x ** 2` on 558 and 559), both float sums of bed_mesh 1493, `extras/thermistor.py:45`
+  (the beta `math.log`) and the line-26 `**3` terms. A row is applied by (file, line, old text), the text must be one token on its line (no identifier character or dot in front).
+  Recorded sites are labelled by the pinned line (`toolhead.py:46`); the variants add their `import kc_record as _kcr` to the first import line (no line is added, so the labels stay valid;
+  `sumnaive` inserts its block after the first blank line following the first import, so its files shift, and it runs after the site patches in `all`).
+- P0.10 `meta.json` of a non-base run adds `variant_hits` (calls per replaced site; `pow2mul` counts `x*x` calls per site, `sumnaive` counts per file as `<file>:sum`, `fma` is `{}`) and, for
+  `fma` and `all`, `vfmadd` (objdump of the `c_helper.so` the run loaded; 0 is exit 3, a stale base build). W1 reaches these sites: pow2mul `toolhead.py:46` 121, `:52` 72, `:616` 12,
+  `extruder.py:148` 1, `:149` 1, `:234` 12; sumnaive `toolhead.py:sum` 121, `homing.py:sum` 34, `bed_mesh.py:sum` 111; `fma` has 95 vfmadd (the base .so has 0). `record` writes
+  `recorded.jsonl` (7,025 lines on W1: round 6,514, sum 260, pow2 223, pow3 10, mathpow 8, log 6, exp 4; every double is a hex float, no integer) and its variant_hits equal the line counts per site.
+- P0.10 the raw cross-queue arrival order of M (`fo`) differs between a base and a patched run (measured: a set_next_step_dir sits before a trsync_start in base and after it in all five variants; the
+  records are equal once `fo` is dropped). Likely cause, not isolated further: the C serialqueue thread runs on the real clock, so a slower Python side moves the interleaving. `test_variants.py` therefore compares the normalised records of base and `record` without `fo`; kc_cmp's pass rule never
+  looks at it. The tape T of the `record` variant differs in the file descriptors it passes to `serialqueue_alloc` (the open recorded.jsonl takes one), which is why T is not compared here.
+- P0.10 `test_kc_ref_w1.py`: `test_variants_exit_2` became `test_bad_variant_and_rounding_exit_2` (the variants are available now).
 
 ## Seam spike
 

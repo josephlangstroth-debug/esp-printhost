@@ -11,7 +11,9 @@ Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktre
 Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
 with --keep-log: it holds the config text), and k.jsonl, s.jsonl, e.jsonl for the channels asked for (a channel file exists only for a run that
-wrote its M records). A variant other than base needs P0.10.
+wrote its M records). `--variant V` (variants.py, P0.10) runs a private patched copy of Klipper, $KC_VARIANTS/V/klipper (default $KC_WORK/variants),
+made on first use; meta.json then also carries `variant_hits` (calls through each replaced site) and, for fma and all, `vfmadd`; the `record`
+variant writes recorded.jsonl (contract 4.7 V3). The base variant is the unpatched $KC_INPUTS/klipper.
 
 --real-time (contract 5.1, P0.9): the unmodified reactor on the real clock; the tape clock is time.monotonic(); a feeder thread that starts at
 the ready marker writes chunk k at ready_wall + feed_schedule()[k], that is ready_wall + ready_to_feed + at_k + jitter_k, with jitter_k =
@@ -319,9 +321,6 @@ def main(argv=None):
     if not (math.isfinite(jitter_ms) and jitter_ms >= 0):
         stderr('--jitter-ms must be a finite number of at least 0 (got %r)' % jitter_ms)
         return 2
-    if a.variant != 'base':
-        stderr('--variant %s is not available until P0.10' % a.variant)
-        return 2
     try:
         kc_scn.validate(a.scenario)
         scn = kc_scn.load(a.scenario)
@@ -348,6 +347,22 @@ def main(argv=None):
         for line in stale:
             print(line, file=sys.stderr)
         return STALE_EXIT
+    if a.variant != 'base':                         # a private patched copy of Klipper, made on first use (variants.py)
+        import variants
+        vdir = os.path.join(os.environ.get('KC_VARIANTS') or os.path.join(os.environ.get('KC_WORK') or tempfile.gettempdir(), 'variants'),
+                            a.variant, 'klipper')
+        try:
+            variants.ensure(a.variant, inputs, vdir)
+        except variants.Stale as e:
+            print('STALE %s' % e, file=sys.stderr)
+            return STALE_EXIT
+        except variants.VariantError as e:
+            print(e.msg, file=sys.stderr)
+            return e.code
+        except (OSError, shutil.Error) as e:
+            stderr('cannot make the %s variant in %s: %s' % (a.variant, vdir, e))
+            return 2
+        klippy_dir = os.path.join(vdir, 'klippy')
 
     sys.path.insert(1, klippy_dir)
     import deframe
@@ -360,13 +375,25 @@ def main(argv=None):
     d = os.path.join(a.out, sid)
     os.makedirs(d, exist_ok=True)
     for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp', 'e.jsonl.tmp', 'm.jsonl.tmp', 'm2.jsonl.tmp',
-              't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log'):
+              't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log', 'recorded.jsonl', 'recorded.jsonl.tmp'):
         if os.path.lexists(os.path.join(d, f)):
             os.unlink(os.path.join(d, f))
+    rec_tmp = os.path.join(d, 'recorded.jsonl.tmp')
+
+    def drop_recorded():
+        if os.path.lexists(rec_tmp):
+            os.unlink(rec_tmp)
+
+    if a.variant == 'record':                       # the helper of the variant appends to this file (variants.py kc_record)
+        open(rec_tmp, 'wb').close()
+        os.environ['KC_RECORD_OUT'] = rec_tmp
+    else:
+        os.environ.pop('KC_RECORD_OUT', None)
     try:
         config = build_pi(inputs, scn)
     except (UsageError, OSError) as e:
         stderr('cannot build the private home %s: %s' % (PI, e))
+        drop_recorded()
         return 2
 
     ready_to_feed = scn['ready_to_feed'] if a.ready_to_feed is None else a.ready_to_feed
@@ -438,6 +465,7 @@ def main(argv=None):
     saved_argv = sys.argv
     sys.argv = argv_klippy
     t_start = time.time()
+    variant_hits = {}
     try:
         klippy.main()
     except SystemExit:
@@ -447,6 +475,10 @@ def main(argv=None):
         sys.argv = saved_argv
         if real:
             real_state['done'].set()
+        kc_record = sys.modules.get('kc_record')    # the counting helper of a variant copy (variants.py)
+        if kc_record is not None:
+            variant_hits = kc_record.hits()
+            kc_record.close()
         h.uninstall()
         h.close_channels()
         writer.close()
@@ -455,16 +487,19 @@ def main(argv=None):
             os.unlink(log_path)
     vr = h.reactor
     rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    meta = {'scenario': sid, 'mode': 'real' if real else 'virtual', 'klipper': KLIPPER, 'python': platform.python_version(), 'variant': 'base',
+    meta = {'scenario': sid, 'mode': 'real' if real else 'virtual', 'klipper': KLIPPER, 'python': platform.python_version(), 'variant': a.variant,
             'cost_ms': float(cost_ms), 'cost_per_1000_steps_ms': float(per1000), 'ready_to_feed': float(ready_to_feed),
             'feed_rounding': rounding, 'ready_t0': h.ready_t0, 'end': h.end,
             'virtual_end': None if real or vr is None else vr.now,
             'n': {'m': 0, 'm2': 0}, 'class_sizes': None, 'blocks': 0,
             'jitter_ms': float(jitter_ms) if real else None, 'jitter_seed': jitter_seed if real else None,
             'wall_s': round(wall_s, 3), 'rss_kb': rss_kb, 'drain_waited_ms': h.drain_waited_ms, 'inputs': seen}
+    if a.variant != 'base':                         # calls through each replaced site (a variant of no Python patch reports {})
+        meta['variant_hits'] = dict(sorted(variant_hits.items()))
 
     if vr is not None and vr.limit_hit:
         meta['end'] = 'limit'
+        drop_recorded()
         h.discard_channels()
         write_meta(os.path.join(d, 'meta.json'), meta)
         stderr('%s limit of %s s reached' % ('wall-clock' if real else 'virtual-time', a.max_virtual_s))
@@ -472,6 +507,13 @@ def main(argv=None):
     try:
         if h.harness_error is not None:
             raise h.harness_error
+        if a.variant in ('fma', 'all'):             # the .so the run loaded must hold FMA code, else "equals base" would say nothing
+            try:
+                meta['vfmadd'] = variants.vfmadd_count(os.path.join(klippy_dir, 'chelper', 'c_helper.so'))
+            except variants.VariantError as e:
+                raise tapeproxy.HarnessError(e.msg)
+            if meta['vfmadd'] == 0:
+                raise tapeproxy.HarnessError('variant %s: c_helper.so holds no vfmadd instruction (a stale base build?)' % a.variant)
         if real and feed.error is not None:
             raise tapeproxy.HarnessError('the real-time feeder failed: %r' % (feed.error,))
         if h.ready_t0 is None:
@@ -501,6 +543,7 @@ def main(argv=None):
             raise tapeproxy.HarnessError('classes of the main stream: %s' % e)
     except (tapeproxy.HarnessError, deframe.DeframeError) as e:
         write_meta(os.path.join(d, 'meta.json'), meta)
+        drop_recorded()
         h.discard_channels()
         stderr('harness invariant broken: %s' % e)
         return 3
@@ -511,6 +554,8 @@ def main(argv=None):
     if 'm2' in channels and 'm2' in records:
         deframe.write_jsonl(os.path.join(d, 'm2.jsonl'), records['m2'])
     h.commit_channels()
+    if a.variant == 'record':
+        os.replace(rec_tmp, os.path.join(d, 'recorded.jsonl'))
     if 't' not in channels:
         os.unlink(tape_path)
     write_meta(os.path.join(d, 'meta.json'), meta)

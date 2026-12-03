@@ -167,12 +167,8 @@ class W1Case(unittest.TestCase):
 
 
 class UsageCase(unittest.TestCase):
-    def test_variants_exit_2(self):          # --real-time is P0.9 (test_realtime.py)
+    def test_bad_variant_and_rounding_exit_2(self):          # the variants run in test_variants.py (P0.10); --real-time is P0.9
         out = os.path.join(KC_WORK, 'out', 'usage')
-        for v in ('fma', 'pow2mul', 'sumnaive', 'all', 'record'):
-            r = run_ref(out, '--variant', v)
-            self.assertEqual(r.returncode, 2, v)
-            self.assertIn('not available until P0.10', r.stderr)
         self.assertEqual(run_ref(out, '--variant', 'nonsense').returncode, 2)
         self.assertEqual(run_ref(out, '--feed-rounding', 'sometimes').returncode, 2)
 
