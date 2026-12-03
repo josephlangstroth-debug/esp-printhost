@@ -31,6 +31,22 @@ if(KC_CHELPER_LTO)
 endif()
 target_link_libraries(ph_kc INTERFACE ph_kc_chelper)
 
+# ph_kc_shim: the nine project symbols the vendored chelper leaves undefined, plus serialqueue_send and serialqueue_set_clock_est (contract 3.5).
+# First-party C: it compiles under the global -Wall -Wextra -Werror (pre-flight ruling P1-08; contract 2.2 exempts only the two vendored C
+# targets) with the numeric flags of ph_kc_chelper and no -Wno-error. src/kc/shim is PUBLIC so that chelper.cpp and test_shim.cpp find kc_shim.h.
+add_library(ph_kc_shim STATIC src/kc/shim/kc_shim.c)
+kc_target(ph_kc_shim)
+target_include_directories(ph_kc_shim PUBLIC src/kc/shim)
+target_compile_options(ph_kc_shim PRIVATE -std=gnu99 -ffp-contract=off)
+if(KC_CC_HAS_MFPMATH_SSE AND KC_CC_HAS_MSSE2)
+    target_compile_options(ph_kc_shim PRIVATE -mfpmath=sse -msse2)
+endif()
+if(KC_CHELPER_LTO)
+    target_compile_options(ph_kc_shim PRIVATE -flto -ffat-lto-objects)
+endif()
+target_link_libraries(ph_kc_shim PUBLIC ph_kc_chelper)
+target_link_libraries(ph_kc INTERFACE ph_kc_shim)
+
 # ph_kc_libm: musl v1.2.6 pow/exp/log/fma (host/third_party/klipper_libm, MIT) plus the first-party glue. Contract 2.2 and 3.1.
 # Every defined symbol of the archive starts with kc_: pow exp log fma are renamed in kc_musl_compat.h (after the host headers, which
 # the host's own declarations need unrenamed) and the __math_* helpers and data tables by -D, so the node's libm is never called or clashed
@@ -82,7 +98,7 @@ target_link_libraries(ph_kc INTERFACE ph_kc_codec)
 
 # kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_ numstream_).
 # Later tasks append their libraries to LIBS.
-kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm ph_kc_codec)
+kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm ph_kc_codec ph_kc_shim ph_kc_chelper)
 # kc_pow_fma, kc_exp_fma and kc_log_fma (libm_fma.c) are declared weak in test/kc/p1/p1util.h, and a weak reference does not extract an archive member:
 # force the three symbols in, so the vector runner finds them (a missing definition then fails the test by name instead of linking a null pointer).
 target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefined=kc_exp_fma -Wl,--undefined=kc_log_fma)
