@@ -38,6 +38,9 @@ commit_clone() {
 run_guard() { OUT=$(cd "$CL" && bash host/tools/kc_check_paths.sh 2>&1); RC=$?; }
 # put <relative path> <content...>: writes the content plus a newline into the clone
 put() { local f="$CL/$1"; shift; mkdir -p "$(dirname "$f")"; printf '%s\n' "$*" > "$f"; }
+# novendor: empty both vendored directories of the clone (every tracked and untracked file), so a case that writes its own vendored
+# files tests exactly that set on any tree: the directories are absent on the T0 tree and hold the real vendored files once P1 is merged
+novendor() { rm -rf "$CL/host/third_party/klipper_chelper" "$CL/host/third_party/klipper_libm"; }
 # mutation <id> <letter> <description>: the clone is already mutated (uncommitted); commit, run, require exit 1 and FAIL (<letter>:
 mutation() {
 	local id=$1 letter=$2
@@ -78,7 +81,7 @@ newclone; printf '// x\n' >> "$CL/host/src/toolhead.cpp"; mutation M3 c
 newclone; put host/src/kc/inc.cpp '#include <ph/toolhead.h>'; mutation M4 d
 newclone; put host/test/kc/ref/x 'x'; (cd "$CL" && git add -f host/test/kc/ref/x); mutation M5 e
 newclone; put host/tools/kc_ref/x.py "$m1"; mutation M6 e
-newclone; put host/third_party/klipper_chelper/a.c '// This file may be distributed under the terms of the GNU GPLv3 license.'; mutation M7 f
+newclone; novendor; put host/third_party/klipper_chelper/a.c '// This file may be distributed under the terms of the GNU GPLv3 license.'; mutation M7 f
 newclone; put host/src/kc/fl.cpp 'float f;'; mutation M8 g
 newclone; put host/src/kc/ch.cpp 'auto t = std::chrono::steady_clock::now();'; mutation M9 h
 newclone
@@ -90,8 +93,8 @@ newclone; put host/src/kc/rt/other.cpp 'auto d = std::chrono::milliseconds(5);';
 newclone; put host/cmake/kc/zz.cmake 'target_link_libraries(ph_kc_pynum PUBLIC ph_core)'; mutation M14 d
 newclone; put host/cmake/kc/zz.cmake 'target_link_libraries(kc_p2_tests PRIVATE kc_testmain m)'; mutation M15 d
 newclone; put host/cmake/kc/zz.cmake 'target_link_libraries(ph_kc_pynum PRIVATE kc_p2_trace)'; mutation M16 d
-newclone; put host/src/kc/shim/extra.c 'int e;'; mutation M17 f
-newclone
+newclone; novendor; put host/src/kc/shim/extra.c 'int e;'; mutation M17 f
+newclone; novendor
 put host/third_party/klipper_chelper/b.c 'int b;'
 (cd "$CL/host/third_party/klipper_chelper" && sha256sum b.c > MANIFEST.sha256)
 mutation M18 f
@@ -129,7 +132,7 @@ target_link_libraries(kc_p2_tests PRIVATE kc_testmain kc_p2_trace ph_kc_rt)
 target_link_libraries(kc_trace_run PRIVATE kc_p2_trace ph_kc_rt)'
 fixture 4
 # (5) check f: populated vendored directories (a licence line only in klipper_chelper/*.c; musl fma.c has none)
-newclone
+newclone; novendor
 C=host/third_party/klipper_chelper
 L=host/third_party/klipper_libm
 put $C/a.c '// This file may be distributed under the terms of the GNU GPLv3 license.'
