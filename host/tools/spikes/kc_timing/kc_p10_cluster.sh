@@ -7,7 +7,7 @@
 #   kc_p10_cluster.sh pc              replay every pack of CH on x86-64 and aarch64, write the expected digests, run the D2 checks
 #   kc_p10_cluster.sh pack            pack every host/test/kc/tape/*.tape.jsonl into CH/<id>.kcp1 (pack_tape.py on the cluster)
 #   kc_p10_cluster.sh qemu            check that Espressif QEMU (the package named in qemu-env.sh: 9.2.2 with octal PSRAM) is installed (never downloads), print version, PSRAM device properties and ldd, boot-smoke the probe image (job on mini-s)
-#   kc_p10_cluster.sh qemu-install    install Espressif QEMU on jogewindows (the one download of the track: only after Joseph's yes)
+#   kc_p10_cluster.sh qemu-install    install Espressif QEMU esp-develop-9.2.2-20261109 on jogewindows by its pinned hash (skipped when it is installed; a fresh install is a download: only after the owner's yes)
 #   kc_p10_cluster.sh image [--scenarios d2_0,d2_1,...]   build one chip image per scenario with the soft-double counters (job on jogewindows, images stay on the cluster)
 #   kc_p10_cluster.sh run [--scenarios a,b]       run every chip image (8 MB octal PSRAM) under QEMU on mini-s (at most 2 at once), CH/qemu-<id>.log back, check each log
 #   kc_p10_cluster.sh identity [--scenarios a,b]  chip digest and rets hashes against CH/expected-x86_64.digest
@@ -323,7 +323,7 @@ qemu_install() {
 	if [ "$state" != COMPLETED ]; then echo "qemu-install [FAIL: job $job ended $state]"; return 1; fi
 	command grep -q '^INSTALL-DONE' "$LOGD/qemu-install.out" || rc=1
 	[ "$rc" -eq 0 ] || { echo "qemu-install [FAIL: no INSTALL-DONE line]"; return 1; }
-	echo "qemu-install [ok]"
+	echo "qemu-install [ok] (KP qemu on mini-s checks that this QEMU runs: the libraries it needs are missing on jogewindows)"
 }
 
 # qemu: every job that STARTS QEMU runs on node mini-s (-p all -w mini-s, at most 2 at once: it is a 4-core box that also serves live SDR
@@ -335,7 +335,7 @@ qemu() {
 	mkdir -p "$LOGD" "$CH"
 	bin=$(qemu_bin) || { echo "qemu [FAIL: ssh jogelab failed]"; return 1; }
 	if [ -z "$bin" ]; then
-		echo "qemu: not installed, run KP qemu-install after Joseph's yes"
+		echo "qemu: not installed, run KP qemu-install after the owner's yes"
 		return 1
 	fi
 	qemu_sync "$W"
@@ -617,6 +617,8 @@ run_check() {
 		echo "run $id [FAIL: $id run: boot loop or reset (${banners:-0} boot banners, ${rsts:-0} reset reasons, ${panic:-0} panic or watchdog lines)]"; return 1
 	elif ! command grep -aq 'esp_psram: Found 8MB PSRAM device' "$f"; then
 		echo "run $id [FAIL: $id run: no 'Found 8MB PSRAM device' line in the boot log (PSRAM not initialised)]"; return 1
+	elif ! command grep -aq 'SPI SRAM memory test OK' "$f"; then
+		echo "run $id [FAIL: $id run: no 'SPI SRAM memory test OK' line in the boot log (the PSRAM memory test was not reported)]"; return 1
 	elif ! command grep -aq '^KC_P10_START ' "$f"; then
 		echo "run $id [FAIL: $id run: no KC_P10_START line]"; return 1
 	elif ! command grep -aq '^KC_P10_RESULTS rc=0' "$f"; then
@@ -633,11 +635,11 @@ run_check() {
 		echo "run $id [FAIL: $id run: QEMU printed $qw warning line(s), a -global of qemu-env.sh took no effect: $qwt]"; return 1
 	fi
 	echo "run $id qemu rc=0 (${secs:-?} s) [ok]"
-	# the PSRAM of the boot log (the Found line is required above); the memory test and the MSPI timing fall-back message are reported, not judged
+	# the PSRAM of the boot log (the Found line and the memory test line are required above); the MSPI timing fall-back message is reported, not judged
 	hline=$(command grep -a -m1 'esp_psram: Speed:' "$f" | sed 's/^.*esp_psram: //' || true)
-	echo "run $id psram Found 8MB PSRAM device, ${hline:-Speed: ?}, $(command grep -a -m1 -o 'SPI SRAM memory test OK' "$f" || echo 'memory test not reported') [ok]"
+	echo "run $id psram Found 8MB PSRAM device, ${hline:-Speed: ?}, SPI SRAM memory test OK [ok]"
 	if command grep -aq 'MSPI Timing: tuning fail' "$f"; then
-		echo "run $id psram [info: 'MSPI Timing: tuning fail, best point is fallen back' is printed by the emulated chip (no real PSRAM timing in QEMU); the memory test and the run are fine]"
+		echo "run $id psram [info: 'MSPI Timing: tuning fail, best point is fallen back' is printed by the emulated chip (no real PSRAM timing in QEMU); the memory test passed and the run is fine]"
 	fi
 	hwm=$(sed -n 's/^KC_P10_STACK hwm_bytes=\([0-9][0-9]*\).*/\1/p' "$f" | head -n 1)
 	if [ -z "$hwm" ]; then

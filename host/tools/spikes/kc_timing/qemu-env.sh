@@ -31,8 +31,8 @@
 # Package: Espressif QEMU esp-develop-9.2.2-20261109 (version string "QEMU emulator version 9.2.2 (esp_develop_9.2.2_20261109)"), sha256
 # fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815 of the release archive (checked by the controller against the GitHub digest and the
 # release checksum file), unpacked by the controller to the directory below (not by idf_tools.py). Owner-approved switch of Dec 3 2026;
-# the 9.0.0 package (esp_develop_9.0.0_20240606, installed by `kc_p10_cluster.sh qemu-install`) stays on disk, unused, and the QEMU
-# jobs never search for a binary: they use Q only. Libraries beyond the package's own lib/ go to the qemu-libs directory below.
+# the 9.0.0 package (esp_develop_9.0.0_20240606, installed earlier through idf_tools.py) may stay on disk, unused, and the QEMU
+# jobs never search for a binary: they use Q only. `kc_p10_cluster.sh qemu-install` installs this 9.2.2 package by the hash above (skipped while it exists). Libraries beyond the package's own lib/ go to the qemu-libs directory below.
 QEMU_PKG=esp_develop_9.2.2_20261109
 Q=/shared/home/hpc/ratos-esp/idf/tools/tools/qemu-xtensa/$QEMU_PKG/qemu/bin
 KC_QEMU_LIBS=/shared/home/hpc/ratos-esp/kc/qemu-libs
