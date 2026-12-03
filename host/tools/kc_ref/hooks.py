@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # What the launcher patches into the unmodified Klipper to record a reference run (contract 1.2, 4.1, 4.2; starting material poc/kc_ref_poc.py):
 #
-#   Hooks(writer)                    one per run; writer is a tapeproxy.TapeWriter (or anything with .event(name, t, **fields))
+#   Hooks(writer, out_dir=None, channels=())   one per run; writer is a tapeproxy.TapeWriter (or anything with .event(name, t, **fields));
+#                                    channels is the subset of "k", "s", "e" that is recorded into out_dir (files k.jsonl, s.jsonl, e.jsonl)
 #     .reactor                       the VirtualReactor (kc_ref sets it from the Reactor subclass); None until then
 #     .install_chelper()             chelper.get_ffi -> tapeproxy's logging lib, wrapped by HookedLib (steps cost, harness errors, alloc paths)
 #     .install_encode()              MessageFormat.encode / encode_by_name capture -> .enc [(name, [[param, value]...], hex)]
@@ -9,16 +10,30 @@
 #     .install_drain()               SerialReader.disconnect: the exit barrier, DRAIN tape event, wait time into .drain_waited_ms
 #     .install_run()                 Printer.run: .run_result and .end ("exit" becomes "eof_restart", "error_exit" stays)
 #     .install_gcode()               one dispatch-site wrapper on every handler given to GCodeDispatch.register_command and on cmd_default:
-#                                    the cost charge (VTB 6) and the GLINE counter and tape event
-#     .install() / .uninstall()      all of the above / restore every patched attribute
+#                                    the cost charge (VTB 6) and the GLINE counter and tape event; one GLINE per source line (a line that
+#                                    cmd_default hands to a registered handler is counted once, by cmd_default, see _begin)
+#     .install_k()                   channel K: an output handler on every GCodeDispatch (records i, g, text)
+#     .install_s()                   channel S: after each counted handler, in a finally, status of every printer object (tape muted)
+#     .install_e()                   channel E: load_object, reactor timers, event handlers, send_event, G-code registrations, shutdown
+#     .install() / .uninstall()      all of the above (k, s, e only for the requested channels) / restore every patched attribute
+#     .close_channels()              close the K and S files; .commit_channels() writes E and renames the three files into place;
+#                                    .discard_channels() removes them (a failed run leaves no channel file)
+#   label(callback)                  the E-channel owner label of a callback (contract 4.2)
+#   encode_status(value)             value encoding V of contract 4.2 (HarnessError "unsupported status value type" for anything else)
 #   HookedLib(hooks, lib)            the second proxy layer over the tape proxy
 #   build_m_records(cmds, send_rows, enc_rows, streams)   raw M records of contract 4.2 for the streams of a finished run
 #   HarnessError                     the run cannot be described faithfully (kc_ref exit 3)
 import collections
+import collections.abc
+import fcntl
 import functools
+import hashlib
+import json
 import math
 import os
+import sys
 import time
+import types
 
 import deframe
 from tapeproxy import HarnessError
@@ -26,6 +41,79 @@ from tapeproxy import HarnessError
 # the functions the tape proxy hands back raw (never logged); this layer must not wrap them either
 _RAW = frozenset(('free', 'get_monotonic', 'set_python_logging_callback', 'serialqueue_free_commandqueue'))
 _DRAIN_LIMIT_MS = 5000
+# objects whose status the S record carries as the `cfg` hash only (spec 5.8.1: "configfile/fastconfig as a hash")
+_HASHED_STATUS = ('configfile', 'fastconfig')
+_REACTOR_NEVER = 9999999999999999.            # reactor.py _NEVER
+CHANNEL_FILES = {'k': 'k.jsonl', 's': 's.jsonl', 'e': 'e.jsonl'}
+
+
+def _dumps(obj, **kw):
+    return json.dumps(obj, separators=(',', ':'), ensure_ascii=True, **kw)
+
+
+class _Unsupported(Exception):
+    def __init__(self, tname):
+        Exception.__init__(self, tname)
+        self.tname = tname
+        self.path = []
+
+
+def _v(x):
+    """Value encoding V (contract 4.2): float -> {"f": hex}, int/bool/None/str as they are, list/tuple/namedtuple -> array, dict -> object."""
+    if x is None or isinstance(x, (bool, str)):
+        return x
+    if isinstance(x, int):
+        return x
+    if isinstance(x, float):
+        return {'f': x.hex()}
+    if isinstance(x, (list, tuple)):
+        out = []
+        for k, e in enumerate(x):
+            try:
+                out.append(_v(e))
+            except _Unsupported as u:
+                u.path.insert(0, '[%d]' % k)
+                raise
+        return out
+    if isinstance(x, collections.abc.Mapping):        # dict, and read-only mappings such as fastconfig's ImmutablePrinterConfigStatusWrapper
+        out = {}
+        for k, e in x.items():
+            if not isinstance(k, str):
+                raise _Unsupported('dict key of type %s' % type(k).__name__)
+            try:
+                out[k] = _v(e)
+            except _Unsupported as u:
+                u.path.insert(0, '.' + k)
+                raise
+        return out
+    raise _Unsupported(type(x).__name__)
+
+
+def encode_status(x, where=''):
+    """V of contract 4.2 for a status value; HarnessError (`unsupported status value type <type> at <where><path>`) for any other type."""
+    try:
+        return _v(x)
+    except _Unsupported as u:
+        raise HarnessError('unsupported status value type %s at %s%s' % (u.tname, where, ''.join(u.path)))
+
+
+def label(cb):
+    """E-channel owner label (contract 4.2): bound method -> <type(self).__name__>.<method name>; plain function -> its __qualname__;
+    lambda, partial, builtin or any other callable -> <anon>. A handler the dispatch-site wrapper made is labelled by what it wraps."""
+    cb = getattr(cb, 'kc_orig', cb)
+    if isinstance(cb, types.MethodType):
+        name = cb.__func__.__name__
+        if name == '<lambda>':
+            return '<anon>'
+        owner = cb.__self__
+        return '%s.%s' % (owner.__name__ if isinstance(owner, type) else type(owner).__name__, name)
+    if isinstance(cb, types.FunctionType):
+        return '<anon>' if cb.__name__ == '<lambda>' else cb.__qualname__
+    return '<anon>'
+
+
+def _harness(cb):
+    return getattr(cb, 'kc_harness', False)
 
 
 def _value(v):
@@ -90,10 +178,18 @@ class HookedLib:
 
 
 class Hooks:
-    def __init__(self, writer):
+    def __init__(self, writer, out_dir=None, channels=()):
         self.writer = writer
+        self.out_dir = out_dir
+        self.channels = frozenset(c for c in channels if c in CHANNEL_FILES)
+        if self.channels and out_dir is None:
+            raise ValueError('channels %s need an out_dir' % sorted(self.channels))
+        self._files = {}                # 'k', 's': the open temporary file; 'e' is held in memory until commit_channels
+        self._events = [] if 'e' in self.channels else None      # E records without their `i` (the file index is assigned at commit)
+        self._k_n = 0
+        self._handoff = False           # set by the cmd_default wrapper: the first wrapped handler it calls is the same source line
         self.reactor = None
-        self.gline = 0                  # the next GLINE counter value (equals the number of handler invocations so far)
+        self.gline = 0                  # the next GLINE counter value (equals the number of counted source lines so far)
         self.enc = []
         self.ready_t0 = None
         self.run_result = None
@@ -119,11 +215,194 @@ class Hooks:
         self.install_drain()
         self.install_run()
         self.install_gcode()
+        if 'k' in self.channels:
+            self.install_k()
+        if 's' in self.channels:
+            self.install_s()
+        if 'e' in self.channels:
+            self.install_e()
 
     def uninstall(self):
         while self._undo:
             obj, name, orig = self._undo.pop()
             setattr(obj, name, orig)
+
+    # -- channel files ---------------------------------------------------------------------------------------------------------------
+    def _open(self, ch):
+        """The channel file is held on a descriptor number of 200 or more, so that the descriptors klippy opens (the serialqueue's output
+        file is an argument of serialqueue_alloc on the tape) have the same numbers whatever channels are recorded."""
+        path = os.path.join(self.out_dir, CHANNEL_FILES[ch]) + '.tmp'
+        f = open(path, 'wb')
+        try:
+            high = fcntl.fcntl(f.fileno(), fcntl.F_DUPFD, 200)
+        except OSError:
+            self._files[ch] = f
+            return
+        f.close()
+        self._files[ch] = os.fdopen(high, 'wb')
+
+    def close_channels(self):
+        for f in self._files.values():
+            if not f.closed:
+                f.close()
+
+    def discard_channels(self):
+        """A run that did not end well leaves no channel file (K, S and E exist only for a run whose M records were written)."""
+        self.close_channels()
+        for ch in CHANNEL_FILES:
+            path = os.path.join(self.out_dir, CHANNEL_FILES[ch]) + '.tmp' if self.out_dir else None
+            if path and os.path.lexists(path):
+                os.unlink(path)
+
+    def commit_channels(self):
+        """Close K and S, write E from memory, and rename the temporary files to k.jsonl, s.jsonl and e.jsonl."""
+        self.close_channels()
+        if self._events is not None:
+            with open(os.path.join(self.out_dir, CHANNEL_FILES['e']) + '.tmp', 'wb') as f:
+                for i, rec in enumerate(self._events):
+                    obj = {'i': i}
+                    obj.update(rec)
+                    f.write((_dumps(obj) + '\n').encode('ascii'))
+        for ch in self.channels:
+            path = os.path.join(self.out_dir, CHANNEL_FILES[ch])
+            os.replace(path + '.tmp', path)
+
+    # -- channel K -------------------------------------------------------------------------------------------------------------------
+    def install_k(self):
+        """An output handler on every GCodeDispatch (file input registers none, gcode.py:383-386): K record {i, g, text}; g is the counter of
+        the line most recently entered (-1 before the first), the text is the string given to respond_raw, unmodified."""
+        import gcode
+        orig = gcode.GCodeDispatch.__init__
+        hooks = self
+        self._open('k')
+
+        def k_output(msg):
+            hooks._files['k'].write((_dumps({'i': hooks._k_n, 'g': hooks.gline - 1, 'text': msg}) + '\n').encode('ascii'))
+            hooks._k_n += 1
+        k_output.kc_harness = True
+
+        def __init__(self, printer):
+            orig(self, printer)
+            self.register_output_handler(k_output)
+
+        self._patch(gcode.GCodeDispatch, '__init__', __init__)
+
+    # -- channel S -------------------------------------------------------------------------------------------------------------------
+    def install_s(self):
+        """The record itself is written by _end (called from the dispatch-site wrapper); this only opens the file."""
+        self._open('s')
+
+    def _status(self, printer):
+        """(status {object: V}, pt, cpos, cfg) of the printer now; every get_status runs with the tape muted (motion_report.get_status calls
+        trapq_extract_old, a function that is not replayable, once eventtime passes next_status_time)."""
+        eventtime = printer.get_reactor().monotonic()
+        status, hashed = {}, {}
+        with self.writer.suspended():
+            for name, obj in list(printer.objects.items()):
+                get_status = getattr(obj, 'get_status', None)
+                if get_status is None:
+                    continue
+                try:
+                    st = get_status(eventtime)
+                except Exception as e:
+                    raise HarnessError('get_status of %s raised %s: %s' % (name, type(e).__name__, e))
+                if name in _HASHED_STATUS:
+                    hashed[name] = encode_status(st, name)
+                else:
+                    status[name] = encode_status(st, name)
+            toolhead = printer.objects.get('toolhead')
+            pt = None if toolhead is None else encode_status(toolhead.print_time, 'toolhead.print_time')
+            cpos = None if toolhead is None else encode_status(list(toolhead.commanded_pos), 'toolhead.commanded_pos')
+        cfg = hashlib.sha256(_dumps([hashed.get(n) for n in _HASHED_STATUS], sort_keys=True).encode('ascii')).hexdigest()
+        return status, pt, cpos, cfg
+
+    def _write_s(self, i, cmd, gcode):
+        try:
+            status, pt, cpos, cfg = self._status(gcode.printer)
+        except HarnessError as e:
+            if self.harness_error is None:
+                self.harness_error = e
+            raise
+        rec = {'i': i, 'cmd': cmd.upper(), 'status': status, 'pt': pt, 'cpos': cpos, 'cfg': cfg}
+        self._files['s'].write((_dumps(rec) + '\n').encode('ascii'))
+
+    # -- channel E -------------------------------------------------------------------------------------------------------------------
+    def install_e(self):
+        import klippy
+        import reactor
+        hooks = self
+        events = self._events
+
+        def wake(t):
+            return {'f': float(t).hex()}
+
+        orig_load = klippy.Printer.load_object
+
+        def load_object(self, config, section, *rest, **kw):
+            if section in self.objects:
+                return orig_load(self, config, section, *rest, **kw)
+            f = sys._getframe(1)
+            if 'self' in f.f_locals:
+                by = '%s.%s' % (type(f.f_locals['self']).__name__, f.f_code.co_name)
+            else:
+                by = getattr(f.f_code, 'co_qualname', None)
+            rec = {'ev': 'load_object', 'name': section, 'module': section.split()[0], 'by': by}
+            events.append(rec)          # before the call: the order is the order the loads begin in
+            ok = False
+            try:
+                res = orig_load(self, config, section, *rest, **kw)
+                ok = section in self.objects
+                return res
+            finally:
+                if not ok:              # a module that does not exist (the caller passed a default) or a failing constructor loads nothing
+                    for k in range(len(events) - 1, -1, -1):
+                        if events[k] is rec:
+                            del events[k]
+                            break
+
+        orig_reg, orig_unreg, orig_upd = reactor.SelectReactor.register_timer, reactor.SelectReactor.unregister_timer, reactor.SelectReactor.update_timer
+
+        def register_timer(self, callback, *rest, **kw):
+            t = orig_reg(self, callback, *rest, **kw)
+            if not _harness(callback):
+                events.append({'ev': 'timer', 'op': 'register', 'owner': label(callback), 'wake': wake(t.waketime)})
+            return t
+
+        def unregister_timer(self, timer_handler):
+            res = orig_unreg(self, timer_handler)
+            if not _harness(timer_handler.callback):
+                events.append({'ev': 'timer', 'op': 'unregister', 'owner': label(timer_handler.callback), 'wake': wake(_REACTOR_NEVER)})
+            return res
+
+        def update_timer(self, timer_handler, waketime):
+            if not _harness(timer_handler.callback):
+                events.append({'ev': 'timer', 'op': 'update', 'owner': label(timer_handler.callback), 'wake': wake(waketime)})
+            return orig_upd(self, timer_handler, waketime)
+
+        orig_handler, orig_send, orig_shutdown = klippy.Printer.register_event_handler, klippy.Printer.send_event, klippy.Printer.invoke_shutdown
+
+        def register_event_handler(self, event, callback):
+            if not _harness(callback):
+                events.append({'ev': 'event_handler', 'event': event, 'owner': label(callback)})
+            return orig_handler(self, event, callback)
+
+        def send_event(self, event, *params):
+            events.append({'ev': 'send_event', 'event': event,
+                           'handlers': [label(cb) for cb in self.event_handlers.get(event, []) if not _harness(cb)]})
+            return orig_send(self, event, *params)
+
+        def invoke_shutdown(self, msg, details={}):
+            if not self.in_shutdown_state:
+                events.append({'ev': 'shutdown', 'msg': msg})
+            return orig_shutdown(self, msg, details)
+
+        self._patch(klippy.Printer, 'load_object', load_object)
+        self._patch(reactor.SelectReactor, 'register_timer', register_timer)
+        self._patch(reactor.SelectReactor, 'unregister_timer', unregister_timer)
+        self._patch(reactor.SelectReactor, 'update_timer', update_timer)
+        self._patch(klippy.Printer, 'register_event_handler', register_event_handler)
+        self._patch(klippy.Printer, 'send_event', send_event)
+        self._patch(klippy.Printer, 'invoke_shutdown', invoke_shutdown)
 
     def install_chelper(self):
         import chelper
@@ -212,13 +491,25 @@ class Hooks:
 
         self._patch(klippy.Printer, 'run', run)
 
-    def _on_dispatch(self):
+    def _begin(self, gcode, gcmd):
+        """VTB 6 charge, GLINE counter and tape event for one source line. Returns the token _end needs, or None for the handler that a
+        cmd_default invocation hands its own line to (M117, M118 and M23 lines whose text starts with a digit): the line was counted by
+        cmd_default already, so one source line is one GLINE, one S record and one cost charge."""
+        if self._handoff:
+            self._handoff = False
+            return None
         vr = self.reactor
         if vr is not None and vr.cost_ms:
-            vr.now = vr.now + vr.cost_ms / 1000.0                 # VTB 6: once per handler invocation, before the handler runs
+            vr.now = vr.now + vr.cost_ms / 1000.0                 # VTB 6: once per counted line, before the handler runs
         i = self.gline
         self.gline += 1
         self.writer.event('GLINE', self.now(), i=i)
+        return i, (gcmd.get_command().split() or [''])[0], gcode
+
+    def _end(self, token):
+        """The S record of a counted line, written in a finally after its handler returned or raised (nested macro lines finish first)."""
+        if token is not None and 's' in self._files:
+            self._write_s(*token)
 
     def install_gcode(self):
         import gcode
@@ -226,29 +517,44 @@ class Hooks:
         orig_register, orig_default = gd.register_command, gd.cmd_default
         hooks = self
 
-        def wrap(func):
+        def wrap(func, dispatch):
             if func is None or getattr(func, 'kc_wrapped', False):
                 return func                                       # a handler that Klipper re-registers (rename_existing) is wrapped once
 
             @functools.wraps(func)
             def wrapper(gcmd):
-                hooks._on_dispatch()
-                return func(gcmd)
+                token = hooks._begin(dispatch, gcmd)
+                try:
+                    return func(gcmd)
+                finally:
+                    hooks._end(token)
             wrapper.kc_wrapped = True
             wrapper.kc_orig = func
             return wrapper
 
         def register_command(self, cmd, func, when_not_ready=False, desc=None):
-            result = orig_register(self, cmd, wrap(func), when_not_ready, desc)
+            result = orig_register(self, cmd, wrap(func, self), when_not_ready, desc)
             if func is not None:
                 stored = self.ready_gcode_handlers.get(cmd)       # an extended command is stored as a lambda around the wrapper: mark it too
                 if stored is not None and not getattr(stored, 'kc_wrapped', False):
                     stored.kc_wrapped = True
+                    stored.kc_orig = func
+            ev = hooks._events
+            if ev is not None and not _harness(func):
+                if func is None:                                  # unregister: the owner is the handler that was removed
+                    ev.append({'ev': 'gcode_cmd', 'op': 'unregister', 'cmd': cmd, 'owner': None if result is None else label(result)})
+                else:
+                    ev.append({'ev': 'gcode_cmd', 'op': 'register', 'cmd': cmd, 'owner': label(func)})
             return result
 
         def cmd_default(self, gcmd):
-            hooks._on_dispatch()
-            return orig_default(self, gcmd)
+            token = hooks._begin(self, gcmd)
+            hooks._handoff = token is not None
+            try:
+                return orig_default(self, gcmd)
+            finally:
+                hooks._handoff = False
+                hooks._end(token)
         cmd_default.kc_wrapped = True
 
         self._patch(gd, 'register_command', register_command)

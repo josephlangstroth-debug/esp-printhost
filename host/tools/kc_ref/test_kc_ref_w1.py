@@ -63,10 +63,9 @@ class W1Case(unittest.TestCase):
     def test_exit_codes_and_files(self):
         for out, d, r in self.runs:
             self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-            self.assertEqual(sorted(os.listdir(d)), sorted(['meta.json', 'm.jsonl', 'm2.jsonl', 't.tape.jsonl', 'raw.serial', 'raw.serial-rpi']))
-        self.assertIn('channel k not built yet', self.r1.stderr)
-        self.assertIn('channel s not built yet', self.r1.stderr)
-        self.assertIn('channel e not built yet', self.r1.stderr)
+            self.assertEqual(sorted(os.listdir(d)), sorted(['meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 't.tape.jsonl',
+                                                            'raw.serial', 'raw.serial-rpi']))
+        self.assertNotIn('not built yet', self.r1.stderr)                  # the K, S and E channels are built (Task P0.8)
 
     def test_meta_run1(self):
         m = self.meta

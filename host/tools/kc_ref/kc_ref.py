@@ -10,7 +10,8 @@ Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktre
 
 Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
-with --keep-log: it holds the config text). Channels k, s, e are skipped until Task P0.8; --real-time and a variant other than base need
+with --keep-log: it holds the config text), and k.jsonl, s.jsonl, e.jsonl for the channels asked for (a channel file exists only for a run that
+wrote its M records). --real-time and a variant other than base need
 P0.9 and P0.10. Exit codes: 0 done; 2 usage or input error; 3 a harness invariant broke; 4 virtual-time limit; 5 stale input.
 """
 import argparse
@@ -36,7 +37,6 @@ import kc_chan  # noqa: E402  (standard library only; the one class rule of both
 PI = '/home/pi'                                     # the private home bound by kc_noble.sh; wiped and rebuilt on every run
 OWNER_FILES = ('printer.cfg', 'RatOS.cfg', 'ratos-variables.cfg')
 CHANNELS = ('m', 'm2', 'k', 's', 'e', 't')
-NOT_BUILT = {'k': 'P0.8', 's': 'P0.8', 'e': 'P0.8'}
 VARIANTS = ('base', 'fma', 'pow2mul', 'sumnaive', 'all', 'record')
 KLIPPER = '2817b348e23c779b68ae5f27f2b9b9af8cfcf0da'
 STALE_EXIT, LIMIT_EXIT = 5, 4
@@ -202,9 +202,6 @@ def main(argv=None):
     if bad or not channels:
         stderr('--channels must be a list of %s (got %r)' % (','.join(CHANNELS), a.channels))
         return 2
-    for c in channels:
-        if c in NOT_BUILT:
-            stderr('channel %s not built yet (until %s)' % (c, NOT_BUILT[c]))
     skr2 = os.path.join(inputs, 'dict', '%s.dict' % scn['dict'])
     rpi = os.path.join(inputs, 'dict', '%s.dict' % scn['rpi_dict']) if scn.get('rpi_dict') else None
     for p in [skr2, rpi, os.path.join(inputs, 'inputs.sha256'), os.path.join(inputs, 'klipper', 'klippy', 'klippy.py')]:
@@ -230,7 +227,8 @@ def main(argv=None):
     sid = scn['id']
     d = os.path.join(a.out, sid)
     os.makedirs(d, exist_ok=True)
-    for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log'):
+    for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp', 'e.jsonl.tmp', 'm.jsonl.tmp', 'm2.jsonl.tmp',
+              't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log'):
         if os.path.lexists(os.path.join(d, f)):
             os.unlink(os.path.join(d, f))
     try:
@@ -251,7 +249,7 @@ def main(argv=None):
 
     tape_path = os.path.join(d, 't.tape.jsonl')
     writer = tapeproxy.TapeWriter(tape_path, sid, sha256_file(skr2))
-    h = hooks.Hooks(writer)
+    h = hooks.Hooks(writer, d, [c for c in channels if c in ('k', 's', 'e')])
     feed = vtime.Feed(ready_to_feed, chunks, eof_at, rounding)
 
     class KcReactor(vtime.VirtualReactor):
@@ -285,6 +283,7 @@ def main(argv=None):
         wall_s = time.time() - t_start
         sys.argv = saved_argv
         h.uninstall()
+        h.close_channels()
         writer.close()
         feed.close()
         if not a.keep_log and os.path.exists(log_path):
@@ -299,6 +298,7 @@ def main(argv=None):
 
     if vr is not None and vr.limit_hit:
         meta['end'] = 'limit'
+        h.discard_channels()
         write_meta(os.path.join(d, 'meta.json'), meta)
         stderr('virtual-time limit of %s s reached' % a.max_virtual_s)
         return LIMIT_EXIT
@@ -332,6 +332,7 @@ def main(argv=None):
             raise tapeproxy.HarnessError('classes of the main stream: %s' % e)
     except (tapeproxy.HarnessError, deframe.DeframeError) as e:
         write_meta(os.path.join(d, 'meta.json'), meta)
+        h.discard_channels()
         stderr('harness invariant broken: %s' % e)
         return 3
     meta['n'] = {'m': len(records.get('m', [])), 'm2': len(records.get('m2', []))}
@@ -340,6 +341,7 @@ def main(argv=None):
         deframe.write_jsonl(os.path.join(d, 'm.jsonl'), records['m'])
     if 'm2' in channels and 'm2' in records:
         deframe.write_jsonl(os.path.join(d, 'm2.jsonl'), records['m2'])
+    h.commit_channels()
     if 't' not in channels:
         os.unlink(tape_path)
     write_meta(os.path.join(d, 'meta.json'), meta)

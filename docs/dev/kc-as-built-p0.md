@@ -100,6 +100,15 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 - Hand-off (`/shared/home/hpc/ratos-esp/kc/handoff/`, read-only): `w1.tape.jsonl`, `w1.m.jsonl` (1,082,616 bytes), `skr2.dict`, `scenario/w1.json`,
   `scenario/w1.gcode`, `HANDOFF.sha256` (five lines); `sha256sum -c` prints `OK` for each (job `s2-p0-w1v`).
 
+**K, S and E channels (Task P0.8)** (`kc_ref.py --scenario host/test/kc/scenarios/w/w1.json`, job `s2-p0-rt`, 2026-12-02, default channels of W1):
+- `k.jsonl` 94 records (6,589 bytes, no `!!` line), `e.jsonl` 1,247 records (133,794 bytes), `s.jsonl`
+  2,452 records, 106,577,723 bytes (about 43 KB per record; the `gcode` status with its command help is the largest part, `configfile` and `fastconfig` are only
+  the hash). `m01`: K 6, S 4, E 158 records (36 `load_object`, 42 `event_handler`, 13 `timer`, 8 `send_event`, 59 `gcode_cmd`).
+- W1 with all six channels: `wall_s` 9.5 (0.77 without the S hook: the status of every object after each of 2,452 lines), `rss_kb`
+  61,956; `t.tape.jsonl` 2,105,670 bytes with the same sha256 (`b4f08d27...76e3`) as the hand-off tape, 17,791 lines; `m.jsonl` 1,082,616 bytes, class sizes unchanged.
+- `roundtrip.py` on that run (Step 4 command): `roundtrip w1: 215 + 2 python messages, MessageFormat.encode ok, PyVlq ok [ok]`.
+- `test_channels.py` 16 tests in 17 s (job `s2-p0-ch`), `test_corpus.py` 19 tests with the mandatory K check in 41 s (`s2-p0-corp2`), `test_kc_ref_w1.py` 18 tests in 77 s (`s2-p0-w1t`).
+
 ## Deviations from the contract
 
 - `kc_noble.sh` fills no `pi/printer_data/config` tree; it only creates the empty private `<work>/pi` that is bound to `/home/pi`. Whoever
@@ -143,7 +152,8 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 - P0.3 dispatch wrapper: it runs charge, counter, `GLINE` event in that order (the event's `t` is after the charge); a handler already carrying
   `kc_wrapped` is never wrapped again and the lambda that `register_command` stores for an extended command is marked as well, so the
   `rename_existing` path of gcode_macro counts once for both command types; the wrapper keeps the original in `kc_orig` for the E-channel labels
-  of P0.8. A `cmd_default` that hands a `M117`/`M118`/`M23` line to its handler counts twice (two handler invocations, as written in the contract).
+  of P0.8. (P0.3 counted a `cmd_default` that hands an `M117`/`M118`/`M23` line to its handler twice; P0.8 changed that, see the P0.8 entry on the
+  counting rule.)
 - P0.3 `kc_ref.py`: the input check hashes everything of `inputs.sha256` (both trees included) and the `input:` keys of `host/test/kc/refs.sha256`
   once it exists, except `input:harness/*` and `#cmds` keys (kc_ref is the generator; those are `kc_cmp manifest` keys); `wall_s` is the time of
   `klippy.main()`; `blocks` is the block count of the main stream; `expect.class_sizes` is checked from P0.4 on (see the P0.4 entry);
@@ -224,6 +234,48 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   have no `.gcode` file next to them.
 - P0.7 ruling carried from P0.4: `kc_scn`'s three generators drop `expect.class_sizes` of the base (`expect.end` stays), pinned by
   `test_generators_drop_class_sizes` and `test_committed_variants_carry_no_class_sizes`; the six committed variants carry only `{"end": "eof_restart"}`.
+- P0.8 counting rule (GLINE, S, cost charge): one source line is one GLINE, one S record and one cost charge. The dispatcher's handler of a line is
+  what `_process_commands` calls (`gcode_handlers.get(cmd, cmd_default)`), so `cmd_default` is that handler for a blank line, a comment, an unknown
+  command and for the `M117`/`M118`/`M23` lines whose text starts with a digit (the command parses as `M117 1`, `cmd_default` then calls the real
+  handler itself, `gcode.py:289-297`). `cmd_default` owns the count of such a line; the handler it calls is not counted again (the `_handoff` flag
+  that the `cmd_default` wrapper sets is consumed by the first wrapped handler it calls). The S record of that line has `cmd` `M117` (the first word
+  of the command), its status is taken after the nested handler ran, and macro-produced lines inside a handler still count on their own. This
+  replaces the P0.3 behaviour (two GLINEs); the W1 tape is unchanged by it (same sha256 as the hand-off), because W1 holds no such line. Pinned by
+  `test_default_handoff_counts_one_line_once` (`M117 1 hi` with `[display_status]`: 7 source lines, 7 GLINE rows, 7 S records, the message is `1 hi`).
+  The core's dispatcher must do the same: one counter step per line handed to the dispatcher's handler.
+- P0.8 S record: written in a `finally` after the counted handler returns or raises (a closure per call carries the counter taken at entry, which
+  is the stack of the brief), so nested macro lines finish first: the S file is in completion order (`i` of a macro line comes after the `i` of the
+  lines it ran), and `sorted(i)` equals the GLINE rows. `cmd` is the first word of `gcmd.get_command()`; the empty command of a blank line or
+  comment is `""`. `status` holds `get_status` of every object of `printer.objects` that has one, in registration order, except `configfile` and
+  `fastconfig`: those two are only the `cfg` hash (spec 5.8.1 "as a hash"; the contract text of the `status` sentence says every object, but the
+  hash would then repeat the largest value of the record, and the configuration of W1 is hundreds of kilobytes). `cfg` is the sha256 of
+  `json.dumps([V(configfile status), V(fastconfig status)], sort_keys=True, separators=(',', ':'))` (`null` for an object that does not exist).
+  `V` accepts any `collections.abc.Mapping` (fastconfig's `ImmutablePrinterConfigStatusWrapper` is one), a dict key that is not a string is
+  unsupported; every `get_status` runs with the tape muted (`TapeWriter.suspended()`); a `get_status` that raises or returns another type
+  (`set`, `bytes`, an object) is a harness error: `unsupported status value type <type> at <object><path>`, exit 3, no channel file.
+- P0.8 K record: `g` is the GLINE counter of the line most recently entered (`gline - 1`, -1 before the first), so the `ok` of line `i` has
+  `g` `i`, and a message produced after a nested macro line finished carries that nested line's counter, not the outer one's.
+- P0.8 E records: written in memory and written when the run is committed (`i` is the file index); `load_object` is recorded before the load
+  (so a parent precedes the objects it loads) and removed again when the section is not in `printer.objects` afterwards (a module that does not
+  exist, with a default given, or a failing constructor), so only loads that happened are in the file. `by` is `<type>.<method>` for a caller
+  with `self`, else `co_qualname`. A timer `unregister` carries `wake` of the reactor's `NEVER`, a `gcode_cmd` `unregister` the label of the
+  handler that was removed (`null` when none was registered); a wrapped handler is labelled by the original it wraps (`kc_orig`, also set on the
+  lambda stored for an extended command), so the `rename_existing` registration of `M117.1` carries `DisplayStatus.cmd_M117`. The first records
+  are not `load_object`: `Printer.__init__` registers a reactor callback and `GCodeDispatch.__init__` its event handlers and eight commands
+  before the first `load_object` (the brief's "first record is `load_object`" cannot hold for the hooks it lists). Timers that the reactor makes for
+  itself (`ReactorCallback.invoke`, `greenlet.switch` of a `pause`) are recorded like any other: 13 timer records on `m01`, none of them a `pause`.
+- P0.8 channel files are written to `<name>.tmp` and renamed when the M records are written (`Hooks.commit_channels`), so a run that exits 3 or 4
+  leaves none; they are held on a descriptor number of 200 or more (a dup of the opened file), because the tape records the descriptor of the
+  serialqueue's output file (`serialqueue_alloc`, first argument): two extra descriptors below it changed that number and the tape differed
+  between a `--channels m,t` run and a full run. `kc_ref.py` still removes the known channel and stream files of an earlier run one by one
+  (and their `.tmp` names) instead of removing the directory.
+- P0.8 `m.jsonl` is not byte-identical between two runs even with the same channels (the position of a record of one queue among those of another
+  is thread timing, P0.3), so `test_channels_do_not_change_m_or_t` compares the tape byte for byte and `m.jsonl` after `kc_chan.normalise_records`
+  (class by class in arrival order, `i` and `fo` dropped), and `k.jsonl`, `s.jsonl`, `e.jsonl` byte for byte between two full runs of `m01`.
+- P0.8 `roundtrip.py`: the output names the check that failed (`MessageFormat.encode FAIL`, `PyVlq FAIL`) and the `[FAIL: <name> <hex a> <hex b>]`
+  tail is the first failing record, `a` the record's bytes and `b` what the first failing check computed (`error:<text>` when it raised). The
+  `<id>` is `meta.json` `scenario`, else the directory name. A buffer parameter is `%s`, `%.*s` or `%*s`; an enumerated parameter is found with the
+  `msgproto.lookup_params` rule (first enumeration of the parser, in order, with `name == enum` or `name` ending `_<enum>`).
 
 ## Seam spike
 

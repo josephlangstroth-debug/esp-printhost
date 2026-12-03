@@ -214,10 +214,10 @@ class BareRuns(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(d, 'm2.jsonl')), sid)             # one MCU
             self.assertEqual(meta['n']['m2'], 0, sid)
             self.assertTrue(os.path.getsize(os.path.join(d, 't.tape.jsonl')) > 0, sid)
-            k = os.path.join(d, 'k.jsonl')                          # K exists from P0.8 on; P0.8 Step 3 makes it required
-            if os.path.exists(k):
-                for rec in jsonl(k):
-                    self.assertFalse(str(rec.get('text', '')).startswith('!!'), '%s: %r' % (sid, rec))
+            k = os.path.join(d, 'k.jsonl')                          # K is mandatory: a missing file or a `!!` line (a G-code error) fails the scenario
+            self.assertTrue(os.path.isfile(k), '%s: no k.jsonl' % sid)
+            for rec in jsonl(k):
+                self.assertFalse(str(rec.get('text', '')).startswith('!!'), '%s: %r' % (sid, rec))
 
     def test_m20_is_the_error_exit(self):
         r, d, meta = self.runs['m20']
