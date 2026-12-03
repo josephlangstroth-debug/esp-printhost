@@ -329,7 +329,36 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 
 ## Seam spike
 
-(Filled by Task P0.)
+Task P0.11 (`host/tools/kc_ref/seams.py`, test `test_seams.py`; SPEC 5.8.6, risk 12; not a G0 criterion). `seams.py --scenario <json>` runs the
+scenario's config through `kc_ref.main` in virtual time with an empty script and one added G-code line, `KC_SEAM_RUN` (registered by a patch of
+`GCodeDispatch.__init__`), whose handler makes the three attempts after `klippy:ready`, each in its own try block. stdout is exactly the three
+verdict lines; details (the scripted values, the fake's rows, the G-code output) go to stderr. Job `s2-p0-seam2`, scenario `c00` (the owner chain),
+Klipper 2817b348:
+
+```
+seam adc: holds
+seam probe: holds
+seam tmc: holds
+```
+
+No seam failed, so there is no cause to record. What each verdict rests on:
+
+- **adc** holds. `MCU_adc._handle_analog_in_state` of the extruder thermistor (`ATC Semitec 104NT-4-R025H42G`, from `heaters.lookup_heater('extruder').sensor.mcu_adc`)
+  was called with the ADC value of 200 C (`calc_adc(200.0)` divided by `_inv_max_adc`: 2838) at print time 2.0; `Heater.get_status()['temperature']` went
+  from 0.0 to 200.0 (`temperature_callback`, the PID `temperature_update` and `Heater.set_pwm` ran unmodified; the target is 0, so no PWM command followed).
+- **probe** holds. `ProbeSessionHelper.run_probe` replaced by a lookup of the toolhead's (x, y) in a table (default z 1.25) that appends the position to
+  `self.results`; `gcode.run_script_from_command('PROBE')` then ran the real `cmd_PROBE`, `run_single_probe` and the session start and end, and
+  reported `Result is z=1.250000`. Nothing needed a homed Z because the replaced function is the only caller of `_probe`.
+- **tmc** holds. `MCU_TMC_uart.set_register` wrapped so `printer.get_start_args()['debugoutput']` is None only while the real body runs (restored in
+  a `finally`); `tmcuart_send_cmd` of every bitbang uart behind a `tmc2209` object (every row of the fake has oid 2) replaced by a recording fake that counts writes
+  into IFCNT and answers reads through the uart's own `_encode_write`. `SET_TMC_CURRENT STEPPER=stepper_x CURRENT=0.5` produced exactly the real
+  sequence: an IFCNT read, one write of IHOLD_IRUN (`minclock` 42000000) and the IFCNT read that checks it, then
+  `Run Current: 0.49A Hold Current: 0.49A`. The retry loop, the IFCNT comparison and `_encode_write` are Klipper's own.
+
+Reading: the three seams of 5.8.6 work in the pinned fork without editing a Klipper file, so the standalone-oracle fallback of 5.8.6 is not needed for
+them. The spike proves the call path only: the scripted ADC time series, the surface tables, the model chip and the comparator rows (`tmcuart_send`
+decoded lines) are plan-later work, and the temperature_mcu and trsync/endstop seams of 5.8.6 were not tried. `seams.py` exits 3 only when `kc_ref` itself cannot run the scenario (2 for a missing or invalid
+scenario file or argument).
 
 ## Q8 tree hashes
 
