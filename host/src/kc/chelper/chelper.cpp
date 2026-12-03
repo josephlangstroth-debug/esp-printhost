@@ -259,7 +259,10 @@ StepperSync::StepperSync(::serialqueue* sq, const std::vector<StepCompress*>& sc
     std::vector<::stepcompress*> raw;
     raw.reserve(scs.size());
     for (StepCompress* sc : scs) raw.push_back(sc->raw());
-    p_ = steppersync_alloc(sq, raw.data(), static_cast<int>(raw.size()), move_num);   // copies the list
+    // The vendored steppersync_alloc copies the list with memcpy, whose second argument glibc declares non-null even for a length of 0 (the
+    // rpi MCU of W1 has an empty list); cffi hands Klipper a valid pointer there, so an empty list gets a pointer to one null entry too.
+    ::stepcompress* none[1] = {nullptr};
+    p_ = steppersync_alloc(sq, raw.empty() ? none : raw.data(), static_cast<int>(raw.size()), move_num);   // copies the list
 }
 StepperSync::~StepperSync() { steppersync_free(p_); }
 void StepperSync::set_time(double time_offset, double mcu_freq) { steppersync_set_time(p_, time_offset, mcu_freq); }
