@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generator of the committed numerics vectors (contract 4.7, V1) under host/test/kc/vectors/num/.
 
-    gen_vectors.py --section libm [--check | --update]
+    gen_vectors.py --section libm|pynum [--check | --update]
 
 Runs in the noble sandbox (CPython 3.12.3, glibc 2.39) through host/tools/kc_ref/kc_noble.sh, never on the laptop. The manifest
 host/test/kc/vectors/num.sha256 has the first line "# python 3.12.3" and then "<sha256>  num/<file>" lines in bytewise order.
@@ -28,10 +28,19 @@ run_ref.sh in chunks of SCAN_CHUNK. The scan of a function stops as soon as SCAN
 up); it keeps those and the first SCAN_EQUAL (500) inputs with a finite nonzero equal result, and they join the function's inputs. The
 generator exits 3 when pow or exp keeps fewer than 300 or log fewer than 40 differing inputs. The three functions are scanned in parallel
 processes (the result does not depend on that).
+
+Section pynum (task P1.4): the CPython 3.12.3 results of the pynum core functions, no reference binary needed: py_pow, py_pow2,
+py_pow2_feed_differs (every F in 1..60000 with (F/60)**2 != x*x, the line carries "F"), py_math_pow, py_exp, py_log, py_sqrt, py_div,
+py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(s*freq), contract 4.7), py_int_round (int(x+.5)), py_floordiv_i,
+py_mod_i. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
+error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
+(a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
+kind is compared.
 """
 import argparse
 import concurrent.futures
 import hashlib
+import json
 import math
 import os
 import struct
@@ -295,7 +304,301 @@ def section_libm():
     return files
 
 
-SECTIONS = {"libm": section_libm}
+# ---- section pynum (task P1.4): CPython 3.12.3 results of the pynum core functions -------------------------------------------------
+
+PYNUM_SEED = 20261202      # xorshift64* seed of every random set of the section (a fresh generator per file)
+PYNUM_DRAWS = 3000         # draws per function
+KIND = {ZeroDivisionError: "ZeroDivision", OverflowError: "Overflow", ValueError: "Value"}
+TWO63 = 2.0 ** 63
+
+
+def draw_d0(rng):
+    return rng.u()
+
+
+def draw_d3(rng):
+    """The bit pattern of the next output as a double; nan and inf are skipped."""
+    while True:
+        x = b2f(rng.next())
+        if x == x and abs(x) != INF:
+            return x
+
+
+def draw_x(rng, i):
+    """Draw i of a random set: the distribution D<i % 4> of contract 4.7, signed except D3 (whose sign is in the bits)."""
+    d = i % 4
+    x = (draw_d0, draw_d1, draw_d2, draw_d3)[d](rng)
+    if d != 3 and rng.next() & 1:
+        x = -x
+    return x
+
+
+def vline(fn, ins, *, out=None, err=None, msg=None, host=False, extra=None):
+    """One vector line, keys in the order of contract 4.7 (fn, extra fields, in, then out or err, msg, host)."""
+    d = {"fn": fn}
+    if extra:
+        d.update(extra)
+    d["in"] = [v.hex() if isinstance(v, float) else v for v in ins]
+    if err is not None:
+        d["err"] = err
+        d["msg"] = msg or ""
+        if host:
+            d["host"] = True
+    else:
+        d["out"] = out.hex() if isinstance(out, float) else out
+    return json.dumps(d, separators=(",", ":")) + "\n"
+
+
+def evaluate(fn, f, ins, *, extra=None):
+    """Run f(*ins) under CPython and make the vector line: a value, or the exception kind and str(exception)."""
+    try:
+        r = f(*ins)
+    except tuple(KIND) as e:
+        return vline(fn, ins, err=KIND[type(e)], msg=str(e), extra=extra)
+    return vline(fn, ins, out=r, extra=extra)
+
+
+def eval_int(x):
+    """py_int: int(x). A result outside int64 is a Python big int, the C++ side throws Overflow (host line, kind compared only)."""
+    try:
+        v = int(x)
+    except tuple(KIND) as e:
+        return vline("py_int", [x], err=KIND[type(e)], msg=str(e))
+    if not (abs(x) < TWO63):
+        return vline("py_int", [x], err="Overflow", host=True)
+    return vline("py_int", [x], out=v)
+
+
+def eval_int2(fn, f, a, b):
+    try:
+        v = f(a, b)
+    except tuple(KIND) as e:
+        return vline(fn, [a, b], err=KIND[type(e)], msg=str(e))
+    if not (-(1 << 63) <= v < (1 << 63)):
+        return vline(fn, [a, b], err="Overflow", host=True)
+    return vline(fn, [a, b], out=v)
+
+
+def edge_values():
+    vs = [0.0, -0.0, NAN, INF, -INF, SUBMIN, -SUBMIN, 3 * SUBMIN, b2f(0x000FFFFFFFFFFFFF), 2.0 ** -1022, 2.0 ** -1023, 2.0 ** 1022,
+          2.0 ** 1023, DBLMAX, -DBLMAX, 1.0, -1.0, 0.5, -0.5, 1.5, 2.0, -2.0, 2.5, 3.0, -3.0, 5.0, 0.1, 0.3, -0.3, 1.0 / 3.0,
+          1e-300, 1e300, 2.0 ** 52, 2.0 ** 53, 2.0 ** 63, 16.0, 100.0, 0.25]
+    return uniq(vs)
+
+
+def pairs(vals_a, vals_b):
+    return [(a, b) for a in vals_a for b in vals_b]
+
+
+def lines_unary(fn, f, edge, rng_extra):
+    """Edge values then PYNUM_DRAWS draws; rng_extra(rng, i) makes draw i."""
+    rng = XorShift(PYNUM_SEED)
+    xs = list(edge) + [rng_extra(rng, i) for i in range(PYNUM_DRAWS)]
+    return "".join(evaluate(fn, f, [x]) for x in uniq(xs))
+
+
+def pynum_pow_inputs():
+    bases = edge_values() + [7.0, 10.0, -7.0, 1e-5, 1.0 + 2.0 ** -52, 1.0 - 2.0 ** -53, -(1.0 + 2.0 ** -52)]
+    exps = [0.0, -0.0, NAN, INF, -INF, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 0.5, -0.5, 1.0 / 3.0, 2.0 / 3.0, 1e300, -1e300, 2.0 ** 53, 2.0 ** 63,
+            1074.0, 1075.0, -1075.0, 10.0, 100.0, 1000.0, -1000.0, 0.1, 2.5, 4.0, 1e-5]
+    ins = pairs(uniq(bases), uniq(exps))
+    rng = XorShift(PYNUM_SEED)
+    for i in range(PYNUM_DRAWS):
+        x = draw_x(rng, i)
+        if i % 5 == 4:
+            y = float(rng.next() % 13) - 6.0              # integer exponents: odd and even, negative bases
+        else:
+            y = 0.5 + rng.u() * 3.0
+        ins.append((x, y))
+    out, seen = [], set()
+    for t in ins:
+        key = tuple("nan" if v != v else f2b(v) for v in t)
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+    return out
+
+
+def pow_line(t):
+    """py_pow: CPython returns a complex for a negative base with a fractional exponent (and raises OverflowError "complex exponentiation"
+    when that overflows): the C++ side throws Unsupported there, whatever CPython did (host line)."""
+    x, y = t
+    if x < 0.0 and abs(x) != INF and abs(y) != INF and y == y and y != math.floor(y):
+        return vline("py_pow", t, err="Unsupported", host=True)
+    return evaluate("py_pow", lambda a, b: a ** b, t)
+
+
+def file_pow():
+    return "".join(pow_line(t) for t in pynum_pow_inputs())
+
+
+def file_math_pow():
+    return "".join(evaluate("py_math_pow", math.pow, t) for t in pynum_pow_inputs())
+
+
+def pow2_inputs():
+    xs = list(edge_values())
+    xs += [F / 60.0 for F in (1, 2, 3, 30, 60, 100, 161, 322, 644, 1288, 2576, 3000, 60000)]
+    for k in range(-1021, 1022, 2):                      # the neighbours of sqrt(2^k) for odd k: x*x lands next to a power of two
+        s = math.sqrt(2.0 ** k)
+        xs += [s, math.nextafter(s, 0.0), math.nextafter(s, INF)]
+    for e in range(150, 166):                           # the Dekker range guard: 1e-165..1e-150 and 1e150..1e165
+        for v in (10.0 ** -e, 10.0 ** e):
+            xs += [v, math.nextafter(v, 0.0), math.nextafter(v, INF)]
+    rng = XorShift(PYNUM_SEED + 1)
+    for _ in range(300):                                 # log-uniform inside the guard decades
+        e = 150 + 15 * rng.u()
+        xs += [10.0 ** -e, 10.0 ** e]
+    rng = XorShift(PYNUM_SEED)
+    xs += [draw_x(rng, i) for i in range(PYNUM_DRAWS)]
+    xs += [-x for x in xs[:200]]
+    return uniq(xs)
+
+
+def file_pow2():
+    return "".join(evaluate("py_pow2", lambda x: x ** 2.0, [x]) for x in pow2_inputs())
+
+
+def file_pow2_feed_differs():
+    """Every F in 1..60000 whose (F/60)**2 differs from x*x (the 18 known of the first 30,000 are among them)."""
+    out = []
+    for F in range(1, 60001):
+        x = F / 60.0
+        r = x ** 2.0
+        if f2b(r) != f2b(x * x):
+            out.append(vline("py_pow2", [x], out=r, extra={"F": F}))
+    return "".join(out)
+
+
+def file_exp():
+    def mk(rng, i):
+        if i % 5 == 4:
+            return (rng.u() - 0.5) * 1500.0
+        return draw_x(rng, i)
+    edge = edge_exp() + [700.0, -700.0, 709.0, -745.0, 1e-20, -1e-20]
+    return lines_unary("py_exp", math.exp, uniq(edge), mk)
+
+
+def file_log():
+    def mk(rng, i):
+        if i % 5 == 4:
+            return 1.0 + (rng.u() - 0.5) * 0.12
+        return draw_x(rng, i)
+    return lines_unary("py_log", math.log, edge_log(), mk)
+
+
+def file_sqrt():
+    def mk(rng, i):
+        return draw_x(rng, i)
+    edge = edge_values() + [4.0, 9.0, 2.0 ** -1074, 1e-300]
+    return lines_unary("py_sqrt", math.sqrt, uniq(edge), mk)
+
+
+def arith_pairs(small):
+    ev = edge_values()
+    ins = pairs(ev, ev)
+    rng = XorShift(PYNUM_SEED)
+    for i in range(PYNUM_DRAWS):
+        a = draw_x(rng, i)
+        b = draw_x(rng, rng.next() % 4)
+        r = rng.next() % 50
+        if r == 0:
+            b = 0.0 if rng.next() & 1 else -0.0
+        elif small and i % 6 == 5:                         # one-decimal values: the known float_divmod corrections
+            a = float(int(rng.next() % 2001) - 1000) / 10.0
+            b = float(int(rng.next() % 61) - 30) / 10.0
+        ins.append((a, b))
+    out, seen = [], set()
+    for t in ins:
+        key = tuple("nan" if v != v else f2b(v) for v in t)
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+    return out
+
+
+def file_arith(fn, f):
+    return "".join(evaluate(fn, f, t) for t in arith_pairs(True))
+
+
+def file_int():
+    def mk(rng, i):
+        if i % 5 == 4:
+            return (rng.u() - 0.5) * 2.0 ** 65             # reaches |x| >= 2^63
+        return draw_x(rng, i)
+    edge = [0.0, -0.0, 0.5, -0.5, 1.5, -1.5, 0.9999999999999999, -0.9999999999999999, 1.0, 2.9999999999999996, 3.0000000000000004,
+            2.0 ** 31, 2.0 ** 32, 2.0 ** 52, 2.0 ** 53, 2.0 ** 62, TWO63, -TWO63, math.nextafter(TWO63, 0.0), -math.nextafter(TWO63, 0.0),
+            math.nextafter(TWO63, INF), INF, -INF, NAN, DBLMAX, SUBMIN, 1e18, -1e18, 123456789.987654321]
+    rng = XorShift(PYNUM_SEED)
+    xs = uniq(edge + [mk(rng, i) for i in range(PYNUM_DRAWS)])
+    return "".join(eval_int(x) for x in xs)
+
+
+CLOCK_FREQ = 168e6         # the main MCU clock; 50e6 is the linux-process MCU of the rpi
+
+
+def file_int_clock():
+    """int(t * 168e6) (print_time_to_clock) and int(s * freq) (seconds_to_clock), t and s = k/1000 and k/60 for k = 0..2000, also behind the
+    0.25 start, with the nextafter neighbours of every integer product. The input of a line is the double the product made."""
+    ps = []
+    for freq, starts in ((CLOCK_FREQ, (0.0, 0.25)), (50e6, (0.0,))):
+        for start in starts:
+            for k in range(2001):
+                for t in (k / 1000.0, k / 60.0):
+                    ps.append((start + t) * freq if start else t * freq)
+    xs = []
+    for p in ps:
+        xs.append(p)
+        if p == math.floor(p):
+            xs += [math.nextafter(p, -INF), math.nextafter(p, INF)]
+    return "".join(eval_int(x) for x in uniq(xs))
+
+
+def file_int_round():
+    """int(x + .5) for x in 0.49999999999999994, 0.5, 1.5, 2.5, -0.5, 2^52-0.5, 2^53."""
+    xs = [0.49999999999999994, 0.5, 1.5, 2.5, -0.5, 2.0 ** 52 - 0.5, 2.0 ** 53]
+    return "".join(eval_int(x + 0.5) for x in xs)
+
+
+def int_edges():
+    return [0, 1, -1, 2, -2, 3, -3, 7, -7, 10, -10, 100, -1000, 2 ** 31, -2 ** 31, 2 ** 32, -2 ** 32, 2 ** 62, -2 ** 62,
+            2 ** 63 - 1, -2 ** 63, 168000000, 60, 1000]
+
+
+def int_pairs():
+    ev = int_edges()
+    ins = [(a, b) for a in ev for b in ev]
+    rng = XorShift(PYNUM_SEED)
+    for _ in range(PYNUM_DRAWS):
+        def one():
+            nbits = 1 + rng.next() % 63
+            v = rng.next() >> (64 - nbits)
+            return -v if rng.next() & 1 else v
+        a, b = one(), one()
+        if rng.next() % 40 == 0:
+            b = 0
+        ins.append((a, b))
+    return list(dict.fromkeys(ins))
+
+
+def file_int2(fn, f):
+    return "".join(eval_int2(fn, f, a, b) for a, b in int_pairs())
+
+
+def section_pynum():
+    files = {
+        "py_pow": file_pow(), "py_pow2": file_pow2(), "py_pow2_feed_differs": file_pow2_feed_differs(), "py_math_pow": file_math_pow(),
+        "py_exp": file_exp(), "py_log": file_log(), "py_sqrt": file_sqrt(),
+        "py_div": file_arith("py_div", lambda a, b: a / b), "py_floordiv": file_arith("py_floordiv", lambda a, b: a // b),
+        "py_mod": file_arith("py_mod", lambda a, b: a % b),
+        "py_min": file_arith("py_min", lambda a, b: min(a, b)), "py_max": file_arith("py_max", lambda a, b: max(a, b)),
+        "py_int": file_int(), "py_int_clock": file_int_clock(), "py_int_round": file_int_round(),
+        "py_floordiv_i": file_int2("py_floordiv_i", lambda a, b: a // b), "py_mod_i": file_int2("py_mod_i", lambda a, b: a % b),
+    }
+    return {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
+
+
+SECTIONS = {"libm": section_libm, "pynum": section_pynum}
 
 
 def sha256(b):

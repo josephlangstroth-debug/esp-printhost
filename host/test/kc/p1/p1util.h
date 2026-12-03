@@ -8,12 +8,13 @@
 // With a variant argument only the lines whose "variant" field equals it are checked and counted (the libm_* files hold both variants).
 //
 // The dispatch table has no registration call: a task that adds vector files adds the names of its functions to vec_call() in this file
-// (P1.4: the py_* functions of its files; P1.5: py_sum with the line's "mode" field and py_round). The libm_* entries read the line's
+// (P1.4: the py_* functions of its files, in py_call; P1.5: py_sum with the line's "mode" field and py_round). The libm_* entries read the line's
 // "variant" field, so the fma variant needs no further entry.
 #pragma once
 #include "../kctest.h"
 #include "../kctest_json.h"
 #include <ph/kc/kc_libm.h>
+#include <ph/kc/pynum.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -52,8 +53,47 @@ inline double libm_variant_call(const nlohmann::json& line, double (*sse2)(doubl
     return fn(hx(line.at("in").at(0).get<std::string>()));
 }
 
+inline const char* py_error_kind(ph::kc::pynum::PyError::Kind k) {
+    using K = ph::kc::pynum::PyError::Kind;
+    switch (k) {
+        case K::ZeroDivision: return "ZeroDivision";
+        case K::Overflow: return "Overflow";
+        case K::Value: return "Value";
+        case K::Unsupported: return "Unsupported";
+    }
+    return "?";
+}
+
+// the py_* functions of ph::kc::pynum (P1.4); a PyError becomes an error result of its kind and message
+inline VecResult py_call(const std::string& fn, const nlohmann::json& line) {
+    namespace pn = ph::kc::pynum;
+    const nlohmann::json& in = line.at("in");
+    auto d = [&](size_t i) { return hx(in.at(i).get<std::string>()); };
+    auto n = [&](size_t i) { return in.at(i).get<int64_t>(); };
+    try {
+        if (fn == "py_pow") return VecResult::of(pn::py_pow(d(0), d(1)));
+        if (fn == "py_pow2") return VecResult::of(pn::py_pow2(d(0)));
+        if (fn == "py_math_pow") return VecResult::of(pn::py_math_pow(d(0), d(1)));
+        if (fn == "py_exp") return VecResult::of(pn::py_exp(d(0)));
+        if (fn == "py_log") return VecResult::of(pn::py_log(d(0)));
+        if (fn == "py_sqrt") return VecResult::of(pn::py_sqrt(d(0)));
+        if (fn == "py_div") return VecResult::of(pn::py_div(d(0), d(1)));
+        if (fn == "py_floordiv") return VecResult::of(pn::py_floordiv(d(0), d(1)));
+        if (fn == "py_mod") return VecResult::of(pn::py_mod(d(0), d(1)));
+        if (fn == "py_min") return VecResult::of(pn::py_min(d(0), d(1)));
+        if (fn == "py_max") return VecResult::of(pn::py_max(d(0), d(1)));
+        if (fn == "py_int") return VecResult::of_int(pn::py_int(d(0)));
+        if (fn == "py_floordiv_i") return VecResult::of_int(pn::py_floordiv_i(n(0), n(1)));
+        if (fn == "py_mod_i") return VecResult::of_int(pn::py_mod_i(n(0), n(1)));
+    } catch (const pn::PyError& e) {
+        return VecResult::error(py_error_kind(e.kind()), e.what());
+    }
+    throw std::runtime_error("no entry for fn '" + fn + "' in the dispatch table of p1util.h");
+}
+
 // The dispatch table, keyed by the "fn" field. Throws std::runtime_error for an unknown fn.
 inline VecResult vec_call(const std::string& fn, const nlohmann::json& line) {
+    if (fn.compare(0, 3, "py_") == 0) return py_call(fn, line);
     if (fn == "libm_pow") {
         double x = hx(line.at("in").at(0).get<std::string>()), y = hx(line.at("in").at(1).get<std::string>());
         double (*f)(double, double) = line.at("variant").get<std::string>() == "fma" ? kc_pow_fma : kc_pow_sse2;
@@ -72,7 +112,7 @@ inline void vec_fail(const std::string& path, size_t lineno, const std::string& 
 
 }  // namespace p1
 
-inline size_t run_vector_file(const std::string& relpath, const char* variant = nullptr) {
+inline size_t run_vector_file(const std::string& relpath, const std::string& variant = "") {
     const std::string path = kct::vector_dir() + "/" + relpath;
     std::ifstream in(path);
     if (!in) kct::skip_now(("missing data file: " + path).c_str());
@@ -84,7 +124,7 @@ inline size_t run_vector_file(const std::string& relpath, const char* variant = 
         size_t first = text.find_first_not_of(" \t");
         if (first == std::string::npos || text[first] == '#') continue;
         nlohmann::json line = nlohmann::json::parse(text);
-        if (variant && line.value("variant", std::string()) != variant) continue;
+        if (!variant.empty() && line.value("variant", std::string()) != variant) continue;
         checked++;
         try {
             p1::VecResult r = p1::vec_call(line.at("fn").get<std::string>(), line);

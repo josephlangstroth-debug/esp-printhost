@@ -66,9 +66,15 @@ target_compile_definitions(ph_kc_libm PRIVATE
     __pow_log_data=kc_musl___pow_log_data __exp_data=kc_musl___exp_data __log_data=kc_musl___log_data)
 target_link_libraries(ph_kc INTERFACE ph_kc_libm)
 
+# ph_kc_pynum: CPython-exact numerics (contract 2.2, 3.1). round.cpp and sum.cpp are filled by task P1.5.
+add_library(ph_kc_pynum STATIC src/kc/pynum/pynum.cpp src/kc/pynum/round.cpp src/kc/pynum/sum.cpp)
+kc_target(ph_kc_pynum)
+target_link_libraries(ph_kc_pynum PUBLIC ph_kc_libm)
+target_link_libraries(ph_kc INTERFACE ph_kc_pynum)
+
 # kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_).
 # Later tasks append their libraries to LIBS.
-kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_libm)
+kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm)
 # kc_pow_fma, kc_exp_fma and kc_log_fma (libm_fma.c) are declared weak in test/kc/p1/p1util.h, and a weak reference does not extract an archive member:
 # force the three symbols in, so the vector runner finds them (a missing definition then fails the test by name instead of linking a null pointer).
 target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefined=kc_exp_fma -Wl,--undefined=kc_log_fma)
