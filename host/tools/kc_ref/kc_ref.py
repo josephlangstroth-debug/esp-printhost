@@ -27,6 +27,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import kc_scn  # noqa: E402  (standard library only)
+CMP = os.path.normpath(os.path.join(HERE, '..', 'kc_cmp'))
+if CMP not in sys.path:
+    sys.path.insert(0, CMP)
+import kc_chan  # noqa: E402  (standard library only; the one class rule of both sides)
 
 PI = '/home/pi'                                     # the private home bound by kc_noble.sh; wiped and rebuilt on every run
 OWNER_FILES = ('printer.cfg', 'RatOS.cfg', 'ratos-variables.cfg')
@@ -321,6 +325,10 @@ def main(argv=None):
                 raise tapeproxy.HarnessError('serialqueue_alloc %d wrote to %r, not to a recorded stream file' % (k, p))
             labels['serialqueue:%d' % k] = 'm' if name == 'raw.serial' else 'm2'
         records = hooks.build_m_records(streams_cmds, rows, h.enc, labels)
+        try:
+            meta['class_sizes'] = kc_chan.class_sizes(records['m'])        # in memory, from the raw records: normalise is a separate step
+        except kc_chan.ChanError as e:
+            raise tapeproxy.HarnessError('classes of the main stream: %s' % e)
     except (tapeproxy.HarnessError, deframe.DeframeError) as e:
         write_meta(os.path.join(d, 'meta.json'), meta)
         stderr('harness invariant broken: %s' % e)
@@ -338,6 +346,13 @@ def main(argv=None):
     if want is not None and want != meta['end']:
         stderr('expect.end is %r but the run ended %r' % (want, meta['end']))
         return 3
+    want_sizes = scn['expect'].get('class_sizes')
+    if want_sizes is not None:
+        got = meta['class_sizes']
+        for c in sorted(want_sizes):             # the listed classes only (a subset is a sanity check)
+            if want_sizes[c] != got.get(c, 0):
+                stderr('expect.class_sizes mismatch: %s want %d got %d' % (c, want_sizes[c], got.get(c, 0)))
+                return 3
     return 0
 
 

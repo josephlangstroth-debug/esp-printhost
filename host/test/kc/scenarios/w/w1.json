@@ -9,5 +9,5 @@
   "eof_at": 0.0,
   "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
   "channels": ["m", "m2", "k", "s", "e", "t"],
-  "expect": {"end": "eof_restart"}
+  "expect": {"end": "eof_restart", "class_sizes": {"C": 45, "S": 5124, "T7": 135, "T10": 10, "T13": 10, "D20": 3, "D21": 2, "D22": 2, "D23": 2, "D24": 2, "D25": 2, "D28": 2}}
 }

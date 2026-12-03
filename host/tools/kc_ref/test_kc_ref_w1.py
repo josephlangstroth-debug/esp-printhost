@@ -16,6 +16,7 @@ KC_WORK = os.environ.get('KC_WORK', tempfile.gettempdir())
 SCENARIO = 'host/test/kc/scenarios/w/w1.json'
 KC_REF = os.path.join('host', 'tools', 'kc_ref', 'kc_ref.py')
 VOLATILE = ('wall_s', 'rss_kb', 'blocks', 'drain_waited_ms')
+W1_CLASS_SIZES = {'C': 45, 'S': 5124, 'T7': 135, 'T10': 10, 'T13': 10, 'D20': 3, 'D21': 2, 'D22': 2, 'D23': 2, 'D24': 2, 'D25': 2, 'D28': 2}
 ROW_COUNTS = {'serialqueue_send': 217, 'trapq_append': 129, 'steppersync_flush': 3118, 'trapq_finalize_moves': 3118,
               'itersolve_generate_steps': 6235, 'serialqueue_alloc': 2, 'serialqueue_alloc_commandqueue': 20}
 
@@ -77,7 +78,8 @@ class W1Case(unittest.TestCase):
         self.assertEqual((m['klipper'], m['python']), ('2817b348e23c779b68ae5f27f2b9b9af8cfcf0da', '3.12.3'))
         self.assertEqual((m['cost_ms'], m['cost_per_1000_steps_ms'], m['ready_to_feed'], m['feed_rounding'], m['ready_t0']),
                          (0.0, 0.0, 5.0, 'exact', 0.0))
-        self.assertEqual((m['class_sizes'], m['jitter_ms'], m['jitter_seed']), (None, None, None))
+        self.assertEqual((m['jitter_ms'], m['jitter_seed']), (None, None))
+        self.assertEqual(m['class_sizes'], W1_CLASS_SIZES)       # computed in memory by kc_chan from the raw records (P0.4)
         self.assertAlmostEqual(m['virtual_end'], 6.974, places=3)      # F2 8.3: 6.97 s
         self.assertGreater(m['blocks'], 1000)
         self.assertGreater(m['wall_s'], 0.0)
@@ -209,6 +211,25 @@ class UsageCase(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_expect_class_sizes_mismatch_exits_3(self):
+        tmp = tempfile.mkdtemp(prefix='scn-', dir=KC_WORK)
+        try:
+            shutil.copyfile('host/test/kc/scenarios/w/w1.gcode', os.path.join(tmp, 'w1.gcode'))
+            for n, (sizes, want) in enumerate((({'C': 45, 'S': 5123}, 'expect.class_sizes mismatch: S want 5123 got 5124'),
+                                               ({'T7': 135, 'D99': 1}, 'expect.class_sizes mismatch: D99 want 1 got 0'))):
+                scn = read_json(SCENARIO)
+                scn['expect']['class_sizes'] = sizes
+                with open(os.path.join(tmp, 'w1.json'), 'w') as f:
+                    json.dump(scn, f)
+                out = os.path.join(KC_WORK, 'out', 'sizes%d' % n)
+                r = subprocess.run([sys.executable, KC_REF, '--scenario', os.path.join(tmp, 'w1.json'), '--out', out],
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 3, r.stderr[-2000:])
+                self.assertIn('kc_ref: ' + want, r.stderr)
+                self.assertEqual(read_json(os.path.join(out, 'w1', 'meta.json'))['class_sizes'], W1_CLASS_SIZES)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_channels_flag_selects_the_files(self):
         out = os.path.join(KC_WORK, 'out', 'chan')
         r = run_ref(out, '--channels', 'm')
@@ -219,9 +240,21 @@ class UsageCase(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
 
     def test_flags_override_the_scenario_and_are_recorded(self):
-        out = os.path.join(KC_WORK, 'out', 'flags')
-        r = run_ref(out, '--cost-ms', '0.5', '--ready-to-feed', '4.0', '--feed-rounding', 'ms', '--channels', 'm,t')
-        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        # the timing flags change the experiment, and with them the D class of W1 (D22 3 instead of 2): the committed class_sizes
+        # expectation would trip (exit 3), so this run uses a copy of the scenario without it
+        tmp = tempfile.mkdtemp(prefix='scn-', dir=KC_WORK)
+        try:
+            shutil.copyfile('host/test/kc/scenarios/w/w1.gcode', os.path.join(tmp, 'w1.gcode'))
+            scn = read_json(SCENARIO)
+            del scn['expect']['class_sizes']
+            with open(os.path.join(tmp, 'w1.json'), 'w') as f:
+                json.dump(scn, f)
+            out = os.path.join(KC_WORK, 'out', 'flags')
+            r = subprocess.run([sys.executable, KC_REF, '--scenario', os.path.join(tmp, 'w1.json'), '--out', out, '--cost-ms', '0.5',
+                                '--ready-to-feed', '4.0', '--feed-rounding', 'ms', '--channels', 'm,t'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
         meta = read_json(os.path.join(out, 'w1', 'meta.json'))
         self.assertEqual((meta['cost_ms'], meta['ready_to_feed'], meta['feed_rounding']), (0.5, 4.0, 'ms'))
         self.assertGreater(meta['virtual_end'], 4.0)

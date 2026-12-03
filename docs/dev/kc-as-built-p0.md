@@ -129,10 +129,33 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   of P0.8. A `cmd_default` that hands a `M117`/`M118`/`M23` line to its handler counts twice (two handler invocations, as written in the contract).
 - P0.3 `kc_ref.py`: the input check hashes everything of `inputs.sha256` (both trees included) and the `input:` keys of `host/test/kc/refs.sha256`
   once it exists, except `input:harness/*` and `#cmds` keys (kc_ref is the generator; those are `kc_cmp manifest` keys); `wall_s` is the time of
-  `klippy.main()`; `blocks` is the block count of the main stream; `expect.class_sizes` is not checked until `kc_chan` exists (P0.4);
+  `klippy.main()`; `blocks` is the block count of the main stream; `expect.class_sizes` is checked from P0.4 on (see the P0.4 entry);
   the klippy log goes to a temporary file that is deleted unless `--keep-log`; stale channel files of an earlier run in the output directory are
   removed first. `deframe.py --as-m` without a tape needs `--as-m` (the only mode; usage exit 2) and writes through `deframe.write_jsonl`.
 - P0.3 `handoff.sh` also removes the write bit of both directories (`handoff/` and `handoff/scenario/`); a rerun restores `u+w` first.
+- P0.4 `kc_chan.py` (stdlib only, `host/tools/kc_cmp/`): `normalise_dir(dir, dict)` checks every record of `m.jsonl` (and `m2.jsonl` when present) against
+  the one dictionary given (name in it, argument names equal to its format order, a `%*s` argument a lowercase hex string of whole bytes),
+  computes both channels before writing anything (a malformed record leaves the directory untouched), and sets `meta.class_sizes` from `m.jsonl`
+  only (`m2` is normalised but gives no sizes; the rpi stream is checked against the same dictionary, which is enough for its two guard
+  commands). CLI exit codes: 0; 2 usage, or an unreadable or missing input (no `m.jsonl`, no dictionary); 4 a malformed record, record
+  key, channel line or dictionary command. Input keys are strict: the ten raw keys are required, `fo`, `cls`, `text` and `case` optional, any
+  other key is malformed. `fo` of an already normalised record is kept (idempotent), a recorded `cls` that differs from the derived one is
+  malformed, a recorded `text` is simply rebuilt. Multi-case files sort by case first, then class, and learn the endstop-to-trsync
+  mapping per case; `class_sizes` counts all cases together. A tmcuart or adxl345 command is any runtime name containing `tmcuart` or
+  `adxl345` (class `X<oid>`), every other runtime command with an `oid` is `D<oid>`.
+- P0.4 text rule, pinned by `test_enumeration_arguments_print_as_their_key` against a W1-shaped record (`config_spi`, W1 `m.jsonl` line 1):
+  Python-sent records carry an enumerated parameter as its key string (`["pin","PB12"]`, C-sent ones are decoded to the same string);
+  `text` prints that string verbatim, unquoted (`config_spi oid=0 pin=PB12 cs_active_high=0`), integers in decimal at full width (no 32-bit
+  mask: the reference text of a Python-sent record keeps a 64-bit clock, amendment 73), a `%*s` buffer as its hex string. The rule needs
+  no dictionary knowledge beyond the check above, because args already hold every value in its printable form.
+- P0.4 `kc_ref.py` computes `meta.class_sizes` in memory with `kc_chan.class_sizes` from the raw main-stream records (an unclassifiable record
+  is a harness error, exit 3) whenever the run got as far as building records, so `--channels` does not matter. `expect.class_sizes` is
+  checked for the classes it lists only (the contract example lists C and S; a class not listed is not checked), in bytewise class order, and
+  the first mismatch is exit 3 `kc_ref: expect.class_sizes mismatch: <class> want <a> got <b>` (`got` 0 for an absent class), after
+  `meta.json` and the channels are written. It applies to flag-overridden runs too: W1 with `--cost-ms 0.5 --ready-to-feed 4.0
+  --feed-rounding ms` has `D22` 3 instead of 2, so a timing-flag run of W1 needs a scenario copy without the expectation (the
+  `test_flags_override_the_scenario_and_are_recorded` test does that). `kc_scn` generators deep-copy the base scenario, `expect` included, so
+  a generated W1 variant (gap, r2f, cost) inherits W1's `class_sizes`; whoever commits those files (P0.7) must drop or restate it if the variant's sizes differ.
 
 ## Seam spike
 
