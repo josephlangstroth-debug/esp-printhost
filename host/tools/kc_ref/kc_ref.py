@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""kc_ref: run unmodified Klipper 2817b348 on a scenario in virtual time and record every MCU message (contract 5.1, 4.1, 4.2).
+
+Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktree copy root:
+
+  kc_ref.py --scenario <scenario.json> --out <dir> [--inputs <KC_INPUTS dir>] [--channels m,m2,k,s,e,t]
+            [--variant base|fma|pow2mul|sumnaive|all|record] [--cost-ms F] [--cost-per-1000-steps-ms F] [--ready-to-feed F]
+            [--feed-rounding exact|ms] [--real-time] [--jitter-ms F] [--jitter-seed N] [--max-virtual-s F] [--keep-log]
+
+Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
+with --keep-log: it holds the config text). Channels k, s, e are skipped until Task P0.8; --real-time and a variant other than base need
+P0.9 and P0.10. Exit codes: 0 done; 2 usage or input error; 3 a harness invariant broke; 4 virtual-time limit; 5 stale input.
+"""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import resource
+import shutil
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import kc_scn  # noqa: E402  (standard library only)
+
+PI = '/home/pi'                                     # the private home bound by kc_noble.sh; wiped and rebuilt on every run
+OWNER_FILES = ('printer.cfg', 'RatOS.cfg', 'ratos-variables.cfg')
+CHANNELS = ('m', 'm2', 'k', 's', 'e', 't')
+NOT_BUILT = {'k': 'P0.8', 's': 'P0.8', 'e': 'P0.8'}
+VARIANTS = ('base', 'fma', 'pow2mul', 'sumnaive', 'all', 'record')
+KLIPPER = '2817b348e23c779b68ae5f27f2b9b9af8cfcf0da'
+STALE_EXIT, LIMIT_EXIT = 5, 4
+
+
+class UsageError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print('kc_ref: %s' % message, file=sys.stderr)
+        raise SystemExit(2)
+
+
+def _parser():
+    p = _Parser(prog='kc_ref.py', description=__doc__.split('\n')[0])
+    p.add_argument('--scenario', required=True)
+    p.add_argument('--out', required=True)
+    p.add_argument('--inputs')
+    p.add_argument('--channels')
+    p.add_argument('--variant', default='base', choices=VARIANTS)
+    p.add_argument('--cost-ms', type=float)
+    p.add_argument('--cost-per-1000-steps-ms', type=float)
+    p.add_argument('--ready-to-feed', type=float)
+    p.add_argument('--feed-rounding', choices=('exact', 'ms'))
+    p.add_argument('--real-time', action='store_true')
+    p.add_argument('--jitter-ms', type=float)
+    p.add_argument('--jitter-seed', type=int)
+    p.add_argument('--max-virtual-s', type=float, default=600.0)
+    p.add_argument('--keep-log', action='store_true')
+    return p
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def tree_hash(top):
+    """setup_inputs.sh / kc_cmp manifest definition: sha256 of the sorted '<sha256>  <relative path>' listing of every regular file and
+    file symlink below `top` (symlinks hashed through the link), sorted bytewise by relative path."""
+    rels = []
+    for dp, dns, fns in os.walk(top):
+        for n in dns + fns:
+            p = os.path.join(dp, n)
+            if os.path.isfile(p) and (n in fns or os.path.islink(p)):
+                rels.append(os.path.relpath(p, top))
+    rels.sort(key=lambda s: s.encode())
+    return hashlib.sha256(''.join('%s  %s\n' % (sha256_file(os.path.join(top, r)), r) for r in rels).encode()).hexdigest()
+
+
+def input_path(inputs, key):
+    """(kind, path) of an `input:` key of the manifests under the inputs directory, or None for a key kc_ref does not check."""
+    if not key.startswith('input:'):
+        return None
+    k = key[len('input:'):]
+    if k == 'ratos-tree':
+        return 'tree', os.path.join(inputs, 'ratos-configuration')
+    if k == 'klipper-tree':
+        return 'tree', os.path.join(inputs, 'klipper', 'klippy')
+    if '#' in k or k.startswith('harness/'):
+        return None
+    if k.split('/', 1)[0] in ('owner', 'dict', 'baseline', 'klipper'):
+        return 'file', os.path.join(inputs, k)
+    return None
+
+
+def read_manifest(path):
+    out = []
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if line and not line.startswith('#'):
+                digest, _, key = line.partition('  ')
+                out.append((digest, key))
+    return out
+
+
+def check_inputs(inputs, refs):
+    """Hash every input of inputs.sha256 (and the `input:` keys of refs.sha256 when that file exists). Returns ({key: hash} of inputs.sha256,
+    [stale key lines])."""
+    stale, seen = [], {}
+    manifests = [(os.path.join(inputs, 'inputs.sha256'), True)]
+    if os.path.exists(refs):
+        manifests.append((refs, False))
+    for path, primary in manifests:
+        for digest, key in read_manifest(path):
+            r = input_path(inputs, key)
+            if r is None:
+                continue
+            kind, p = r
+            try:
+                got = tree_hash(p) if kind == 'tree' else sha256_file(p)
+            except OSError:
+                stale.append('STALE %s (cannot read %s)' % (key, p))
+                continue
+            if got != digest:
+                stale.append('STALE %s' % key)
+            elif primary:
+                seen[key] = digest
+    return seen, stale
+
+
+def build_pi(inputs, scn):
+    """Wipe the private home and lay out the config tree (contract 5.1: owner files and the RatOS symlink, or the scenario's bare config)."""
+    if os.path.realpath(PI) != PI:
+        raise UsageError('%s is not the private home directory of the sandbox' % PI)
+    os.makedirs(PI, exist_ok=True)
+    for name in os.listdir(PI):
+        p = os.path.join(PI, name)
+        if os.path.islink(p) or not os.path.isdir(p):
+            os.unlink(p)
+        else:
+            shutil.rmtree(p)
+    cfg = os.path.join(PI, 'printer_data', 'config')
+    os.makedirs(cfg)
+    os.makedirs(os.path.join(PI, 'printer_data', 'gcodes'))
+    os.makedirs(os.path.join(PI, 'printer_data', 'logs'))
+    c = scn['config']
+    if c['kind'] == 'owner':
+        for f in OWNER_FILES:
+            shutil.copyfile(os.path.join(inputs, 'owner', f), os.path.join(cfg, f))
+        os.symlink(os.path.join(inputs, 'ratos-configuration'), os.path.join(cfg, 'RatOS'))
+    else:
+        shutil.copyfile(os.path.join(kc_scn.ROOT, c['path']), os.path.join(cfg, 'printer.cfg'))
+    return os.path.join(cfg, 'printer.cfg')
+
+
+def write_meta(path, meta):
+    with open(path, 'wb') as f:
+        f.write((json.dumps(meta, separators=(',', ':'), ensure_ascii=True) + '\n').encode('ascii'))
+
+
+def stderr(msg):
+    print('kc_ref: %s' % msg, file=sys.stderr)
+
+
+def main(argv=None):
+    try:
+        a = _parser().parse_args(argv)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else 2
+    if a.real_time:
+        stderr('--real-time is not available until P0.9')
+        return 2
+    if a.variant != 'base':
+        stderr('--variant %s is not available until P0.10' % a.variant)
+        return 2
+    try:
+        kc_scn.validate(a.scenario)
+        scn = kc_scn.load(a.scenario)
+    except kc_scn.ScnError as e:
+        print(e, file=sys.stderr)
+        return 2
+    inputs = a.inputs or os.environ.get('KC_INPUTS', '/shared/home/hpc/ratos-esp/kc/inputs')
+    channels = scn['channels'] if a.channels is None else [c for c in a.channels.split(',') if c]
+    bad = [c for c in channels if c not in CHANNELS]
+    if bad or not channels:
+        stderr('--channels must be a list of %s (got %r)' % (','.join(CHANNELS), a.channels))
+        return 2
+    for c in channels:
+        if c in NOT_BUILT:
+            stderr('channel %s not built yet (until %s)' % (c, NOT_BUILT[c]))
+    skr2 = os.path.join(inputs, 'dict', '%s.dict' % scn['dict'])
+    rpi = os.path.join(inputs, 'dict', '%s.dict' % scn['rpi_dict']) if scn.get('rpi_dict') else None
+    for p in [skr2, rpi, os.path.join(inputs, 'inputs.sha256'), os.path.join(inputs, 'klipper', 'klippy', 'klippy.py')]:
+        if p is not None and not os.path.isfile(p):
+            stderr('missing input %s' % p)
+            return 2
+    klippy_dir = os.path.join(inputs, 'klipper', 'klippy')
+
+    # stale inputs: nothing is run on a reference that no longer matches its manifest (exit 5)
+    seen, stale = check_inputs(inputs, os.path.join(kc_scn.ROOT, 'host', 'test', 'kc', 'refs.sha256'))
+    if stale:
+        for line in stale:
+            print(line, file=sys.stderr)
+        return STALE_EXIT
+
+    sys.path.insert(1, klippy_dir)
+    import deframe
+    import hooks
+    import tapeproxy
+    import vtime
+    import msgproto
+
+    sid = scn['id']
+    d = os.path.join(a.out, sid)
+    os.makedirs(d, exist_ok=True)
+    for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log'):
+        if os.path.lexists(os.path.join(d, f)):
+            os.unlink(os.path.join(d, f))
+    try:
+        config = build_pi(inputs, scn)
+    except (UsageError, OSError) as e:
+        stderr('cannot build the private home %s: %s' % (PI, e))
+        return 2
+
+    ready_to_feed = scn['ready_to_feed'] if a.ready_to_feed is None else a.ready_to_feed
+    cost_ms = scn['cost']['per_command_ms'] if a.cost_ms is None else a.cost_ms
+    per1000 = scn['cost']['per_1000_steps_ms'] if a.cost_per_1000_steps_ms is None else a.cost_per_1000_steps_ms
+    rounding = a.feed_rounding or 'exact'
+    chunks = [(c['at'], c['gcode'].encode('utf-8')) for c in scn['chunks']]
+    eof_at = scn['eof_at']
+
+    import reactor
+    import klippy
+
+    tape_path = os.path.join(d, 't.tape.jsonl')
+    writer = tapeproxy.TapeWriter(tape_path, sid, sha256_file(skr2))
+    h = hooks.Hooks(writer)
+    feed = vtime.Feed(ready_to_feed, chunks, eof_at, rounding)
+
+    class KcReactor(vtime.VirtualReactor):
+        def __init__(self, gc_checking=True):
+            vtime.VirtualReactor.__init__(self, gc_checking=False)
+            self.limit = a.max_virtual_s
+            self.feed = feed
+            self.cost_ms = cost_ms
+            self.cost_per_1000_steps_ms = per1000
+            self.feed_rounding = rounding
+            h.reactor = self
+
+    log_fd, log_path = (None, os.path.join(d, 'klippy.log')) if a.keep_log else tempfile.mkstemp(prefix='kc_ref-klippy-', suffix='.log')
+    if log_fd is not None:
+        os.close(log_fd)
+    argv_klippy = ['klippy.py', config, '-i', '/proc/self/fd/%d' % feed.rfd, '-o', os.path.join(d, 'raw.serial'), '-d', skr2]
+    if rpi:
+        argv_klippy += ['-d', 'rpi=' + rpi]
+    argv_klippy += ['-v', '-l', log_path]
+
+    h.install()
+    reactor.Reactor = KcReactor
+    saved_argv = sys.argv
+    sys.argv = argv_klippy
+    t_start = time.time()
+    try:
+        klippy.main()
+    except SystemExit:
+        pass                                        # error_exit ends klippy.main with sys.exit(-1); the result is in h.end
+    finally:
+        wall_s = time.time() - t_start
+        sys.argv = saved_argv
+        h.uninstall()
+        writer.close()
+        feed.close()
+        if not a.keep_log and os.path.exists(log_path):
+            os.unlink(log_path)
+    vr = h.reactor
+    rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    meta = {'scenario': sid, 'mode': 'virtual', 'klipper': KLIPPER, 'python': platform.python_version(), 'variant': 'base',
+            'cost_ms': float(cost_ms), 'cost_per_1000_steps_ms': float(per1000), 'ready_to_feed': float(ready_to_feed),
+            'feed_rounding': rounding, 'ready_t0': h.ready_t0, 'end': h.end, 'virtual_end': None if vr is None else vr.now,
+            'n': {'m': 0, 'm2': 0}, 'class_sizes': None, 'blocks': 0, 'jitter_ms': None, 'jitter_seed': None,
+            'wall_s': round(wall_s, 3), 'rss_kb': rss_kb, 'drain_waited_ms': h.drain_waited_ms, 'inputs': seen}
+
+    if vr is not None and vr.limit_hit:
+        meta['end'] = 'limit'
+        write_meta(os.path.join(d, 'meta.json'), meta)
+        stderr('virtual-time limit of %s s reached' % a.max_virtual_s)
+        return LIMIT_EXIT
+    try:
+        if h.harness_error is not None:
+            raise h.harness_error
+        if h.ready_t0 is None:
+            raise tapeproxy.HarnessError('klippy did not reach klippy:ready (end %r)' % (h.end,))
+        streams_cmds, blocks = {}, {}
+        for key, dictionary, fname in (('m', skr2, 'raw.serial'), ('m2', rpi, 'raw.serial-rpi')):
+            path = os.path.join(d, fname)
+            if not os.path.exists(path):
+                continue
+            mp = msgproto.MessageParser()
+            with open(dictionary, 'rb') as f:
+                mp.process_identify(f.read(), decompress=False)
+            with open(path, 'rb') as f:
+                streams_cmds[key], blocks[key] = deframe.deframe(f.read(), mp)
+        with open(tape_path, 'rb') as f:
+            rows = [json.loads(line) for line in f.read().decode('ascii').split('\n')[1:] if line]
+        labels = {}
+        for k, p in enumerate(h.alloc_paths):
+            name = None if p is None else os.path.basename(p)
+            if name not in ('raw.serial', 'raw.serial-rpi'):
+                raise tapeproxy.HarnessError('serialqueue_alloc %d wrote to %r, not to a recorded stream file' % (k, p))
+            labels['serialqueue:%d' % k] = 'm' if name == 'raw.serial' else 'm2'
+        records = hooks.build_m_records(streams_cmds, rows, h.enc, labels)
+    except (tapeproxy.HarnessError, deframe.DeframeError) as e:
+        write_meta(os.path.join(d, 'meta.json'), meta)
+        stderr('harness invariant broken: %s' % e)
+        return 3
+    meta['n'] = {'m': len(records.get('m', [])), 'm2': len(records.get('m2', []))}
+    meta['blocks'] = blocks.get('m', 0)
+    if 'm' in channels:
+        deframe.write_jsonl(os.path.join(d, 'm.jsonl'), records['m'])
+    if 'm2' in channels and 'm2' in records:
+        deframe.write_jsonl(os.path.join(d, 'm2.jsonl'), records['m2'])
+    if 't' not in channels:
+        os.unlink(tape_path)
+    write_meta(os.path.join(d, 'meta.json'), meta)
+    want = scn['expect'].get('end')
+    if want is not None and want != meta['end']:
+        stderr('expect.end is %r but the run ended %r' % (want, meta['end']))
+        return 3
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -60,7 +60,28 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 
 ## Measured numbers
 
-(Filled by Task P0.)
+(Task P0.3 fills the W1 block; later P0 tasks add their own blocks.)
+
+**W1 virtual reference run** (`kc_ref.py --scenario host/test/kc/scenarios/w/w1.json`, noble sandbox on jogewindows, 2026-12-02; the hand-off
+run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every run, three in `test_kc_ref_w1`; the raw `m.jsonl` file order across queues is not):
+- Time and memory (`meta.json`, informational and volatile): `wall_s` 0.77 (first run after the code was copied, 0.769 for the hand-off run),
+  `rss_kb` 56,664 and 56,264, `drain_waited_ms` 0, `blocks` 1,946 and 1,914 (the block count of the main stream varies with thread timing, F2 3.1).
+  `wall_s` times `klippy.main()` only. The input check before it hashes the 919 files of the RatOS tree and takes 3.4 s on a cold page cache,
+  well under 1 s warm; it is not in `wall_s`. `virtual_end` 6.973999999999908 s, `ready_t0` 0.0.
+- Messages: `n` = main 5,339 (215 Python-sent, 5,124 from C), rpi 2 (both Python-sent); 45 of the main records are phase C; 88 Python-sent records
+  carry an integer of 2^32 or more (26 `trsync_start`, 26 `trsync_set_timeout`, 26 `endstop_home`, 10 `queue_digital_out`).
+- Tape (`t.tape.jsonl`, 2,105,670 bytes): 15,335 call rows over 36 distinct functions plus 2,455 event rows (1 `READY`, 2 `DRAIN`,
+  2,452 `GLINE`), 17,790 rows in all. Call rows: `serialqueue_send` 217, `trapq_append` 129, `steppersync_flush` 3,118, `trapq_finalize_moves` 3,118,
+  `itersolve_generate_steps` 6,235, `itersolve_check_active` 1,687, `itersolve_get_commanded_pos` 399, `trapq_set_position` 38,
+  `itersolve_set_position` 114, `itersolve_calc_position_from_coord` 62, `stepcompress_find_past_position` 31, `trdispatch_mcu_setup` 31,
+  `trdispatch_start` 31, `trdispatch_stop` 31, `serialqueue_alloc_commandqueue` 20, `itersolve_set_trapq` 12, `itersolve_set_stepcompress` 8,
+  `cartesian_stepper_alloc` 4, `stepcompress_alloc` 4, `stepcompress_fill` 4, `stepcompress_set_invert_sdir` 4, `input_shaper_get_step_generation_window` 4,
+  `input_shaper_set_shaper_params` 4, `trapq_alloc` 3, `input_shaper_alloc` 3, `input_shaper_set_sk` 3, `trdispatch_alloc` 3, `trdispatch_mcu_alloc` 3,
+  `serialqueue_alloc` 2, `serialqueue_exit` 2, `serialqueue_set_clock_est` 2, `steppersync_alloc` 2, `steppersync_set_time` 2,
+  `extruder_stepper_alloc` 1, `extruder_set_pressure_advance` 1; no `serialqueue_get_stats` row. 47 `serialqueue_send` rows precede `READY`.
+  The F2 derived total of 15,335 call rows is exact.
+- Hand-off (`/shared/home/hpc/ratos-esp/kc/handoff/`, read-only): `w1.tape.jsonl`, `w1.m.jsonl` (1,082,616 bytes), `skr2.dict`, `scenario/w1.json`,
+  `scenario/w1.gcode`, `HANDOFF.sha256` (five lines); `sha256sum -c` prints `OK` for each (job `s2-p0-w1v`).
 
 ## Deviations from the contract
 
@@ -89,6 +110,29 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
   made read-only), always redoes the nine symlinks, the owner and dictionary rsync and `inputs.sha256`, and in create mode prints
   `CHANGED <key>` for keys that differ from the previous `inputs.sha256`. Its jobs are `s2-p0-in-prep`, `s2-p0-in-chelper` (noble) and
   `s2-p0-in-hash` on the `x86` partition.
+- P0.3 `vtime.py`: `Feed(ready_to_feed, chunks, eof_at, rounding)` creates and owns the pipe (`.rfd` is what `-i /proc/self/fd/<rfd>` names; the descriptor
+  that klippy opens and registers is another one on the same pipe, so `VPoll` polls real descriptors with a zero-timeout `select.poll` and the
+  registration filter of VTB 1 is the real one); `chunks` are `(at, bytes)` after `t0 = ready_t0 + ready_to_feed` (arrival `t0 + at`, the order of the
+  C++ `Feed`), `ready_t0` is set by the ready hook and nothing arrives before it. The rounding is `Feed.rounding` when it is not `None`, else the
+  reactor attribute `feed_rounding`. `VirtualReactor.limit_hit` is set before `LimitReached` is raised, because `Printer.run` swallows the exception
+  (a second `reactor.run()` raises it again and ends `error_exit`); `kc_ref` reads the flag (exit 4, `meta.end` `limit`, `meta.json` only).
+- P0.3 `hooks.py`: the second proxy layer `HookedLib` sits over `tapeproxy.LibProxy` (one place for the per-1000-steps charge, the file behind each
+  `serialqueue_alloc` through `/proc/self/fd/<fd>`, and the first `HarnessError`, which Klipper's own `except` clauses would otherwise swallow).
+  `build_m_records(cmds, send_rows, enc_rows, streams)` takes the tape rows (send call rows and the `READY` event row), `cmds` and the result per stream
+  key (`m`, `m2`), and `streams` maps tape handle labels to those keys; phase of a `py:false` record is C when it stands at or before the last C record of
+  its stream in the file; "a Python send with no file command, or the reverse" is read as a send row without a command in its stream file and a send
+  row without a `MessageFormat.encode` capture (a file command without a send is a legitimate `py:false` record). Two Python integers that differ
+  only above bit 32 encode to the same bytes, so equal bytes take the first unmatched row and capture.
+- P0.3 dispatch wrapper: it runs charge, counter, `GLINE` event in that order (the event's `t` is after the charge); a handler already carrying
+  `kc_wrapped` is never wrapped again and the lambda that `register_command` stores for an extended command is marked as well, so the
+  `rename_existing` path of gcode_macro counts once for both command types; the wrapper keeps the original in `kc_orig` for the E-channel labels
+  of P0.8. A `cmd_default` that hands a `M117`/`M118`/`M23` line to its handler counts twice (two handler invocations, as written in the contract).
+- P0.3 `kc_ref.py`: the input check hashes everything of `inputs.sha256` (both trees included) and the `input:` keys of `host/test/kc/refs.sha256`
+  once it exists, except `input:harness/*` and `#cmds` keys (kc_ref is the generator; those are `kc_cmp manifest` keys); `wall_s` is the time of
+  `klippy.main()`; `blocks` is the block count of the main stream; `expect.class_sizes` is not checked until `kc_chan` exists (P0.4);
+  the klippy log goes to a temporary file that is deleted unless `--keep-log`; stale channel files of an earlier run in the output directory are
+  removed first. `deframe.py --as-m` without a tape needs `--as-m` (the only mode; usage exit 2) and writes through `deframe.write_jsonl`.
+- P0.3 `handoff.sh` also removes the write bit of both directories (`handoff/` and `handoff/scenario/`); a rerun restores `u+w` first.
 
 ## Seam spike
 

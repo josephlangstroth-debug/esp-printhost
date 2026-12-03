@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Self-test of deframe.py. Runs inside the noble sandbox (it imports Klipper's msgproto):
 #   KN --name s2-p0-df -- 'python -m unittest discover -s host/tools/kc_ref -p "test_deframe.py"'
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 KC_INPUTS = os.environ.get('KC_INPUTS', '/shared/home/hpc/ratos-esp/kc/inputs')
@@ -60,6 +62,23 @@ class DeframeCase(unittest.TestCase):
     def test_leftover_byte_raises(self):
         with self.assertRaises(deframe.DeframeError):
             deframe.deframe(self.two() + b'\x05', MP)
+
+    def test_deframe_as_m_first_c(self):
+        cmds = [cmd('allocate_oids count=29'), cmd('finalize_config crc=942140474'), cmd('get_uptime')]
+        with tempfile.TemporaryDirectory() as d:
+            f, m = os.path.join(d, 'x.serial'), os.path.join(d, 'm.jsonl')
+            with open(f, 'wb') as fh:
+                fh.write(block(cmds))
+            self.assertEqual(deframe.main(['--serial', f, '--dict', DICT, '--out', m, '--as-m', '--first-c', '2']), 0)
+            with open(m, 'rb') as fh:
+                recs = [json.loads(line) for line in fh.read().decode('ascii').split('\n') if line]
+        self.assertEqual([(r['i'], r['phase']) for r in recs], [(0, 'C'), (1, 'C'), (2, 'R')])
+        for r, c in zip(recs, cmds):
+            self.assertEqual((r['py'], r['q'], r['min_clock'], r['req_clock'], r['notify_id']), (False, None, None, None, None))
+            self.assertEqual(r['bytes'], c.hex())
+        self.assertEqual([(r['name'], r['args']) for r in recs], [('allocate_oids', [['count', 29]]), ('finalize_config', [['crc', 942140474]]),
+                                                                  ('get_uptime', [])])
+        self.assertEqual(list(recs[0]), ['i', 'q', 'phase', 'py', 'name', 'bytes', 'args', 'min_clock', 'req_clock', 'notify_id'])
 
     def test_r4_t4_serial(self):
         with open(T4, 'rb') as f:
