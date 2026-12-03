@@ -6,10 +6,10 @@
 #   kc_p10_cluster.sh d2pack          the ten D2 packs (five scenarios, expire and keep flavour) into CH
 #   kc_p10_cluster.sh pc              replay every pack of CH on x86-64 and aarch64, write the expected digests, run the D2 checks
 #   kc_p10_cluster.sh pack            pack every host/test/kc/tape/*.tape.jsonl into CH/<id>.kcp1 (pack_tape.py on the cluster)
-#   kc_p10_cluster.sh qemu            check that Espressif QEMU is installed (never downloads), print version and ldd, boot-smoke the probe image (job on mini-s)
+#   kc_p10_cluster.sh qemu            check that Espressif QEMU (the package named in qemu-env.sh: 9.2.2 with octal PSRAM) is installed (never downloads), print version, PSRAM device properties and ldd, boot-smoke the probe image (job on mini-s)
 #   kc_p10_cluster.sh qemu-install    install Espressif QEMU on jogewindows (the one download of the track: only after Joseph's yes)
 #   kc_p10_cluster.sh image [--scenarios d2_0,d2_1,...]   build one chip image per scenario with the soft-double counters (job on jogewindows, images stay on the cluster)
-#   kc_p10_cluster.sh run [--scenarios a,b]       run every chip image under QEMU on mini-s (at most 2 at once), CH/qemu-<id>.log back, check each log
+#   kc_p10_cluster.sh run [--scenarios a,b]       run every chip image (8 MB octal PSRAM) under QEMU on mini-s (at most 2 at once), CH/qemu-<id>.log back, check each log
 #   kc_p10_cluster.sh identity [--scenarios a,b]  chip digest and rets hashes against CH/expected-x86_64.digest
 #   kc_p10_cluster.sh ops [--branch] [--scenarios a,b]   CH/opcounts-<id>.json and the table from the chip logs (ops_report.py parse)
 #   kc_p10_cluster.sh ops-selftest                kc_p10_replay --selftest-ops on x86-64 and aarch64
@@ -289,11 +289,16 @@ KS=/shared/home/hpc/ratos-esp
 KW=$KS/kc/work
 KSSH="ssh -o BatchMode=yes jogelab"
 QEMU_ROOT=$KS/idf/tools/tools/qemu-xtensa
+# The one QEMU every job uses is named in qemu-env.sh (QEMU_PKG): Espressif esp_develop_9.2.2_20261109 since P10.7 fix round 1 (octal PSRAM for the
+# ESP32-S3; the 9.0.0 package stays installed and unused, so no job may search the install tree for "a" qemu-system-xtensa).
+QEMU_PKG=$(sed -n 's/^QEMU_PKG=//p' "$KT/qemu-env.sh" | head -n 1)
+QEMU_VERSION_WANT="QEMU emulator version $(printf '%s' "${QEMU_PKG#esp_develop_}" | sed 's/_[0-9]*$//') ($QEMU_PKG)"
 PROBE_IMG=${KC_PROBE_IMG:-$KS/s2p/f5/out/kc_timing_probe_build/merged.bin}   # KC_PROBE_IMG overrides the image (the missing-image negative check)
 
-# qemu_bin: the qemu-system-xtensa under IDF_TOOLS_PATH/tools/qemu-xtensa, or nothing. Never downloads. Returns 1 if the cluster is unreachable.
+# qemu_bin: the qemu-system-xtensa of package $QEMU_PKG, or nothing. Never downloads. Returns 1 if the cluster is unreachable.
 qemu_bin() {
-	$KSSH "find $QEMU_ROOT -name qemu-system-xtensa -type f -perm -u+x 2> /dev/null | head -n 1; true"
+	[ -n "$QEMU_PKG" ] || return 0
+	$KSSH "f=$QEMU_ROOT/$QEMU_PKG/qemu/bin/qemu-system-xtensa; [ -f \$f ] && [ -x \$f ] && echo \$f; true"
 }
 
 # qemu_sync <work dir>: the kc_timing tree to <work dir>/src on the cluster
@@ -325,7 +330,7 @@ qemu_install() {
 # services). The ESP-IDF nodes (jogewindows, jogelab-vm, beelink) lack libSDL2-2.0.so.0 and libslirp.so.0, so QEMU cannot start there;
 # mini-s has every library. The install itself and the ESP-IDF image builds stay on jogewindows.
 qemu() {
-	local W=$KW/${GP}gch-qemu bin job state f ver miss line a m rc
+	local W=$KW/${GP}gch-qemu bin job state f ver miss line a m rc props qw
 	f=$LOGD/qemu.job
 	mkdir -p "$LOGD" "$CH"
 	bin=$(qemu_bin) || { echo "qemu [FAIL: ssh jogelab failed]"; return 1; }
@@ -339,20 +344,23 @@ qemu() {
 # the boot smoke test of the probe image; W and IMG are exported by the submit. Runs on mini-s (see qemu(): the libraries QEMU needs are missing on the ESP-IDF nodes)
 set -u
 S=/shared/home/hpc/ratos-esp
-bin=$(find "$S/idf/tools/tools/qemu-xtensa" -name qemu-system-xtensa -type f | head -n 1)
 mkdir -p "$W/out"
 rm -f "$W/out/smoke.log"   # a run that exits before run_qemu.sh truncates the log must not leave an earlier run's KC_PROBE line behind
-[ -n "$bin" ] || { echo "QEMU_BIN none"; exit 1; }
-echo "QEMU_BIN $bin"
 export QEMU_EFUSE=$S/kc/qemu-efuse.bin   # version and ldd only; run_qemu.sh makes its own copy per run
-. "$W/src/qemu-env.sh"
-echo "QEMU_VERSION $(qemu-system-xtensa --version 2>&1 | head -n 1)"
+. "$W/src/qemu-env.sh"   # Q = the bin directory of the one package every run uses (the 9.0.0 package also sits in the install tree: never search it)
+bin=$Q/qemu-system-xtensa
+[ -x "$bin" ] || { echo "QEMU_BIN none ($bin)"; exit 1; }
+echo "QEMU_BIN $bin"
+echo "QEMU_VERSION $("$bin" --version 2>&1 | head -n 1)"
+# the PSRAM device of the 8 MB octal PSRAM (qemu-env.sh): its two properties
+echo "QEMU_PSRAM_PROPS $("$bin" -M esp32s3 -device ssi_psram,help 2>&1 | sed -n 's/^ *\(is_octal\|size_mbytes\)=.*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
 ldd "$bin" | sed 's/^/QEMU_LDD /'
 miss=$(ldd "$bin" | awk '/not found/ {print $1}' | tr '\n' ' ' | sed 's/ $//')
 echo "QEMU_LDD_MISSING ${miss:-none}"
 [ -z "$miss" ] || exit 0
 bash "$W/src/run_qemu.sh" "$IMG" "$W/out/smoke.log" 90 KC_PROBE
 echo "QEMU_SMOKE_RC $?"
+echo "QEMU_WARN count=$(grep -a -c warning "$W/out/smoke.log.qemu" 2> /dev/null || true) $(grep -a -m1 warning "$W/out/smoke.log.qemu" 2> /dev/null | cut -c1-140 || true)"
 JOB
 	job=$($KSSH "sbatch --parsable -p all -w mini-s -J ${GP}gch-qemu -c 2 --mem=1500 --time=00:10:00 --export=ALL,W=$W,IMG=$PROBE_IMG -o $W/smoke.out $W/smoke.sbatch")
 	state=$(qemu_wait "$job")
@@ -365,7 +373,20 @@ JOB
 	ver=$(sed -n 's/^QEMU_VERSION //p' "$f" | head -n 1)
 	miss=$(sed -n 's/^QEMU_LDD_MISSING //p' "$f" | head -n 1)
 	if [ -z "$ver" ]; then echo "qemu version [FAIL: no version line in the job output]"; return 1; fi
-	echo "qemu version $ver [ok]"
+	if [ "$ver" != "$QEMU_VERSION_WANT" ]; then
+		echo "qemu version $ver [FAIL: qemu: version is '$ver', want '$QEMU_VERSION_WANT' (qemu-env.sh QEMU_PKG)]"
+		return 1
+	fi
+	props=$(sed -n 's/^QEMU_PSRAM_PROPS //p' "$f" | head -n 1)
+	case " $props " in
+		*" is_octal "*) ;;
+		*) echo "qemu version $ver [FAIL: qemu: device ssi_psram lacks is_octal and size_mbytes (properties seen: ${props:-none})]"; return 1 ;;
+	esac
+	case " $props " in
+		*" size_mbytes "*) ;;
+		*) echo "qemu version $ver [FAIL: qemu: device ssi_psram lacks is_octal and size_mbytes (properties seen: ${props:-none})]"; return 1 ;;
+	esac
+	echo "qemu version $ver ssi_psram is_octal size_mbytes [ok]"
 	if [ "$miss" = none ]; then
 		echo "qemu ldd missing=<none> [ok]"
 	else
@@ -383,6 +404,11 @@ JOB
 	m=$(printf '%s\n' "$line" | sed -n 's/.* mul=\([0-9][0-9]*\).*/\1/p')
 	if [ -z "$line" ]; then
 		echo "qemu smoke KC_PROBE [FAIL: no KC_PROBE line in CH/qemu-smoke.log ($(wc -c < "$CH/qemu-smoke.log" | tr -d ' ') bytes, $(sed -n 's/^QEMU_SMOKE_RC //p' "$f") rc)]"
+		return 1
+	fi
+	qw=$(sed -n 's/^QEMU_WARN count=\([0-9]*\).*/\1/p' "$f" | head -n 1)
+	if [ "${qw:-x}" != 0 ]; then
+		echo "qemu smoke KC_PROBE [FAIL: QEMU printed ${qw:-an unknown number of} warning line(s), a -global of qemu-env.sh took no effect: $(sed -n 's/^QEMU_WARN count=[0-9]* //p' "$f" | head -n 1)]"
 		return 1
 	fi
 	if [ "${a:-0}" -gt 0 ] && [ "${m:-0}" -gt 0 ]; then
@@ -560,20 +586,27 @@ stage_ids() {
 #                                                 reason, exactly as many digest lines as the PC run has cases, no errorf line
 #   run <id> [FAIL: <id> run: <what is missing>]  a timeout (exit 124), a boot loop, a missing line, an errorf line
 #   run <id> stack free=<n> used=<8192-n> [ok]    KC_P10_STACK hwm_bytes (the minimum free stack); FAIL below 1024 bytes free
+#   run <id> psram Found 8MB PSRAM device, Speed: 80MHz, SPI SRAM memory test OK [ok]   (+ an [info] line when the emulated chip prints its MSPI timing fall-back)
+#   run <id> heap internal_min_free=<n> spiram_min_free=<n> spiram_total=<n> spiram_peak_used=<n> [ok]   KC_P10_HEAP; FAIL when spiram_total or spiram_min_free is 0
+#   (a PSRAM init failure line in the boot log, or no "Found 8MB PSRAM device" line, is [FAIL: <id> run: PSRAM init failed (...)] / [FAIL: <id> run: no 'Found 8MB PSRAM device' line ...])
 #   run <id> probe [ok] / [info: ...]             KC_P10_PROBE start, "trdispatch probe ok", KC_P10_DONE rc=0 (not a failure if absent)
 #   run <id> trdispatch rows ...                  the trdispatch_mcu_setup, trdispatch_start, trdispatch_stop rows the replay executed (Q14)
 #   run d2_0 ops ...                              axis X steps=88000, adddf3 > 0, muldf3 > 0, ops-note shaper=no
 # Before the jobs, CH/qemu-<id>.log of every scenario of the list is removed (a log of an earlier run never stands for this one).
 run_check() {
-	local id=$1 state=$2 secs=$3 rc=$4 f=$LOGD/qemu-$id.clean exp got banners rsts panic hwm line a m steps note rows
+	local id=$1 state=$2 secs=$3 rc=$4 qw=${5:-} qwt=${6:-} f exp got banners rsts panic hwm line a m steps note rows psram_err hline hi hs ht
+	f=$LOGD/qemu-$id.clean   # (a separate statement: in one `local` line $id would still be the caller's)
 	tr -d '\r' < "$CH/qemu-$id.log" > "$f" 2> /dev/null || : > "$f"
 	exp=$(command grep -c "^digest scenario=$id " "$EXPECTED" 2> /dev/null || true)
 	got=$(command grep -a -c "^digest scenario=$id " "$f" || true)
 	banners=$(command grep -a -c '^ESP-ROM:' "$f" || true)
 	rsts=$(command grep -a -c '^rst:0x' "$f" || true)
 	panic=$(command grep -a -c -E 'Rebooting\.\.\.|Guru Meditation|abort\(\) was called|[Ww]atchdog|wdt timeout' "$f" || true)
+	psram_err=$(command grep -a -m1 -E 'PSRAM ID read error|PSRAM enabled but initialization failed|Failed to init external RAM|SPI SRAM memory test fail|External RAM could not be added|No enough psram' "$f" | cut -c1-120 || true)
 	if [ "$state" != COMPLETED ]; then
 		echo "run $id [FAIL: $id run: job ended ${state:-unknown}]"; return 1
+	elif [ -n "$psram_err" ]; then
+		echo "run $id [FAIL: $id run: PSRAM init failed ($psram_err)]"; return 1
 	elif [ "$rc" = 124 ]; then
 		echo "run $id [FAIL: $id run: timeout (run_qemu.sh exit 124 after ${secs:-?} s, KC_P10_RESULTS not seen)]"; return 1
 	elif [ "$rc" = 125 ]; then
@@ -582,6 +615,8 @@ run_check() {
 		echo "run $id [FAIL: $id run: run_qemu.sh exit ${rc:-missing}]"; return 1
 	elif [ "${banners:-0}" != 1 ] || [ "${rsts:-0}" != 1 ] || [ "${panic:-0}" != 0 ]; then
 		echo "run $id [FAIL: $id run: boot loop or reset (${banners:-0} boot banners, ${rsts:-0} reset reasons, ${panic:-0} panic or watchdog lines)]"; return 1
+	elif ! command grep -aq 'esp_psram: Found 8MB PSRAM device' "$f"; then
+		echo "run $id [FAIL: $id run: no 'Found 8MB PSRAM device' line in the boot log (PSRAM not initialised)]"; return 1
 	elif ! command grep -aq '^KC_P10_START ' "$f"; then
 		echo "run $id [FAIL: $id run: no KC_P10_START line]"; return 1
 	elif ! command grep -aq '^KC_P10_RESULTS rc=0' "$f"; then
@@ -592,8 +627,18 @@ run_check() {
 		echo "run $id [FAIL: $id run: $got digest lines, the pack has $exp cases]"; return 1
 	elif command grep -aq '^errorf ' "$f"; then
 		echo "run $id [FAIL: $id run: $(command grep -a '^errorf ' "$f" | head -n 1)]"; return 1
+	elif [ -z "$qw" ]; then
+		echo "run $id [FAIL: $id run: no QEMU_WARN line in the job output]"; return 1
+	elif [ "$qw" != 0 ]; then
+		echo "run $id [FAIL: $id run: QEMU printed $qw warning line(s), a -global of qemu-env.sh took no effect: $qwt]"; return 1
 	fi
 	echo "run $id qemu rc=0 (${secs:-?} s) [ok]"
+	# the PSRAM of the boot log (the Found line is required above); the memory test and the MSPI timing fall-back message are reported, not judged
+	hline=$(command grep -a -m1 'esp_psram: Speed:' "$f" | sed 's/^.*esp_psram: //' || true)
+	echo "run $id psram Found 8MB PSRAM device, ${hline:-Speed: ?}, $(command grep -a -m1 -o 'SPI SRAM memory test OK' "$f" || echo 'memory test not reported') [ok]"
+	if command grep -aq 'MSPI Timing: tuning fail' "$f"; then
+		echo "run $id psram [info: 'MSPI Timing: tuning fail, best point is fallen back' is printed by the emulated chip (no real PSRAM timing in QEMU); the memory test and the run are fine]"
+	fi
 	hwm=$(sed -n 's/^KC_P10_STACK hwm_bytes=\([0-9][0-9]*\).*/\1/p' "$f" | head -n 1)
 	if [ -z "$hwm" ]; then
 		echo "run $id stack [FAIL: $id run: no KC_P10_STACK line]"; return 1
@@ -601,6 +646,17 @@ run_check() {
 		echo "run $id stack [FAIL: $id run: only $hwm of $STACK_BYTES stack bytes stay free, want >= $STACK_MIN_FREE]"; return 1
 	fi
 	echo "run $id stack free=$hwm used=$((STACK_BYTES - hwm)) [ok]"
+	# the heap line: the image must see its PSRAM (spiram_total > 0) and the run must not have used all of it (spiram_min_free > 0)
+	hline=$(command grep -a '^KC_P10_HEAP ' "$f" | head -n 1 || true)
+	hi=$(printf '%s\n' "$hline" | sed -n 's/.* internal_min_free=\([0-9][0-9]*\).*/\1/p')
+	hs=$(printf '%s\n' "$hline" | sed -n 's/.* spiram_min_free=\([0-9][0-9]*\).*/\1/p')
+	ht=$(printf '%s\n' "$hline" | sed -n 's/.* spiram_total=\([0-9][0-9]*\).*/\1/p')
+	if [ -z "$hi" ] || [ -z "$hs" ] || [ -z "$ht" ]; then
+		echo "run $id heap [FAIL: $id run: no complete KC_P10_HEAP line (${hline:-missing})]"; return 1
+	elif [ "$ht" -le 0 ] || [ "$hs" -le 0 ]; then
+		echo "run $id heap [FAIL: $id run: KC_P10_HEAP has spiram_total=$ht spiram_min_free=$hs, want both above 0 (PSRAM missing from the heap or used up)]"; return 1
+	fi
+	echo "run $id heap internal_min_free=$hi spiram_min_free=$hs spiram_total=$ht spiram_peak_used=$((ht - hs)) [ok]"
 	if command grep -aq '^KC_P10_PROBE start' "$f" && command grep -aq '^trdispatch probe ok' "$f" && command grep -aq '^KC_P10_DONE rc=0' "$f"; then
 		echo "run $id probe trdispatch probe ok, KC_P10_DONE rc=0 [ok]"
 	else
@@ -630,7 +686,7 @@ run_check() {
 
 run() {
 	local ids id W=$KW/${GP}gch-run tmo=${KC_P10_QEMU_TIMEOUT:-$QEMU_TMO_DEFAULT} bad=0 n=0 jid dep csv state secs rc
-	local sub=() subids=() out
+	local sub=() subids=() out qw qwt
 	parse_stage_args run "$@" || return 2
 	ids=$(stage_ids | tr '\n' ' ')
 	[ -n "${ids// /}" ] || { echo "run: no pack in CH (run KP d2pack)"; return 1; }
@@ -648,6 +704,8 @@ T0=$(date +%s)
 bash "$W/src/run_qemu.sh" "$IMG" "$W/out/qemu-$ID.log" "$TMO" KC_P10_RESULTS
 rc=$?
 echo "QEMU_RUN $ID rc=$rc secs=$(( $(date +%s) - T0 ))"
+# QEMU's own stderr (<log>.qemu): a "warning:" line, for example "global ... has invalid class name", means a -global of qemu-env.sh took no effect
+echo "QEMU_WARN $ID count=$(grep -a -c 'warning' "$W/out/qemu-$ID.log.qemu" 2> /dev/null || true) $(grep -a -m1 'warning' "$W/out/qemu-$ID.log.qemu" 2> /dev/null | cut -c1-140 || true)"
 rm -f "$W/out/qemu-$ID.log.img"   # the padded copy of the 4 MiB image
 JOB
 	for id in $ids; do
@@ -673,7 +731,9 @@ JOB
 		$KSSH "cat $W/out/qemu-$id.log" > "$CH/qemu-$id.log" 2> /dev/null || : > "$CH/qemu-$id.log"
 		rc=$(sed -n "s/^QEMU_RUN $id rc=\\([0-9]*\\) secs=.*/\\1/p" "$out" | head -n 1)
 		secs=$(sed -n "s/^QEMU_RUN $id rc=[0-9]* secs=\\([0-9]*\\).*/\\1/p" "$out" | head -n 1)
-		run_check "$id" "$state" "$secs" "$rc" || bad=$((bad + 1))
+		qw=$(sed -n "s/^QEMU_WARN $id count=\\([0-9]*\\).*/\\1/p" "$out" | head -n 1)
+		qwt=$(sed -n "s/^QEMU_WARN $id count=[0-9]* //p" "$out" | head -n 1)
+		run_check "$id" "$state" "$secs" "$rc" "$qw" "$qwt" || bad=$((bad + 1))
 	done
 	[ "$bad" -eq 0 ]
 }

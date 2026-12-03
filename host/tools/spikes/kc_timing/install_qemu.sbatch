@@ -3,7 +3,9 @@
 # Installs Espressif QEMU for the P10 chip check on jogewindows. Submitted only by `kc_p10_cluster.sh qemu-install` (the one place of
 # plan 1 that downloads, after Joseph's yes): project espressif/qemu, esp_develop_9.0.0_20240606 (tag esp-develop-9.0.0-20240606),
 # GPL-2.0-only, 13,611,248 bytes, sha256 071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9 (the value of the cluster's
-# tools.json). Skipped when qemu-system-xtensa already exists under $IDF_TOOLS_PATH/tools/qemu-xtensa.
+# tools.json). Skipped when qemu-system-xtensa of that package already exists under $IDF_TOOLS_PATH/tools/qemu-xtensa.
+# Since P10.7 fix round 1 (Dec 3 2026) the QEMU the runs use is the controller-installed esp_develop_9.2.2_20261109 named in qemu-env.sh (8 MB octal PSRAM);
+# this script only records and repeats the 9.0.0 install, which stays on disk unused, and its find_bin looks only inside the 9.0.0 package directory.
 #SBATCH -J s2-p10-gch-qemu-install
 #SBATCH -p fast
 #SBATCH -w jogewindows
@@ -17,7 +19,7 @@ S=/shared/home/hpc/ratos-esp
 FILE=qemu-xtensa-softmmu-esp_develop_9.0.0_20240606-x86_64-linux-gnu.tar.xz
 SHA=071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9
 SIZE=13611248
-find_bin() { find "$IDF_TOOLS_PATH/tools/qemu-xtensa" -name qemu-system-xtensa -type f 2> /dev/null | head -n 1 || true; }
+find_bin() { find "$IDF_TOOLS_PATH/tools/qemu-xtensa/esp_develop_9.0.0_20240606" -name qemu-system-xtensa -type f 2> /dev/null | head -n 1 || true; }
 echo "job $SLURM_JOB_ID on $(hostname), start $(date)"
 mkdir -p "$S/kc"
 BIN=$(find_bin)
