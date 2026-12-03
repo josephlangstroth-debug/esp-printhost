@@ -3,8 +3,8 @@
 Written by Task P1.19 after gates G1 and G2 had run on the branch. The binding text is the plan 1 contract
 (`docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md`) and its last section "Changes after the plan authors"; this file records what the
 code does where the contract left a choice, what the gates measured, and every place where P1 departs from the contract's text. The T0 and P0
-parts are in `kc-as-built-p0.md`, the P2 part in `kc-as-built-p2.md`. Rows that say `pending` are measured by the G2 run of Task P1.19 Step 5
-and replaced in Step 6.
+parts are in `kc-as-built-p0.md`, the P2 part in `kc-as-built-p2.md`. The measured numbers are those of the Step 5 runs of Task P1.19 on the clean
+commit `4f9e533` (G2 and G1, `--track p1 --branch`).
 
 ## Frozen interfaces (P1)
 
@@ -48,16 +48,18 @@ and the dictionary loader), 85 (trapq guard).
 | Contraction counts of P1.3 Step 1 (`sites.sh`, `gcc -O2 -mfma -mavx2`, fused instructions per object) | pow 21, exp 9, log 23; `libm_fma.c` carries one `kc_fma(...)` marker per site (21, 9, 23) |
 | libm vectors | 38,190 lines in three files; inputs on which the fma and sse2 variants differ: pow 303, exp 305, log 300 |
 | G1 sweeps (stage 4, all identical to the references) | 1e9 inputs per function and variant for pow, exp, log, pow2 (fma and sse2); 1e8 for py_sum, py_round and the pow2cpy check; macstudio (aarch64) streams identical to x86-64 |
-| G1 sweep wall times | C++ halves 58 to 148 s (mostly the build), glibc references 21 to 38 s, CPython shards 59 s, pow2cpy 47 s, macstudio jobs 89 to 165 s; vectors check 22 to 30 s per section; whole gate rerun in Task P1.19 Step 5: pending |
-| Replay, W1 (G2 stage 2, jogelab-vm) | pending |
-| Replay, row counts | pending |
-| Replay, the 20 M-class tapes and the 7 other tapes | pending |
-| Compare, class S and the non-S classes | pending |
-| Twin, sizes (shards, cases, bytes) | pending |
-| Twin, generation, replay and comparison wall times per mode | pending |
-| LTO twin (compile-command counts and hashes) | pending |
-| aarch64 replay and twin wall times | pending |
-| Sanitizer pass (ASan, UBSan, LSan; units `replay_ chelper_ shim_ digest_ chanm_` and the W1 replay) | pending |
+| G1 sweep wall times | C++ halves 58 to 148 s (mostly the build), glibc references 21 to 38 s, CPython shards 59 s, pow2cpy 47 s, macstudio jobs 89 to 165 s; vectors check 18 to 36 s per section |
+| G1 rerun in Task P1.19 (clean `4f9e533`, `--track p1 --branch`) | `GATE G1: PASS` with no partial note, 1,461 s for all nine stages. P0 is merged into this branch, so stage 5 ran for real: 28 recorded-input files, 50,698 records (pow2 1,933; pow3 180; sum 2,069; round 46,192; log 108; exp 72; mathpow 144), the sse2 pass over 324 log/exp/mathpow lines, all equal to CPython and glibc 2.39; lint 662 sites; unit counts 17, 5, 9, 10, 9, 7, 3, 12 for `pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ sha256_ numstream_` |
+| G2 whole gate (clean `4f9e533`, `--track p1 --branch`) | `GATE G2: PASS` with no partial note, 1,475 s for all seven stages (of which the 27 reference runs of stage 2, at `--jobs 4`, took 150 s; 286 s in an earlier run on busier nodes) |
+| Replay, W1 (stage 2, jogelab-vm, glibc x86-64) | 17,791 tape rows replayed into 5,341 M records (5,339 of the reference plus the 2 of the rpi MCU) in 95 ms, one digest line (`msgs=5124 queue_step=5017 set_next_step_dir=107 steps=3980098`); about 187,000 rows/s and 56,000 M records/s including start-up and the file write |
+| Replay, row counts and speed of the other tapes | the 20 M-class tapes: 131 to 634 tape rows (4,300 in all), 30 to 2,432 M records (4,157 in all), 4 to 9 ms each; `c00`: 391 rows, 47 M records, 6 ms; the six W variants: 17,776 to 17,792 rows, 5,341 or 5,342 M records, 94 to 98 ms; every tape exit 0, `errorf=0`, `dict_sha256=ok`, one digest line |
+| Compare, class S and the non-S classes | W1: `kc_cmp m S 5124/5124`; the non-S classes (C 45, T7 135, T10 10, T13 10, D 15: 215 records) pass with `--p1-only`, the 2 rpi records pass as channel m2 (rule P6). m01 to m20: S counts 15 to 2,407 (3,660 in all; m20: 8 records before Klipper's own error exit), 22 to 27 non-S records each (497 in all), all equal |
+| Twin, sizes | 6 modes (3 kinematics, flips on and off) x 20 shards x 2,500 cases = 300,000 cases (100,000 per kinematics, 50,000 per mode); about 70,000 to 72,600 tape rows per shard (the last shard of each mode: 69,801 to 72,613); tapes 189 to 197 MB per mode (1.16 GB in all); reference M records 0.90 to 2.50 GB per mode (8.45 GB in all, deleted by the compare job once a mode passes; extruder with pressure advance is the largest, 40 to 50 KB per case) |
+| Twin, wall times per mode | generation 36 to 52 s (20 shards, 8 at a time, 8 cpus); replay of the 20 shards with `--digest --out` 8 to 54 s (4 at a time; the whole job incl. build 42 to 84 s); `twin_cmp` of the 20 shards 50 to 104 s (job); every mode `twin_cmp: 2500 cases equal` 20 times, 0 mismatches |
+| LTO twin | `lto chelper-commands=8 flto-commands=8`, `def chelper-commands=8 flto-commands=0`, `sha256 default=019041fc... lto=dbae8256...` (two different binaries); the digest lines of W1 (1) and five twin shards (2,500 each) equal the default build's |
+| aarch64 (macstudio) | 28 tapes (27 plus W1) and 6 x 50,000 twin cases replayed with digest lines byte-equal to x86-64's; jobs of 34 s (tapes) and 35 to 50 s (twin groups), each including its own build |
+| Sanitizer pass (ASan, UBSan, LSan; beelink, glibc) | the five G2 unit prefixes (59 tests) and the W1 replay clean; its first run found the empty-list `memcpy` of `StepperSync` (fixed in `217f2bd`) |
+| Negative check of `replay_trapq_heap_independent` (Task P1.19, not committed) | with `Trapq` allocating through the raw vendored `trapq_alloc`: the test FAILS on macstudio (aarch64) in the `replay_` run (`msgs` 44 against 31, all three digests differ) and the direct pad test `chelper_trapq_pad_shields_pa_read` fails on all three architectures (musl x86-64, glibc x86-64, aarch64); the replay test passes on the two x86-64 nodes with the raw call and when run alone, because the bytes in front of the trapq depend on the heap history. The padded facade is what keeps the digest independent of it |
 
 ## Deviations from the contract
 
@@ -147,5 +149,5 @@ Each entry is a place where the code differs from the text of the contract or th
 - `kc_check_paths.sh` prints `1 stubs` on this tree.
 
 **Process**
-- `replay_trapq_heap_independent` and the other P1.16 tests were never run against a raw `trapq_alloc` until Task P1.19 (the carried item); the P1.19 report has the result.
+- `replay_trapq_heap_independent` had never been shown to fail with a raw `trapq_alloc` until Task P1.19; the result is in the measured numbers above (it discriminates on aarch64 only, so `chelper_trapq_pad_shields_pa_read` is the check that bites on every node).
 - `jogelab-test.sh` keeps a node-local build directory per `--name`, so a removed file can leave a stale pass; red runs use fresh names.
