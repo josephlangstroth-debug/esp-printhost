@@ -156,6 +156,44 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   --feed-rounding ms` has `D22` 3 instead of 2, so a timing-flag run of W1 needs a scenario copy without the expectation (the
   `test_flags_override_the_scenario_and_are_recorded` test does that). `kc_scn` generators deep-copy the base scenario, `expect` included, so
   a generated W1 variant (gap, r2f, cost) inherits W1's `class_sizes`; whoever commits those files (P0.7) must drop or restate it if the variant's sizes differ.
+- P0.5 `kc_cmp.py compare` (stdlib; siblings `rules.py`, `allow.py`, `manifest.py`, `kc_chan.py`): default `--channels` is all six; the tape is compared and
+  printed first, then m, m2, e, k, s, and the PASS line lists the requested channels in the order m, m2, t, e, k, s plus `classes=` (channel m,
+  canonical class order, exactly the named classes under `--classes`). A channel line that is not an M record is the raw JSON line of the file
+  (`kc_cmp t     <n>/<n> [ok]`, failure `FAIL at line <k>` with `<none>` for a missing side); t, e, k and s are exact line equality, k after the
+  allow-list (matching records dropped on both sides, the rest compared without `i`); a row count difference fails at the first missing line.
+  Informational `[info]` lines never count: `differs only by numbering` (t without `n`, e/k/s without `i`), `cross-queue timed order differs`
+  (m, py records with a `req_clock`, class sequence ordered by clock; not printed under `--classes` or `--p1-only`), `kc_cmp info blocks`
+  (both `meta.json` have `blocks`). Failing rules counted in the verdict: one per failing class, one per channel-line failure, one per whole-channel
+  rule line (P5 once, P6 once per side, partition once per queue or class per side, P4 once per allow-list violation).
+- P0.5 pass rules (`rules.py`): at one position of a class P1 is tested before P2 before P3; the first failing position gives the tag, a count difference
+  fails at index `min(len)` as `P2 count`. P3 compares `min_clock` and `req_clock` whenever both records have a non-null value. P5 compares the
+  list of `allocate_oids count` and `finalize_config crc` values over the whole channel, P6 (channel m2 only) checks both sides for the two records, the
+  partition check runs per side on m and m2, and the three are skipped under `--classes` and under `--p1-only` (which also skips P2 args and P3: payload
+  bytes and counts only). Multi-case files are compared as one sequence per class (cases in file order). A failing class prints indented context
+  lines (they never start with `kc_cmp`): `role:` (first `config_*` record of the oid in ref, else got), `position:` (`i` and `fo` of both sides),
+  `tape: n=<row> GLINE=<i>` when the reference directory holds `t.tape.jsonl` (the row is the j-th `serialqueue_send` of the record's bytes for the j-th such
+  Python-sent record in producer order; `n=-` for a record the C code made), and `--context` records of each side around the index.
+- P0.5 `--classes` with channel m requested and absent on both sides fails every named class as `P2 count` (a filter must never select nothing); a
+  channel m2 absent on both sides stays `[ok]` and `--classes` does not apply to it. `kc_cmp compare` checks the reference directory first against
+  `--manifest` (default `host/test/kc/refs.sha256` when it exists): the `ref/<dir name>/<f>` entries of every file the directory holds (meta.json hashed
+  without its volatile fields) and `tape/<dir name>.tape.jsonl` against `t.tape.jsonl`; an absent file is `MISSING <key>` only for a channel being
+  compared; mismatch is `STALE <key>`, exit 3, nothing compared. `self --ref <dir>` runs the compare of every channel file present against itself and
+  exits 4 when `i` is not the file index, `cls` is not the derived class or the file is not in canonical order. An unreadable `--allow` or `--manifest`
+  file is exit 2; an unparsable allow file or a malformed manifest is exit 4; allow-list violations are failures `kc_cmp allow FAIL: <what> [FAIL: P4 allow]`
+  (every violation uses the tag P4, not only an entry on channel m); `allow.json` itself is created by P0.7 (the default path is used only when it exists).
+- P0.5 `manifest.py`: layout derived from the manifest path (`<host>/test/kc/refs.sha256`; `third_party/...` and `input:harness/<f>` resolve against the
+  host directory two levels up). `--check` prints, sorted by key, `STALE`, `MISSING` (repo-class key: also `input:harness` and `third_party/...`), `UNCHECKED`
+  (input: key without `--inputs`, no failure), `UNKNOWN` (a key of no kind), then `UNKEYED <key>` (sorted) for present files of the key kinds, and ends
+  `manifest: ok (<n> keys checked, <m> unchecked)` or `manifest: FAIL (<p> problems)` (exit 3); an input: key whose file is absent under a given `--inputs` is
+  `STALE`. The UNKEYED kinds: `ref/<id>/{m,m2,k,s,e}.jsonl` and `meta.json`, `tape/<id>.tape.jsonl`, `scenarios/<class>/<id>.json`, `host/tools/kc_ref/*.py` as
+  `input:harness/<f>`, and per vendored directory `MANIFEST.sha256` plus the files its lines name. `--update` recomputes the existing keys only (it never adds
+  one, writes nothing when a key is MISSING or STALE-unreadable, leaves UNCHECKED lines as they are) and the file is rewritten only when its bytes change;
+  `--add` writes nothing when a key is MISSING (exit 3), prints `UNCHECKED` for an input: key without `--inputs` and does not add it; on a missing file it
+  creates only `# python 3.12.3`. Exit 4 is a malformed manifest (first line, a malformed or duplicate line), exit 2 an unreadable one or a bad key.
+  `input:ratos-tree` and `input:klipper-tree` use the tree hash of the Q8 section; `test_tree_hash_agrees_with_setup_inputs` runs the `treehash()` function of
+  `setup_inputs.sh` through bash on a fixture, and a cluster run against the real `$KC_INPUTS` gave identical values for all 17 keys of `inputs.sha256`.
+  `input:dict/<f>#cmds` is the sha256 of `json.dumps({commands, responses, config, enumerations}, sort_keys=True, separators=(',', ':'))` of the dictionary file
+  (a dictionary without one of the four parts is `STALE`); it is computed by `kc_cmp manifest --add` and is not written by `setup_inputs.sh`.
 
 ## Seam spike
 
