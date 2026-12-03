@@ -6,6 +6,7 @@ modes that need glibc 2.39 or kc_libm_ref.
     gen_streams.py pow2cpy|sum|round --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
     gen_streams.py hash-stdin [--block B=1000000]
     gen_streams.py recorded --in <jsonl>
+    gen_streams.py hexfloat --seed S --n N --out FILE
 
 The first form prints the V2 block lines "<block-index>\\t<count>\\t<sha256>" of the stream of kc_num_stream (host/test/kc/p1/numstream.h states
 the generator and the rules; the rules are written out again in contract 4.7): the SHA-256 of the 8-byte little-endian bit patterns of B
@@ -20,6 +21,10 @@ hash-stdin reads raw 8-byte little-endian results on stdin (kc_libm_ref stream t
 recorded prints one line per V3 line of the file: the 16 lowercase hex digits of the result's bit pattern (NaN as 7ff8000000000000, an
 OverflowError of pow2 or pow3 as ffffffffffffffff), CPython for pow2 pow3 sum round, kc_libm_ref (fma variant, through run_ref.sh vec) for log exp
 mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK.
+
+hexfloat writes the SHA-256 (64 lowercase hex digits and a newline) of the text "<x.hex()>\\n" of N consecutive D3 draws (xorshift64* from SEED, the
+distribution of kc_num_stream: the bits of the next output, skipped when nan or inf) to FILE, creating its directory. It is the CPython side of the
+unit test chanm_hexfloat_matches_cpython (golden/num/hexfloat-1.sha is seed 1, n 100000), which hashes the same lines made by hexfloat() of chan_m.h.
 
 Exit 0; 2 usage; 3 a wrong Python version, an unevaluable input or a failed reference run.
 """
@@ -260,6 +265,29 @@ def cmd_recorded(a):
     return 0
 
 
+def cmd_hexfloat(a):
+    need_python()
+    if a.seed == 0:
+        sys.stderr.write("gen_streams: --seed must be nonzero\n")
+        return 2
+    if a.n < 0:
+        sys.stderr.write("gen_streams: --n must not be negative\n")
+        return 2
+    rng = XorShift(a.seed)
+    h = hashlib.sha256()
+    pending = []
+    for _ in range(a.n):
+        pending.append(draw(rng, 3).hex() + "\n")
+        if len(pending) >= 4096:
+            h.update("".join(pending).encode("ascii"))
+            pending = []
+    h.update("".join(pending).encode("ascii"))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(h.hexdigest() + "\n")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="CPython side of the numerics streams")
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -274,9 +302,15 @@ def main():
     p.add_argument("--block", type=int, default=1000000)
     p = sub.add_parser("recorded")
     p.add_argument("--in", dest="inp", required=True)
+    p = sub.add_parser("hexfloat")
+    p.add_argument("--seed", required=True, type=int)
+    p.add_argument("--n", required=True, type=int)
+    p.add_argument("--out", required=True)
     a = ap.parse_args()
     if a.mode == "hash-stdin":
         return cmd_hash_stdin(a)
+    if a.mode == "hexfloat":
+        return cmd_hexfloat(a)
     if a.mode == "recorded":
         return cmd_recorded(a)
     return cmd_stream(a)
