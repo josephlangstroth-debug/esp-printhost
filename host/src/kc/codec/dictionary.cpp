@@ -177,7 +177,7 @@ bool Dictionary::load_json(std::string_view json, std::string* err) {
         if (cfg->type != JVal::Obj) return fail("dictionary 'config' is not an object");
         for (const auto& kv : cfg->obj) {
             if (kv.second.type == JVal::Num) { config_[kv.first] = kv.second.num; continue; }
-            if (kv.second.type == JVal::Str && !kv.second.str.empty()) {   // float("168000000") works on a string constant
+            if (kv.second.type == JVal::Str && !kv.second.str.empty()) {   // Python converts a numeric string constant here
                 char* end = nullptr;
                 double v = std::strtod(kv.second.str.c_str(), &end);
                 if (end && *end == '\0' && !is_space(kv.second.str[0])) config_[kv.first] = v;
