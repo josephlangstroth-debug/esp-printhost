@@ -167,11 +167,8 @@ class W1Case(unittest.TestCase):
 
 
 class UsageCase(unittest.TestCase):
-    def test_real_time_and_variants_exit_2(self):
+    def test_variants_exit_2(self):          # --real-time is P0.9 (test_realtime.py)
         out = os.path.join(KC_WORK, 'out', 'usage')
-        r = run_ref(out, '--real-time')
-        self.assertEqual(r.returncode, 2)
-        self.assertIn('not available until P0.9', r.stderr)
         for v in ('fma', 'pow2mul', 'sumnaive', 'all', 'record'):
             r = run_ref(out, '--variant', v)
             self.assertEqual(r.returncode, 2, v)

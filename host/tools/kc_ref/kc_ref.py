@@ -11,18 +11,27 @@ Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktre
 Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
 with --keep-log: it holds the config text), and k.jsonl, s.jsonl, e.jsonl for the channels asked for (a channel file exists only for a run that
-wrote its M records). --real-time and a variant other than base need
-P0.9 and P0.10. Exit codes: 0 done; 2 usage or input error; 3 a harness invariant broke; 4 virtual-time limit; 5 stale input.
+wrote its M records). A variant other than base needs P0.10.
+
+--real-time (contract 5.1, P0.9): the unmodified reactor on the real clock; the tape clock is time.monotonic(); a feeder thread that starts at
+the ready marker writes chunk k at ready_wall + feed_schedule()[k], that is ready_wall + ready_to_feed + at_k + jitter_k, with jitter_k =
+uniform(0, --jitter-ms)/1000 from random.Random(--jitter-seed) (defaults 30 ms and seed 1). The cost model and --feed-rounding belong to the
+virtual clock (a cost or rounding flag with --real-time, or a jitter flag without it, is exit 2). The `expect` fields of the scenario describe
+the virtual reference, so a real run does not check them (screen.py reads a different outcome as data); meta.mode is "real".
+Exit codes: 0 done; 2 usage or input error; 3 a harness invariant broke; 4 limit (virtual time, wall clock in real mode); 5 stale input.
 """
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
+import random
 import resource
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -179,13 +188,136 @@ def stderr(msg):
     print('kc_ref: %s' % msg, file=sys.stderr)
 
 
+REAL_JITTER_MS, REAL_JITTER_SEED = 30.0, 1         # contract 5.1 and Q1
+
+
+def feed_schedule(chunks, eof_at, ready_to_feed, jitter_ms, seed):
+    """The real-time feed schedule, in seconds after the ready marker: one entry per chunk in chunk order (stable sort by `at`, as
+    vtime.Feed does), then the EOF entry. Entry k of a chunk is ready_to_feed + at_k + jitter_k with jitter_k = uniform(0, jitter_ms)/1000
+    drawn from random.Random(seed), one draw per chunk and none for the EOF; an entry is never earlier than the one before it (chunks and EOF
+    stay in order). The EOF entry is ready_to_feed + eof_at (the last chunk's entry when eof_at is None or earlier). `chunks` holds
+    scenario chunks (dicts with `at`) or (at, data) pairs."""
+    rng = random.Random(seed)
+    ats = sorted(float(c['at'] if isinstance(c, dict) else c[0]) for c in chunks)
+    times = []
+    for at in ats:
+        t = float(ready_to_feed) + at + rng.uniform(0, jitter_ms) / 1000.0
+        times.append(max(t, times[-1]) if times else t)
+    eof = times[-1] if eof_at is None else float(ready_to_feed) + float(eof_at)
+    times.append(max(eof, times[-1]) if times else eof)
+    return times
+
+
+class RealClock:
+    """What `Hooks.reactor` is in real mode: the tape clock is time.monotonic() (`now`), no cost is charged, and `feed` is the RealFeed."""
+    cost_ms = 0.0
+    cost_per_1000_steps_ms = 0.0
+
+    def __init__(self):
+        self.feed = None
+        self.limit_hit = False
+
+    @property
+    def now(self):
+        return time.monotonic()
+
+
+class RealFeed:
+    """The G-code pipe of a real run. Setting `ready_t0` (the ready hook does, with time.monotonic()) starts the feeder thread, which writes
+    chunk k at ready_t0 + schedule[k] and closes the write end at schedule[-1] (EOF); nothing is written before the ready marker."""
+
+    def __init__(self, schedule, datas):
+        if len(schedule) != len(datas) + 1:
+            raise ValueError('a schedule holds one time per chunk and one for the EOF')
+        self.schedule = list(schedule)
+        self.datas = list(datas)
+        self.rfd, self.wfd = os.pipe()
+        try:
+            import fcntl
+            fcntl.fcntl(self.wfd, fcntl.F_SETPIPE_SZ, 1 << 20)
+        except (ImportError, OSError):
+            pass
+        self.error = None                           # an unexpected failure of the feeder (a vanished reader is not one)
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = None
+        self._ready_t0 = None
+
+    @property
+    def ready_t0(self):
+        return self._ready_t0
+
+    @ready_t0.setter
+    def ready_t0(self, t0):
+        if self._thread is None:
+            self._ready_t0 = t0
+            self._thread = threading.Thread(target=self._run, name='kc_ref-feeder', daemon=True)
+            self._thread.start()
+
+    def _run(self):
+        try:
+            for off, data in zip(self.schedule, self.datas + [None]):
+                delay = self._ready_t0 + off - time.monotonic()
+                if delay > 0 and self._stop.wait(delay):
+                    return
+                if self._stop.is_set():
+                    return
+                with self._lock:
+                    if self.wfd is None:
+                        return
+                    if data is None:
+                        os.close(self.wfd)
+                        self.wfd = None
+                    else:
+                        view = memoryview(data)
+                        while view:
+                            view = view[os.write(self.wfd, view):]
+        except BrokenPipeError:
+            pass                                    # klippy ended and closed its end before the feed was over
+        except Exception as e:                      # noqa: BLE001  (recorded, kc_ref turns it into a harness error)
+            self.error = e
+
+    def _close_fd(self, name):
+        fd = getattr(self, name)
+        if fd is not None:
+            setattr(self, name, None)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def close(self):
+        self._stop.set()
+        self._close_fd('rfd')                       # a feeder blocked in a write to a full pipe gets EPIPE and lets go of the lock
+        if self._thread is not None:
+            self._thread.join(10.0)
+        got = self._lock.acquire(timeout=5.0)
+        try:
+            self._close_fd('wfd')
+        finally:
+            if got:
+                self._lock.release()
+
+
 def main(argv=None):
     try:
         a = _parser().parse_args(argv)
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else 2
-    if a.real_time:
-        stderr('--real-time is not available until P0.9')
+    real = a.real_time
+    if real:
+        used = [f for f, v in (('--cost-ms', a.cost_ms), ('--cost-per-1000-steps-ms', a.cost_per_1000_steps_ms), ('--feed-rounding', a.feed_rounding))
+                if v is not None]
+        if used:
+            stderr('%s belong to the virtual clock and have no meaning with --real-time' % ', '.join(used))
+            return 2
+    elif a.jitter_ms is not None or a.jitter_seed is not None:
+        stderr('--jitter-ms and --jitter-seed need --real-time')
+        return 2
+    jitter_ms = REAL_JITTER_MS if a.jitter_ms is None else a.jitter_ms
+    jitter_seed = REAL_JITTER_SEED if a.jitter_seed is None else a.jitter_seed
+    if not (math.isfinite(jitter_ms) and jitter_ms >= 0):
+        stderr('--jitter-ms must be a finite number of at least 0 (got %r)' % jitter_ms)
         return 2
     if a.variant != 'base':
         stderr('--variant %s is not available until P0.10' % a.variant)
@@ -238,9 +370,12 @@ def main(argv=None):
         return 2
 
     ready_to_feed = scn['ready_to_feed'] if a.ready_to_feed is None else a.ready_to_feed
-    cost_ms = scn['cost']['per_command_ms'] if a.cost_ms is None else a.cost_ms
-    per1000 = scn['cost']['per_1000_steps_ms'] if a.cost_per_1000_steps_ms is None else a.cost_per_1000_steps_ms
-    rounding = a.feed_rounding or 'exact'
+    if real:                                        # the cost model and the feed rounding are the virtual clock's: the real run has neither
+        cost_ms, per1000, rounding = 0.0, 0.0, None
+    else:
+        cost_ms = scn['cost']['per_command_ms'] if a.cost_ms is None else a.cost_ms
+        per1000 = scn['cost']['per_1000_steps_ms'] if a.cost_per_1000_steps_ms is None else a.cost_per_1000_steps_ms
+        rounding = a.feed_rounding or 'exact'
     chunks = [(c['at'], c['gcode'].encode('utf-8')) for c in scn['chunks']]
     eof_at = scn['eof_at']
 
@@ -250,17 +385,35 @@ def main(argv=None):
     tape_path = os.path.join(d, 't.tape.jsonl')
     writer = tapeproxy.TapeWriter(tape_path, sid, sha256_file(skr2))
     h = hooks.Hooks(writer, d, [c for c in channels if c in ('k', 's', 'e')])
-    feed = vtime.Feed(ready_to_feed, chunks, eof_at, rounding)
+    if real:
+        # the schedule sorts the chunks by `at` as vtime.Feed does, so the data is sorted the same way (stable)
+        schedule = feed_schedule(chunks, eof_at, ready_to_feed, jitter_ms, jitter_seed)
+        feed = RealFeed(schedule, [data for _, data in sorted(chunks, key=lambda c: c[0])])
+        h.reactor = RealClock()
+        h.reactor.feed = feed
+        real_state = {'printer': None, 'done': threading.Event()}
 
-    class KcReactor(vtime.VirtualReactor):
-        def __init__(self, gc_checking=True):
-            vtime.VirtualReactor.__init__(self, gc_checking=False)
-            self.limit = a.max_virtual_s
-            self.feed = feed
-            self.cost_ms = cost_ms
-            self.cost_per_1000_steps_ms = per1000
-            self.feed_rounding = rounding
-            h.reactor = self
+        def watchdog():                             # the wall-clock limit: ask the printer to exit, the way request_exit does
+            if real_state['done'].wait(a.max_virtual_s):
+                return
+            h.reactor.limit_hit = True
+            while real_state['printer'] is None and not real_state['done'].wait(0.1):
+                pass
+            p = real_state['printer']
+            if p is not None:
+                p.get_reactor().register_async_callback(lambda eventtime: p.request_exit('exit'))
+    else:
+        feed = vtime.Feed(ready_to_feed, chunks, eof_at, rounding)
+
+        class KcReactor(vtime.VirtualReactor):
+            def __init__(self, gc_checking=True):
+                vtime.VirtualReactor.__init__(self, gc_checking=False)
+                self.limit = a.max_virtual_s
+                self.feed = feed
+                self.cost_ms = cost_ms
+                self.cost_per_1000_steps_ms = per1000
+                self.feed_rounding = rounding
+                h.reactor = self
 
     log_fd, log_path = (None, os.path.join(d, 'klippy.log')) if a.keep_log else tempfile.mkstemp(prefix='kc_ref-klippy-', suffix='.log')
     if log_fd is not None:
@@ -271,7 +424,17 @@ def main(argv=None):
     argv_klippy += ['-v', '-l', log_path]
 
     h.install()
-    reactor.Reactor = KcReactor
+    if real:                                        # the reactor stays klippy's own; only the printer is noted, for the wall-clock limit
+        orig_run = klippy.Printer.run
+
+        def run(printer):
+            real_state['printer'] = printer
+            return orig_run(printer)
+
+        klippy.Printer.run = run                    # on top of the hook's own wrapper; hooks.uninstall puts the original back
+        threading.Thread(target=watchdog, name='kc_ref-watchdog', daemon=True).start()
+    else:
+        reactor.Reactor = KcReactor
     saved_argv = sys.argv
     sys.argv = argv_klippy
     t_start = time.time()
@@ -282,6 +445,8 @@ def main(argv=None):
     finally:
         wall_s = time.time() - t_start
         sys.argv = saved_argv
+        if real:
+            real_state['done'].set()
         h.uninstall()
         h.close_channels()
         writer.close()
@@ -290,21 +455,25 @@ def main(argv=None):
             os.unlink(log_path)
     vr = h.reactor
     rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    meta = {'scenario': sid, 'mode': 'virtual', 'klipper': KLIPPER, 'python': platform.python_version(), 'variant': 'base',
+    meta = {'scenario': sid, 'mode': 'real' if real else 'virtual', 'klipper': KLIPPER, 'python': platform.python_version(), 'variant': 'base',
             'cost_ms': float(cost_ms), 'cost_per_1000_steps_ms': float(per1000), 'ready_to_feed': float(ready_to_feed),
-            'feed_rounding': rounding, 'ready_t0': h.ready_t0, 'end': h.end, 'virtual_end': None if vr is None else vr.now,
-            'n': {'m': 0, 'm2': 0}, 'class_sizes': None, 'blocks': 0, 'jitter_ms': None, 'jitter_seed': None,
+            'feed_rounding': rounding, 'ready_t0': h.ready_t0, 'end': h.end,
+            'virtual_end': None if real or vr is None else vr.now,
+            'n': {'m': 0, 'm2': 0}, 'class_sizes': None, 'blocks': 0,
+            'jitter_ms': float(jitter_ms) if real else None, 'jitter_seed': jitter_seed if real else None,
             'wall_s': round(wall_s, 3), 'rss_kb': rss_kb, 'drain_waited_ms': h.drain_waited_ms, 'inputs': seen}
 
     if vr is not None and vr.limit_hit:
         meta['end'] = 'limit'
         h.discard_channels()
         write_meta(os.path.join(d, 'meta.json'), meta)
-        stderr('virtual-time limit of %s s reached' % a.max_virtual_s)
+        stderr('%s limit of %s s reached' % ('wall-clock' if real else 'virtual-time', a.max_virtual_s))
         return LIMIT_EXIT
     try:
         if h.harness_error is not None:
             raise h.harness_error
+        if real and feed.error is not None:
+            raise tapeproxy.HarnessError('the real-time feeder failed: %r' % (feed.error,))
         if h.ready_t0 is None:
             raise tapeproxy.HarnessError('klippy did not reach klippy:ready (end %r)' % (h.end,))
         streams_cmds, blocks = {}, {}
@@ -345,6 +514,8 @@ def main(argv=None):
     if 't' not in channels:
         os.unlink(tape_path)
     write_meta(os.path.join(d, 'meta.json'), meta)
+    if real:                                        # `expect` describes the virtual reference; screen.py reads a different real outcome as data
+        return 0
     want = scn['expect'].get('end')
     if want is not None and want != meta['end']:
         stderr('expect.end is %r but the run ended %r' % (want, meta['end']))

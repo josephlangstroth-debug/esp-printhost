@@ -109,6 +109,11 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 - `roundtrip.py` on that run (Step 4 command): `roundtrip w1: 215 + 2 python messages, MessageFormat.encode ok, PyVlq ok [ok]`.
 - `test_channels.py` 16 tests in 17 s (job `s2-p0-ch`), `test_corpus.py` 19 tests with the mandatory K check in 41 s (`s2-p0-corp2`), `test_kc_ref_w1.py` 18 tests in 77 s (`s2-p0-w1t`).
 
+**Real-time mode and screen (Task P0.9)** (noble sandbox on jogewindows, 2026-12-02; jobs `s2-p0-rtm`, `s2-p0-rtw1`, `s2-p0-rtgap`, `s2-p0-rtfull`):
+- `screen.py` on W1 with seeds 1-5 and 30 ms jitter (virtual W1 run as the reference, M and M2): 5 of 5 `class-equal`, `accepted` true. `w1_gap0.02` (13 chunks,
+  13 jitter draws) against its own virtual run, seeds 1-3: 3 of 3 `class-equal`. `m01` seeds 1-2: `class-equal`. `test_realtime.py`: 10 tests in 26 s; the whole
+  `host/tools/kc_ref` directory: 151 tests in 157 s, `OK`.
+
 ## Deviations from the contract
 
 - `kc_noble.sh` fills no `pi/printer_data/config` tree; it only creates the empty private `<work>/pi` that is bound to `/home/pi`. Whoever
@@ -276,6 +281,30 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   tail is the first failing record, `a` the record's bytes and `b` what the first failing check computed (`error:<text>` when it raised). The
   `<id>` is `meta.json` `scenario`, else the directory name. A buffer parameter is `%s`, `%.*s` or `%*s`; an enumerated parameter is found with the
   `msgproto.lookup_params` rule (first enumeration of the parser, in order, with `name == enum` or `name` ending `_<enum>`).
+
+- P0.9 `kc_ref.py --real-time`: the reactor is klippy's own (`reactor.Reactor` is not replaced, `gc_checking` stays True); `Hooks.reactor` is a `RealClock`
+  (`now` = `time.monotonic()`, no cost charge, `.feed` the `RealFeed`), so tape `t` values and `meta.ready_t0` are raw monotonic readings, and `meta.virtual_end`
+  is null. `RealFeed.ready_t0` is a setter: the ready hook assigns it and that starts the feeder thread, which writes chunk k at `ready_t0 + schedule[k]` and
+  closes the write end at `schedule[-1]`; nothing is written before the ready marker. `kc_ref.feed_schedule(chunks, eof_at, ready_to_feed, jitter_ms, seed)`
+  returns one entry per chunk (scenario chunks or `(at, data)` pairs, stable-sorted by `at`) and then the EOF entry, all in seconds after the ready marker:
+  entry k is `ready_to_feed + at_k + uniform(0, jitter_ms)/1000` (one draw per chunk, none for the EOF), clamped so that an entry is never earlier than the one
+  before it, and the EOF entry is `ready_to_feed + eof_at` or the last chunk's entry when that is later (or `eof_at` is None). Defaults: `--jitter-ms 30`, `--jitter-seed 1`.
+- P0.9 flags: a cost flag (`--cost-ms`, `--cost-per-1000-steps-ms`) or `--feed-rounding` with `--real-time`, and a jitter flag without it, is exit 2 (the flag would
+  be silently ignored otherwise). A real run records `cost_ms` 0.0, `cost_per_1000_steps_ms` 0.0 and `feed_rounding` null in `meta.json` (nothing is charged or
+  rounded), `mode` "real", `jitter_ms`, `jitter_seed`. `--max-virtual-s` is the wall-clock limit in real mode: a watchdog thread asks the printer to exit
+  (`request_exit('exit')` through an async reactor callback), the run ends exit 4 with `meta.end` "limit" and no channel files.
+- P0.9 a real run does not check the scenario's `expect` (neither `end` nor `class_sizes`): those fields describe the virtual reference, and a real run that differs
+  is exactly what `screen.py` records as a divergence. A generated variant without `expect.class_sizes` is therefore never held to W1's sizes in a real run either.
+- P0.9 `screen.py`: `--ref` is the normalised output directory of the scenario itself (`$GW/run1/<id>`, the one holding `m.jsonl`), `--out` receives `seed<n>/<id>/`
+  and `screen.json`; a stale `screen.json` is removed first, and none is written when a seed hits a harness error (exit 3, `screen <id> seed <n> [FAIL: harness error]`).
+  Each seed is one `kc_ref.py --real-time --channels m[,m2]` subprocess (one Klipper per process), then `kc_chan.normalise_dir` and the `compare` function of `kc_cmp`
+  on the scenario's own `m`/`m2`. The class named on a `diverges` line is the first failing class of that comparison (`m2/<class>` for the rpi stream; a whole-channel
+  rule is `derived`, `queues`, `m2/rpi`, `m2/queues` and prints index 0); `divergence` in `screen.json` counts, per failing class or rule, the seeds in which it failed.
+  `summarize --screens` skips a `<dir>/<id>/` without `screen.json` (a screen that never finished; the G0 stage counts the ids) and exits 3 on a malformed one;
+  `summarize --committed` reads any file of the acceptance shape. Canonical JSON everywhere: sorted keys, no spaces, one newline.
+- P0.9 `test_realtime.py` has 10 tests (the brief named four and, in the Produces line, `test_summarize_committed`; the rest pin the divergence-as-data exit 0, the
+  harness-error exit 3, the usage rules, the wall-clock limit and the malformed `screen.json`). `test_kc_ref_w1.py`: the `--real-time` exit-2 assertion is gone
+  (`test_variants_exit_2` keeps the variant ones).
 
 ## Seam spike
 
