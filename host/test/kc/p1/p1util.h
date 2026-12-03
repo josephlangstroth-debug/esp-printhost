@@ -21,6 +21,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 // kc_*_fma are defined by libm_fma.c (task P1.3). A weak reference lets this header compile and link before that file exists, and a line of
 // variant "fma" then fails by name. A static archive member is pulled in by a strong reference only, so a test that checks the fma variant
@@ -85,6 +86,14 @@ inline VecResult py_call(const std::string& fn, const nlohmann::json& line) {
         if (fn == "py_int") return VecResult::of_int(pn::py_int(d(0)));
         if (fn == "py_floordiv_i") return VecResult::of_int(pn::py_floordiv_i(n(0), n(1)));
         if (fn == "py_mod_i") return VecResult::of_int(pn::py_mod_i(n(0), n(1)));
+        if (fn == "py_round") return VecResult::of(pn::py_round(d(0), static_cast<int>(n(1))));
+        if (fn == "py_sum") {   // in[0] is the list; the line's "mode" selects the summation (every line of py_sum.jsonl has one)
+            const std::string mode = line.at("mode").get<std::string>();
+            if (mode != "neumaier312" && mode != "naive311") throw std::runtime_error("py_sum: unknown mode '" + mode + "'");
+            std::vector<double> v;
+            for (const auto& e : in.at(0)) v.push_back(hx(e.get<std::string>()));
+            return VecResult::of(pn::py_sum(v.data(), v.size(), mode == "naive311" ? pn::SumMode::Naive311 : pn::SumMode::Neumaier312));
+        }
     } catch (const pn::PyError& e) {
         return VecResult::error(py_error_kind(e.kind()), e.what());
     }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generator of the committed numerics vectors (contract 4.7, V1) under host/test/kc/vectors/num/.
 
-    gen_vectors.py --section libm|pynum [--check | --update]
+    gen_vectors.py --section libm|pynum|sum|round [--check | --update]
 
 Runs in the noble sandbox (CPython 3.12.3, glibc 2.39) through host/tools/kc_ref/kc_noble.sh, never on the laptop. The manifest
 host/test/kc/vectors/num.sha256 has the first line "# python 3.12.3" and then "<sha256>  num/<file>" lines in bytewise order.
@@ -36,9 +36,19 @@ py_mod_i. Random sets: xorshift64* seed 20261202, 3,000 draws per function (dist
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
 kind is compared.
+
+Section sum (task P1.5): py_sum.jsonl. Every list is written twice, with "mode":"neumaier312" (CPython 3.12.3 sum()) and "mode":"naive311" (the
+left fold from the int 0 start, which is the 3.11 float loop). The lists are the special cases of seed/py/sum_model.py (cancellation, -0.0 starts,
+overflow with a non-finite compensation, nan and inf) and 3,000 xorshift64* lists of 2 to 4 terms (seed 20261202) that include cancellation sets
+(last term = -first), non-finite terms and a -0.0 first term. The list in "in" is an array of hex strings.
+
+Section round (task P1.5): py_round.jsonl, round(x, n) of CPython 3.12.3: exact ties on both sides of the point with the doubles next to them, the
+three sites of Klipper (bed_mesh.py:680, 1404 and 1498: n = 2 and 6), the edges of n (323, 324, -308, -309) and 3,000 xorshift64* draws (seed
+20261202, x = u * 1000, n = next() % 7). A result that rounds up out of range is an error line ("Overflow", "rounded value too large to represent").
 """
 import argparse
 import concurrent.futures
+import functools
 import hashlib
 import json
 import math
@@ -598,7 +608,151 @@ def section_pynum():
     return {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
 
 
-SECTIONS = {"libm": section_libm, "pynum": section_pynum}
+# ---- sections sum and round (task P1.5) --------------------------------------------------------------------------------------------
+
+
+def sum_neumaier312(values):
+    """CPython 3.12.3 sum() of a list of floats (start = the int 0). An empty list gives the int 0, written as 0.0."""
+    return float(sum(values))
+
+
+def sum_naive311(values):
+    """The CPython 3.11 float loop: the left fold from the int 0 start (0 + x is a float add, an empty list stays the int 0)."""
+    return float(functools.reduce(lambda a, b: a + b, values, 0))
+
+
+SUM_MODES = (("neumaier312", sum_neumaier312), ("naive311", sum_naive311))
+
+
+def sum_edge_lists():
+    """The special cases of sum_model.py (cancellation, -0.0 starts, overflow and non-finite compensation, NaN and inf) and the hand values."""
+    big = 1e308
+    return [
+        [], [-0.0], [0.0], [-0.0, -0.0], [0.0, -0.0], [-0.0, 0.0], [-0.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [5e-324], [-5e-324, 5e-324],
+        [1e100, 1.0, -1e100], [1.0, 1e100, -1e100], [1e100, -1e100, 1.0], [1e16, 1.0, 1.0, -1e16], [1.0, 1e16, 1.0, -1e16],
+        [0.1] * 10, [0.1] * 3, [0.1] * 100, [0.1, 0.2, 0.3], [0.3, 0.2, 0.1], [0.1, 0.2], [0.7, 0.1, 0.2], [1.0, 1e-16, 1e-16, 1e-16],
+        [1e-8, 1.0, -1.0], [3.0, 5e-324, -3.0],
+        [big, big], [big, big, -big], [-big, -big, big], [big, -big, big], [big, 1.0, -big], [big, big, big, -big],
+        [INF], [INF, 1.0], [1.0, INF], [INF, INF], [-INF, -INF, 1.0], [INF, 1.0, -INF],
+        [INF, -INF], [-INF, 1.0], [NAN], [NAN, 1.0], [1.0, NAN], [1.0, 2.0, NAN], [NAN, INF],
+        [INF, NAN, -INF], [1.0, INF, 1.0, -INF],
+        [2.0 ** 53, 1.0, 1.0], [2.0 ** 53, 1.0, 1.0, 1.0], [1.0, 2.0 ** 53, 1.0], [-(2.0 ** 53), 1.0, 1.0],
+        [x * x for x in (1.5, -2.25, 3.125)], [x * x for x in (100.1, 200.2, 300.3)], [x * x for x in (0.001, 0.002, 0.003)],
+    ]
+
+
+def sum_random_lists():
+    """3,000 lists of 2 to 4 terms: terms drawn like the random sets of the section pynum (distribution D<i % 4> of contract 4.7), then one of
+    16 shapes picked by the generator: a -0.0 first term, a non-finite term, the last term negating the first (a cancellation set), all zeros."""
+    rng = XorShift(PYNUM_SEED)
+    out, i = [], 0
+    for _ in range(3000):
+        n = 2 + rng.next() % 3
+        L = [draw_x(rng, i + j) for j in range(n)]
+        i += n
+        shape = rng.next() % 16
+        if shape == 0:
+            L[0] = -0.0
+        elif shape == 1:
+            L[rng.next() % n] = (INF, -INF, NAN)[rng.next() % 3]
+        elif 2 <= shape <= 5:
+            L[-1] = -L[0]
+        elif shape == 6:
+            L = [-0.0] * n
+        elif shape == 7:
+            L[0], L[-1] = 0.0, -0.0
+        out.append(L)
+    return out
+
+
+def file_sum():
+    lines = []
+    for L in sum_edge_lists() + sum_random_lists():
+        for mode, f in SUM_MODES:                      # written once per mode: the same list, each mode's own answer
+            lines.append(vline("py_sum", [[x.hex() for x in L]], out=f(L), extra={"mode": mode}))
+    return "".join(lines)
+
+
+def round_tie_inputs():
+    """Exact ties of the decimal rounding (the binary value is exactly halfway) with the doubles next to them on both sides."""
+    xs = []
+    for n in range(0, 7):                              # x = odd / 2^(n+1): x * 10^n has the fractional part exactly .5
+        for m in range(1, 2 ** (n + 2), 2):
+            for base in (0.0, 100.0, 12345.0):
+                t = base + m / 2.0 ** (n + 1)
+                xs += [(t, n), (-t, n)]
+    for n in range(-1, -5, -1):                        # an odd multiple of 5 * 10^(-n-1)
+        for m in range(1, 40, 2):
+            t = float(m * 5 * 10 ** (-n - 1))
+            xs += [(t, n), (-t, n)]
+    for k in range(-6, 7):
+        xs.append((k + 0.5, 0))
+    xs += [(2.0 ** 51 + 0.5, 0), (2.0 ** 51 + 1.5, 0), (-(2.0 ** 51) - 0.5, 0), (2.0 ** 52, 0), (2.0 ** 53, 0), (2.0 ** 52 + 1.0, 0)]
+    near = []
+    for x, n in xs:
+        near += [(math.nextafter(x, -INF), n), (math.nextafter(x, INF), n)]
+    return xs + near
+
+
+def round_site_inputs():
+    """The three round sites of bed_mesh.py (lines 680, 1404 and 1498): round(p[0], 2) of probe positions on a grid, round(z, 6) of mesh
+    heights, round(avg_z, 2) of an average of heights."""
+    xs = []
+    for a, b, m in ((0.0, 300.0, 5), (10.0, 290.0, 7), (-5.5, 255.25, 9), (30.0, 270.0, 12), (24.5, 275.5, 6)):
+        for i in range(m):
+            xs.append((a + i * (b - a) / (m - 1), 2))
+            xs.append((a + (b - a) * i / (m - 1), 2))
+    rng = XorShift(PYNUM_SEED + 3)
+    for k in range(-40, 41):
+        xs.append((k / 2.0e6, 6))                      # near the six-decimal ties 5e-7, 1.5e-6, ...
+        xs.append((k * 1e-4 + 5e-7, 6))
+    for _ in range(300):
+        z = [(rng.u() - 0.5) * 0.4 for _ in range(3)]
+        xs += [(z[0], 6), ((z[0] + z[1] + z[2]) / 3, 2), (sum(z) / len(z), 2)]
+    return xs
+
+
+def round_edge_inputs():
+    xs = [(2.675, 2), (1.005, 2), (2.5e-05, 5), (123456.789, -2), (1e-323, 323), (5e307, -308), (4e307, -308), (1e308, -309), (1.5e308, -308)]
+    values = [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1.5, 2.5, 0.1, 0.3, 2.675, 1.005, 123456.789, 1e-5, 1e-300, 1e300, SUBMIN, -SUBMIN, 3 * SUBMIN,
+              1e-323, 2.0 ** -1022, DBLMAX, -DBLMAX, 1.5e308, 5e307, 4e307, 2.5e307, 1e22, 1e23, 9.5, 99.5, 999.5, INF, -INF, NAN]
+    ndigits = [0, 1, 2, 3, 6, 15, 17, 22, 100, 307, 322, 323, 324, 325, 1000, -1, -2, -3, -10, -22, -307, -308, -309, -310, -400, -1000]
+    for x in values:
+        for n in ndigits:
+            xs.append((x, n))
+    return xs
+
+
+def round_random_inputs():
+    """3,000 xorshift64* draws, seed 20261202: x = u * 1000 and n = next() % 7 (n = 0..6)."""
+    rng = XorShift(PYNUM_SEED)
+    out = []
+    for _ in range(3000):
+        x = rng.u() * 1000.0
+        n = rng.next() % 7
+        out.append((x, n))
+    return out
+
+
+def file_round():
+    ins, seen = [], set()
+    for t in round_tie_inputs() + round_site_inputs() + round_edge_inputs() + round_random_inputs():
+        key = ("nan" if t[0] != t[0] else f2b(t[0]), t[1])
+        if key not in seen:
+            seen.add(key)
+            ins.append(t)
+    return "".join(evaluate("py_round", round, t) for t in ins)
+
+
+def section_sum():
+    return {"num/py_sum.jsonl": file_sum().encode()}
+
+
+def section_round():
+    return {"num/py_round.jsonl": file_round().encode()}
+
+
+SECTIONS = {"libm": section_libm, "pynum": section_pynum, "sum": section_sum, "round": section_round}
 
 
 def sha256(b):
