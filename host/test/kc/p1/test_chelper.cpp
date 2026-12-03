@@ -8,7 +8,9 @@
 #include <ph/kc/mcu_msg.h>
 #include <algorithm>
 #include <cstdint>
+#include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -19,6 +21,7 @@ extern "C" {
 #include "list.h"
 #include "msgblock.h"
 #include "serialqueue.h"
+#include "trapq.h"
 }
 
 using namespace ph::kc;
@@ -300,8 +303,9 @@ KC_TEST(chelper_d2_x_home_digest) {
 
 // Known harness quirk (not a defect of this port): with pressure advance on and the first extruder move at print_time <= 1.0, the vendored
 // kin_extruder.c:103 (pa_range_integrate, "start += prev->move_t") walks back past the trapq head sentinel and reads the memory in front of
-// the trapq, a heap-buffer-overflow read that real Klipper has too. This scenario starts the extruder at t = 1.0, as the seed harness does, so
-// the digest below stays comparable with it. The value read never reaches a step: the digest is identical on x86-64 musl, aarch64 and glibc.
+// the trapq, a heap-buffer-overflow read that real Klipper has too. Trapq therefore allocates a zeroed pad in front of the struct (chelper.cpp),
+// so the read is defined and heap history cannot reach a step (chelper_trapq_pad_shields_pa_read). This scenario starts the extruder at t = 1.0, as the seed harness does, so
+// the digest below stays comparable with it. The digest is identical on x86-64 musl, aarch64 and glibc whatever ran before.
 // An ASan build therefore compiles kin_extruder.c without -fsanitize=address (cmake/kc/p1.cmake, KC_SANITIZE), UBSan stays on.
 // chelper_d2_squares_pa_late_start below is the clean twin.
 KC_TEST(chelper_d2_squares_pa_digest) {
@@ -312,6 +316,35 @@ KC_TEST(chelper_d2_squares_pa_digest) {
     KC_CHECK_EQ(r.cmds[0], 306L);
     KC_CHECK_EQ(r.steps[1], 256000L);
     KC_CHECK_EQ(r.cmds[1], 305L);
+    KC_CHECK_EQ(r.steps[2], 37896L);
+    KC_CHECK_EQ(r.cmds[2], 808L);
+    KC_CHECK_EQ(r.digest, 0x3a6951591aaf4661ULL);
+}
+
+// Regression of the order sensitivity found at the P1.15 review: the read in front of the trapq must not see heap history. Fill the heap with
+// 0xFF, free it (the freed chunks are what malloc hands out next), then run the same scenario: the digest must not move, and the pad in front
+// of a fresh Trapq reads as zeros.
+KC_TEST(chelper_trapq_pad_shields_pa_read) {
+    {
+        std::vector<void*> junk;
+        for (size_t sz = 16; sz <= 4096; sz += 8) {
+            for (int k = 0; k < 4; k++) {
+                void* p = std::malloc(sz);
+                if (!p) continue;
+                std::memset(p, 0xFF, sz);
+                junk.push_back(p);
+            }
+        }
+        for (size_t i = junk.size(); i-- > 0;) std::free(junk[i]);
+    }
+    Trapq tq;
+    const unsigned char* base = reinterpret_cast<const unsigned char*>(tq.raw());
+    bool zero = true;
+    for (size_t i = 1; i <= sizeof(struct move); i++) zero = zero && base[-static_cast<std::ptrdiff_t>(i)] == 0;
+    KC_CHECK_EQ(zero, true);
+    D2Result r = run_d2(3);
+    KC_CHECK_EQ(r.steps.size(), 3u);
+    if (r.steps.size() != 3) return;
     KC_CHECK_EQ(r.steps[2], 37896L);
     KC_CHECK_EQ(r.cmds[2], 808L);
     KC_CHECK_EQ(r.digest, 0x3a6951591aaf4661ULL);

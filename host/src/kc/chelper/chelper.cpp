@@ -3,7 +3,9 @@
 // Argument types follow klippy/chelper/__init__.py of the pinned Klipper tree.
 #include <ph/kc/chelper.h>
 
+#include <cstddef>
 #include <cstdlib>
+#include <new>
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -120,14 +122,51 @@ void SinkQueue::on_boundary(void*) {
 
 // ---------------------------------------------------------------- Trapq
 
-Trapq::Trapq() : p_(trapq_alloc()) {}
+// The vendored kin_extruder.c:103 (pa_range_integrate) can walk back from the head sentinel onto the trapq's own list root, treated as a
+// struct move whose fields lie in the sizeof(struct move) bytes in front of the trapq (a read real Klipper has too). The Trapq therefore owns
+// a block with a zeroed pad in front of the struct, so that read always sees zeros (defined, the same on every libc, heap history cannot
+// reach a step). trapq_alloc/trapq_free are replaced by the same steps on that block; the vendored C is unchanged.
+namespace {
+constexpr size_t kTrapqPad = (sizeof(::move) + 15) & ~static_cast<size_t>(15);
+
+::trapq* padded_trapq_alloc() {
+    void* block = std::calloc(1, kTrapqPad + sizeof(::trapq));
+    if (!block) throw std::bad_alloc();
+    ::trapq* tq = reinterpret_cast<::trapq*>(static_cast<char*>(block) + kTrapqPad);
+    list_init(&tq->moves);
+    list_init(&tq->history);
+    ::move* head_sentinel = move_alloc();
+    ::move* tail_sentinel = move_alloc();
+    if (!head_sentinel || !tail_sentinel) throw std::bad_alloc();
+    tail_sentinel->print_time = tail_sentinel->move_t = 9999999999999999.9;   // NEVER_TIME of trapq.c
+    list_add_head(&head_sentinel->node, &tq->moves);
+    list_add_tail(&tail_sentinel->node, &tq->moves);
+    return tq;
+}
+
+void free_move_list(::list_head* h) {
+    while (!list_empty(h)) {
+        ::list_node* n = h->root.next;
+        list_del(n);
+        std::free(reinterpret_cast<char*>(n) - offsetof(::move, node));
+    }
+}
+
+void padded_trapq_free(::trapq* tq) {
+    free_move_list(&tq->moves);
+    free_move_list(&tq->history);
+    std::free(reinterpret_cast<char*>(tq) - kTrapqPad);
+}
+}  // namespace
+
+Trapq::Trapq() : p_(padded_trapq_alloc()) {}
 Trapq::~Trapq() {
-    if (p_) trapq_free(p_);
+    if (p_) padded_trapq_free(p_);
 }
 Trapq::Trapq(Trapq&& o) noexcept : p_(o.p_) { o.p_ = nullptr; }
 Trapq& Trapq::operator=(Trapq&& o) noexcept {
     if (this != &o) {
-        if (p_) trapq_free(p_);
+        if (p_) padded_trapq_free(p_);
         p_ = o.p_;
         o.p_ = nullptr;
     }
