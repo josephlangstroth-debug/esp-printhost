@@ -187,6 +187,26 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   (28 `meta.json` and 120 channel files), 28 `tape/...`, 28 `scenarios/...`, `acceptance.json`, and 38 `input:` keys (17 of `inputs.sha256`, 20 `input:harness/<f>` and `input:dict/linux.dict#cmds`);
   `numpy` in the venv is 2.5.5 (job `s2-p0-numpy`).
 
+**Gate G0, the full run (Task P0.12 Step 6)** (`bash host/tools/kc_gate.sh G0 --branch --track p0` on the clean commit `ae9ad9a`, 2026-12-03, ends `GATE G0: PASS` with no partial note;
+all ten stages `[ok]`; wall time 41 min 14 s, of which stage 2 about 4 min, stage 3 about 9 min (it keeps `run1`, so two batches), stage 4 about 18 min, stages 5 to 8 together about 5 min, and the shared
+stage `old` the rest):
+- Stage 2: 83 `kc_cmp` unit tests (`Ran 83 tests`, `OK`), `neg-suite: ok (36 mutations rejected, self-compare pass)`, `check_paths tests: ok (22 mutations ...)`, `gate tests: ok (23 checks)`, and the ten `kc_ref`
+  test files, 165 tests in all (channels 16, corpus 19, deframe 5, kc_ref_w1 18, kc_scn 32, realtime 10, seams 6, tapeproxy 14, variants 8, vtime 37), every one ending exactly `OK`; the longest are
+  `test_variants.py` (85 s) and `test_kc_ref_w1.py` (77 s).
+- Stage 3 (runs 2 and 3 afresh against the kept `run1`): 28 ok in 208 s and 216 s, `virtual throughput: 56 runs in 424 s at jobs=4`, 28 `virtual <id> 3 runs identical`.
+- Stage 4: 135 `class-equal` lines (27 scenarios x 5 seeds), `w1_cost2` diverged in 5 of 5 seeds again, so the committed `acceptance.json` verdicts equal this run's (the compare path, divergence counts not compared), W1 accepted, and
+  `real w1 vs R4 t4.serial class-equal`.
+- Stage 5: 28 round trips, `roundtrip w1: 215 + 2 python messages` (`c00` 45 + 2, `w1_cost2` 216 + 2, `w1_gap0.5` and `w1_gap2.0` 216 + 2, the 20 `m` scenarios 22 to 27 messages).
+- Stage 6, `diff-lines` of the virtual run against the real baseline under `--feed-rounding exact` and `ms` (`--p1-only --channels m`): `w1` (t4) 0 and 0, `w1_r2f0.5` (t4) 0 and 0, `w1_r2f2.5` (t4) 0 and 0,
+  `w1_gap0.02` 0 and 0, `w1_gap0.5` 0 and 0, `w1_gap2.0` 0 and 0, `rounding verdict: exact <= ms on 6 of 6 baselines`. The exact rule stays within F2 section 8.3's values (0, and 3 for `w1_gap0.5`, which now measures 0).
+  The rules are not identical runs: `virtual_end` moves by 1 ms with `ms` where the feed has a gap (`w1_gap0.5` 11.5 to 11.501 s, `w1_gap2.0` 31.0 to 31.001 s) and the `m.jsonl` files differ byte for byte (not evidence by itself: `fo` alone makes two runs of one rule differ), but they never differ in the
+  payload bytes or class counts that `--p1-only` compares, so on these six baselines the metric cannot separate them and the verdict holds as `exact <= ms` with equality. Q5 (exact is the default) is therefore not contradicted but also not strengthened by this stage.
+- Stage 7: 135 `sensitivity <id> <variant> equals base [ok]` lines (27 accepted scenarios x `fma`, `pow2mul`, `sumnaive`, `all`, `record`) and the 5 informational ones of the excluded `w1_cost2`, which also equal base; the variants really ran
+  (`variant_hits` and, for `fma` and `all`, 95 `vfmadd` in `meta.json` of the W1 run). The stage took 2 min 44 s with two variant jobs at a time (the `fma` and `all` trees recompile `c_helper.so`).
+- Stage 8: `manifest update byte-identical`. Stage 9: `kc_check_paths: ok (10 checks, 2 stubs)` (the `refs.sha256` stub is gone; the two left are `NOT_BUILT_LIVE` and `numerics_lint.py`), clean tree, `paths head ae9ad9ad56baaa19bc407120deb34dd8be8f4507`. Stage 10 (old
+  suites): ctest 100% (9 tests, 0 skipped), `ph_tests` 35,839 passed, `gcode_rt_tests` 8,750, `ratos_diff` match 936, `gcode_rt_diff` match 106, no `ph::kc` symbol, 2 kc compile commands.
+- First-run cost of the whole gate on a fresh work directory: about 41 min plus one more stage 3 batch (about 4 min).
+
 ## Deviations from the contract
 
 - `kc_noble.sh` fills no `pi/printer_data/config` tree; it only creates the empty private `<work>/pi` that is bound to `/home/pi`. Whoever
