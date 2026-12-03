@@ -343,7 +343,7 @@ class Case(unittest.TestCase):
         self.assertEqual(self.run_cli(['compare', '--ref', ref, '--got', got, '--classes', 'Q'])[0], 2)
         self.assertEqual(self.run_cli(['compare', '--ref', ref, '--got', got, '--gate', 'G13'])[0], 2)
         self.assertEqual(self.run_cli(['compare', '--ref', ref, '--got', os.path.join(self.tmp, 'nope')])[0], 2)
-        self.assertEqual(self.run_cli(['neg-suite'])[0], 2)                                    # arrives with Task P0.6
+        self.assertEqual(self.run_cli(['neg-suite', '--bogus'])[0], 2)                         # neg-suite itself is tested in test_neg_suite.py
         self.assertEqual(self.run_cli(['compare', '--ref', ref, '--got', got, '--allow', os.path.join(self.tmp, 'nope.json')])[0], 2)
         self.assertEqual(self.run_cli(['compare', '--ref', ref, '--got', got, '--manifest', os.path.join(self.tmp, 'nope.sha256')])[0], 2)
         # unparsable JSON

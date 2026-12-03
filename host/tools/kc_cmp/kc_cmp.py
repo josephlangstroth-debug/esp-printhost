@@ -7,7 +7,7 @@
   kc_cmp.py self      --ref <dir>
   kc_cmp.py manifest  (--check | --update | --add <key>...) [--manifest <file>] [--inputs <dir>]
   kc_cmp.py normalise --dir <dir> --dict <dictionary file>
-  (neg-suite arrives with Task P0.6)
+  kc_cmp.py neg-suite [--out <dir>]      the 36 mutations of neg_suite.py: each must make compare fail; prints `neg-suite: ok (36 mutations rejected, self-compare pass)`
 
 `compare` reads only the channel files named by --channels (m.jsonl, m2.jsonl, t.tape.jsonl, e.jsonl, k.jsonl, s.jsonl) from directories that
 are already normalised (`normalise` first); meta.json is optional. Default channels: all six. A channel file absent on both sides is
@@ -346,6 +346,8 @@ def build_parser():
     n = sub.add_parser('normalise', help='canonical order, class and text for m.jsonl and m2.jsonl of a directory')
     n.add_argument('--dir', required=True)
     n.add_argument('--dict', required=True)
+    z = sub.add_parser('neg-suite', help='apply the 36 mutations of neg_suite.py to an invented stream; each must make compare fail')
+    z.add_argument('--out', help='keep the generated reference and mutated directories here (default: a temporary directory)')
     return p
 
 
@@ -363,6 +365,11 @@ def main(argv=None):
     try:
         if a.cmd == 'normalise':
             return kc_chan.main(['normalise', '--dir', a.dir, '--dict', a.dict])
+        if a.cmd == 'neg-suite':
+            import neg_suite
+            lines, rc = neg_suite.main(a.out)
+            _emit(lines)
+            return rc
         if a.cmd == 'manifest':
             mode = 'check' if a.check else 'update' if a.update else 'add'
             lines, rc = manifest_mod.run(mode, a.manifest, a.inputs, a.add or ())
