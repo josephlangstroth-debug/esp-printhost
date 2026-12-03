@@ -318,9 +318,13 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   `fma` and `all`, `vfmadd` (objdump of the `c_helper.so` the run loaded; 0 is exit 3, a stale base build). W1 reaches these sites: pow2mul `toolhead.py:46` 121, `:52` 72, `:616` 12,
   `extruder.py:148` 1, `:149` 1, `:234` 12; sumnaive `toolhead.py:sum` 121, `homing.py:sum` 34, `bed_mesh.py:sum` 111; `fma` has 95 vfmadd (the base .so has 0). `record` writes
   `recorded.jsonl` (7,025 lines on W1: round 6,514, sum 260, pow2 223, pow3 10, mathpow 8, log 6, exp 4; every double is a hex float, no integer) and its variant_hits equal the line counts per site.
-- P0.10 the raw cross-queue arrival order of M (`fo`) differs between a base and a patched run (measured: a set_next_step_dir sits before a trsync_start in base and after it in all five variants; the
-  records are equal once `fo` is dropped). Likely cause, not isolated further: the C serialqueue thread runs on the real clock, so a slower Python side moves the interleaving. `test_variants.py` therefore compares the normalised records of base and `record` without `fo`; kc_cmp's pass rule never
-  looks at it. The tape T of the `record` variant differs in the file descriptors it passes to `serialqueue_alloc` (the open recorded.jsonl takes one), which is why T is not compared here.
+- P0.10 the raw cross-queue arrival order of M (`fo`) is not reproducible from run to run, patched or not (fix round 1, 9 W1 runs on the cluster, `fo` the only key that ever differed:
+  four plain base runs: three differ from the first in 82, 51 and 51 records; three `fma` runs: one differs, in 72 records; two `record` runs: none). So the cause is the run, not the variant:
+  the C serialqueue thread runs on the real clock and the Python side feeds the queues from other threads. The earlier guess "a slower patched Python side" is withdrawn (two of three `fma` runs, the same
+  Python as base, equal the first base run), and so is the bytecode-cache guess: the sandbox sets PYTHONDONTWRITEBYTECODE=1 and neither the inputs tree nor a variant copy holds a `__pycache__`.
+  `test_variants.py` therefore asserts that base against `record`, and base against a second base run, differ in no key other than `fo`. kc_cmp's pass rule never reads `fo` (rules.check_m works on `i`);
+  kc_cmp reads it only for the `[info]` cross-queue timed-order line and the context lines of a failure (`test_kc_cmp_pass_ignores_fo` passes base against base with every `fo` reversed).
+  The tape T of the `record` variant differs in the file descriptors it passes to `serialqueue_alloc` (the open recorded.jsonl takes one), which is why T is not compared here.
 - P0.10 `test_kc_ref_w1.py`: `test_variants_exit_2` became `test_bad_variant_and_rounding_exit_2` (the variants are available now).
 
 ## Seam spike

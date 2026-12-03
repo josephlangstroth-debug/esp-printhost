@@ -54,11 +54,21 @@ def jsonl(path):
     return [json.loads(line) for line in read_bytes(path).decode('ascii').split('\n') if line]
 
 
-def no_fo(path):
-    """The normalised records without `fo`, the producer's cross-queue arrival position: the raw order across queues depends on how fast the
-    Python side runs (the C serialqueue thread is on the real clock), a patched Klipper is slower, and the pass rule claims no cross-queue order
-    (the class by class order, `i`, is what is compared)."""
-    return [{k: v for k, v in r.items() if k != 'fo'} for r in jsonl(path)]
+def differing_keys(path_a, path_b):
+    """The set of record keys in which two normalised M files differ (None when the record counts differ). `fo` is the producer's cross-queue
+    arrival position: it is a property of one run, not of the variant. Measured on W1 (Task P0.10 fix round 1, 9 runs): of four plain base runs
+    three differ from the first one in `fo` alone (82, 51 and 51 records), of three fma runs one does (72) and two do not, both record runs
+    do not. So `fo` moves between runs of the very same code (the C serialqueue thread is on the real clock and the Python side feeds the
+    queues from other threads), and nothing in a variant causes it (a cold or warm bytecode cache is not it either: the sandbox sets
+    PYTHONDONTWRITEBYTECODE and neither the inputs tree nor a variant copy holds a __pycache__). The pass rule never reads `fo`: rules.check_m
+    works class by class on `i` (see test_kc_cmp_pass_ignores_fo)."""
+    a, b = jsonl(path_a), jsonl(path_b)
+    if len(a) != len(b):
+        return None
+    keys = set()
+    for x, y in zip(a, b):
+        keys |= {k for k in set(x) | set(y) if x.get(k) != y.get(k)}
+    return keys
 
 
 def label(path, line):
@@ -128,16 +138,16 @@ class Sites(unittest.TestCase):
 
 
 class Runs(unittest.TestCase):
-    """base and the five variants on W1, one real kc_ref run each (the private /home/pi of a job is shared, so the runs are sequential)."""
+    """base (twice) and the five variants on W1, one real kc_ref run each (the private /home/pi of a job is shared, so the runs are sequential)."""
 
     @classmethod
     def setUpClass(cls):
         cls.out = os.path.join(KC_WORK, 'out')
         cls.proc = {}
-        for v in ('base',) + OTHERS:
+        for v in ('base', 'base2') + OTHERS:                  # base2 is a second run of the unpatched Klipper (the control of the `fo` tests)
             out = os.path.join(cls.out, v)
             shutil.rmtree(out, ignore_errors=True)
-            r = run(KC_REF, '--scenario', SCENARIO, '--out', out, '--variant', v)
+            r = run(KC_REF, '--scenario', SCENARIO, '--out', out, '--variant', 'base' if v == 'base2' else v)
             cls.proc[v] = r
             if r.returncode == 0:
                 n = run(KC_CMP, 'normalise', '--dir', os.path.join(out, 'w1'), '--dict', SKR2)
@@ -146,6 +156,40 @@ class Runs(unittest.TestCase):
     def d(self, v):
         self.assertEqual(self.proc[v].returncode, 0, '%s: %s' % (v, self.proc[v].stderr[-2000:]))
         return os.path.join(self.out, v, 'w1')
+
+    def assertOnlyFo(self, path_a, path_b):
+        keys = differing_keys(path_a, path_b)
+        self.assertIsNotNone(keys, 'record counts differ: %s %s' % (path_a, path_b))
+        self.assertLessEqual(keys, {'fo'}, 'keys other than fo differ: %s %s' % (path_a, path_b))
+
+    def test_second_base_run_differs_at_most_in_fo(self):
+        """The control of the record test above: two runs of the same unpatched Klipper may differ in `fo` (the cause is the run, not the patch)
+        and in nothing else; kc_cmp passes them."""
+        for f in ('m.jsonl', 'm2.jsonl'):
+            self.assertOnlyFo(os.path.join(self.d('base'), f), os.path.join(self.d('base2'), f))
+        r = run(KC_CMP, 'compare', '--ref', self.d('base'), '--got', self.d('base2'), '--channels', 'm,m2')
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn('kc_cmp: PASS channels=m,m2', r.stdout)
+
+    def test_kc_cmp_pass_ignores_fo(self):
+        """kc_cmp reads `fo` only for the [info] timed-order line and the failure context, never for pass or fail: base against base with the
+        cross-queue arrival positions of every record reversed still passes."""
+        got = os.path.join(KC_WORK, 'fo', 'got')
+        shutil.rmtree(got, ignore_errors=True)
+        os.makedirs(got)
+        for f in ('m.jsonl', 'm2.jsonl'):
+            recs = jsonl(os.path.join(self.d('base'), f))
+            last = max((r['fo'] for r in recs), default=0)
+            for r in recs:
+                r['fo'] = last - r['fo']
+            with open(os.path.join(got, f), 'w', encoding='ascii') as out:
+                for r in recs:
+                    out.write(json.dumps(r, sort_keys=True, separators=(',', ':')) + '\n')
+        self.assertNotEqual(jsonl(os.path.join(got, 'm.jsonl')), jsonl(os.path.join(self.d('base'), 'm.jsonl')))
+        self.assertOnlyFo(os.path.join(self.d('base'), 'm.jsonl'), os.path.join(got, 'm.jsonl'))
+        r = run(KC_CMP, 'compare', '--ref', self.d('base'), '--got', got, '--channels', 'm,m2')
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn('kc_cmp: PASS channels=m,m2', r.stdout)
 
     def test_variant_w1_equals_base_under_pass_rule(self):
         base = self.d('base')
@@ -171,8 +215,8 @@ class Runs(unittest.TestCase):
         for r in rec:
             counts[r['site']] = counts.get(r['site'], 0) + 1
         self.assertEqual(counts, read_json(os.path.join(d, 'meta.json'))['variant_hits'])     # one line per call through a site
-        self.assertEqual(no_fo(os.path.join(self.d('base'), 'm.jsonl')), no_fo(os.path.join(d, 'm.jsonl')))
-        self.assertEqual(no_fo(os.path.join(self.d('base'), 'm2.jsonl')), no_fo(os.path.join(d, 'm2.jsonl')))
+        for f in ('m.jsonl', 'm2.jsonl'):                       # the record variant changes nothing the printer sends: `fo` is the only key allowed to differ
+            self.assertOnlyFo(os.path.join(self.d('base'), f), os.path.join(d, f))
         self.assertFalse(os.path.exists(os.path.join(self.d('base'), 'recorded.jsonl')))
 
     def test_variants_really_change_execution(self):
