@@ -1,0 +1,38 @@
+# T16: the TMC-enable pattern: a register_callback takes a mutex held by a fiber that is paused; the lock owner's
+# unlock hands the lock over; the waiter's completion is observed by a third fiber
+clock 0.0
+mutex G
+timer GC @0.010 BGC
+timer EN @0.020 BEN
+timer OBS @0.021 BOBS
+timer STOP @0.300 BSTOP
+body BGC
+lock G
+log gcode-holds
+pause @0.080
+unlock G
+log gcode-released
+return never
+end_body
+body BEN
+log enable-registers-callback
+regcb ENCB +0.0 BENCB
+return never
+end_body
+body BENCB
+log enable-cb-wants-lock
+lock G
+log enable-cb-got-lock
+pause +0.005
+unlock G
+result enabled
+end_body
+body BOBS
+wait ENCB never gaveup
+log observer-saw-completion
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

@@ -1,0 +1,9 @@
+# T14: pause() when the reactor is not running uses _sys_pause (virtual clock advances by the delay)
+clock 1.0
+syspause @1.25
+syspause @1.0
+timer STOP @1.3 BSTOP
+body BSTOP
+end
+return never
+end_body

@@ -1,0 +1,26 @@
+# T11: register_async_callback and async_complete from "another thread", injected while the reactor sleeps (poll 3, 5)
+clock 0.0
+comp CC
+timer WAITER @0.001 BWAITER
+timer TICK @0.002 BTICK
+timer STOP @0.030 BSTOP
+inject 3 cb ASYNC1 now BASYNC
+inject 3 cb ASYNC2 @0.050 BASYNC
+inject 5 complete CC 42
+body BWAITER
+wait CC never nope
+log waiter-got-completion
+return never
+end_body
+body BTICK
+log tick
+return +0.004
+end_body
+body BASYNC
+log async-callback
+result 5
+end_body
+body BSTOP
+end
+return never
+end_body

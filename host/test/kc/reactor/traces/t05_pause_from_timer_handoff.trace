@@ -1,0 +1,28 @@
+# T05: pause from a timer callback hands dispatch to a new greenlet; other timers keep running; pause returns the
+# eventtime of the pass that woke it (not the wake time); the paused timer's own waketime comes from its return value
+clock 0.0
+timer P @0.010 BP
+timer Q @0.0125 BQ
+timer R @0.020 BR
+timer STOP @0.040 BSTOP
+body BP
+log p-before
+state
+pause @0.015
+log p-after
+state
+return never
+end_body
+body BQ
+log q
+return +0.004
+end_body
+body BR
+log r
+order
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

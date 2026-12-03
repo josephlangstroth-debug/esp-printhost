@@ -1,0 +1,24 @@
+# T18: a mutex created locked (reactor.mutex(is_locked=True)); two fibers queue; a timer (not the owner) unlocks it and the
+# lock is handed to the first in line; the second gets it when the first unlocks
+clock 0.0
+mutex M locked
+timer W1 @0.010 BW
+timer W2 @0.011 BW
+timer REL @0.020 BREL
+timer STOP @0.100 BSTOP
+body BW
+lock M
+log got-lock
+unlock M
+return never
+end_body
+body BREL
+log releaser-unlocks
+unlock M
+testlock M
+return never
+end_body
+body BSTOP
+end
+return never
+end_body
