@@ -15,7 +15,26 @@ if(KC_P10_CH STREQUAL "")
 else()
     message(STATUS "kc p10: chelper directory ${KC_P10_CH}")
     # m: the vendored C calls sqrt and an all-C target is linked by gcc, which does not add -lm (contract 2.2)
+    set(KC_P10_VENDORED "")
+    foreach(f itersolve stepcompress trapq kin_cartesian kin_extruder kin_shaper trdispatch msgblock)
+        list(APPEND KC_P10_VENDORED ${KC_P10_CH}/${f}.c)
+    endforeach()
     kc_tool_exe(kc_p10_replay
-        SOURCES ${KC_P10_TIMING}/main/pc_main.c ${KC_P10_TIMING}/main/sha256.c
+        SOURCES ${KC_P10_TIMING}/main/pc_main.c ${KC_P10_TIMING}/main/driver_core.c ${KC_P10_TIMING}/main/p10_shim.c
+                ${KC_P10_TIMING}/main/sha256.c ${KC_P10_VENDORED}
         LIBS m)
+    # the vendored headers are SYSTEM: no -Werror on them (gcc 15 fails stepcompress.c:221, kin_cartesian.c:15,22, kin_shaper.c:44,
+    # trdispatch.c:115); the driver and the shim are first-party and build under the global -Wall -Wextra -Werror
+    target_include_directories(kc_p10_replay SYSTEM PRIVATE ${KC_P10_CH})
+    target_include_directories(kc_p10_replay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${KC_P10_TIMING}/main)
+    target_compile_options(kc_p10_replay PRIVATE -std=gnu99 -ffp-contract=off -fno-fast-math)
+    set_source_files_properties(${KC_P10_VENDORED} PROPERTIES COMPILE_OPTIONS "-Wno-error")
+    # Klipper's own x86 flags (K/chelper/__init__.py:15-18), as for ph_kc_chelper (contract 2.2)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i[3-6]86)$")
+        include(CheckCCompilerFlag)
+        check_c_compiler_flag("-mfpmath=sse -msse2" KC_P10_HAVE_SSE_MATH)
+        if(KC_P10_HAVE_SSE_MATH)
+            target_compile_options(kc_p10_replay PRIVATE -mfpmath=sse -msse2)
+        endif()
+    endif()
 endif()

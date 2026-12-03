@@ -34,6 +34,40 @@ enum {
     KCP_NOPS   /* 20 */
 };
 
+struct queue_message;
+struct serialqueue;
+struct stepcompress;
+
+/* Chip hooks of the replay: NULL on the PC. ops_read copies the 20 soft-double counters (KO_*) into out; kcp_run calls it before and
+ * after every itersolve_generate_steps row. */
+typedef struct {
+    void (*ops_read)(uint64_t out[KCP_NOPS]);
+} kcp_hooks_t;
+
+/* Replay one KCP1 pack (contract 4.9; scenario id = file name without .kcp1) and print, per case, the digest line of contract 4.8
+ * (all three digests) and the rets line, then "errorf scenario=<id> count=<n>" if errorf was called.
+ * Returns 0 ok, 1 errorf was called, 3 a row outside the replay set (opcodes 7, 21, 35), 4 malformed pack (bad magic or version,
+ * truncated record, trailing bytes, handle ordinal >= 64 or not allocated, unknown opcode, array longer than 64). */
+int kcp_run(const uint8_t* pack, size_t len, const char* scenario, const kcp_hooks_t* hooks);
+
+/* Klipper's VLQ integer (msgblock encode_int): bytes used, 0 on error (empty or truncated input, more than 5 bytes). */
+int kcp_vlq_decode(const uint8_t* p, size_t n, int32_t* out);
+
+/* Handle ordinal i of kind stepcompress in the last kcp_run (its last case); NULL past the end or for a freed handle. */
+struct stepcompress* kcp_last_sc(unsigned i);
+
+/* alloc, start with reason 1, stop of a trdispatch; prints "trdispatch probe ok", returns 0. */
+int kcp_trdispatch_probe(void);
+
+/* p10_shim.c: the eleven symbols of contract 3.5 plus the driver's hooks into them. */
+void kcp_shim_set_batch_cb(void (*cb)(void*, const struct queue_message*), void* user);   /* per batch member, after the clamp */
+void kcp_shim_set_batch_end_cb(void (*cb)(void*), void* user);   /* once after a batch that delivered at least one byte */
+struct serialqueue* kcp_shim_sq_new(void);   /* serialqueue_alloc of the replay: the real one is not vendored */
+void kcp_shim_sq_free(struct serialqueue* sq);
+void kcp_shim_reset(void);               /* errorf and serialqueue_send counters and command-queue ids to 0 */
+uint32_t kcp_shim_error_count(void);     /* calls of errorf and report_errno */
+uint32_t kcp_shim_pysends(void);         /* calls of serialqueue_send (opcode 5 rows) */
+
 #ifdef __cplusplus
 }
 #endif
