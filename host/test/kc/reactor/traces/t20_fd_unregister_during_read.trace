@@ -1,0 +1,21 @@
+# T20: fd unregistered by its own read callback and registered again later by a timer (GCodeIO pending-line cap)
+clock 0.0
+fd GFD BFD
+timer REG @0.030 BREG
+timer STOP @0.060 BSTOP
+inject 2 ready GFD
+inject 4 ready GFD
+inject 8 ready GFD
+body BFD
+log fd-read
+unregfd GFD
+end_body
+body BREG
+log re-register
+regfd GFD BFD
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

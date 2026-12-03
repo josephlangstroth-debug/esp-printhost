@@ -1,0 +1,27 @@
+# T10: poll timeout = int(ceil(min(1, max(.001, next - eventtime)) * 1000.)); float quirks and the 1 s cap
+clock 0.0
+timer A @0.0031 BA
+timer B @0.3 BB
+timer C @1.1 BC
+timer D @2.0 BD
+timer STOP @4.2 BSTOP
+body BA
+log a
+return never
+end_body
+body BB
+log b
+return never
+end_body
+body BC
+log c
+return never
+end_body
+body BD
+log d
+return never
+end_body
+body BSTOP
+end
+return never
+end_body
