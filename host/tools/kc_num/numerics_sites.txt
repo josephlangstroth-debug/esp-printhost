@@ -1,0 +1,663 @@
+# modules: toolhead.py gcode.py mcu.py stepper.py kinematics/cartesian.py kinematics/extruder.py clocksync.py extras/adc_temperature.py extras/adxl345.py extras/aht10.py extras/bed_mesh.py extras/bme280.py extras/board_pins.py extras/bulk_sensor.py extras/bus.py extras/canbus_ids.py extras/controller_fan.py extras/delayed_gcode.py extras/display_status.py extras/ds18b20.py extras/error_mcu.py extras/exclude_object.py extras/fan.py extras/firmware_retraction.py extras/force_move.py extras/gcode_macro.py extras/gcode_move.py extras/heater_bed.py extras/heater_fan.py extras/heaters.py extras/homing.py extras/htu21d.py extras/idle_timeout.py extras/input_shaper.py extras/lm75.py extras/manual_probe.py extras/motion_report.py extras/output_pin.py extras/pause_resume.py extras/pid_calibrate.py extras/print_stats.py extras/probe.py extras/pulse_counter.py extras/query_adc.py extras/query_endstops.py extras/respond.py extras/save_variables.py extras/screws_tilt_adjust.py extras/shaper_defs.py extras/sht3x.py extras/skew_correction.py extras/spi_temperature.py extras/statistics.py extras/stepper_enable.py extras/temperature_combined.py extras/temperature_host.py extras/temperature_mcu.py extras/temperature_sensor.py extras/thermistor.py extras/tmc.py extras/tmc2130.py extras/tmc2208.py extras/tmc2209.py extras/tmc_uart.py extras/tuning_tower.py extras/virtual_sdcard.py kinematics/idex_modes.py msgproto.py pins.py serialhdl.py util.py external:fastconfig external:gcode_shell_command external:named_offsets external:ratos external:ratos_homing external:resonance_generator
+toolhead.py:25	sum	self.move_d = move_d = math.sqrt(sum([d*d for d in axes_d[:3]]))	py_sum	yes
+toolhead.py:46	pow2	self.max_cruise_v2 = velocity**2	py_pow2	yes
+toolhead.py:52	pow2	speed2 = speed**2	py_pow2	yes
+toolhead.py:60	pow2	self.next_junction_v2 = min(self.next_junction_v2, speed**2)	py_pow2	yes
+toolhead.py:63	mod	m = "%s: %.3f %.3f %.3f [%.3f]" % (msg, ep[0], ep[1], ep[2], ep[3])	none	yes
+toolhead.py:79	sqrt	sin_theta_d2 = math.sqrt(max(0.5*(1.0-junction_cos_theta), 0.))	py_sqrt	yes
+toolhead.py:80	sqrt	cos_theta_d2 = math.sqrt(max(0.5*(1.0+junction_cos_theta), 0.))	py_sqrt	yes
+toolhead.py:104	sqrt	self.start_v = start_v = math.sqrt(start_v2)	py_sqrt	yes
+toolhead.py:105	sqrt	self.cruise_v = cruise_v = math.sqrt(cruise_v2)	py_sqrt	yes
+toolhead.py:106	sqrt	self.end_v = end_v = math.sqrt(end_v2)	py_sqrt	yes
+toolhead.py:279	mod	msg = "Error loading kinematics '%s'" % (kin_name,)	none	yes
+toolhead.py:563	mod	return is_active, "print_time=%.3f buffer_time=%.3f print_stall=%d" % (	none	yes
+toolhead.py:616	pow2	scv2 = self.square_corner_velocity**2	py_pow2	yes
+toolhead.py:617	sqrt	self.junction_deviation = scv2 * (math.sqrt(2.) - 1.) / self.max_accel	py_sqrt	yes
+toolhead.py:654	mod	"square_corner_velocity: %.6f" % (	none	yes
+toolhead.py:657	mod	self.printer.set_rollover_info("toolhead", "toolhead: %s" % (msg,))	none	yes
+toolhead.py:670	mod	% (gcmd.get_commandline(),))	none	yes
+gcode.py:48	mod	ok_msg = "ok %s" % (msg,)	none	yes
+gcode.py:60	mod	% (self._commandline, name))	none	yes
+gcode.py:66	mod	% (self._commandline, value))	none	yes
+gcode.py:69	mod	% (self._commandline, name, minval))	none	yes
+gcode.py:72	mod	% (self._commandline, name, maxval))	none	yes
+gcode.py:75	mod	% (self._commandline, name, above))	none	yes
+gcode.py:78	mod	% (self._commandline, name, below))	none	yes
+gcode.py:133	mod	"gcode command %s already registered" % (cmd,))	none	yes
+gcode.py:138	mod	"Can't register '%s' as it is an invalid name" % (cmd,))	none	yes
+gcode.py:156	mod	"mux command %s %s %s may have only one key (%s)" % (	none	yes
+gcode.py:160	mod	"mux command %s %s %s already registered (%s)" % (	none	yes
+gcode.py:219	mod	msg = 'Internal error on command:"%s"' % (cmd,)	none	yes
+gcode.py:249	mod	self.respond_raw('!! %s' % (lines[0].strip(),))	none	yes
+gcode.py:253	mod	self.respond_info("Klipper state: %s" % (state,), log=False)	none	yes
+gcode.py:266	mod	% (gcmd.get_commandline(),))	none	yes
+gcode.py:305	mod	gcmd.respond_info('Unknown command:"%s"' % (cmd,))	none	yes
+gcode.py:314	mod	% (key_param, key))	none	yes
+gcode.py:327	mod	msg = " ".join(["%s:%s" % (k, v) for k, v in kw.items()])	none	yes
+gcode.py:336	mod	logging.info("Exiting (print time %.3fs)" % (print_time,))	none	yes
+gcode.py:363	sorted	for cmd in sorted(self.gcode_handlers):	none	yes
+gcode.py:365	mod	cmdhelp.append("%-10s: %s" % (cmd, self.gcode_help[cmd]))	none	yes
+gcode.py:398	mod	out.append("Dumping gcode input %d blocks" % (len(self.input_log),))	none	yes
+gcode.py:400	mod	out.append("Read %f: %s" % (eventtime, repr(data)))	none	yes
+gcode.py:464	mod	return False, "gcodein=%d" % (self.bytes_read,)	none	yes
+mcu.py:48	mod	% (self.name,))	none	yes
+mcu.py:141	mod	mcu.add_config_cmd("config_trsync oid=%d" % (self._oid,))	none	yes
+mcu.py:144	mod	% (self._oid,), on_restart=True)	none	yes
+mcu.py:199	int	report_clock = clock + int(report_ticks * report_offset + .5)	py_int	yes
+mcu.py:200	int	min_extend_ticks = int(report_ticks * .8 + .5)	py_int	yes
+mcu.py:307	mod	% (self._oid, self._pin, self._pullup))	none	yes
+mcu.py:311	mod	% (self._oid,), on_restart=True)	none	yes
+mcu.py:384	mod	" max_duration=%d" % (self._oid, self._pin, self._start_value,	none	yes
+mcu.py:387	mod	% (self._oid, self._start_value),	none	yes
+mcu.py:444	mod	% (self._oid, self._pin, cycle_ticks,	none	yes
+mcu.py:447	int	svalue = int(self._start_value * self._pwm_max + 0.5)	py_int	yes
+mcu.py:449	mod	% (self._oid, self._last_clock, svalue),	none	yes
+mcu.py:464	mod	% (self._oid, self._pin, self._start_value >= 1.0,	none	yes
+mcu.py:468	mod	% (self._oid, cycle_ticks))	none	yes
+mcu.py:470	int	svalue = int(self._start_value * cycle_ticks + 0.5)	py_int	yes
+mcu.py:473	mod	% (self._oid, self._last_clock, svalue), is_init=True)	none	yes
+mcu.py:479	int	v = int(max(0., min(1., value)) * self._pwm_max + 0.5)	py_int	yes
+mcu.py:515	mod	self._mcu.add_config_cmd("config_analog_in oid=%d pin=%s" % (	none	yes
+mcu.py:523	int	min_sample = max(0, min(0xffff, int(self._min_sample * max_adc)))	py_int	yes
+mcu.py:524	int	max_sample = max(0, min(0xffff, int(	py_int	yes
+mcu.py:525	mathfn	math.ceil(self._max_sample * max_adc))))	none	yes
+mcu.py:528	mod	" rest_ticks=%d min_value=%d max_value=%d range_check_count=%d" % (	none	yes
+mcu.py:558	mod	wp = "mcu '%s': " % (self._name)	none	yes
+mcu.py:624	pow2	diff = count*tick_sumsq - tick_sum**2	py_pow2	yes
+mcu.py:625	sqrt	self._mcu_tick_stddev = c * math.sqrt(max(0., diff))	py_sqrt	yes
+mcu.py:645	mod	% (self._name,))	none	yes
+mcu.py:655	mod	raise error("Attempt MCU '%s' restart failed" % (self._name,))	none	yes
+mcu.py:681	mod	% (self._oid_count,))	none	yes
+mcu.py:691	mod	self.add_config_cmd("finalize_config crc=%d" % (config_crc,))	none	yes
+mcu.py:694	mod	raise error("MCU '%s' CRC does not match config" % (self._name,))	none	yes
+mcu.py:715	mod	% (enum_value, self._name))	none	yes
+mcu.py:725	mod	raise error("MCU '%s' error during config: %s" % (	none	yes
+mcu.py:728	mod	raise error("Can not update MCU '%s' config as it is shutdown" % (	none	yes
+mcu.py:737	mod	% (self._name, message_count, version, build_versions),	none	yes
+mcu.py:738	mod	"MCU '%s' config: %s" % (self._name, " ".join(	none	yes
+mcu.py:739	mod	["%s=%s" % (k, v) for k, v in self.get_constants().items()]))]	none	yes
+mcu.py:751	mod	raise error("Unable to configure MCU '%s'" % (self._name,))	none	yes
+mcu.py:756	mod	% (self._name,))	none	yes
+mcu.py:762	mod	raise error("Too few moves available on MCU '%s'" % (self._name,))	none	yes
+mcu.py:771	mod	move_msg = "Configured MCU '%s' (%d moves)" % (self._name, move_count)	none	yes
+mcu.py:836	int	mcu_freq_mhz = int(mcu_freq / 1000000. + 0.5)	py_int	yes
+mcu.py:837	int	calc_freq_mhz = int(calc_freq / 1000000. + 0.5)	py_int	yes
+mcu.py:841	mod	% (self._name, mcu_freq_mhz, calc_freq_mhz))	none	yes
+mcu.py:848	mod	raise pins.error("pin type %s not supported on mcu" % (pin_type,))	none	yes
+mcu.py:864	int	t = int(self.estimated_print_time(self._reactor.monotonic()) + 1.5)	py_int	yes
+mcu.py:867	int	return int(time * self._mcu_freq)	py_int	yes
+mcu.py:980	mod	% (self._name,))	none	yes
+mcu.py:992	mod	self._printer.invoke_shutdown("Lost communication with MCU '%s'" % (	none	yes
+mcu.py:1004	mod	load = "mcu_awake=%.03f mcu_task_avg=%.06f mcu_task_stddev=%.06f" % (	none	yes
+mcu.py:1009	int	last_stats = {k:(float(v) if '.' in v else int(v)) for k, v in parts}	py_int	yes
+mcu.py:1011	mod	return False, '%s: %s' % (self._name, stats)	none	yes
+stepper.py:78	int	sbe = int(self._mcu.get_constants().get('STEPPER_BOTH_EDGE', '0'))	py_int	yes
+stepper.py:88	mod	" step_pulse_ticks=%u" % (self._oid, self._step_pin, self._dir_pin,	none	yes
+stepper.py:91	mod	% (self._oid,), on_restart=True)	none	yes
+stepper.py:147	int	return int(mcu_pos + 0.5)	py_int	yes
+stepper.py:148	int	return int(mcu_pos - 0.5)	py_int	yes
+stepper.py:156	int	return int(pos)	py_int	yes
+stepper.py:277	mathfn	rotation_dist = 2. * math.pi	none	yes
+stepper.py:286	mod	if full_steps % 4:	py_mod_i	yes
+stepper.py:288	mod	% (config.get_name(),))	none	yes
+stepper.py:333	mod	" position_min and position_max" % config.get_name())	none	yes
+stepper.py:353	mod	% (config.get_name(),))	none	yes
+stepper.py:361	mod	% (config.get_name(),))	none	yes
+stepper.py:388	mod	pin_name = "%s:%s" % (pin_params['chip_name'], pin_params['pin'])	none	yes
+stepper.py:407	mod	"must specify the same pullup/invert settings" % (	none	yes
+kinematics/extruder.py:62	mod	% (extruder_name,))	none	yes
+kinematics/extruder.py:102	mod	% (pressure_advance, smooth_time))	none	yes
+kinematics/extruder.py:103	mod	self.printer.set_rollover_info(self.name, "%s: %s" % (self.name, msg))	none	yes
+kinematics/extruder.py:126	mod	% (self.name, rotation_dist))	none	yes
+kinematics/extruder.py:132	mod	% (self.name, ename))	none	yes
+kinematics/extruder.py:142	mod	gcode_id = 'T%d' % (extruder_num,)	none	yes
+kinematics/extruder.py:148	pow2	self.filament_area = math.pi * (filament_diameter * .5)**2	py_pow2	yes
+kinematics/extruder.py:149	pow2	def_max_cross_section = 4. * self.nozzle_diameter**2	py_pow2	yes
+kinematics/extruder.py:216	mod	" option for details" % (move.axes_d[3], self.max_e_dist))	none	yes
+kinematics/extruder.py:230	mod	% (area, self.max_extrude_ratio * self.filament_area))	none	yes
+kinematics/extruder.py:234	pow2	return (self.instant_corner_v / abs(diff_r))**2	py_pow2	yes
+kinematics/extruder.py:262	mod	section = 'extruder%d' % (index,)	none	yes
+kinematics/extruder.py:279	mod	gcmd.respond_info("Extruder %s already active" % (self.name,))	none	yes
+kinematics/extruder.py:281	mod	gcmd.respond_info("Activating extruder %s" % (self.name,))	none	yes
+kinematics/extruder.py:310	mod	section = 'extruder%d' % (i,)	none	yes
+clocksync.py:39	pow2	self.prediction_variance = (.001 * self.mcu_freq)**2	py_pow2	yes
+clocksync.py:86	pow2	clock_diff2 = (clock - exp_clock)**2	py_pow2	yes
+clocksync.py:88	pow2	and clock_diff2 > (.000500 * self.mcu_freq)**2):	py_pow2	yes
+clocksync.py:93	sqrt	math.sqrt(self.prediction_variance))	py_sqrt	yes
+clocksync.py:98	sqrt	math.sqrt(self.prediction_variance))	py_sqrt	yes
+clocksync.py:99	pow2	self.prediction_variance = (.001 * self.mcu_freq)**2	py_pow2	yes
+clocksync.py:108	pow2	self.time_variance + diff_sent_time**2 * DECAY)	py_pow2	yes
+clocksync.py:115	sqrt	pred_stddev = math.sqrt(self.prediction_variance)	py_sqrt	yes
+clocksync.py:117	int	int(self.clock_avg - 3. * pred_stddev), clock)	py_int	yes
+clocksync.py:124	int	return int(print_time * self.mcu_freq)	py_int	yes
+clocksync.py:130	int	return int(clock + (eventtime - sample_time) * freq)	py_int	yes
+clocksync.py:149	mod	" pred_variance=%.3f" % (	none	yes
+clocksync.py:157	mod	return "freq=%d" % (freq,)	none	yes
+clocksync.py:183	int	return int((print_time - adjusted_offset) * adjusted_freq)	py_int	yes
+clocksync.py:190	mod	return "%s clock_adj=(%.3f %.3f)" % (	none	yes
+clocksync.py:194	mod	return "%s adj=%d" % (ClockSync.stats(self, eventtime), adjusted_freq)	none	yes
+extras/adc_temperature.py:36	sorted	min_adc, max_adc = sorted(arange)	none	yes
+extras/adc_temperature.py:68	mod	tempstr = "%.3f" % (last_temp,)	none	yes
+extras/adc_temperature.py:72	mod	% (self.name, tempstr, self.min_temp, self.max_temp))	none	yes
+extras/adc_temperature.py:85	sorted	for key, value in sorted(samples):	none	yes
+extras/adc_temperature.py:139	mod	raise config.error("adc_temperature %s in heater %s" % (	none	yes
+extras/adc_temperature.py:150	mod	t = config.getfloat("temperature%d" % (i,), None)	none	yes
+extras/adc_temperature.py:153	mod	v = config.getfloat("voltage%d" % (i,))	none	yes
+extras/adc_temperature.py:171	mod	raise config.error("adc_temperature %s in heater %s" % (	none	yes
+extras/adc_temperature.py:189	mod	t = config.getfloat("temperature%d" % (i,), None)	none	yes
+extras/adc_temperature.py:192	mod	r = config.getfloat("resistance%d" % (i,))	none	yes
+extras/adxl345.py:75	sum	total = sum([len(m['data']) for m in self.msgs])	py_sum	yes
+extras/adxl345.py:99	mod	f.write("%.6f,%.6f,%.6f,%.6f\n" % (	none	yes
+extras/adxl345.py:150	mod	filename = "/tmp/%s-%s.csv" % (self.base_name, name)	none	yes
+extras/adxl345.py:152	mod	filename = "/tmp/%s-%s-%s.csv" % (self.base_name, self.name, name)	none	yes
+extras/adxl345.py:155	mod	% (filename,))	none	yes
+extras/adxl345.py:166	mod	% (accel_x, accel_y, accel_z))	none	yes
+extras/adxl345.py:169	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	none	yes
+extras/adxl345.py:171	mod	gcmd.respond_info("Accelerometer REG[0x%x] = 0x%x" % (reg, val))	none	yes
+extras/adxl345.py:174	int	reg = gcmd.get("REG", minval=0, maxval=126, parser=lambda x: int(x, 0))	none	yes
+extras/adxl345.py:175	int	val = gcmd.get("VAL", minval=0, maxval=255, parser=lambda x: int(x, 0))	none	yes
+extras/adxl345.py:197	mod	raise config.error("Invalid rate parameter: %d" % (self.data_rate,))	none	yes
+extras/adxl345.py:204	mod	% (oid, self.spi.get_oid()))	none	yes
+extras/adxl345.py:206	mod	% (oid,), on_restart=True)	none	yes
+extras/adxl345.py:237	mod	"(e.g. faulty wiring) or a faulty adxl345 chip." % (	none	yes
+extras/adxl345.py:256	round	x = round(raw_xyz[x_pos] * x_scale, 6)	py_round	yes
+extras/adxl345.py:257	round	y = round(raw_xyz[y_pos] * y_scale, 6)	py_round	yes
+extras/adxl345.py:258	round	z = round(raw_xyz[z_pos] * z_scale, 6)	py_round	yes
+extras/adxl345.py:259	round	samples[count] = (round(ptime, 6), x, y, z)	py_round	yes
+extras/adxl345.py:272	mod	% (dev_id, ADXL345_DEV_ID))	none	yes
+extras/aht10.py:71	mod	"%d cycles, resetting device"% AHT10_MAX_BUSY_CYCLES)	none	no
+extras/aht10.py:91	mod	" expected 6 [%d]"%len(data))	none	no
+extras/aht10.py:101	mod	" reading data: %s"%str(e))	none	no
+extras/aht10.py:107	int	self.humidity = int(hum * 100 / 1048576)	py_int	no
+extras/aht10.py:135	mod	"%.3f, humidity: %.3f"%(self.temp, self.humidity))	none	no
+extras/aht10.py:145	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/aht10.py:154	round	'temperature': round(self.temp, 2),	py_round	no
+extras/bed_mesh.py:48	mod	% (option, config.get(option)))	none	yes
+extras/bed_mesh.py:54	mod	% (option, str(minval)))	none	yes
+extras/bed_mesh.py:59	mod	% (option, str(maxval)))	none	yes
+extras/bed_mesh.py:65	int	pair = [int(v.strip()) for v in gcmd.get(name).split(',')]	none	yes
+extras/bed_mesh.py:67	mod	raise gcmd.error("Unable to parse parameter '%s'" % (name,))	none	yes
+extras/bed_mesh.py:70	mod	raise gcmd.error("Unable to parse parameter '%s'" % (name,))	none	yes
+extras/bed_mesh.py:75	mod	% (name, minval))	none	yes
+extras/bed_mesh.py:79	mod	% (name, maxval))	none	yes
+extras/bed_mesh.py:87	mod	raise gcmd.error("Unable to parse parameter '%s'" % (name,))	none	yes
+extras/bed_mesh.py:165	mod	% (min_z, max_z, err_target))	none	yes
+extras/bed_mesh.py:174	mod	"mesh max: %.4f" % (self.fade_dist, min_z, max_z))	none	yes
+extras/bed_mesh.py:227	mod	% (z, self.fade_target))	none	yes
+extras/bed_mesh.py:369	mod	if i % interval == interval - 1:	py_mod_i	yes
+extras/bed_mesh.py:385	mod	adj_pt = "(%.1f, %.1f)" % (x - x_offset, y - y_offset)	none	yes
+extras/bed_mesh.py:386	mod	mesh_pt = "(%.1f, %.1f)" % (x, y)	none	yes
+extras/bed_mesh.py:388	mod	"  %-4d| %-16s| %s" % (i, adj_pt, mesh_pt))	none	yes
+extras/bed_mesh.py:393	mod	% (zero_ref_pos[0], zero_ref_pos[1])	none	yes
+extras/bed_mesh.py:401	mod	% (i, pt[0], pt[1], repr(v)))	none	yes
+extras/bed_mesh.py:414	mathfn	self.radius = math.floor(self.radius * 10) / 10	none	yes
+extras/bed_mesh.py:446	mod	% (self.mesh_config['algo']))	none	yes
+extras/bed_mesh.py:458	mod	"lagrange interpolation. Configured Probe Count: %d, %d" %	none	yes
+extras/bed_mesh.py:466	mod	"Configured Probe Count: %d, %d" %	none	yes
+extras/bed_mesh.py:472	mod	"interpolation. Configured Probe Count: %d, %d" %	none	yes
+extras/bed_mesh.py:491	mod	gcmd.respond_info("Found %s objects" % (len(objects)))	none	yes
+extras/bed_mesh.py:524	mod	gcmd.respond_info("Original mesh bounds: (%s,%s)" %	none	yes
+extras/bed_mesh.py:527	mod	gcmd.respond_info("Original probe count: (%s,%s)" %	none	yes
+extras/bed_mesh.py:530	mod	gcmd.respond_info("Adapted mesh bounds: (%s,%s)" %	none	yes
+extras/bed_mesh.py:532	mod	gcmd.respond_info("Ratio: (%s, %s)" % ratio)	none	yes
+extras/bed_mesh.py:534	int	new_x_probe_count = int(	py_int	yes
+extras/bed_mesh.py:535	mathfn	math.ceil(self.mesh_config["x_count"] * ratio[0]))	none	yes
+extras/bed_mesh.py:536	int	new_y_probe_count = int(	py_int	yes
+extras/bed_mesh.py:537	mathfn	math.ceil(self.mesh_config["y_count"] * ratio[1]))	none	yes
+extras/bed_mesh.py:549	mod	gcmd.respond_info("Adapted probe count: (%s,%s)" %	none	yes
+extras/bed_mesh.py:558	pow2	adapted_radius = math.sqrt((adjusted_mesh_size[0] ** 2) +	py_pow2	yes
+extras/bed_mesh.py:559	pow2	(adjusted_mesh_size[1] ** 2)) / 2	py_pow2	yes
+extras/bed_mesh.py:564	pow2	to_adapted_origin = math.sqrt(adapted_origin[0]**2 +	py_pow2	yes
+extras/bed_mesh.py:565	pow2	adapted_origin[1]**2)	py_pow2	yes
+extras/bed_mesh.py:575	mod	new_probe_count += 1 - (new_probe_count % 2)	py_mod_i	yes
+extras/bed_mesh.py:599	mathfn	self.radius = math.floor(self.radius * 10) / 10	none	yes
+extras/bed_mesh.py:645	mod	msg = "\n".join(["%s: %s" % (k, v)	none	yes
+extras/bed_mesh.py:680	round	positions = [[round(p[0], 2), round(p[1], 2), p[2]]	py_round	yes
+extras/bed_mesh.py:690	mod	% (ref_pos[0], ref_pos[1], ref_pos[2])	none	yes
+extras/bed_mesh.py:721	sum	avg_z = sum([p[2] for p in positions[idx:idx+len(pts)]]) \	py_sum	yes
+extras/bed_mesh.py:729	mod	% (i, fpt[0], fpt[1], avg_z, avg_z - z_offset))	none	yes
+extras/bed_mesh.py:741	mod	% (len(base_points), len(positions))	none	yes
+extras/bed_mesh.py:756	mod	% (offset_pos[0], offset_pos[1], result[0], result[1])	none	yes
+extras/bed_mesh.py:770	mod	if i % 500 == 499:	py_mod_i	yes
+extras/bed_mesh.py:779	mod	"Probed table length: %d Probed Table:\n%s") %	none	yes
+extras/bed_mesh.py:792	floordiv	buf_cnt = (x_cnt - row_size) // 2	py_floordiv_i	yes
+extras/bed_mesh.py:805	mod	"Probed table length: %d Probed Table:\n%s") %	none	yes
+extras/bed_mesh.py:833	mod	" Corrected Point" % ("Generated Point", "Probed Point"))	none	yes
+extras/bed_mesh.py:838	mod	gen_pt = "(%.2f, %.2f)" % tuple(off_pt)	none	yes
+extras/bed_mesh.py:840	mod	probed_pt = "(%.2f, %.2f, %.4f)" % tuple(probed_pts[i])	none	yes
+extras/bed_mesh.py:842	mod	corr_pt = "(%.2f, %.2f, %.4f)" % tuple(corrected_pts[i])	none	yes
+extras/bed_mesh.py:844	mod	"  %-4d| %-17s| %-25s| %s" % (i, gen_pt, probed_pt, corr_pt))	none	yes
+extras/bed_mesh.py:867	mod	start = config.getfloatlist("faulty_region_%d_min" % (i,), None,	none	yes
+extras/bed_mesh.py:871	mod	end = config.getfloatlist("faulty_region_%d_max" % (i,), count=2)	none	yes
+extras/bed_mesh.py:891	mod	% (j+1, repr([prev_c1, prev_c3]),	none	yes
+extras/bed_mesh.py:899	mod	% (i, repr([c1, c3]),	none	yes
+extras/bed_mesh.py:935	mathfn	x_dist = math.floor(x_dist * 100) / 100	none	yes
+extras/bed_mesh.py:936	mathfn	y_dist = math.floor(y_dist * 100) / 100	none	yes
+extras/bed_mesh.py:943	floordiv	new_r = (x_cnt // 2) * x_dist	py_floordiv_i	yes
+extras/bed_mesh.py:953	mod	if not i % 2:	py_mod_i	yes
+extras/bed_mesh.py:964	sqrt	dist_from_origin = math.sqrt(pos_x*pos_x + pos_y*pos_y)	py_sqrt	yes
+extras/bed_mesh.py:984	mathfn	self.overshoot = self.cfg_overshoot + math.floor(add_ovs)	none	yes
+extras/bed_mesh.py:1001	mod	% (self.zero_ref_pos[0], self.zero_ref_pos[1], opt,)	none	yes
+extras/bed_mesh.py:1033	sqrt	dist_from_origin = math.sqrt(ac[0]*ac[0] + ac[1]*ac[1])	py_sqrt	yes
+extras/bed_mesh.py:1039	mod	" for faulty region at index: %d" % (i)	none	yes
+extras/bed_mesh.py:1104	sorted	sorted_sub_idx = sorted(self.substitutes.keys())	none	yes
+extras/bed_mesh.py:1177	int	angle = int(math.degrees(math.atan(ydiff / xdiff)))	py_int	yes
+extras/bed_mesh.py:1183	floordiv	count = int(angle // STEP_ANGLE)	py_floordiv_i	yes
+extras/bed_mesh.py:1206	mod	rad = math.radians(angle % 360)	py_mod_i	yes
+extras/bed_mesh.py:1207	mathfn	opp = math.sin(rad) * radius	none	yes
+extras/bed_mesh.py:1208	mathfn	adj = math.cos(rad) * radius	none	yes
+extras/bed_mesh.py:1227	mod	"Beginning rapid surface scan at height %.2f..." % (scan_height)	none	yes
+extras/bed_mesh.py:1243	mod	% (hit_dist, half_window * 1000)	none	yes
+extras/bed_mesh.py:1315	sum	self.total_move_length = math.sqrt(sum([d*d for d in axes_d[:3]]))	py_sum	yes
+extras/bed_mesh.py:1361	mod	self.profile_name = name or "adaptive-%X" % (id(self),)	none	yes
+extras/bed_mesh.py:1367	mod	logging.debug("%s :  %s" % (key, value))	none	yes
+extras/bed_mesh.py:1374	mod	% (self.mesh_x_min, self.mesh_y_min,	none	yes
+extras/bed_mesh.py:1393	mod	% (self.mesh_x_count, self.mesh_y_count))	none	yes
+extras/bed_mesh.py:1404	round	return [self._reactor_yield([round(z, 6) for z in line])	py_round	yes
+extras/bed_mesh.py:1409	round	return [self._reactor_yield([round(z, 6) for z in line])	py_round	yes
+extras/bed_mesh.py:1421	mod	msg += " %f" % x	none	yes
+extras/bed_mesh.py:1430	mod	msg = "Mesh X,Y: %d,%d\n" % (self.mesh_x_count, self.mesh_y_count)	none	yes
+extras/bed_mesh.py:1432	mod	msg += "Search Height: %d\n" % (move_z)	none	yes
+extras/bed_mesh.py:1433	mod	msg += "Mesh Offsets: X=%.4f, Y=%.4f\n" % (	none	yes
+extras/bed_mesh.py:1435	mod	msg += "Mesh Average: %.2f\n" % (self.get_z_average())	none	yes
+extras/bed_mesh.py:1437	mod	msg += "Mesh Range: min=%.4f max=%.4f\n" % (rng[0], rng[1])	none	yes
+extras/bed_mesh.py:1439	mod	% (self.mesh_params['algo'])	none	yes
+extras/bed_mesh.py:1444	mod	msg += "  %f" % (z)	none	yes
+extras/bed_mesh.py:1459	mod	% (xpos, ypos, offset)	none	yes
+extras/bed_mesh.py:1493	sum	avg_z = (sum([sum(x) for x in self.mesh_matrix]) /	py_sum	yes
+extras/bed_mesh.py:1494	sum	sum([len(x) for x in self.mesh_matrix]))	py_sum	yes
+extras/bed_mesh.py:1498	round	return round(avg_z, 2)	py_round	yes
+extras/bed_mesh.py:1515	int	idx = int(math.floor((coord - mesh_min) / mesh_dist))	py_int	yes
+extras/bed_mesh.py:1525	mod	[[0. if ((i % x_mult) or (j % y_mult))	py_mod_i	yes
+extras/bed_mesh.py:1526	floordiv	else z_matrix[j//y_mult][i//x_mult]	py_floordiv_i	yes
+extras/bed_mesh.py:1533	mod	if i % y_mult != 0:	py_mod_i	yes
+extras/bed_mesh.py:1536	mod	if j % x_mult == 0:	py_mod_i	yes
+extras/bed_mesh.py:1543	mod	if j % y_mult == 0:	py_mod_i	yes
+extras/bed_mesh.py:1580	mod	[[0. if ((i % x_mult) or (j % y_mult))	py_mod_i	yes
+extras/bed_mesh.py:1581	floordiv	else z_matrix[j//y_mult][i//x_mult]	py_floordiv_i	yes
+extras/bed_mesh.py:1587	mod	if y % y_mult != 0:	py_mod_i	yes
+extras/bed_mesh.py:1590	mod	if x % x_mult == 0:	py_mod_i	yes
+extras/bed_mesh.py:1598	mod	if y % y_mult == 0:	py_mod_i	yes
+extras/bed_mesh.py:1696	mod	% (name, version, PROFILE_VERSION))	none	yes
+extras/bed_mesh.py:1726	mod	"file and restart the printer" %	none	yes
+extras/bed_mesh.py:1733	mod	% (prof_name))	none	yes
+extras/bed_mesh.py:1744	mod	row = "  " + ", ".join(["%.6f" % p for p in line])	none	yes
+extras/bed_mesh.py:1766	mod	% (prof_name))	none	yes
+extras/bed_mesh.py:1771	mod	"bed_mesh: Unknown profile [%s]" % prof_name)	none	yes
+extras/bed_mesh.py:1791	mod	"configuration and restart the printer" % (prof_name))	none	yes
+extras/bed_mesh.py:1794	mod	"No profile named [%s] to remove" % (prof_name))	none	yes
+extras/bed_mesh.py:1807	mod	"Value for parameter '%s' must be specified" % (key)	none	yes
+extras/bed_mesh.py:1816	mod	gcmd.respond_info("Invalid syntax '%s'" % (gcmd.get_commandline(),))	none	yes
+extras/bme280.py:143	mod	logging.info("BMxx80: Oversampling: Temp %dx Humid %dx Pressure %dx" % (	none	no
+extras/bme280.py:144	pow	pow(2, self.os_temp - 1), pow(2, self.os_hum - 1),	py_pow	no
+extras/bme280.py:145	pow	pow(2, self.os_pres - 1)))	py_pow	no
+extras/bme280.py:146	pow	logging.info("BMxx80: IIR: %dx" % (pow(2, self.iir_filter) - 1))	py_pow	no
+extras/bme280.py:280	mod	logging.info("bme280: Unknown Chip ID received %#x" % chip_id)	none	no
+extras/bme280.py:283	mod	logging.info("bme280: Found Chip %s at %#x" % (	none	no
+extras/bme280.py:435	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/bme280.py:447	mod	% (self.temp, self.min_temp, self.max_temp)	none	no
+extras/bme280.py:579	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/bme280.py:615	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/bme280.py:716	int	return int(res_heat)	py_int	no
+extras/bme280.py:724	floordiv	duration_ms //= 4	py_floordiv_i	no
+extras/bme280.py:745	int	b3 = ((int(dig['AC1'] * 4 + x3) << self.os_pres) + 2) / 4	py_int	no
+extras/bme280.py:791	round	'temperature': round(self.temp, 2),	py_round	no
+extras/bulk_sensor.py:173	pow2	self.mcu_clock_variance + diff_mcu_clock**2 * decay)	py_pow2	yes
+extras/bulk_sensor.py:212	floordiv	self.samples_per_block = MAX_BULK_MSG_SIZE // self.bytes_per_sample	py_floordiv_i	yes
+extras/bulk_sensor.py:257	floordiv	+ buffered // self.bytes_per_sample)	py_floordiv_i	yes
+extras/bulk_sensor.py:262	floordiv	avg_mcu_clock = mcu_clock + duration // 2	py_floordiv_i	yes
+extras/bulk_sensor.py:290	floordiv	for i in range(len(data) // bytes_per_sample):	py_floordiv_i	yes
+extras/bus.py:22	mod	raise ppins.error("Must specify %s on mcu '%s'" % (param, mcu_name))	none	yes
+extras/bus.py:25	mod	raise ppins.error("Unknown %s '%s'" % (param, bus))	none	yes
+extras/bus.py:28	mod	reserve_pins = constants.get('BUS_PINS_%s' % (bus,), None)	none	yes
+extras/bus.py:49	mod	mcu.add_config_cmd("config_spi_without_cs oid=%d" % (self.oid,))	none	yes
+extras/bus.py:52	mod	% (self.oid, pin, cs_active_high))	none	yes
+extras/bus.py:58	mod	% (self.oid, sw_pins[0], sw_pins[1], sw_pins[2], mode, speed))	none	yes
+extras/bus.py:62	mod	% (self.oid, mode, speed))	none	yes
+extras/bus.py:67	mod	shutdown_msg = "".join(["%02x" % (x,) for x in shutdown_seq])	none	yes
+extras/bus.py:70	mod	% (self.mcu.create_oid(), self.oid, shutdown_msg))	none	yes
+extras/bus.py:80	mod	self.config_fmt = self.config_fmt % (bus,)	none	yes
+extras/bus.py:91	mod	data_msg = "".join(["%02x" % (x,) for x in data])	none	yes
+extras/bus.py:92	mod	self.mcu.add_config_cmd("spi_send oid=%d data=%s" % (	none	yes
+extras/bus.py:122	mod	sw_pin_names = ['spi_software_%s_pin' % (name,)	none	yes
+extras/bus.py:128	mod	raise ppins.error("%s: spi pins must be on same mcu" % (	none	yes
+extras/bus.py:150	mod	mcu.add_config_cmd("config_i2c oid=%d" % (self.oid,))	none	yes
+extras/bus.py:156	mod	% (self.oid, sw_pins[0], sw_pins[1], speed, addr))	none	yes
+extras/bus.py:160	mod	% (self.oid, speed, addr))	none	yes
+extras/bus.py:175	mod	self.config_fmt = self.config_fmt % (bus,)	none	yes
+extras/bus.py:186	mod	data_msg = "".join(["%02x" % (x,) for x in data])	none	yes
+extras/bus.py:187	mod	self.mcu.add_config_cmd("i2c_write oid=%d data=%s" % (	none	yes
+extras/bus.py:210	mod	sw_pin_names = ['i2c_software_%s_pin' % (name,)	none	yes
+extras/bus.py:235	mod	raise ppins.error("Pin %s must be on mcu %s" % (	none	yes
+extras/bus.py:239	mod	% (self.oid, pin_params['pin'], value, value, 0))	none	yes
+extras/bus.py:258	mod	% (self.oid, not not value))	none	yes
+extras/canbus_ids.py:22	mod	% (canbus_uuid,))	none	yes
+extras/controller_fan.py:42	mod	% (self.stepper_names, ", ".join(all_steppers)))	none	yes
+extras/ds18b20.py:34	mod	sid = "".join(["%02x" % (x,) for x in self.sensor_id])	none	no
+extras/ds18b20.py:37	mod	% (self.oid, sid, DS18_MAX_CONSECUTIVE_ERRORS))	none	no
+extras/ds18b20.py:42	mod	" min_value=%d max_value=%d" % (	none	no
+extras/ds18b20.py:74	round	'temperature': round(self.temp, 2),	py_round	no
+extras/error_mcu.py:75	mod	prefix = "MCU '%s' shutdown: " % (mcu_name,)	none	yes
+extras/error_mcu.py:77	mod	prefix = "Previous MCU '%s' shutdown: " % (mcu_name,)	none	yes
+extras/error_mcu.py:88	mod	newmsg = "%s%s%s%s%s" % (prefix, mcu_msg, clarify_msg,	none	yes
+extras/error_mcu.py:95	mod	self.printer.update_error_msg(msg, "%s%s" % (msg, message_shutdown))	none	yes
+extras/error_mcu.py:108	mod	% (mcu_name.split()[-1], mcu_version))	none	yes
+extras/error_mcu.py:111	mod	% (mcu_name.split()[-1], mcu_version))	none	yes
+extras/error_mcu.py:118	mod	"Your Klipper version is: %s" % (host_version,),	none	yes
+extras/error_mcu.py:124	mod	newmsg = "%s%s" % (details['error'], message_mcu_connect_error)	none	yes
+extras/exclude_object.py:213	mod	" current object NAME=%s" %	none	yes
+extras/exclude_object.py:263	mod	obj['center'] = json.loads('[%s]' % center)	none	yes
+extras/exclude_object.py:274	sorted	self.objects = sorted(self.objects + [definition],	none	yes
+extras/exclude_object.py:281	sorted	self.excluded_objects = sorted(self.excluded_objects + [name])	none	yes
+extras/exclude_object.py:288	sorted	self.excluded_objects = sorted(excluded_objects)	none	yes
+extras/firmware_retraction.py:50	mod	% (self.retract_length, self.retract_speed,	none	yes
+extras/firmware_retraction.py:60	mod	% (self.retract_length, self.retract_speed*60))	none	yes
+extras/firmware_retraction.py:70	mod	% (self.unretract_length, self.unretract_speed*60))	none	yes
+extras/force_move.py:11	mathfn	BUZZ_RADIANS_DISTANCE = math.radians(1.)	none	yes
+extras/force_move.py:24	pow2	if max_cruise_v2 < speed**2:	py_pow2	yes
+extras/force_move.py:25	sqrt	speed = math.sqrt(max_cruise_v2)	py_sqrt	yes
+extras/force_move.py:56	mod	raise self.printer.config_error("Unknown stepper %s" % (name,))	none	yes
+extras/force_move.py:99	mod	raise gcmd.error("Unknown stepper %s" % (name,))	none	yes
+extras/gcode_macro.py:62	mod	msg = "Error loading template '%s': %s" % (	none	yes
+extras/gcode_macro.py:78	mod	msg = "Error evaluating '%s': %s" % (	none	yes
+extras/gcode_macro.py:91	mod	name = "%s:%s" % (config.get_name(), option)	none	yes
+extras/gcode_macro.py:98	mod	self.printer.invoke_shutdown("Shutdown due to %s" % (msg,))	none	yes
+extras/gcode_macro.py:134	mod	% (config.get_name()))	none	yes
+extras/gcode_macro.py:148	mod	% (self.alias, self.rename_existing))	none	yes
+extras/gcode_macro.py:167	mod	"Option '%s' in section '%s' is not a valid literal: %s" % (	none	yes
+extras/gcode_macro.py:174	mod	% (self.alias,))	none	yes
+extras/gcode_macro.py:175	mod	pdesc = "Renamed builtin of '%s'" % (self.alias,)	none	yes
+extras/gcode_macro.py:185	mod	raise gcmd.error("Unknown gcode_macro variable '%s'" % (variable,))	none	yes
+extras/gcode_macro.py:190	mod	raise gcmd.error("Unable to parse '%s' as a literal: %s" %	none	yes
+extras/gcode_macro.py:197	mod	raise gcmd.error("Macro %s called recursively" % (self.alias,))	none	yes
+extras/gcode_move.py:138	mod	% (gcmd.get_commandline(),))	none	yes
+extras/gcode_move.py:142	mod	% (gcmd.get_commandline(),))	none	yes
+extras/gcode_move.py:176	mod	gcmd.respond_raw("X:%.3f Y:%.3f Z:%.3f E:%.3f" % tuple(p))	none	yes
+extras/gcode_move.py:226	mod	raise gcmd.error("Unknown g-code state: %s" % (state_name,))	none	yes
+extras/gcode_move.py:251	mod	mcu_pos = " ".join(["%s:%d" % (s.get_name(), s.get_mcu_position())	none	yes
+extras/gcode_move.py:254	mod	stepper_pos = " ".join(["%s:%.6f" % (a, v) for a, v in cinfo])	none	yes
+extras/gcode_move.py:256	mod	kin_pos = " ".join(["%s:%.6f" % (a, v) for a, v in kinfo])	none	yes
+extras/gcode_move.py:257	mod	toolhead_pos = " ".join(["%s:%.6f" % (a, v) for a, v in zip(	none	yes
+extras/gcode_move.py:259	mod	gcode_pos = " ".join(["%s:%.6f"  % (a, v)	none	yes
+extras/gcode_move.py:261	mod	base_pos = " ".join(["%s:%.6f"  % (a, v)	none	yes
+extras/gcode_move.py:263	mod	homing_pos = " ".join(["%s:%.6f"  % (a, v)	none	yes
+extras/gcode_move.py:272	mod	% (mcu_pos, stepper_pos, kin_pos, toolhead_pos,	none	yes
+extras/heaters.py:60	mod	self.printer.load_object(config, "verify_heater %s" % (short_name,))	none	yes
+extras/heaters.py:108	mod	% (degrees, self.min_temp, self.max_temp))	none	yes
+extras/heaters.py:137	mod	return is_active, '%s: target=%.0f temp=%.1f pwm=%.3f' % (	none	yes
+extras/heaters.py:144	round	return {'temperature': round(smoothed_temp, 2), 'target': target_temp,	py_round	yes
+extras/heaters.py:263	mod	raise config.error("Cannot load config '%s'" % (filename,))	none	yes
+extras/heaters.py:271	mod	raise config.error("Heater %s already registered" % (heater_name,))	none	yes
+extras/heaters.py:284	mod	"Unknown heater '%s'" % (heater_name,))	none	yes
+extras/heaters.py:292	mod	"Unknown temperature sensor '%s'" % (sensor_type,))	none	yes
+extras/heaters.py:302	mod	"G-Code sensor id %s already registered" % (gcode_id,))	none	yes
+extras/heaters.py:323	sorted	for gcode_id, sensor in sorted(self.gcode_id_to_sensor.items()):	none	yes
+extras/heaters.py:325	mod	out.append("%s:%.1f /%.1f" % (gcode_id, cur, target))	none	yes
+extras/heaters.py:358	mod	raise gcmd.error("Unknown sensor '%s'" % (sensor_name,))	none	yes
+extras/homing.py:58	sum	move_d = math.sqrt(sum([d*d for d in axes_d[:3]]))	py_sum	yes
+extras/homing.py:103	mod	error = "Error during homing move: %s" % (str(e),)	none	yes
+extras/homing.py:112	mod	error = "Error during homing %s: %s" % (name, str(e))	none	yes
+extras/homing.py:117	mod	error = "No trigger on %s after full movement" % (name,)	none	yes
+extras/homing.py:205	sum	move_d = math.sqrt(sum([d*d for d in axes_d[:3]]))	py_sum	yes
+extras/homing.py:219	mod	% (hmove.check_no_movement(),))	none	yes
+extras/htu21d.py:39	int	'TEMP14_HUM12':int('00000000',2),	none	no
+extras/htu21d.py:40	int	'TEMP13_HUM10':int('10000000',2),	none	no
+extras/htu21d.py:41	int	'TEMP12_HUM08':int('00000001',2),	none	no
+extras/htu21d.py:42	int	'TEMP11_HUM11':int('10000001',2)	none	no
+extras/htu21d.py:93	mod	% '|'.join(HTU21D_RESOLUTIONS.keys()))	none	no
+extras/htu21d.py:136	mod	logging.info("htu21d: Found Device Type %s" % deviceId_list[0])	none	no
+extras/htu21d.py:138	mod	logging.warning("htu21d: Unknown Device ID %#x " % rdevId)	none	no
+extras/htu21d.py:151	mod	logging.info("htu21d: Setting resolution to %s " % self.resolution)	none	no
+extras/htu21d.py:177	mod	logging.debug("htu21d: Temperature %.2f " % self.temp)	none	no
+extras/htu21d.py:214	mod	logging.debug("htu21d: Humidity %.2f " % self.humidity)	none	no
+extras/htu21d.py:223	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/htu21d.py:241	round	'temperature': round(self.temp, 2),	py_round	no
+extras/idle_timeout.py:110	mod	gcmd.respond_info("idle_timeout: Timeout set to %.2f s" % (timeout,))	none	yes
+extras/input_shaper.py:19	mod	'Unsupported shaper type: %s' % (self.shaper_type,))	none	yes
+extras/input_shaper.py:35	mod	raise gcmd.error('Unsupported shaper type: %s' % (shaper_type,))	none	yes
+extras/input_shaper.py:47	mod	('shaper_freq', '%.3f' % (self.shaper_freq,)),	none	yes
+extras/input_shaper.py:48	mod	('damping_ratio', '%.6f' % (self.damping_ratio,))])	none	yes
+extras/input_shaper.py:84	mod	info = ' '.join(["%s_%s:%s" % (key, self.axis, value)	none	yes
+extras/input_shaper.py:150	mod	% (', '.join([s.get_name() for s in failed_shapers])))	none	yes
+extras/lm75.py:64	mod	logging.info("lm75: Chip ID %#x" % prodid)	none	no
+extras/lm75.py:80	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/lm75.py:101	round	'temperature': round(self.temp, 2),	py_round	no
+extras/manual_probe.py:52	mod	self.gcode.respond_info("Z position is %.3f" % (kin_pos[2],))	none	yes
+extras/manual_probe.py:72	mod	"with the above and restart the printer." % (z_pos,))	none	yes
+extras/manual_probe.py:74	mod	configfile.set('stepper_z', 'position_endstop', "%.3f" % (z_pos,))	none	yes
+extras/manual_probe.py:88	mod	"with the above and restart the printer." % (new_calibrate))	none	yes
+extras/manual_probe.py:90	mod	"%.3f" % (new_calibrate,))	none	yes
+extras/manual_probe.py:105	mod	"with the above and restart the printer." % (new_a_calibrate,	none	yes
+extras/manual_probe.py:109	mod	"%.3f" % (new_a_calibrate,))	none	yes
+extras/manual_probe.py:111	mod	"%.3f" % (new_b_calibrate,))	none	yes
+extras/manual_probe.py:113	mod	"%.3f" % (new_c_calibrate,))	none	yes
+extras/manual_probe.py:193	mod	prev_str = "%.3f" % (prev_pos_val,)	none	yes
+extras/manual_probe.py:196	mod	next_str = "%.3f" % (next_pos_val,)	none	yes
+extras/manual_probe.py:205	mod	% (prev_str, z_pos, next_str))	none	yes
+extras/motion_report.py:39	mod	% (self.mcu_stepper.get_name(),	none	yes
+extras/motion_report.py:43	mod	% (i, s.first_clock, s.start_position, s.interval,	none	yes
+extras/motion_report.py:98	mod	out = ["Dumping trapq '%s' %d moves:" % (self.name, len(data))]	none	yes
+extras/motion_report.py:102	mod	% (i, m.print_time, m.move_t, m.start_v, m.accel,	none	yes
+extras/motion_report.py:159	mod	ename = "extruder%d" % (i,)	none	yes
+extras/motion_report.py:168	sorted	self.last_status['steppers'] = list(sorted(self.steppers.keys()))	none	yes
+extras/motion_report.py:169	sorted	self.last_status['trapq'] = list(sorted(self.trapqs.keys()))	none	yes
+extras/output_pin.py:105	sorted	uid = (template,) + tuple(sorted(lparams.items()))	none	yes
+extras/output_pin.py:151	mod	raise gcmd.error("Unknown display_template '%s'" % (tpl_name,))	none	yes
+extras/output_pin.py:159	mod	% (p,))	none	yes
+extras/output_pin.py:163	mod	raise gcmd.error("Unable to parse '%s' as a literal" % (v,))	none	yes
+extras/pause_resume.py:84	mod	% (velocity))	none	yes
+extras/pid_calibrate.py:44	mod	"with these parameters and restart the printer." % (Kp, Ki, Kd))	none	yes
+extras/pid_calibrate.py:49	mod	configfile.set(cfgname, 'pid_Kp', "%.3f" % (Kp,))	none	yes
+extras/pid_calibrate.py:50	mod	configfile.set(cfgname, 'pid_Ki', "%.3f" % (Ki,))	none	yes
+extras/pid_calibrate.py:51	mod	configfile.set(cfgname, 'pid_Kd', "%.3f" % (Kd,))	none	yes
+extras/pid_calibrate.py:119	mathfn	Ku = 4. * self.heater_max_power / (math.pi * amplitude)	none	yes
+extras/pid_calibrate.py:133	floordiv	midpoint_pos = sorted(cycle_times)[len(cycle_times)//2][1]	py_floordiv_i	yes
+extras/pid_calibrate.py:137	mod	pwm = ["pwm: %.3f %.3f" % (time, value)	none	yes
+extras/pid_calibrate.py:139	mod	out = ["%.3f %.3f" % (time, temp) for time, temp in self.temp_samples]	none	yes
+extras/probe.py:21	sum	return [sum([pos[i] for pos in positions]) / count	py_sum	yes
+extras/probe.py:24	sorted	z_sorted = sorted(positions, key=(lambda p: p[2]))	none	yes
+extras/probe.py:25	floordiv	middle = len(positions) // 2	py_floordiv_i	yes
+extras/probe.py:77	mod	gcmd.respond_info("probe: %s" % (["open", "TRIGGERED"][not not res],))	none	yes
+extras/probe.py:81	mod	gcmd.respond_info("Result is z=%.6f" % (pos[2],))	none	yes
+extras/probe.py:91	mod	"with the above and restart the printer." % (self.name, z_offset))	none	yes
+extras/probe.py:93	mod	configfile.set(self.name, 'z_offset', "%.3f" % (z_offset,))	none	yes
+extras/probe.py:121	mod	% (pos[0], pos[1], pos[2],	none	yes
+extras/probe.py:151	pow	deviation_sum += pow(positions[i][2] - avg_value, 2.)	py_pow	yes
+extras/probe.py:152	pow	sigma = (deviation_sum / len(positions)) ** 0.5	py_pow	yes
+extras/probe.py:156	mod	"average %.6f, median %.6f, standard deviation %.6f" % (	none	yes
+extras/probe.py:171	mod	% (self.name, new_calibrate))	none	yes
+extras/probe.py:173	mod	configfile.set(self.name, 'z_offset', "%.3f" % (new_calibrate,))	none	yes
+extras/probe.py:329	mod	% (epos[0], epos[1], epos[2]))	none	yes
+extras/probe.py:403	mod	"Need at least %d probe points for %s" % (n, self.name))	none	yes
+extras/pulse_counter.py:24	mod	% (self._oid, self._pin, self._pullup))	none	yes
+extras/pulse_counter.py:30	mod	% (self._oid, clock, self._poll_ticks, sample_ticks), is_init=True)	none	yes
+extras/query_adc.py:20	mod	objs = ['"%s"' % (n,) for n in sorted(self.adc.keys())]	none	yes
+extras/query_adc.py:21	mod	msg = "Available ADC objects: %s" % (', '.join(objs),)	none	yes
+extras/query_adc.py:25	mod	msg = 'ADC object "%s" has value %.6f (timestamp %.3f)' % (	none	yes
+extras/query_adc.py:31	mod	msg += "\n resistance %.3f (with %.0f pullup)" % (r, pullup)	none	yes
+extras/query_endstops.py:40	mod	msg = " ".join(["%s:%s" % (name, ["open", "TRIGGERED"][not not t])	none	yes
+extras/respond.py:30	mod	gcmd.respond_raw("%s %s" % (self.default_prefix, msg))	none	yes
+extras/respond.py:46	mod	" of 'echo', 'command', or 'error'" % (respond_type,))	none	yes
+extras/respond.py:50	mod	gcmd.respond_raw("%s%s" % (prefix, msg))	none	yes
+extras/respond.py:52	mod	gcmd.respond_raw("%s %s" % (prefix, msg))	none	yes
+extras/save_variables.py:43	mod	raise gcmd.error("Unable to parse '%s' as a literal" % (value,))	none	yes
+extras/save_variables.py:49	sorted	for name, val in sorted(newvars.items()):	none	yes
+extras/screws_tilt_adjust.py:20	mod	prefix = "screw%d" % (i + 1,)	none	yes
+extras/screws_tilt_adjust.py:24	mod	screw_name = "screw at %.3f,%.3f" % screw_coord	none	yes
+extras/screws_tilt_adjust.py:57	mod	"Error on '%s': DIRECTION must be either CW or CCW" % (	none	yes
+extras/screws_tilt_adjust.py:96	mod	"%s : x=%.1f, y=%.1f, z=%.5f" %	none	yes
+extras/screws_tilt_adjust.py:99	mod	self.results["screw%d" % (i + 1,)] = {'z': z, 'sign': sign,	none	yes
+extras/screws_tilt_adjust.py:114	mathfn	full_turns = math.trunc(adjust)	none	yes
+extras/screws_tilt_adjust.py:116	round	minutes = round(decimal_part * 60, 0)	py_round	yes
+extras/screws_tilt_adjust.py:119	mod	"%s : x=%.1f, y=%.1f, z=%.5f : adjust %s %02d:%02d" %	none	yes
+extras/screws_tilt_adjust.py:121	mod	self.results["screw%d" % (i + 1,)] = {'z': z, 'sign': sign,	none	yes
+extras/screws_tilt_adjust.py:122	mod	'adjust':"%02d:%02d" % (full_turns, minutes),	none	yes
+extras/shaper_defs.py:18	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:19	exp	K = math.exp(-damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:26	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:27	exp	K = math.exp(-damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:29	pow2	A = [1., 2.*K, K**2]	py_pow2	yes
+extras/shaper_defs.py:34	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:35	exp	K = math.exp(-.75 * damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:38	sqrt	a1 = 1. - 1. / math.sqrt(2.)	py_sqrt	yes
+extras/shaper_defs.py:39	sqrt	a2 = (math.sqrt(2.) - 1.) * K	py_sqrt	yes
+extras/shaper_defs.py:48	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:49	exp	K = math.exp(-damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:62	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:63	exp	K = math.exp(-damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:66	pow2	V2 = v_tol**2	py_pow2	yes
+extras/shaper_defs.py:67	pow	X = pow(V2 * (math.sqrt(1. - V2) + 1.), 1./3.)	py_pow	yes
+extras/shaper_defs.py:79	pow2	df = math.sqrt(1. - damping_ratio**2)	py_pow2	yes
+extras/shaper_defs.py:80	exp	K = math.exp(-damping_ratio * math.pi / df)	py_exp	yes
+extras/shaper_defs.py:84	sqrt	a1 = 0.0625 * (1. + 3. * v_tol + 2. * math.sqrt(2. * (v_tol + 1.) * v_tol))	py_sqrt	yes
+extras/sht3x.py:119	mod	logging.debug("sht3x: Temperature %.2f " % self.temp)	none	no
+extras/sht3x.py:127	mod	logging.debug("sht3x: Humidity %.2f " % self.humidity)	none	no
+extras/sht3x.py:137	mod	% (self.temp, self.min_temp, self.max_temp))	none	no
+extras/sht3x.py:146	floordiv	for i in range((data.bit_length() + 7) // 8):	py_floordiv_i	no
+extras/sht3x.py:167	round	'temperature': round(self.temp, 2),	py_round	no
+extras/sht3x.py:168	round	'humidity': round(self.humidity, 1),	py_round	no
+extras/skew_correction.py:15	sqrt	side = math.sqrt(2*ac*ac + 2*bd*bd - 4*ad*ad) / 2.	py_sqrt	yes
+extras/skew_correction.py:16	mathfn	return math.tan(math.pi/2 - math.acos(	none	yes
+extras/skew_correction.py:85	mod	out += " Skew: %.6f radians, %.2f degrees" % (	none	yes
+extras/skew_correction.py:86	mathfn	fac, math.degrees(fac))	none	yes
+extras/skew_correction.py:95	mod	% (factor, math.degrees(factor)))	none	yes
+extras/skew_correction.py:113	mod	"plane [%s]\n%s" % (plane, gcmd.get_commandline()))	none	yes
+extras/skew_correction.py:124	mod	% (name))	none	yes
+extras/skew_correction.py:144	mod	% (name))	none	yes
+extras/skew_correction.py:154	mod	"configuration and restart the printer" % (name))	none	yes
+extras/skew_correction.py:158	mod	% (name))	none	yes
+extras/spi_temperature.py:45	mod	"config_thermocouple oid=%u spi_oid=%u thermocouple_type=%s" % (	none	no
+extras/spi_temperature.py:51	mod	" min_value=%u max_value=%u max_invalid_count=%u" % (	none	no
+extras/spi_temperature.py:153	int	adc = int( ( temp / MAX31856_MULT ) + 0.5 )	py_int	no
+extras/spi_temperature.py:216	int	adc = int( ( temp / MAX31855_MULT ) + 0.5 )	py_int	no
+extras/spi_temperature.py:244	int	adc = int( ( temp / MAX6675_MULT ) + 0.5 )	py_int	no
+extras/spi_temperature.py:317	pow2	discriminant = math.sqrt(CVD_A**2 - 4. * CVD_B * (1. - R_div_nominal))	py_pow2	no
+extras/spi_temperature.py:325	int	adc = int(R_div_nominal / self.adc_to_resist_div_nominal + 0.5)	py_int	no
+extras/statistics.py:32	mod	msg = "sysload=%.2f cputime=%.3f" % (self.last_load_avg,	none	yes
+extras/statistics.py:41	int	self.last_mem_avail = int(line.split()[1])	none	yes
+extras/statistics.py:42	mod	msg = "%s memavail=%d" % (msg, self.last_mem_avail)	none	yes
+extras/stepper_enable.py:125	mod	% (stepper_name,))	none	yes
+extras/stepper_enable.py:131	mod	raise self.printer.config_error("Unknown stepper '%s'" % (name,))	none	yes
+extras/temperature_combined.py:51	mod	% (sensor_name,))	none	no
+extras/temperature_combined.py:80	mod	% (self.max_deviation, max(values), min(values),))	none	no
+extras/temperature_combined.py:90	round	return {'temperature': round(self.last_temp, 2),	py_round	no
+extras/temperature_combined.py:102	mod	% (self.last_temp, self.min_temp,))	none	no
+extras/temperature_combined.py:107	mod	% (self.last_temp, self.max_temp,))	none	no
+extras/temperature_combined.py:123	sum	return sum(values) / len(values)	py_sum	no
+extras/temperature_host.py:30	mod	% (self.path,))	none	no
+extras/temperature_host.py:60	mod	% (self.temp, self.min_temp,))	none	no
+extras/temperature_host.py:64	mod	% (self.temp, self.max_temp,))	none	no
+extras/temperature_host.py:73	round	'temperature': round(self.temp, 2),	py_round	no
+extras/temperature_mcu.py:33	mod	'%s:ADC_TEMPERATURE' % (mcu_name,))	none	yes
+extras/temperature_mcu.py:97	sorted	min_adc, max_adc = sorted(arange)	none	yes
+extras/temperature_mcu.py:105	mod	% (self.mcu_type,))	none	yes
+extras/temperature_sensor.py:33	mod	return False, '%s: temp=%.1f' % (self.name, self.last_temp)	none	yes
+extras/temperature_sensor.py:36	round	'temperature': round(self.last_temp, 2),	py_round	yes
+extras/temperature_sensor.py:37	round	'measured_min_temp': round(self.measured_min, 2),	py_round	yes
+extras/temperature_sensor.py:38	round	'measured_max_temp': round(self.measured_max, 2)	py_round	yes
+extras/thermistor.py:23	log	ln_r1 = math.log(r1)	py_log	yes
+extras/thermistor.py:24	log	ln_r2 = math.log(r2)	py_log	yes
+extras/thermistor.py:25	log	ln_r3 = math.log(r3)	py_log	yes
+extras/thermistor.py:26	pow3	ln3_r1, ln3_r2, ln3_r3 = ln_r1**3, ln_r2**3, ln_r3**3	py_pow	yes
+extras/thermistor.py:45	log	ln_r1 = math.log(r1)	py_log	yes
+extras/thermistor.py:53	log	ln_r = math.log(r - self.inline_resistor)	py_log	yes
+extras/thermistor.py:54	pow3	inv_t = self.c1 + self.c2 * ln_r + self.c3 * ln_r**3	py_pow	yes
+extras/thermistor.py:64	pow3	x = math.sqrt((self.c2 / (3. * self.c3))**3 + y**2)	py_pow	yes
+extras/thermistor.py:65	mathpow	ln_r = math.pow(x - y, 1./3.) - math.pow(x + y, 1./3.)	py_math_pow	yes
+extras/thermistor.py:68	exp	r = math.exp(ln_r) + self.inline_resistor	py_exp	yes
+extras/thermistor.py:99	sorted	(t1, r1), (t2, r2), (t3, r3) = sorted([(t1, r1), (t2, r2), (t3, r3)])	none	yes
+extras/tmc.py:62	floordiv	minval=-(maxval//2 + 1), maxval=maxval//2)	py_floordiv_i	yes
+extras/tmc.py:69	sorted	reg_fields = sorted([(mask, name) for name, mask in reg_fields.items()])	none	yes
+extras/tmc.py:75	mod	fields.append(" %s=%s" % (field_name, sval))	none	yes
+extras/tmc.py:76	mod	return "%-11s %08x%s" % (reg_name + ":", reg_value, "".join(fields))	none	yes
+extras/tmc.py:164	mod	% (self.stepper_name, fmt))	none	yes
+extras/tmc.py:215	round	temp = round((self.adc_temp - 2038) / 7.7, 2)	py_round	yes
+extras/tmc.py:278	mod	raise gcmd.error("Unknown field name '%s'" % (field_name,))	none	yes
+extras/tmc.py:310	mod	gcmd.respond_info("Run Current: %0.2fA" % (prev_cur,))	none	yes
+extras/tmc.py:313	mod	% (prev_cur, prev_hold_cur))	none	yes
+extras/tmc.py:341	mod	phase = int(float(driver_phase) / 1024 * phases + .5) % phases	py_mod_i	yes
+extras/tmc.py:342	mod	moff = (phase - stepper.get_mcu_position()) % phases	py_mod_i	yes
+extras/tmc.py:446	mod	raise gcmd.error("Unknown register name '%s'" % (reg_name))	none	yes
+extras/tmc.py:486	mod	ppins.register_chip("%s_%s" % (name_parts[0], name_parts[-1]), self)	none	yes
+extras/tmc.py:587	mod	% (stepper_name,))	none	yes
+extras/tmc.py:608	int	threshold = int(tmc_freq * step_dist_256 / velocity + .5)	py_int	yes
+extras/tmc2130.py:103	mod	"version":          (lambda v: "%#x" % v),	none	yes
+extras/tmc2130.py:104	mod	"mres":             (lambda v: "%d(%dusteps)" % (v, 0x100 >> v)),	none	yes
+extras/tmc2130.py:111	mod	"cs_actual":        (lambda v: ("%d" % v) if v else "0(Reset?)"),	none	yes
+extras/tmc2130.py:142	sqrt	cs = int(32. * sense_resistor * current * math.sqrt(2.) / vref + .5) - 1	py_sqrt	yes
+extras/tmc2130.py:149	sqrt	return (cs + 1) * vref / (32. * sense_resistor * math.sqrt(2.))	py_sqrt	yes
+extras/tmc2130.py:274	mod	"Unable to write tmc spi '%s' register %s" % (self.name, reg_name))	none	yes
+extras/tmc2208.py:175	mod	"sel_a":            (lambda v: "%d(%s)" % (v, ["TMC222x", "TMC220x"][v])),	none	yes
+extras/tmc_uart.py:26	mod	% (oid, pin))	none	yes
+extras/tmc_uart.py:101	mod	% (self.oid, self.rx_pin, self.pullup, self.tx_pin, bit_ticks))	none	yes
+extras/tmc_uart.py:142	floordiv	for i in range((pos+7)//8):	py_floordiv_i	yes
+extras/tmc_uart.py:234	mod	"Unable to read tmc uart '%s' register %s" % (self.name, reg_name))	none	yes
+extras/tmc_uart.py:253	mod	"Unable to write tmc uart '%s' register %s" % (self.name, reg_name))	none	yes
+extras/tuning_tower.py:43	mod	self.command_fmt = "%s %s%%.9f" % (command, parameter)	none	yes
+extras/tuning_tower.py:45	mod	self.command_fmt = "%s %s=%%.9f" % (command, parameter)	none	yes
+extras/tuning_tower.py:52	mod	message_parts.append("start=%.6f" % (self.start,))	none	yes
+extras/tuning_tower.py:54	mod	message_parts.append("factor=%.6f" % (self.factor,))	none	yes
+extras/tuning_tower.py:56	mod	message_parts.append("band=%.6f" % (self.band,))	none	yes
+extras/tuning_tower.py:58	mod	message_parts.append("step_delta=%.6f" % (self.step_delta,))	none	yes
+extras/tuning_tower.py:59	mod	message_parts.append("step_height=%.6f" % (self.step_height,))	none	yes
+extras/tuning_tower.py:61	mod	message_parts.append("skip=%.6f" % (self.skip,))	none	yes
+extras/tuning_tower.py:73	mathfn	self.step_delta * math.floor(z / self.step_height)	none	yes
+extras/tuning_tower.py:75	mathfn	z = (math.floor(z / self.band) + .5) * self.band	none	yes
+extras/tuning_tower.py:94	mod	% (newval,))	none	yes
+extras/virtual_sdcard.py:66	mod	return True, "sd_pos=%d" % (self.file_position,)	none	yes
+extras/virtual_sdcard.py:80	sorted	return sorted(flist, key=lambda f: f[0].lower())	none	yes
+extras/virtual_sdcard.py:86	sorted	for fname in sorted(filenames, key=str.lower)	none	yes
+extras/virtual_sdcard.py:163	mod	gcmd.respond_raw("%s %d" % (fname, fsize))	none	yes
+extras/virtual_sdcard.py:193	mod	gcmd.respond_raw("File opened:%s Size:%d" % (filename, fsize))	none	yes
+extras/virtual_sdcard.py:217	mod	% (self.file_position, self.file_size))	none	yes
+kinematics/idex_modes.py:81	mod	return {('carriage_%d' % (i,)) : dc.mode	none	yes
+kinematics/idex_modes.py:106	sum	0.5 * (sum(axes_pos) + safe_dist))	py_sum	yes
+kinematics/idex_modes.py:108	sum	sum(axes_pos) - dc1_rail.position_min)	py_sum	yes
+kinematics/idex_modes.py:111	sum	0.5 * (sum(axes_pos) - safe_dist))	py_sum	yes
+kinematics/idex_modes.py:113	sum	sum(axes_pos) - dc1_rail.position_max)	py_sum	yes
+kinematics/idex_modes.py:173	mod	raise gcmd.error("Invalid mode=%s specified" % (mode,))	none	yes
+kinematics/idex_modes.py:177	mod	"Mode=%s is not supported for carriage=0" % (mode,))	none	yes
+kinematics/idex_modes.py:183	mod	"Axis %s must be homed prior to enabling mode=%s" %	none	yes
+kinematics/idex_modes.py:201	mod	raise gcmd.error("Unknown DUAL_CARRIAGE state: %s" % (state_name,))	none	yes
+kinematics/idex_modes.py:279	mathfn	self.scale = math.copysign(new_scale, self.scale)	none	yes
+msgproto.py:59	int	v = int(v & 0xffffffff)	none	yes
+msgproto.py:92	mod	% (value, enum_name))	none	yes
+msgproto.py:114	mod	tv = "?%d" % (v,)	none	yes
+msgproto.py:152	mod	raise error("Invalid output format for '%s'" % (msgformat,))	none	yes
+msgproto.py:195	mod	return self.debugformat % tuple(out)	none	yes
+msgproto.py:212	mod	outmsg = self.debugformat % tuple(out)	none	yes
+msgproto.py:215	mod	return "#output %s" % (params['#msg'],)	none	yes
+msgproto.py:224	mod	return "#unknown %s" % (repr(params['#msg']),)	none	yes
+msgproto.py:242	mod	raise error(self.warn_prefix + (msg % params))	none	yes
+msgproto.py:265	mod	out = ["seq: %02x" % (msgseq,)]	none	yes
+msgproto.py:282	mod	return "%s %s" % (name, msg)	none	yes
+msgproto.py:302	int	tval = int(value, 16)	none	yes
+msgproto.py:304	floordiv	for i in range(len(value) // 2):	py_floordiv_i	yes
+msgproto.py:339	int	tval = int(value, 0)	none	yes
+msgproto.py:370	int	start_enum = int(enum[len(enum_root):])	none	yes
+pins.py:26	mod	raise error("Pin %s reserved for %s - can't reserve for %s" % (	none	yes
+pins.py:31	mod	raise error("Alias %s mapped to %s - can't alias to %s" % (	none	yes
+pins.py:34	mod	raise error("Invalid pin alias '%s'\n" % (pin,))	none	yes
+pins.py:47	mod	raise error("pin %s is an alias for %s" % (	none	yes
+pins.py:50	mod	raise error("pin %s is reserved for %s" % (	none	yes
+pins.py:83	mod	raise error("Unknown pin chip name '%s'" % (chip_name,))	none	yes
+pins.py:91	mod	"Format is: %s[chip_name:] pin_name" % (	none	yes
+pins.py:100	mod	share_name = "%s:%s" % (pin_params['chip_name'], pin)	none	yes
+pins.py:106	mod	raise error("pin %s used multiple times in config" % (pin,))	none	yes
+pins.py:109	mod	raise error("Shared pin %s must have same polarity" % (pin,))	none	yes
+pins.py:120	mod	share_name = "%s:%s" % (pin_params['chip_name'], pin_params['pin'])	none	yes
+pins.py:124	mod	raise error("Unknown chip name '%s'" % (chip_name,))	none	yes
+pins.py:129	mod	raise error("Duplicate chip name '%s'" % (chip_name,))	none	yes
+pins.py:134	mod	share_name = "%s:%s" % (pin_params['chip_name'], pin_params['pin'])	none	yes
+serialhdl.py:61	mod	raise error(self.warn_prefix + (msg % params))	none	yes
+serialhdl.py:66	mod	msg = "identify offset=%d count=%d" % (len(identify_data), 40)	none	yes
+serialhdl.py:117	int	uuid = int(canbus_uuid, 16)	none	yes
+serialhdl.py:269	mod	out.append("Dumping serial stats: %s" % (	none	yes
+serialhdl.py:277	mod	out.append("Dumping send queue %d messages" % (scount,))	none	yes
+serialhdl.py:281	mod	out.append("Sent %d %f %f %d: %s" % (	none	yes
+serialhdl.py:283	mod	out.append("Dumping receive queue %d messages" % (rcount,))	none	yes
+serialhdl.py:287	mod	out.append("Receive: %d %f %f %d: %s" % (	none	yes
+serialhdl.py:327	mod	raise error("Unable to obtain '%s' response" % (self.name,))	none	yes
+util.py:86	mod	cparts = ["%s=%s" % (k, v) for k, v in data.get('config', {}).items()]	none	yes
+util.py:126	mod	return "%d core %s" % (core_count, model_name)	none	yes
+util.py:161	mod	key = "branch.%s.remote" % (repo_info["branch"],)	none	yes
