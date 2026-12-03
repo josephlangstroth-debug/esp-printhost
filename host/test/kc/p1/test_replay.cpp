@@ -683,6 +683,16 @@ KC_TEST(replay_trdispatch_and_shaper_rows) {
 namespace {
 bool exists(const std::string& p) { return std::ifstream(p).good(); }
 
+// A missing input is a FAIL, never a skip (exit 77 counts as failure in every gate): these tests belong to G2, which runs on a tree that has
+// P0's W1 files, and G1 selects its units by prefix without replay_. Before P0 is merged run the other replay_ tests by name.
+bool require_file(const std::string& p) {
+    if (exists(p)) return true;
+    g_fail++;
+    printf("FAIL %s:%d  missing input %s; the W1 tests need P0's hand-off files (host/test/kc/tape/w1.tape.jsonl, host/test/kc/ref/w1/m.jsonl); "
+           "generate them with: kc_gate.sh G2 --only 2\n", __FILE__, __LINE__, p.c_str());
+    return false;
+}
+
 const char* const kClassSNames[] = {"queue_step", "set_next_step_dir", "reset_step_clock"};
 bool is_class_s(const MRec& r) {
     if (r.phase != 'R') return false;
@@ -693,8 +703,8 @@ bool is_class_s(const MRec& r) {
 
 KC_TEST(replay_w1_class_s_equals_reference) {
     const std::string tape_path = kct::tape_dir() + "/w1.tape.jsonl", ref_path = kct::ref_dir() + "/w1/m.jsonl";
-    if (!exists(tape_path)) KC_SKIP(("missing " + tape_path + "; generate it with: kc_gate.sh G2 --only 2").c_str());
-    if (!exists(ref_path)) KC_SKIP(("missing " + ref_path + "; generate it with: kc_gate.sh G2 --only 2").c_str());
+    if (!require_file(tape_path)) return;
+    if (!require_file(ref_path)) return;
 
     std::ifstream tape(tape_path, std::ios::binary);
     RecordingSink sink;
@@ -741,7 +751,7 @@ KC_TEST(replay_w1_class_s_equals_reference) {
 
 KC_TEST(replay_cmdtext_vectors) {
     const std::string ref_path = kct::ref_dir() + "/w1/m.jsonl";
-    if (!exists(ref_path)) KC_SKIP(("missing " + ref_path + "; generate it with: kc_gate.sh G2 --only 2").c_str());
+    if (!require_file(ref_path)) return;
     std::vector<nlohmann::json> recs = kct::read_jsonl(ref_path);
     const Dictionary& dict = skr2();
     size_t compared = 0, py_false = 0, py_true = 0;
