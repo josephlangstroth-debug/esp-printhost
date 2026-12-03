@@ -92,7 +92,7 @@ kc_stage_paths() {
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_check_paths.sh
 		echo "+ git status --porcelain   (must print nothing)"
-		[ -f host/tools/kc_num/numerics_lint.py ] && kc_run "$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" -- python3 -I host/tools/kc_num/numerics_lint.py
+		[ -f host/tools/kc_num/numerics_lint.py ] && kc_run "$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" --no-back -- python3 -I host/tools/kc_num/numerics_lint.py
 		return 0
 	fi
 	out=$(bash host/tools/kc_check_paths.sh 2>&1); rc=$?
@@ -113,12 +113,15 @@ kc_stage_paths() {
 	fi
 	echo "paths head $(git rev-parse HEAD) [ok]"
 	if [ -f host/tools/kc_num/numerics_lint.py ]; then
-		out=$("$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" -- python3 -I host/tools/kc_num/numerics_lint.py 2>&1); rc=$?
+		# stdout only: jogelab-py.sh prints the job's output on stdout and its own "job <id>:<STATE>" trailer on stderr, which
+		# would otherwise be the last line; --no-back because the lint writes nothing (a copy-back would only touch the tree)
+		out=$("$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" --no-back -- python3 -I host/tools/kc_num/numerics_lint.py 2> "$LOG/${GP}paths-lint.err"); rc=$?
 		last=$(printf '%s\n' "$out" | tail -n 1)
 		if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^numerics_lint: ok'; then
 			echo "paths numerics_lint [ok]"
 		else
 			printf '%s\n' "$out" | tail -n 10 | sed 's/^/    /'
+			tail -n 3 "$LOG/${GP}paths-lint.err" | sed 's/^/    /'
 			echo "paths numerics_lint [FAIL: exit $rc, last line: $last]"
 		fi
 	fi

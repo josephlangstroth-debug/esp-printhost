@@ -41,7 +41,8 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 - Helpers: `kc_run <cmd...>`; `kc_jt <name> "<targets>" "<cmd>" [<outfile>]` (node from the environment, CPUS and MEM from the contract 6.3
   table unless both `JOGELAB_CPUS` and `JOGELAB_MEM` are set in the call's environment; a run string with a single quote is refused);
   `kc_noble <args...>`; `kc_partial "<what>"`. Shared stages: `kc_stage_paths` (guard, clean tree, `paths head <sha>`, and the
-  `${GP}paths-lint` cluster job once `numerics_lint.py` exists) and `kc_stage_old` (`${GP}old` job: ctest summary, skipped count,
+  `${GP}paths-lint` cluster job once `numerics_lint.py` exists: stdout only, `--no-back`, the last stdout line must start `numerics_lint: ok`; the
+  `job <id>:<STATE>` trailer of `jogelab-py.sh` is on stderr and goes to `$LOG/${GP}paths-lint.err`) and `kc_stage_old` (`${GP}old` job: ctest summary, skipped count,
   `ctest -N` total 9, the four baseline counts, `nm` check for `ph::kc`, `cc_check.sh`).
 - Test knobs `KC_GATE_SCRIPTS`, `KC_GATE_SKIP_SHARED`, `KC_G2_MIN_SCENARIOS`, `KC_GCH_QEMU`, `KC_SWEEP_SCALE` are honoured only with
   `KC_GATE_TEST=1`; otherwise the dispatcher prints `gate: ignoring test knob <name>`. Every active `KC_*` variable is printed as
@@ -50,7 +51,7 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
   (`CMakeFiles/(ph_kc|kc_)*.dir`); no `-mfma`, `-march=native`, `-Ofast`, `-funsafe-math-optimizations`, `-ffp-contract=fast` anywhere; `-flto`
   only in a build directory named `lto`; last line `compile-commands: <n> kc commands [ok]`.
 - Laptop self-tests: `bash host/tools/kc_gate/test_check_paths.sh` (22 mutations) and `bash host/tools/kc_gate/test_gate.sh`
-  (`gate tests: ok (23 checks)`).
+  (`gate tests: ok (23 checks)`); `bash host/tools/kc_gate/test_paths_lint.sh` (stub `jogelab-py.sh`, `paths lint tests: ok (6 checks)`).
 
 **`host/tools/kc_ref/kc_noble.sh`** (contract 5.3): `--name N [--cpus C=1] [--mem MB=3000] [--time MIN=10] [--sync PATH]...
 [--fetch REMOTE_REL:LOCAL_DIR]... -- '<command>'`; work directory `/shared/home/hpc/ratos-esp/kc/work/<name>` (`src`, `pi`, `out`); environment
