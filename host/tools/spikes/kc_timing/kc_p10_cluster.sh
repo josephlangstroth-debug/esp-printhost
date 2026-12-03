@@ -284,7 +284,7 @@ KS=/shared/home/hpc/ratos-esp
 KW=$KS/kc/work
 KSSH="ssh -o BatchMode=yes jogelab"
 QEMU_ROOT=$KS/idf/tools/tools/qemu-xtensa
-PROBE_IMG=$KS/s2p/f5/out/kc_timing_probe_build/merged.bin
+PROBE_IMG=${KC_PROBE_IMG:-$KS/s2p/f5/out/kc_timing_probe_build/merged.bin}   # KC_PROBE_IMG overrides the image (the missing-image negative check)
 
 # qemu_bin: the qemu-system-xtensa under IDF_TOOLS_PATH/tools/qemu-xtensa, or nothing. Never downloads. Returns 1 if the cluster is unreachable.
 qemu_bin() {
@@ -320,7 +320,7 @@ qemu_install() {
 # services). The ESP-IDF nodes (jogewindows, jogelab-vm, beelink) lack libSDL2-2.0.so.0 and libslirp.so.0, so QEMU cannot start there;
 # mini-s has every library. The install itself and the ESP-IDF image builds stay on jogewindows.
 qemu() {
-	local W=$KW/${GP}gch-qemu bin job state f ver miss line a m
+	local W=$KW/${GP}gch-qemu bin job state f ver miss line a m rc
 	f=$LOGD/qemu.job
 	mkdir -p "$LOGD" "$CH"
 	bin=$(qemu_bin) || { echo "qemu [FAIL: ssh jogelab failed]"; return 1; }
@@ -335,6 +335,8 @@ qemu() {
 set -u
 S=/shared/home/hpc/ratos-esp
 bin=$(find "$S/idf/tools/tools/qemu-xtensa" -name qemu-system-xtensa -type f | head -n 1)
+mkdir -p "$W/out"
+rm -f "$W/out/smoke.log"   # a run that exits before run_qemu.sh truncates the log must not leave an earlier run's KC_PROBE line behind
 [ -n "$bin" ] || { echo "QEMU_BIN none"; exit 1; }
 echo "QEMU_BIN $bin"
 export QEMU_EFUSE=$S/kc/qemu-efuse.bin   # version and ldd only; run_qemu.sh makes its own copy per run
@@ -366,6 +368,11 @@ JOB
 		return 1
 	fi
 	$KSSH "cat $W/out/smoke.log" > "$CH/qemu-smoke.log" 2> /dev/null || : > "$CH/qemu-smoke.log"
+	rc=$(sed -n 's/^QEMU_SMOKE_RC //p' "$f" | head -n 1)
+	if [ "$rc" != 0 ]; then
+		echo "qemu smoke KC_PROBE [FAIL: QEMU_SMOKE_RC ${rc:-missing}, not 0 ($(wc -c < "$CH/qemu-smoke.log" | tr -d ' ') bytes in CH/qemu-smoke.log)]"
+		return 1
+	fi
 	line=$(command grep -a '^KC_PROBE msgs=' "$CH/qemu-smoke.log" | head -n 1 || true)
 	a=$(printf '%s\n' "$line" | sed -n 's/.* add=\([0-9][0-9]*\).*/\1/p')
 	m=$(printf '%s\n' "$line" | sed -n 's/.* mul=\([0-9][0-9]*\).*/\1/p')
