@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generator of the committed numerics vectors (contract 4.7, V1) under host/test/kc/vectors/num/.
 
-    gen_vectors.py --section libm|pynum|sum|round|vlq [--check | --update]
+    gen_vectors.py --section libm|pynum|sum|round|vlq|cmd [--check | --update]
 
 Runs in the noble sandbox (CPython 3.12.3, glibc 2.39) through host/tools/kc_ref/kc_noble.sh, never on the laptop. The manifest
 host/test/kc/vectors/num.sha256 has the first line "# python 3.12.3" and then "<sha256>  num/<file>" lines in bytewise order.
@@ -54,6 +54,15 @@ is read from ${KC_KLIPPER:-/shared/home/hpc/ratos-esp/s2u/klipper/klippy} and us
 xorshift64* draws of 1 to 63 bits. Decode lines {"pt","bytes","out"}: canonical encodings under every PT, non-minimal, padded and trailing-byte
 forms, random complete quantities of up to 12 bytes, every single byte below 0x80 (a signed result outside int64 is left out). The section
 fails (exit 3) when the pinned line {"pt":"Byte","bytes":"7f","out":4294967295} is missing from the decode file.
+
+Section cmd (task P1.10): vlq/cmd_encode.jsonl (manifest line in vlq.sha256 too), made by Klipper's own MessageParser.create_command on invented
+command texts over the SKR2 dictionary (the JSON text inside host/test/kc/golden/skr2_dict.h, loaded with process_identify(decompress=False)).
+Lines {"cmd":"<text>","bytes":"<hex>"} or {"cmd":"<text>","err":"<msgproto.error text>"}. The file holds: the cases of the unit tests; the
+integer notations of int(value, 0) (the pinned allocate_oids count=010 0_1 5_0 +5 0x 0b11 0o17, and the rest of the grammar, int64 limits
+included, never a value beyond int64); buffer texts for int(value, 16) (config_spi_shutdown with abc, empty and 0x1f pinned, odd and prefixed
+and signed and underscored texts, 255 bytes; a buffer of 256 or more is left out: Klipper returns a list with a length above 255); errors of every kind; one random line for every message name (commands and responses)
+and 380 further random draws (xorshift64* seed 20261202 + 2) with random argument order, notation, 64-bit clocks, enumeration keys, buffers and
+whitespace. The section fails (exit 3) with fewer than 400 lines or when a name of the dictionary's `commands` has no line that encodes.
 """
 import argparse
 import concurrent.futures
@@ -909,8 +918,195 @@ def section_vlq():
     return {"vlq/encode.jsonl": enc.encode(), "vlq/decode.jsonl": dec.encode()}
 
 
-SECTIONS = {"libm": section_libm, "pynum": section_pynum, "sum": section_sum, "round": section_round, "vlq": section_vlq}
-MANIFESTS = {"vlq": VEC_DIR / "vlq.sha256"}                  # the others use MANIFEST
+# ---- section cmd (task P1.10): Klipper's own MessageParser.create_command on invented commands -----------------------------------------
+
+CMD_DICT = ROOT / "host" / "test" / "kc" / "golden" / "skr2_dict.h"
+CMD_RANDOM = 380          # random valid-looking commands drawn after the one per message name
+CMD_PT_NAME = {"PT_uint32": "U32", "PT_int32": "I32", "PT_uint16": "U16", "PT_int16": "I16", "PT_byte": "Byte"}
+CMD_EDGE_INTS = [0, 1, 2, 127, 128, 255, 256, 65535, 65536, 2**31 - 1, 2**31, 2**32 - 1, 2**32, 2**35, 7127679999, 168000000, 2**62, I64_MAX]
+
+
+def load_skr2_dictionary_json():
+    """The dictionary JSON text inside host/test/kc/golden/skr2_dict.h: the raw string between R"KCD( and )KCD"."""
+    text = CMD_DICT.read_text()
+    a = text.index('R"KCD(') + len('R"KCD(')
+    b = text.index(')KCD"', a)
+    return text[a:b].encode()
+
+
+def cmd_int_text(rng, v):
+    """A notation that int(text, 0) reads as v: decimal (plain or with underscores), hex in either case, octal, binary, an optional '+'."""
+    m = abs(v)
+    k = rng.next() % 10
+    if k < 4:
+        body = str(m)
+    elif k == 4:
+        body = f"{m:_}"
+    elif k in (5, 6):
+        body = "0x" + format(m, "x")
+    elif k == 7:
+        body = "0X" + format(m, "X")
+    elif k == 8:
+        body = "0o" + format(m, "o")
+    else:
+        body = "0b" + format(m, "b")
+    if v < 0:
+        return "-" + body
+    return ("+" if rng.next() % 12 == 0 else "") + body
+
+
+def cmd_int_value(rng, tname):
+    """An integer for a parameter of integer type tname: no range check in Klipper, so clocks above 2^32 and negative values are in."""
+    k = rng.next() % 12
+    if k == 0:
+        v = CMD_EDGE_INTS[rng.next() % len(CMD_EDGE_INTS)]
+    elif k <= 2 and tname in ("U32", "I32"):
+        v = rng.next() >> (64 - (33 + rng.next() % 30))            # a clock of 33 to 62 bits
+    elif k == 3:
+        v = rng.next() % 16
+    else:
+        width = {"Byte": 8, "U16": 16, "I16": 15, "U32": 32, "I32": 31}[tname]
+        v = rng.next() >> (64 - (1 + rng.next() % width))
+    if (tname in ("I32", "I16") and rng.next() & 1) or rng.next() % 15 == 0:
+        v = -v
+    return v
+
+
+def cmd_buffer_text(rng):
+    """The hex text of a buffer argument: empty, even or odd digit counts, upper case, 0x prefix, a minus sign, underscores between bytes."""
+    k = rng.next() % 12
+    if k == 0:
+        return ""
+    n = 1 + rng.next() % (6 if k < 8 else 40)
+    if k == 11:
+        n = 100 + rng.next() % 56
+    digits = "".join("0123456789abcdef"[rng.next() & 15] for _ in range(2 * n))
+    form = rng.next() % 8
+    if form == 0:
+        digits = digits.upper()
+    elif form == 1:
+        digits = digits[1:]
+    elif form == 2:
+        digits = "0x" + digits
+    elif form == 3:
+        digits = "-" + digits
+    elif form == 4:
+        digits = "_".join(digits[i:i + 2] for i in range(0, len(digits), 2))
+    return digits
+
+
+def cmd_random_command(mp, p, rng, name):
+    m = p.messages_by_name[name]
+    args = []
+    for pname, t in m.param_names:
+        if isinstance(t, mp.Enumeration):
+            keys = sorted(k for k in t.enums if not any(c.isspace() for c in k))   # a key with a space cannot be written in a text command
+            val = keys[rng.next() % len(keys)] if keys else "x"
+        elif t.is_dynamic_string:
+            val = cmd_buffer_text(rng)
+        else:
+            val = cmd_int_text(rng, cmd_int_value(rng, CMD_PT_NAME[type(t).__name__]))
+        args.append(f"{pname}={val}")
+    for i in range(len(args) - 1, 0, -1):                               # Fisher-Yates: the order of arguments is free
+        j = rng.next() % (i + 1)
+        args[i], args[j] = args[j], args[i]
+    if args and rng.next() % 10 == 0:                                   # an earlier value of the same name, replaced by the later one
+        k = rng.next() % len(args)
+        pname = args[k].split("=", 1)[0]
+        args.insert(0, f"{pname}=zz")
+    sep = (" ", " ", " ", "  ", "\t", " \t ")[rng.next() % 6]
+    text = name + sep + sep.join(args) if args else name
+    if rng.next() % 12 == 0:
+        text = " " + text + " \n"
+    return text
+
+
+def file_cmd(mp):
+    p = mp.MessageParser()
+    p.process_identify(load_skr2_dictionary_json(), decompress=False)
+    rng = XorShift(PYNUM_SEED + 2)
+    lines, seen, first_token_with_bytes = [], set(), set()
+
+    def emit(cmd):
+        if cmd in seen:
+            return
+        seen.add(cmd)
+        try:
+            cmdlist = p.create_command(cmd)
+            if any(b > 255 for b in cmdlist):                           # a buffer over 255 bytes: Klipper returns a list holding its length (above 255), not bytes
+                return
+            data = bytes(cmdlist)
+            rec = {"cmd": cmd, "bytes": data.hex()}
+            parts = cmd.split()
+            if parts:
+                first_token_with_bytes.add(parts[0])
+        except mp.error as e:
+            rec = {"cmd": cmd, "err": str(e)}
+        lines.append(json.dumps(rec, separators=(",", ":")) + "\n")
+
+    # the cases the unit tests name, and the empty texts
+    for c in ["allocate_oids count=29", "allocate_oids count=0", "allocate_oids count=0x1d", "finalize_config crc=3912464276",
+              "finalize_config crc=942140474", "trsync_set_timeout oid=7 clock=7127679999", "queue_step oid=3 interval=12345 count=4 add=0",
+              "config_stepper oid=1 step_pin=PB5 dir_pin=PB4 invert_step=-1 step_pulse_ticks=0",
+              "trsync_start oid=7 report_clock=7085679999 report_ticks=12600000 expire_reason=4", "", "   ", " \t \n"]:
+        emit(c)
+    # the pinned integer notations (int(value, 0)) and the rest of the grammar, on a one-argument command
+    for lit in ["010", "0_1", "5_0", "+5", "0x", "0b11", "0o17", "29", "0B11", "0O17", "0X1F", "0x_1f", "0x1_f", "0b_1", "-1", "-0x1f", "00", "0_0",
+                "-0", "0", "-010", "0b", "0o", "0b2", "0o8", "0x1g", "1_", "_1", "1__0", "0x1_", "0x__1", "0x_", "5.0", "1e3", "abc", "", "+", "-",
+                "++5", "+-5", "0_x1", "1_000", "1_0_0", "0b1_0", "0o7_7", "0xA_b", "9223372036854775807", "-9223372036854775808",
+                "0x7fffffffffffffff", "-0x8000000000000000", "4294967295", "4294967296", "-4294967296", "000000", "-0_0", "0x00", "0X0",
+                "1 0", "1\x1c2"]:
+        emit("allocate_oids count=" + lit)
+    # buffers: int(value, 16) written as len(value)//2 bytes
+    head = "config_spi_shutdown oid=2 spi_oid=1 shutdown_msg="
+    for b in ["abc", "", "0x1f", "0a0b", "0X1F", "-1f", "-0001", "1", "0a_0b", "zz", "0x", "1_", "_ab", "0x_ab", "+ab", "-", "0x0", "00", "000",
+              "ABCDEF", "dead_beef", "00112233445566778899aabbccddeeff0102030405", "f" * 510, "f" * 511, "f" * 512, "f" * 509, "0" * 600,
+              "-" + "f" * 20, "-" + "0" * 20, "1" + "0" * 40]:
+        emit(head + b)
+    emit("debug_ping data=0a0b")
+    emit("identify_response offset=0 data=0a0b")
+    emit("identify offset=0 count=40")
+    # errors of every kind
+    for c in ["nosuch oid=1", "NOSUCH", "#output x", "queue_step oid=abc", "queue_step foo=1", "queue_step oid", "queue_step =1", "queue_step oid=1",
+              "queue_step", "queue_step oid=1 interval=2 count=3 add=4 extra=5", "queue_step oid=1 oid=2 interval=2 count=3 add=4",
+              "queue_step oid=zz oid=2 interval=2 count=3 add=4", "queue_step oid=2 oid=zz interval=2 count=3 add=4",
+              "queue_step oid==1 interval=2 count=3 add=4", "queue_step oid= 1 interval=2 count=3 add=4",
+              "queue_step oid=1 interval=2 count=3 add=4 ", "  queue_step\toid=1\x1cinterval=2\x1fcount=3 add=4\n",
+              "config_stepper oid=1 step_pin=PZ9 dir_pin=PB4 invert_step=0 step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin=PB5 dir_pin=PZ9 invert_step=0 step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin=pb5 dir_pin=PB4 invert_step=0 step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin=5 dir_pin=PB4 invert_step=0 step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin= dir_pin=PB4 invert_step=0 step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin=PZ9 dir_pin=PB4 invert_step=x step_pulse_ticks=0",
+              "config_stepper oid=1 step_pin=PI15 dir_pin=PA0 invert_step=1 step_pulse_ticks=2",
+              "config_stepper oid=1 step_pin=ADC_TEMPERATURE dir_pin=PE7 invert_step=1 step_pulse_ticks=2",
+              "shutdown clock=1 static_string_id=Invalid command", "shutdown clock=1 static_string_id=Invalid", "shutdown clock=1 static_string_id=",
+              "allocate_oids count=1 count=29", "allocate_oids count=zz count=29", "allocate_oids count=29 count=zz", "allocate_oids foo=1",
+              "allocate_oids count", "allocate_oids count=29 foo", "allocate_oids oid=1", "allocate_oids   ", "allocate_oids\x1ccount=29",
+              "allocate_oids count=\x1c29"]:
+        emit(c)
+    # one random valid-looking line per message (commands and responses), then random draws
+    names = sorted(p.messages_by_name)
+    for name in names:
+        emit(cmd_random_command(mp, p, rng, name))
+    for _ in range(CMD_RANDOM):
+        emit(cmd_random_command(mp, p, rng, names[rng.next() % len(names)]))
+    return "".join(lines), first_token_with_bytes
+
+
+def section_cmd():
+    mp = load_msgproto()
+    text, encoded = file_cmd(mp)
+    commands = json.loads(load_skr2_dictionary_json())["commands"]
+    missing = sorted(k.split()[0] for k in commands if k.split()[0] not in encoded)
+    if missing or text.count("\n") < 400:
+        sys.stderr.write(f"gen_vectors: cmd section: {text.count(chr(10))} lines, commands without an encoded line: {missing}\n")
+        sys.exit(3)
+    return {"vlq/cmd_encode.jsonl": text.encode()}
+
+
+SECTIONS = {"libm": section_libm, "pynum": section_pynum, "sum": section_sum, "round": section_round, "vlq": section_vlq, "cmd": section_cmd}
+MANIFESTS = {"vlq": VEC_DIR / "vlq.sha256", "cmd": VEC_DIR / "vlq.sha256"}   # vlq and cmd share one manifest; the others use MANIFEST
 
 
 def sha256(b):
