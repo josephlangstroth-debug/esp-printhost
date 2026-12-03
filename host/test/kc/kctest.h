@@ -60,6 +60,19 @@ inline std::string show(const std::vector<std::string>& v) {
     return r + "]";
 }
 
+// eq: a == b without -Wsign-compare trouble. Two integral operands (not bool) of different signedness compare by mathematical value
+// (a negative value never equals an unsigned one); every other pair uses plain operator==.
+template <class A, class B>
+inline bool eq(const A& a, const B& b) {
+    if constexpr (std::is_integral<A>::value && std::is_integral<B>::value && !std::is_same<A, bool>::value && !std::is_same<B, bool>::value
+                  && std::is_signed<A>::value != std::is_signed<B>::value) {
+        if constexpr (std::is_signed<A>::value) return a >= 0 && static_cast<std::make_unsigned_t<A>>(a) == b;
+        else return b >= 0 && a == static_cast<std::make_unsigned_t<B>>(b);
+    } else {
+        return a == b;
+    }
+}
+
 inline uint64_t bits_of(double d) { uint64_t u; std::memcpy(&u, &d, sizeof u); return u; }
 inline std::string show_bits(double d) { char b[64]; std::snprintf(b, sizeof b, "%a (bits 0x%016llx)", d, (unsigned long long)bits_of(d)); return b; }
 }  // namespace kct
@@ -67,10 +80,11 @@ inline std::string show_bits(double d) { char b[64]; std::snprintf(b, sizeof b, 
 #define KC_TEST(name)  static void kct_##name(); static ::kct::Reg kct_reg_##name(#name, kct_##name, __FILE__); static void kct_##name()
 #define KC_SKIP(why)   do { ::kct::skip(why); return; } while (0)   // only inside KC_TEST bodies (return type void)
 
-// each side keeps its own deduced type (mixed pairs such as std::string and const char*, or long long and int, compile)
+// each side keeps its own deduced type (mixed pairs such as std::string and const char*, or long long and int, compile; integer pairs of
+// different signedness, such as v.size() and 0 or an int and a size_t, compare by value through kct::eq, so -Wsign-compare stays quiet)
 #define KC_CHECK_EQ(a, b) do { \
     auto&& kct_a_ = (a); auto&& kct_b_ = (b); \
-    if (kct_a_ == kct_b_) g_pass++; \
+    if (::kct::eq(kct_a_, kct_b_)) g_pass++; \
     else { g_fail++; printf("FAIL %s:%d  KC_CHECK_EQ(%s, %s): %s != %s\n", __FILE__, __LINE__, #a, #b, \
                             ::kct::show(kct_a_).c_str(), ::kct::show(kct_b_).c_str()); } } while (0)
 
