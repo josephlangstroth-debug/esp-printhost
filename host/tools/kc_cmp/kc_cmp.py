@@ -347,7 +347,7 @@ def build_parser():
     n.add_argument('--dir', required=True)
     n.add_argument('--dict', required=True)
     z = sub.add_parser('neg-suite', help='apply the 36 mutations of neg_suite.py to an invented stream; each must make compare fail')
-    z.add_argument('--out', help='keep the generated reference and mutated directories here (default: a temporary directory)')
+    z.add_argument('--out', help='keep the generated reference and mutated directories here; must be new, empty or a directory an earlier neg-suite run created (default: a temporary directory)')
     return p
 
 
@@ -367,7 +367,10 @@ def main(argv=None):
             return kc_chan.main(['normalise', '--dir', a.dir, '--dict', a.dict])
         if a.cmd == 'neg-suite':
             import neg_suite
-            lines, rc = neg_suite.main(a.out)
+            try:
+                lines, rc = neg_suite.main(a.out)
+            except neg_suite.OutDirError as e:
+                raise Usage('neg-suite --out: %s' % e)
             _emit(lines)
             return rc
         if a.cmd == 'manifest':

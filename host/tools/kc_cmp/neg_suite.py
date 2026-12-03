@@ -8,6 +8,8 @@
   MUTATIONS                         36 tuples (id, name, mutate_fn, expected); mutate_fn(copy of the stream) mutates that copy and returns it
   run(out_dir) -> (stdout lines, exit code)
 
+`run` owns <out> only when it is new, empty or holds the marker file `.kc-neg-suite` that an earlier run wrote there: it rewrites ref/,
+got/ and refs.sha256 in it. Any other non-empty directory (host/test/kc, say) is refused (OutDirError, exit 2 from the CLI), untouched.
 `run` builds the stream in <out>/ref/neg, checks that reference versus reference passes (with a correct manifest), then copies it to
 <out>/got/<id> for each mutation, applies the mutation and runs the real `kc_cmp.py compare` CLI (kc_cmp.main) on the pair. A mutation is
 rejected when the exit code is 1 (3 for N30, the stale manifest) and, where `expected` is a tag, that tag is in the output. Options that a
@@ -470,8 +472,30 @@ def compare_dirs(ref, got, manifest=None):
     return rc, out.getvalue(), err.getvalue()
 
 
+OUT_MARKER = '.kc-neg-suite'
+
+
+class OutDirError(Exception):
+    """--out names a directory that neg-suite did not create: it would delete ref/ and got/ there and overwrite refs.sha256."""
+
+
+def claim_out_dir(out_dir):
+    """Make `out_dir` ours: create it (with a marker file) when it is absent or empty; accept it when it already holds the marker;
+    refuse anything else (a non-empty directory the suite did not create, such as host/test/kc, or a non-directory)."""
+    if os.path.lexists(out_dir) and (os.path.islink(out_dir) or not os.path.isdir(out_dir)):
+        raise OutDirError('%s is not a plain directory' % out_dir)
+    marker = os.path.join(out_dir, OUT_MARKER)
+    if os.path.isdir(out_dir) and os.listdir(out_dir) and not os.path.isfile(marker):
+        raise OutDirError('%s is not empty and was not created by neg-suite (no %s file); name a new or empty directory' % (out_dir, OUT_MARKER))
+    os.makedirs(out_dir, exist_ok=True)
+    if not os.path.isfile(marker):
+        _write_lines(marker, ['kc_cmp neg-suite scratch directory: ref/, got/ and refs.sha256 below are rewritten on every run'])
+
+
 def run(out_dir):
-    """Run the whole suite below `out_dir`. Returns (stdout lines, exit code)."""
+    """Run the whole suite below `out_dir`, which must be new, empty or marked by an earlier run (OutDirError otherwise).
+    Returns (stdout lines, exit code)."""
+    claim_out_dir(out_dir)
     for sub in ('ref', 'got'):
         shutil.rmtree(os.path.join(out_dir, sub), ignore_errors=True)
     ref = build_stream(os.path.join(out_dir, 'ref', REF_ID))
@@ -508,5 +532,4 @@ def main(out_dir=None):
             return run(tmp)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(out_dir, exist_ok=True)
     return run(out_dir)

@@ -83,6 +83,50 @@ class Case(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(out_dir, 'got', mid, 'm.jsonl')), mid)
         self.assertEqual(run(['neg-suite', '--out', out_dir])[0], 0)          # a rerun into the same directory starts clean
 
+    def test_out_accepts_an_existing_empty_directory(self):
+        out_dir = os.path.join(self.tmp, 'empty')
+        os.mkdir(out_dir)
+        self.assertEqual(run(['neg-suite', '--out', out_dir])[0], 0)
+        self.assertTrue(os.path.isfile(os.path.join(out_dir, neg_suite.OUT_MARKER)))
+
+    def test_out_refuses_a_non_empty_directory_it_did_not_create(self):
+        # a stand-in for host/test/kc: committed references, a real manifest, and a directory named like ours
+        victim = os.path.join(self.tmp, 'kc')
+        os.makedirs(os.path.join(victim, 'ref', 'w1'))
+        os.makedirs(os.path.join(victim, 'got'))
+        files = {'ref/w1/m.jsonl': b'real reference\n', 'got/keep.txt': b'keep\n', 'refs.sha256': b'real manifest\n', 'notes.txt': b'x\n'}
+        for rel, data in files.items():
+            with open(os.path.join(victim, rel), 'wb') as f:
+                f.write(data)
+        before = tree(victim)
+        err, out_io = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out_io):
+            rc = kc_cmp.main(['neg-suite', '--out', victim])
+        self.assertEqual(rc, 2)
+        self.assertEqual(out_io.getvalue(), '')
+        self.assertIn('not created by neg-suite', err.getvalue())
+        self.assertEqual(tree(victim), before)                                # nothing deleted, nothing overwritten, no marker added
+
+    def test_out_refuses_a_file_or_a_symlink(self):
+        path = os.path.join(self.tmp, 'afile')
+        with open(path, 'w') as f:
+            f.write('x')
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(run(['neg-suite', '--out', path])[0], 2)
+            link = os.path.join(self.tmp, 'alink')
+            os.symlink(self.tmp, link)
+            self.assertEqual(run(['neg-suite', '--out', link])[0], 2)
+
+    def test_run_itself_refuses_an_unmarked_directory(self):
+        victim = os.path.join(self.tmp, 'direct')
+        os.makedirs(os.path.join(victim, 'ref'))
+        with open(os.path.join(victim, 'refs.sha256'), 'w') as f:
+            f.write('real\n')
+        with self.assertRaises(neg_suite.OutDirError):
+            neg_suite.run(victim)
+        with open(os.path.join(victim, 'refs.sha256')) as f:
+            self.assertEqual(f.read(), 'real\n')
+
     def test_a_broken_rule_is_reported(self):
         with mock.patch.object(rules, 'check_m', return_value=[]):
             rc, out = run(['neg-suite'])
