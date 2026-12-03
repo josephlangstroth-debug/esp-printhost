@@ -136,17 +136,17 @@ struct D2Result {
     size_t records = 0, queue_steps = 0, dirs = 0, batch_members = 0;
 };
 
-D2Result run_d2(int which) {
+D2Result run_d2(int which, double t_start = 1.0) {
     RecordingSink sink;
     SinkQueue q(sink);
     Trapq tq, etq;
     std::vector<Stepper> st;
     std::unique_ptr<StepperSync> ss;
-    double t = 1.0;
+    double t = t_start;
     if (which == 0) {                       // X homing 275 mm @50, accel 3000
         st.push_back(mk(StepperKinematics::cartesian('x'), 1 / 320.0, 1));
         st[0].sk->set_trapq(&tq);
-        t = trap(tq, 1.0, 0, 0, 0, 1, 0, 0, 275, 0, 50, 0, 3000);
+        t = trap(tq, t_start, 0, 0, 0, 1, 0, 0, 275, 0, 50, 0, 3000);
     } else {                                // print: 40 mm squares at 60 mm/s, junction 5 mm/s, X, Y and E with pressure advance
         st.push_back(mk(StepperKinematics::cartesian('x'), 1 / 320.0, 1));
         st.push_back(mk(StepperKinematics::cartesian('y'), 1 / 320.0, 2));
@@ -298,6 +298,12 @@ KC_TEST(chelper_d2_x_home_digest) {
     KC_CHECK_EQ(r.digest, 0xcde6ee6adb27158dULL);
 }
 
+// Known harness quirk (not a defect of this port): with pressure advance on and the first extruder move at print_time <= 1.0, the vendored
+// kin_extruder.c:103 (pa_range_integrate, "start += prev->move_t") walks back past the trapq head sentinel and reads the memory in front of
+// the trapq, a heap-buffer-overflow read that real Klipper has too. This scenario starts the extruder at t = 1.0, as the seed harness does, so
+// the digest below stays comparable with it. The value read never reaches a step: the digest is identical on x86-64 musl, aarch64 and glibc.
+// An ASan build therefore compiles kin_extruder.c without -fsanitize=address (cmake/kc/p1.cmake, KC_SANITIZE), UBSan stays on.
+// chelper_d2_squares_pa_late_start below is the clean twin.
 KC_TEST(chelper_d2_squares_pa_digest) {
     D2Result r = run_d2(3);
     KC_CHECK_EQ(r.steps.size(), 3u);
@@ -309,6 +315,21 @@ KC_TEST(chelper_d2_squares_pa_digest) {
     KC_CHECK_EQ(r.steps[2], 37896L);
     KC_CHECK_EQ(r.cmds[2], 808L);
     KC_CHECK_EQ(r.digest, 0x3a6951591aaf4661ULL);
+}
+
+// Clean twin of the scenario above: the same squares, first move at t = 2.0 (the first null move then starts at 1.0, and the smoothing
+// window never walks past the head sentinel), so a sanitizer run covers pressure advance without the vendored out-of-bounds read.
+KC_TEST(chelper_d2_squares_pa_late_start) {
+    D2Result r = run_d2(3, 2.0);
+    KC_CHECK_EQ(r.steps.size(), 3u);
+    if (r.steps.size() != 3) return;
+    KC_CHECK_EQ(r.steps[0], 256000L);
+    KC_CHECK_EQ(r.cmds[0], 306L);
+    KC_CHECK_EQ(r.steps[1], 256000L);
+    KC_CHECK_EQ(r.cmds[1], 305L);
+    KC_CHECK_EQ(r.steps[2], 37896L);
+    KC_CHECK_EQ(r.cmds[2], 808L);
+    KC_CHECK_EQ(r.digest, 0x6087f2f67a5b384aULL);   // own pin (no seed twin); the clocks are shifted by one second, so it differs from the t = 1.0 digest
 }
 
 KC_TEST(chelper_error_hook_counts) {

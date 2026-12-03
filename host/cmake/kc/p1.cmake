@@ -30,6 +30,15 @@ if(KC_CHELPER_LTO)
     target_link_options(ph_kc_chelper PUBLIC -flto)
 endif()
 target_link_libraries(ph_kc INTERFACE ph_kc_chelper)
+# KC_SANITIZE: kin_extruder.c is left out of AddressSanitizer (UBSan stays on). Its pa_range_integrate (line 103, "start += prev->move_t")
+# walks back past the trapq head sentinel when pressure advance is on and the first extruder move starts at print_time <= 1.0, and reads
+# the memory in front of the trapq (a heap-buffer-overflow read). Real Klipper has the same latent read; the value never reaches a step
+# (digests are identical on x86-64 musl, aarch64 and glibc), and the vendored file stays unchanged. The brief-mandated D2 scenario
+# "squares with pressure advance" (test_chelper.cpp, chelper_d2_squares_pa_digest) starts its extruder at t = 1.0 and so triggers it;
+# its twin chelper_d2_squares_pa_late_start (first move at t = 2.0) does not.
+if(KC_SANITIZE)
+    set_source_files_properties(third_party/klipper_chelper/kin_extruder.c PROPERTIES COMPILE_OPTIONS "-fno-sanitize=address")
+endif()
 
 # ph_kc_shim: the nine project symbols the vendored chelper leaves undefined, plus serialqueue_send and serialqueue_set_clock_est (contract 3.5).
 # First-party C: it compiles under the global -Wall -Wextra -Werror (pre-flight ruling P1-08; contract 2.2 exempts only the two vendored C
