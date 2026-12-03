@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generator of the committed numerics vectors (contract 4.7, V1) under host/test/kc/vectors/num/.
 
-    gen_vectors.py --section libm|pynum|sum|round [--check | --update]
+    gen_vectors.py --section libm|pynum|sum|round|vlq [--check | --update]
 
 Runs in the noble sandbox (CPython 3.12.3, glibc 2.39) through host/tools/kc_ref/kc_noble.sh, never on the laptop. The manifest
 host/test/kc/vectors/num.sha256 has the first line "# python 3.12.3" and then "<sha256>  num/<file>" lines in bytewise order.
@@ -46,6 +46,14 @@ overflow with a non-finite compensation, nan and inf) and 3,000 xorshift64* list
 Section round (task P1.5): py_round.jsonl, round(x, n) of CPython 3.12.3: exact ties on both sides of the point with the doubles next to them, the
 three sites of Klipper (bed_mesh.py:680, 1404 and 1498: n = 2 and 6), the edges of n (323, 324, -308, -309) and 3,000 xorshift64* draws (seed
 20261202, x = u * 1000, n = next() % 7). A result that rounds up out of range is an error line ("Overflow", "rounded value too large to represent").
+
+Section vlq (task P1.8): vlq/encode.jsonl and vlq/decode.jsonl, made by Klipper's own msgproto.py (PT_uint32, PT_int32, PT_uint16, PT_int16 and
+PT_byte .encode / .parse) on invented values; their manifest is host/test/kc/vectors/vlq.sha256 (the other sections use num.sha256). msgproto.py
+is read from ${KC_KLIPPER:-/shared/home/hpc/ratos-esp/s2u/klipper/klippy} and used only when its sha256 is 6175fb2b...5ed0. Encode lines
+{"pt","v","bytes"}: the edge values of the five range tests and of every power of two up to the int64 limits under every PT, then 1,500
+xorshift64* draws of 1 to 63 bits. Decode lines {"pt","bytes","out"}: canonical encodings under every PT, non-minimal, padded and trailing-byte
+forms, random complete quantities of up to 12 bytes, every single byte below 0x80 (a signed result outside int64 is left out). The section
+fails (exit 3) when the pinned line {"pt":"Byte","bytes":"7f","out":4294967295} is missing from the decode file.
 """
 import argparse
 import concurrent.futures
@@ -62,7 +70,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent                 # <root>/host/tools/kc_num
 ROOT = HERE.parents[2]
 VEC_DIR = ROOT / "host" / "test" / "kc" / "vectors"
-MANIFEST = VEC_DIR / "num.sha256"
+MANIFEST = VEC_DIR / "num.sha256"                         # the manifest of every section but vlq (each section has one manifest, MANIFESTS below)
 MANIFEST_FIRST = "# python 3.12.3"
 RUN_REF = HERE / "run_ref.sh"
 
@@ -761,18 +769,159 @@ def section_round():
     return {"num/py_round.jsonl": file_round().encode()}
 
 
-SECTIONS = {"libm": section_libm, "pynum": section_pynum, "sum": section_sum, "round": section_round}
+# ---- section vlq (task P1.8): Klipper's own msgproto.py PT_*.encode / PT_*.parse on invented values -----------------------------------
+
+MSGPROTO_SHA256 = "6175fb2bb0063902a6ff32b65c458a33f15b6599ba6f7ce86ed25fc24bee5ed0"
+VLQ_PTS = ("U32", "I32", "U16", "I16", "Byte")
+VLQ_CLASS = {"U32": "PT_uint32", "I32": "PT_int32", "U16": "PT_uint16", "I16": "PT_int16", "Byte": "PT_byte"}
+VLQ_PINNED = {"pt": "Byte", "bytes": "7f", "out": 4294967295}      # %c of invert_step in P1.9's dict_decode_masks_and_formats
+I64_MIN, I64_MAX = -(1 << 63), (1 << 63) - 1
+
+
+def load_msgproto():
+    """Klipper's msgproto.py at ${KC_KLIPPER:-/shared/home/hpc/ratos-esp/s2u/klipper/klippy}, loaded only when its bytes have the pinned sha256."""
+    import importlib.util
+    tree = os.environ.get("KC_KLIPPER") or "/shared/home/hpc/ratos-esp/s2u/klipper/klippy"
+    path = os.path.join(tree, "msgproto.py")
+    try:
+        data = open(path, "rb").read()
+    except OSError as e:
+        sys.stderr.write(f"gen_vectors: cannot read {path}: {e}\n")
+        sys.exit(3)
+    if sha256(data) != MSGPROTO_SHA256:
+        sys.stderr.write(f"gen_vectors: {path} has sha256 {sha256(data)}, not the pinned {MSGPROTO_SHA256}\n")
+        sys.exit(3)
+    spec = importlib.util.spec_from_file_location("kc_klipper_msgproto", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def vlq_encode_values():
+    """Invented integers: the five range tests of PT_uint32.encode with their neighbours, every power of two and its neighbours up to the int64
+    limits, the clock-sized values above 2^32 (SPEC 5.4.4), and a few round numbers."""
+    bounds = [0x60, -0x20 - 1, -0x20, 0x3000, -0x1000 - 1, -0x1000, 0x180000, -0x80000 - 1, -0x80000, 0xc000000, -0x4000000 - 1, -0x4000000]
+    vs = [0, 1, -1, 2, -2, 95, 96, -32, -33, 12287, 12288, 1572863, 1572864, 201326591, 201326592, 4294967295, 2832712703, 7127679999,
+          7085679999, 34359738368, 168000000, 60, 1000, I64_MIN, I64_MAX, I64_MIN + 1, I64_MAX - 1]
+    for b in bounds:
+        vs += [b - 1, b, b + 1]
+    for k in range(1, 64):
+        for s in (1, -1):
+            vs += [s * (1 << k) - 1, s * (1 << k), s * (1 << k) + 1]
+    return [v for v in dict.fromkeys(vs) if I64_MIN <= v <= I64_MAX]
+
+
+def vlq_random_values(rng, n):
+    out = []
+    for _ in range(n):
+        nbits = 1 + rng.next() % 63
+        v = rng.next() >> (64 - nbits)
+        out.append(-v if rng.next() & 1 else v)
+    return out
+
+
+def vline_pt(pt, key, value, bytes_hex, out=None):
+    d = {"pt": pt}
+    if key is not None:
+        d[key] = value
+    d["bytes"] = bytes_hex
+    if out is not None:
+        d["out"] = out
+    return json.dumps(d, separators=(",", ":")) + "\n"
+
+
+def file_vlq_encode(mp):
+    enc = {pt: getattr(mp, VLQ_CLASS[pt])() for pt in VLQ_PTS}
+    lines = []
+
+    def emit(pt, v):
+        out = []
+        enc[pt].encode(out, v)
+        lines.append(json.dumps({"pt": pt, "v": v, "bytes": bytes(out).hex()}, separators=(",", ":")) + "\n")
+
+    for v in vlq_encode_values():                      # every edge value under every integer PT (the subclasses inherit encode)
+        for pt in VLQ_PTS:
+            emit(pt, v)
+    rng = XorShift(PYNUM_SEED)
+    for i, v in enumerate(vlq_random_values(rng, 1500)):
+        emit(VLQ_PTS[i % 5], v)
+    return "".join(lines)
+
+
+def file_vlq_decode(mp):
+    par = {pt: getattr(mp, VLQ_CLASS[pt])() for pt in VLQ_PTS}
+    lines, seen = [], set()
+
+    def emit(pt, data):
+        key = (pt, bytes(data))
+        if key in seen:
+            return
+        v, pos = par[pt].parse(bytes(data), 0)
+        assert pos <= len(data)
+        if par[pt].signed and not (I64_MIN <= v <= I64_MAX):
+            return                                      # CPython's int outgrows int64; the C++ port wraps there (header comment)
+        seen.add(key)
+        lines.append(json.dumps({"pt": pt, "bytes": bytes(data).hex(), "out": v}, separators=(",", ":")) + "\n")
+
+    canon = {}
+    for v in vlq_encode_values():
+        out = []
+        par["U32"].encode(out, v)
+        canon[v] = bytes(out)
+    for v, b in canon.items():                          # canonical encodings (negative ones included) under every PT, signed and masked
+        for pt in VLQ_PTS:
+            emit(pt, b)
+    emit("I32", bytes.fromhex("9ac6df877f"))             # the Klipper values the unit tests name
+    emit("U32", bytes.fromhex("9ac6df877f"))
+    emit(VLQ_PINNED["pt"], bytes.fromhex(VLQ_PINNED["bytes"]))
+    rng = XorShift(PYNUM_SEED + 1)
+    vals = list(canon)
+    for i in range(1200):                               # non-minimal encodings: redundant 0x80 groups in front, and a continuation chain of 0xff
+        b = canon[vals[rng.next() % len(vals)]]
+        pre = rng.next() % 4
+        kind = rng.next() % 3
+        if kind == 0:
+            b = b"\x80" * pre + b                        # zero padding groups
+        elif kind == 1:
+            b = b"\xff" * pre + b                        # the 0x7f groups in front: negative values with padding
+        else:
+            b = b + bytes([rng.next() & 0xff])           # trailing bytes after a complete quantity are not read
+        emit(VLQ_PTS[i % 5], b)
+    for i in range(1200):                               # random complete quantities of 1 to 9 bytes (more for the unsigned PTs, which mask)
+        pt = VLQ_PTS[i % 5]
+        n = 1 + rng.next() % (12 if pt in ("U32", "U16", "Byte") else 9)
+        b = bytes((rng.next() & 0x7f) | 0x80 for _ in range(n - 1)) + bytes([rng.next() & 0x7f])
+        emit(pt, b)
+    for b in range(128):                                # every single-byte quantity under every PT: the sign-extension test (c & 0x60) == 0x60
+        for pt in VLQ_PTS:
+            emit(pt, bytes([b]))
+    return "".join(lines)
+
+
+def section_vlq():
+    mp = load_msgproto()
+    enc, dec = file_vlq_encode(mp), file_vlq_decode(mp)
+    pinned = json.dumps(VLQ_PINNED, separators=(",", ":")) + "\n"
+    # the pinned decode line must be there: it is the %c value that P1.9's dict_decode_masks_and_formats prints for invert_step
+    if pinned not in dec:
+        sys.stderr.write(f"gen_vectors: the pinned line {pinned.strip()} is missing from vlq/decode.jsonl\n")
+        sys.exit(3)
+    return {"vlq/encode.jsonl": enc.encode(), "vlq/decode.jsonl": dec.encode()}
+
+
+SECTIONS = {"libm": section_libm, "pynum": section_pynum, "sum": section_sum, "round": section_round, "vlq": section_vlq}
+MANIFESTS = {"vlq": VEC_DIR / "vlq.sha256"}                  # the others use MANIFEST
 
 
 def sha256(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def read_manifest():
+def read_manifest(path):
     """Return (header lines, {key: sha})."""
     head, ent = [], {}
-    if MANIFEST.exists():
-        for line in MANIFEST.read_text().splitlines():
+    if path.exists():
+        for line in path.read_text().splitlines():
             if line.startswith("#"):
                 head.append(line)
             elif line.strip():
@@ -781,10 +930,10 @@ def read_manifest():
     return head, ent
 
 
-def write_manifest(head, ent):
+def write_manifest(path, head, ent):
     head = [h for h in head if h != MANIFEST_FIRST]
     text = "\n".join([MANIFEST_FIRST] + head + [f"{ent[k]}  {k}" for k in sorted(ent, key=lambda s: s.encode())]) + "\n"
-    MANIFEST.write_text(text)
+    path.write_text(text)
 
 
 def main():
@@ -800,19 +949,20 @@ def main():
     if "KC_WORK" not in os.environ:
         sys.stderr.write("gen_vectors: KC_WORK is not set (run it through kc_noble.sh)\n")
         return 3
+    manifest = MANIFESTS.get(a.section, MANIFEST)
     files = SECTIONS[a.section]()
     nlines = {k: v.count(b"\n") for k, v in files.items()}
     if a.update:
-        head, ent = read_manifest()
+        head, ent = read_manifest(manifest)
         for k, v in files.items():
             (VEC_DIR / k).parent.mkdir(parents=True, exist_ok=True)
             (VEC_DIR / k).write_bytes(v)
             ent[k] = sha256(v)
-        write_manifest(head, ent)
+        write_manifest(manifest, head, ent)
         print(f"updated: {a.section} {len(files)} files, {sum(nlines.values())} lines")
         return 0
     if a.check:
-        _, ent = read_manifest()
+        _, ent = read_manifest(manifest)
         bad = []
         for k, v in files.items():
             p = VEC_DIR / k
@@ -822,8 +972,8 @@ def main():
                 bad.append(f"{k}: differs from the regenerated file")
             if ent.get(k) != sha256(v):
                 bad.append(f"{k}: manifest line missing or not the sha256 of the regenerated file")
-        if not MANIFEST.exists() or MANIFEST.read_text().splitlines()[:1] != [MANIFEST_FIRST]:
-            bad.append(f"{MANIFEST.name}: first line is not '{MANIFEST_FIRST}'")
+        if not manifest.exists() or manifest.read_text().splitlines()[:1] != [MANIFEST_FIRST]:
+            bad.append(f"{manifest.name}: first line is not '{MANIFEST_FIRST}'")
         if bad:
             for b in bad:
                 print("FAIL: " + b)
