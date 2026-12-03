@@ -32,7 +32,8 @@ processes (the result does not depend on that).
 Section pynum (task P1.4): the CPython 3.12.3 results of the pynum core functions, no reference binary needed: py_pow, py_pow2,
 py_pow2_feed_differs (every F in 1..60000 with (F/60)**2 != x*x, the line carries "F"), py_math_pow, py_exp, py_log, py_sqrt, py_div,
 py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(s*freq), contract 4.7), py_int_round (int(x+.5)), py_floordiv_i,
-py_mod_i. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
+py_mod_i. The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
+contract 4.7) in the manifest: --update hashes the file as it is, --check verifies the hash; it is never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
 kind is compared.
@@ -605,7 +606,15 @@ def section_pynum():
         "py_int": file_int(), "py_int_clock": file_int_clock(), "py_int_round": file_int_round(),
         "py_floordiv_i": file_int2("py_floordiv_i", lambda a, b: a // b), "py_mod_i": file_int2("py_mod_i", lambda a, b: a % b),
     }
-    return {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
+    out = {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
+    # the hand-written recorded-input fixture (task P1.6) is never regenerated: it joins the section only so that --update hashes it and
+    # --check verifies the hash
+    fixture = VEC_DIR / "num" / "recorded_fixture.jsonl"
+    if not fixture.exists():
+        sys.stderr.write(f"gen_vectors: {fixture} is missing (it is hand-written and committed)\n")
+        sys.exit(3)
+    out["num/recorded_fixture.jsonl"] = fixture.read_bytes()
+    return out
 
 
 # ---- sections sum and round (task P1.5) --------------------------------------------------------------------------------------------

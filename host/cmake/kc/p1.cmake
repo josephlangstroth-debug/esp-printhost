@@ -72,9 +72,21 @@ kc_target(ph_kc_pynum)
 target_link_libraries(ph_kc_pynum PUBLIC ph_kc_libm)
 target_link_libraries(ph_kc INTERFACE ph_kc_pynum)
 
-# kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_).
+# ph_kc_codec: SHA-256, and later the PyVlq, dictionary, command and M-record codecs (src/kc/codec/*.cpp, contract 1.3), with the host's own
+# wire, msgproto and json_mini leaves that the codec builds on. Later tasks add files to the directory, not to this list.
+file(GLOB KC_CODEC_SRCS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/kc/codec/*.cpp)
+list(SORT KC_CODEC_SRCS)
+add_library(ph_kc_codec STATIC ${KC_CODEC_SRCS} src/wire.cpp src/msgproto.cpp src/json_mini.cpp)
+kc_target(ph_kc_codec)
+target_link_libraries(ph_kc INTERFACE ph_kc_codec)
+
+# kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_ numstream_).
 # Later tasks append their libraries to LIBS.
-kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm)
+kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm ph_kc_codec)
 # kc_pow_fma, kc_exp_fma and kc_log_fma (libm_fma.c) are declared weak in test/kc/p1/p1util.h, and a weak reference does not extract an archive member:
 # force the three symbols in, so the vector runner finds them (a missing definition then fails the test by name instead of linking a null pointer).
 target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefined=kc_exp_fma -Wl,--undefined=kc_log_fma)
+
+# kc_num_stream: the C++ side of the numerics sweeps (contract 4.7, 5.3); kc_tool_exe applies the kc flags itself. numstream.h is header-only and
+# shared with test_numstream.cpp.
+kc_tool_exe(kc_num_stream SOURCES test/kc/p1/num_stream_main.cpp LIBS ph_kc_pynum ph_kc_codec)
