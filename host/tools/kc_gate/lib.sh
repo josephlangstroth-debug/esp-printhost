@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Stage tables and helpers of the kc gate dispatcher (host/tools/kc_gate.sh). Sourced, never run. Contract 5.4 and amendments 3, 45, 50, 54, 56.
+#
+# Stage protocol. KC_STAGES_<G> below lists the stage names of gate <G> in the order of contract 5.4. A gate script
+# host/tools/kc_gate/<g0|g1|g2|g3|gchip>.sh defines one function stage_<G>_<name> per stage that is not shared (stage_G0_inputs, stage_GCH_qemu).
+# It prints table lines that end in [ok] or [FAIL: <criterion>]. The stages `paths` and `old` are shared and implemented here
+# (kc_stage_paths, kc_stage_old). A stage passes iff its function returns 0, prints at least one line ending [ok] (a kc_partial note counts)
+# and prints no [FAIL; a missing function prints [FAIL: stage not implemented]. A job that is killed (non-zero status) or silent (no line)
+# therefore fails the stage. The dispatcher's variables DRY (1 = print commands only), BRANCH (1 = --branch), LOG (a scratch directory), GP
+# (the job prefix, exported as GATE_PREFIX too), ROOT and TOOLS are visible to every function.
+#
+# Helpers for the gate scripts:
+#   kc_run <cmd...>                          print "+ <cmd>"; under --dry-run do nothing more, else run it and return its status (run() of gate.sh)
+#   kc_jt <name> "<targets>" "<cmd>" [<out>] one host/tools/jogelab-test.sh job; the node comes from the environment (JOGELAB_NODE=macstudio kc_jt ...,
+#                                            default jogewindows), CPUS and MEM from the table of contract 6.3 unless both JOGELAB_CPUS and
+#                                            JOGELAB_MEM are already set in the call's environment; the three reach that one job only. The job's
+#                                            output goes to <out> (default $LOG/<name>.out); the lines after the run marker are printed. A job that
+#                                            exits non-zero prints "[FAIL: ...]" and returns its status. A run string with a single quote is
+#                                            refused (jogelab-test.sh would truncate it).
+#   kc_noble <args...>                       host/tools/kc_ref/kc_noble.sh with the CLI of contract 5.3, through kc_run
+#   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
+# Test knobs (KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, ...) are filtered by the dispatcher, which honours them only with KC_GATE_TEST=1.
+
+KC_GATES="G0 G1 G2 G3 GCH"
+KC_STAGES_G0="inputs selftest virtual real roundtrip rounding sensitivity manifest paths old"
+KC_STAGES_G1="build unit vectors sweep recorded aarch64 lint paths old"
+KC_STAGES_G2="build replay twin lto aarch64 paths old"
+KC_STAGES_G3="build unit python cpp sanitizers crosscheck paths old"
+KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
+
+# gate id -> gate script file name
+kc_gate_script() {
+	case $1 in
+		G0) echo g0.sh ;; G1) echo g1.sh ;; G2) echo g2.sh ;; G3) echo g3.sh ;; GCH) echo gchip.sh ;;
+	esac
+}
+
+kc_run() {
+	echo "+ $*"
+	[ "${DRY:-0}" = 1 ] && return 0
+	"$@"
+}
+
+kc_jt() {
+	local name=$1 targets=${2:-} cmd=${3:-} out=${4:-} node cpus mem t rc
+	local -a targs=()
+	[ -n "$out" ] || out=$LOG/$name.out
+	case $cmd in
+		*\'*) echo "kc_jt $name: the run string contains a single quote [FAIL: single quote in the run string of $name]"; return 2 ;;
+	esac
+	node=${JOGELAB_NODE:-jogewindows}
+	if [ -n "${JOGELAB_CPUS:-}" ] && [ -n "${JOGELAB_MEM:-}" ]; then
+		cpus=$JOGELAB_CPUS; mem=$JOGELAB_MEM
+	else
+		case $node in   # contract 6.3, the table of jogelab-test.sh
+			jogewindows) cpus=8; mem=9000 ;;
+			macstudio) cpus=5; mem=6000 ;;
+			jogelab-vm) cpus=4; mem=3000 ;;
+			beelink) cpus=4; mem=5000 ;;
+			mini-s) cpus=4; mem=2300 ;;
+			*) echo "kc_jt $name: unknown node $node [FAIL: unknown node $node]"; return 2 ;;
+		esac
+	fi
+	for t in $targets; do targs+=(--target "$t"); done
+	echo "+ JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name $name${targs[*]:+ ${targs[*]}} --run '$cmd'"
+	[ "${DRY:-0}" = 1 ] && return 0
+	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name "$name" "${targs[@]}" --run "$cmd" > "$out" 2>&1
+	rc=$?
+	sed -n '/^----- run output -----$/,$p' "$out" | sed '1d'
+	if [ "$rc" -ne 0 ]; then
+		echo "job $name: exit $rc [FAIL: job $name exit $rc]"
+		tail -n 15 "$out" | sed 's/^/    /'
+	fi
+	return "$rc"
+}
+
+kc_noble() { kc_run bash host/tools/kc_ref/kc_noble.sh "$@"; }
+
+kc_partial() {
+	if [ "${BRANCH:-0}" = 1 ]; then
+		printf '%s\n' "$1" >> "$LOG/partial.notes"
+		echo "partial note: $1 (cross-track stage not run on a branch) [ok]"
+		return 0
+	fi
+	echo "partial: $1 [FAIL: a partial result is not accepted on the merged tree]"
+	return 1
+}
+
+# ---- the shared stage "paths": the guard, a clean committed tree, the commit, the numerics lint ----
+kc_stage_paths() {
+	local out rc st last
+	if [ "${DRY:-0}" = 1 ]; then
+		kc_run bash host/tools/kc_check_paths.sh
+		echo "+ git status --porcelain   (must print nothing)"
+		[ -f host/tools/kc_num/numerics_lint.py ] && kc_run "$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" --no-back -- python3 -I host/tools/kc_num/numerics_lint.py
+		return 0
+	fi
+	out=$(bash host/tools/kc_check_paths.sh 2>&1); rc=$?
+	last=$(printf '%s\n' "$out" | tail -n 1)
+	if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^kc_check_paths: ok'; then
+		echo "paths $last [ok]"
+	else
+		printf '%s\n' "$out" | grep 'FAIL' | sed 's/^/    /'
+		echo "paths kc_check_paths [FAIL: guard exit $rc]"
+	fi
+	# the jobs of every gate run the working tree while the guard reads HEAD: a dirty tree makes the verdict meaningless
+	st=$(git status --porcelain)
+	if [ -z "$st" ]; then
+		echo "paths clean tree [ok]"
+	else
+		printf '%s\n' "$st" | head -n 10 | sed 's/^/    /'
+		echo "paths clean tree [FAIL: uncommitted changes]"
+	fi
+	echo "paths head $(git rev-parse HEAD) [ok]"
+	if [ -f host/tools/kc_num/numerics_lint.py ]; then
+		# stdout only: jogelab-py.sh prints the job's output on stdout and its own "job <id>:<STATE>" trailer on stderr, which
+		# would otherwise be the last line; --no-back because the lint writes nothing (a copy-back would only touch the tree)
+		out=$("$TOOLS/jogelab-py.sh" --name "${GP}paths-lint" --no-back -- python3 -I host/tools/kc_num/numerics_lint.py 2> "$LOG/${GP}paths-lint.err"); rc=$?
+		last=$(printf '%s\n' "$out" | tail -n 1)
+		if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^numerics_lint: ok'; then
+			echo "paths numerics_lint [ok]"
+		else
+			printf '%s\n' "$out" | tail -n 10 | sed 's/^/    /'
+			tail -n 3 "$LOG/${GP}paths-lint.err" | sed 's/^/    /'
+			echo "paths numerics_lint [FAIL: exit $rc, last line: $last]"
+		fi
+	fi
+	return 0
+}
+
+# ---- the shared stage "old": the old suites, the ph::kc symbol check and the compile-commands check, one cluster job ----
+# The run string is one line without a single quote (jogelab-test.sh puts it inside single quotes remotely, amendment 54; double quotes
+# inside). It prints labelled lines that kc_stage_old turns into table lines. The command runs in the build directory, $HOSTSRC = host/.
+KC_OLD_RUN='ctest > ctest.full 2>&1; tail -14 ctest.full; echo "ctest skipped: $(grep -ci skipped ctest.full)"'
+KC_OLD_RUN+='; ctest -N > ctest.n 2>&1; if grep -q "Total Tests: 9" ctest.n; then echo "ctest total: 9"; else echo "ctest total: not 9"; fi'
+KC_OLD_RUN+='; echo "ph_tests: $(./ph_tests | tail -1)"; echo "gcode_rt_tests: $(./gcode_rt_tests | tail -1)"'
+KC_OLD_RUN+='; echo "ratos_diff: $(./ratos_diff $HOSTSRC/test/ratos/golden --skip-if-missing --groups 10 | grep "^cases" | tail -1)"'
+KC_OLD_RUN+='; echo "gcode_rt_diff: $(./gcode_rt_diff --synthetic | grep "^scenarios" | tail -1)"'
+KC_OLD_RUN+='; echo "nm ph::kc: $(nm -C ph_tests ph_tests_fixed | grep -c "ph::kc" || true)"'
+KC_OLD_RUN+='; cmake -S $HOSTSRC -B ../kc-cc -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > cc.log 2>&1 && sh $HOSTSRC/tools/kc_gate/cc_check.sh ../kc-cc/compile_commands.json || { echo "compile-commands: configure or check failed [FAIL: cmake or cc_check]"; tail -5 cc.log; false; }'
+
+kc_stage_old() {
+	local run=$LOG/old.run rc fails v z
+	if [ "${DRY:-0}" != 1 ] && [ ! -d host/test/ratos/golden ]; then   # the controller copies it (Execution order); ratos_diff would exit 77
+		echo "old goldens [FAIL: ratos goldens missing in this worktree]"
+		return 1
+	fi
+	if [ "${DRY:-0}" = 1 ]; then
+		kc_jt "${GP}old" "" "$KC_OLD_RUN" "$LOG/old.out"
+		return 0
+	fi
+	kc_jt "${GP}old" "" "$KC_OLD_RUN" "$LOG/old.out" > "$run" 2>&1
+	rc=$?
+	grep -E '^(job|kc_jt) .*\[FAIL' "$run"
+	# number after a field word of a labelled line: label, field word
+	old_num() { sed -n "s/^$1:.* $2 \([0-9][0-9]*\).*/\1/p" "$run" | head -n 1; }
+	if grep -q '^100% tests passed' "$run"; then echo "old ctest 100% tests passed [ok]"; else echo "old ctest [FAIL: not 100% tests passed]"; fi
+	if [ "$(sed -n 's/^ctest skipped: //p' "$run")" = 0 ]; then echo "old ctest skipped 0 [ok]"; else echo "old ctest skipped [FAIL: a ctest test was SKIPPED or the count is missing]"; fi
+	if grep -q '^ctest total: 9$' "$run"; then echo "old ctest total 9 [ok]"; else echo "old ctest total [FAIL: ctest -N does not list Total Tests: 9]"; fi
+	# the four baseline counts of contract 5.4: label, field, baseline, field that must be 0 (a missing line fails too)
+	sed -i 's/^ph_tests: \([0-9]*\) passed, \([0-9]*\) failed/ph_tests: passed \1 failed \2/; s/^gcode_rt_tests: \([0-9]*\) passed, \([0-9]*\) failed/gcode_rt_tests: passed \1 failed \2/' "$run"
+	old_atleast() {
+		v=$(old_num "$1" "$2"); z=$(old_num "$1" "$4")
+		if [ -n "$v" ] && [ "$v" -ge "$3" ] && [ "$z" = 0 ]; then
+			echo "old $1 $2 $v >= $3, $4 0 [ok]"
+		else
+			echo "old $1 [FAIL: $2 ${v:-missing} (baseline $3), $4 ${z:-missing} (must be 0)]"
+		fi
+	}
+	old_atleast ph_tests passed 13352 failed
+	old_atleast gcode_rt_tests passed 8685 failed
+	old_atleast ratos_diff match 936 mismatch
+	old_atleast gcode_rt_diff match 48 mismatch
+	if [ "$(sed -n 's/^nm ph::kc: //p' "$run")" = 0 ]; then echo "old nm ph::kc none [ok]"; else echo "old nm ph::kc [FAIL: ph::kc symbols in the old test binaries, or no count]"; fi
+	fails=$(grep '^compile-commands:' "$run" | tail -n 1)
+	if [ -n "$fails" ]; then echo "old $fails"; else echo "old compile-commands [FAIL: no compile-commands line]"; fi
+	return "$rc"
+}
