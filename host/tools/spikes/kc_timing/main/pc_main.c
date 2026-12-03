@@ -230,6 +230,45 @@ static int check_pysend(void) {
     return 0;
 }
 
+/* contract 4.1: a handle is created when first seen as an argument or a return value. The packs below name handles that no earlier
+ * row allocated; the ordinal that equals the number of handles of its kind so far is a new handle, any other unallocated one is not. */
+static int check_argfirst(void) {
+    static char o[2048];
+    pk_t p;
+    /* serialqueue_send(sq0, cq0, [1,2,3], 0, 10, 0) with neither allocated before: both handles are first seen as arguments */
+    pk_init(&p);
+    prec(&p, 5), p16(&p, 0), p16(&p, 0);
+    p16(&p, 3), p8(&p, 1), p8(&p, 2), p8(&p, 3);
+    p64(&p, 0), p64(&p, 10), p64(&p, 0);
+    size_t n = pk_end(&p);
+    if (run_captured(p.b, n, "argfirst", o, sizeof o) != 0) return fail("argfirst", "send with handles first seen as arguments");
+    if (!strstr(o, " pysends=1 ")) return fail("argfirst", "the send did not run");
+    /* trapq_set_position(tq0) first seen as an argument, trapq_alloc returns ordinal 1, trapq_set_position(tq1) names it,
+     * trapq_set_position(tq2) is the next new handle: ordinals follow first appearance across arguments and returns */
+    pk_init(&p);
+    for (unsigned ord = 0; ord < 3; ord++) {
+        if (ord == 1) prec(&p, 30);
+        prec(&p, 34), p16(&p, ord), pd(&p, 0.0), pd(&p, 1.0), pd(&p, 2.0), pd(&p, 3.0);
+    }
+    n = pk_end(&p);
+    if (run_captured(p.b, n, "argfirst", o, sizeof o) != 0) return fail("argfirst", "ordinals across an argument and a return");
+    /* ordinal 2 while only ordinal 0 exists is a gap */
+    pk_init(&p);
+    prec(&p, 34), p16(&p, 0), pd(&p, 0.0), pd(&p, 1.0), pd(&p, 2.0), pd(&p, 3.0);
+    prec(&p, 34), p16(&p, 2), pd(&p, 0.0), pd(&p, 1.0), pd(&p, 2.0), pd(&p, 3.0);
+    n = pk_end(&p);
+    if (run_captured(p.b, n, "argfirst", o, sizeof o) != 4) return fail("argfirst", "an ordinal past the next unused one was accepted");
+    /* a freed handle is not a new one */
+    pk_init(&p);
+    prec(&p, 30);
+    prec(&p, 31), p16(&p, 0);
+    prec(&p, 34), p16(&p, 0), pd(&p, 0.0), pd(&p, 1.0), pd(&p, 2.0), pd(&p, 3.0);
+    n = pk_end(&p);
+    if (run_captured(p.b, n, "argfirst", o, sizeof o) != 4) return fail("argfirst", "a freed handle was accepted");
+    printf("selftest argfirst ok\n");
+    return 0;
+}
+
 static int check_badpack(void) {
     static char o[1024];
     static const uint8_t bad_magic[] = {'K', 'C', 'P', '0', 1, 0, 0, 0, 0, 0, 0, 0};
@@ -306,7 +345,7 @@ static int check_sha256(void) {
 }
 
 static int selftest(void) {
-    int (*const checks[])(void) = {check_vlq, check_clamp, check_tinypack, check_pysend, check_badpack, check_sha256};
+    int (*const checks[])(void) = {check_vlq, check_clamp, check_tinypack, check_pysend, check_argfirst, check_badpack, check_sha256};
     int n = (int)(sizeof checks / sizeof checks[0]);
     for (int i = 0; i < n; i++)
         if (checks[i]() != 0) return 1;

@@ -47,7 +47,9 @@ typedef struct {
 /* Replay one KCP1 pack (contract 4.9; scenario id = file name without .kcp1) and print, per case, the digest line of contract 4.8
  * (all three digests) and the rets line, then "errorf scenario=<id> count=<n>" if errorf was called.
  * Returns 0 ok, 1 errorf was called, 3 a row outside the replay set (opcodes 7, 21, 35), 4 malformed pack (bad magic or version,
- * truncated record, trailing bytes, handle ordinal >= 64 or not allocated, unknown opcode, array longer than 64). */
+ * truncated record, trailing bytes, handle ordinal >= 64, past the next unused ordinal of its kind or already freed, unknown opcode,
+ * array longer than 64). A handle ordinal equal to the next unused one that appears as an argument is a handle first seen as an
+ * argument (contract 4.1): the driver creates a default object of its kind for it. */
 int kcp_run(const uint8_t* pack, size_t len, const char* scenario, const kcp_hooks_t* hooks);
 
 /* Klipper's VLQ integer (msgblock encode_int): bytes used, 0 on error (empty or truncated input, more than 5 bytes). */

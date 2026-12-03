@@ -198,12 +198,54 @@ static double rdbl(rd_t* r) {
     return d;
 }
 
-/* handle argument of struct kind `kind`: 0xFFFF is NULL; an ordinal >= 64 or not allocated is a malformed pack */
+/* The object that stands for a handle first seen as an argument (contract 4.1: a handle is created when first seen as an argument or
+ * a return value; the pack holds no allocation row for it, so the driver makes a default object of its kind: its parameters are
+ * not in the pack). Kinds that need other objects get fresh default ones. */
+static void* make_placeholder(int kind) {
+    static struct stepcompress* no_sc[1] = {NULL};
+    switch (kind) {
+    case K_SQ:
+        return kcp_shim_sq_new();
+    case K_CQ:
+        return serialqueue_alloc_commandqueue();
+    case K_SS:
+        return steppersync_alloc(kcp_shim_sq_new(), no_sc, 0, 0);
+    case K_SC:
+        return stepcompress_alloc(0);
+    case K_SK:
+        return cartesian_stepper_alloc('x');
+    case K_TQ:
+        return trapq_alloc();
+    case K_TD:
+        return trdispatch_alloc();
+    case K_TDM:
+        return trdispatch_mcu_alloc(trdispatch_alloc(), kcp_shim_sq_new(), serialqueue_alloc_commandqueue(), 0, 0, 0, 0);
+    default:
+        return NULL;
+    }
+}
+
+/* handle argument of struct kind `kind`: 0xFFFF is NULL. Ordinals are numbered by first appearance (contract 4.1), so the ordinal
+ * that equals the number of handles of the kind so far is a handle first seen here and gets a placeholder object; any other ordinal
+ * that names no live object (a gap, one already freed, >= 64) is a malformed pack. */
 static void* rh(rd_t* r, int kind, unsigned* ord) {
     unsigned o = (unsigned)rle(r, 2);
     if (ord) *ord = o;
     if (r->bad || o == 0xffffu) return NULL;
-    if (o >= KCP_MAXH || !g.tab[kind][o]) {
+    if (o >= KCP_MAXH) {
+        r->bad = 1;
+        return NULL;
+    }
+    if (o == g.cnt[kind]) {
+        void* obj = make_placeholder(kind);
+        if (!obj) {
+            r->bad = 1;
+            return NULL;
+        }
+        g.tab[kind][g.cnt[kind]++] = obj;
+        return obj;
+    }
+    if (o > g.cnt[kind] || !g.tab[kind][o]) {
         r->bad = 1;
         return NULL;
     }
