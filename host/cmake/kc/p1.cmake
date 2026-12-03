@@ -113,8 +113,8 @@ target_link_libraries(ph_kc_chfacade PUBLIC ph_kc_chelper ph_kc_shim ph_kc_codec
 target_link_libraries(ph_kc INTERFACE ph_kc_chfacade)
 
 # ph_kc_replay: the replay driver and the digest (contract 2.2, 3.6). An explicit list, not a glob: src/kc/replay also holds the two *_main.cpp
-# files, whose main() must stay out of the library (P1.16 adds replay.cpp here). nlohmann is a SYSTEM include of this library only.
-add_library(ph_kc_replay STATIC src/kc/replay/digest.cpp)
+# files, whose main() must stay out of the library. nlohmann is a SYSTEM include of this library only.
+add_library(ph_kc_replay STATIC src/kc/replay/digest.cpp src/kc/replay/replay.cpp)
 kc_target(ph_kc_replay)
 target_include_directories(ph_kc_replay SYSTEM PRIVATE third_party)
 target_link_libraries(ph_kc_replay PUBLIC ph_kc_chfacade ph_kc_codec)
@@ -130,3 +130,9 @@ target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefin
 # kc_num_stream: the C++ side of the numerics sweeps (contract 4.7, 5.3); kc_tool_exe applies the kc flags itself. numstream.h is header-only and
 # shared with test_numstream.cpp.
 kc_tool_exe(kc_num_stream SOURCES test/kc/p1/num_stream_main.cpp LIBS ph_kc_pynum ph_kc_codec)
+
+# kc_replay and kc_digest (contract 5.3): the replay CLI and the digest of an M file. kc_replay compiles the SKR2 dictionary in from
+# test/kc/golden/skr2_dict.h (generated, gitignored; the source says how to make it when it is absent).
+kc_tool_exe(kc_replay SOURCES src/kc/replay/kc_replay_main.cpp LIBS ph_kc_replay ph_kc_chfacade ph_kc_codec ph_kc_shim ph_kc_chelper)
+target_include_directories(kc_replay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test/kc/golden)
+kc_tool_exe(kc_digest SOURCES src/kc/replay/kc_digest_main.cpp LIBS ph_kc_replay ph_kc_codec)
