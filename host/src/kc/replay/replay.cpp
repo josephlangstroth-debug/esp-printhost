@@ -166,7 +166,7 @@ public:
     double dbl(size_t i) const {
         const json& v = a_[i];
         double d = 0;
-        if (!v.is_string() || !parse_hexfloat(v.get_ref<const std::string&>(), d)) bad(i, "a hex-float string");
+        if (!v.is_string() || !parse_hexfloat(v.get_ref<const std::string&>(), d)) bad(i, "a hexfloat string");
         return d;
     }
     // "<kind>:<k>" for a handle of struct `kind`; the empty string for null when allowed
@@ -201,11 +201,11 @@ public:
     }
     std::vector<double> dbl_array(size_t i) const {
         const json& v = a_[i];
-        if (!v.is_array()) bad(i, "an array of hex-float strings");
+        if (!v.is_array()) bad(i, "an array of hexfloat strings");
         std::vector<double> out;
         for (const json& e : v) {
             double d = 0;
-            if (!e.is_string() || !parse_hexfloat(e.get_ref<const std::string&>(), d)) bad(i, "an array of hex-float strings");
+            if (!e.is_string() || !parse_hexfloat(e.get_ref<const std::string&>(), d)) bad(i, "an array of hexfloat strings");
             out.push_back(d);
         }
         return out;
@@ -683,7 +683,7 @@ ReplayResult replay_tape(std::istream& tape, RecordingSink& sink, Digest* digest
     if (res.ok && res.errorf_count > 0 && !opt.allow_errorf) {
         res.ok = false;
         res.exit_code = 1;
-        res.error = "the vendored code called errorf " + std::to_string(res.errorf_count) + " time(s)";
+        res.error = "the vendored code called errorf " + std::to_string(res.errorf_count) + " times";
     }
     return res;
 }
