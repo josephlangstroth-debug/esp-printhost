@@ -210,13 +210,18 @@ for id in @IDS@; do
 	# a replay merges every serialqueue into one sink, so the records of the rpi guard MCU (allocate_oids count=0 bytes 0800, finalize_config
 	# crc=3912464276 bytes 068ec9cdef14) are in its m.jsonl, which the reference keeps in m2.jsonl: they move to the replay's m2.jsonl
 	# (exactly those two byte strings, not by queue number), so that class C is the main MCU's alone; m2 is compared as a channel of its own
-	if [ -f "$REF/m2.jsonl" ]; then
-		if [ ! -f $RUN/$id/m2.jsonl ]; then
-			grep -E '"name":"(allocate_oids|finalize_config)"' $RUN/$id/m.jsonl | grep -E '"bytes":"(0800|068ec9cdef14)"' > $O/rpi.$id
+	# The move happens whenever the replay holds the records, with or without an m2 in the reference: the G0 hand-off (a branch without P0's
+	# corpus) carries only the main MCU's m.jsonl (5339 lines) and no m2.jsonl, so there class C must be the main MCU's alone as well and m2 is
+	# not compared (no reference for it; the shell side counts the two moved records and says so).
+	if [ ! -f $RUN/$id/m2.jsonl ]; then
+		grep -E '"name":"(allocate_oids|finalize_config)"' $RUN/$id/m.jsonl | grep -E '"bytes":"(0800|068ec9cdef14)"' > $O/rpi.$id
+		if [ -s $O/rpi.$id ] || [ -f "$REF/m2.jsonl" ]; then
 			grep -v -F -x -f $O/rpi.$id $RUN/$id/m.jsonl > $O/m.rest.$id
 			cp $O/m.rest.$id $RUN/$id/m.jsonl; cp $O/rpi.$id $RUN/$id/m2.jsonl
 		fi
-		echo "rpi $id m2_lines=$(wc -l < $RUN/$id/m2.jsonl) m_lines=$(wc -l < $RUN/$id/m.jsonl)"
+	fi
+	if [ -f $RUN/$id/m2.jsonl ]; then
+		echo "rpi $id m2_lines=$(wc -l < $RUN/$id/m2.jsonl) m_lines=$(wc -l < $RUN/$id/m.jsonl) ref_m2=$([ -f "$REF/m2.jsonl" ] && echo yes || echo no)"
 	fi
 	python host/tools/kc_cmp/kc_cmp.py normalise --dir $RUN/$id --dict $D > $O/n.$id 2>&1; echo "norm $id rc=$?"
 	sed "s/^/norm-line $id /" $O/n.$id | tail -n 2
@@ -373,8 +378,17 @@ g2_w1_inputs() {
 		return 0
 	fi
 	if [ -f host/test/kc/tape/w1.tape.jsonl ] && { [ -L host/test/kc/ref ] || [ -d host/test/kc/ref/w1 ]; }; then
-		G2_W1MODE=g0; G2_W1REF=host/test/kc/ref/w1
-		echo "g2 replay w1 inputs G0's host/test/kc/tape/w1.tape.jsonl and host/test/kc/ref/w1 [ok]"
+		# a tree that already holds the hand-off copy of an earlier run is still the hand-off (the marker file), not G0's own reference
+		if [ -f host/test/kc/ref/w1/.handoff ]; then G2_W1MODE=handoff; else G2_W1MODE=g0; fi; G2_W1REF=host/test/kc/ref/w1
+		if [ "$G2_W1MODE" = handoff ] && [ "${BRANCH:-0}" != 1 ]; then
+			echo "g2 replay w1 inputs [FAIL: host/test/kc/ref/w1 is a hand-off copy (marker .handoff), which a merged-tree verdict never accepts]"
+			return 1
+		fi
+		if [ "$G2_W1MODE" = handoff ]; then
+			echo "g2 replay w1 inputs the hand-off copy of an earlier run: host/test/kc/tape/w1.tape.jsonl and host/test/kc/ref/w1 (marker .handoff) [ok]"
+		else
+			echo "g2 replay w1 inputs G0's host/test/kc/tape/w1.tape.jsonl and host/test/kc/ref/w1 [ok]"
+		fi
 		return 0
 	fi
 	if [ "${BRANCH:-0}" != 1 ]; then
@@ -407,6 +421,7 @@ g2_w1_inputs() {
 		echo "g2 replay w1 inputs [FAIL: normalising the hand-off reference exit $rc]"
 		return 1
 	fi
+	: > host/test/kc/ref/w1/.handoff   # marks the copy as the hand-off for later runs on this tree (gitignored directory)
 	G2_W1MODE=handoff; G2_W1REF=host/test/kc/ref/w1
 	echo "g2 replay w1 inputs the hand-off (tape as is, m.jsonl normalised in place) [ok]"
 }
@@ -577,7 +592,15 @@ stage_G2_replay() {
 		fi
 		# the second MCU's records (W1 only): moved out of m.jsonl by the compare job, compared as channel m2 with rule P6
 		line=$(grep "^rpi $id " "$f" | head -n 1)
-		if [ -n "$line" ]; then
+		if [ -n "$line" ] && [ "$(g2_field "$line" ref_m2)" = no ]; then
+			# the hand-off reference has no m2: the two guard records were moved out so class C compared the main MCU's alone (checked above)
+			if [ "$id" = w1 ] && [ "${G2_W1MODE:-}" = handoff ] && [ "$(g2_field "$line" m2_lines)" = 2 ] && ! grep -q "^cmpM2 $id " "$f"; then
+				echo "g2 replay $id rpi guard records: 2 moved from the replay's m.jsonl, class C is the main MCU's alone; m2 not compared (the hand-off has no m2 reference) [ok]"
+			else
+				echo "g2 replay $id rpi [FAIL: '$line' with no reference m2 (only the W1 hand-off may lack one)]"
+				continue
+			fi
+		elif [ -n "$line" ]; then
 			sn=$(sed -n "s/^cmpM2-line $id kc_cmp m2 [A-Za-z0-9]*  *\([0-9][0-9]*\)\/\([0-9][0-9]*\) \[ok\]$/\1 \2/p" "$f" | head -n 1)
 			if [ "$(g2_field "$line" m2_lines)" = 2 ] && grep -q "^cmpM2 $id rc=0$" "$f" && [ "$sn" = "2 2" ] && grep -q "^cmpM2-line $id kc_cmp: PASS" "$f"; then
 				echo "g2 replay $id rpi guard records: 2 moved from the replay's m.jsonl to m2.jsonl, kc_cmp m2 2/2 and rule P6 [ok]"
