@@ -5,6 +5,7 @@
 #   kc_p10_cluster.sh stage-chelper   make the chelper directory the PC build reads
 #   kc_p10_cluster.sh d2pack          the ten D2 packs (five scenarios, expire and keep flavour) into CH
 #   kc_p10_cluster.sh pc              replay every pack of CH on x86-64 and aarch64, write the expected digests, run the D2 checks
+#   kc_p10_cluster.sh pack            pack every host/test/kc/tape/*.tape.jsonl into CH/<id>.kcp1 (pack_tape.py on the cluster)
 #
 # Abbreviations as in the plan: CH = host/test/kc/golden/chip (gitignored), JT = host/tools/jogelab-test.sh.
 # GATE_PREFIX (exported by kc_gate.sh, default s2-p10-) starts every job name, so a merged-tree run never reuses a branch run's build.
@@ -227,13 +228,63 @@ pc() {
 	[ "$fails" -eq 0 ]
 }
 
+# pack: pack_tape.py over every tape. host/test/kc/tape/*.tape.jsonl (gitignored; P0 writes them) travel to the cluster with the
+# tree copy of JP, one job (${GP}gch-pack) packs each into CH/<id>.kcp1 and the files come back with the job's own copy-back. Prints
+#   pack <id> <n> records [ok]               n = the record count of the pack's header; the file came back with the size the job reported
+#   pack <id> [FAIL: <exit code>]            the packer rejected the tape (3 row outside the replay set or not in the table, 4 malformed)
+# A CH/<id>.kcp1 left by an earlier run is removed first, so a failed tape never leaves a stale pack behind. Returns 1 on any FAIL.
+pack() {
+	local JP=${JOGELAB_PY:-/home/joseph/klipper-esp32-full/tools/jogelab-py.sh}
+	local f id ids="" fails=0 out=$LOGD/pack.out line rc want got n run
+	mkdir -p "$LOGD" "$CH"
+	for f in "$HOST"/test/kc/tape/*.tape.jsonl; do
+		[ -f "$f" ] || continue
+		id=$(basename "$f" .tape.jsonl)
+		ids="$ids $id"
+		rm -f "${CH:?}/$id.kcp1"
+	done
+	if [ -z "$ids" ]; then
+		echo "pack: no tape in host/test/kc/tape"
+		return 0
+	fi
+	# the run string has no single quote: JP quotes it with printf %q
+	run='mkdir -p host/test/kc/golden/chip; for f in host/test/kc/tape/*.tape.jsonl; do id=$(basename $f .tape.jsonl); o=$(python3 host/tools/spikes/kc_timing/tools/pack_tape.py --tape $f --out host/test/kc/golden/chip/$id.kcp1 2>&1); rc=$?; echo "pack_result $id $rc $(echo $o)"; done'
+	if ! (cd "$ROOT" && "$JP" --name "${GP}gch-pack" -- sh -c "$run") > "$out" 2> "$out.err"; then
+		echo "pack [FAIL: job ${GP}gch-pack failed]"
+		tail -n 15 "$out.err" | sed 's/^/    /' >&2
+		return 1
+	fi
+	for id in $ids; do
+		line=$(grep "^pack_result $id " "$out" | head -n 1 || true)
+		rc=$(printf '%s\n' "$line" | cut -d' ' -f3)
+		if [ -z "$line" ]; then
+			echo "pack $id [FAIL: no result line]"; fails=$((fails + 1)); rm -f "${CH:?}/$id.kcp1"
+		elif [ "$rc" != 0 ]; then
+			echo "pack $id [FAIL: $rc]"; fails=$((fails + 1)); rm -f "${CH:?}/$id.kcp1"
+			printf '    %s\n' "$line" >&2
+		else
+			n=$(printf '%s\n' "$line" | sed -n 's/^pack_result [^ ]* 0 packed \([0-9][0-9]*\) records, .*/\1/p')
+			want=$(printf '%s\n' "$line" | sed -n 's/^.* records, \([0-9][0-9]*\) bytes, .*/\1/p')
+			got=$(wc -c 2> /dev/null < "$CH/$id.kcp1" | tr -d ' ' || true)
+			if [ -z "$n" ] || [ "$got" != "$want" ]; then
+				echo "pack $id [FAIL: ${id}.kcp1 is ${got:-missing} bytes here, the job packed ${want:-?}]"
+				fails=$((fails + 1)); rm -f "${CH:?}/$id.kcp1"
+			else
+				echo "pack $id $n records [ok]"
+			fi
+		fi
+	done
+	[ "$fails" -eq 0 ]
+}
+
 case "${1:-}" in
 	stage-chelper) stage_chelper ;;
 	d2pack) d2pack ;;
 	pc) pc ;;
+	pack) pack ;;
 	*)
 		echo "$(basename "$0"): unknown subcommand ${1:-}" >&2
-		echo "usage: $0 stage-chelper | d2pack | pc" >&2
+		echo "usage: $0 stage-chelper | d2pack | pc | pack" >&2
 		exit 2
 		;;
 esac
