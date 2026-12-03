@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "driver_core.h"
@@ -310,6 +311,64 @@ static double rdbl(rd_t* r) {
     return d;
 }
 
+/* ---------------------------------------------------------------- trapq head-sentinel guard (contract amendment 85)
+ *
+ * The vendored kin_extruder.c pa_range_integrate (and the same walk in kin_shaper.c) steps back with list_prev_entry() while the start of
+ * its integration window is negative. When the first move of a trapq starts at print_time 1.0 + half the smoothing time or earlier,
+ * trapq_append puts a null move in front of it that starts less than half a smoothing time after time 0, and the first
+ * itersolve_generate_steps call generates steps "just past stepper activity" on that null move; there the window reaches back past the
+ * head sentinel: list_prev_entry(head sentinel) is container_of(&tq->moves.root, struct move, node), the list root inside struct trapq
+ * read as the node of a fake struct move whose other 80 bytes (offsetof(struct move, node)) are whatever precedes the trapq allocation in
+ * the heap. In the D2 runs glibc and musl on the PC happened to give zeros or denormals there, which add nothing; the ESP32-S3 heap had a NaN in
+ * half_accel, which made the extruder generate spurious steps (d2_3: 37914 steps on the chip, 37896 on the PC).
+ *
+ * No vendored file may change, so every trapq the driver allocates (opcode 30 and a handle first seen as an argument) gets a real, calloc'd
+ * all-zero struct move as the predecessor of its head sentinel:
+ *     guard->node.prev = &tail->node, guard->node.next = &head->node, head->node.prev = &guard->node
+ * The walk then reads zeros, which is exactly the arithmetic the PC did, and the next step back reaches the tail sentinel (move_t =
+ * NEVER_TIME), which ends it. The expected digests and the F3 reference stay valid and the result no longer depends on the heap. The link is
+ * undone before trapq_free: its list_del of the head sentinel would otherwise leave the list root pointing at freed memory.
+ * Rule for the stage-2 core (contract amendment 85): every trapq the core allocates gets the same guard, or the core proves that its first
+ * move starts after 1.0 + half the smoothing time; the ESP heap makes this a real failure, not a theoretical one. */
+
+/* Test hooks (the selftest of pc_main.c only): how a trapq is allocated and released, and whether it gets the guard. The defaults are the
+ * production behaviour: trapq_alloc, trapq_free, guard on. */
+static struct trapq* (*tq_alloc_fn)(void) = trapq_alloc;
+static void (*tq_free_fn)(struct trapq*) = trapq_free;
+static int tq_guard_on = 1;
+
+void kcp_test_trapq_hooks(struct trapq* (*alloc_fn)(void), void (*free_fn)(struct trapq*), int guard) {
+    tq_alloc_fn = alloc_fn ? alloc_fn : trapq_alloc;
+    tq_free_fn = free_fn ? free_fn : trapq_free;
+    tq_guard_on = guard;
+}
+
+static struct trapq* tq_new(void) {
+    struct trapq* tq = tq_alloc_fn();
+    if (!tq || !tq_guard_on) return tq;
+    struct move* head = list_first_entry(&tq->moves, struct move, node);
+    struct move* tail = list_last_entry(&tq->moves, struct move, node);
+    struct move* guard = calloc(1, sizeof *guard);
+    if (!guard) {
+        tq_free_fn(tq);
+        return NULL;
+    }
+    guard->node.prev = &tail->node;
+    guard->node.next = &head->node;
+    head->node.prev = &guard->node;
+    return tq;
+}
+
+static void tq_release(struct trapq* tq) {
+    struct move* head = list_first_entry(&tq->moves, struct move, node);
+    if (head->node.prev != &tq->moves.root) { /* guarded: take the guard out again and free it */
+        struct move* guard = list_prev_entry(head, node);
+        head->node.prev = &tq->moves.root;
+        free(guard);
+    }
+    tq_free_fn(tq);
+}
+
 /* The object that stands for a handle first seen as an argument (contract 4.1: a handle is created when first seen as an argument or
  * a return value; the pack holds no allocation row for it, so the driver makes a default object of its kind: its parameters are
  * not in the pack). Kinds that need other objects get fresh default ones. */
@@ -327,7 +386,7 @@ static void* make_placeholder(int kind) {
     case K_SK:
         return cartesian_stepper_alloc('x');
     case K_TQ:
-        return trapq_alloc();
+        return tq_new();
     case K_TD:
         return trdispatch_alloc();
     case K_TDM:
@@ -634,12 +693,12 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         return 0;
     }
     case 30:
-        return put_handle(K_TQ, trapq_alloc()) ? 4 : 0;
+        return put_handle(K_TQ, tq_new()) ? 4 : 0;
     case 31: {
         unsigned o;
         struct trapq* tq = rh(rd, K_TQ, &o);
         CHK();
-        trapq_free(tq);
+        tq_release(tq);
         drop_handle(K_TQ, o);
         return 0;
     }

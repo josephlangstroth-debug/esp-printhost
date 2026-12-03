@@ -37,6 +37,7 @@ enum {
 struct queue_message;
 struct serialqueue;
 struct stepcompress;
+struct trapq;
 
 /* Chip hooks of the replay: NULL on the PC. ops_read copies the 20 soft-double counters (KO_*) into out; kcp_run calls it before and
  * after every itersolve_generate_steps row. */
@@ -60,6 +61,13 @@ int kcp_vlq_decode(const uint8_t* p, size_t n, int32_t* out);
 
 /* Handle ordinal i of kind stepcompress in the last kcp_run (its last case); NULL past the end or for a freed handle. */
 struct stepcompress* kcp_last_sc(unsigned i);
+
+/* Selftest hook of the trapq head-sentinel guard (contract amendment 85; see driver_core.c). Every trapq the replay allocates (opcode 30 and a
+ * handle first seen as an argument) is made by alloc_fn (NULL: trapq_alloc), gets a calloc'd all-zero struct move linked in front of its head
+ * sentinel when guard is nonzero, and is released by free_fn (NULL: trapq_free; the guard is unlinked first). kcp_test_trapq_hooks(NULL, NULL, 1)
+ * is the production behaviour and what every real run uses. The selftest of pc_main.c passes an allocator that puts a struct move full of NaN in
+ * front of the trapq, with and without the guard. */
+void kcp_test_trapq_hooks(struct trapq* (*alloc_fn)(void), void (*free_fn)(struct trapq*), int guard);
 
 /* alloc, start with reason 1, stop of a trdispatch; prints "trdispatch probe ok", returns 0. */
 int kcp_trdispatch_probe(void);

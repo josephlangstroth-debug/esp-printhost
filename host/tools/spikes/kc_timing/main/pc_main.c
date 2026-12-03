@@ -15,6 +15,7 @@
 #include "msgblock.h"
 #include "serialqueue.h"
 #include "stepcompress.h"
+#include "trapq.h"
 
 /* ---------------------------------------------------------------- selftest helpers */
 
@@ -344,8 +345,107 @@ static int check_sha256(void) {
     return 0;
 }
 
+/* ---------------------------------------------------------------- the trapq head-sentinel guard (contract amendment 85) */
+
+/* A trapq made as trapq_alloc makes it, with a struct move full of NaN right in front of it. list_prev_entry() of the head sentinel is the list
+ * root of the trapq read as the node of a struct move, so these are the 80 bytes an unguarded pressure-advance walk past the head sentinel reads
+ * (the ESP32-S3 heap had a NaN in half_accel there; glibc and musl give zeros, which is why the PC never saw it). */
+struct hostile_tq {
+    double front[10]; /* print_time, move_t, start_v, half_accel, start_pos x y z, axes_r x y z: struct move up to its node */
+    struct trapq tq;
+};
+_Static_assert(sizeof(((struct hostile_tq*)0)->front) == offsetof(struct move, node), "front is the struct move that precedes the list root");
+_Static_assert(offsetof(struct hostile_tq, tq) == offsetof(struct move, node), "the list root is where struct move ends");
+
+static struct trapq* hostile_alloc(void) {
+    struct hostile_tq* h = malloc(sizeof *h);
+    if (!h) return NULL;
+    const uint64_t nan_bits = 0x7ff8000000000000ULL;
+    for (int i = 0; i < 10; i++) memcpy(&h->front[i], &nan_bits, 8);
+    memset(&h->tq, 0, sizeof h->tq);
+    list_init(&h->tq.moves);
+    list_init(&h->tq.history);
+    struct move* head = move_alloc();
+    struct move* tail = move_alloc();
+    tail->print_time = tail->move_t = 9999999999999999.9; /* NEVER_TIME of trapq.c */
+    list_add_head(&head->node, &h->tq.moves);
+    list_add_tail(&tail->node, &h->tq.moves);
+    return &h->tq;
+}
+
+static void hostile_free(struct trapq* tq) {
+    while (!list_empty(&tq->moves)) {
+        struct move* m = list_first_entry(&tq->moves, struct move, node);
+        list_del(&m->node);
+        free(m);
+    }
+    while (!list_empty(&tq->history)) {
+        struct move* m = list_first_entry(&tq->history, struct move, node);
+        list_del(&m->node);
+        free(m);
+    }
+    free((char*)tq - offsetof(struct hostile_tq, tq));
+}
+
+/* An extruder with pressure advance (smooth time 0.02, so half 0.01) whose only move starts at print_time 1.0, as the extruder of d2_3 does:
+ * trapq_append puts a null move [0, 1.0) in front of it, and the first itersolve_generate_steps call generates "just past stepper activity"
+ * on that null move from time 0, where the smoothing window reaches back past the head sentinel (the walk of kin_extruder.c pa_range_integrate).
+ * The move is 3 mm (accel 0.1 s, cruise 0.5 s, decel 0.1 s) at 2298.03 steps/mm; the smoothed pressure advance overshoots the end by about
+ * 0.02 mm, so the stepper makes 6996 steps (a direction change in front of the last 51). */
+static size_t build_guardpack(pk_t* p) {
+    static const double move[13] = {1.0, 0.1, 0.5, 0.1, 0, 0, 0, 1, 1, 0, 0.0, 5.0, 50.0};
+    pk_init(p);
+    prec(p, 0), p32(p, 0), p8(p, 't'), p32(p, 0);                /* serialqueue_alloc(0,'t',0) */
+    prec(p, 3);                                                  /* serialqueue_alloc_commandqueue */
+    prec(p, 30);                                                 /* trapq_alloc: tq0 */
+    prec(p, 37);                                                 /* extruder_stepper_alloc: sk0 */
+    prec(p, 12), p32(p, 1);                                      /* stepcompress_alloc(1) */
+    prec(p, 13), p16(p, 0), p32(p, 4200), p32(p, 1), p32(p, 2);  /* stepcompress_fill(sc0,4200,1,2) */
+    prec(p, 26), p16(p, 0), p16(p, 0), pd(p, 1 / 2298.03);       /* itersolve_set_stepcompress(sk0,sc0,1/2298.03) */
+    prec(p, 25), p16(p, 0), p16(p, 0);                           /* itersolve_set_trapq(sk0,tq0) */
+    prec(p, 39), p16(p, 0), pd(p, 0.0), pd(p, 0.03), pd(p, 0.02); /* extruder_set_pressure_advance(sk0,0.0,0.03,0.02) */
+    prec(p, 8), p16(p, 0), p16(p, 1), p16(p, 0), p32(p, 500);    /* steppersync_alloc(sq0,[sc0],500) */
+    prec(p, 10), p16(p, 0), pd(p, 0.0), pd(p, 168e6);            /* steppersync_set_time(ss0,0,168e6) */
+    prec(p, 32), p16(p, 0);                                      /* trapq_append(tq0, 13 doubles) */
+    for (int i = 0; i < 13; i++) pd(p, move[i]);
+    prec(p, 22), p16(p, 0), pd(p, 0.5);                          /* itersolve_generate_steps(sk0,0.5) */
+    prec(p, 22), p16(p, 0), pd(p, 2.0);                          /* itersolve_generate_steps(sk0,2.0) */
+    prec(p, 11), p16(p, 0), p64(p, 336000000), p64(p, 0);        /* steppersync_flush(ss0,336000000,0) */
+    prec(p, 31), p16(p, 0);                                      /* trapq_free(tq0): with its moves, the guard is unlinked first */
+    return pk_end(p);
+}
+
+/* The replay allocates every trapq with a guard: a real all-zero struct move in front of the head sentinel, so that the walk past it reads
+ * zeros whatever the heap holds there. Pinned three ways on the pack above: the plain run (the reference), the run with the NaN struct move in
+ * front of the trapq and the guard on (must be byte-identical), and the same run with the guard off (must differ: if it did not, the poison
+ * would be no poison and the second comparison would prove nothing). Without the guard in kcp_run the second comparison fails. */
+static int check_trapq_guard(void) {
+    pk_t p;
+    size_t n = build_guardpack(&p);
+    static char ref[4096], guarded[4096], bare[4096];
+    int r0 = run_captured(p.b, n, "guard", ref, sizeof ref);
+    kcp_test_trapq_hooks(hostile_alloc, hostile_free, 1);
+    int r1 = run_captured(p.b, n, "guard", guarded, sizeof guarded);
+    kcp_test_trapq_hooks(hostile_alloc, hostile_free, 0);
+    int r2 = run_captured(p.b, n, "guard", bare, sizeof bare);
+    kcp_test_trapq_hooks(NULL, NULL, 1);
+    const char* why = NULL;
+    if (r0 != 0 || r1 != 0) why = "kcp_run did not return 0 on the plain run or the guarded NaN run";
+    else if (!strstr(ref, " steps=6996 ") || !strstr(ref, " D_pay=") || !strstr(ref, "rets scenario=guard ")) why = "the plain run is not the 6996-step extruder move";
+    else if (strstr(ref, "errorf")) why = "errorf was called in the plain run";
+    else if (strcmp(ref, guarded) != 0) why = "a NaN struct move in front of the trapq changes the guarded run";
+    else if (r2 == 0 && strcmp(ref, bare) == 0) why = "the NaN struct move does not change the unguarded run (the poison is not effective)";
+    if (why) { /* the three outputs, so that a failure can be read without a rerun */
+        printf("selftest trapq-guard FAIL %s (exit codes %d %d %d)\n--- plain\n%s--- guarded, NaN in front\n%s--- unguarded, NaN in front\n%s", why, r0, r1,
+               r2, ref, guarded, bare);
+        return 1;
+    }
+    printf("selftest trapq-guard ok\n");
+    return 0;
+}
+
 static int selftest(void) {
-    int (*const checks[])(void) = {check_vlq, check_clamp, check_tinypack, check_pysend, check_argfirst, check_badpack, check_sha256};
+    int (*const checks[])(void) = {check_vlq, check_clamp, check_tinypack, check_pysend, check_argfirst, check_badpack, check_sha256, check_trapq_guard};
     int n = (int)(sizeof checks / sizeof checks[0]);
     for (int i = 0; i < n; i++)
         if (checks[i]() != 0) return 1;
