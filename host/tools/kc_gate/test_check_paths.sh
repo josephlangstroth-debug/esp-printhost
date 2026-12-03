@@ -105,6 +105,12 @@ $H1  ref/w1/m.jsonl"
 mutation M22 j
 [ "$nmut" -eq 22 ] || die "ran $nmut mutations, want 22"
 
+# ---- regression (fix round 1): check h matches a blocking name by substring after a leading boundary, as the contract's pattern does, so
+# longer identifiers that start with a listed name are still caught. Not part of the 22; the counter is restored after each.
+for pair in 'vTaskDelayUntil(5);' 'xSemaphoreTakeFromISR(s);' 'std::condition_variable_any cv;'; do
+	newclone; put host/src/kc/bl.cpp "$pair"; mutation R-block h; nmut=$((nmut - 1))
+done
+
 # ---- the five fixtures (each committed in a fresh clone; the guard exits 0 and prints an ok line)
 # (1) check h: set_time( and fill_time( are not the wall-clock name time(
 newclone; put host/src/kc/st.cpp 'void set_time(double); void fill_time(double);'; fixture 1

@@ -215,7 +215,7 @@ WALL='std::chrono|clock_gettime|gettimeofday|esp_timer|(^|[^A-Za-z0-9_])time\('
 out=$(scan "$WALL" "^$RT/clock_real\.cpp:" | awk -v pr="$RT/poller_real.cpp:" 'index($0, pr) == 1 && $0 !~ /clock_gettime|gettimeofday|esp_timer|(^|[^A-Za-z0-9_])time\(/ { next } { print }')
 [ -z "$out" ] || fail "h: wall-clock name outside clock_real.cpp: $(printf '%s\n' "$out" | first)"
 BLOCK='sleep|usleep|nanosleep|sleep_for|sleep_until|condition_variable|pthread_cond|pthread_create|std::thread|this_thread|sem_wait|vTaskDelay|xSemaphoreTake|ulTaskNotifyTake|swapcontext|makecontext'
-out=$(scan "(^|[^A-Za-z0-9_])($BLOCK)([^A-Za-z0-9_]|\$)" "^$RT/(fiber_thread|clock_real|poller_real)\.cpp:")
+out=$(scan "(^|[^A-Za-z0-9_])($BLOCK)" "^$RT/(fiber_thread|clock_real|poller_real)\.cpp:")
 [ -z "$out" ] || fail "h: blocking name outside fiber_thread.cpp, clock_real.cpp, poller_real.cpp: $(printf '%s\n' "$out" | first)"
 out=$(scan '(^|[^A-Za-z0-9_])switch_to\(' "^($RT/(reactor|fiber_[^/]*)\.cpp|host/include/ph/kc/fiber\.h):")
 [ -z "$out" ] || fail "h: switch_to( outside reactor.cpp, fiber_*.cpp, fiber.h: $(printf '%s\n' "$out" | first)"
