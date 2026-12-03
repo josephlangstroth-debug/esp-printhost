@@ -4,6 +4,7 @@
 modes that need glibc 2.39 or kc_libm_ref.
 
     gen_streams.py pow2cpy|sum|round --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
+    gen_streams.py batch --in FILE --out FILE
     gen_streams.py hash-stdin [--block B=1000000]
     gen_streams.py recorded --in <jsonl>
     gen_streams.py hexfloat --seed S --n N --out FILE
@@ -16,11 +17,18 @@ OverflowError. pow2cpy is x**2 under the CPython of the machine, so it equals th
 kc_libm_ref's pow(x, 2.0). sum is sum() of a list of 2 + next()%3 terms, round is round(x, next()%6); both need CPython 3.12.3 (Neumaier sum). --variant
 is accepted for the callers that spell it (none for sum and round, fma or none for pow2cpy) and changes nothing.
 
+batch reads task lines "<fn> <dist> <seed> <n> <block>" (fn sum or round; blank lines are skipped, an empty file gives an empty output) and writes,
+for each, the block lines of the first form prefixed "stream <fn> none <dist> <seed> ", the line format of the gate stage 4 (G1), where every
+line is unique because it carries the dist, the seed and the block index. jogelab-shard.sh runs it as one shard per few task lines.
+
 hash-stdin reads raw 8-byte little-endian results on stdin (kc_libm_ref stream through run_ref.sh) and prints the same block lines.
 
 recorded prints one line per V3 line of the file: the 16 lowercase hex digits of the result's bit pattern (NaN as 7ff8000000000000, an
 OverflowError of pow2 or pow3 as ffffffffffffffff), CPython for pow2 pow3 sum round, kc_libm_ref (fma variant, through run_ref.sh vec) for log exp
-mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK.
+mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK. --variant sse2
+runs the three libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
+CPython's own pow, sum and round cannot be switched to another libm variant; the default is fma (contract 4.7 V3 checks log, exp and mathpow in
+both variants).
 
 hexfloat writes the SHA-256 (64 lowercase hex digits and a newline) of the text "<x.hex()>\\n" of N consecutive D3 draws (xorshift64* from SEED, the
 distribution of kc_num_stream: the bits of the next output, skipped when nan or inf) to FILE, creating its directory. It is the CPython side of the
@@ -90,7 +98,9 @@ def result_bytes(r):
 
 
 class BlockHasher:
-    def __init__(self, block):
+    def __init__(self, block, out=None, prefix=""):
+        self.out = out if out is not None else sys.stdout
+        self.prefix = prefix
         self.block = block
         self.h = hashlib.sha256()
         self.count = 0
@@ -111,7 +121,7 @@ class BlockHasher:
         if self.count == 0:
             return
         self.h.update(b"".join(self.pending))
-        print(f"{self.index}\t{self.count}\t{self.h.hexdigest()}")
+        print(f"{self.prefix}{self.index}\t{self.count}\t{self.h.hexdigest()}", file=self.out)
         self.index += 1
         self.h = hashlib.sha256()
         self.count = 0
@@ -157,12 +167,42 @@ def cmd_stream(a):
     if a.variant is not None and a.variant not in allowed:
         sys.stderr.write(f"gen_streams: --variant {a.variant} is not allowed for {a.mode}\n")
         return 2
-    rng = XorShift(a.seed)
-    bh = BlockHasher(a.block)
-    dist = int(a.dist[1])
-    for _ in range(a.n):
-        bh.add(stream_item(a.mode, rng, dist))
+    emit_stream(a.mode, int(a.dist[1]), a.seed, a.n, a.block, sys.stdout, "")
+    return 0
+
+
+def emit_stream(mode, dist, seed, n, block, out, prefix):
+    """The block lines of one stream (seed nonzero, block positive, n not negative: the callers check), each preceded by `prefix`."""
+    rng = XorShift(seed)
+    bh = BlockHasher(block, out, prefix)
+    for _ in range(n):
+        bh.add(stream_item(mode, rng, dist))
     bh.end_block()
+
+
+def cmd_batch(a):
+    """One line per task "<fn> <dist> <seed> <n> <block>" (fn sum or round); the output of every task is prefixed `stream <fn> none <dist> <seed> `."""
+    need_python()
+    tasks = []
+    for lineno, text in enumerate(Path(a.inp).read_text().splitlines(), 1):
+        if not text.strip():
+            continue
+        w = text.split()
+        try:
+            if len(w) != 5 or w[0] not in ("sum", "round") or w[1] not in ("D0", "D1", "D2", "D3"):
+                raise ValueError("want '<sum|round> <D0..D3> <seed> <n> <block>'")
+            seed, n, block = int(w[2]), int(w[3]), int(w[4])
+            if seed < 1 or n < 0 or block < 1:
+                raise ValueError("seed and block must be positive and n not negative")
+        except ValueError as e:
+            sys.stderr.write(f"gen_streams: batch line {lineno}: {e}: {text!r}\n")
+            return 2
+        tasks.append((w[0], w[1], seed, n, block))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w") as f:
+        for fn, dist, seed, n, block in tasks:
+            emit_stream(fn, int(dist[1]), seed, n, block, f, f"stream {fn} none {dist} {seed} ")
     return 0
 
 
@@ -193,9 +233,9 @@ def cmd_hash_stdin(a):
             return 0
 
 
-def run_ref(fn, lines):
-    """kc_libm_ref results (bit patterns as ints) for hex-float input lines, fma variant."""
-    p = subprocess.run(["sh", str(RUN_REF), "vec", "--fn", fn, "--variant", "fma"], input="".join(l + "\n" for l in lines),
+def run_ref(fn, lines, variant="fma"):
+    """kc_libm_ref results (bit patterns as ints) for hex-float input lines, variant (fma or sse2)."""
+    p = subprocess.run(["sh", str(RUN_REF), "vec", "--fn", fn, "--variant", variant], input="".join(l + "\n" for l in lines),
                        capture_output=True, text=True, check=False)
     if p.returncode != 0:
         sys.stderr.write(p.stderr)
@@ -230,6 +270,8 @@ def cmd_recorded(a):
         try:
             j = json.loads(text)
             fn = j["fn"]
+            if a.variant != "fma" and fn not in ("log", "exp", "mathpow"):
+                raise ValueError(f"--variant {a.variant} takes only log, exp and mathpow lines, not {fn!r}")
             if fn in ("pow2", "pow3"):
                 x = float.fromhex(j["x"])
                 try:
@@ -258,7 +300,7 @@ def cmd_recorded(a):
             return 3
     for fn in ("log", "exp", "pow"):
         if ref_in[fn]:
-            for pos, bits in zip(ref_at[fn], run_ref(fn, ref_in[fn])):
+            for pos, bits in zip(ref_at[fn], run_ref(fn, ref_in[fn], a.variant)):
                 out[pos] = canon16(bits)
     for s in out:
         print(s)
@@ -298,10 +340,14 @@ def main():
         p.add_argument("--n", required=True, type=int)
         p.add_argument("--block", type=int, default=1000000)
         p.add_argument("--variant")
+    p = sub.add_parser("batch")
+    p.add_argument("--in", dest="inp", required=True)
+    p.add_argument("--out", required=True)
     p = sub.add_parser("hash-stdin")
     p.add_argument("--block", type=int, default=1000000)
     p = sub.add_parser("recorded")
     p.add_argument("--in", dest="inp", required=True)
+    p.add_argument("--variant", choices=["fma", "sse2"], default="fma")
     p = sub.add_parser("hexfloat")
     p.add_argument("--seed", required=True, type=int)
     p.add_argument("--n", required=True, type=int)
@@ -309,6 +355,8 @@ def main():
     a = ap.parse_args()
     if a.mode == "hash-stdin":
         return cmd_hash_stdin(a)
+    if a.mode == "batch":
+        return cmd_batch(a)
     if a.mode == "hexfloat":
         return cmd_hexfloat(a)
     if a.mode == "recorded":

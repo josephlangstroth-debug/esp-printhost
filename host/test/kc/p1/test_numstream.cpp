@@ -217,3 +217,43 @@ KC_TEST(numstream_reference_hashes) {
             KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
     }
 }
+
+KC_TEST(numstream_recorded_sse2) {
+    // --variant sse2 prints the sse2 libm value of log, exp and mathpow lines (compared here with the raw kc_*_sse2 functions on inputs CPython
+    // accepts) and refuses every other kind, because CPython's own pow, sum and round have no sse2 variant; the default is the fma variant
+    const double xs[] = {0x1.8p+1, 0x1.0p-3, 0x1.23456789abcdep+4, 0x1.fp+9};
+    std::string in;
+    std::string want;
+    auto hex16 = [](double d) { char b[24]; std::snprintf(b, sizeof b, "%016llx\n", static_cast<unsigned long long>(canon_bits(d))); return std::string(b); };
+    for (double x : xs) {
+        char h[64];
+        std::snprintf(h, sizeof h, "%a", x);
+        const std::string hx = h;   // C hex float: parse_hex accepts it
+        in += "{\"site\":\"t:1\",\"fn\":\"log\",\"x\":\"" + hx + "\"}\n";
+        want += hex16(kc_log_sse2(x));
+        in += "{\"site\":\"t:2\",\"fn\":\"exp\",\"x\":\"" + hx + "\"}\n";
+        want += hex16(kc_exp_sse2(x));
+        in += "{\"site\":\"t:3\",\"fn\":\"mathpow\",\"x\":\"" + hx + "\"}\n";
+        want += hex16(kc_pow_sse2(x, 1.0 / 3.0));
+    }
+    std::istringstream is(in);
+    std::ostringstream out;
+    recorded_lines(is, out, "sse2");
+    KC_CHECK_EQ(out.str(), want);
+    std::istringstream is2(in);
+    std::ostringstream o_default, o_fma;
+    recorded_lines(is2, o_default);
+    std::istringstream is3(in);
+    recorded_lines(is3, o_fma, "fma");
+    KC_CHECK_EQ(o_default.str(), o_fma.str());
+    // a non-libm kind and an unknown variant are refused
+    std::istringstream bad("{\"site\":\"t:1\",\"fn\":\"pow2\",\"x\":\"0x1.0p+1\"}\n");
+    std::ostringstream o2;
+    bool thrown = false;
+    try { recorded_lines(bad, o2, "sse2"); } catch (const std::runtime_error&) { thrown = true; }
+    CHECK(thrown);
+    std::istringstream empty("");
+    bool thrown2 = false;
+    try { recorded_lines(empty, o2, "none"); } catch (const std::runtime_error&) { thrown2 = true; }
+    CHECK(thrown2);
+}

@@ -10,7 +10,8 @@
 // draws x, then y = 0.5 + u*3.0 from the next draw.
 //
 // V3 (recorded inputs): one output line per input line, the 16 lowercase hex digits of the result's bit pattern (same NaN and overflow rules,
-// pow3 overflows like pow2). log, exp and mathpow print the libm result of the fma variant (what glibc returns) also where CPython would raise:
+// pow3 overflows like pow2). log, exp and mathpow print the libm result of the chosen variant (fma, the default, is what glibc returns on an FMA CPU; sse2
+// takes only these three kinds) also where CPython would raise:
 // the C++ side calls py_log / py_exp / py_math_pow first and falls back to the raw libm function when they throw PyError.
 #pragma once
 #include <ph/kc/kc_libm.h>
@@ -196,10 +197,12 @@ inline uint64_t fma_mismatches(uint64_t n, uint64_t seed = 1) {
 
 // V3: one 16-hex-digit line per input line of `in` (blank lines and lines starting with '#' are skipped), written to `out`. Throws
 // std::runtime_error for an unknown kind, a malformed line or a pynum error the rules above do not cover.
-inline void recorded_lines(std::istream& in, std::ostream& out) {
+inline void recorded_lines(std::istream& in, std::ostream& out, const std::string& variant = "fma") {
     namespace pn = ph::kc::pynum;
     ConfigGuard guard;
-    pn::config().libm = pn::LibmVariant::Fma;
+    if (variant != "fma" && variant != "sse2") throw std::runtime_error("recorded: variant must be fma or sse2");
+    const bool sse2 = variant == "sse2";   // sse2 runs only log, exp and mathpow (CPython has no sse2 pow, sum or round)
+    pn::config().libm = sse2 ? pn::LibmVariant::Sse2 : pn::LibmVariant::Fma;
     pn::config().sum = pn::SumMode::Neumaier312;
     pn::config().pow2_exact = true;
     const double third = 1.0 / 3.0;
@@ -213,6 +216,8 @@ inline void recorded_lines(std::istream& in, std::ostream& out) {
         try {
             const nlohmann::json j = nlohmann::json::parse(text);
             const std::string fn = j.at("fn").get<std::string>();
+            if (sse2 && fn != "log" && fn != "exp" && fn != "mathpow")
+                throw std::runtime_error("variant sse2 takes only log, exp and mathpow lines, not '" + fn + "'");
             uint64_t bits;
             if (fn == "pow2") {
                 bits = pow2_bits(parse_hex(j.at("x").get<std::string>()));
@@ -232,13 +237,13 @@ inline void recorded_lines(std::istream& in, std::ostream& out) {
                 bits = canon_bits(pn::py_round(parse_hex(j.at("x").get<std::string>()), j.at("n").get<int>()));
             } else if (fn == "log") {
                 const double x = parse_hex(j.at("x").get<std::string>());
-                try { bits = canon_bits(pn::py_log(x)); } catch (const pn::PyError&) { bits = canon_bits(kc_log_fma(x)); }
+                try { bits = canon_bits(pn::py_log(x)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_log_sse2(x) : kc_log_fma(x)); }
             } else if (fn == "exp") {
                 const double x = parse_hex(j.at("x").get<std::string>());
-                try { bits = canon_bits(pn::py_exp(x)); } catch (const pn::PyError&) { bits = canon_bits(kc_exp_fma(x)); }
+                try { bits = canon_bits(pn::py_exp(x)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_exp_sse2(x) : kc_exp_fma(x)); }
             } else if (fn == "mathpow") {   // math.pow(x, 1/3)
                 const double x = parse_hex(j.at("x").get<std::string>());
-                try { bits = canon_bits(pn::py_math_pow(x, third)); } catch (const pn::PyError&) { bits = canon_bits(kc_pow_fma(x, third)); }
+                try { bits = canon_bits(pn::py_math_pow(x, third)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_pow_sse2(x, third) : kc_pow_fma(x, third)); }
             } else {
                 throw std::runtime_error("unknown kind '" + fn + "'");
             }

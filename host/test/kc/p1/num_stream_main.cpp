@@ -4,7 +4,7 @@
 //   kc_num_stream --fn pow|exp|log|pow2|sum|round --variant fma|sse2|none --dist D0..D3 --seed S --n N [--block B=1000000]
 //       prints one "<block-index>\t<count>\t<sha256>" line per block of B results (numstream.h describes the stream)
 //   kc_num_stream --fn fmacheck --n N [--seed S=1]       prints "fmacheck n=<n> mismatches=<m>" (kc_fma against the node's std::fma)
-//   kc_num_stream --recorded <jsonl>                     one 16-hex-digit result per recorded V3 line
+//   kc_num_stream --recorded <jsonl> [--variant fma|sse2]  one 16-hex-digit result per recorded V3 line (sse2: only log, exp and mathpow lines)
 // Exit 0; 2 usage (also a variant the function does not take: pow exp log pow2 need fma or sse2, sum and round need none); 3 an input the
 // stream or the recorded file cannot be evaluated (message on stderr).
 #include "numstream.h"
@@ -17,7 +17,7 @@ int usage(const char* why) {
     std::fprintf(stderr,
                  "usage: kc_num_stream --fn pow|exp|log|pow2|sum|round --variant fma|sse2|none --dist D0..D3 --seed S --n N [--block B]\n"
                  "       kc_num_stream --fn fmacheck --n N [--seed S]\n"
-                 "       kc_num_stream --recorded <jsonl>\n");
+                 "       kc_num_stream --recorded <jsonl> [--variant fma|sse2]\n");
     return 2;
 }
 
@@ -38,11 +38,13 @@ int main(int argc, char** argv) {
         opt[k] = argv[i + 1];
     }
     if (opt.count("--recorded")) {
-        if (opt.size() != 1) return usage("--recorded takes no other option");
+        if (opt.size() != 1 + opt.count("--variant")) return usage("--recorded takes no other option than --variant");
+        const std::string rv = opt.count("--variant") ? opt["--variant"] : "fma";
+        if (rv != "fma" && rv != "sse2") return usage("--recorded takes --variant fma or sse2");
         std::ifstream in(opt["--recorded"]);
         if (!in) return usage(("cannot open " + opt["--recorded"]).c_str());
         try {
-            p1::recorded_lines(in, std::cout);
+            p1::recorded_lines(in, std::cout, rv);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "kc_num_stream: %s\n", e.what());
             return 3;
