@@ -96,9 +96,16 @@ add_library(ph_kc_codec STATIC ${KC_CODEC_SRCS} src/wire.cpp src/msgproto.cpp sr
 kc_target(ph_kc_codec)
 target_link_libraries(ph_kc INTERFACE ph_kc_codec)
 
+# ph_kc_chfacade: the chelper facade and SinkQueue (contract 3.5, amendment 66): RAII wrappers over the vendored C and the adapter from the
+# shim's per-message callback to McuSink. include/ph/kc/chelper.h declares opaque structs only; chelper.cpp includes the vendored headers in extern "C".
+add_library(ph_kc_chfacade STATIC src/kc/chelper/chelper.cpp)
+kc_target(ph_kc_chfacade)
+target_link_libraries(ph_kc_chfacade PUBLIC ph_kc_chelper ph_kc_shim ph_kc_codec)
+target_link_libraries(ph_kc INTERFACE ph_kc_chfacade)
+
 # kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_ numstream_).
 # Later tasks append their libraries to LIBS.
-kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm ph_kc_codec ph_kc_shim ph_kc_chelper)
+kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_pynum ph_kc_libm ph_kc_chfacade ph_kc_codec ph_kc_shim ph_kc_chelper)
 # kc_pow_fma, kc_exp_fma and kc_log_fma (libm_fma.c) are declared weak in test/kc/p1/p1util.h, and a weak reference does not extract an archive member:
 # force the three symbols in, so the vector runner finds them (a missing definition then fails the test by name instead of linking a null pointer).
 target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefined=kc_exp_fma -Wl,--undefined=kc_log_fma)
