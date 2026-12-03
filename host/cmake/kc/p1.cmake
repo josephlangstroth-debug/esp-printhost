@@ -34,7 +34,8 @@ target_link_libraries(ph_kc INTERFACE ph_kc_chelper)
 # ph_kc_libm: musl v1.2.6 pow/exp/log/fma (host/third_party/klipper_libm, MIT) plus the first-party glue. Contract 2.2 and 3.1.
 # Every defined symbol of the archive starts with kc_: pow exp log fma are renamed in kc_musl_compat.h (after the host headers, which
 # the host's own declarations need unrenamed) and the __math_* helpers and data tables by -D, so the node's libm is never called or clashed
-# with. musl picks its algorithm by compiler macros: -U__FP_FAST_FMA(F) keeps the fused branches out on aarch64 (GCC predefines the macro
+# with. libm_fma.c (task P1.3) is the first-party FMA twin of pow/exp/log built from the same data headers: it never reads __FP_FAST_FMA and fuses by
+# hand with kc_fma. musl picks its algorithm by compiler macros: -U__FP_FAST_FMA(F) keeps the fused branches out on aarch64 (GCC predefines the macro
 # there) and -ffp-contract=off keeps the compiler from fusing; the arch/generic fp_arch.h is used on every CPU, so TOINT_INTRINSICS stays 0.
 set(KC_LIBM_DIR third_party/klipper_libm)
 add_library(ph_kc_libm STATIC
@@ -50,9 +51,11 @@ add_library(ph_kc_libm STATIC
     ${KC_LIBM_DIR}/src/math/__math_oflow.c
     ${KC_LIBM_DIR}/src/math/__math_uflow.c
     ${KC_LIBM_DIR}/src/math/__math_xflow.c
-    src/kc/pynum/kc_libm_glue.c)
+    src/kc/pynum/kc_libm_glue.c
+    src/kc/pynum/libm_fma.c)
 kc_target(ph_kc_libm)
-target_include_directories(ph_kc_libm PRIVATE ${KC_LIBM_DIR}/src/internal ${KC_LIBM_DIR}/arch/generic)
+# src/math: libm_fma.c includes the vendored data headers (exp_data.h, pow_data.h, log_data.h) that the musl sources find next to themselves
+target_include_directories(ph_kc_libm PRIVATE ${KC_LIBM_DIR}/src/internal ${KC_LIBM_DIR}/arch/generic ${KC_LIBM_DIR}/src/math)
 # after the global -Wall -Wextra -Werror (and kc_apply_flags' -O2 -ffp-contract=off -fno-fast-math)
 target_compile_options(ph_kc_libm PRIVATE -std=gnu99 -Wno-error -ffp-contract=off -U__FP_FAST_FMA -U__FP_FAST_FMAF -DTOINT_INTRINSICS=0
     -Wno-unused-but-set-variable -Wno-unknown-pragmas -Wno-parentheses   # warnings of the unchanged musl sources only
@@ -66,3 +69,6 @@ target_link_libraries(ph_kc INTERFACE ph_kc_libm)
 # kc_p1_tests: the unit tests of track P1 (name prefixes pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ chelper_ shim_ replay_ digest_ sha256_).
 # Later tasks append their libraries to LIBS.
 kc_test_exe(kc_p1_tests DIR test/kc/p1 LIBS ph_kc_libm)
+# kc_pow_fma, kc_exp_fma and kc_log_fma (libm_fma.c) are declared weak in test/kc/p1/p1util.h, and a weak reference does not extract an archive member:
+# force the three symbols in, so the vector runner finds them (a missing definition then fails the test by name instead of linking a null pointer).
+target_link_options(kc_p1_tests PRIVATE -Wl,--undefined=kc_pow_fma -Wl,--undefined=kc_exp_fma -Wl,--undefined=kc_log_fma)

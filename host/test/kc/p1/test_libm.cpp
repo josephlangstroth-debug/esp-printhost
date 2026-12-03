@@ -2,6 +2,8 @@
 // Task P1.2: the vendored musl libm (kc_fma and the SSE2 variants of pow, exp, log), unit prefix libm_.
 #include "p1util.h"
 #include <cmath>
+#include <fstream>
+#include <map>
 
 extern "C" {
 #include <ph/kc/kc_libm.h>
@@ -28,5 +30,64 @@ KC_TEST(libm_sse2_vectors) {
         size_t n = run_vector_file(f, "sse2");
         printf("libm_sse2_vectors %s: %zu lines checked\n", f, n);
         CHECK(n >= 500);
+    }
+}
+
+// Task P1.3: the FMA variants. Every "variant":"fma" line (made by glibc 2.39's default selection on a CPU with FMA).
+KC_TEST(libm_fma_vectors) {
+    static const char* const files[] = {"num/libm_pow.jsonl", "num/libm_exp.jsonl", "num/libm_log.jsonl"};
+    for (const char* f : files) {
+        size_t n = run_vector_file(f, "fma");
+        printf("libm_fma_vectors %s: %zu lines checked\n", f, n);
+        CHECK(n >= 500);
+    }
+}
+
+// The inputs on which glibc's FMA and SSE2 variants give different results: kc_*_fma must reproduce the first and not the second, so a
+// kc_*_fma that is secretly the SSE2 algorithm cannot pass. p1util.h declares kc_*_fma weak (P1.2 linked before libm_fma.c existed), and a
+// weak reference does not pull an archive member into the executable: p1.cmake forces the three symbols in with --undefined, and a missing
+// definition is a failed test here, not a null call.
+static double fma_call(const std::string& fn, const nlohmann::json& in) {
+    if (!kc_pow_fma || !kc_exp_fma || !kc_log_fma) throw std::runtime_error("the kc_*_fma functions are not linked into this executable");
+    double x = hx(in.at(0).get<std::string>());
+    if (fn == "libm_pow") return kc_pow_fma(x, hx(in.at(1).get<std::string>()));
+    if (fn == "libm_exp") return kc_exp_fma(x);
+    return kc_log_fma(x);
+}
+
+KC_TEST(libm_fma_discriminators) {
+    if (!kc_pow_fma || !kc_exp_fma || !kc_log_fma) { CHECK(!"the kc_*_fma functions are linked into this executable"); return; }
+    struct Spec { const char* file; const char* fn; size_t need; };
+    static const Spec specs[] = {{"num/libm_pow.jsonl", "libm_pow", 300}, {"num/libm_exp.jsonl", "libm_exp", 300}, {"num/libm_log.jsonl", "libm_log", 40}};
+    for (const Spec& s : specs) {
+        const std::string path = kct::vector_dir() + "/" + s.file;
+        std::ifstream in(path);
+        if (!in) KC_SKIP(("missing data file: " + path).c_str());
+        struct Pair { nlohmann::json in; std::string fma, sse2; };
+        std::map<std::string, Pair> by_input;
+        std::string text;
+        while (std::getline(in, text)) {
+            if (text.empty() || text[0] == '#') continue;
+            nlohmann::json line = nlohmann::json::parse(text);
+            Pair& p = by_input[line.at("in").dump()];
+            p.in = line.at("in");
+            (line.at("variant").get<std::string>() == "fma" ? p.fma : p.sse2) = line.at("out").get<std::string>();
+        }
+        size_t differing = 0;
+        for (const auto& kv : by_input) {
+            const Pair& p = kv.second;
+            if (p.fma.empty() || p.sse2.empty()) { CHECK(!"every input has an fma and an sse2 line"); continue; }
+            double want = hx(p.fma), other = hx(p.sse2);
+            if (bits(want) == bits(other) || (std::isnan(want) && std::isnan(other))) continue;
+            differing++;
+            double got = fma_call(s.fn, p.in);
+            if (bits(got) != bits(want) && !(std::isnan(got) && std::isnan(want)))
+                { g_fail++; printf("FAIL %s %s: got %s want %s\n", s.fn, kv.first.c_str(), kct::show_bits(got).c_str(), kct::show_bits(want).c_str()); }
+            else if (bits(got) == bits(other))
+                { g_fail++; printf("FAIL %s %s: result equals the sse2 output\n", s.fn, kv.first.c_str()); }
+            else g_pass++;
+        }
+        printf("libm_fma_discriminators %s: %zu inputs on which fma and sse2 differ\n", s.file, differing);
+        CHECK(differing >= s.need);
     }
 }

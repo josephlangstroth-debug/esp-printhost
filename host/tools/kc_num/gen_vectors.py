@@ -20,8 +20,17 @@ reference CPU, "sse2" the same binary with the FMA and AVX2 variants disabled. P
 subnormals, 2^+-1022, 1, values near 1, integer and half-integer exponents or arguments, the overflow and underflow thresholds) and
 xorshift64* draws of the distributions D1 and D2 (contract 4.7: 1,500 each; for pow the exponent is 0.5 + u2 * 3.0). exp also gets 1,000
 draws spread over its whole finite range, because D1 and D2 are mostly beyond the overflow threshold. Every input appears once per variant.
+
+Discriminators (task P1.3): glibc's FMA and SSE2 variants differ on only about one input in a thousand, so each function also gets a scan:
+SCAN_DRAWS (2e7) xorshift64* draws of D1 and of D2 (pow: x, then y = 0.5 + u2 * 3.0), for log also 2e7 draws of 1 + (u - 0.5) * 0.12 (the
+near-1 branch, tried first: it carries the count, F3 measured about 4 differences per 2e6 log results elsewhere), run in both variants through
+run_ref.sh in chunks of SCAN_CHUNK. The scan of a function stops as soon as SCAN_WANT (300) differing inputs are kept (or its draws are used
+up); it keeps those and the first SCAN_EQUAL (500) inputs with a finite nonzero equal result, and they join the function's inputs. The
+generator exits 3 when pow or exp keeps fewer than 300 or log fewer than 40 differing inputs. The three functions are scanned in parallel
+processes (the result does not depend on that).
 """
 import argparse
+import concurrent.futures
 import hashlib
 import math
 import os
@@ -39,6 +48,11 @@ RUN_REF = HERE / "run_ref.sh"
 
 M64 = (1 << 64) - 1
 DRAWS = 1500            # per distribution and function
+SCAN_DRAWS = 20_000_000   # per distribution and function: the discriminator scan
+SCAN_CHUNK = 500_000
+SCAN_WANT = 300           # differing inputs kept per function
+SCAN_EQUAL = 500          # equal inputs kept per function
+SCAN_MIN = {"pow": 300, "exp": 300, "log": 40}   # the generator fails (exit 3) below this
 
 
 class XorShift:
@@ -201,21 +215,83 @@ def libm_inputs(fn):
     return out
 
 
-def section_libm():
-    """Return {relative file name: bytes}."""
-    files = {}
-    for fn in ("pow", "exp", "log"):
+def draw_near1(rng):
+    return 1.0 + (rng.u() - 0.5) * 0.12
+
+
+def scan_streams(fn):
+    """The draw streams of the discriminator scan of one function: (seed, draw function) in scan order."""
+    if fn == "pow":
+        return [(201, draw_d1), (202, draw_d2)]
+    if fn == "exp":
+        return [(203, draw_d1), (204, draw_d2)]
+    return [(205, draw_near1), (206, draw_d1), (207, draw_d2)]
+
+
+def scan_discriminators(fn):
+    """Scan the draws of one function in both variants; return (differing inputs, equal inputs, draws used), each input a tuple of floats."""
+    diffs, equals, used = [], [], 0
+    for seed, draw in scan_streams(fn):
+        rng = XorShift(seed)
+        for _ in range(0, SCAN_DRAWS, SCAN_CHUNK):
+            ins = []
+            for _ in range(SCAN_CHUNK):
+                x = draw(rng)
+                ins.append((x, 0.5 + rng.u() * 3.0) if fn == "pow" else (x,))
+            used += len(ins)
+            lines = [" ".join(hexs(v) for v in t) for t in ins]
+            res = {v: run_ref(fn, v, lines) for v in ("fma", "sse2")}
+            for t, a, b in zip(ins, res["fma"], res["sse2"]):
+                if f2b(a) != f2b(b) and not (a != a and b != b):
+                    if len(diffs) < SCAN_WANT:
+                        diffs.append(t)
+                elif len(equals) < SCAN_EQUAL and a == a and a not in (0.0, INF, -INF):
+                    equals.append(t)
+            if len(diffs) >= SCAN_WANT:
+                return diffs, equals, used
+    return diffs, equals, used
+
+
+def libm_function(fn):
+    """One function's file: (bytes, a log line, an error text or None). Runs in a worker process."""
+    try:
         ins = libm_inputs(fn)
+        diffs, equals, used = scan_discriminators(fn)
+        if len(diffs) < SCAN_MIN[fn]:
+            return None, "", f"gen_vectors: the scan of libm {fn} kept {len(diffs)} differing inputs in {used} draws, {SCAN_MIN[fn]} are required"
+        have = set(tuple("nan" if v != v else f2b(v) for v in t) for t in ins)
+        for t in diffs + equals:                         # an input appears once, whatever set it came from
+            key = tuple(f2b(v) for v in t)
+            if key not in have:
+                have.add(key)
+                ins.append(t)
         lines = [" ".join(hexs(v) for v in t) for t in ins]
         res = {v: run_ref(fn, v, lines) for v in ("fma", "sse2")}
         diff = sum(1 for a, b in zip(res["fma"], res["sse2"]) if f2b(a) != f2b(b) and not (a != a and b != b))
-        sys.stderr.write(f"libm {fn}: {len(ins)} inputs, the fma and sse2 variants of glibc differ on {diff}\n")
+        msg = (f"libm {fn}: {len(ins)} inputs, the fma and sse2 variants of glibc differ on {diff} "
+               f"(scan: {len(diffs)} differing and {len(equals)} equal inputs kept from {used} draws)")
         out = []
         for variant in ("fma", "sse2"):
             for t, r in zip(ins, res[variant]):
                 out.append('{"fn":"libm_%s","variant":"%s","in":[%s],"out":"%s"}\n'
                            % (fn, variant, ",".join('"%s"' % hexs(v) for v in t), hexs(r)))
-        files[f"num/libm_{fn}.jsonl"] = "".join(out).encode()
+        return "".join(out).encode(), msg, None
+    except SystemExit as e:                              # run_ref exits 3 when a reference run fails (its message is already on stderr)
+        return None, "", f"gen_vectors: libm {fn}: the reference run failed (exit {e.code})"
+
+
+def section_libm():
+    """Return {relative file name: bytes}. The three functions run in parallel processes."""
+    files = {}
+    fns = ("pow", "exp", "log")
+    with concurrent.futures.ProcessPoolExecutor(max_workers=len(fns)) as pool:
+        results = list(pool.map(libm_function, fns))
+    for fn, (data, msg, err) in zip(fns, results):
+        if err:
+            sys.stderr.write(err + "\n")
+            sys.exit(3)
+        sys.stderr.write(msg + "\n")
+        files[f"num/libm_{fn}.jsonl"] = data
     return files
 
 
