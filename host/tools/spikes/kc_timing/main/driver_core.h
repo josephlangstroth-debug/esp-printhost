@@ -44,6 +44,9 @@ typedef struct {
     void (*ops_read)(uint64_t out[KCP_NOPS]);
 } kcp_hooks_t;
 
+/* wrap_counters.c (the ESP32-S3 image only): copies the 20 soft-double counters (KO_*, counted by the --wrap functions) into out. */
+void kcp_ops_read(uint64_t out[KCP_NOPS]);
+
 /* Replay one KCP1 pack (contract 4.9; scenario id = file name without .kcp1) and print, per case, the digest line of contract 4.8
  * (all three digests) and the rets line, then "errorf scenario=<id> count=<n>" if errorf was called.
  * Returns 0 ok, 1 errorf was called, 3 a row outside the replay set (opcodes 7, 21, 35), 4 malformed pack (bad magic or version,

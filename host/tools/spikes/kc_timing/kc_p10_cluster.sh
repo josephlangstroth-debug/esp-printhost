@@ -8,6 +8,7 @@
 #   kc_p10_cluster.sh pack            pack every host/test/kc/tape/*.tape.jsonl into CH/<id>.kcp1 (pack_tape.py on the cluster)
 #   kc_p10_cluster.sh qemu            check that Espressif QEMU is installed (never downloads), print version and ldd, boot-smoke the probe image (job on mini-s)
 #   kc_p10_cluster.sh qemu-install    install Espressif QEMU on jogewindows (the one download of the track: only after Joseph's yes)
+#   kc_p10_cluster.sh image [--scenarios d2_0,d2_1,...]   build one chip image per scenario with the soft-double counters (job on jogewindows, images stay on the cluster)
 #
 # Abbreviations as in the plan: CH = host/test/kc/golden/chip (gitignored), JT = host/tools/jogelab-test.sh.
 # GATE_PREFIX (exported by kc_gate.sh, default s2-p10-) starts every job name, so a merged-tree run never reuses a branch run's build.
@@ -388,6 +389,131 @@ JOB
 	fi
 }
 
+
+# ---- chip image (Task P10.6) ----
+GCH_QEMU_DEFAULT=w1,m01,m02,m03,m04,m05
+IMG_BYTES=4194304
+IMG_APP_MAX=1048576
+
+# qemu_set_ids: the members of the QEMU set (KC_GCH_QEMU, default w1,m01,m02,m03,m04,m05; kc_gate.sh drops the variable outside tests), one per line
+qemu_set_ids() {
+	printf '%s\n' "${KC_GCH_QEMU:-$GCH_QEMU_DEFAULT}" | tr ',' '\n' | sed '/^$/d'
+}
+
+# image_default_ids: the five D2 ids plus the members of the QEMU set that have a pack in CH, one per line (the list KP run of Task P10.7 uses too)
+image_default_ids() {
+	local id
+	for id in $D2_IDS $(qemu_set_ids); do
+		[ -f "$CH/$id.kcp1" ] && echo "$id"
+	done
+	return 0
+}
+
+# image [--scenarios a,b,...]: one image per scenario, built on jogewindows by build_idf.sbatch, kept on the cluster in
+# $KW/${GP}gch-img/out/<id>.bin (4 MiB each, never fetched). Before the build, every out/*.bin whose scenario is neither in the default
+# list (the D2 ids and the whole QEMU set, whether or not a pack exists yet) nor named by --scenarios is removed. Prints, per scenario
+#   image <id> build ok [ok]                          idf.py set-target, build and merge-bin succeeded
+#   image <id> wrap symbols 20 [ok]                   nm of the ELF shows the 20 __wrap___ functions (FAIL text lists the missing names)
+#   image <id> rom __adddf3 0x40002184 [ok]           the map file puts __adddf3 at the ROM address
+#   image <id> bytes 4194304 [ok]                     merged image padded with 0xFF
+#   image <id> app <n> bytes < 1048576 [ok]           the app binary fits one OTA-sized slot
+# and the job's elapsed time. Returns 1 on any FAIL.
+image() {
+	local scen="" W=$KW/${GP}gch-img id ids="" keep="" f=$LOGD/image.out job state el bad=0 n miss rom app bytes rc secs
+	local files=() want=20
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--scenarios) [ $# -ge 2 ] || { echo "image: --scenarios needs a list" >&2; return 2; }; scen=$2; shift 2 ;;
+			*) echo "image: unknown argument $1" >&2; return 2 ;;
+		esac
+	done
+	stage_chelper || return 1
+	[ -f "$KT/main/main.c" ] || { echo "image: no main/main.c"; return 1; }
+	if [ -z "$scen" ]; then
+		ids=$(image_default_ids | tr '\n' ' ')
+	else
+		ids=$(printf '%s' "$scen" | tr ',' ' ')
+	fi
+	ids=$(printf '%s' "$ids" | sed 's/ *$//')
+	[ -n "$ids" ] || { echo "image: no pack in CH (run KP d2pack)"; return 1; }
+	for id in $ids; do
+		case $id in *[!A-Za-z0-9_]*) echo "image: bad scenario id $id" >&2; return 2 ;; esac
+		[ -f "$CH/$id.kcp1" ] || { echo "image: no pack CH/$id.kcp1"; return 1; }
+		files+=("$CH/$id.kcp1")
+	done
+	keep="$D2_IDS $(qemu_set_ids | tr '\n' ' ') $ids"
+	mkdir -p "$LOGD"
+	$KSSH "bash -s" <<REMOTE || { echo "image [FAIL: ssh jogelab failed]"; return 1; }
+set -e
+mkdir -p $W/out
+rm -rf $W/packs $W/tree $W/img.out
+mkdir -p $W/packs $W/tree/host/third_party $W/tree/host/test/kc/out
+for f in $W/out/*.bin; do
+	[ -e "\$f" ] || continue
+	n=\$(basename "\$f" .bin)
+	case " $keep " in *" \$n "*) ;; *) rm -f "\$f" ;; esac
+done
+printf '%s\n' $ids > $W/scenarios
+REMOTE
+	rsync -a --delete -e "ssh -o BatchMode=yes" --exclude 'build*/' --exclude 'managed_components/' "$KT/" "jogelab:$W/src/"
+	rsync -a -e "ssh -o BatchMode=yes" "${files[@]}" "jogelab:$W/packs/"
+	if [ -f "$HOST/third_party/klipper_chelper/itersolve.c" ]; then
+		rsync -a --delete -e "ssh -o BatchMode=yes" "$HOST/third_party/klipper_chelper/" "jogelab:$W/tree/host/third_party/klipper_chelper/"
+	else
+		rsync -a --delete -e "ssh -o BatchMode=yes" "$HOST/test/kc/out/p10-chelper/" "jogelab:$W/tree/host/test/kc/out/p10-chelper/"
+	fi
+	job=$($KSSH "sbatch --parsable -p fast -w jogewindows -J ${GP}gch-img -c 8 --mem=6000 --time=00:30:00 --export=ALL,W=$W,GP=$GP -o $W/img.out $W/src/build_idf.sbatch")
+	echo "image: job $job submitted for: $ids"
+	state=$(qemu_wait "$job")
+	$KSSH "cat $W/img.out" > "$f" || true
+	el=$($KSSH "sacct -j $job -X -n -o Elapsed | tr -d ' '" || true)
+	if [ "$state" != COMPLETED ]; then
+		echo "image [FAIL: job $job ended ${state:-unknown}]"
+		tail -n 15 "$f" | sed 's/^/    /' >&2
+		return 1
+	fi
+	if ! command grep -q '^IMG-DONE' "$f"; then echo "image [FAIL: no IMG-DONE line in the output of job $job]"; return 1; fi
+	for id in $ids; do
+		rc=$(sed -n "s/^IMG $id build rc=\\([0-9-]*\\) secs=.*/\\1/p" "$f" | head -n 1)
+		secs=$(sed -n "s/^IMG $id build rc=[0-9-]* secs=\\([0-9]*\\).*/\\1/p" "$f" | head -n 1)
+		if [ -z "$rc" ]; then
+			bad=$((bad + 1)); echo "image $id build [FAIL: no result line for $id in the job output]"; continue
+		elif [ "$rc" != 0 ]; then
+			bad=$((bad + 1)); echo "image $id build [FAIL: idf.py failed (exit $rc), log in $f]"
+			sed -n "/^BUILD-LOG $id\$/,/^BUILD-LOG-END $id\$/p" "$f" | sed 's/^/    /' >&2
+			continue
+		fi
+		echo "image $id build ok [ok] (${secs:-?} s)"
+		n=$(sed -n "s/^IMG $id wrap count=\\([0-9]*\\) missing=.*/\\1/p" "$f" | head -n 1)
+		miss=$(sed -n "s/^IMG $id wrap count=[0-9]* missing=\\(.*\\)/\\1/p" "$f" | head -n 1)
+		if [ "${n:-}" = "$want" ]; then
+			echo "image $id wrap symbols $n [ok]"
+		else
+			bad=$((bad + 1)); echo "image $id wrap symbols ${n:-?} [FAIL: want $want __wrap___ functions, missing ${miss:-unknown}]"
+		fi
+		rom=$(sed -n "s/^IMG $id rom __adddf3=\\(.*\\)/\\1/p" "$f" | head -n 1)
+		if [ "$rom" = 0x40002184 ]; then
+			echo "image $id rom __adddf3 $rom [ok]"
+		else
+			bad=$((bad + 1)); echo "image $id rom __adddf3 [FAIL: map has __adddf3 at ${rom:-nothing}, want 0x40002184]"
+		fi
+		bytes=$(sed -n "s/^IMG $id bytes=\\([0-9]*\\)/\\1/p" "$f" | head -n 1)
+		if [ "$bytes" = "$IMG_BYTES" ]; then
+			echo "image $id bytes $bytes [ok]"
+		else
+			bad=$((bad + 1)); echo "image $id bytes [FAIL: ${bytes:-no} bytes, want $IMG_BYTES]"
+		fi
+		app=$(sed -n "s/^IMG $id app=\\([0-9]*\\)/\\1/p" "$f" | head -n 1)
+		if [ -n "$app" ] && [ "$app" -lt "$IMG_APP_MAX" ]; then
+			echo "image $id app $app bytes < $IMG_APP_MAX [ok]"
+		else
+			bad=$((bad + 1)); echo "image $id app [FAIL: app binary ${app:-missing} bytes, want < $IMG_APP_MAX]"
+		fi
+	done
+	echo "image job $job elapsed ${el:-?} for $(printf '%s' "$ids" | wc -w | tr -d ' ') images (out: $W/out) [ok]"
+	[ "$bad" -eq 0 ]
+}
+
 case "${1:-}" in
 	stage-chelper) stage_chelper ;;
 	d2pack) d2pack ;;
@@ -395,9 +521,10 @@ case "${1:-}" in
 	pack) pack ;;
 	qemu) qemu ;;
 	qemu-install) qemu_install ;;
+	image) shift; image "$@" ;;
 	*)
 		echo "$(basename "$0"): unknown subcommand ${1:-}" >&2
-		echo "usage: $0 stage-chelper | d2pack | pc | pack | qemu | qemu-install" >&2
+		echo "usage: $0 stage-chelper | d2pack | pc | pack | qemu | qemu-install | image [--scenarios a,b,...]" >&2
 		exit 2
 		;;
 esac
