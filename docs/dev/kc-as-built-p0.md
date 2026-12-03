@@ -62,6 +62,23 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 
 (Task P0.3 fills the W1 block; later P0 tasks add their own blocks.)
 
+**Batch runner and corpus (Task P0.7, Q9)** (`bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/home/hpc/ratos-esp/kc/work/s2-p0-all --jobs 4`,
+2026-12-02, the jogewindows load average was 3.8 before the run, so the lowering to 4 jobs did not apply):
+- `kc_ref_all: 28 ok, 0 failed, 218 s`: seven waves of four jobs, 26 to 35 s per job (mean 31 s, `m20` included, which ends in Klipper's `error_exit`).
+  Almost all of that is the start-up of the sandbox job: a `kc_noble.sh` call that runs `true` took 20.5 s and one that runs `python -c pass` 16.8 s
+  (ssh, the rsync of `host/tools` and `host/test/kc`, `srun`, `bwrap`), a `kc_ref.py` run of `m01` took 22.9 s in all, so the input check and Klipper
+  add 2 to 6 s per job on a warm page cache; `meta.json` `wall_s` (`klippy.main()` only) is 0.08 to 0.09 s for the bare
+  scenarios and 0.77 to 0.79 s for the W variants. The G0 job sizing may use 31 s per job (it assumed 30 s).
+- Bare scenarios (`bare1.kcfg`, one MCU, no `m2`): C is 21 in all twenty (`allocate_oids`, 4 `config_stepper`, 3 `config_endstop`, 3 `config_trsync`,
+  5 `config_digital_out`, `config_analog_in`, `query_analog_in`, `queue_digital_out`, `set_digital_out_pwm_cycle`, `finalize_config`), S from 8 (`m20`) to 2,407 (`m12`), and
+  the D classes are the oids of the steppers and the extruder (`D10` X, `D11` Y, `D12` Z, `D15` extruder; `m20` has a single `D10`
+  record, the stream ends before the second one). No T class exists in a bare run: nothing homes, so no trsync is started (the three
+  `config_trsync` records are phase C).
+  S per scenario: m01 15, m02 40, m03 22, m04 16, m05 54, m06 53, m07 41, m08 77, m09 60, m10 52, m11 113, m12 2,407, m13 53, m14 128, m15 130,
+  m16 112, m17 144, m18 76, m19 59, m20 8.
+- W variants, same run: `w1_gap0.5` has S 5,123 (W1 5,124) and `D22` 3 (W1 2); `w1_cost2` has S 5,124 and `D22` 3, `virtual_end` 11.526 s
+  (W1 6.974 s). Both would have exited 3 against W1's inherited `expect.class_sizes`; the generators now drop it.
+
 **W1 virtual reference run** (`kc_ref.py --scenario host/test/kc/scenarios/w/w1.json`, noble sandbox on jogewindows, 2026-12-02; the hand-off
 run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every run, three in `test_kc_ref_w1`; the raw `m.jsonl` file order across queues is not):
 - Time and memory (`meta.json`, informational and volatile): `wall_s` 0.77 (first run after the code was copied, 0.769 for the hand-off run),
@@ -194,6 +211,19 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   `setup_inputs.sh` through bash on a fixture, and a cluster run against the real `$KC_INPUTS` gave identical values for all 17 keys of `inputs.sha256`.
   `input:dict/<f>#cmds` is the sha256 of `json.dumps({commands, responses, config, enumerations}, sort_keys=True, separators=(',', ':'))` of the dictionary file
   (a dictionary without one of the four parts is `STALE`); it is computed by `kc_cmp manifest --add` and is not written by `setup_inputs.sh`.
+- P0.7 `kc_ref_all.sh`: besides the contract's arguments it takes `--dry-run` (prints `kc_ref_all: job <name> <id>` per scenario and `kc_ref_all: dry run, <n> of
+  <total> scenarios, nothing executed`, never contacts the cluster; `test_corpus.py` runs inside the sandbox, where ssh does not exist, and asserts the
+  26 of 28 of `--skip m01,m02` through it). `--jobs` outside 1..8, a `--skip` id that is not in the directory, a bad `--tag` or `--variant`, a relative `<out>` and a
+  scenario directory outside the worktree are usage errors (exit 2). The scenario ids come from `find` and shell string operations on the laptop (no Python there); the
+  dictionary id of each scenario is read inside the sandbox. A scenario directory outside `host/test/kc` is passed to `kc_noble.sh` as `--sync`. A load
+  line that cannot be read counts as busy (4 jobs). Each ok job prints `kc_ref_all: ok <id> <s> s`, a failed one its log tail on stderr; the last line is the
+  contract's `kc_ref_all: <n> ok, <m> failed, <s> s`.
+- P0.7 `kind: file` needed no change of code: `kc_ref.build_pi` (P0.3) already copies the `.kcfg` (resolved against the copy root) to the private `printer.cfg`; the
+  docstring of `kc_ref.py` now says so. `bare1.kcfg` reached `eof_restart` for all twenty scenarios on the first try with the text of the brief; its
+  `[mcu] serial` is a made-up path that is never opened. The generated W variants hold W1's G-code inline (`kc_scn.load` resolves a `file` chunk), so they
+  have no `.gcode` file next to them.
+- P0.7 ruling carried from P0.4: `kc_scn`'s three generators drop `expect.class_sizes` of the base (`expect.end` stays), pinned by
+  `test_generators_drop_class_sizes` and `test_committed_variants_carry_no_class_sizes`; the six committed variants carry only `{"end": "eof_restart"}`.
 
 ## Seam spike
 

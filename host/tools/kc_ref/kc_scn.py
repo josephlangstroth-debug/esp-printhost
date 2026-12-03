@@ -14,6 +14,8 @@ load(path) is how kc_ref.py and the feeder read a scenario: a `file` chunk becom
 source chunk, `at` unchanged (W1 stays ONE chunk, so a real-time run draws one jitter value for it). Only gen_gap splits a chunk, into one
 chunk per line of its text; gen_r2f and gen_cost keep the chunks as loaded.
 
+A generated scenario drops `expect.class_sizes` of its base (the variant has its own sizes); `expect.end` is kept.
+
 Exit codes: 0 ok; 2 invalid scenario, bad usage or unreadable input (message `kc_scn: <id>: <reason>` on stderr).
 """
 import argparse
@@ -178,6 +180,7 @@ def _derive(base, new_id, suffix):
     s = copy.deepcopy(base)
     s['id'] = new_id
     s['title'] = '%s, %s' % (base['title'], suffix)
+    s['expect'].pop('class_sizes', None)    # the base's sizes are its own: a gap, r2f or cost variant measures other ones (W1 cost 0.5: D22 is 3)
     return s
 
 

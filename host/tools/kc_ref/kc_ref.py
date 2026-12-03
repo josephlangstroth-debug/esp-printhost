@@ -8,6 +8,7 @@ Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktre
             [--variant base|fma|pow2mul|sumnaive|all|record] [--cost-ms F] [--cost-per-1000-steps-ms F] [--ready-to-feed F]
             [--feed-rounding exact|ms] [--real-time] [--jitter-ms F] [--jitter-seed N] [--max-virtual-s F] [--keep-log]
 
+Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
 with --keep-log: it holds the config text). Channels k, s, e are skipped until Task P0.8; --real-time and a variant other than base need
 P0.9 and P0.10. Exit codes: 0 done; 2 usage or input error; 3 a harness invariant broke; 4 virtual-time limit; 5 stale input.

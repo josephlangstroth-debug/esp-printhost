@@ -200,8 +200,9 @@ class LoadAndGenerateTests(ScnCase):
         base = load(W1)
         s = kc_scn.gen_gap(base, 0.5)
         for k in base:
-            if k not in ('id', 'title', 'chunks', 'eof_at'):
+            if k not in ('id', 'title', 'chunks', 'eof_at', 'expect'):
                 self.assertEqual(s[k], base[k], k)
+        self.assertEqual(s['expect'], {'end': base['expect']['end']})   # class sizes are W1's own, see test_generators_drop_class_sizes
         self.assertEqual(load(W1)['chunks'], base['chunks'])    # the base is not modified
 
     def test_gen_gap_offsets_each_chunk_by_its_own_at(self):
@@ -225,6 +226,22 @@ class LoadAndGenerateTests(ScnCase):
         self.assertEqual(c['id'], 'w1_cost2')
         self.assertEqual(w1['ready_to_feed'], 5.0)
         self.assertEqual(w1['cost']['per_command_ms'], 0.0)
+
+    def test_generators_drop_class_sizes(self):
+        # A generated variant has its own class sizes (D22 is 3 instead of 2 under cost 0.5), so it must not inherit W1's: kc_ref would exit 3.
+        w1 = load(W1)
+        self.assertIn('class_sizes', w1['expect'])
+        for s in (kc_scn.gen_gap(w1, 0.5), kc_scn.gen_r2f(w1, 2.5), kc_scn.gen_cost(w1, 2)):
+            self.assertEqual(s['expect'], {'end': 'eof_restart'}, s['id'])
+        self.assertIn('class_sizes', load(W1)['expect'])        # the base keeps its own
+        base = self.scenario(id='e1')                           # a base without class_sizes still generates
+        del base['expect']['class_sizes']
+        self.assertEqual(kc_scn.gen_cost(base, 1)['expect'], {'end': 'eof_restart'})
+
+    def test_committed_variants_carry_no_class_sizes(self):
+        for n in ('w1_gap0.02', 'w1_gap0.5', 'w1_gap2.0', 'w1_r2f0.5', 'w1_r2f2.5', 'w1_cost2'):
+            s = jload(os.path.join(SCN, 'w', n + '.json'))
+            self.assertEqual(s['expect'], {'end': 'eof_restart'}, n)
 
     def test_generated_scenarios_validate(self):
         scn = self.copy_scenarios()
