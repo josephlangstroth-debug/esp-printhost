@@ -36,6 +36,15 @@ struct MsgDef {
 
 class Dictionary {
 public:
+    Dictionary() = default;
+    // Not copyable: by_id_, by_name_ and by_format_ hold raw pointers into this object's own defs_ deque, which a copy would keep pointing at
+    // the original. Moving is safe (the standard keeps references into a moved deque valid, now owned by the destination) and is kept; a
+    // moved-from Dictionary may only be destroyed or reloaded with load_json.
+    Dictionary(const Dictionary&) = delete;
+    Dictionary& operator=(const Dictionary&) = delete;
+    Dictionary(Dictionary&&) = default;
+    Dictionary& operator=(Dictionary&&) = default;
+
     // The dictionary file bytes (plain JSON, not zlib); includes the two DefaultMessages (msgproto.py:9-12). Replaces any earlier content;
     // on failure returns false with *err set and leaves the dictionary empty. Pointers returned by by_* stay valid until the next load_json.
     bool load_json(std::string_view json, std::string* err);

@@ -7,6 +7,8 @@
 #include <nlohmann/json.hpp>
 #include <cstdint>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace ph::kc;
@@ -300,5 +302,34 @@ KC_TEST(dict_order_independent) {
             CHECK(n <= 1);   // no parameter matches two enumerations
             pos = end;
         }
+    }
+}
+
+// The pointer maps of a Dictionary point into its own defs_ deque, so a copy would dangle: copying is deleted. Moving keeps the deque
+// nodes (the standard guarantees that references into a moved container refer into the new one), so the defaulted moves are safe.
+static_assert(!std::is_copy_constructible_v<Dictionary>, "Dictionary must not be copy constructible");
+static_assert(!std::is_copy_assignable_v<Dictionary>, "Dictionary must not be copy assignable");
+static_assert(std::is_move_constructible_v<Dictionary>, "Dictionary is movable");
+static_assert(std::is_move_assignable_v<Dictionary>, "Dictionary is movable");
+
+KC_TEST(dict_move_keeps_pointers) {
+    const MsgDef* qs = nullptr;
+    Dictionary b;
+    {
+        Dictionary a;
+        std::string e;
+        CHECK(a.load_json(testdata::kSkr2DictJson, &e));
+        qs = a.by_name("queue_step");
+        CHECK(qs != nullptr);
+        Dictionary c(std::move(a));                // move construction: the nodes move with the deque
+        CHECK(c.by_name("queue_step") == qs);
+        b = std::move(c);                          // move assignment
+    }                                              // a and c are gone; qs lives in b
+    CHECK(b.by_name("queue_step") == qs);
+    if (qs) {
+        KC_CHECK_EQ(qs->name, std::string("queue_step"));
+        KC_CHECK_EQ(qs->id, 22);
+        CHECK(b.by_id(22) == qs);
+        CHECK(b.by_format(qs->format) == qs);
     }
 }
