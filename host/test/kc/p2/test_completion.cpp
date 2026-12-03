@@ -12,3 +12,6 @@ KC_TEST(completion_two_waiters_wake_in_timer_slot_order_and_the_later_complete_w
 KC_TEST(completion_register_callback_keeps_its_slot_and_completes_with_the_result) { Rig g;
   g.r.register_timer([&](double) { g.log.push_back("T1"); return kNever; }, 0.25); auto c = g.r.register_callback([&](double) { g.log.push_back("CB"); return Value{int64_t(5)}; }, 0.25);
   g.r.register_timer([&](double) { g.log.push_back("T2"); return kNever; }, 0.25); g.stop_at(0.5); g.r.run(); KC_CHECK_EQ(g.log, (V{"T1", "CB", "T2"})); CHECK(c->test()); Value w = c->wait(); KC_CHECK_EQ(std::get<int64_t>(w), (int64_t)5); }   // a named Value: auto&& in the macro would dangle on a temporary
+KC_TEST(completion_waiter_killed_by_finalize_leaves_no_stale_waiter) { Rig g; auto c = g.r.completion(); bool woke = false;
+  g.r.register_timer([&](double) { c->wait(); woke = true; return kNever; }, 0.25); g.stop_at(0.5); g.r.run(); CHECK(!c->test());
+  g.r.finalize(); KC_CHECK_EQ(g.r.fiber_count(), (size_t)0); c->complete(int64_t(1)); CHECK(c->test() && !woke); }   // complete() after finalize must not touch the killed waiter

@@ -44,18 +44,19 @@ void* thread_main(void* arg) {
     std::unique_lock<std::mutex> lk(g_mutex);
     g_cv.wait(lk, [&] { return g_running == me; });
     lk.unlock();
-    bool killed = false;
     std::exception_ptr ex;
     try { me->entry(); }
-    catch (const FiberKilled&) { killed = true; }
+    catch (const FiberKilled&) {}
     catch (...) { ex = std::current_exception(); }
     me->entry = nullptr;               // destroy captured state here, outside the lock: its destructors may call back into Fiber
     lk.lock();
     me->dead = true;
-    FiberImpl* to = killed ? me->killer : me->parent;
+    // While a kill is pending the killer waits inside kill() and gets the baton however the Entry ended: it may have swallowed the kill,
+    // or thrown something else while unwinding (that exception then surfaces from kill()). Without a pending kill the parent gets it.
+    FiberImpl* to = me->killer ? me->killer : me->parent;
     while (to && to->dead) to = to->parent;
     if (!to) to = g_root;
-    if (!killed && ex) to->pending = ex;
+    if (ex) to->pending = ex;
     g_running = to;
     g_cv.notify_all();
     return nullptr;
@@ -124,7 +125,8 @@ void Fiber::kill() {
     if (!t->started || t->dead || t == me) return;
     t->kill = true;
     t->killer = me;
-    transfer(me, t, lk);
+    try { transfer(me, t, lk); } catch (...) { t->killer = nullptr; throw; }
+    t->killer = nullptr;               // kill() is over: a victim that swallowed the kill and ran on goes back to its parent when it ends
 }
 
 Fiber::~Fiber() {

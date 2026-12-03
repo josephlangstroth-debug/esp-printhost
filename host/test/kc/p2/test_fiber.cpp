@@ -48,3 +48,18 @@ KC_TEST(fiber_stack_bytes_is_honoured) { Fiber::Options o; o.stack_bytes = 2u <<
 KC_TEST(fiber_twenty_thousand_switch_pairs) { Fiber* root = Fiber::current(); long n = 0; auto f = Fiber::create([&] { for (;;) { n++; root->switch_to(0.0); } });
   RealClock c; double t0 = c.monotonic(); for (int i = 0; i < 20000; i++) f->switch_to(0.0); double us = (c.monotonic() - t0) * 1e6 / 20000;
   KC_CHECK_EQ(n, 20000L); printf("bench fiber_switch_pair_us=%.2f\n", us); f->kill(); }
+KC_TEST(fiber_kill_returns_to_the_killer_when_the_entry_swallows_the_kill) { Fiber* root = Fiber::current(); bool swallowed = false, done = false;   // the killer is not the parent
+  auto victim = Fiber::create([&] { try { Fiber::current()->parent()->switch_to(0.0); } catch (...) { swallowed = true; } });  victim->switch_to(0.0);
+  auto killer = Fiber::create([&] { victim->kill(); done = victim->dead(); root->switch_to(0.0); });  killer->switch_to(0.0);
+  CHECK(swallowed && done && victim->dead()); killer->kill(); CHECK(killer->dead()); }
+KC_TEST(fiber_kill_surfaces_an_exception_thrown_while_unwinding_in_the_killer) { Fiber* root = Fiber::current(); std::string seen; bool done = false;
+  auto victim = Fiber::create([&] { try { Fiber::current()->parent()->switch_to(0.0); } catch (const FiberKilled&) { throw std::runtime_error("while unwinding"); } });  victim->switch_to(0.0);
+  auto killer = Fiber::create([&] { try { victim->kill(); } catch (const std::runtime_error& e) { seen = e.what(); } done = victim->dead(); root->switch_to(0.0); });  killer->switch_to(0.0);
+  KC_CHECK_EQ(seen, std::string("while unwinding")); CHECK(done && victim->dead()); killer->kill(); CHECK(killer->dead()); }
+KC_TEST(fiber_a_victim_that_swallows_the_kill_and_runs_on_still_ends_into_its_killer) { Fiber* root = Fiber::current(); int stage = 0, killed_returned = 0;
+  auto victim = Fiber::create([&] { try { Fiber::current()->parent()->switch_to(0.0); } catch (...) { stage = 1; }
+    Fiber::current()->parent()->switch_to(0.0); stage = 2; });  victim->switch_to(0.0);
+  auto killer = Fiber::create([&] { victim->kill(); killed_returned = 1; root->switch_to(0.0); });
+  killer->switch_to(0.0); CHECK(stage == 1 && killed_returned == 0);   // the victim swallowed the kill and switched to the root while the killer still sits in kill()
+  victim->switch_to(0.0); CHECK(stage == 2 && victim->dead() && killed_returned == 1);   // its end hands the baton to the killer, which finishes kill() and goes back to the root
+  killer->kill(); CHECK(killer->dead()); }

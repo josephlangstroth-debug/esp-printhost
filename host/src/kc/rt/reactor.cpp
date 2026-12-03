@@ -52,6 +52,45 @@ Value Completion::wait(double waketime, Value waketime_result) {
     return result_;
 }
 
+// ---- Mutex (ReactorMutex, reactor.py:65-92) ----
+
+Mutex::Mutex(Reactor& r, bool locked) : r_(r), locked_(locked) {}
+
+bool Mutex::test() const { return locked_; }
+
+void Mutex::lock() {
+    if (!locked_) {
+        locked_ = true;
+        return;
+    }
+    Fiber* me = Fiber::current();
+    queue_.push_back(me);
+    WaiterGuard guard{queue_, me};          // also drops the entry when finalize kills this fiber while it waits
+    while (true) {
+        r_.pause(kNever);
+        if (next_pending_ && queue_.front() == me) {
+            next_pending_ = false;
+            queue_.erase(queue_.begin());
+            return;
+        }
+    }
+}
+
+void Mutex::unlock() {
+    if (queue_.empty()) {
+        locked_ = false;
+        return;
+    }
+    next_pending_ = true;                   // the lock stays held: the first waiter takes it over
+    Fiber* w = queue_.front();
+    if (w->timer) r_.update_timer(w->timer, kNow);
+}
+
+Mutex::Guard::Guard(Mutex& m) : m_(m) { m_.lock(); }
+Mutex::Guard::~Guard() { m_.unlock(); }
+
+std::shared_ptr<Mutex> Reactor::mutex(bool is_locked) { return std::make_shared<Mutex>(*this, is_locked); }
+
 // ---- Reactor ----
 
 Reactor::Reactor(Clock& clock, Poller& poller, Fiber::Options fopt)
@@ -126,6 +165,54 @@ std::shared_ptr<Completion> Reactor::register_callback(CallbackFn fn, double wak
     return comp;
 }
 
+// ---- file descriptors (PollReactor, reactor.py:309-333) ----
+
+Reactor::FdHandlePtr Reactor::register_fd(FdId fd, std::function<void(double)> read_cb, std::function<void(double)> write_cb) {
+    auto h = std::make_shared<FdHandle>();
+    h->fd = fd;
+    h->read_cb = std::move(read_cb);
+    h->write_cb = std::move(write_cb);
+    fds_[fd] = h;
+    poller_.add(fd, true, false);           // POLLIN | POLLHUP
+    return h;
+}
+
+void Reactor::unregister_fd(const FdHandlePtr& h) {
+    auto it = fds_.find(h->fd);
+    if (it == fds_.end()) throw std::logic_error("unregister_fd: descriptor is not registered");
+    poller_.remove(h->fd);
+    fds_.erase(it);
+}
+
+void Reactor::set_fd_wake(const FdHandlePtr& h, bool readable, bool writeable) { poller_.modify(h->fd, readable, writeable); }
+
+// ---- callbacks from other threads (reactor.py:172-200) ----
+
+// Queues one drain-time action and wakes the poller. Before the first run() nothing is queued and std::logic_error is thrown.
+void Reactor::register_async_callback(CallbackFn fn, double waketime) {
+    {
+        std::lock_guard<std::mutex> lk(async_mutex_);
+        if (!async_ready_) throw std::logic_error("register_async_callback before the first run()");
+        async_queue_.emplace_back([this, fn = std::move(fn), waketime](double) {
+            register_callback(fn, waketime);        // the timer slot is taken here, at drain time
+            return Value{};
+        }, 0.0);
+    }
+    poller_.wake();
+}
+
+void Reactor::async_complete(std::shared_ptr<Completion> c, Value result) {
+    {
+        std::lock_guard<std::mutex> lk(async_mutex_);
+        if (!async_ready_) throw std::logic_error("async_complete before the first run()");
+        async_queue_.emplace_back([c = std::move(c), result = std::move(result)](double) {
+            c->complete(result);
+            return Value{};
+        }, 0.0);
+    }
+    poller_.wake();
+}
+
 double Reactor::sys_pause(double waketime) {
     double delay = waketime - monotonic();
     if (delay > 0.) clock_.advance(delay);
@@ -165,6 +252,7 @@ void Reactor::end_fiber(Fiber* g_old) {
     unregister_timer(g_old->timer);
     g_old->timer.reset();
     // switch to check_timers (through the return of g_old.timer's callback)
+    if (!g_dispatch_) throw std::logic_error("end_fiber: no dispatch fiber");     // finalize() ran under it (Python: AttributeError on None)
     g_dispatch_->switch_to(kNever);
     // reactivated from pause(): back to the main dispatch loop
     g_dispatch_ = g_old;
@@ -214,6 +302,28 @@ void Reactor::dispatch_loop() {
 }
 
 void Reactor::run() {
+    bool setup;
+    {
+        std::lock_guard<std::mutex> lk(async_mutex_);
+        setup = !async_ready_;
+        async_ready_ = true;                // from here on other threads may queue; the drain below is registered before they can wake it
+    }
+    if (setup) {
+        // _setup_async_callbacks / _got_pipe_signal: the poller's wake is the pipe. One action is taken at a time, so one that throws leaves
+        // the rest queued.
+        register_fd(kAsyncFd, [this](double) {
+            while (true) {
+                CallbackFn fn;
+                {
+                    std::lock_guard<std::mutex> lk(async_mutex_);
+                    if (async_queue_.empty()) return;
+                    fn = std::move(async_queue_.front().first);
+                    async_queue_.erase(async_queue_.begin());
+                }
+                fn(0.0);
+            }
+        });
+    }
     process_ = true;
     Fiber* g_next = new_fiber();
     g_next->switch_to(0.0);
@@ -230,7 +340,21 @@ void Reactor::finalize() {
         } catch (...) {
         }
     }
+    free_.clear();                          // a fiber that swallowed the kill may have parked itself again while unwinding
     all_fibers_.clear();
+    bool had_async;
+    {
+        std::lock_guard<std::mutex> lk(async_mutex_);
+        had_async = async_ready_;
+        async_ready_ = false;
+    }
+    if (had_async) {
+        auto it = fds_.find(kAsyncFd);
+        if (it != fds_.end()) {
+            poller_.remove(kAsyncFd);
+            fds_.erase(it);
+        }
+    }
 }
 
 size_t Reactor::timer_count() const { return timers_->size(); }
