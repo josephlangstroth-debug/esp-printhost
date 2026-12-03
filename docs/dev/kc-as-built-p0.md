@@ -58,6 +58,59 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 `KC_SRC` (copy root), `KC_WORK`, `KC_INPUTS` (falls back to the R4 kit `/shared/home/hpc/ratos-esp/s2u` while `$KC_INPUTS/venv` is absent);
 `--fetch` bases are relative to `$KC_WORK`; exit code is the command's.
 
+## Frozen interfaces (P0)
+
+Names of tasks P0.1 to P0.12. The manifest hashes every `host/tools/kc_ref/*.py` (`input:harness/<f>`), so an edit to one of them makes
+`kc_cmp manifest --check` print `STALE` until the controller re-runs `manifest --add`. Everything below runs in the noble sandbox through
+`kc_noble.sh` unless it says "stdlib" (then `jogelab-py.sh` runs it natively); nothing runs on the laptop.
+
+**Inputs and scenarios (P0.1)**
+- `host/tools/kc_ref/setup_inputs.sh [--check]` populates `$KC_INPUTS` (`/shared/home/hpc/ratos-esp/kc/inputs`: `venv`, `klipper`, `ratos-configuration`,
+  `owner/`, `dict/{skr2,linux}.dict`, `baseline/{t4,base,gap0.02,gap0.5,gap2.0}.serial`, `inputs.sha256` with 17 keys); `--check` prints `STALE <key>`
+  and exits 5; last line `setup_inputs: ok (<n> inputs)`. `host/tools/kc_ref/r4/` (the R4 kit scripts) and `host/tools/kc_ref/poc/` (the F2 proof of
+  concept, verbatim) are starting material, not interfaces.
+- `kc_scn.py` (stdlib): `validate <file>...`, `gen-gap --base F --gap S`, `gen-r2f --base F --r2f S`, `gen-cost --base F --ms MS`, `list <dir>`; functions
+  `validate`, `load`, `gen_gap`, `gen_r2f`, `gen_cost`, exception `ScnError`. Exit 0 / 2.
+
+**Tape and launcher (P0.2, P0.3)**
+- `tapeproxy.py`: `FUNCS` (the 49 functions of contract 4.1, table order), `HarnessError`, `HandleTable`, `TapeWriter(path, scenario, dict_sha256)`
+  (`row`, `event`, `flush`, `close`, `suspended`), `LibProxy`, `install(chelper_module, writer, clock)`, `hexfloat`.
+- `deframe.py --serial F --dict D --out M.JSONL --as-m [--first-c N]` (functions `deframe`, `as_m_records`, `write_jsonl`, `m_record`); exit 0 / 2.
+- `vtime.py`: `Feed(ready_to_feed, chunks, eof_at, rounding)`, `VPoll`, `VirtualReactor`, `LimitReached`.
+- `hooks.py`: `Hooks(writer, out_dir, channels)` with `install_chelper/_encode/_ready/_drain/_run/_gcode/_k/_s/_e`, `install`, `uninstall`,
+  `commit_channels`, `discard_channels`; `HookedLib`, `label`, `encode_status`, `build_m_records`, `HarnessError`.
+- `kc_ref.py --scenario F --out DIR [--inputs I] [--channels m,m2,k,s,e,t] [--variant V] [--cost-ms F] [--cost-per-1000-steps-ms F] [--ready-to-feed F]
+  [--feed-rounding exact|ms] [--real-time] [--jitter-ms F] [--jitter-seed N] [--max-virtual-s F] [--keep-log]`; output `<DIR>/<id>/` (`meta.json`, `m.jsonl`,
+  `m2.jsonl`, `t.tape.jsonl`, `raw.serial`, `raw.serial-rpi`, `k.jsonl`, `s.jsonl`, `e.jsonl`); exit 0 / 2 usage / 3 harness / 4 limit / 5 stale input;
+  functions `feed_schedule`, `RealClock`, `RealFeed`, `check_inputs`, `build_pi`, `write_meta`.
+- `handoff.sh <out dir>` publishes the W1 tape and raw M to `/shared/home/hpc/ratos-esp/kc/handoff/` (read-only, `HANDOFF.sha256`).
+
+**Comparator (P0.4 to P0.6, `host/tools/kc_cmp/`, stdlib)**
+- `kc_chan.py normalise --dir D --dict F` (`normalise_dir`, `normalise_records`, `class_sizes`, `derive_class`, `read_channel`, `write_channel`); exit 0 / 2 / 4.
+- `kc_cmp.py compare|self|manifest|normalise|neg-suite` as contract 5.2, plus `--p1-only`, `--diff-count`, `kc_cmp <ch> absent on both [ok]`, the criterion
+  tags (`P1 payload`, `P2 args`, `P2 count`, `P3 clock`, `P4 allow`, `P5 derived`, `P6 rpi`, `partition`, `T tape`, `E events`, `K text`, `S status`, `STALE`);
+  exit 0 / 1 / 2 / 3 / 4. Modules: `rules.py` (`check_m`, `check_class`, `check_p5`, `check_p6`, `check_partition`, `diff_count`), `allow.py` (`load`,
+  `validate`), `manifest.py` (`run`, `check_ref`, `tree_hash`, `file_hash`, `meta_hash`, `cmds_hash`, `scan_keys`), `neg_suite.py` (36 mutations).
+- `host/test/kc/allow.json` is `{"version":1,"entries":[]}`.
+
+**Corpus and batch (P0.7)**
+- 28 scenarios below `host/test/kc/scenarios/`: `c/c00`, `m/m01`-`m20`, `w/w1` and the six variants `w1_gap0.02`, `w1_gap0.5`, `w1_gap2.0`, `w1_r2f0.5`,
+  `w1_r2f2.5`, `w1_cost2`; the bare config `host/test/kc/configs/bare1.kcfg`.
+- `kc_ref_all.sh <dir> <out> [--jobs N] [--tag rN] [--skip a,b] [--variant V] [--dry-run]` (exit 0 / 1 / 2; last line `kc_ref_all: <n> ok, <m> failed, <s> s`).
+
+**Channels, round trip, screen, variants, seams (P0.8 to P0.11)**
+- `roundtrip.py --ref DIR --dict F [--rpi-dict F]` (exit 0 / 1 / 2). `screen.py --scenario F --ref DIR --seeds 1-5 --jitter-ms 30 --out DIR`,
+  `screen.py summarize --screens DIR --out FILE`, `screen.py summarize --committed FILE`. `variants.py make --variant V --inputs I --dest D` (variants `base`,
+  `fma`, `pow2mul`, `sumnaive`, `all`, `record`; `SITES` has 39 rows). `seams.py --scenario F` (three verdict lines).
+- Tests: `host/tools/kc_ref/test_{channels,corpus,deframe,kc_ref_w1,kc_scn,realtime,seams,tapeproxy,variants,vtime}.py` (ten files, noble) and
+  `host/tools/kc_cmp/test_{allow,cmp_cli,kc_chan,manifest,neg_suite}.py` (stdlib); a run passes only with the last line exactly `OK`.
+
+**Gate G0 (P0.12)**
+- `host/tools/kc_gate/g0.sh` defines `stage_G0_inputs`, `_selftest`, `_virtual`, `_real`, `_roundtrip`, `_rounding`, `_sensitivity`, `_manifest` (stages 9
+  `paths` and 10 `old` are the shared ones). Committed outputs: `host/test/kc/refs.sha256` and `host/test/kc/acceptance.json`. The references are cluster
+  files: `host/test/kc/ref` is a symbolic link to `<work>/<GP>g0/run1` (see the P0.12 entries below), `host/test/kc/tape/<id>.tape.jsonl` are real files; both
+  are gitignored.
+
 ## Measured numbers
 
 (Task P0.3 fills the W1 block; later P0 tasks add their own blocks.)
@@ -113,6 +166,26 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
 - `screen.py` on W1 with seeds 1-5 and 30 ms jitter (virtual W1 run as the reference, M and M2): 5 of 5 `class-equal`, `accepted` true. `w1_gap0.02` (13 chunks,
   13 jitter draws) against its own virtual run, seeds 1-3: 3 of 3 `class-equal`. `m01` seeds 1-2: `class-equal`. `test_realtime.py`: 10 tests in 26 s; the whole
   `host/tools/kc_ref` directory: 151 tests in 157 s, `OK`.
+
+**Gate G0, references and screen (Task P0.12 Steps 3 and 4)** (`kc_gate.sh G0 --branch --track p0 --only 3` and `--only 4`, 2026-12-03, work directory
+`/shared/home/hpc/ratos-esp/kc/work/s2-p0-g0`; other tracks were running jobs on the cluster at the same time, so the times are upper bounds):
+- Stage 3: three batches of 28 `kc_ref_all.sh` jobs at `--jobs 4` took 234, 257 and 259 s (28 ok each), the 56 comparisons of the one job `s2-p0-g0-vcmp` passed for all 28
+  scenarios, and the whole stage took 15 min 30 s. Q9 throughput line: `virtual throughput: 84 runs in 750 s at jobs=4` (8.9 s per run, about 31 s per sandbox job as P0.7
+  measured; the 28 runs of one batch need 234 to 259 s). The first full-gate run of stage 3 therefore costs about 16 minutes.
+- Sizes: `run1` is 747 MB in all, a W-type reference directory about 105 MB (`w1` 107,808 KB; `s.jsonl` is nearly all of it), `c00` 7.2 MB, `m12` 2.0 MB, the other `m` references 84 to 204 KB.
+  The 28 `tape/<id>.tape.jsonl` files together are 15 MB (`w1.tape.jsonl` 2,105,670 bytes, 17,791 rows). Contract amendment 83 estimated 0.8 GB for the 28 references.
+- W1 in `run1` (all six channels, S hook on): `wall_s` 9.519, `rss_kb` 61,844, `virtual_end` 6.973999999999908 s, `n` main 5,339 and rpi 2, class sizes as in the Global Constraints
+  (C 45, S 5124, T7 135, T10 10, T13 10, D 15), `blocks` 1,960 in `run1` against 1,946 in `run2` (the `info blocks` line of the comparison; the block count varies with thread timing, F2 3.1).
+- Hand-off (Step 4): the `sha256sum` of `tape/w1.tape.jsonl` is `b4f08d27c24cf6d4344bd5b944ee1ec552838dcdd7fc23e55b6ab9c6dbae76e3`, the same as the `w1.tape.jsonl` line of
+  `/shared/home/hpc/ratos-esp/kc/handoff/HANDOFF.sha256` (and `sha256sum -c HANDOFF.sha256` prints `OK` for all five files), so the hand-off was not republished.
+- Stage 4, the real-time screen, `screen.py --seeds 1-5 --jitter-ms 30`, scenarios one after the other (see the deviation above): the 20 `m` scenarios, `c00`, `w1`, `w1_gap0.02`,
+  `w1_gap0.5`, `w1_gap2.0`, `w1_r2f0.5` and `w1_r2f2.5` were `class-equal` in 5 of 5 seeds each (135 of 135), so 27 of 28 scenarios are accepted. `w1_cost2` diverged in all five
+  seeds (class `D21` at index 1; `divergence` `{"D21":5,"D22":5}`): its virtual reference charges 2 ms per G-code command and a real run does not, so it is the scenario the screen excludes. The job
+  `s2-p0-g0-real-m` (20 scenarios, 100 seeds) took about 9 min and `s2-p0-g0-real-cw` (8 scenarios, 40 seeds) about 7 min; stage 4 as a whole 17 min 58 s. W1 against R4's `t4.serial`
+  (`deframe.py --as-m --first-c 45`, `kc_cmp compare --p1-only --channels m`): all 12 classes equal, `real w1 vs R4 t4.serial class-equal [ok]`.
+- `host/test/kc/acceptance.json` is 1,173 bytes (sha256 `d24272c208495a1c0975755e0ab7436a2d840b2d52bb0e68b6bf069223cc5e94`). `refs.sha256` has the four header lines and 243 keys: 148 `ref/...`
+  (28 `meta.json` and 120 channel files), 28 `tape/...`, 28 `scenarios/...`, `acceptance.json`, and 38 `input:` keys (17 of `inputs.sha256`, 20 `input:harness/<f>` and `input:dict/linux.dict#cmds`);
+  `numpy` in the venv is 2.5.5 (job `s2-p0-numpy`).
 
 ## Deviations from the contract
 
@@ -326,6 +399,43 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   kc_cmp reads it only for the `[info]` cross-queue timed-order line and the context lines of a failure (`test_kc_cmp_pass_ignores_fo` passes base against base with every `fo` reversed).
   The tape T of the `record` variant differs in the file descriptors it passes to `serialqueue_alloc` (the open recorded.jsonl takes one), which is why T is not compared here.
 - P0.10 `test_kc_ref_w1.py`: `test_variants_exit_2` became `test_bad_variant_and_rounding_exit_2` (the variants are available now).
+- P0.12 additions to the contract's lists (the Produces lines of P0.1 to P0.12, all in the amendments): `kc_cmp compare --p1-only` and `--classes`, the
+  criterion tags, `kc_cmp ... absent on both [ok]`, `--diff-count`; `host/tools/kc_ref/poc/` (F2 proof of concept, verbatim) and `r4/`; `handoff.sh`;
+  `roundtrip.py`; `kc_scn.py gen-cost` and `list`; `deframe.py --as-m --first-c`; `kc_ref_all.sh --tag --skip --variant --dry-run`; `screen.py summarize`;
+  `variants.py`; the T0 additions `kc_t0_tests`, the stage protocol (`lib.sh`, `stage_<G>_<name>`) and the check letters a..j of `kc_check_paths.sh`.
+- P0.12 reference location (controller ruling): the 28 references (about 0.75 GB; `s.jsonl` of the W1-type runs is about 100 MB each) are not copied to the laptop.
+  Stage 3 of `g0.sh` makes `host/test/kc/ref` a symbolic link to `/shared/home/hpc/ratos-esp/kc/work/<GP>g0/run1` (`ln -sfn`, the link dangles on the laptop), so the
+  `rsync -a` of `kc_noble.sh` and `jogelab-test.sh` carries the link and a job reads the references on the shared filesystem. `host/test/kc/.gitignore` now says `/ref` instead of
+  `/ref/` (a directory-only pattern does not match a link; the one T0-owned file P0 edits, a controller exception). The tapes stay real files,
+  `host/test/kc/tape/<id>.tape.jsonl` (15 MB in all), copied from `run1/<id>/t.tape.jsonl`. The keys of `refs.sha256` are unchanged (`ref/<id>/<channel>` as read through the
+  link). Consequence for later plans: `kc_cmp compare` decides "this `--ref` is a committed reference" by the realpath of the directory, and the realpath of
+  `host/test/kc/ref/<id>` is below the link target, not below `host/test/kc/ref/`; a caller that wants the manifest check on such a path passes `--manifest` explicitly
+  (then every `--ref` is checked, `check_ref(strict=True)`). Stage 1 and the merge controller's `manifest --check` read the references through the link, so they are only meaningful
+  while `<GP>g0/run1` exists on the cluster; stage 3 regenerates it.
+- P0.12 `run1` is kept, not regenerated, by a gate run: `m.jsonl` of a multi-queue reference is not byte-reproducible (the raw arrival position `fo` of a record across the queues is
+  thread timing, P0.10; in the Step 3 batch `m.jsonl` of run 2 differs from run 1 for 13 of the 28 scenarios and that of run 3 for 12, while `m2`, `k`, `s`, `e` and the tape are byte-identical in all three), but the manifest hashes the bytes
+  of `ref/<id>/m.jsonl`. A gate that regenerated `run1` would therefore end with stage 8 (`manifest --update` byte-identical) failing on the first rerun, and a reference could never
+  stay equal to its committed hash. Stage 3 therefore keeps a complete `<work>/<GP>g0/run1` (all 28 `m.jsonl`, `meta.json`, `t.tape.jsonl`; `kc_gate.sh --force` regenerates it, after which the
+  controller refreshes `refs.sha256`) and makes runs 2 and 3 afresh, compared with it channel by channel under the pass rule (`fo` is not read by the rule). The first run of a fresh work directory makes all three.
+  The contract's wording "three runs, M identical per class" is met; "M bytes identical" never held (a manifest key over bytes that vary is the weak point: if a later plan wants the key stable it can
+  have `kc_chan.normalise_dir` drop `fo`, which no rule reads, and the controller re-adds the affected keys).
+- P0.12 manifest operations run on the job's own copy of `host/test/kc/refs.sha256`: the layout of a manifest is derived from its path (`<host>/test/kc/refs.sha256`, `manifest.Layout`),
+  so the brief's `--manifest $KC_WORK/out/refs.sha256` would look for `ref/`, `tape/` and `scenarios/` below `$KC_WORK/out` and print `MISSING` for every repo key. Stage 8 and Step 3 therefore
+  run `manifest --update` / `--add` on `host/test/kc/refs.sha256` inside the job's source copy (which `kc_noble.sh` makes fresh from the laptop file) and `cp` the result to
+  `$KC_WORK/out/refs.sha256` for `--fetch`; the committed file on the laptop is only replaced by hand (Step 3) or compared (stage 8, `cmp`).
+- P0.12 screening and sensitivity run their scenarios one after the other inside a job (`xargs -P 1`), not four at a time: `kc_ref.py` wipes and rebuilds the private `/home/pi` of the
+  sandbox job on every run, so two `kc_ref` processes of one job delete each other's `printer.cfg` (first attempt: `screen.py` exit 3 on `m01`, `m04`, `m05`, `kc_ref: cannot build the
+  private home /home/pi`). The jobs of stage 3 (`kc_ref_all.sh`, one job per scenario) and stage 2 (one job per test file) are unaffected, and the round trip and the 56 comparisons start no Klipper,
+  so those stay `xargs -P 4`. Sequential screening is also the better real-time measurement (no four Klippers on one node).
+- P0.12 `g0.sh` details the brief left open: job names `${GP}g0-inputs`, `-self-cmp`, `-self-neg`, `-self-<test file>`, `-vcmp`, `-real-m`, `-real-cw`, `-acc`, `-r4`, `-rt`, `-rnd`, `-sens-<variant>`, `-manifest`
+  (all noble jobs except the two `jogelab-py.sh` ones); scripts that run in the sandbox are text in `g0.sh` (a heredoc each, written to `$KC_WORK` by the job, Python in them uses double
+  quotes only); the job prints its data between `<name>-begin` and `<name>-end` marker lines and the laptop turns that into table lines with `sed`, `grep`, `awk`; stage 2 starts the ten
+  `kc_ref` test jobs in the background (`xargs -P 4`) and runs the `kc_cmp` tests, the negative suite and the two shell self-tests meanwhile; the five sensitivity variants are `fma`, `pow2mul`, `sumnaive`,
+  `all` and `record` (`base` is the reference), each compared on `m` (and `m2`) only, and every one of the 28 x 5 results must be present; stage 6 runs a copy of each scenario without `expect.class_sizes` (a
+  flag-overridden run is otherwise held to the default run's class sizes, P0.4), channel `m` only, `--feed-rounding exact` and `ms`, compared as `kc_cmp compare --ref <virtual> --got <baseline> --p1-only
+  --channels m --diff-count` (`--first-c 45` for every baseline serial, as for R4).
+- P0.12 hand-off check (Step 4): `sha256sum` of `host/test/kc/tape/w1.tape.jsonl` equals the `w1.tape.jsonl` line of `HANDOFF.sha256` (`b4f08d27...76e3`), so nothing was republished. The hand-off's
+  `scenario/w1.json` is the P0.3 copy and lacks the `expect.class_sizes` that P0.4 added to `host/test/kc/scenarios/w/w1.json`; P1.19 reads only `w1.tape.jsonl` and `w1.m.jsonl`, so it was left alone.
 
 ## Seam spike
 
