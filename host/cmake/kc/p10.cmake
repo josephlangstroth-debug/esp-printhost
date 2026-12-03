@@ -38,3 +38,8 @@ else()
         endif()
     endif()
 endif()
+
+# kc_p10_d2pack: generator of the five D2 synthetic scenarios as KCP1 packs (tools/d2_scenarios.c). No vendored code, so it is defined
+# whether or not a chelper directory exists; m for cos, sin and sqrt (contract 2.2: m is linkable on this target and kc_p10_replay only).
+kc_tool_exe(kc_p10_d2pack SOURCES ${KC_P10_TIMING}/tools/d2_scenarios.c LIBS m)
+target_compile_options(kc_p10_d2pack PRIVATE -std=gnu99 -ffp-contract=off -fno-fast-math)

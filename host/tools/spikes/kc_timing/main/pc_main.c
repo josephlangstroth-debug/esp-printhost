@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Entry point of the PC build of the P10 replay driver (kc_p10_replay, x86-64 and aarch64):
- *   kc_p10_replay [--selftest] <pack.kcp1>...
- * Replays each pack (scenario id = file name without .kcp1) and returns the worst exit code of kcp_run; 2 is usage. */
+ *   kc_p10_replay [--selftest] [--fnv] <pack.kcp1>...
+ * Replays each pack (scenario id = file name without .kcp1) and returns the worst exit code of kcp_run; 2 is usage.
+ * --fnv adds, after each pack, the FNV-1a history lines of the D2 check (harness.c report()). */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +14,7 @@
 #include "list.h"
 #include "msgblock.h"
 #include "serialqueue.h"
+#include "stepcompress.h"
 
 /* ---------------------------------------------------------------- selftest helpers */
 
@@ -312,10 +314,52 @@ static int selftest(void) {
     return 0;
 }
 
+/* ---------------------------------------------------------------- FNV-1a history check of the D2 *_keep packs */
+
+/* FNV-1a over the 8 little-endian bytes of v: fnv() of harness.c:47 */
+static uint64_t fnv(uint64_t h, uint64_t v) {
+    for (int i = 0; i < 8; i++) {
+        h ^= (v >> (8 * i)) & 0xff;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+#define FNV_BASIS 1469598103934665603ULL
+#define FNV_HIST 200000
+
+/* After a replay: "fnv scenario=<id> stepper=<i> steps=<n> cmds=<n> digest=<16 hex>" per stepcompress ordinal and the nested
+ * "fnv scenario=<id> digest=<16 hex>", with the formulas of report() in harness.c:55-63 (history of the whole run, steps = sum of
+ * |step_count|). Meaningful for the *_keep packs, which never clear the history. */
+static void print_fnv(const char* id) {
+    static struct pull_history_steps hist[FNV_HIST];
+    uint64_t dig = FNV_BASIS;
+    for (unsigned i = 0;; i++) {
+        struct stepcompress* sc = kcp_last_sc(i);
+        if (!sc) break;
+        long steps = 0, cmds = 0;
+        int c = stepcompress_extract_old(sc, hist, FNV_HIST, 0, UINT64_MAX);
+        uint64_t d = FNV_BASIS;
+        for (int j = 0; j < c; j++) {
+            steps += labs(hist[j].step_count);
+            cmds++;
+            d = fnv(d, hist[j].first_clock);
+            d = fnv(d, hist[j].last_clock);
+            d = fnv(d, (uint64_t)hist[j].start_position);
+            d = fnv(d, (uint64_t)(int64_t)hist[j].step_count);
+            d = fnv(d, (uint64_t)(int64_t)hist[j].interval);
+            d = fnv(d, (uint64_t)(int64_t)hist[j].add);
+        }
+        dig = fnv(dig, d);
+        printf("fnv scenario=%s stepper=%u steps=%ld cmds=%ld digest=%016llx\n", id, i, steps, cmds, (unsigned long long)d);
+    }
+    printf("fnv scenario=%s digest=%016llx\n", id, (unsigned long long)dig);
+}
+
 /* ---------------------------------------------------------------- replay of pack files */
 
-/* replay one file: kcp_run's code, or 4 if the file cannot be read */
-static int replay_file(const char* path) {
+/* replay one file: kcp_run's code, or 4 if the file cannot be read; with fnv_lines, the history lines follow the replay's own lines */
+static int replay_file(const char* path, int fnv_lines) {
     FILE* f = fopen(path, "rb");
     if (!f) {
         fprintf(stderr, "kc_p10_replay: cannot open %s\n", path);
@@ -348,6 +392,7 @@ static int replay_file(const char* path) {
         memcpy(id, base, bl);
         id[bl] = 0;
         rc = kcp_run(buf, len, id, NULL);
+        if (fnv_lines && rc == 0) print_fnv(id);
     }
     free(buf);
     fclose(f);
@@ -355,18 +400,20 @@ static int replay_file(const char* path) {
 }
 
 int main(int argc, char** argv) {
-    int first = 1, worst = 0;
-    if (argc >= 2 && strcmp(argv[1], "--selftest") == 0) {
-        first = 2;
-        if (selftest() != 0) return 1;
+    int first = 1, worst = 0, fnv_lines = 0, self = 0;
+    for (; first < argc; first++) {
+        if (strcmp(argv[first], "--selftest") == 0) self = 1;
+        else if (strcmp(argv[first], "--fnv") == 0) fnv_lines = 1;
+        else break;
     }
+    if (self && selftest() != 0) return 1;
     if (first >= argc) {
-        if (first == 2) return 0;
-        fprintf(stderr, "usage: %s [--selftest] <pack.kcp1>...\n", argc > 0 ? argv[0] : "kc_p10_replay");
+        if (self) return 0;
+        fprintf(stderr, "usage: %s [--selftest] [--fnv] <pack.kcp1>...\n", argc > 0 ? argv[0] : "kc_p10_replay");
         return 2;
     }
     for (int i = first; i < argc; i++) {
-        int rc = replay_file(argv[i]);
+        int rc = replay_file(argv[i], fnv_lines);
         if (rc > worst) worst = rc;
     }
     return worst;
