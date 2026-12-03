@@ -6,6 +6,8 @@
 #   kc_p10_cluster.sh d2pack          the ten D2 packs (five scenarios, expire and keep flavour) into CH
 #   kc_p10_cluster.sh pc              replay every pack of CH on x86-64 and aarch64, write the expected digests, run the D2 checks
 #   kc_p10_cluster.sh pack            pack every host/test/kc/tape/*.tape.jsonl into CH/<id>.kcp1 (pack_tape.py on the cluster)
+#   kc_p10_cluster.sh qemu            check that Espressif QEMU is installed (never downloads), print version and ldd, boot-smoke the probe image (job on mini-s)
+#   kc_p10_cluster.sh qemu-install    install Espressif QEMU on jogewindows (the one download of the track: only after Joseph's yes)
 #
 # Abbreviations as in the plan: CH = host/test/kc/golden/chip (gitignored), JT = host/tools/jogelab-test.sh.
 # GATE_PREFIX (exported by kc_gate.sh, default s2-p10-) starts every job name, so a merged-tree run never reuses a branch run's build.
@@ -277,14 +279,118 @@ pack() {
 	[ "$fails" -eq 0 ]
 }
 
+# ---- QEMU (Task P10.5) ----
+KS=/shared/home/hpc/ratos-esp
+KW=$KS/kc/work
+KSSH="ssh -o BatchMode=yes jogelab"
+QEMU_ROOT=$KS/idf/tools/tools/qemu-xtensa
+PROBE_IMG=$KS/s2p/f5/out/kc_timing_probe_build/merged.bin
+
+# qemu_bin: the qemu-system-xtensa under IDF_TOOLS_PATH/tools/qemu-xtensa, or nothing. Never downloads. Returns 1 if the cluster is unreachable.
+qemu_bin() {
+	$KSSH "find $QEMU_ROOT -name qemu-system-xtensa -type f -perm -u+x 2> /dev/null | head -n 1; true"
+}
+
+# qemu_sync <work dir>: the kc_timing tree to <work dir>/src on the cluster
+qemu_sync() {
+	$KSSH "mkdir -p $1/src $1/out"
+	rsync -a --delete -e "ssh -o BatchMode=yes" --exclude 'build*/' --exclude 'managed_components/' "$KT/" "jogelab:$1/src/"
+}
+
+# qemu_wait <job id>: waits for the Slurm job (at most 30 minutes) and prints its final state
+qemu_wait() {
+	$KSSH "n=0; while [ \$n -lt 600 ]; do s=\$(sacct -j $1 -X -n -o State | tr -d ' '); case \"\$s\" in ''|PENDING|RUNNING|COMPLETING) sleep 3; n=\$((n + 1)) ;; *) break ;; esac; done; sacct -j $1 -X -n -o State | tr -d ' '"
+}
+
+qemu_install() {
+	local W=$KW/${GP}gch-qemu job state rc=0
+	mkdir -p "$LOGD"
+	qemu_sync "$W"
+	job=$($KSSH "sbatch --parsable -p fast -w jogewindows -J ${GP}gch-qemu-install -o $W/install.out $W/src/install_qemu.sbatch")
+	echo "qemu-install: job $job submitted"
+	state=$(qemu_wait "$job")
+	$KSSH "cat $W/install.out" | tee "$LOGD/qemu-install.out"
+	if [ "$state" != COMPLETED ]; then echo "qemu-install [FAIL: job $job ended $state]"; return 1; fi
+	command grep -q '^INSTALL-DONE' "$LOGD/qemu-install.out" || rc=1
+	[ "$rc" -eq 0 ] || { echo "qemu-install [FAIL: no INSTALL-DONE line]"; return 1; }
+	echo "qemu-install [ok]"
+}
+
+# qemu: every job that STARTS QEMU runs on node mini-s (-p all -w mini-s, at most 2 at once: it is a 4-core box that also serves live SDR
+# services). The ESP-IDF nodes (jogewindows, jogelab-vm, beelink) lack libSDL2-2.0.so.0 and libslirp.so.0, so QEMU cannot start there;
+# mini-s has every library. The install itself and the ESP-IDF image builds stay on jogewindows.
+qemu() {
+	local W=$KW/${GP}gch-qemu bin job state f ver miss line a m
+	f=$LOGD/qemu.job
+	mkdir -p "$LOGD" "$CH"
+	bin=$(qemu_bin) || { echo "qemu [FAIL: ssh jogelab failed]"; return 1; }
+	if [ -z "$bin" ]; then
+		echo "qemu: not installed, run KP qemu-install after Joseph's yes"
+		return 1
+	fi
+	qemu_sync "$W"
+	$KSSH "cat > $W/smoke.sbatch" <<'JOB'
+#!/bin/bash
+# the boot smoke test of the probe image; W and IMG are exported by the submit. Runs on mini-s (see qemu(): the libraries QEMU needs are missing on the ESP-IDF nodes)
+set -u
+S=/shared/home/hpc/ratos-esp
+bin=$(find "$S/idf/tools/tools/qemu-xtensa" -name qemu-system-xtensa -type f | head -n 1)
+[ -n "$bin" ] || { echo "QEMU_BIN none"; exit 1; }
+echo "QEMU_BIN $bin"
+export QEMU_EFUSE=$S/kc/qemu-efuse.bin   # version and ldd only; run_qemu.sh makes its own copy per run
+. "$W/src/qemu-env.sh"
+echo "QEMU_VERSION $(qemu-system-xtensa --version 2>&1 | head -n 1)"
+ldd "$bin" | sed 's/^/QEMU_LDD /'
+miss=$(ldd "$bin" | awk '/not found/ {print $1}' | tr '\n' ' ' | sed 's/ $//')
+echo "QEMU_LDD_MISSING ${miss:-none}"
+[ -z "$miss" ] || exit 0
+bash "$W/src/run_qemu.sh" "$IMG" "$W/out/smoke.log" 90 KC_PROBE
+echo "QEMU_SMOKE_RC $?"
+JOB
+	job=$($KSSH "sbatch --parsable -p all -w mini-s -J ${GP}gch-qemu -c 2 --mem=1500 --time=00:10:00 --export=ALL,W=$W,IMG=$PROBE_IMG -o $W/smoke.out $W/smoke.sbatch")
+	state=$(qemu_wait "$job")
+	$KSSH "cat $W/smoke.out" > "$f" || true
+	if [ "$state" != COMPLETED ]; then
+		echo "qemu [FAIL: job $job ended ${state:-unknown}]"
+		tail -n 15 "$f" | sed 's/^/    /' >&2
+		return 1
+	fi
+	ver=$(sed -n 's/^QEMU_VERSION //p' "$f" | head -n 1)
+	miss=$(sed -n 's/^QEMU_LDD_MISSING //p' "$f" | head -n 1)
+	if [ -z "$ver" ]; then echo "qemu version [FAIL: no version line in the job output]"; return 1; fi
+	echo "qemu version $ver [ok]"
+	if [ "$miss" = none ]; then
+		echo "qemu ldd missing=<none> [ok]"
+	else
+		echo "qemu ldd missing=${miss:-unknown} [FAIL: qemu: missing ${miss:-unknown}]"
+		return 1
+	fi
+	$KSSH "cat $W/out/smoke.log" > "$CH/qemu-smoke.log" 2> /dev/null || : > "$CH/qemu-smoke.log"
+	line=$(command grep -a '^KC_PROBE msgs=' "$CH/qemu-smoke.log" | head -n 1 || true)
+	a=$(printf '%s\n' "$line" | sed -n 's/.* add=\([0-9][0-9]*\).*/\1/p')
+	m=$(printf '%s\n' "$line" | sed -n 's/.* mul=\([0-9][0-9]*\).*/\1/p')
+	if [ -z "$line" ]; then
+		echo "qemu smoke KC_PROBE [FAIL: no KC_PROBE line in CH/qemu-smoke.log ($(wc -c < "$CH/qemu-smoke.log" | tr -d ' ') bytes, $(sed -n 's/^QEMU_SMOKE_RC //p' "$f") rc)]"
+		return 1
+	fi
+	if [ "${a:-0}" -gt 0 ] && [ "${m:-0}" -gt 0 ]; then
+		echo "qemu smoke KC_PROBE add=$a mul=$m [ok]"
+	else
+		echo "qemu smoke KC_PROBE add=${a:-?} mul=${m:-?} [FAIL: counters not above zero]"
+		return 1
+	fi
+}
+
 case "${1:-}" in
 	stage-chelper) stage_chelper ;;
 	d2pack) d2pack ;;
 	pc) pc ;;
 	pack) pack ;;
+	qemu) qemu ;;
+	qemu-install) qemu_install ;;
 	*)
 		echo "$(basename "$0"): unknown subcommand ${1:-}" >&2
-		echo "usage: $0 stage-chelper | d2pack | pc | pack" >&2
+		echo "usage: $0 stage-chelper | d2pack | pc | pack | qemu | qemu-install" >&2
 		exit 2
 		;;
 esac
