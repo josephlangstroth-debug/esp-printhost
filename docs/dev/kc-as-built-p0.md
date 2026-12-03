@@ -108,7 +108,7 @@ Names of tasks P0.1 to P0.12. The manifest hashes every `host/tools/kc_ref/*.py`
 **Gate G0 (P0.12)**
 - `host/tools/kc_gate/g0.sh` defines `stage_G0_inputs`, `_selftest`, `_virtual`, `_real`, `_roundtrip`, `_rounding`, `_sensitivity`, `_manifest` (stages 9
   `paths` and 10 `old` are the shared ones). Committed outputs: `host/test/kc/refs.sha256` and `host/test/kc/acceptance.json`. The references are cluster
-  files: `host/test/kc/ref` is a symbolic link to `<work>/<GP>g0/run1` (see the P0.12 entries below), `host/test/kc/tape/<id>.tape.jsonl` are real files; both
+  files: `host/test/kc/ref` is a symbolic link to `<work>/kc-g0/run1` (see the P0.12 entries below), `host/test/kc/tape/<id>.tape.jsonl` are real files; both
   are gitignored.
 
 ## Measured numbers
@@ -168,7 +168,7 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   `host/tools/kc_ref` directory: 151 tests in 157 s, `OK`.
 
 **Gate G0, references and screen (Task P0.12 Steps 3 and 4)** (`kc_gate.sh G0 --branch --track p0 --only 3` and `--only 4`, 2026-12-03, work directory
-`/shared/home/hpc/ratos-esp/kc/work/s2-p0-g0`; other tracks were running jobs on the cluster at the same time, so the times are upper bounds):
+`/shared/home/hpc/ratos-esp/kc/work/kc-g0` (renamed from `s2-p0-g0` after the review of this task, see the next entry; the job names below keep their `s2-p0-` prefix); other tracks were running jobs on the cluster at the same time, so the times are upper bounds):
 - Stage 3: three batches of 28 `kc_ref_all.sh` jobs at `--jobs 4` took 234, 257 and 259 s (28 ok each), the 56 comparisons of the one job `s2-p0-g0-vcmp` passed for all 28
   scenarios, and the whole stage took 15 min 30 s. Q9 throughput line: `virtual throughput: 84 runs in 750 s at jobs=4` (8.9 s per run, about 31 s per sandbox job as P0.7
   measured; the 28 runs of one batch need 234 to 259 s). The first full-gate run of stage 3 therefore costs about 16 minutes.
@@ -424,21 +424,26 @@ stage `old` the rest):
   `roundtrip.py`; `kc_scn.py gen-cost` and `list`; `deframe.py --as-m --first-c`; `kc_ref_all.sh --tag --skip --variant --dry-run`; `screen.py summarize`;
   `variants.py`; the T0 additions `kc_t0_tests`, the stage protocol (`lib.sh`, `stage_<G>_<name>`) and the check letters a..j of `kc_check_paths.sh`.
 - P0.12 reference location (controller ruling): the 28 references (about 0.75 GB; `s.jsonl` of the W1-type runs is about 100 MB each) are not copied to the laptop.
-  Stage 3 of `g0.sh` makes `host/test/kc/ref` a symbolic link to `/shared/home/hpc/ratos-esp/kc/work/<GP>g0/run1` (`ln -sfn`, the link dangles on the laptop), so the
+  Stage 3 of `g0.sh` makes `host/test/kc/ref` a symbolic link to `/shared/home/hpc/ratos-esp/kc/work/kc-g0/run1` (`ln -sfn`, the link dangles on the laptop), so the
   `rsync -a` of `kc_noble.sh` and `jogelab-test.sh` carries the link and a job reads the references on the shared filesystem. `host/test/kc/.gitignore` now says `/ref` instead of
   `/ref/` (a directory-only pattern does not match a link; the one T0-owned file P0 edits, a controller exception). The tapes stay real files,
   `host/test/kc/tape/<id>.tape.jsonl` (15 MB in all), copied from `run1/<id>/t.tape.jsonl`. The keys of `refs.sha256` are unchanged (`ref/<id>/<channel>` as read through the
   link). Consequence for later plans: `kc_cmp compare` decides "this `--ref` is a committed reference" by the realpath of the directory, and the realpath of
   `host/test/kc/ref/<id>` is below the link target, not below `host/test/kc/ref/`; a caller that wants the manifest check on such a path passes `--manifest` explicitly
   (then every `--ref` is checked, `check_ref(strict=True)`). Stage 1 and the merge controller's `manifest --check` read the references through the link, so they are only meaningful
-  while `<GP>g0/run1` exists on the cluster; stage 3 regenerates it.
+  while `kc-g0/run1` exists on the cluster; stage 3 regenerates it only when it is incomplete or under `--force`.
 - P0.12 `run1` is kept, not regenerated, by a gate run: `m.jsonl` of a multi-queue reference is not byte-reproducible (the raw arrival position `fo` of a record across the queues is
   thread timing, P0.10; in the Step 3 batch `m.jsonl` of run 2 differs from run 1 for 13 of the 28 scenarios and that of run 3 for 12, while `m2`, `k`, `s`, `e` and the tape are byte-identical in all three), but the manifest hashes the bytes
   of `ref/<id>/m.jsonl`. A gate that regenerated `run1` would therefore end with stage 8 (`manifest --update` byte-identical) failing on the first rerun, and a reference could never
-  stay equal to its committed hash. Stage 3 therefore keeps a complete `<work>/<GP>g0/run1` (all 28 `m.jsonl`, `meta.json`, `t.tape.jsonl`; `kc_gate.sh --force` regenerates it, after which the
+  stay equal to its committed hash. Stage 3 therefore keeps a complete `<work>/kc-g0/run1` (all 28 `m.jsonl`, `meta.json`, `t.tape.jsonl`; `kc_gate.sh --force` regenerates it, after which the
   controller refreshes `refs.sha256`) and makes runs 2 and 3 afresh, compared with it channel by channel under the pass rule (`fo` is not read by the rule). The first run of a fresh work directory makes all three.
   The contract's wording "three runs, M identical per class" is met; "M bytes identical" never held (a manifest key over bytes that vary is the weak point: if a later plan wants the key stable it can
   have `kc_chan.normalise_dir` drop `fo`, which no rule reads, and the controller re-adds the affected keys).
+- P0.12 the reference work directory does not depend on the job prefix (review finding, fix round 1): `g0.sh` computes `GW=/shared/home/hpc/ratos-esp/kc/work/kc-g0` for every track and every `GATE_PREFIX`;
+  only the job names (`${GP}g0-<stage>`) carry the prefix. Before the fix the directory was `work/${GP}g0`, so the merged-tree gate (`--track m`, prefix `s2-m-`) looked for `work/s2-m-g0/run1`, found none, regenerated it
+  (new `fo` values), re-pointed `host/test/kc/ref` and failed stage 8 and `manifest --check` on the 13 `ref/<id>/m.jsonl` keys. Now the merged-tree gate finds the kept run1 of the branch gate. Nothing needs to be
+  passed by hand (no `GATE_PREFIX=s2-p0-`); the controller must not delete `work/kc-g0/run1` before the merge, and `--force` (which regenerates run1) must be followed by `manifest --update` of the affected keys.
+  The old directory `work/s2-p0-g0` was renamed to `work/kc-g0` on the cluster (the same filesystem, so a rename); a symbolic link `host/test/kc/ref` that still points at the old name is re-made by stage 3.
 - P0.12 manifest operations run on the job's own copy of `host/test/kc/refs.sha256`: the layout of a manifest is derived from its path (`<host>/test/kc/refs.sha256`, `manifest.Layout`),
   so the brief's `--manifest $KC_WORK/out/refs.sha256` would look for `ref/`, `tape/` and `scenarios/` below `$KC_WORK/out` and print `MISSING` for every repo key. Stage 8 and Step 3 therefore
   run `manifest --update` / `--add` on `host/test/kc/refs.sha256` inside the job's source copy (which `kc_noble.sh` makes fresh from the laptop file) and `cp` the result to

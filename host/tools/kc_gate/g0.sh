@@ -6,8 +6,10 @@
 # jogelab-py.sh (plain stdlib Python). The laptop runs ssh, rsync, git, the two T0 shell self-tests and text filters (sed, awk, grep, sort, cmp,
 # diff, ln, find): it never computes a hash, a comparison or a reference.
 #
-# Work directory (the cluster): GW=/shared/home/hpc/ratos-esp/kc/work/${GP}g0, with run1, run2, run3 (stage 3), screen, t4 (stage 4), rnd (stage 6)
-# and sens (stage 7). Controller ruling (P0.12): the references are NOT copied to the laptop (about 0.8 GB, and kc_noble.sh and jogelab-test.sh
+# Work directory (the cluster): GW=/shared/home/hpc/ratos-esp/kc/work/kc-g0, the SAME for every job prefix and every track: it is deliberately not
+# derived from ${GP}. run1 is the committed reference and its m.jsonl bytes cannot be regenerated (the arrival position `fo`), so the merged-tree
+# gate (--track m, prefix s2-m-) must find, and keep, the run1 of the branch gate instead of making a new one that the manifest rejects. GW holds
+# run1, run2, run3 (stage 3), screen, t4 (stage 4), rnd (stage 6) and sens (stage 7); only the job names carry the prefix. Controller ruling (P0.12): the references are NOT copied to the laptop (about 0.8 GB, and kc_noble.sh and jogelab-test.sh
 # copy host/test/kc / host/ into a fresh directory for every new job name). Stage 3 makes host/test/kc/ref a symbolic link to $GW/run1 (it dangles
 # on the laptop, where nothing reads a reference; rsync -a carries the link, so a job reads the references on the shared filesystem). The tapes
 # stay real files in host/test/kc/tape/<id>.tape.jsonl (about 20 MB). Both are gitignored (host/test/kc/.gitignore).
@@ -17,7 +19,7 @@ G0_CL=/shared/home/hpc/ratos-esp/kc
 G0_SSH="ssh -o BatchMode=yes"
 G0_EXPECT=28                     # 1 (c00) + 20 (m01-m20) + 1 (w1) + 6 (the W variants)
 
-g0_gw() { printf '%s/work/%sg0\n' "$G0_CL" "$GP"; }
+g0_gw() { printf '%s/work/kc-g0\n' "$G0_CL"; }
 
 # the scenario ids on the laptop, sorted bytewise, from the file names only (find, sed, sort: text filters; kc_scn.py list is the checked source)
 g0_ids() { find host/test/kc/scenarios -type f -name '*.json' | sed 's|.*/||; s|\.json$||' | LC_ALL=C sort; }
