@@ -44,19 +44,127 @@ _Static_assert(KCP_MAXARR <= MESSAGE_MAX, "a serialqueue_send message must fit s
 
 enum { K_SQ, K_CQ, K_SS, K_SC, K_SK, K_TQ, K_TD, K_TDM, K_N };
 
+/* What a stepper kinematics ordinal is, for the operation-count labels (contract 5.4 GCH): cartesian_stepper_alloc(axis) is X, Y or Z,
+ * extruder_stepper_alloc is E, and an input_shaper_alloc object takes the label of the object given to input_shaper_set_sk. */
+enum { SK_NONE, SK_CART, SK_EXTR, SK_SHAPER };
+enum { AX_X, AX_Y, AX_Z, AX_E, AX_N };
+
+typedef struct {
+    uint64_t ops[KCP_NOPS]; /* soft-double operations of itersolve_generate_steps calls on kinematics objects of this axis */
+    uint64_t steps;         /* sum of the queue_step counts of this axis' stepcompress objects */
+    int seen;               /* at least one itersolve_generate_steps call */
+} axis_ops_t;
+
 typedef struct {
     void* tab[K_N][KCP_MAXH]; /* handle ordinal -> object, per struct kind; restarts at each CASE record */
     unsigned cnt[K_N];
+    /* the same ordinals' labels; restart at each CASE record with the tables (ordinals restart, so nothing here may outlive a case) */
+    uint8_t sk_kind[KCP_MAXH];   /* SK_* */
+    uint8_t sk_axis[KCP_MAXH];   /* AX_X..AX_Z of an SK_CART object */
+    uint16_t sk_orig1[KCP_MAXH]; /* SK_SHAPER: ordinal + 1 of the object given to input_shaper_set_sk, 0 none */
+    uint16_t sc_sk1[KCP_MAXH];   /* stepcompress ordinal -> ordinal + 1 of the kinematics given to itersolve_set_stepcompress, 0 none */
+    uint32_t sc_oid[KCP_MAXH];   /* stepcompress ordinal -> its oid */
     kcp_sha256_t pay, full, batch, ret;
     uint64_t msgs, queue_step, set_next_step_dir, steps, nret;
     uint32_t pysend_base;
     int32_t tag_qs, tag_dir; /* taken from the last stepcompress_fill row */
     int have_tags;
     uint32_t case_id;
-    uint64_t gen_ops[KCP_MAXH][KCP_NOPS]; /* soft-double operations of itersolve_generate_steps, per kinematics ordinal (chip only) */
+    /* operation counts (chip only), summed over the whole run: keyed by axis, not by ordinal, so a CASE record (ordinals restart)
+     * can neither leave one case's counts under another case's label nor lose them */
+    axis_ops_t ax[AX_N];
+    int shaper;                  /* a generate call ran on an input shaper object */
+    uint32_t td_setup, td_start, td_stop; /* trdispatch_mcu_setup, trdispatch_start, trdispatch_stop rows executed (Q14) */
+    uint64_t run_ops0[KCP_NOPS]; /* counters at the start of the run */
 } ctx_t;
 
 static ctx_t g;
+
+/* ---------------------------------------------------------------- operation-count labels */
+
+/* ordinal o of kind K_SK was just created by cartesian_stepper_alloc(ch), extruder_stepper_alloc, input_shaper_alloc (or as a placeholder) */
+static void note_sk(unsigned o, int kind, char ch) {
+    if (o >= KCP_MAXH) return;
+    g.sk_kind[o] = (uint8_t)kind;
+    if (kind == SK_CART) {
+        char c = (char)(ch | 0x20); /* 'x', 'y', 'z' (an upper-case letter is the same axis) */
+        if (c >= 'x' && c <= 'z') g.sk_axis[o] = (uint8_t)(AX_X + (c - 'x'));
+        else g.sk_kind[o] = SK_NONE;
+    }
+}
+
+/* the axis (AX_*) of kinematics ordinal o of the current case, -1 when it has none (no allocation row, or a shaper that has not been
+ * given its original object); a shaper takes the label of its original, which may itself be a shaper */
+static int sk_label(unsigned o) {
+    for (int depth = 0; depth < 4 && o < KCP_MAXH; depth++) {
+        switch (g.sk_kind[o]) {
+        case SK_CART:
+            return g.sk_axis[o];
+        case SK_EXTR:
+            return AX_E;
+        case SK_SHAPER:
+            if (!g.sk_orig1[o]) return -1;
+            o = (unsigned)g.sk_orig1[o] - 1;
+            break;
+        default:
+            return -1;
+        }
+    }
+    return -1;
+}
+
+/* a queue_step message of oid with count steps was delivered: add them to the axis of the stepcompress object that has that oid */
+static void note_steps(uint32_t oid, uint64_t count) {
+    for (unsigned i = 0; i < g.cnt[K_SC]; i++) {
+        if (g.sc_oid[i] != oid || !g.sc_sk1[i]) continue;
+        int a = sk_label((unsigned)g.sc_sk1[i] - 1);
+        if (a >= 0) {
+            g.ax[a].steps += count;
+            return;
+        }
+    }
+}
+
+/* one itersolve_generate_steps call on kinematics ordinal o took after - before operations. A call on an object without a label is
+ * left out of the axes, so it ends up in ops-other */
+static void note_generate(unsigned o, const uint64_t before[KCP_NOPS], const uint64_t after[KCP_NOPS]) {
+    int a = sk_label(o);
+    if (o < KCP_MAXH && g.sk_kind[o] == SK_SHAPER) g.shaper = 1;
+    if (a < 0) return;
+    g.ax[a].seen = 1;
+    for (int i = 0; i < KCP_NOPS; i++) g.ax[a].ops[i] += after[i] - before[i];
+}
+
+static uint64_t ops_sum(const uint64_t v[KCP_NOPS], int from, int to) {
+    uint64_t s = 0;
+    for (int i = from; i <= to; i++) s += v[i];
+    return s;
+}
+
+/* the counter lines of contract 5.4 GCH: one "ops" line per axis seen, "ops-note", "ops-other" (all operations of the run that no
+ * labelled itersolve_generate_steps call accounts for). cmp = eq..unord, conv = the eight int/double conversions plus negation. */
+static void ops_report(const char* scenario, const uint64_t run_ops1[KCP_NOPS]) {
+    static const char names[AX_N] = {'X', 'Y', 'Z', 'E'};
+    uint64_t in_axes = 0, run_total = 0, run0_total = 0;
+    for (int a = 0; a < AX_N; a++) {
+        const axis_ops_t* x = &g.ax[a];
+        if (!x->seen) continue;
+        uint64_t cmp = ops_sum(x->ops, KO_EQ, KO_UNORD);
+        uint64_t conv = ops_sum(x->ops, KO_I2D, KO_D2U) + x->ops[KO_NEG];
+        uint64_t total = x->ops[KO_ADD] + x->ops[KO_SUB] + x->ops[KO_MUL] + x->ops[KO_DIV] + cmp + conv;
+        uint64_t ps = x->steps ? total * 100u / x->steps : 0;
+        printf("ops scenario=%s axis=%c steps=%" PRIu64 " adddf3=%" PRIu64 " subdf3=%" PRIu64 " muldf3=%" PRIu64 " divdf3=%" PRIu64
+               " cmp=%" PRIu64 " conv=%" PRIu64 " total=%" PRIu64 " per_step=%" PRIu64 ".%02" PRIu64 "\n",
+               scenario, names[a], x->steps, x->ops[KO_ADD], x->ops[KO_SUB], x->ops[KO_MUL], x->ops[KO_DIV], cmp, conv, total, ps / 100u,
+               ps % 100u);
+        in_axes += total;
+    }
+    printf("ops-note scenario=%s shaper=%s\n", scenario, g.shaper ? "yes" : "no");
+    run_total = ops_sum(run_ops1, 0, KCP_NOPS - 1);
+    run0_total = ops_sum(g.run_ops0, 0, KCP_NOPS - 1);
+    printf("ops-other scenario=%s total=%" PRIu64 "\n", scenario, run_total - run0_total - in_axes);
+    printf("trdispatch-rows scenario=%s mcu_setup=%" PRIu32 " start=%" PRIu32 " stop=%" PRIu32 "\n", scenario, g.td_setup, g.td_start, g.td_stop);
+}
 
 /* ---------------------------------------------------------------- VLQ */
 
@@ -118,7 +226,11 @@ static void on_member(void* user, const struct queue_message* qm) {
                     if (used <= 0) ok = 0;
                     else off += (size_t)used;
                 }
-                if (ok) g.steps += v[2] < 0 ? (uint64_t)(-(int64_t)v[2]) : (uint64_t)v[2]; /* |count| */
+                if (ok) {
+                    uint64_t cnt = v[2] < 0 ? (uint64_t)(-(int64_t)v[2]) : (uint64_t)v[2]; /* |count| */
+                    g.steps += cnt;
+                    note_steps((uint32_t)v[0], cnt); /* v[0] is the oid */
+                }
             } else if (tag == g.tag_dir) {
                 g.set_next_step_dir++;
             }
@@ -243,6 +355,7 @@ static void* rh(rd_t* r, int kind, unsigned* ord) {
             return NULL;
         }
         g.tab[kind][g.cnt[kind]++] = obj;
+        if (kind == K_SK) note_sk(g.cnt[K_SK] - 1, SK_CART, 'x'); /* the placeholder is cartesian_stepper_alloc('x') */
         return obj;
     }
     if (o > g.cnt[kind] || !g.tab[kind][o]) {
@@ -273,6 +386,11 @@ static void drop_handle(int kind, unsigned ord) {
 static void tables_reset(void) {
     memset(g.tab, 0, sizeof g.tab);
     memset(g.cnt, 0, sizeof g.cnt);
+    memset(g.sk_kind, 0, sizeof g.sk_kind);
+    memset(g.sk_axis, 0, sizeof g.sk_axis);
+    memset(g.sk_orig1, 0, sizeof g.sk_orig1);
+    memset(g.sc_sk1, 0, sizeof g.sc_sk1);
+    memset(g.sc_oid, 0, sizeof g.sc_oid);
 }
 
 /* ---------------------------------------------------------------- one record */
@@ -377,7 +495,9 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
     case 12: {
         uint32_t oid = r32(rd);
         CHK();
-        return put_handle(K_SC, stepcompress_alloc(oid)) ? 4 : 0;
+        if (put_handle(K_SC, stepcompress_alloc(oid))) return 4;
+        g.sc_oid[g.cnt[K_SC] - 1] = oid;
+        return 0;
     }
     case 13: {
         struct stepcompress* sc = rh(rd, K_SC, NULL);
@@ -452,12 +572,12 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         double ft = rdbl(rd);
         CHK();
         uint64_t before[KCP_NOPS], after[KCP_NOPS];
-        int counted = hooks && hooks->ops_read && o < KCP_MAXH;
+        int counted = hooks && hooks->ops_read;
         if (counted) hooks->ops_read(before);
         int32_t rv = itersolve_generate_steps(sk, ft);
         if (counted) {
             hooks->ops_read(after);
-            for (int i = 0; i < KCP_NOPS; i++) g.gen_ops[o][i] += after[i] - before[i];
+            note_generate(o, before, after);
         }
         ret32(rv);
         return 0;
@@ -484,11 +604,13 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         return 0;
     }
     case 26: {
-        struct stepper_kinematics* sk = rh(rd, K_SK, NULL);
-        struct stepcompress* sc = rh(rd, K_SC, NULL);
+        unsigned osk, osc;
+        struct stepper_kinematics* sk = rh(rd, K_SK, &osk);
+        struct stepcompress* sc = rh(rd, K_SC, &osc);
         double dist = rdbl(rd);
         CHK();
         itersolve_set_stepcompress(sk, sc, dist);
+        if (osc < KCP_MAXH && osk < KCP_MAXH) g.sc_sk1[osc] = (uint16_t)(osk + 1);
         return 0;
     }
     case 27: {
@@ -546,10 +668,14 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
     case 36: {
         char axis = (char)r8(rd);
         CHK();
-        return put_handle(K_SK, cartesian_stepper_alloc(axis)) ? 4 : 0;
+        if (put_handle(K_SK, cartesian_stepper_alloc(axis))) return 4;
+        note_sk(g.cnt[K_SK] - 1, SK_CART, axis);
+        return 0;
     }
     case 37:
-        return put_handle(K_SK, extruder_stepper_alloc()) ? 4 : 0;
+        if (put_handle(K_SK, extruder_stepper_alloc())) return 4;
+        note_sk(g.cnt[K_SK] - 1, SK_EXTR, 0);
+        return 0;
     case 38: {
         unsigned o;
         struct stepper_kinematics* sk = rh(rd, K_SK, &o);
@@ -566,12 +692,20 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         return 0;
     }
     case 40:
-        return put_handle(K_SK, input_shaper_alloc()) ? 4 : 0;
+        if (put_handle(K_SK, input_shaper_alloc())) return 4;
+        note_sk(g.cnt[K_SK] - 1, SK_SHAPER, 0);
+        return 0;
     case 41: {
-        struct stepper_kinematics* sk = rh(rd, K_SK, NULL);
-        struct stepper_kinematics* orig = rh(rd, K_SK, NULL);
+        unsigned osk, oorig;
+        struct stepper_kinematics* sk = rh(rd, K_SK, &osk);
+        struct stepper_kinematics* orig = rh(rd, K_SK, &oorig);
         CHK();
-        ret32(input_shaper_set_sk(sk, orig));
+        int32_t rv = input_shaper_set_sk(sk, orig);
+        if (rv == 0 && osk < KCP_MAXH && oorig < KCP_MAXH) {
+            g.sk_kind[osk] = SK_SHAPER;
+            g.sk_orig1[osk] = (uint16_t)(oorig + 1);
+        }
+        ret32(rv);
         return 0;
     }
     case 42: { /* input_shaper_set_shaper_params(sk, char axis, int n, double a[], double t[]): n is the length of both arrays */
@@ -608,6 +742,7 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         uint64_t lsc = r64(rd), ec = r64(rd), et = r64(rd), me = r64(rd);
         CHK();
         trdispatch_mcu_setup(tdm, lsc, ec, et, me);
+        g.td_setup++;
         return 0;
     }
     case 47: {
@@ -615,12 +750,14 @@ static int exec_record(rd_t* rd, const kcp_hooks_t* hooks, const char* scenario)
         uint32_t reason = r32(rd);
         CHK();
         trdispatch_start(td, reason);
+        g.td_start++;
         return 0;
     }
     case 48: {
         struct trdispatch* td = rh(rd, K_TD, NULL);
         CHK();
         trdispatch_stop(td);
+        g.td_stop++;
         return 0;
     }
     case 0xf0: /* READY: no replay meaning */
@@ -649,6 +786,7 @@ int kcp_run(const uint8_t* pack, size_t len, const char* scenario, const kcp_hoo
     digest_reset();
     kcp_shim_set_batch_cb(on_member, NULL);
     kcp_shim_set_batch_end_cb(on_batch_end, NULL);
+    if (hooks && hooks->ops_read) hooks->ops_read(g.run_ops0);
     if (!pack || len < 12 || memcmp(pack, "KCP1", 4) != 0) {
         printf("kcp: scenario=%s malformed pack: bad magic or short header\n", scenario);
         return 4;
@@ -673,6 +811,11 @@ int kcp_run(const uint8_t* pack, size_t len, const char* scenario, const kcp_hoo
         return 4;
     }
     case_done(scenario);
+    if (hooks && hooks->ops_read) {
+        uint64_t run_ops1[KCP_NOPS];
+        hooks->ops_read(run_ops1);
+        ops_report(scenario, run_ops1);
+    }
     uint32_t errors = kcp_shim_error_count();
     if (errors) printf("errorf scenario=%s count=%" PRIu32 "\n", scenario, errors);
     return errors ? 1 : 0;

@@ -8,6 +8,8 @@
 # pattern KC_P10_DONE (or until QEMU exits), because the chip image prints KC_P10_STACK, KC_P10_PROBE, "trdispatch probe ok" and
 # KC_P10_DONE after KC_P10_RESULTS; then it kills QEMU. The exit code depends only on the first pattern:
 #   0 seen   124 not seen (timeout, or QEMU exited after printing something)   3 QEMU could not start
+#   125 a second ROM boot banner (ESP-ROM:) appeared before the pattern: the image panicked or was reset and is booting again; QEMU is
+#   killed at once so that a boot loop fails in seconds instead of at the timeout
 set -u
 [ $# -eq 4 ] || { echo "usage: run_qemu.sh <image.bin> <log> <timeout_s> <done-pattern>" >&2; exit 2; }
 IMG=$1; LOG=$2; TMO=$3; PAT=$4
@@ -37,6 +39,7 @@ first=1
 while [ "$SECONDS" -lt "$TMO" ]; do
 	sleep 2
 	if grep -aq -- "$PAT" "$LOG"; then rc=0; break; fi
+	if [ "$(grep -ac '^ESP-ROM:' "$LOG")" -ge 2 ]; then rc=125; break; fi
 	if ! kill -0 "$QPID" 2> /dev/null; then
 		if [ "$first" = 1 ] && [ ! -s "$LOG" ]; then rc=3; fi
 		break

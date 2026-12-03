@@ -63,6 +63,8 @@ while read -r id; do
 	fi
 	echo "IMG $id bytes=$(stat -c %s merged.bin)"
 	cp merged.bin "$W/out/$id.bin.tmp" && mv -f "$W/out/$id.bin.tmp" "$W/out/$id.bin"
+	cp "$ELF" "$W/out/$id.elf" || true   # kept for addr2line of a crash in a QEMU run (a panic backtrace names addresses only)
+	cp sdkconfig "$W/out/$id.sdkconfig" || true   # the resolved configuration of the image, for the as-built note
 	cd / && rm -rf "$D"
 done < "$W/scenarios"
 echo "IMG-DONE $(date)"

@@ -9,6 +9,10 @@
 #   kc_p10_cluster.sh qemu            check that Espressif QEMU is installed (never downloads), print version and ldd, boot-smoke the probe image (job on mini-s)
 #   kc_p10_cluster.sh qemu-install    install Espressif QEMU on jogewindows (the one download of the track: only after Joseph's yes)
 #   kc_p10_cluster.sh image [--scenarios d2_0,d2_1,...]   build one chip image per scenario with the soft-double counters (job on jogewindows, images stay on the cluster)
+#   kc_p10_cluster.sh run [--scenarios a,b]       run every chip image under QEMU on mini-s (at most 2 at once), CH/qemu-<id>.log back, check each log
+#   kc_p10_cluster.sh identity [--scenarios a,b]  chip digest and rets hashes against CH/expected-x86_64.digest
+#   kc_p10_cluster.sh ops [--branch] [--scenarios a,b]   CH/opcounts-<id>.json and the table from the chip logs (ops_report.py parse)
+#   kc_p10_cluster.sh ops-selftest                kc_p10_replay --selftest-ops on x86-64 and aarch64
 #
 # Abbreviations as in the plan: CH = host/test/kc/golden/chip (gitignored), JT = host/tools/jogelab-test.sh.
 # GATE_PREFIX (exported by kc_gate.sh, default s2-p10-) starts every job name, so a merged-tree run never reuses a branch run's build.
@@ -111,7 +115,7 @@ d2pack() {
 
 # canon <file> <id>: the digest and rets lines of one scenario reduced to scenario, case and the four hashes
 canon() {
-	grep -E "^(digest|rets) scenario=$2 " "$1" | sed -E \
+	tr -d '\r' < "$1" 2> /dev/null | grep -a -E "^(digest|rets) scenario=$2 " | sed -E \
 		-e 's/^digest (scenario=[^ ]+ case=[0-9]+) .* (D_pay=[^ ]+ D_full=[^ ]+ D_batch=[^ ]+)$/digest \1 \2/' \
 		-e 's/^rets (scenario=[^ ]+ case=[0-9]+) .* (D_ret=[^ ]+)$/rets \1 \2/' || true
 }
@@ -514,6 +518,267 @@ REMOTE
 	[ "$bad" -eq 0 ]
 }
 
+
+# ---- QEMU runs, identity check, operation counts (Task P10.7) ----
+EXPECTED=$CH/expected-x86_64.digest
+QEMU_TMO_DEFAULT=2400
+STACK_BYTES=8192
+STACK_MIN_FREE=1024
+
+# parse_stage_args <command name> <args...>: the options of run, identity and ops: --scenarios a,b,... (default: the list of image) and,
+# for ops, --branch (pre-merge: a missing W1 tape or M tape is a "partial:" line instead of a FAIL). Sets SCEN and OPT_BRANCH.
+parse_stage_args() {
+	local cmd=$1
+	shift
+	SCEN=""
+	OPT_BRANCH=0
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--scenarios) [ $# -ge 2 ] || { echo "$cmd: --scenarios needs a list" >&2; return 2; }; SCEN=$2; shift 2 ;;
+			--branch) OPT_BRANCH=1; shift ;;
+			*) echo "$cmd: unknown argument $1" >&2; return 2 ;;
+		esac
+	done
+	case $SCEN in *[!A-Za-z0-9_,]*) echo "$cmd: bad scenario list $SCEN" >&2; return 2 ;; esac
+	return 0
+}
+
+# stage_ids: the scenarios of the stage, one per line: --scenarios, else the five D2 ids plus the QEMU-set members with a pack in CH
+stage_ids() {
+	if [ -n "$SCEN" ]; then
+		printf '%s\n' "$SCEN" | tr ',' '\n' | sed '/^$/d'
+	else
+		image_default_ids
+	fi
+}
+
+# run: one QEMU run per scenario of the list, every job on mini-s (-p all -w mini-s, --mem=1200: the node offers about 2500 MB to
+# Slurm), at most 2 at once: scenario i starts only after scenario i-2 ended (--dependency=afterany), whatever its state. The image is
+# $KW/${GP}gch-img/out/<id>.bin (KP image). Each job runs run_qemu.sh with the done pattern KC_P10_RESULTS and KC_P10_QEMU_TIMEOUT
+# (default 2400 s), sbatch --time=01:00:00; CH/qemu-<id>.log comes back. Table lines per scenario:
+#   run <id> qemu rc=0 (<n> s) [ok]               run_qemu.sh exit 0, KC_P10_START, KC_P10_RESULTS rc=0, one boot banner and reset
+#                                                 reason, exactly as many digest lines as the PC run has cases, no errorf line
+#   run <id> [FAIL: <id> run: <what is missing>]  a timeout (exit 124), a boot loop, a missing line, an errorf line
+#   run <id> stack free=<n> used=<8192-n> [ok]    KC_P10_STACK hwm_bytes (the minimum free stack); FAIL below 1024 bytes free
+#   run <id> probe [ok] / [info: ...]             KC_P10_PROBE start, "trdispatch probe ok", KC_P10_DONE rc=0 (not a failure if absent)
+#   run <id> trdispatch rows ...                  the trdispatch_mcu_setup, trdispatch_start, trdispatch_stop rows the replay executed (Q14)
+#   run d2_0 ops ...                              axis X steps=88000, adddf3 > 0, muldf3 > 0, ops-note shaper=no
+# Before the jobs, CH/qemu-<id>.log of every scenario of the list is removed (a log of an earlier run never stands for this one).
+run_check() {
+	local id=$1 state=$2 secs=$3 rc=$4 f=$LOGD/qemu-$id.clean exp got banners rsts panic hwm line a m steps note rows
+	tr -d '\r' < "$CH/qemu-$id.log" > "$f" 2> /dev/null || : > "$f"
+	exp=$(command grep -c "^digest scenario=$id " "$EXPECTED" 2> /dev/null || true)
+	got=$(command grep -a -c "^digest scenario=$id " "$f" || true)
+	banners=$(command grep -a -c '^ESP-ROM:' "$f" || true)
+	rsts=$(command grep -a -c '^rst:0x' "$f" || true)
+	panic=$(command grep -a -c -E 'Rebooting\.\.\.|Guru Meditation|abort\(\) was called|[Ww]atchdog|wdt timeout' "$f" || true)
+	if [ "$state" != COMPLETED ]; then
+		echo "run $id [FAIL: $id run: job ended ${state:-unknown}]"; return 1
+	elif [ "$rc" = 124 ]; then
+		echo "run $id [FAIL: $id run: timeout (run_qemu.sh exit 124 after ${secs:-?} s, KC_P10_RESULTS not seen)]"; return 1
+	elif [ "$rc" = 125 ]; then
+		echo "run $id [FAIL: $id run: boot loop (run_qemu.sh exit 125 after ${secs:-?} s, ${banners:-0} boot banners, ${rsts:-0} reset reasons; first panic: $(command grep -a -m1 -E 'Guru Meditation|abort\(\)|wdt timeout' "$f" | cut -c1-100 || true))]"; return 1
+	elif [ "$rc" != 0 ]; then
+		echo "run $id [FAIL: $id run: run_qemu.sh exit ${rc:-missing}]"; return 1
+	elif [ "${banners:-0}" != 1 ] || [ "${rsts:-0}" != 1 ] || [ "${panic:-0}" != 0 ]; then
+		echo "run $id [FAIL: $id run: boot loop or reset (${banners:-0} boot banners, ${rsts:-0} reset reasons, ${panic:-0} panic or watchdog lines)]"; return 1
+	elif ! command grep -aq '^KC_P10_START ' "$f"; then
+		echo "run $id [FAIL: $id run: no KC_P10_START line]"; return 1
+	elif ! command grep -aq '^KC_P10_RESULTS rc=0' "$f"; then
+		echo "run $id [FAIL: $id run: no KC_P10_RESULTS rc=0 line ($(command grep -a '^KC_P10_RESULTS' "$f" | head -n 1 || true))]"; return 1
+	elif [ "${exp:-0}" = 0 ]; then
+		echo "run $id [FAIL: $id run: no digest line in the PC run to count the cases against (run KP pc)]"; return 1
+	elif [ "${got:-0}" != "$exp" ]; then
+		echo "run $id [FAIL: $id run: $got digest lines, the pack has $exp cases]"; return 1
+	elif command grep -aq '^errorf ' "$f"; then
+		echo "run $id [FAIL: $id run: $(command grep -a '^errorf ' "$f" | head -n 1)]"; return 1
+	fi
+	echo "run $id qemu rc=0 (${secs:-?} s) [ok]"
+	hwm=$(sed -n 's/^KC_P10_STACK hwm_bytes=\([0-9][0-9]*\).*/\1/p' "$f" | head -n 1)
+	if [ -z "$hwm" ]; then
+		echo "run $id stack [FAIL: $id run: no KC_P10_STACK line]"; return 1
+	elif [ "$hwm" -lt "$STACK_MIN_FREE" ]; then
+		echo "run $id stack [FAIL: $id run: only $hwm of $STACK_BYTES stack bytes stay free, want >= $STACK_MIN_FREE]"; return 1
+	fi
+	echo "run $id stack free=$hwm used=$((STACK_BYTES - hwm)) [ok]"
+	if command grep -aq '^KC_P10_PROBE start' "$f" && command grep -aq '^trdispatch probe ok' "$f" && command grep -aq '^KC_P10_DONE rc=0' "$f"; then
+		echo "run $id probe trdispatch probe ok, KC_P10_DONE rc=0 [ok]"
+	else
+		echo "run $id probe [info: the trdispatch probe crashed or did not return]"
+	fi
+	rows=$(sed -n "s/^trdispatch-rows scenario=$id //p" "$f" | head -n 1)
+	if [ -n "$rows" ]; then
+		echo "run $id trdispatch rows $rows rc=0 [ok]"
+	else
+		echo "run $id trdispatch rows [FAIL: $id run: no trdispatch-rows line]"; return 1
+	fi
+	if [ "$id" = d2_0 ]; then
+		line=$(command grep -a '^ops scenario=d2_0 axis=X ' "$f" | head -n 1 || true)
+		steps=$(printf '%s\n' "$line" | sed -n 's/.* steps=\([0-9]*\) .*/\1/p')
+		a=$(printf '%s\n' "$line" | sed -n 's/.* adddf3=\([0-9]*\) .*/\1/p')
+		m=$(printf '%s\n' "$line" | sed -n 's/.* muldf3=\([0-9]*\) .*/\1/p')
+		note=$(command grep -a '^ops-note scenario=d2_0 ' "$f" | head -n 1 || true)
+		if [ "$steps" = 88000 ] && [ "${a:-0}" -gt 0 ] && [ "${m:-0}" -gt 0 ] && [ "$note" = "ops-note scenario=d2_0 shaper=no" ]; then
+			echo "run d2_0 ops axis=X steps=88000 adddf3=$a muldf3=$m shaper=no [ok]"
+		else
+			echo "run d2_0 ops [FAIL: d2_0 run: ops line is '${line:-missing}' and '${note:-no ops-note}', want axis=X steps=88000, adddf3 > 0, muldf3 > 0, shaper=no]"
+			return 1
+		fi
+	fi
+	return 0
+}
+
+run() {
+	local ids id W=$KW/${GP}gch-run tmo=${KC_P10_QEMU_TIMEOUT:-$QEMU_TMO_DEFAULT} bad=0 n=0 jid dep csv state secs rc
+	local sub=() subids=() out
+	parse_stage_args run "$@" || return 2
+	ids=$(stage_ids | tr '\n' ' ')
+	[ -n "${ids// /}" ] || { echo "run: no pack in CH (run KP d2pack)"; return 1; }
+	case $tmo in ''|*[!0-9]*) echo "run: KC_P10_QEMU_TIMEOUT must be a number of seconds" >&2; return 2 ;; esac
+	mkdir -p "$LOGD" "$CH"
+	for id in $ids; do rm -f "${CH:?}/qemu-$id.log"; done
+	qemu_sync "$W"
+	$KSSH "cat > $W/run_one.sbatch" <<'JOB'
+#!/bin/bash
+# one QEMU run of one chip image on mini-s; W, ID, IMG and TMO are exported by the submit (kc_p10_cluster.sh run)
+set -u
+mkdir -p "$W/out"
+rm -f "$W/out/qemu-$ID.log" "$W/out/qemu-$ID.log.img" "$W/out/qemu-$ID.log.efuse" "$W/out/qemu-$ID.log.qemu"
+T0=$(date +%s)
+bash "$W/src/run_qemu.sh" "$IMG" "$W/out/qemu-$ID.log" "$TMO" KC_P10_RESULTS
+rc=$?
+echo "QEMU_RUN $ID rc=$rc secs=$(( $(date +%s) - T0 ))"
+rm -f "$W/out/qemu-$ID.log.img"   # the padded copy of the 4 MiB image
+JOB
+	for id in $ids; do
+		if ! $KSSH "test -f $KW/${GP}gch-img/out/$id.bin"; then
+			bad=$((bad + 1)); echo "run $id [FAIL: $id run: no image $id.bin on the cluster (run KP image)]"; continue
+		fi
+		dep=""
+		[ "$n" -ge 2 ] && dep="--dependency=afterany:${sub[$((n - 2))]}"
+		jid=$($KSSH "rm -f $W/out/slurm-$id.out; sbatch --parsable -p all -w mini-s -J ${GP}gch-run-$id -c 1 --mem=1200 --time=01:00:00 $dep --export=ALL,W=$W,ID=$id,IMG=$KW/${GP}gch-img/out/$id.bin,TMO=$tmo -o $W/out/slurm-$id.out $W/run_one.sbatch") \
+			|| { bad=$((bad + 1)); echo "run $id [FAIL: $id run: sbatch failed]"; continue; }
+		sub+=("$jid"); subids+=("$id"); n=$((n + 1))
+		echo "run: job $jid for $id"
+	done
+	if [ "$n" -gt 0 ]; then
+		csv=$(IFS=,; echo "${sub[*]}")
+		$KSSH "while [ -n \"\$(squeue -h -j $csv 2> /dev/null)\" ]; do sleep 5; done"
+	fi
+	for ((n = 0; n < ${#sub[@]}; n++)); do
+		id=${subids[$n]}; jid=${sub[$n]}
+		state=$($KSSH "sacct -j $jid -X -n -o State | tr -d ' '")
+		out=$LOGD/run-$id.job
+		$KSSH "cat $W/out/slurm-$id.out" > "$out" 2> /dev/null || : > "$out"
+		$KSSH "cat $W/out/qemu-$id.log" > "$CH/qemu-$id.log" 2> /dev/null || : > "$CH/qemu-$id.log"
+		rc=$(sed -n "s/^QEMU_RUN $id rc=\\([0-9]*\\) secs=.*/\\1/p" "$out" | head -n 1)
+		secs=$(sed -n "s/^QEMU_RUN $id rc=[0-9]* secs=\\([0-9]*\\).*/\\1/p" "$out" | head -n 1)
+		run_check "$id" "$state" "$secs" "$rc" || bad=$((bad + 1))
+	done
+	[ "$bad" -eq 0 ]
+}
+
+# identity: the three hashes of every digest line and the D_ret of every rets line of CH/qemu-<id>.log against CH/expected-x86_64.digest
+# (the PC run of KP pc). Per scenario of the list:
+#   identity <id> D_pay D_full D_batch D_ret equal [ok]
+#   identity <id> [FAIL: <id> <field> differs]       field is D_pay, D_full, D_batch or D_ret ("case lines" if only the case numbers differ)
+#   identity <id> [FAIL: <id> no digest line]        the chip log has no digest or no rets line for it (an empty log must not pass a diff)
+#   identity <id> [FAIL: <id> no expected line]      the expected file has none (a missing expected side must not pass either)
+identity() {
+	local ids id cc ce k bad=0 a b
+	parse_stage_args identity "$@" || return 2
+	ids=$(stage_ids | tr '\n' ' ')
+	[ -n "${ids// /}" ] || { echo "identity: no pack in CH (run KP d2pack)"; return 1; }
+	for id in $ids; do
+		cc=$(canon "$CH/qemu-$id.log" "$id")
+		ce=$(canon "$EXPECTED" "$id")
+		if ! printf '%s\n' "$cc" | command grep -q '^digest ' || ! printf '%s\n' "$cc" | command grep -q '^rets '; then
+			bad=$((bad + 1)); echo "identity $id [FAIL: $id no digest line]"
+		elif ! printf '%s\n' "$ce" | command grep -q '^digest ' || ! printf '%s\n' "$ce" | command grep -q '^rets '; then
+			bad=$((bad + 1)); echo "identity $id [FAIL: $id no expected line]"
+		elif [ "$cc" = "$ce" ]; then
+			echo "identity $id D_pay D_full D_batch D_ret equal [ok]"
+		else
+			k=""
+			for a in D_pay D_full D_batch D_ret; do
+				b=$(printf '%s\n' "$cc" | sed -n "s/.* $a=\\([^ ]*\\).*/\\1/p")
+				if [ "$b" != "$(printf '%s\n' "$ce" | sed -n "s/.* $a=\\([^ ]*\\).*/\\1/p")" ]; then k=$a; break; fi
+			done
+			bad=$((bad + 1)); echo "identity $id [FAIL: $id ${k:-case lines} differs]"
+		fi
+	done
+	[ "$bad" -eq 0 ]
+}
+
+# ops: ops_report.py parse over CH/qemu-<id>.log of the list (one cluster job through JP), writes CH/opcounts-<id>.json and prints its table
+# ("opcounts <id> shaper=... [ok]", one "opcounts <id> axis=<A> ... per_step=<f.2> (SPEC 5.9 assumes ...) [ok]" line per axis seen).
+# Then: every scenario of the list must have a file and total > 0 for every axis seen, else "opcounts <id> [FAIL: opcounts: no counts for
+# <id>]". Without --branch (merged tree) w1 and at least one m<nn> must be in the list; with --branch a list without w1 prints
+# "partial: needs P0 W1 tape" and one without any m<nn> "partial: needs P0 M tapes" (the gate passes these texts to kc_partial).
+ops() {
+	local ids id out f logs="" bad=0 bad_one haveW1=0 haveM=0 rows t mid
+	local JP=${JOGELAB_PY:-/home/joseph/klipper-esp32-full/tools/jogelab-py.sh}
+	parse_stage_args ops "$@" || return 2
+	ids=$(stage_ids | tr '\n' ' ')
+	[ -n "${ids// /}" ] || { echo "ops: no pack in CH (run KP d2pack)"; return 1; }
+	mkdir -p "$LOGD" "$CH"
+	out=$LOGD/ops.out
+	for id in $ids; do
+		rm -f "${CH:?}/opcounts-$id.json"
+		logs="$logs host/test/kc/golden/chip/qemu-$id.log"
+	done
+	# the run string has no single quote: JP quotes it with printf %q
+	(cd "$ROOT" && "$JP" --name "${GP}gch-ops" -- python3 host/tools/spikes/kc_timing/tools/ops_report.py parse $logs --out-dir host/test/kc/golden/chip) \
+		> "$out" 2> "$out.err" || true
+	command grep '^opcounts ' "$out" || true
+	if ! command grep -q '^opcounts ' "$out"; then
+		echo "opcounts [FAIL: job ${GP}gch-ops printed no opcounts line]"; tail -n 15 "$out.err" | sed 's/^/    /' >&2; return 1
+	fi
+	for id in $ids; do
+		case $id in w1) haveW1=1 ;; m[0-9][0-9]) haveM=1 ;; esac
+		f=$CH/opcounts-$id.json
+		rows=$(command grep "^opcounts $id axis=" "$out" || true)
+		bad_one=0
+		if [ ! -f "$f" ] || [ -z "$rows" ]; then
+			bad_one=1
+		else
+			while read -r t; do
+				[ "${t:-0}" -gt 0 ] || bad_one=1
+			done < <(printf '%s\n' "$rows" | sed -n 's/.* total=\([0-9][0-9]*\) .*/\1/p')
+		fi
+		if [ "$bad_one" = 1 ]; then
+			bad=$((bad + 1)); echo "opcounts $id [FAIL: opcounts: no counts for $id]"
+		fi
+	done
+	if [ "$haveW1" = 0 ]; then
+		if [ "$OPT_BRANCH" = 1 ]; then echo "partial: needs P0 W1 tape"; else bad=$((bad + 1)); echo "opcounts w1 [FAIL: opcounts: no counts for w1]"; fi
+	fi
+	if [ "$haveM" = 0 ]; then
+		if [ "$OPT_BRANCH" = 1 ]; then
+			echo "partial: needs P0 M tapes"
+		else
+			mid=$(qemu_set_ids | command grep -E '^m[0-9][0-9]$' | head -n 1 || true)
+			bad=$((bad + 1)); echo "opcounts ${mid:-m01} [FAIL: opcounts: no counts for ${mid:-m01}]"
+		fi
+	fi
+	[ "$bad" -eq 0 ]
+}
+
+# ops-selftest: kc_p10_replay --selftest-ops (the operation counters of driver_core.c with a fake counter hook) on x86-64 and aarch64
+ops_selftest() {
+	local bad=0 node out
+	mkdir -p "$LOGD"
+	for node in jogewindows macstudio; do
+		out=$LOGD/opstest-$node.out
+		if jt "$node" "${GP}gch-opstest-${node}" kc_p10_replay './kc_p10_replay --selftest-ops' "$out" && command grep -q '^selftest-ops: ok ([0-9]* checks)$' "$out"; then
+			echo "ops-selftest $node $(command grep '^selftest-ops: ok' "$out") [ok]"
+		else
+			bad=$((bad + 1)); echo "ops-selftest $node [FAIL: kc_p10_replay --selftest-ops did not end ok on $node]"
+		fi
+	done
+	[ "$bad" -eq 0 ]
+}
+
 case "${1:-}" in
 	stage-chelper) stage_chelper ;;
 	d2pack) d2pack ;;
@@ -522,9 +787,13 @@ case "${1:-}" in
 	qemu) qemu ;;
 	qemu-install) qemu_install ;;
 	image) shift; image "$@" ;;
+	run) shift; run "$@" ;;
+	identity) shift; identity "$@" ;;
+	ops) shift; ops "$@" ;;
+	ops-selftest) ops_selftest ;;
 	*)
 		echo "$(basename "$0"): unknown subcommand ${1:-}" >&2
-		echo "usage: $0 stage-chelper | d2pack | pc | pack | qemu | qemu-install | image [--scenarios a,b,...]" >&2
+		echo "usage: $0 stage-chelper | d2pack | pc | pack | qemu | qemu-install | image [--scenarios a,b,...] | run [--scenarios a,b,...] | identity [--scenarios a,b,...] | ops [--branch] [--scenarios a,b,...] | ops-selftest" >&2
 		exit 2
 		;;
 esac

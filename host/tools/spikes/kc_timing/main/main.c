@@ -7,6 +7,7 @@
  *   KC_P10_STACK hwm_bytes=<n>       uxTaskGetStackHighWaterMark(NULL): the minimum FREE stack of app_main in bytes (xtensa
  *                                    portSTACK_TYPE is uint8_t in ESP-IDF 5.4.1, so the value is already bytes), used = 8192 - n
  *   KC_P10_PROBE start / trdispatch probe ok   (Q14, after the results so that a crash of the probe cannot hide them)
+ *   KC_P10_HEAP internal_min_free=<n> spiram_min_free=<n>   the lowest free heap bytes of the run (internal RAM, PSRAM), before the probe
  *   KC_P10_DONE rc=<n>               the replay's rc, or the probe's when the replay returned 0 */
 #include <stddef.h>
 #include <stdint.h>
@@ -16,6 +17,7 @@
 #include "freertos/task.h"
 
 #include "driver_core.h"
+#include "esp_heap_caps.h"
 
 extern const uint8_t scenario_start[] asm("_binary_scenario_kcp1_start");
 extern const uint8_t scenario_end[] asm("_binary_scenario_kcp1_end");
@@ -29,6 +31,8 @@ void app_main(void) {
     int rc = kcp_run(scenario_start, n, KC_P10_SCENARIO, &hooks);
     printf("KC_P10_RESULTS rc=%d\n", rc);
     printf("KC_P10_STACK hwm_bytes=%lu\n", (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+    printf("KC_P10_HEAP internal_min_free=%lu spiram_min_free=%lu\n", (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
     printf("KC_P10_PROBE start\n");
     fflush(stdout);
     int prc = kcp_trdispatch_probe();

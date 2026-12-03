@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Entry point of the PC build of the P10 replay driver (kc_p10_replay, x86-64 and aarch64):
- *   kc_p10_replay [--selftest] [--fnv] <pack.kcp1>...
+ *   kc_p10_replay [--selftest] [--selftest-ops] [--fnv] <pack.kcp1>...
  * Replays each pack (scenario id = file name without .kcp1) and returns the worst exit code of kcp_run; 2 is usage.
  * --fnv adds, after each pack, the FNV-1a history lines of the D2 check (harness.c report()). */
 #include <stddef.h>
@@ -353,6 +353,191 @@ static int selftest(void) {
     return 0;
 }
 
+/* ---------------------------------------------------------------- the operation counters (--selftest-ops) */
+
+/* A fake ops_read: every call returns the counters and then adds a fixed amount to five classes, so the delta of the two reads around one
+ * itersolve_generate_steps call is exactly that amount (add 7000, mul 3000, eq 2000, i2d 1000, neg 1000: cmp 2000, conv 2000, total
+ * 14000) and the reads between calls (the start and the end of the run, one before and one after each call) are countable. */
+static uint64_t g_fake[KCP_NOPS];
+static void fake_ops_read(uint64_t out[KCP_NOPS]) {
+    memcpy(out, g_fake, sizeof g_fake);
+    g_fake[KO_ADD] += 7000;
+    g_fake[KO_MUL] += 3000;
+    g_fake[KO_EQ] += 2000;
+    g_fake[KO_I2D] += 1000;
+    g_fake[KO_NEG] += 1000;
+}
+
+/* kcp_run of a pack with the fake counters, output captured; the counters restart at zero */
+static int run_counted(const pk_t* p, size_t n, const char* id, char* out, size_t cap) {
+    static const kcp_hooks_t hooks = {fake_ops_read};
+    memset(g_fake, 0, sizeof g_fake);
+    cap_t c;
+    if (cap_begin(&c) != 0) return -1;
+    int rc = kcp_run(p->b, n, id, &hooks);
+    cap_end(&c, out, cap);
+    return rc;
+}
+
+/* one move on a fresh set of objects: the records of build_tinypack with the kinematics allocated by rows of alloc_op (36 with ax, 37
+ * extruder), the stepcompress oid, and a cruise of cruise_t seconds along axes_r */
+static void build_move(pk_t* p, uint8_t alloc_op, char ax, uint32_t oid, double cruise_t, const double axes_r[3]) {
+    const double move[13] = {1.0, 0.0, cruise_t, 0.0, 0, 0, 0, axes_r[0], axes_r[1], axes_r[2], 100.0, 100.0, 0.0};
+    prec(p, 0), p32(p, 0), p8(p, 't'), p32(p, 0);                /* serialqueue_alloc */
+    prec(p, 3);                                                  /* serialqueue_alloc_commandqueue */
+    prec(p, 12), p32(p, oid);                                    /* stepcompress_alloc(oid) */
+    prec(p, 13), p16(p, 0), p32(p, 4200), p32(p, 1), p32(p, 2);  /* stepcompress_fill */
+    prec(p, 30);                                                 /* trapq_alloc */
+    prec(p, alloc_op);
+    if (alloc_op == 36) p8(p, (uint8_t)ax);
+    prec(p, 26), p16(p, 0), p16(p, 0), pd(p, 1 / 320.0);         /* itersolve_set_stepcompress(sk0,sc0,1/320) */
+    prec(p, 25), p16(p, 0), p16(p, 0);                           /* itersolve_set_trapq(sk0,tq0) */
+    prec(p, 8), p16(p, 0), p16(p, 1), p16(p, 0), p32(p, 500);    /* steppersync_alloc(sq0,[sc0],500) */
+    prec(p, 10), p16(p, 0), pd(p, 0.0), pd(p, 168e6);            /* steppersync_set_time */
+    prec(p, 32), p16(p, 0);                                      /* trapq_append */
+    for (int i = 0; i < 13; i++) pd(p, move[i]);
+}
+
+static void build_generate_flush(pk_t* p, unsigned sk) {
+    prec(p, 22), p16(p, sk), pd(p, 2.0);                         /* itersolve_generate_steps */
+    prec(p, 11), p16(p, 0), p64(p, 336000000), p64(p, 0);        /* steppersync_flush */
+}
+
+#define WANT(str)                                                           \
+    do {                                                                    \
+        if (!strstr(o, str)) return fail(name, "missing: " str);            \
+    } while (0)
+#define WANT_NOT(str)                                                       \
+    do {                                                                    \
+        if (strstr(o, str)) return fail(name, "unexpected: " str);          \
+    } while (0)
+
+/* two cases: ordinal 0 of the first is an X stepper (oid 1, 3200 steps), ordinal 0 of the second a Y stepper (oid 2, 1600 steps). The
+ * ordinals restart at the CASE record, so counts kept per ordinal would put the X operations under Y. Reads: start, 2 per call, end. */
+static int check_ops_cases(void) {
+    static const char* name = "ops-cases";
+    static const double ax_x[3] = {1, 0, 0}, ax_y[3] = {0, 1, 0};
+    static char o[8192];
+    pk_t p;
+    pk_init(&p);
+    build_move(&p, 36, 'x', 1, 0.1, ax_x);
+    build_generate_flush(&p, 0);
+    prec(&p, 0xf2), p32(&p, 1);                                  /* CASE 1 */
+    build_move(&p, 36, 'y', 2, 0.05, ax_y);
+    build_generate_flush(&p, 0);
+    size_t n = pk_end(&p);
+    if (run_counted(&p, n, "opsA", o, sizeof o) != 0) return fail(name, "kcp_run did not return 0");
+    WANT("ops scenario=opsA axis=X steps=3200 adddf3=7000 subdf3=0 muldf3=3000 divdf3=0 cmp=2000 conv=2000 total=14000 per_step=4.37\n");
+    WANT("ops scenario=opsA axis=Y steps=1600 adddf3=7000 subdf3=0 muldf3=3000 divdf3=0 cmp=2000 conv=2000 total=14000 per_step=8.75\n");
+    WANT_NOT(" axis=Z ");
+    WANT_NOT(" axis=E ");
+    WANT("ops-note scenario=opsA shaper=no\n");
+    /* the run read the counters 6 times (start, before and after each call, end): 3 gaps of 14000 outside the two calls */
+    WANT("ops-other scenario=opsA total=42000\n");
+    WANT("trdispatch-rows scenario=opsA mcu_setup=0 start=0 stop=0\n");   /* Q14: the rows of the W1 image are counted the same way */
+    /* the order of the lines: the axes, the note, the other count, as the table of the plan prints them */
+    if (strstr(o, "ops scenario=opsA axis=X ") > strstr(o, "ops scenario=opsA axis=Y ") || strstr(o, "ops-note") > strstr(o, "ops-other"))
+        return fail(name, "line order");
+    /* no counter hook, no ops line (the PC runs of KP pc) */
+    static char o2[8192];
+    if (run_captured(p.b, n, "opsA", o2, sizeof o2) != 0) return fail(name, "run without hooks");
+    if (strstr(o2, "ops scenario=") || strstr(o2, "ops-note") || strstr(o2, "ops-other")) return fail(name, "ops line printed without hooks");
+    printf("selftest ops-cases ok\n");
+    return 0;
+}
+
+/* a shaper takes the label of the object given to input_shaper_set_sk, and the note says so; an extruder is E */
+static int check_ops_shaper_extruder(void) {
+    static const char* name = "ops-shaper";
+    static const double ax_x[3] = {1, 0, 0};
+    static char o[8192];
+    pk_t p;
+    /* sk0 = cartesian X, sk1 = input shaper over it (no pulses: the original's position), the steppers' steps go through sk1 */
+    pk_init(&p);
+    prec(&p, 0), p32(&p, 0), p8(&p, 't'), p32(&p, 0);
+    prec(&p, 3);
+    prec(&p, 12), p32(&p, 7);
+    prec(&p, 13), p16(&p, 0), p32(&p, 4200), p32(&p, 1), p32(&p, 2);
+    prec(&p, 30);
+    prec(&p, 36), p8(&p, 'x');                                   /* sk0 */
+    prec(&p, 40);                                                /* sk1 = input_shaper_alloc */
+    prec(&p, 41), p16(&p, 1), p16(&p, 0);                        /* input_shaper_set_sk(sk1, sk0) */
+    prec(&p, 26), p16(&p, 1), p16(&p, 0), pd(&p, 1 / 320.0);
+    prec(&p, 25), p16(&p, 1), p16(&p, 0);
+    prec(&p, 8), p16(&p, 0), p16(&p, 1), p16(&p, 0), p32(&p, 500);
+    prec(&p, 10), p16(&p, 0), pd(&p, 0.0), pd(&p, 168e6);
+    prec(&p, 32), p16(&p, 0);
+    static const double mv[13] = {1.0, 0.0, 0.1, 0.0, 0, 0, 0, 1, 0, 0, 100.0, 100.0, 0.0};
+    for (int i = 0; i < 13; i++) pd(&p, mv[i]);
+    build_generate_flush(&p, 1);
+    size_t n = pk_end(&p);
+    if (run_counted(&p, n, "opsB", o, sizeof o) != 0) return fail(name, "kcp_run did not return 0");
+    WANT("ops scenario=opsB axis=X steps=3200 adddf3=7000 ");
+    WANT_NOT(" axis=Y ");
+    WANT("ops-note scenario=opsB shaper=yes\n");
+    /* the extruder */
+    pk_init(&p);
+    build_move(&p, 37, 0, 3, 0.1, ax_x);
+    build_generate_flush(&p, 0);
+    n = pk_end(&p);
+    if (run_counted(&p, n, "opsC", o, sizeof o) != 0) return fail(name, "extruder: kcp_run did not return 0");
+    WANT("ops scenario=opsC axis=E steps=3200 adddf3=7000 ");
+    WANT_NOT(" axis=X ");
+    WANT("ops-note scenario=opsC shaper=no\n");
+    printf("selftest ops-shaper ok\n");
+    return 0;
+}
+
+/* an itersolve_generate_steps call on an object without a label (a shaper that never got input_shaper_set_sk) adds to no axis: its
+ * operations are in ops-other, and a run without any labelled call prints no axis line */
+static int check_ops_unlabelled(void) {
+    static const char* name = "ops-unlabelled";
+    static char o[8192];
+    pk_t p;
+    pk_init(&p);
+    prec(&p, 30);                                                /* trapq_alloc */
+    prec(&p, 40);                                                /* sk0 = input_shaper_alloc, never given an original */
+    prec(&p, 22), p16(&p, 0), pd(&p, 2.0);                       /* itersolve_generate_steps(sk0, 2.0): no trapq, no moves */
+    size_t n = pk_end(&p);
+    if (run_counted(&p, n, "opsD", o, sizeof o) != 0) return fail(name, "kcp_run did not return 0");
+    WANT_NOT("ops scenario=");
+    WANT("ops-note scenario=opsD shaper=yes\n");
+    WANT("ops-other scenario=opsD total=42000\n");   /* 4 reads (start, before, after, end), 3 gaps */
+    printf("selftest ops-unlabelled ok\n");
+    return 0;
+}
+
+/* the trdispatch rows a run executes are counted (Q14 reads them from the W1 image) */
+static int check_ops_trdispatch(void) {
+    static const char* name = "ops-trdispatch";
+    static char o[8192];
+    pk_t p;
+    pk_init(&p);
+    prec(&p, 0), p32(&p, 0), p8(&p, 't'), p32(&p, 0);                              /* sq0 */
+    prec(&p, 3);                                                                   /* cq0 */
+    prec(&p, 44);                                                                  /* td0 = trdispatch_alloc */
+    prec(&p, 45), p16(&p, 0), p16(&p, 0), p16(&p, 0), p32(&p, 5), p32(&p, 10), p32(&p, 11), p32(&p, 12);   /* trdispatch_mcu_alloc */
+    prec(&p, 46), p16(&p, 0), p64(&p, 1000), p64(&p, 2000), p64(&p, 3000), p64(&p, 4000);                  /* trdispatch_mcu_setup */
+    prec(&p, 47), p16(&p, 0), p32(&p, 1);                                          /* trdispatch_start(td0, 1) */
+    prec(&p, 48), p16(&p, 0);                                                      /* trdispatch_stop(td0) */
+    prec(&p, 47), p16(&p, 0), p32(&p, 1);
+    prec(&p, 48), p16(&p, 0);
+    size_t n = pk_end(&p);
+    if (run_counted(&p, n, "opsT", o, sizeof o) != 0) return fail(name, "kcp_run did not return 0");
+    WANT("trdispatch-rows scenario=opsT mcu_setup=1 start=2 stop=2\n");
+    printf("selftest ops-trdispatch ok\n");
+    return 0;
+}
+
+static int selftest_ops(void) {
+    int (*const checks[])(void) = {check_ops_cases, check_ops_shaper_extruder, check_ops_unlabelled, check_ops_trdispatch};
+    int n = (int)(sizeof checks / sizeof checks[0]);
+    for (int i = 0; i < n; i++)
+        if (checks[i]() != 0) return 1;
+    printf("selftest-ops: ok (%d checks)\n", n);
+    return 0;
+}
+
 /* ---------------------------------------------------------------- FNV-1a history check of the D2 *_keep packs */
 
 /* FNV-1a over the 8 little-endian bytes of v: fnv() of harness.c:47 */
@@ -439,16 +624,18 @@ static int replay_file(const char* path, int fnv_lines) {
 }
 
 int main(int argc, char** argv) {
-    int first = 1, worst = 0, fnv_lines = 0, self = 0;
+    int first = 1, worst = 0, fnv_lines = 0, self = 0, self_ops = 0;
     for (; first < argc; first++) {
         if (strcmp(argv[first], "--selftest") == 0) self = 1;
+        else if (strcmp(argv[first], "--selftest-ops") == 0) self_ops = 1;
         else if (strcmp(argv[first], "--fnv") == 0) fnv_lines = 1;
         else break;
     }
     if (self && selftest() != 0) return 1;
+    if (self_ops && selftest_ops() != 0) return 1;
     if (first >= argc) {
-        if (self) return 0;
-        fprintf(stderr, "usage: %s [--selftest] [--fnv] <pack.kcp1>...\n", argc > 0 ? argv[0] : "kc_p10_replay");
+        if (self || self_ops) return 0;
+        fprintf(stderr, "usage: %s [--selftest] [--selftest-ops] [--fnv] <pack.kcp1>...\n", argc > 0 ? argv[0] : "kc_p10_replay");
         return 2;
     }
     for (int i = first; i < argc; i++) {

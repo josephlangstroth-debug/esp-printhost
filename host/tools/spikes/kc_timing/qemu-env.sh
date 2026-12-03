@@ -11,8 +11,13 @@
 #
 # Strap mode (Task P10.5 Step 3 fallback 1): with -global driver=esp32s3.gpio,property=strap_mode,value=0x07 the probe image did not boot on
 # mini-s (ROM printed "boot:0x7 (UART0_BOOT)" then "wait uart0 download" and stopped); without it the ROM reports boot:0x4 (SPI_FLASH_BOOT)
-# and the image runs (the form of docs/TIERS.md:122). The eFuse drive pair stays (fallback 2 was not needed). QEMU 9.0.0 warns that
-# "timer.esp32s3.timg.wdt_disable has invalid class name", so the property may not take effect (IDF passes the same line; the smoke image runs; a long replay that boot-loops must be looked at for this).
+# and the image runs (the form of docs/TIERS.md:122). The eFuse drive pair stays (fallback 2 was not needed).
+#
+# Watchdog (Task P10.7): QEMU 9.0.0 has no class "timer.esp32s3.timg" (IDF's qemu_ext.py line names it, and QEMU answers "invalid class
+# name"), because the esp32s3 machine instantiates the esp32c3 timer-group device twice (/machine/soc/timg0 and timg1, type
+# timer.esp32c3.timg, found with qom-list-types and "info qom-tree" on mini-s). That type has the bool property wdt_disable
+# (device-list-properties), so the global below names timer.esp32c3.timg and is accepted without a warning. The RTC watchdog
+# (misc.esp32s3.rtc_cntl) has no property to set. run_qemu.sh's caller checks that the chip log holds one boot banner and no reset.
 #
 # Package: Espressif QEMU esp_develop_9.0.0_20240606 (qemu-xtensa-softmmu-...-x86_64-linux-gnu.tar.xz, sha256 071d117c...a88c9),
 # installed by `kc_p10_cluster.sh qemu-install` through idf_tools.py. Q is its bin directory (found by the install job).
@@ -25,4 +30,4 @@ PATH="$Q:$PATH"
 LD_LIBRARY_PATH="$(dirname "$Q")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 if [ -d "$KC_QEMU_LIBS" ]; then LD_LIBRARY_PATH="$KC_QEMU_LIBS:$LD_LIBRARY_PATH"; fi
 export PATH LD_LIBRARY_PATH
-QEMU_ARGS="-M esp32s3 -nographic -net none -monitor none -drive file=${QEMU_EFUSE},if=none,format=raw,id=efuse -global driver=nvram.esp32c3.efuse,property=drive,value=efuse -global driver=timer.esp32s3.timg,property=wdt_disable,value=true"
+QEMU_ARGS="-M esp32s3 -nographic -net none -monitor none -drive file=${QEMU_EFUSE},if=none,format=raw,id=efuse -global driver=nvram.esp32c3.efuse,property=drive,value=efuse -global driver=timer.esp32c3.timg,property=wdt_disable,value=true"
