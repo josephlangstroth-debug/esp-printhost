@@ -179,7 +179,7 @@ Reactor::FdHandlePtr Reactor::register_fd(FdId fd, std::function<void(double)> r
 
 void Reactor::unregister_fd(const FdHandlePtr& h) {
     auto it = fds_.find(h->fd);
-    if (it == fds_.end()) throw std::logic_error("unregister_fd: descriptor is not registered");
+    if (it == fds_.end() || it->second != h) throw std::logic_error("unregister_fd: descriptor is not registered");   // a stale handle of a re-registered fd must not remove the new registration
     poller_.remove(h->fd);
     fds_.erase(it);
 }
@@ -341,6 +341,20 @@ void Reactor::finalize() {
         }
     }
     free_.clear();                          // a fiber that swallowed the kill may have parked itself again while unwinding
+    // A pause timer holds a raw pointer to its fiber, which is destroyed below: drop those timers so a later run() cannot fire one.
+    {
+        auto timers = std::make_shared<std::vector<TimerPtr>>(*timers_);
+        timers->erase(std::remove_if(timers->begin(), timers->end(), [this](const TimerPtr& t) {
+            for (const auto& f : all_fibers_)
+                if (f->timer == t) return true;
+            return false;
+        }), timers->end());
+        if (timers->size() != timers_->size()) timers_ = std::move(timers);
+    }
+    for (auto& f : all_fibers_) {
+        if (f->timer) f->timer->waketime = kNever;
+        f->timer.reset();
+    }
     all_fibers_.clear();
     bool had_async;
     {

@@ -34,3 +34,14 @@ KC_TEST(fiber_finalize_returns_when_a_paused_callback_swallows_the_kill_and_retu
 KC_TEST(fiber_finalize_returns_when_a_paused_callback_throws_while_unwinding) { Rig g; bool thrown = false;
   g.r.register_timer([&](double) { try { g.r.pause(kNever); } catch (const FiberKilled&) { thrown = true; throw std::runtime_error("while unwinding"); } return kNever; }, 0.25); g.stop_at(0.5); g.r.run();
   g.r.finalize(); CHECK(thrown); KC_CHECK_EQ(g.r.fiber_count(), (size_t)0); }
+KC_TEST(reactor_finalize_drops_the_pause_timers_of_killed_fibers) { Rig g; g.stop_at(0.28); bool fired = false;
+  g.r.register_timer([&](double) { g.r.pause(0.3); return kNever; }, 0.25); g.r.run();                                 // the pause timer (wake 0.3) is still registered when end() stops the run
+  KC_CHECK_EQ(g.r.timer_count(), (size_t)3); g.r.finalize(); KC_CHECK_EQ(g.r.timer_count(), (size_t)2);                  // the stop timer and the 0.25 timer remain; the killed fiber's pause timer does not
+  g.clock.advance_to(1.0); g.r.register_timer([&](double) { fired = true; g.r.end(); return kNever; }, kNow);          // the stale pause timer (0.3) is due now: it must not be there to fire
+  g.r.run(); CHECK(fired); KC_CHECK_EQ(g.r.fiber_count(), (size_t)1); g.r.finalize(); KC_CHECK_EQ(g.r.fiber_count(), (size_t)0); }
+KC_TEST(reactor_unregister_fd_with_a_stale_handle_keeps_the_new_registration) { VirtualClock c; Feed f(0.0, {{0.25, "hi"}}, kNever); VirtualPoller p(c, &f, 9); Reactor r(c, p); std::vector<std::string> log;
+  auto h1 = r.register_fd(9, [&](double) { log.push_back("old"); }); r.unregister_fd(h1);
+  auto h2 = r.register_fd(9, [&](double) { uint8_t b[8]; size_t n = f.read(c.monotonic(), b, 8); log.push_back("new:" + std::string((char*)b, n)); });
+  try { r.unregister_fd(h1); CHECK(false); } catch (const std::logic_error&) {}                                          // h1 is not the registration of fd 9 any more
+  r.register_timer([&](double) { r.end(); return kNever; }, 1.0); r.run(); KC_CHECK_EQ(log, (V{"new:hi"}));
+  r.unregister_fd(h2); try { r.unregister_fd(h2); CHECK(false); } catch (const std::logic_error&) {} }
