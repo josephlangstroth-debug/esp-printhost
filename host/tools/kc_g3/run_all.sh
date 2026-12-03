@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# G3 Python harness driver (contract 4.6). Run inside the noble sandbox.
+# G3 driver (contract 4.6). The py mode runs inside the noble sandbox; the cpp mode (see run_cpp below) needs no Python.
 #   sh host/tools/kc_g3/run_all.sh py <outdir> <nseeds>
+#   sh host/tools/kc_g3/run_all.sh cpp <exe> <tracesdir> <goldendir>
 # Runs the 20 hand-written traces (--fakepipe 1), the t11 real-pipe comparison and the rerun determinism check, then the generated
 # traces g1..g<nseeds> (g3_gen.py SEED, each run under `timeout 20`, then rerun). Writes <outdir>/<name>.out for the 20 traces,
 # <outdir>/gen_traces.tar.gz (the generated g<seed>.trace, seed order) and <outdir>/gen.sha256 (`<sha256>  g<seed>.out`, seed order).
@@ -10,7 +11,77 @@
 # F counts failed items: a hand-written trace whose run exits non-zero, a generated seed that fails or times out, every output that differs
 # between a run and its rerun, and t11 when its fake-pipe and real-pipe outputs differ. Exit 1 exactly when F > 0.
 # Klipper directory: ${KC_KLIPPY:-$KC_INPUTS/klipper/klippy} (KC_KLIPPY is the only override).
-usage() { echo "usage: run_all.sh py <outdir> <nseeds>" >&2; exit 2; }
+usage() {
+	echo "usage: run_all.sh py <outdir> <nseeds>" >&2
+	echo "       run_all.sh cpp <exe> <tracesdir> <goldendir>" >&2
+	exit 2
+}
+
+# cpp mode (POSIX sh, busybox-safe; no Python): runs the C++ interpreter <exe> on the 20 hand-written traces of <tracesdir>, writing
+# <goldendir>/<name>.cpp.out and comparing it byte for byte with <goldendir>/<name>.out (from the py mode), then unpacks
+# <goldendir>/gen_traces.tar.gz into a temporary directory, runs every g<seed>.trace listed in <goldendir>/gen.sha256 and compares the sha256
+# of each output with that line. Last line: `g3 cpp 20 traces equal, <N> generated equal, 0 differences`; on any difference up to 10 names are
+# printed as `g3 cpp DIFFERENT: <names>` and the exit status is 1 (also when an exe run fails, a golden file is missing, or the counts are wrong).
+run_cpp() {
+	EXE=$1
+	TD=$2
+	GD=$3
+	[ -x "$EXE" ] || { echo "run_all.sh: $EXE is not executable" >&2; exit 2; }
+	[ -d "$TD" ] || { echo "run_all.sh: $TD is not a directory" >&2; exit 2; }
+	[ -d "$GD" ] || { echo "run_all.sh: $GD is not a directory" >&2; exit 2; }
+	TO=
+	if command -v timeout > /dev/null 2>&1; then TO="timeout 60"; fi
+	W=$(mktemp -d "${TMPDIR:-/tmp}/g3cpp.XXXXXX") || exit 2
+	trap 'rm -rf "$W"' EXIT
+	BAD=$W/bad
+	: > "$BAD"
+	NT=0
+	NE=0
+	for f in "$TD"/*.trace; do
+		[ -f "$f" ] || continue
+		b=$(basename "$f" .trace)
+		NT=$((NT + 1))
+		if $TO "$EXE" "$f" --out "$GD/$b.cpp.out" 2> "$W/err" && cmp -s "$GD/$b.out" "$GD/$b.cpp.out"; then
+			NE=$((NE + 1))
+		else
+			echo "$b" >> "$BAD"
+		fi
+	done
+	if [ $NT -ne 20 ]; then
+		echo "expected-20-traces-found-$NT" >> "$BAD"
+	fi
+	mkdir "$W/gen" || exit 2
+	if ! tar -xzf "$GD/gen_traces.tar.gz" -C "$W/gen"; then
+		echo "gen_traces.tar.gz" >> "$BAD"
+	fi
+	NG=0
+	NL=0
+	while read -r sum name; do
+		[ -n "$name" ] || continue
+		NL=$((NL + 1))
+		g=${name%.out}
+		got=$($TO "$EXE" "$W/gen/$g.trace" 2> /dev/null | sha256sum | cut -d' ' -f1)
+		if [ -f "$W/gen/$g.trace" ] && [ "$got" = "$sum" ]; then
+			NG=$((NG + 1))
+		else
+			echo "$g" >> "$BAD"
+		fi
+	done < "$GD/gen.sha256"
+	NX=$(ls "$W/gen" | wc -l)
+	if [ "$NX" -ne "$NL" ]; then
+		echo "gen-traces-$NX-sha256-lines-$NL" >> "$BAD"
+	fi
+	if [ -s "$BAD" ]; then
+		echo "g3 cpp DIFFERENT: $(head -n 10 "$BAD" | tr '\n' ' ' | sed 's/ $//')"
+		exit 1
+	fi
+	echo "g3 cpp $NE traces equal, $NG generated equal, 0 differences"
+	exit 0
+}
+if [ "${1:-}" = cpp ]; then
+	[ $# -eq 4 ] || usage
+	run_cpp "$2" "$3" "$4"
+fi
 [ $# -eq 3 ] && [ "$1" = py ] || usage
 case $3 in '' | *[!0-9]*) usage ;; esac
 OUT=$2
