@@ -78,6 +78,17 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 - The `old` stage turns the labelled lines of its run output into table lines on the laptop (`old ctest 100% tests passed [ok]`,
   `old nm ph::kc none [ok]`, `old compile-commands: <n> kc commands [ok]` ...); the job itself only echoes labelled lines, and ends with the
   `cc_check.sh` status so that a failed configure fails the job.
+- `kc_scn.py` (P0.1): `title` and `cost` are required keys (every §4.3 key except `rpi_dict`, `split_test` and `expect.class_sizes`);
+  unknown top-level keys are ignored; "under 4,096 bytes" is read strictly (a chunk of 4,096 bytes or more is rejected unless
+  `"split_test": true`); an error line is `kc_scn: <id>: <reason>` with `<id>` the scenario's `id` (the file stem when `id` is absent or
+  unreadable), exit 2 for every invalid, unreadable or badly called case; `validate` prints `kc_scn: ok (<n> scenarios)` on success;
+  `list` prints the stems of every `*.json` below the directory (equal to the ids once they validate); a `file` config path is resolved
+  against the repository root of the running copy. `gen-gap` sets `eof_at` to the last chunk's `at` plus the gap (13 lines of W1: 13 gaps,
+  or the base `eof_at` if that is larger), rounds each `at` to nine decimals, and a CLI gap must be greater than 0 and finite.
+- `setup_inputs.sh` (P0.1) keeps an existing copy of the R4 kit and of each baseline (a rerun never overwrites them; the baselines are
+  made read-only), always redoes the nine symlinks, the owner and dictionary rsync and `inputs.sha256`, and in create mode prints
+  `CHANGED <key>` for keys that differ from the previous `inputs.sha256`. Its jobs are `s2-p0-in-prep`, `s2-p0-in-chelper` (noble) and
+  `s2-p0-in-hash` on the `x86` partition.
 
 ## Seam spike
 
@@ -85,4 +96,22 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
 
 ## Q8 tree hashes
 
-(Filled by Task P0.)
+`setup_inputs.sh` (Task P0.1, run on the cluster, 2026-12-02) hashed the R4 RatOS tree (`$KC_INPUTS/ratos-configuration`, the tree that
+produced the reference) and the Configurator tree `stage2-groundwork/configurator/src/configuration` (rsynced to the cluster scratch
+directory `/shared/home/hpc/ratos-esp/kc/scratch/q8-configurator/` and hashed there; 919 files each):
+
+```
+ratos-tree: R4 22935b97efc0451dcce29e0d812548308b4184522f1b1f5b6802762796b1455d configurator 22935b97efc0451dcce29e0d812548308b4184522f1b1f5b6802762796b1455d [same]
+```
+
+The two trees are byte-identical (F2 1.4 left this unverified); `input:ratos-tree` in `inputs.sha256` is that hash.
+
+Tree hash definition (`input:ratos-tree`, `input:klipper-tree`; `kc_cmp manifest` must use the same): sha256 of the listing
+`<sha256>  <relative path>` of every regular file and file symlink below the directory (a symlink is hashed through the link), sorted
+bytewise by relative path, no leading `./`, one line each. `input:klipper-tree` is taken over `$KC_INPUTS/klipper/klippy` as it stands in
+the private copy: the nine RatOS symlinks and the prebuilt `chelper/c_helper.so` are part of it, there is no `__pycache__`.
+
+`$KC_INPUTS/inputs.sha256` holds 17 keys: `input:owner/{printer.cfg,RatOS.cfg,ratos-variables.cfg}`, `input:ratos-tree`,
+`input:klipper-tree`, `input:dict/{skr2.dict,linux.dict}`, `input:klipper/klippy/{mcu.py,klippy.py,reactor.py,serialhdl.py,chelper/__init__.py}`
+and `input:baseline/{t4,base,gap0.02,gap0.5,gap2.0}.serial`. `input:dict/linux.dict#cmds` is not in it (its hash of commands, responses,
+config and enumerations is defined and computed by `kc_cmp manifest`, Task P0.5).
