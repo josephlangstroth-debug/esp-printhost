@@ -9,7 +9,10 @@
 namespace ph::kc {
 
 struct McuMsg {                                      // SPEC 5.4.3
-    uint32_t cq = 0;                                 // command-queue id, dense in allocation order (default queue 0); numbering is not part of the pass rule
+    // command-queue id; numbering is not part of the pass rule. Two id spaces meet here: a Python-sent message carries the id that
+    // McuSink::alloc_command_queue() returned (dense, in allocation order, the default queue is 0); a batch member carries the opaque id of the
+    // steppersync's own queue (see send_batch), which is not in that space and may equal one of its ids.
+    uint32_t cq = 0;
     // For batch (S) messages the values at serialqueue_send_batch time (after steppersync_flush rewrote min_clock and the shim clamped it); for a
     // from_python message the values of the serialqueue_send call BEFORE the clamp (the reference M record takes them from the pre-clamp tape row).
     uint64_t min_clock = 0, req_clock = 0;
@@ -23,8 +26,15 @@ class McuSink {
 public:
     virtual ~McuSink();
     virtual uint32_t alloc_command_queue() = 0;
-    virtual void send(const McuMsg& m) = 0;                                              // serialqueue_send semantics
-    virtual void send_batch(uint32_t cq, const McuMsg* msgs, size_t n) = 0;              // one steppersync_flush; list order kept
+    // serialqueue_send, but NOT with the clamp: the real serialqueue_send is message_fill plus serialqueue_send_one, so the real library clamps
+    // min_clock (to req_clock - 2^31, unless req_clock is the background-priority value) like for every message; the replay shim hands the
+    // sink the values of the call BEFORE the clamp, because the reference M record carries the pre-clamp tape values (contract amendment 31).
+    // A real-time sink must apply the clamp itself when it schedules the message.
+    virtual void send(const McuMsg& m) = 0;
+    // One steppersync_flush; list order kept. The members are already clamped. The cq of a batch is an opaque id of the steppersync's own queue
+    // (the vendored steppersync_alloc makes it with serialqueue_alloc_commandqueue(), which the sink never sees): it is outside the
+    // alloc_command_queue() space, equals one of those ids only by accident, and a sink must not look it up there.
+    virtual void send_batch(uint32_t cq, const McuMsg* msgs, size_t n) = 0;
     virtual void send_one(uint32_t cq, const McuMsg& m) = 0;
     virtual void set_clock_est(double est_freq, double conv_time, uint64_t conv_clock, uint64_t last_clock) = 0;
     virtual bool is_fileoutput() const = 0;

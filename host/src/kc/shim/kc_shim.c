@@ -205,7 +205,12 @@ serialqueue_send_one(struct serialqueue *sq, struct command_queue *cq, struct qu
     serialqueue_send_batch(sq, cq, &msgs);
 }
 
-// The Python entry point: no clamp and not a batch member, so no boundary callback
+// The Python entry point. The real serialqueue_send is message_fill plus serialqueue_send_one (serialqueue.c:827-836 of the pinned Klipper), so
+// the real library clamps a Python send through serialqueue_send_batch (:779-790) like every other message. This shim deliberately does not: it
+// hands the sink the min_clock and req_clock of the call BEFORE the clamp and makes no boundary callback (the call is not a batch member),
+// because the reference M record takes them from the pre-clamp tape row (contract amendment 31). The sink of the real-time core must apply the
+// clamp itself when it schedules the message: min_clock = req_clock - 2^31 when min_clock + 2^31 < req_clock and req_clock is not
+// BACKGROUND_PRIORITY_CLOCK. The immediate, unclamped delivery of every Python send is a property of the replay, not of Klipper.
 void
 serialqueue_send(struct serialqueue *sq, struct command_queue *cq, uint8_t *msg, int len, uint64_t min_clock, uint64_t req_clock,
                  uint64_t notify_id)

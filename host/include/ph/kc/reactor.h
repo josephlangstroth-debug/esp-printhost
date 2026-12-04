@@ -3,6 +3,18 @@
 // posted from other threads). The three blocking primitives of the core are Reactor::pause, Completion::wait and Mutex::lock; nothing
 // else may block. Time comes from a Clock and events from a Poller, so a VirtualClock and VirtualPoller make a run deterministic.
 // Contract section 3.3 (docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md).
+//
+// Threading and lifetime (rules the callers keep; nothing here checks them):
+//  - There is one fiber world per process. Fiber::current() is the baton holder of the whole process, not the calling OS thread's fiber, and no
+//    call checks which thread it came from. Only register_async_callback, async_complete and Poller::wake may be called from another thread;
+//    end() writes a plain bool and is not thread-safe (from another thread, post it through register_async_callback).
+//  - ~Reactor runs finalize(), which unwinds every paused fiber and, once run() has registered the async drain, removes kAsyncFd from the
+//    Poller: destroy the Reactor before its Poller, its Clock and everything its timers and fibers capture. Completion and Mutex hold a Reactor&
+//    and raw Fiber* of their waiters and must not outlive it.
+//  - Value (None, bool, int, real, str) cannot carry Klipper's tuple and dict results: the McuModel family of plan 2 needs an interface amendment.
+//  - The write callback of register_fd is unreachable today: no Poller reports "out", while webhooks.py asks for it with set_fd_wake(h, False, True).
+//  - Porting: FiberKilled is deliberately not a std::exception, so a ported bare "except:" written as catch (...) swallows the kill (klippy.py
+//    run() has three of them); every catch (...) of ported code must rethrow FiberKilled.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -38,7 +50,9 @@ class Completion {
 public:
     explicit Completion(Reactor& r);
     bool test() const;                                        // a flag of its own: None is a valid result
-    void complete(Value result);                              // a second call overwrites the result; waiters wake in wait() call order
+    // a second call overwrites the result; the waiters wake in the order of their pause-timer slots (the order of reactor.py's timer list), which is
+    // the order of their wait() calls only until a fiber pauses again into the slot it already holds (trace t06_second_pause_keeps_slot)
+    void complete(Value result);
     Value wait(double waketime = kNever, Value waketime_result = {});   // PRIMITIVE 2; waketime is absolute; no pause when already complete
 private:
     Reactor& r_;

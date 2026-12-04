@@ -3,6 +3,13 @@
 // greenlets do in Klipper's reactor.py. The PC backend gives every fiber its own OS thread and passes a baton between them (fiber_thread.cpp);
 // a FreeRTOS backend can follow later. Members are hidden behind FiberImpl so this header names no OS facility.
 // Contract section 3.3 (docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md).
+//
+// Threading and lifetime (rules the callers keep; nothing here checks them): there is one fiber world per process. current() is the baton
+// holder of the whole process, not the calling OS thread's fiber, and no call checks which thread it came from: a second thread that calls
+// switch_to, kill or any reactor primitive runs concurrently with the holder and corrupts the hand-off. A Fiber must outlive the fibers it
+// created (set_parent walks the parent chain); when the target of a switch ends instead of switching back, switch_to returns a stale value
+// that no caller uses; a Fiber that started and is not dead terminates the process when destroyed. A firmware backend creates its tasks from
+// Options (stack size, memory, core), and a task creation can fail there, which the PC backend never shows.
 #pragma once
 #include <cstddef>
 #include <functional>

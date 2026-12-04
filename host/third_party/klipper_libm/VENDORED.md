@@ -1,7 +1,7 @@
 # klipper_libm: vendored musl libm (pow, exp, log, fma)
 
 Source: musl libc, tag `v1.2.6`, `https://git.musl-libc.org/git/musl`, a shallow clone (`--depth 1`) made on the jogelab head node on
-2026-12-02 with Joseph's approval. The pin check `git rev-parse HEAD` printed `9fa28ece75d8a2191de7c5bb53bed224c5947417`, equal to the
+2026-12-02 with the owner's approval. The pin check `git rev-parse HEAD` printed `9fa28ece75d8a2191de7c5bb53bed224c5947417`, equal to the
 commit that `git ls-remote --tags` gave for `refs/tags/v1.2.6` (a lightweight tag). `MANIFEST.sha256` holds the sha256 of every file and
 equals `sha256sum` of the same files in that clone. The algorithms of `pow`, `exp` and `log` are ARM Optimized Routines code (Copyright
 (c) 2018, Arm Limited, SPDX-License-Identifier: MIT, kept in the file headers).
