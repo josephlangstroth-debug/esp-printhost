@@ -253,7 +253,7 @@ counts exclude the shaper wrapper (Q12); W1's include it.
 - The `run` check requires the PSRAM lines of the boot log: `esp_psram: Found 8MB PSRAM device` and `SPI SRAM memory test OK` (a missing line is a FAIL),
   and fails on a PSRAM init error line. The emulated chip also prints `W MSPI Timing: tuning fail, best point is fallen back` (no real PSRAM timing in
   QEMU); the run prints it as an `[info]` line, the memory test passes and the run is fine.
-- The trapq head-sentinel guard (contract amendment 85; the debug findings are in the P10.7 notes of the controller): `kin_extruder.c`
+- The trapq head-sentinel guard (contract amendment 85; the debug findings, the evidence and the adversarial check are in `docs/dev/kc-p10-d2_3-debug.md`): `kin_extruder.c`
   `pa_range_integrate` (and the same walk in `kin_shaper.c:81`) steps back with `list_prev_entry` past the trapq head sentinel when the first move of a
   trapq starts at print_time 1.0 plus half the smoothing time or earlier; that reads the list root inside `struct trapq` as a fake `struct move`
   whose other 80 bytes are the heap bytes before the allocation. musl x86-64, glibc and the ESP32-S3 heap gave three different values; on the chip
@@ -299,15 +299,38 @@ and the PSRAM latency are exactly what this estimate assumes.
 
 ## Open issues
 
-- On a branch the gate ends partial: `needs P1 kc_replay` (the cross-check of stage 2 step 5 has never run against the real `kc_replay`: the code path
-  is written from contract 5.3 and untested), and `needs P0 M tapes` (the QEMU set `m01`-`m05` has never run; the M-class tapes will add image
-  builds and runs of up to 2,400 s each, 11 runs in all, about 80 minutes worst case; the `KP run` timeout of 2,400 s and its 1 h Slurm limit exceed
-  the 30-minute cluster cap, a job that hits the cap fails the stage). The merged-tree run (`--track m`) accepts no partial.
+State of the merged tree on `0841614` (the notes of the P10 branch about a partial gate, M tapes that "never ran", 2,400 s per run and "about 80 minutes" are superseded by this list).
+
+- **Merged-tree run (`bash host/tools/kc_gate.sh all --track m`, 2026-12-03; the merged tree accepts no partial).** `GATE GCH: PASS`, 58 minutes. 28 tapes packed and replayed on both CPUs; the QEMU set
+  (`d2_0` to `d2_4`, `w1`, `m01` to `m05`) built (7 to 10 s per image, 11 images in 2 min 18 s) and ran (QEMU wall time about 3 s per M tape, W1 about 104 s); `identity` 11 of 11 equal on the emulated
+  chip; the expected digest files hold 76 lines for 38 packs (a `digest` and a `rets` line each, not the 22 lines of the branch run above); the `kc_replay` cross-check ran: 28 lines
+  `pc <id> D_pay == kc_replay [ok]`. The final review also compared the WHOLE digest line (`msgs`, `queue_step`, `set_next_step_dir`, `steps`, `D_pay`, `D_full`, `D_batch`) of `kc_replay` with the chip
+  driver's x86-64 line for all 28 tapes in the recorded tables: no difference (the gate itself compares `D_pay` only, PC2). The `KP run` timeout of 2,400 s and its 1 h Slurm limit still exceed the
+  30-minute cluster cap (PC4) although the longest run is about 104 s, and a job pending on the one QEMU node blocks the wait loop of `run()` without a bound.
 - The default image set of `KP image` is the five D2 ids plus the QEMU set; the `_keep` flavours are chip-checked only by hand (`KP image
-  --scenarios ...`, `KP identity --scenarios ...`), as in the P10.7 rounds.
+  --scenarios ...`, `KP identity --scenarios ...`), as in the P10.7 rounds. Chip coverage of the 28 tapes is 11 of 28 by default: the final review built and ran `c00` and `m06` to `m20` once outside the
+  gate (all 16 equal to x86-64 in all four hashes), so only the six W variants (the id check rejects the dot of `w1_gap0.02`) were never on the chip (PC9).
 - The dispatcher (T0, frozen) prints `GATE GCH: FAIL (identity)` and exits 1 for a failing stage also with `--only`; the contract text of amendment 77(g)
-  says the `--only 5` negative run ends `gate: stages 5 done (partial run, no verdict)`, which the dispatcher only prints when every named stage passes.
+  says the `--only 5` negative run ends `gate: stages 5 done (partial run, no verdict)`, which the dispatcher only prints when every named stage passes (amendment 89e).
   The FAIL line `[FAIL: d2_0 D_full differs]` is printed as specified.
 - PSRAM latency, cache behaviour and the real timing of the soft-double ROM routines are not modelled by QEMU; the load figures above are estimates.
 - Stack: `app_main` runs on an 8192-byte stack and uses 2.1-2.6 KB; the real core's fibers and reactor are not in this measurement.
-- Contract 5.4's text still names the 9.0.0 package and `selftest: ok (6 checks)`; amendments 77, 86 and 87 supersede both.
+- Contract 5.4 now says `selftest: ok (8 checks)` and the 9.2.2 QEMU package (patched after the final review, amendments 87 and 94); the plan's "6 checks" lines and its 9.0.0 download steps carry a
+  "superseded" marker.
+- **Pins to update when the corpus or the IDF changes:** `GCH_TAPES=28` (`gchip.sh:20`); the QEMU set `KC_GCH_QEMU` (default `w1,m01,m02,m03,m04,m05`, with the D2 ids); the selftest counts (8 and 4:
+  `selftest: ok (8 checks)`, `selftest-ops: ok (4 checks)`); the D2 FNV digests and step table (`d2_checks` in `kc_p10_cluster.sh`); the ROM proxy symbol `__adddf3` at `0x40002184` (the one symbol
+  that stands for the "wrapped routines are the ROM ones" claim, PC6); the QEMU pin (package `esp_develop_9.2.2_20261109`, 16,006,136 bytes, sha256
+  `fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815`, in `qemu-env.sh` and `install_qemu.sbatch`).
+- **The `load_1core` rows of the estimate are per axis and must be summed.** For the `d2_3` shape at 150 mm/s: 2 x 33,941 steps/s x 2,450 cycles (X and Y on a 45 degree diagonal) plus 5,688 steps/s x
+  11,782 cycles (E) = 233.3 M of the 240 M cycles/s, about 0.97 of one core, which agrees with SPEC 5.9's "above 1.0 at 150 mm/s" (PC7). Plan 5 adds a combined row.
+- **CASE-first packs.** `driver_core.c` (`case 0xf2`) prints an empty case 0 for a pack that opens with a CASE record, while `kc_replay` skips the empty implicit case 0 (amendment 89b). None of the 28 tapes
+  and none of the D2 packs opens with CASE, so nothing differs today (PC8).
+- **Tool versions and the smoke image.** ESP-IDF 5.4.1 with the toolchain `esp-14.2.0_20241119`, Espressif QEMU 9.2.2. The stage-1 smoke test boots the probe image of the F5 spike,
+  `s2p/f5/out/kc_timing_probe_build/merged.bin` below the cluster project directory (`KP`'s `PROBE_IMG`, `kc_p10_cluster.sh:296`, overridable with `KC_PROBE_IMG`; 225,840 bytes, sha256
+  `cadec4c3d83b37159f6f9713c4b62ad63ae2685a820c6d580dd380805fa2c2c9`), and requires `KC_PROBE add=<a> ... mul=<m>` with both above zero (P10.5 run: add=69382, mul=78470, the first dynamic proof of the `--wrap`
+  counters).
+- **Carried to plan 5 and to the publish pass (final review, P10 area).** The ESP-IDF install, `build_idf.sbatch` and `install_qemu.sbatch` are not reproducible from the repository alone (the download path of
+  `install_qemu.sbatch` was never run and its `mv "$TMP" "$DEST"` nests when `DEST` exists; tool versions are not recorded by the gate); `kc_p10_replay` is never run under a sanitizer in a gate (a one-off
+  run of `--selftest`, `--selftest-ops` and all 38 packs was clean, ASan and UBSan, `detect_leaks=0`); only one negative test of the gate (`GCH_BREAK`) is committed for about twenty FAIL branches (PC5);
+  amendment 85's trapq-guard rule is enforced by convention only (PC10): plan 3's first task adds `git grep -n 'trapq_alloc(' -- host/src/kc host/include/ph/kc`, allowed only in
+  `src/kc/chelper/chelper.cpp`.

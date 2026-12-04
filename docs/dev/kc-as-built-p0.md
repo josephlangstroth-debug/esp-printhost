@@ -51,7 +51,9 @@ T0 is frozen once it is merged: the four tracks P0, P1, P2 and P10 add fragments
   (`CMakeFiles/(ph_kc|kc_)*.dir`); no `-mfma`, `-march=native`, `-Ofast`, `-funsafe-math-optimizations`, `-ffp-contract=fast` anywhere; `-flto`
   only in a build directory named `lto`; last line `compile-commands: <n> kc commands [ok]`.
 - Laptop self-tests: `bash host/tools/kc_gate/test_check_paths.sh` (22 mutations) and `bash host/tools/kc_gate/test_gate.sh`
-  (`gate tests: ok (23 checks)`); `bash host/tools/kc_gate/test_paths_lint.sh` (stub `jogelab-py.sh`, `paths lint tests: ok (6 checks)`).
+  (`gate tests: ok (24 checks)`: 23 at the T0 merge, check 24 added after the final review, contract amendment 95: it runs G1 stage 5's
+  `g1_recorded_compare` on canned job output); `bash host/tools/kc_gate/test_paths_lint.sh` (stub `jogelab-py.sh`, `paths lint tests: ok (6 checks)`;
+  no gate runs it, see the open items of `kc-as-built.md`).
 
 **`host/tools/kc_ref/kc_noble.sh`** (contract 5.3): `--name N [--cpus C=1] [--mem MB=3000] [--time MIN=10] [--sync PATH]...
 [--fetch REMOTE_REL:LOCAL_DIR]... -- '<command>'`; work directory `/shared/home/hpc/ratos-esp/kc/work/<name>` (`src`, `pi`, `out`); environment
@@ -113,7 +115,7 @@ Names of tasks P0.1 to P0.12. The manifest hashes every `host/tools/kc_ref/*.py`
 
 ## Measured numbers
 
-(Task P0.3 fills the W1 block; later P0 tasks add their own blocks.)
+(One block per P0 task and gate run below. A figure that is a state of the P0 branch says so; the merged-tree figures are in `kc-as-built.md`.)
 
 **Batch runner and corpus (Task P0.7, Q9)** (`bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/home/hpc/ratos-esp/kc/work/s2-p0-all --jobs 4`,
 2026-12-02, the jogewindows load average was 3.8 before the run, so the lowering to 4 jobs did not apply):
@@ -183,9 +185,10 @@ run is the cluster job `s2-p0-w1`; `t.tape.jsonl` was byte-identical in every ru
   seeds (class `D21` at index 1; `divergence` `{"D21":5,"D22":5}`): its virtual reference charges 2 ms per G-code command and a real run does not, so it is the scenario the screen excludes. The job
   `s2-p0-g0-real-m` (20 scenarios, 100 seeds) took about 9 min and `s2-p0-g0-real-cw` (8 scenarios, 40 seeds) about 7 min; stage 4 as a whole 17 min 58 s. W1 against R4's `t4.serial`
   (`deframe.py --as-m --first-c 45`, `kc_cmp compare --p1-only --channels m`): all 12 classes equal, `real w1 vs R4 t4.serial class-equal [ok]`.
-- `host/test/kc/acceptance.json` is 1,173 bytes (sha256 `d24272c208495a1c0975755e0ab7436a2d840b2d52bb0e68b6bf069223cc5e94`). `refs.sha256` has the four header lines and 243 keys: 148 `ref/...`
+- `host/test/kc/acceptance.json` is 1,173 bytes (sha256 `d24272c208495a1c0975755e0ab7436a2d840b2d52bb0e68b6bf069223cc5e94`). `refs.sha256` has the five header lines and 243 keys: 148 `ref/...`
   (28 `meta.json` and 120 channel files), 28 `tape/...`, 28 `scenarios/...`, `acceptance.json`, and 38 `input:` keys (17 of `inputs.sha256`, 20 `input:harness/<f>` and `input:dict/linux.dict#cmds`);
-  `numpy` in the venv is 2.5.5 (job `s2-p0-numpy`).
+  `numpy` in the venv is 2.5.5 (job `s2-p0-numpy`). State of the P0 branch (five header lines: `# python`, `# klipper`, `# configurator`,
+  `# generator`, `# venv`; the first version of this note said four): on the merged tree P2 added 21 keys and P1 67, so `manifest --check` reports 331 keys.
 
 **Gate G0, the full run (Task P0.12 Step 6)** (`bash host/tools/kc_gate.sh G0 --branch --track p0` on the clean commit `ae9ad9a`, 2026-12-03, ends `GATE G0: PASS` with no partial note;
 all ten stages `[ok]`; wall time 41 min 14 s, of which stage 2 about 4 min, stage 3 about 9 min (it keeps `run1`, so two batches), stage 4 about 18 min, stages 5 to 8 together about 5 min, and the shared
@@ -203,7 +206,7 @@ stage `old` the rest):
   payload bytes or class counts that `--p1-only` compares, so on these six baselines the metric cannot separate them and the verdict holds as `exact <= ms` with equality. Q5 (exact is the default) is therefore not contradicted but also not strengthened by this stage.
 - Stage 7: 135 `sensitivity <id> <variant> equals base [ok]` lines (27 accepted scenarios x `fma`, `pow2mul`, `sumnaive`, `all`, `record`) and the 5 informational ones of the excluded `w1_cost2`, which also equal base; the variants really ran
   (`variant_hits` and, for `fma` and `all`, 95 `vfmadd` in `meta.json` of the W1 run). The stage took 2 min 44 s with two variant jobs at a time (the `fma` and `all` trees recompile `c_helper.so`).
-- Stage 8: `manifest update byte-identical`. Stage 9: `kc_check_paths: ok (10 checks, 2 stubs)` (the `refs.sha256` stub is gone; the two left are `NOT_BUILT_LIVE` and `numerics_lint.py`), clean tree, `paths head ae9ad9ad56baaa19bc407120deb34dd8be8f4507`. Stage 10 (old
+- Stage 8: `manifest update byte-identical`. Stage 9: `kc_check_paths: ok (10 checks, 2 stubs)` (the P0 branch state: the `refs.sha256` stub is gone and the two left are `NOT_BUILT_LIVE` and `numerics_lint.py`; on the merged tree `numerics_lint.py` exists too, so the line is `1 stubs`), clean tree, `paths head ae9ad9ad56baaa19bc407120deb34dd8be8f4507`. Stage 10 (old
   suites): ctest 100% (9 tests, 0 skipped), `ph_tests` 35,839 passed, `gcode_rt_tests` 8,750, `ratos_diff` match 936, `gcode_rt_diff` match 106, no `ph::kc` symbol, 2 kc compile commands.
 - First-run cost of the whole gate on a fresh work directory: about 41 min plus one more stage 3 batch (about 4 min).
 
@@ -428,10 +431,15 @@ stage `old` the rest):
   `rsync -a` of `kc_noble.sh` and `jogelab-test.sh` carries the link and a job reads the references on the shared filesystem. `host/test/kc/.gitignore` now says `/ref` instead of
   `/ref/` (a directory-only pattern does not match a link; the one T0-owned file P0 edits, a controller exception). The tapes stay real files,
   `host/test/kc/tape/<id>.tape.jsonl` (15 MB in all), copied from `run1/<id>/t.tape.jsonl`. The keys of `refs.sha256` are unchanged (`ref/<id>/<channel>` as read through the
-  link). Consequence for later plans: `kc_cmp compare` decides "this `--ref` is a committed reference" by the realpath of the directory, and the realpath of
-  `host/test/kc/ref/<id>` is below the link target, not below `host/test/kc/ref/`; a caller that wants the manifest check on such a path passes `--manifest` explicitly
-  (then every `--ref` is checked, `check_ref(strict=True)`). Stage 1 and the merge controller's `manifest --check` read the references through the link, so they are only meaningful
-  while `kc-g0/run1` exists on the cluster; stage 3 regenerates it only when it is incomplete or under `--force`.
+  link). Consequence for later plans (corrected by the final review, I6, contract amendment 95): `kc_cmp compare` first decided "this `--ref` is a committed reference" by the
+  realpath of the directory, and the realpath of `host/test/kc/ref/<id>` is below the link target, not below `host/test/kc/ref/`, so a stale reference reached through the link
+  was silently not checked unless the caller passed `--manifest` (a probe of the P0 reviewer: wrong hash, symlinked ref, no `--manifest`: exit 0). It now decides lexically
+  (`os.path.abspath` of the path as written, links not resolved), so `--ref host/test/kc/ref/<id>` is checked against `refs.sha256` without `--manifest`, while a scratch directory
+  and the real path of the cluster directory (`kc-g0/run1/<id>`, which G0 compares as run 1 against runs 2 and 3) stay unchecked as designed; any other path still needs
+  `--manifest` (then every `--ref` is checked, `check_ref(strict=True)`). G0 stages 1 and 8 and G2's merged-tree check run the whole-manifest check explicitly, so no verdict of plan 1
+  depended on the old behaviour. Stage 1 and the merge controller's `manifest --check` read the references through the link, so they are only meaningful
+  while `kc-g0/run1` exists on the cluster. Stage 3 regenerates it whenever ONE ssh probe (`g0_run1_complete`) does not exit 0, not only when it is incomplete or under `--force`
+  (the earlier wording of this paragraph): see the run1 policy in "Rules and corrections added by the final review" below.
 - P0.12 `run1` is kept, not regenerated, by a gate run: `m.jsonl` of a multi-queue reference is not byte-reproducible (the raw arrival position `fo` of a record across the queues is
   thread timing, P0.10; in the Step 3 batch `m.jsonl` of run 2 differs from run 1 for 13 of the 28 scenarios and that of run 3 for 12, while `m2`, `k`, `s`, `e` and the tape are byte-identical in all three), but the manifest hashes the bytes
   of `ref/<id>/m.jsonl`. A gate that regenerated `run1` would therefore end with stage 8 (`manifest --update` byte-identical) failing on the first rerun, and a reference could never
@@ -461,6 +469,46 @@ stage `old` the rest):
   --channels m --diff-count` (`--first-c 45` for every baseline serial, as for R4).
 - P0.12 hand-off check (Step 4): `sha256sum` of `host/test/kc/tape/w1.tape.jsonl` equals the `w1.tape.jsonl` line of `HANDOFF.sha256` (`b4f08d27...76e3`), so nothing was republished. The hand-off's
   `scenario/w1.json` is the P0.3 copy and lacks the `expect.class_sizes` that P0.4 added to `host/test/kc/scenarios/w/w1.json`; P1.19 reads only `w1.tape.jsonl` and `w1.m.jsonl`, so it was left alone.
+
+## Rules and corrections added by the final review (2026-12-03)
+
+The whole-branch review of plan 1 (62b947b..0841614) found nothing that makes a recorded verdict wrong; these are the rules it asks later plans to know
+about, in the order of its findings. The full list of what was fixed, what was only documented and what moved to plan 2 is in `kc-as-built.md`.
+
+**run1 is the frozen reference, and its keep-probe is fragile (I1).** G0 stage 3 keeps `<work>/kc-g0/run1` only when ONE ssh probe (`g0_run1_complete`, `g0.sh`;
+`ssh -o BatchMode=yes`, no `ConnectTimeout`) exits 0. Its output goes to `/dev/null`, and every non-zero exit takes the regenerate branch: an ssh failure (255), a scenario id in the
+laptop's `scenarios/` that run1 does not hold (adding scenario 29 makes the probe fail), or one missing file. `kc_ref_all.sh` then replaces every `<run1>/<id>` with new output
+(`rm -rf $OUT/$id; cp -r ...`). 13 of 28 `m.jsonl` differ between runs in the field `fo` (amendment 88) and `refs.sha256` hashes the bytes, so a regenerated run1 never matches the
+committed keys: G0 stages 1 and 8, G2's merged-tree manifest check and `kc_gate.sh all` fail until the controller re-keys those 13 files (the references stay class-equal, and the keys can
+be re-added with `manifest --update`; what is lost is the frozen identity that the manifest chain rests on). Policy until plan 2 Task 0 makes the probe three-valued (0 keep; 1 run1 absent,
+generate; anything else a FAIL; `--force` moves the old directory to `run1.prev.<date>` first; `-o ConnectTimeout=15`): (1) do not run G0 stage 3 or `kc_gate.sh all` while ssh to the
+cluster is unreliable; (2) copy run1 before adding a scenario (a new scenario also needs the other constants of the corpus list in `kc-as-built.md`); (3) a second copy exists: a tar archive
+of the 28 reference directories (layout `run1/<id>/...`, 162,434,081 bytes) on the owner's NAS share, folder `stage2-backups`, file `kc-g0-run1-20261203.tar.gz`, with
+`kc-g0-run1-20261203.tar.gz.sha256` beside it (sha256 `7b4fe8346c15170815341353211d0493b25136334657854947dc6643b847f71f`, checked with `sha256sum -c`; restore with `tar xzf` into
+the `kc-g0` work directory after moving a damaged `run1` away, then `manifest --check`); (4) the cluster copy lies in the cache pool export, and the review could not confirm that the
+owner's offsite backup covers it. The sentence "stage 3 regenerates it only when it is incomplete or under `--force`" in the P0.12 reference-location entry above is corrected accordingly.
+
+**`cpu_per_1000_steps_ms` is inert and must stay 0 (I5, contract amendment 90).** The CLI flag `--cost-per-1000-steps-ms`, the scenario field and the `meta.json` field are accepted and
+recorded, but `hooks.py` (`HookedLib`, the `itersolve_generate_steps` wrapper) charges `fabs(n) * cost / 1000 / 1000` from the RETURN VALUE `n`, and the vendored
+`itersolve_generate_steps` returns 0 or the error code of `stepcompress_append`, never a step count (all 6,235 rows of W1's tape carry `"r":0`). `StepCostCase` in `test_vtime.py`
+drives a fake library that returns 2500 and so pins behaviour the real library cannot show. All 28 scenarios set 0. Plan 2 Task 0 rejects a non-zero value and tests the real library; the
+invariance sweep needs only the per-command cost, which works.
+
+**Other deviations and rules (F10).**
+- `kc_noble.sh` sets no `PYTHONHASHSEED`, although spec 5.3.2 says the reference runs with `PYTHONHASHSEED=0`. Harmless today (the pinned Klipper iterates no set of strings on the hot
+  modules, and three identical G0 runs would show it); record the deviation or add `--setenv PYTHONHASHSEED 0`.
+- `POW2MUL_FILES = ('toolhead.py', 'kinematics/extruder.py')` rewrites 7 of the 12 `pow2` rows. The thermistor `y**2` (`thermistor.py:64`, reached on every owner-chain run) and the four
+  bed_mesh radius terms stay `**2`, so G0 stage 7 does not test "every `x**2` as `x*x`" (spec 5.8.8), only those 7 sites.
+- Rule P3 compares `min_clock` and `req_clock` only when both sides are non-null (`rules.py:81`): a core that drops the clocks of Python-sent records passes; the test pins only the
+  direction in which the reference is null (PH3).
+- `compare` prints `kc_cmp <ch> absent on both [ok]` for a channel absent on both sides when `--classes` is not given (including `m`), and its PASS line lists every requested channel,
+  also those never compared (PH4); P5 is satisfied when neither side has `allocate_oids` or `finalize_config`.
+- The 21 `.gcode` inputs (`m01` to `m20`, `w1`) and `host/tools/kc_cmp/*.py` are not keyed in `refs.sha256` (PH13); an edited `.gcode` is caught only because G0 stage 3 compares fresh runs
+  with the frozen run1, and `test_manifest.py` asserts that `.gcode` is not UNKEYED.
+- The S channel keeps `configfile` and `fastconfig` only as a sha256 over canonical, key-sorted JSON (spec 5.8.1), which erases the option order, so G4's "settings equals Klipper's
+  `configfile.settings` (touched options in the same order)" cannot be evaluated from the committed references (PH10); plan 2 adds an artifact written at `klippy:ready` and re-keys once.
+- Contract 5.4 says "no Python runs on the laptop", but `host/tools/jogelab-shard.sh` (the owner's tool) runs `python3 -c 'import json,sys; ...'` locally per shard (GM15): state the one
+  exception or have the owner switch to `printf %q` as `jogelab-py.sh` does.
 
 ## Seam spike
 

@@ -20,6 +20,22 @@ Plan 2 consumes these; nothing below changes without a contract amendment.
   (with `Guard`), `Reactor`, `FiberCapExceeded` (default constructor, message `fiber cap exceeded`; amendment 74).
 - No header of the track contains a blocking-primitive name or a wall-clock name; the comments are reworded, not copied (amendment 75).
 
+**Threading, lifetime and porting rules (final review F11; down to the porting rule they are also comments in `reactor.h` and `fiber.h`)**
+- One fiber world per process. `Fiber::current()` is the process-global baton holder, not the calling thread's fiber (contract 3.3 words it per thread), and nothing checks the caller: a second
+  thread that calls `pause`, `Completion::wait`, `Mutex::lock`, `Reactor::end` or `register_timer` takes the holder's identity and runs concurrently with it. Only `register_async_callback`,
+  `async_complete` and `Poller::wake` are thread-safe; `end()` writes a plain bool and from another thread must go through `register_async_callback`.
+- `~Reactor` runs `finalize()`, which unwinds the paused fibers and, once `run()` has registered the async drain, calls `poller_.remove(kAsyncFd)`: the Reactor must be destroyed before its
+  Poller, its Clock and everything its timers and fibers capture. `Completion` and `Mutex` hold a `Reactor&` and raw `Fiber*` of their waiters and must not outlive it.
+- `Value` (None, bool, int, real, str) cannot carry Klipper's tuple or dict results; the McuModel family of plan 2 needs an interface amendment (the P2 reviewer wrote this down for plan 4).
+- The out and write-callback path of `register_fd` is unreachable: no poller reports `out`, while `webhooks.py:295-299` uses `set_fd_wake(h, False, True)`.
+- Porting rule: `FiberKilled` is deliberately not a `std::exception`, so a ported bare `except:` written as `catch (...)` swallows the kill (`klippy.py` `run()` has three). Every `catch (...)` of
+  ported code must rethrow `FiberKilled` (a one-line helper), and plan 2 should add a guard check for `catch (...)` in `host/src/kc` outside `rt/`.
+- ESP-port notes (PV10): fiber kill and the stored `exception_ptr` need C++ exceptions, which the firmware builds without today (+270 KB, contract Q3); guard 5.11-8 allows the blocking names only in
+  `fiber_thread.cpp`, `clock_real.cpp` and `poller_real.cpp` by file name, so a FreeRTOS backend file needs an amendment; the shared condition variable with `notify_all` wakes every parked
+  task on every switch, so the ESP backend should use per-fiber task notifications; `Reactor` takes default `Fiber::Options` (256 KiB), plan 2 must pass 8 to 32 KB, PSRAM and a name;
+  `RealPoller` reports no fds and no write readiness, and the 100 Hz FreeRTOS tick makes millisecond poll timeouts coarser than the reactor's 1 ms floor; a task creation can fail there (PV2).
+- Wake order of a `Completion` (final review F5, amendment 91): the waiters run in the order of their pause-timer slots, call order only until a fiber pauses again into its old slot (trace t06).
+
 **Extra files and targets (not in the contract's first tree)**
 - Test helpers `host/test/kc/p2/p2util.h` (the `Rig`: a `VirtualClock`, a `LogPoller` that records every `wait` timeout, a `Reactor`;
   `stop_at(t)`, `ev(name)`; `hex(double)`, the `V` alias) and `host/test/kc/p2/test_reactor_io.cpp`.
@@ -68,7 +84,11 @@ Gate G3 on `s2-p2` at `bce3aed`, verdict `GATE G3: PASS (partial: crosscheck nee
 - Negative checks: `KC_GATE_TEST=1 GATE_BREAK=1 ... --only 4` flips one hex digit of a copy of `t05_pause_from_timer_handoff.out` and every node
   prints `[FAIL: differ`; the same switches without `--only` end `GATE G3: FAIL (cpp)`; without `KC_GATE_TEST=1` the knob is ignored.
 - Stage 6 (`crosscheck`, P0's `vtime.VirtualReactor` through `--reactor-class`) did not run: P0's `vtime.py` is not on this branch. It runs on
-  the merged tree (`bash host/tools/kc_gate.sh G3 --track m`) and must print `crosscheck 20 traces equal [ok]` with no `partial`.
+  the merged tree (`bash host/tools/kc_gate.sh G3 --track m`) and must print `crosscheck 20 traces equal [ok]` with no `partial` (it did, on the merged
+  tree: M.1, 2026-12-03). What it compares, and what it does not (final review I7): the reactor core of Klipper's `reactor.py` against that of
+  `vtime.VirtualReactor` on the 20 hand traces, with the harness's own `FakePoll` on both sides. It does NOT exercise `VirtualPoller`, `Feed` or `vtime.VPoll` and `vtime.Feed`
+  (`g3_trace.py` keeps `FakePoll`; the C++ poller and feed have no consumer in plan 1), so VTB rules 1 to 3 of contract 3.3 ("identical in `VPoll` and `VirtualPoller`")
+  are compared by nothing. The earlier wording of this note and of the ledger ("to be compared against `vtime.py` in G3 stage 6") was wrong.
 
 ## Deviations from the contract
 
@@ -85,7 +105,19 @@ Gate G3 on `s2-p2` at `bce3aed`, verdict `GATE G3: PASS (partial: crosscheck nee
   fd instead of removing the new registration (commit `46d9f42`),
   so a `Reactor` may `run()` again after `finalize()`; Python's `finalize` leaves those timers behind (a dead greenlet resumes harmlessly there).
 - The `VirtualPoller` reports `kAsyncFd` before the feed fd when both are pending, and in rounding mode the landing time is not capped at the
-  end of the wait (literal VTB 3); both were contract-silent readings of P2.4, to be compared against `vtime.py` in G3 stage 6.
+  end of the wait (literal VTB 3); both were contract-silent readings of P2.4. Nothing compares them with `vtime.py` (G3 stage 6 uses `FakePoll` and no feed, see
+  the stage 6 entry above). The final review's reviewer built a differential outside the gate (the same scripted sequences through `vtime.VPoll` and `vtime.Feed` on one side
+  and `VirtualPoller` and `Feed` on the other, about 150 lines in two files, kept on the cluster below `kc/work/s2-fr-vp`, evidence in `vp/`): 150 random scripted
+  sequences without the corner features below were identical (the first batch: 2,602 lines on both sides, no difference); 14 of 81 sequences with a modify after EOF and 13 of 63 with an
+  empty chunk differ. The corner divergences, none reachable by a committed scenario, none wrong in plan 1:
+  (a) `VirtualPoller::feed_registered_in()` requires `in`, so after `modify(feed_fd, in=false)` at EOF it reports nothing, while a real `select.poll` still reports POLLHUP and the reactor
+  runs the read callback (no Klipper code changes the registration of the G-code fd);
+  (b) `Feed::Feed` drops empty chunks, `vtime.Feed` keeps them as arrival stops, and `kc_scn.validate` accepts an empty `gcode` string (no committed scenario has one);
+  (c) `Feed(eof_at = kNever)` means "never ends" while the reference's `eof_at` null means "at the last chunk";
+  (d) `VirtualPoller` has no counterpart of `VPoll`'s `limit` guard, so a scenario without EOF and with a re-arming timer spins forever.
+  Plan 2 Task 0 makes "identical" true (report POLLHUP at EOF for a registered feed fd whatever its `in` flag; reject empty chunks in `kc_scn.validate` or keep them as zero-length arrival
+  stops; state the `eof_at` null mapping in `feed.h`; give `VirtualPoller` or `kc_run` a runaway limit) and promotes the differential to a noble-side generator plus a C++ replay run as a unit
+  test or a G3 stage; a drift here would move the clock of every acceptance scenario in plan 3 and show up as a class difference that blames the wrong side.
 - The trace interpreter rejects inputs that Python's harness accepts or crashes on (an unknown `inject` kind, float tokens with `_` or hex, an
   integer beyond int64) and keeps every labelled timer alive so `ORDER` never reuses an address (Python's `id()` reuse could mislabel a pause
   timer; no trace hits it).
