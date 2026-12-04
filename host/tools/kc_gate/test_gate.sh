@@ -159,7 +159,7 @@ pass
 # 24: G1 stage 5 (g1_recorded_compare of g1.sh; final review I2): every kind of G1_REC_KINDS must have records whatever the record variant produced, so a
 # variant that stops patching a site cannot turn a kind into "n=0 [ok]", and the SSE2 line fails when the file holds no log, exp or mathpow record. The two
 # cluster jobs are replaced by canned output (the same lines on both sides); the kind counting, the per-kind cmp and the verdict lines run for real.
-g1_check() {  # a subshell, so that g1.sh's variables and functions do not reach the checks around it
+g1_check() {  # called only inside $( ), so that g1.sh's variables and functions never reach the checks around it
 	local R=$T/g1chk REC LIBM
 	LOG=$R/log GP=zz- DRY=0
 	mkdir -p "$R/can" "$LOG"
