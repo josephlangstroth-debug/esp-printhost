@@ -325,12 +325,15 @@ def check_ref(manifest_path, ref_dir, wanted=(), strict=False):
     """STALE / MISSING lines for the entries of the manifest that name the files of one reference directory (`ref/<dir name>/<f>`, and
     `tape/<dir name>.tape.jsonl` against `t.tape.jsonl`). A file the directory holds is always checked; an absent one is `MISSING` only when
     its file name is in `wanted` (the channel files the caller is about to read; an unlisted absent file such as meta.json is optional).
-    Unless `strict` (the caller named the manifest explicitly), only a directory whose realpath is under <manifest dir>/ref/ is checked: a
-    scratch run directory that merely shares a scenario's name (a real-time run compared against a committed serial) is not a stale reference."""
+    Unless `strict` (the caller named the manifest explicitly), only a directory whose path is under <manifest dir>/ref/ is checked: a
+    scratch run directory that merely shares a scenario's name (a real-time run compared against a committed serial) is not a stale reference.
+    "Under" is decided on the path as the caller wrote it, made absolute but with no link resolved (os.path.abspath, never realpath):
+    host/test/kc/ref is a link to the cluster's run directory (contract amendment 84), so the realpath of ref/<id> is never below the
+    literal ref/ and a stale reference reached through the link was silently not checked."""
     _, entries = read(manifest_path)
     if not strict:
-        base = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(manifest_path))), 'ref') + os.sep
-        if not (os.path.realpath(ref_dir) + os.sep).startswith(base):
+        base = os.path.join(os.path.abspath(os.path.dirname(manifest_path)), 'ref') + os.sep
+        if not (os.path.abspath(ref_dir) + os.sep).startswith(base):
             return []
     ref_dir = os.path.normpath(ref_dir)
     rid = os.path.basename(ref_dir)

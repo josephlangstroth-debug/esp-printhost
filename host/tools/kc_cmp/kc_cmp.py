@@ -22,8 +22,10 @@ both sides), whole-channel rule lines, informational `[info]` lines (never decid
 class and are skipped); a named class that is absent on both sides fails at class index 0 as `P2 count`, and so does a named class
 when channel m is requested and absent on both sides (the filter must never select nothing silently).
 The reference directory is checked first against --manifest (default host/test/kc/refs.sha256 when that file exists; by default only a --ref
-under <manifest dir>/ref/ is checked, so a scratch run dir named like a scenario is not; an explicit --manifest checks any --ref): the `ref/<dir name>/<f>`
-entries of files it holds or of channels being compared; a mismatch prints `STALE <key>`, an absent file `MISSING <key>`, exit 3.
+under <manifest dir>/ref/ is checked, so a scratch run dir named like a scenario is not; "under" is the path as written, made absolute, with no
+link resolved, so host/test/kc/ref/<id> is checked although `ref` is a link to the cluster; an explicit --manifest checks any --ref): the
+`ref/<dir name>/<f>` entries of files it holds or of channels being compared, and `tape/<dir name>.tape.jsonl` against `t.tape.jsonl`; a mismatch
+prints `STALE <key>`, an absent file `MISSING <key>`, exit 3.
 
 Exit codes: 0 pass; 1 differences; 2 usage; 3 stale reference or manifest; 4 malformed input (unparsable JSON, a channel file on one side
 only, an unknown class, a malformed manifest or allow file).

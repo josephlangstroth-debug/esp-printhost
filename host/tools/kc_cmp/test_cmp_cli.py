@@ -432,6 +432,68 @@ class Case(unittest.TestCase):
         self.assertEqual(rc, 3, out)
         self.assertIn('STALE ref/w1/m.jsonl', out)
 
+    def test_default_manifest_checks_a_ref_reached_through_a_link(self):
+        """host/test/kc/ref is a link to a cluster directory (amendment 84), so the realpath of ref/<id> is outside <manifest dir>/ref/. The
+        default manifest decides "under <manifest dir>/ref/" by the path as the caller wrote it (lexically), so a stale reference reached through
+        the link is STALE (exit 3) without --manifest; the same files reached by their real path are scratch, as designed (G0's own run1)."""
+        ref, got = self.pair()
+        with open(os.path.join(ref, 'm.jsonl'), 'rb') as f:
+            good = hashlib.sha256(f.read()).hexdigest()
+        mdir = os.path.join(self.tmp, 'kcdir')
+        real = os.path.join(self.tmp, 'elsewhere')                                         # the link target, not below the manifest directory
+        os.makedirs(mdir)
+        os.makedirs(real)
+        shutil.copytree(ref, os.path.join(real, 'w1'))
+        os.symlink(real, os.path.join(mdir, 'ref'))
+        man = os.path.join(mdir, 'refs.sha256')
+        old = kc_cmp.DEFAULT_MANIFEST
+        kc_cmp.DEFAULT_MANIFEST = man
+        self.addCleanup(setattr, kc_cmp, 'DEFAULT_MANIFEST', old)
+        linked, direct = os.path.join(mdir, 'ref', 'w1'), os.path.join(real, 'w1')
+        self.assertNotEqual(os.path.realpath(linked), os.path.abspath(linked))             # the premise: the link really redirects
+        with open(man, 'w') as f:
+            f.write('# python 3.12.3\n%s  ref/w1/m.jsonl\n' % ('0' * 64))
+        rc, out = self.cmp(linked, got)                                                    # wrong hash, no --manifest, through the link
+        self.assertEqual(rc, 3, out)
+        self.assertIn('STALE ref/w1/m.jsonl', out)
+        self.assertNotIn('kc_cmp m', out)                                                  # a stale reference is never compared
+        self.assertEqual(self.cmp(direct, got)[0], 0)                                      # the real path is scratch: unchecked
+        with open(man, 'w') as f:
+            f.write('# python 3.12.3\n%s  ref/w1/m.jsonl\n' % good)
+        rc, out = self.cmp(linked, got)                                                    # the right hash passes
+        self.assertEqual(rc, 0, out)
+        self.assertIn('kc_cmp m C   2/2 [ok]', out)
+
+    def test_tape_entry_is_checked_against_the_tape_of_the_reference_directory(self):
+        """`tape/<id>.tape.jsonl` of the manifest is the hash of `t.tape.jsonl` of the reference directory named <id> (the committed tapes live
+        in host/test/kc/tape/, each reference holds its own copy as t.tape.jsonl); an entry of another id is not this reference's."""
+        ref, got = self.pair()
+        ref_x = os.path.join(self.tmp, 'x')                                                # the directory name is the id
+        shutil.copytree(ref, ref_x)
+        with open(os.path.join(ref_x, 't.tape.jsonl'), 'rb') as f:
+            good = hashlib.sha256(f.read()).hexdigest()
+        man = os.path.join(self.tmp, 'refs.sha256')
+        with open(man, 'w') as f:
+            f.write('# python 3.12.3\n%s  tape/x.tape.jsonl\n%s  tape/other.tape.jsonl\n' % ('0' * 64, '1' * 64))
+        rc, out = self.cmp(ref_x, got, '--manifest', man)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(out.splitlines(), ['STALE tape/x.tape.jsonl'])                    # not tape/other.tape.jsonl, and nothing compared
+        with open(man, 'w') as f:
+            f.write('# python 3.12.3\n%s  tape/x.tape.jsonl\n%s  tape/other.tape.jsonl\n' % (good, '1' * 64))
+        rc, out = self.cmp(ref_x, got, '--manifest', man)
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(ref_x, 't.tape.jsonl'), 'a') as f:                          # an edited tape is stale again
+            f.write('{"n":2,"ev":"GLINE","i":1}\n')
+        rc, out = self.cmp(ref_x, got, '--manifest', man)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(out.splitlines(), ['STALE tape/x.tape.jsonl'])
+        os.remove(os.path.join(ref_x, 't.tape.jsonl'))
+        rc, out = self.cmp(ref_x, got, '--manifest', man)                                  # --channels m,t wants the tape: absent is MISSING
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(out.splitlines(), ['MISSING tape/x.tape.jsonl'])
+        rc, out = self.cmp(ref_x, got, '--manifest', man, '--channels', 'm')               # and optional when the tape is not compared
+        self.assertEqual(rc, 0, out)
+
     # ---- channels ---------------------------------------------------------------------------------------------------------------
 
     def test_channel_absent_on_both_sides(self):
