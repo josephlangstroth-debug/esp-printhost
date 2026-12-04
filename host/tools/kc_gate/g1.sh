@@ -383,11 +383,14 @@ g1_kinds() {
 g1_section() { awk -v n="=== $2 " 'index($0, "=== ") == 1 { on = (index($0, n) == 1); next } on' "$1"; }
 g1_section_rc() { sed -n "s/^=== $2 rc=//p" "$1" | head -n 1; }
 
-# g1_recorded_compare <recorded jsonl> <its log, exp and mathpow lines> "<kinds that must have lines>": kc_num_stream --recorded (C++) and gen_streams.py
-# recorded (CPython 3.12.3 and kc_libm_ref in noble) print one line per record, equal under cmp for every kind of the file; the three libm kinds are
-# also checked in the sse2 variant of both (contract 4.7 V3 names both variants). Both paths are relative to the worktree, below host/.
+# g1_recorded_compare <recorded jsonl> <its log, exp and mathpow lines> "<extra kinds that must have lines>": kc_num_stream --recorded (C++) and
+# gen_streams.py recorded (CPython 3.12.3 and kc_libm_ref in noble) print one line per record, equal under cmp for every kind of the file; the three
+# libm kinds are also checked in the sse2 variant of both (contract 4.7 V3 names both variants). Both paths are relative to the worktree, below host/.
+# Every kind of G1_REC_KINDS must have records, whatever the files hold (contract 4.7 V3 checks every kind): the recorded file is produced by the
+# code under test, so a record variant that stops patching a site must not be able to turn that kind into "n=0 [ok]" (final review I2). The extra
+# kinds of the third argument (the kinds that W1 recorded, which the caller derives) are required on top of the list and are compared like the rest.
 g1_recorded_compare() {
-	local rec=$1 libm=$2 need=$3 crun nrun k n m side sec rc nrec
+	local rec=$1 libm=$2 extra=$3 crun nrun k n m side sec rc nrec kinds
 	crun='./kc_num_stream --recorded $HOSTSRC/'"${rec#host/}"' --variant fma > rec.fma 2> rec.err; echo "=== fma rc=$?"; cat rec.fma; '
 	crun+='./kc_num_stream --recorded $HOSTSRC/'"${libm#host/}"' --variant sse2 > rec.sse2 2>> rec.err; echo "=== sse2 rc=$?"; cat rec.sse2; echo "=== err"; cat rec.err'
 	nrun='python3 host/tools/kc_num/gen_streams.py recorded --in '"$rec"' > $KC_WORK/r.fma 2> $KC_WORK/r.err; echo "=== fma rc=$?"; cat $KC_WORK/r.fma; '
@@ -416,9 +419,11 @@ g1_recorded_compare() {
 			fi
 		done
 	done
-	for k in $G1_REC_KINDS; do
+	kinds=$G1_REC_KINDS
+	for k in $extra; do case " $kinds " in *" $k "*) ;; *) kinds="$kinds $k" ;; esac; done
+	for k in $kinds; do
 		n=$(awk -v k="$k" '$0 == k { c++ } END { print c + 0 }' "$G1D/rec.kinds")
-		case " $need " in *" $k "*) if [ "$n" -eq 0 ]; then echo "g1 recorded $k n=0 [FAIL: no recorded $k input]"; continue; fi ;; esac
+		if [ "$n" -eq 0 ]; then echo "g1 recorded $k n=0 [FAIL: no recorded $k input]"; continue; fi
 		for side in cpp ref; do
 			awk -v k="$k" 'NR == FNR { kind[FNR] = $0; next } kind[FNR] == k' "$G1D/rec.kinds" "$G1D/rec.$side.fma" > "$G1D/rec.$side.$k"
 		done
@@ -431,6 +436,8 @@ g1_recorded_compare() {
 	m=$(wc -l < "$G1D/rec.kinds.libm")
 	if [ "$(wc -l < "$G1D/rec.cpp.fma")" != "$nrec" ] || [ "$(wc -l < "$G1D/rec.ref.fma")" != "$nrec" ]; then
 		echo "g1 recorded [FAIL: an output does not have one line per record ($nrec)]"
+	elif [ "$m" -eq 0 ]; then
+		echo "g1 recorded sse2 log exp mathpow n=0 [FAIL: no log/exp/mathpow record]"
 	elif [ "$(wc -l < "$G1D/rec.cpp.sse2")" = "$m" ] && cmp -s "$G1D/rec.cpp.sse2" "$G1D/rec.ref.sse2"; then
 		echo "g1 recorded sse2 log exp mathpow n=$m [ok]"
 	else
@@ -448,11 +455,11 @@ stage_G1_recorded() {
 	fi
 	# one record run per committed scenario (all 28; the W1 run alone does not reach the E, pressure advance, M204, M220, M221 and G92 sites),
 	# written on the cluster below $R; the recorded.jsonl files come back by rsync and are joined in scenario-id order
-	local R=/shared/home/hpc/ratos-esp/kc/work/${GP}g1-rec rc rec=host/test/kc/golden/num/recorded.jsonl libm=host/test/kc/golden/num/recorded_libm.jsonl need k f cnt
+	local R=/shared/home/hpc/ratos-esp/kc/work/${GP}g1-rec rc rec=host/test/kc/golden/num/recorded.jsonl libm=host/test/kc/golden/num/recorded_libm.jsonl extra k f cnt
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$R" --variant record --tag g1rec --jobs 4
 		echo "+ rsync recorded.jsonl of every scenario from $R, cat them in id order into $rec"
-		g1_recorded_compare "$rec" "$libm" "pow2 sum round"
+		g1_recorded_compare "$rec" "$libm" ""
 		return 0
 	fi
 	kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$R" --variant record --tag g1rec --jobs 4 > "$G1D/refall.out" 2>&1
@@ -472,9 +479,10 @@ stage_G1_recorded() {
 	( export LC_ALL=C; cat "$G1D"/rec/*/recorded.jsonl > "$rec" )
 	grep -E '"fn": *"(log|exp|mathpow)"' "$rec" > "$libm" || : > "$libm"
 	echo "g1 recorded $cnt scenario files, $(wc -l < "$rec") records in $rec [ok]"
-	# the kinds that must have lines: the three of the V3 rule and every kind that W1 recorded (P0.10's test)
-	need="pow2 sum round $(g1_kinds "$G1D/rec/w1/recorded.jsonl" | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
-	g1_recorded_compare "$rec" "$libm" "$need"
+	# every kind of G1_REC_KINDS must have lines (g1_recorded_compare requires that unconditionally); the kinds that W1 recorded are an extra check on top
+	# (P0.10's test), derived from the file under test and therefore never the list that decides which kinds are required
+	extra=$(g1_kinds "$G1D/rec/w1/recorded.jsonl" | awk 'NF && !seen[$0]++' | tr '\n' ' ')
+	g1_recorded_compare "$rec" "$libm" "$extra"
 	return 0
 }
 

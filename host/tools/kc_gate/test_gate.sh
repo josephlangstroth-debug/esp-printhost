@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (23 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (24 checks)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -156,5 +156,47 @@ case $s in *\'*) die "the old stage run string contains a single quote" ;; esac
 [ -n "$s" ] || die "the old stage run string is empty"
 pass
 
-[ "$n" -eq 23 ] || die "ran $n checks, want 23"
+# 24: G1 stage 5 (g1_recorded_compare of g1.sh; final review I2): every kind of G1_REC_KINDS must have records whatever the record variant produced, so a
+# variant that stops patching a site cannot turn a kind into "n=0 [ok]", and the SSE2 line fails when the file holds no log, exp or mathpow record. The two
+# cluster jobs are replaced by canned output (the same lines on both sides); the kind counting, the per-kind cmp and the verdict lines run for real.
+g1_check() {  # a subshell, so that g1.sh's variables and functions do not reach the checks around it
+	local R=$T/g1chk REC LIBM
+	LOG=$R/log GP=zz- DRY=0
+	mkdir -p "$R/can" "$LOG"
+	. host/tools/kc_gate/g1.sh
+	g1_init
+	g1_spawn() { cp "$R/can/$3.stdout" "$G1D/$3.stdout"; echo 0 > "$G1D/$3.rc"; }   # <class> <limit> <name> <cmd...>: canned output instead of a job
+	g1_wait_all() { :; }
+	REC=$R/recorded.jsonl LIBM=$R/recorded_libm.jsonl
+	: > "$REC"
+	for k in "$@"; do printf '{"fn": "%s", "x": "0x1p+0"}\n{"fn": "%s", "x": "0x1p+1"}\n' "$k" "$k" >> "$REC"; done
+	grep -E '"fn": *"(log|exp|mathpow)"' "$REC" > "$LIBM" || : > "$LIBM"
+	{
+		echo "=== fma rc=0"; awk -v n="$(wc -l < "$REC")" 'BEGIN { for (i = 1; i <= n; i++) printf "%016x\n", i }'
+		echo "=== sse2 rc=0"; awk -v n="$(wc -l < "$LIBM")" 'BEGIN { for (i = 1; i <= n; i++) printf "%016x\n", i }'
+		echo "=== err"
+	} > "$R/can/rec-cpp.stdout"
+	cp "$R/can/rec-cpp.stdout" "$R/can/rec-ref.stdout"
+	g1_recorded_compare "$REC" "$LIBM" "$EXTRA"
+}
+all7="pow2 pow3 sum round log exp mathpow"
+OUT=$(EXTRA="" g1_check $all7 2>&1)                                   # a positive control: all seven kinds
+[ "$(printf '%s\n' "$OUT" | grep -c ' n=2 \[ok\]$')" -eq 7 ] || { printf '%s\n' "$OUT" >&2; die "g1 recorded: all seven kinds present did not print seven 'n=2 [ok]' lines"; }
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=6 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: no sse2 'n=6 [ok]' line for all seven kinds"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g1 recorded: a FAIL with all seven kinds present"; }
+OUT=$(EXTRA="pow2 sum round" g1_check pow2 pow3 sum round log mathpow 2>&1)   # no exp record, and the caller names only the weak kinds
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded exp n=0 [FAIL: no recorded exp input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: a missing exp kind was not a FAIL"; }
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=4 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: the sse2 line of the log and mathpow records is not 'n=4 [ok]'"; }
+OUT=$(EXTRA="" g1_check pow2 pow3 sum round 2>&1)                     # no log, exp or mathpow record at all
+for k in log exp mathpow; do
+	printf '%s\n' "$OUT" | grep -qxF "g1 recorded $k n=0 [FAIL: no recorded $k input]" || { printf '%s\n' "$OUT" >&2; die "g1 recorded: missing $k kind was not a FAIL"; }
+done
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=0 [FAIL: no log/exp/mathpow record]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: the sse2 line says [ok] or the wrong text with no log/exp/mathpow record"; }
+OUT=$(EXTRA="foo" g1_check $all7 foo 2>&1)                            # a kind W1 recorded that G1_REC_KINDS does not list is required on top of them
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded foo n=2 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: an extra kind of the caller was not checked"; }
+OUT=$(EXTRA="foo" g1_check $all7 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded foo n=0 [FAIL: no recorded foo input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: an extra kind without records was not a FAIL"; }
+pass
+
+[ "$n" -eq 24 ] || die "ran $n checks, want 24"
 echo "gate tests: ok ($n checks)"
