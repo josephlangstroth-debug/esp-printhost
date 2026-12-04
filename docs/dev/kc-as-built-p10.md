@@ -171,8 +171,8 @@ d2_4 exhausts internal RAM (32 KB left) and falls back to PSRAM below the 16 KB 
 image (`trdispatch probe ok`, `KC_P10_DONE rc=0`). The D2 scenarios have no `trdispatch` rows (`0 0 0`).
 
 **Identity**: stage 5 prints `identity <id> D_pay D_full D_batch D_ret equal [ok]` for `d2_0 d2_1 d2_2 d2_3 d2_4 w1`; `d2_3_keep` and `d2_4_keep` ran equal
-in the P10.7 rounds with `KP identity --scenarios` (they are not in the default set of `KP image`, which builds the five D2 ids plus the QEMU set). The x86-64 and aarch64 `expected-*.digest` files are byte-identical (`cmp`), 22 lines each (ten D2 packs plus W1, a `digest` and a `rets` line
-each). `D_pay` of each (the chip and both CPUs agree) and the first 16 hex digits of the others:
+in the P10.7 rounds with `KP identity --scenarios` (they are not in the default set of `KP image`, which builds the five D2 ids plus the QEMU set). The x86-64 and aarch64 `expected-*.digest` files are byte-identical (`cmp`), 22 lines each on the P10 branch (ten D2 packs plus W1, a `digest` and a `rets` line
+each; on the merged tree 76 lines for 38 packs). `D_pay` of each (the chip and both CPUs agree) and the first 16 hex digits of the others:
 
 | scenario | D_pay | D_full | D_batch | D_ret | rets n | pysends |
 |---|---|---|---|---|---|---|
@@ -308,8 +308,8 @@ State of the merged tree on `0841614` (the notes of the P10 branch about a parti
   driver's x86-64 line for all 28 tapes in the recorded tables: no difference (the gate itself compares `D_pay` only, PC2). The `KP run` timeout of 2,400 s and its 1 h Slurm limit still exceed the
   30-minute cluster cap (PC4) although the longest run is about 104 s, and a job pending on the one QEMU node blocks the wait loop of `run()` without a bound.
 - The default image set of `KP image` is the five D2 ids plus the QEMU set; the `_keep` flavours are chip-checked only by hand (`KP image
-  --scenarios ...`, `KP identity --scenarios ...`), as in the P10.7 rounds. Chip coverage of the 28 tapes is 11 of 28 by default: the final review built and ran `c00` and `m06` to `m20` once outside the
-  gate (all 16 equal to x86-64 in all four hashes), so only the six W variants (the id check rejects the dot of `w1_gap0.02`) were never on the chip (PC9).
+  --scenarios ...`, `KP identity --scenarios ...`), as in the P10.7 rounds. The gate's default chip set is 11 images, the five D2 packs and 6 of the 28 tapes (`w1`, `m01` to `m05`): the final review built and ran `c00` and `m06` to `m20` once outside the
+  gate (16 more tapes, all equal to x86-64 in all four hashes), so only the six W variants (the id check rejects the dot of `w1_gap0.02`) were never on the chip (PC9).
 - The dispatcher (T0, frozen) prints `GATE GCH: FAIL (identity)` and exits 1 for a failing stage also with `--only`; the contract text of amendment 77(g)
   says the `--only 5` negative run ends `gate: stages 5 done (partial run, no verdict)`, which the dispatcher only prints when every named stage passes (amendment 89e).
   The FAIL line `[FAIL: d2_0 D_full differs]` is printed as specified.
@@ -317,7 +317,7 @@ State of the merged tree on `0841614` (the notes of the P10 branch about a parti
 - Stack: `app_main` runs on an 8192-byte stack and uses 2.1-2.6 KB; the real core's fibers and reactor are not in this measurement.
 - Contract 5.4 now says `selftest: ok (8 checks)` and the 9.2.2 QEMU package (patched after the final review, amendments 87 and 94); the plan's "6 checks" lines and its 9.0.0 download steps carry a
   "superseded" marker.
-- **Pins to update when the corpus or the IDF changes:** `GCH_TAPES=28` (`gchip.sh:20`); the QEMU set `KC_GCH_QEMU` (default `w1,m01,m02,m03,m04,m05`, with the D2 ids); the selftest counts (8 and 4:
+- **Pins to update when the corpus or the IDF changes:** `GCH_TAPES=28` (`gchip.sh:16`); the QEMU set `KC_GCH_QEMU` (default `w1,m01,m02,m03,m04,m05`, with the D2 ids); the selftest counts (8 and 4:
   `selftest: ok (8 checks)`, `selftest-ops: ok (4 checks)`); the D2 FNV digests and step table (`d2_checks` in `kc_p10_cluster.sh`); the ROM proxy symbol `__adddf3` at `0x40002184` (the one symbol
   that stands for the "wrapped routines are the ROM ones" claim, PC6); the QEMU pin (package `esp_develop_9.2.2_20261109`, 16,006,136 bytes, sha256
   `fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815`, in `qemu-env.sh` and `install_qemu.sbatch`).
