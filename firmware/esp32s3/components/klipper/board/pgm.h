@@ -1,3 +1,5 @@
+// Klipper's src/generic/pgm.h (Klipper, https://github.com/Klipper3d/klipper, GNU GPLv3), copied unchanged by way of
+// github.com/nikhil-robinson/klipper_esp32; this comment is the only addition. The original has no copyright line.
 #ifndef __GENERIC_PGM_H
 #define __GENERIC_PGM_H
 // This header provides wrappers for the AVR specific "PROGMEM"
