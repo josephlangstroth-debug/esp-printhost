@@ -1,0 +1,75 @@
+# Bare single-MCU Klipper config for the kc scenario corpus (M-class scenarios m01-m20).
+# Invented for the kc reference harness: no owner or RatOS text. The [mcu] serial value is unused in
+# file mode (kc_ref feeds the scenario through a pipe and records the serial stream to a file); every
+# pin below is a valid name of the skr2 dictionary's `pin` enumeration, chosen only to be distinct.
+[printer]
+kinematics: cartesian
+max_velocity: 300
+max_accel: 3000
+max_z_velocity: 25
+max_z_accel: 200
+
+[force_move]
+enable_force_move: True
+
+[mcu]
+serial: /dev/serial/by-id/kc-bare1-unused
+
+[stepper_x]
+step_pin: PE2
+dir_pin: PE3
+enable_pin: !PE4
+microsteps: 16
+rotation_distance: 40
+endstop_pin: ^PA0
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 50
+
+[stepper_y]
+step_pin: PE5
+dir_pin: PE6
+enable_pin: !PE7
+microsteps: 16
+rotation_distance: 40
+endstop_pin: ^PA1
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 50
+
+[stepper_z]
+step_pin: PD4
+dir_pin: PD5
+enable_pin: !PD6
+microsteps: 16
+rotation_distance: 8
+endstop_pin: ^PA2
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 10
+
+[extruder]
+step_pin: PD7
+dir_pin: PD8
+enable_pin: !PD9
+microsteps: 16
+rotation_distance: 22.6
+nozzle_diameter: 0.4
+filament_diameter: 1.75
+heater_pin: PB0
+sensor_type: EPCOS 100K B57560G104F
+sensor_pin: PC0
+control: watermark
+min_temp: 0
+max_temp: 260
+min_extrude_temp: 0
+pressure_advance: 0.05
+
+[firmware_retraction]
+retract_length: 0.8
+retract_speed: 35
+unretract_extra_length: 0.1
+unretract_speed: 25

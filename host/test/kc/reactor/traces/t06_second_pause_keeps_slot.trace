@@ -1,0 +1,25 @@
+# T06: a fiber that pauses twice keeps its first pause timer (same vector slot); a fresh pause from the dispatch greenlet
+# appends a new timer at the end
+clock 0.0
+timer X @0.010 BX
+timer Y @0.010 BY
+timer STOP @0.200 BSTOP
+body BX
+log x1
+pause @0.050
+log x2
+order
+pause @0.060
+log x3
+return never
+end_body
+body BY
+log y1
+pause @0.050
+log y2
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

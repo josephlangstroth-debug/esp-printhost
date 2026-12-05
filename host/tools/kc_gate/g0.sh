@@ -1,0 +1,612 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Gate G0 of stage 2 "kc" (track P0): the reference harness and the comparator. Sourced by host/tools/kc_gate.sh, never run. Contract 5.4 (G0),
+# 4.5, 6.2 and amendments 37, 42, 49, 50, 60, 61, 64, 65, 79, 83. Stages 1 to 8 are defined here; the stages 9 (paths) and 10 (old) are shared (lib.sh).
+#
+# Where things run. Every Python, Klipper and comparison step is a cluster job: kc_noble.sh (noble sandbox: Klipper, cffi, greenlet) and
+# jogelab-py.sh (plain stdlib Python). The laptop runs ssh, rsync, git, the two T0 shell self-tests and text filters (sed, awk, grep, sort, cmp,
+# diff, ln, find): it never computes a hash, a comparison or a reference.
+#
+# Work directory (the cluster): GW=/shared/home/hpc/ratos-esp/kc/work/kc-g0, the SAME for every job prefix and every track: it is deliberately not
+# derived from ${GP}. run1 is the committed reference and its m.jsonl bytes cannot be regenerated (the arrival position `fo`), so the merged-tree
+# gate (--track m, prefix s2-m-) must find, and keep, the run1 of the branch gate instead of making a new one that the manifest rejects. GW holds
+# run1, run2, run3 (stage 3), screen, t4 (stage 4), rnd (stage 6) and sens (stage 7); only the job names carry the prefix. Controller ruling (P0.12): the references are NOT copied to the laptop (about 0.8 GB, and kc_noble.sh and jogelab-test.sh
+# copy host/test/kc / host/ into a fresh directory for every new job name). Stage 3 makes host/test/kc/ref a symbolic link to $GW/run1 (it dangles
+# on the laptop, where nothing reads a reference; rsync -a carries the link, so a job reads the references on the shared filesystem). The tapes
+# stay real files in host/test/kc/tape/<id>.tape.jsonl (about 20 MB). Both are gitignored (host/test/kc/.gitignore).
+# Output lines of a stage end in [ok] or [FAIL: <criterion>] (lib.sh protocol); the lines of a job that are not table lines are only used here.
+
+G0_CL=/shared/home/hpc/ratos-esp/kc
+G0_SSH="ssh -o BatchMode=yes"
+G0_EXPECT=28                     # 1 (c00) + 20 (m01-m20) + 1 (w1) + 6 (the W variants)
+
+g0_gw() { printf '%s/work/kc-g0\n' "$G0_CL"; }
+
+# the scenario ids on the laptop, sorted bytewise, from the file names only (find, sed, sort: text filters; kc_scn.py list is the checked source)
+g0_ids() { find host/test/kc/scenarios -type f -name '*.json' | sed 's|.*/||; s|\.json$||' | LC_ALL=C sort; }
+
+# g0_run <outfile> <cmd...>: print "+ <cmd>"; under --dry-run stop there, else run it with stdout and stderr in <outfile>
+g0_run() {
+	local out=$1; shift
+	echo "+ $*"
+	[ "${DRY:-0}" = 1 ] && return 0
+	"$@" > "$out" 2>&1
+}
+
+# g0_nj <job name> <kc_noble.sh arguments after --name, ending in -- '<script>'>: one noble job, its output in $LOG/<job name>.out;
+# a non-zero exit prints a [FAIL] line with the log tail and returns the status
+g0_nj() {
+	local name=$1 rc; shift
+	if [ "${DRY:-0}" = 1 ]; then kc_noble --name "$name" "$@"; return 0; fi
+	echo "+ job $name"
+	bash host/tools/kc_ref/kc_noble.sh --name "$name" "$@" > "$LOG/$name.out" 2>&1
+	rc=$?
+	if [ "$rc" -ne 0 ]; then
+		echo "job $name: exit $rc [FAIL: job $name exit $rc]"
+		tail -n 15 "$LOG/$name.out" | sed 's/^/    /'
+	fi
+	return "$rc"
+}
+
+# g0_sec <file> <marker>: the lines a job printed between <marker>-begin and <marker>-end
+g0_sec() { sed -n "/^$2-begin\$/,/^$2-end\$/p" "$1" | sed '1d;$d'; }
+
+# ---- the text that runs inside the sandbox (POSIX sh = dash) --------------------------------------------------------------------------
+# G0_PRE is the start of every noble script: it writes a small Python helper and shell functions below $KC_WORK and sources them. Python
+# strings in it use double quotes only. Worker scripts that xargs starts re-source $KC_WORK/fn.sh (dash cannot export functions).
+IFS= read -r -d '' G0_PRE <<'EOS'
+export GW KC_WORK KC_INPUTS
+cat > $KC_WORK/g0h.py <<'PYEOF'
+import json, sys
+mode, path = sys.argv[1], sys.argv[2]
+d = json.load(open(path))
+if mode == "channels":
+    print(",".join(d["channels"]))
+elif mode == "mchannels":
+    print(",".join(c for c in d["channels"] if c in ("m", "m2")))
+elif mode == "dict":
+    print(d["dict"])
+elif mode == "strip":
+    d.get("expect", {}).pop("class_sizes", None)
+    json.dump(d, open(sys.argv[3], "w"))
+PYEOF
+cat > $KC_WORK/fn.sh <<'FNEOF'
+scn() { find host/test/kc/scenarios -type f -name "$1.json"; }
+ids() { python host/tools/kc_ref/kc_scn.py list host/test/kc/scenarios; }
+chans() { python $KC_WORK/g0h.py channels "$(scn "$1")"; }
+mchans() { python $KC_WORK/g0h.py mchannels "$(scn "$1")"; }
+dictof() { python $KC_WORK/g0h.py dict "$(scn "$1")"; }
+FNEOF
+. $KC_WORK/fn.sh
+mkdir -p $KC_WORK/out
+EOS
+
+# stage 3, the 56 comparisons (one sandbox start)
+IFS= read -r -d '' G0_VCMP <<'EOS'
+rm -f $KC_WORK/out/vc.* ; mkdir -p $KC_WORK/out/vc ; rm -f $KC_WORK/out/vc/*
+cat > $KC_WORK/w.sh <<'WEOF'
+. $KC_WORK/fn.sh
+id=$1; n=$2
+python host/tools/kc_cmp/kc_cmp.py compare --ref $GW/run1/$id --got $GW/run$n/$id --channels $(chans $id) > $KC_WORK/out/vc/$id.$n.txt 2>&1
+echo $? > $KC_WORK/out/vc/$id.$n.rc
+WEOF
+for id in $(ids); do echo $id 2; echo $id 3; done | xargs -P 4 -L 1 sh $KC_WORK/w.sh
+echo vcmp-begin
+for f in $KC_WORK/out/vc/*.rc; do b=${f##*/}; b=${b%.rc}; rc=$(cat $f); echo "vcmp $b rc=$rc"; [ "$rc" = 0 ] || tail -n 4 $KC_WORK/out/vc/$b.txt | sed "s/^/vcmpdetail $b /"; done
+echo vcmp-end
+EOS
+
+# stage 4, one screening job: $1 is the grep that selects the ids (the M scenarios, or the others)
+IFS= read -r -d '' G0_REAL <<'EOS'
+[ -n "${RESET:-}" ] && rm -rf $GW/screen
+mkdir -p $GW/screen
+rm -f $KC_WORK/out/screen-* $KC_WORK/out/screen.rc
+cat > $KC_WORK/w.sh <<'WEOF'
+. $KC_WORK/fn.sh
+id=$1
+python host/tools/kc_ref/screen.py --scenario $(scn $id) --ref $GW/run1/$id --seeds 1-5 --jitter-ms 30 --out $GW/screen/$id > $KC_WORK/out/screen-$id.log 2>&1
+echo "$id $?" >> $KC_WORK/out/screen.rc
+WEOF
+# one at a time: kc_ref rebuilds the private /home/pi of the job on every run, so two screens in one job would delete each other's files
+ids | grep $SEL | xargs -P 1 -n 1 sh $KC_WORK/w.sh
+echo real-begin
+for f in $KC_WORK/out/screen-*.log; do cat $f; done
+sed 's/^/screen-rc /' $KC_WORK/out/screen.rc
+echo real-end
+EOS
+
+# stage 4, the R4 comparison
+IFS= read -r -d '' G0_R4 <<'EOS'
+set -e
+D=$KC_INPUTS/dict/skr2.dict
+rm -rf $GW/t4 && mkdir -p $GW/t4 && PYTHONPATH=$KC_INPUTS/klipper/klippy python host/tools/kc_ref/deframe.py --serial $KC_INPUTS/baseline/t4.serial --dict $D --out $GW/t4/m.jsonl --as-m --first-c 45
+python host/tools/kc_cmp/kc_chan.py normalise --dir $GW/t4 --dict $D
+set +e
+python host/tools/kc_cmp/kc_cmp.py compare --ref $GW/run1/w1 --got $GW/t4 --p1-only --channels m > $KC_WORK/out/r4.txt 2>&1
+echo "r4 rc=$?"
+echo r4-begin
+cat $KC_WORK/out/r4.txt
+echo r4-end
+EOS
+
+# stage 5, the round trip of every scenario
+IFS= read -r -d '' G0_RT <<'EOS'
+rm -f $KC_WORK/out/rt-*
+cat > $KC_WORK/w.sh <<'WEOF'
+id=$1
+python host/tools/kc_ref/roundtrip.py --ref $GW/run1/$id --dict $KC_INPUTS/dict/skr2.dict --rpi-dict $KC_INPUTS/dict/linux.dict > $KC_WORK/out/rt-$id.log 2>&1
+echo "$id $?" >> $KC_WORK/out/rt-all.rc
+WEOF
+rm -f $KC_WORK/out/rt-all.rc
+ids | xargs -P 4 -n 1 sh $KC_WORK/w.sh
+echo rt-begin
+for f in $KC_WORK/out/rt-*.log; do cat $f; done
+sed 's/^/rt-rc /' $KC_WORK/out/rt-all.rc
+echo rt-end
+EOS
+
+# stage 6, the rounding rules against the real baselines. A copy of every scenario without expect.class_sizes is run (a flag-overridden run is
+# otherwise held to the sizes of the default run, P0.4), with the G-code file of W1 beside it.
+IFS= read -r -d '' G0_RND <<'EOS'
+set -e
+D=$KC_INPUTS/dict/skr2.dict
+R=$GW/rnd
+rm -rf $R && mkdir -p $R/scn
+cp host/test/kc/scenarios/w/w1.gcode $R/scn/
+for b in t4 gap0.02 gap0.5 gap2.0; do
+  mkdir -p $R/base-$b
+  PYTHONPATH=$KC_INPUTS/klipper/klippy python host/tools/kc_ref/deframe.py --serial $KC_INPUTS/baseline/$b.serial --dict $D --out $R/base-$b/m.jsonl --as-m --first-c 45
+  python host/tools/kc_cmp/kc_chan.py normalise --dir $R/base-$b --dict $D
+done
+set +e
+echo rnd-begin
+for pair in w1:t4 w1_r2f0.5:t4 w1_r2f2.5:t4 w1_gap0.02:gap0.02 w1_gap0.5:gap0.5 w1_gap2.0:gap2.0; do
+  id=${pair%%:*}; b=${pair#*:}
+  python $KC_WORK/g0h.py strip "$(scn $id)" $R/scn/$id.json
+  for rule in exact ms; do
+    python host/tools/kc_ref/kc_ref.py --scenario $R/scn/$id.json --out $R/$rule --channels m --feed-rounding $rule > $R/$rule-$id.log 2>&1 \
+      && python host/tools/kc_cmp/kc_chan.py normalise --dir $R/$rule/$id --dict $D >> $R/$rule-$id.log 2>&1 \
+      && python host/tools/kc_cmp/kc_cmp.py compare --ref $R/$rule/$id --got $R/base-$b --p1-only --channels m --diff-count > $R/$rule-$id.cmp 2>&1
+    n=$(sed -n 's/^diff-lines \([0-9][0-9]*\)$/\1/p' $R/$rule-$id.cmp 2>/dev/null | head -n 1)
+    echo "rnd $id $b $rule ${n:-ERR}"
+    [ -n "$n" ] || tail -n 3 $R/$rule-$id.log | sed "s/^/rnddetail $id $rule /"
+  done
+done
+echo rnd-end
+EOS
+
+# stage 7, one variant: the first scenario (w1) alone builds the variant tree, then the rest run four at a time
+IFS= read -r -d '' G0_SENS <<'EOS'
+O=$GW/sens/$V
+rm -rf $O && mkdir -p $O && rm -f $KC_WORK/out/sens-*
+cat > $KC_WORK/w.sh <<'WEOF'
+. $KC_WORK/fn.sh
+id=$1
+f=$(scn $id); ch=$(mchans $id); d=$(dictof $id)
+python host/tools/kc_ref/kc_ref.py --scenario $f --out $O --channels $ch --variant $V > $KC_WORK/out/sens-$id.txt 2>&1
+rr=$?
+cr=-
+if [ $rr -eq 0 ]; then
+  python host/tools/kc_cmp/kc_chan.py normalise --dir $O/$id --dict $KC_INPUTS/dict/$d.dict >> $KC_WORK/out/sens-$id.txt 2>&1 \
+    && python host/tools/kc_cmp/kc_cmp.py compare --ref $GW/run1/$id --got $O/$id --channels $ch >> $KC_WORK/out/sens-$id.txt 2>&1
+  cr=$?
+fi
+echo "$id run=$rr cmp=$cr" > $KC_WORK/out/sens-$id.res
+WEOF
+export O V
+sh $KC_WORK/w.sh w1
+# one at a time: kc_ref rebuilds the private /home/pi of the job on every run, so two runs in one job would delete each other's files
+ids | grep -vx w1 | xargs -P 1 -n 1 sh $KC_WORK/w.sh
+python host/tools/kc_ref/screen.py summarize --committed host/test/kc/acceptance.json > $KC_WORK/out/status.txt
+echo sens-begin
+for id in $(ids); do
+  r=$(cat $KC_WORK/out/sens-$id.res 2>/dev/null || echo "$id run=missing cmp=-")
+  s=$(sed -n "s/^committed $id //p" $KC_WORK/out/status.txt)
+  echo "sens $V $r ${s:-unknown}"
+  case $r in *run=0\ cmp=0) ;; *) tail -n 3 $KC_WORK/out/sens-$id.txt 2>/dev/null | sed "s/^/sensdetail $V $id /" ;; esac
+done
+echo sens-end
+EOS
+
+# ---- stage 1: inputs --------------------------------------------------------------------------------------------------------------------
+stage_G0_inputs() {
+	local out rc last log=$LOG/${GP}g0-inputs.out n
+	echo "+ bash host/tools/kc_ref/setup_inputs.sh --check"
+	if [ "${DRY:-0}" != 1 ]; then
+		out=$(bash host/tools/kc_ref/setup_inputs.sh --check 2>&1); rc=$?
+		last=$(printf '%s\n' "$out" | tail -n 1)
+		if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^setup_inputs: ok'; then
+			echo "inputs setup_inputs --check: $last [ok]"
+		else
+			printf '%s\n' "$out" | tail -n 10 | sed 's/^/    /'
+			echo "inputs setup_inputs --check [FAIL: exit $rc]"
+		fi
+	fi
+	g0_nj "${GP}g0-inputs" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm -- "$G0_PRE
+echo manifest-begin
+python host/tools/kc_cmp/kc_cmp.py manifest --check --inputs \$KC_INPUTS
+echo \"manifest rc=\$?\"
+echo manifest-end
+echo ids-begin
+python host/tools/kc_ref/kc_scn.py list host/test/kc/scenarios
+echo ids-end"
+	rc=$?
+	[ "${DRY:-0}" = 1 ] && return 0
+	[ "$rc" -eq 0 ] || return 0
+	g0_sec "$log" manifest | sed -n '/^manifest rc=/!p' | grep -v '^manifest: ok' | head -n 10 | sed 's/^/    /'
+	last=$(g0_sec "$log" manifest | grep '^manifest: ' | tail -n 1)
+	if g0_sec "$log" manifest | grep -qx 'manifest rc=0' && printf '%s\n' "$last" | grep -q '^manifest: ok'; then
+		echo "inputs $last [ok]"
+	else
+		echo "inputs manifest --check [FAIL: ${last:-no manifest line}]"
+	fi
+	n=$(g0_sec "$log" ids | grep -c .)
+	if [ "$n" -eq "$G0_EXPECT" ]; then
+		echo "inputs kc_scn list: $n scenario ids [ok]"
+	else
+		echo "inputs kc_scn list [FAIL: $n scenario ids, expected $G0_EXPECT]"
+	fi
+}
+
+# ---- stage 2: selftest ------------------------------------------------------------------------------------------------------------------
+# g0_selftest_one <test_*.py>: one noble job for one kc_ref test file; the verdict goes to $LOG/<job>.verdict ("ok" or the last line)
+g0_selftest_one() {
+	local f=$1 stem job last
+	stem=${f%.py}; stem=${stem#test_}
+	job=${GP}g0-self-$stem
+	bash host/tools/kc_ref/kc_noble.sh --name "$job" --cpus 2 --time 25 -- "python -m unittest discover -s host/tools/kc_ref -p \"$f\"" > "$LOG/$job.out" 2>&1
+	last=$(grep -v '^[[:space:]]*$' "$LOG/$job.out" | tail -n 1)
+	printf '%s\n' "$last" > "$LOG/$job.verdict"
+}
+
+stage_G0_selftest() {
+	local f files nfiles job last out rc
+	files=$(cd host/tools/kc_ref && ls test_*.py | LC_ALL=C sort)
+	nfiles=$(printf '%s\n' "$files" | grep -c .)
+	if [ "${DRY:-0}" = 1 ]; then
+		echo "+ jogelab-py.sh --name ${GP}g0-self-cmp --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p test_*.py"
+		echo "+ jogelab-py.sh --name ${GP}g0-self-neg --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite"
+		for f in $files; do echo "+ kc_noble.sh --name ${GP}g0-self-$(printf %s "${f%.py}" | sed s/^test_//) --cpus 2 --time 25 -- python -m unittest discover -s host/tools/kc_ref -p $f"; done
+		echo "+ bash host/tools/kc_gate/test_check_paths.sh"
+		echo "+ bash host/tools/kc_gate/test_gate.sh"
+		return 0
+	fi
+	if [ "$nfiles" -ne 10 ]; then
+		echo "selftest kc_ref [FAIL: $nfiles test files in host/tools/kc_ref, expected 10]"
+		return 0
+	fi
+	# the ten sandbox jobs, four at a time, in the background; the other checks run meanwhile
+	export -f g0_selftest_one
+	export LOG GP
+	( printf '%s\n' "$files" | xargs -P 4 -n 1 bash -c 'g0_selftest_one "$0"' ) &
+	local bgpid=$!
+
+	job=${GP}g0-self-cmp
+	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p 'test_*.py' > "$LOG/$job.out" 2> "$LOG/$job.err"
+	rc=$?
+	last=$(grep -v '^[[:space:]]*$' "$LOG/$job.out" | tail -n 1)
+	if [ "$rc" -eq 0 ] && [ "$last" = OK ]; then
+		echo "selftest kc_cmp unit tests: $(grep -h '^Ran ' "$LOG/$job.out" | tail -n 1) OK [ok]"
+	else
+		tail -n 12 "$LOG/$job.out" | sed 's/^/    /'
+		echo "selftest kc_cmp unit tests [FAIL: exit $rc, last line '$last']"
+	fi
+
+	job=${GP}g0-self-neg
+	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite > "$LOG/$job.out" 2> "$LOG/$job.err"
+	rc=$?
+	last=$(grep -v '^[[:space:]]*$' "$LOG/$job.out" | tail -n 1)
+	if [ "$rc" -eq 0 ] && [ "$last" = "neg-suite: ok (36 mutations rejected, self-compare pass)" ]; then
+		echo "selftest $last [ok]"
+	else
+		tail -n 12 "$LOG/$job.out" | sed 's/^/    /'
+		echo "selftest neg-suite [FAIL: exit $rc, last line '$last']"
+	fi
+
+	out=$(bash host/tools/kc_gate/test_check_paths.sh 2>&1); rc=$?
+	last=$(printf '%s\n' "$out" | tail -n 1)
+	if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^check_paths tests: ok ('; then
+		echo "selftest $last [ok]"
+	else
+		printf '%s\n' "$out" | tail -n 8 | sed 's/^/    /'
+		echo "selftest test_check_paths.sh [FAIL: exit $rc, last line '$last']"
+	fi
+	out=$(bash host/tools/kc_gate/test_gate.sh 2>&1); rc=$?
+	last=$(printf '%s\n' "$out" | tail -n 1)
+	if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^gate tests: ok ('; then
+		echo "selftest $last [ok]"
+	else
+		printf '%s\n' "$out" | tail -n 8 | sed 's/^/    /'
+		echo "selftest test_gate.sh [FAIL: exit $rc, last line '$last']"
+	fi
+
+	wait "$bgpid"
+	for f in $files; do
+		job=${GP}g0-self-$(printf '%s' "${f%.py}" | sed 's/^test_//')
+		last=$(cat "$LOG/$job.verdict" 2>/dev/null || echo "no verdict")
+		if [ "$last" = OK ]; then
+			echo "selftest kc_ref $f: $(grep -h '^Ran ' "$LOG/$job.out" | tail -n 1) OK [ok]"
+		else
+			tail -n 12 "$LOG/$job.out" 2>/dev/null | sed 's/^/    /'
+			echo "selftest kc_ref $f [FAIL: last line '$last']"
+		fi
+	done
+}
+
+# ---- stage 3: virtual ---------------------------------------------------------------------------------------------------------------------
+# g0_run1_complete <GW>: every scenario has the channel file m.jsonl, meta.json and t.tape.jsonl below <GW>/run1 (one ssh, text tests only)
+g0_run1_complete() {
+	local ids
+	ids=$(g0_ids | tr '\n' ' ')
+	$G0_SSH jogelab "for id in $ids; do test -f $1/run1/\$id/m.jsonl && test -f $1/run1/\$id/meta.json && test -f $1/run1/\$id/t.tape.jsonl || exit 1; done" > /dev/null 2>&1
+}
+
+stage_G0_virtual() {
+	local GW r log id total=0 s last n bad fl batches=0
+	GW=$(g0_gw)
+	for r in 1 2 3; do
+		log=$LOG/virtual-r$r.out
+		# run1 is the committed reference (host/test/kc/ref links to it and refs.sha256 hashes its files), and its m.jsonl is not byte-reproducible:
+		# the raw arrival position `fo` of a record across the queues is thread timing, so a regenerated run1 can never equal the committed hash and
+		# stage 8 would fail. A complete run1 is therefore kept (runs 2 and 3 are compared with it); --force (FORCE=1) regenerates it, after which
+		# the controller refreshes refs.sha256.
+		if [ "$r" = 1 ] && [ "${FORCE:-0}" != 1 ] && [ "${DRY:-0}" != 1 ] && g0_run1_complete "$GW"; then
+			echo "virtual run 1: the $G0_EXPECT references of $GW/run1 are kept (--force regenerates them) [ok]"
+			continue
+		fi
+		g0_run "$log" bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$GW/run$r" --jobs 4 --tag "r$r"
+		batches=$((batches + 1))
+		[ "${DRY:-0}" = 1 ] && continue
+		last=$(tail -n 1 "$log")
+		if [ "$(printf '%s\n' "$last" | sed -n "s/^kc_ref_all: $G0_EXPECT ok, 0 failed, [0-9]* s\$/yes/p")" = yes ]; then
+			s=$(printf '%s\n' "$last" | sed 's/.*, \([0-9]*\) s$/\1/')
+			total=$((total + s))
+			echo "virtual run $r: $last [ok]"
+		else
+			grep 'FAIL' "$log" | head -n 8 | sed 's/^/    /'
+			echo "virtual run $r [FAIL: batch runner ended '$last']"
+			return 0
+		fi
+	done
+	g0_nj "${GP}g0-vcmp" --cpus 4 --mem 6000 --time 15 -- "GW=$GW
+$G0_PRE
+$G0_VCMP"
+	[ "${DRY:-0}" = 1 ] && { echo "+ ln -sfn $GW/run1 host/test/kc/ref"; echo "+ rsync of every t.tape.jsonl into host/test/kc/tape/<id>.tape.jsonl"; return 0; }
+	log=$LOG/${GP}g0-vcmp.out
+	bad=0
+	for id in $(g0_ids); do
+		fl=0
+		for n in 2 3; do
+			if ! g0_sec "$log" vcmp | grep -qx "vcmp $id.$n rc=0"; then
+				fl=1
+				g0_sec "$log" vcmp | grep "^vcmpdetail $id.$n " | sed 's/^vcmpdetail /    /'
+				echo "virtual $id [FAIL: run $n differs from run 1 ($(g0_sec "$log" vcmp | grep "^vcmp $id.$n " | sed 's/^vcmp [^ ]* //' | head -n 1))]"
+			fi
+		done
+		[ "$fl" = 0 ] && echo "virtual $id 3 runs identical [ok]"
+	done
+	# the throughput line (Q9): one batch of 28 jobs per run that was made
+	echo "virtual throughput: $((batches * G0_EXPECT)) runs in $total s at jobs=4 [ok]"
+	# the references stay on the cluster: host/test/kc/ref is a link to run1 (it dangles on the laptop); the tapes come back as real files
+	if [ -d host/test/kc/ref ] && [ ! -L host/test/kc/ref ]; then
+		echo "virtual refs [FAIL: host/test/kc/ref is a directory, not a link; remove it]"
+		return 0
+	fi
+	ln -sfn "$GW/run1" host/test/kc/ref
+	echo "virtual host/test/kc/ref -> $GW/run1 [ok]"
+	mkdir -p host/test/kc/tape
+	n=0
+	for id in $(g0_ids); do
+		if $G0_SSH jogelab test -f "$GW/run1/$id/t.tape.jsonl" && rsync -a -e "$G0_SSH" "jogelab:$GW/run1/$id/t.tape.jsonl" "host/test/kc/tape/$id.tape.jsonl"; then
+			n=$((n + 1))
+		else
+			echo "virtual tape $id [FAIL: cannot copy $GW/run1/$id/t.tape.jsonl]"
+		fi
+	done
+	if [ "$n" -eq "$G0_EXPECT" ]; then
+		echo "virtual $n tapes in host/test/kc/tape [ok]"
+	else
+		echo "virtual tapes [FAIL: $n of $G0_EXPECT tapes copied]"
+	fi
+}
+
+# ---- stage 4: real ------------------------------------------------------------------------------------------------------------------------
+stage_G0_real() {
+	local GW job log id k bad ACC pairs ids_sorted n w1 d
+	GW=$(g0_gw)
+	for job in m cw; do
+		local sel='^m[0-9]' reset=1    # the first job clears the screens of an earlier run: a stale screen.json must never stand in for a dead job
+		[ "$job" = cw ] && { sel='-v ^m[0-9]'; reset=; }
+		g0_nj "${GP}g0-real-$job" --cpus 4 --time 25 -- "GW=$GW
+SEL='$sel'
+RESET='$reset'
+$G0_PRE
+$G0_REAL" || return 0
+		[ "${DRY:-0}" = 1 ] && continue
+		log=$LOG/${GP}g0-real-$job.out
+		g0_sec "$log" real | grep '^screen '
+		for id in $(g0_sec "$log" real | sed -n 's/^screen-rc \([^ ]*\) .*/\1/p'); do
+			k=$(g0_sec "$log" real | grep -c "^screen $id seed [0-9]* ")
+			d=$(g0_sec "$log" real | sed -n "s/^screen-rc $id //p")
+			[ "$d" = 0 ] || echo "real $id [FAIL: screen.py exit $d]"
+			[ "$k" -eq 5 ] || echo "real $id [FAIL: $k of 5 seeds screened]"
+		done
+	done
+	ACC=host/test/kc/out/${GP}g0-acc
+	if [ "${DRY:-0}" != 1 ]; then rm -rf "$ACC"; fi
+	g0_nj "${GP}g0-acc" --fetch "out:$ACC" -- "GW=$GW
+rm -rf \$KC_WORK/out/*
+mkdir -p \$KC_WORK/out
+python host/tools/kc_ref/kc_scn.py list host/test/kc/scenarios > \$KC_WORK/out/ids.txt && python host/tools/kc_ref/screen.py summarize --screens \$GW/screen --out \$KC_WORK/out/acceptance.json > \$KC_WORK/out/acc.lines && cat \$KC_WORK/out/acc.lines
+rc=\$?
+if [ -f host/test/kc/acceptance.json ]; then python host/tools/kc_ref/screen.py summarize --committed host/test/kc/acceptance.json > \$KC_WORK/out/committed.lines || rc=1; fi
+exit \$rc" || return 0
+	g0_nj "${GP}g0-r4" -- "GW=$GW
+$G0_PRE
+$G0_R4" || return 0
+	[ "${DRY:-0}" = 1 ] && return 0
+
+	# the acceptance summary must cover exactly the ids of kc_scn.py list (first-run and compare path alike)
+	pairs=$(sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/\1 \2/p' "$ACC/acc.lines" 2>/dev/null | LC_ALL=C sort)
+	n=$(printf '%s\n' "$pairs" | grep -c .)
+	ids_sorted=$(LC_ALL=C sort "$ACC/ids.txt" 2>/dev/null)
+	if [ "$n" -ne "$G0_EXPECT" ] || [ "$(printf '%s\n' "$pairs" | cut -d' ' -f1)" != "$ids_sorted" ]; then
+		echo "real acceptance [FAIL: $n of $G0_EXPECT scenarios screened]"
+		return 0
+	fi
+	if [ ! -f host/test/kc/acceptance.json ]; then
+		cp "$ACC/acceptance.json" host/test/kc/acceptance.json
+		echo "real host/test/kc/acceptance.json written from this run (first run) [ok]"
+	else
+		bad=$(diff <(sed -n 's/^committed \(.*\)$/\1/p' "$ACC/committed.lines" | LC_ALL=C sort) <(printf '%s\n' "$pairs") | sed -n 's/^[<>] \([^ ]*\) .*/\1/p' | LC_ALL=C sort -u)
+		if [ -n "$bad" ]; then
+			for id in $bad; do echo "real acceptance [FAIL: acceptance verdict differs: $id]"; done
+			return 0
+		fi
+		echo "real committed acceptance.json verdicts equal this run's [ok]"
+	fi
+	sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/acceptance \1 \2 [ok]/p' "$ACC/acc.lines"
+	w1=$(printf '%s\n' "$pairs" | sed -n 's/^w1 //p')
+	if [ "$w1" = accepted ]; then
+		echo "real w1 accepted [ok]"
+	else
+		echo "real w1 [FAIL: w1 not accepted]"
+	fi
+	log=$LOG/${GP}g0-r4.out
+	if g0_sec "$log" r4 | grep -q '^kc_cmp: PASS' && grep -q '^r4 rc=0$' "$log"; then
+		echo "real w1 vs R4 t4.serial class-equal [ok]"
+	else
+		g0_sec "$log" r4 | head -n 12 | sed 's/^/    /'
+		echo "real w1 vs R4 t4.serial [FAIL: not class-equal, SPEC 11 call 4 applies]"
+	fi
+}
+
+# ---- stage 5: roundtrip -----------------------------------------------------------------------------------------------------------------
+stage_G0_roundtrip() {
+	local GW log id n
+	GW=$(g0_gw)
+	g0_nj "${GP}g0-rt" --cpus 4 --time 10 -- "GW=$GW
+$G0_PRE
+$G0_RT" || return 0
+	[ "${DRY:-0}" = 1 ] && return 0
+	log=$LOG/${GP}g0-rt.out
+	g0_sec "$log" rt | grep '^roundtrip '
+	n=$(g0_sec "$log" rt | grep -c '^roundtrip .* \[ok\]$')
+	if [ "$n" -ne "$G0_EXPECT" ]; then
+		echo "roundtrip [FAIL: $n of $G0_EXPECT scenarios round-tripped]"
+	fi
+	if ! g0_sec "$log" rt | grep -q '^roundtrip w1: 215 + 2 python messages'; then
+		echo "roundtrip w1 [FAIL: the line '215 + 2 python messages' is missing]"
+	fi
+}
+
+# ---- stage 6: rounding ------------------------------------------------------------------------------------------------------------------
+stage_G0_rounding() {
+	local GW log pair id b e m k=0 worse="" better="" f2 flag=0
+	GW=$(g0_gw)
+	g0_nj "${GP}g0-rnd" --cpus 4 --time 15 -- "GW=$GW
+$G0_PRE
+$G0_RND" || return 0
+	[ "${DRY:-0}" = 1 ] && return 0
+	log=$LOG/${GP}g0-rnd.out
+	for pair in w1:t4 w1_r2f0.5:t4 w1_r2f2.5:t4 w1_gap0.02:gap0.02 w1_gap0.5:gap0.5 w1_gap2.0:gap2.0; do
+		id=${pair%%:*}; b=${pair#*:}
+		e=$(g0_sec "$log" rnd | sed -n "s/^rnd $id $b exact \(.*\)\$/\1/p" | head -n 1)
+		m=$(g0_sec "$log" rnd | sed -n "s/^rnd $id $b ms \(.*\)\$/\1/p" | head -n 1)
+		case $e$m in
+			*ERR* | "")
+				g0_sec "$log" rnd | grep "^rnddetail $id " | sed 's/^rnddetail /    /'
+				echo "rounding $id [FAIL: no diff-lines value (exact '${e:-none}', ms '${m:-none}') against $b.serial]"
+				flag=1; continue ;;
+		esac
+		k=$((k + 1))
+		echo "rounding $id exact: $e differing lines, ms: $m differing lines [ok]"
+		[ "$m" -lt "$e" ] && [ -z "$better" ] && better=$id
+		case $id in w1_gap0.5) f2=3 ;; *) f2=0 ;; esac
+		[ "$e" -gt "$f2" ] && [ -z "$worse" ] && worse=$id
+	done
+	[ "$flag" = 1 ] && return 0
+	if [ -n "$better" ]; then
+		echo "rounding verdict [FAIL: ms better on $better]"
+	elif [ "$k" -ne 6 ]; then
+		echo "rounding verdict [FAIL: $k of 6 baselines]"
+	elif [ -n "$worse" ]; then
+		echo "rounding verdict [FAIL: exact rule worse than F2 on $worse]"
+	else
+		echo "rounding verdict: exact <= ms on $k of 6 baselines [ok]"
+	fi
+}
+
+# ---- stage 7: sensitivity ---------------------------------------------------------------------------------------------------------------
+# g0_sens_one <variant>: one noble job
+g0_sens_one() {
+	local v=$1 GW
+	GW=$(g0_gw)
+	bash host/tools/kc_ref/kc_noble.sh --name "${GP}g0-sens-$v" --cpus 4 --time 25 -- "GW=$GW
+V=$v
+$G0_PRE
+$G0_SENS" > "$LOG/${GP}g0-sens-$v.out" 2>&1
+	echo $? > "$LOG/${GP}g0-sens-$v.rc"
+}
+
+stage_G0_sensitivity() {
+	local v log id n r s kind
+	local variants="fma pow2mul sumnaive all record"
+	if [ "${DRY:-0}" = 1 ]; then
+		for v in $variants; do echo "+ kc_noble.sh --name ${GP}g0-sens-$v --cpus 4 --time 25 -- <variant $v, every scenario, compare m and m2 against run1>"; done
+		return 0
+	fi
+	if [ ! -f host/test/kc/acceptance.json ]; then
+		echo "sensitivity [FAIL: host/test/kc/acceptance.json is missing (stage 4 writes it)]"
+		return 0
+	fi
+	export -f g0_sens_one g0_gw
+	export LOG GP G0_CL G0_PRE G0_SENS
+	rm -f "$LOG"/${GP}g0-sens-*.rc
+	printf '%s\n' $variants | xargs -P 2 -n 1 bash -c 'g0_sens_one "$0"'
+	for v in $variants; do
+		log=$LOG/${GP}g0-sens-$v.out
+		if [ "$(cat "$LOG/${GP}g0-sens-$v.rc" 2>/dev/null)" != 0 ]; then
+			tail -n 12 "$log" | sed 's/^/    /'
+			echo "sensitivity $v [FAIL: job ${GP}g0-sens-$v exit $(cat "$LOG/${GP}g0-sens-$v.rc" 2>/dev/null || echo none)]"
+			continue
+		fi
+		n=$(g0_sec "$log" sens | grep -c "^sens $v ")
+		if [ "$n" -ne "$G0_EXPECT" ]; then
+			echo "sensitivity $v [FAIL: $n of $G0_EXPECT scenarios ran]"
+			continue
+		fi
+		g0_sec "$log" sens | grep "^sens $v " | while read -r _ _ id r1 r2 s; do
+			case "$r1 $r2" in
+				"run=0 cmp=0") kind=equals ;;
+				*) kind="differs ($r1 $r2)" ;;
+			esac
+			if [ "$kind" = equals ]; then
+				if [ "$s" = excluded ]; then echo "sensitivity $id $v equals base (excluded, informational) [ok]"; else echo "sensitivity $id $v equals base [ok]"; fi
+			elif [ "$s" = excluded ]; then
+				echo "sensitivity $id $v $kind from base (excluded, informational) [ok]"
+			else
+				g0_sec "$log" sens | grep "^sensdetail $v $id " | sed 's/^sensdetail [^ ]* /    /'
+				echo "sensitivity $id $v [FAIL: $v $kind from base on $id ($s)]"
+			fi
+		done
+	done
+}
+
+# ---- stage 8: manifest --------------------------------------------------------------------------------------------------------------------
+# The manifest operation runs on the job's own copy of host/test/kc/refs.sha256 (the layout of a manifest is derived from its path:
+# <host>/test/kc/refs.sha256; a copy below $KC_WORK/out would look for ref/, tape/ and scenarios/ there), and the result is copied to
+# $KC_WORK/out for --fetch; the committed file on the laptop is never touched.
+stage_G0_manifest() {
+	local M=host/test/kc/out/${GP}g0-manifest
+	if [ "${DRY:-0}" != 1 ]; then rm -rf "$M"; fi
+	g0_nj "${GP}g0-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --fetch "out:$M" -- "rm -rf \$KC_WORK/out/*
+mkdir -p \$KC_WORK/out
+python host/tools/kc_cmp/kc_cmp.py manifest --update --inputs \$KC_INPUTS && cp host/test/kc/refs.sha256 \$KC_WORK/out/refs.sha256" || return 0
+	[ "${DRY:-0}" = 1 ] && { echo "+ cmp host/test/kc/refs.sha256 $M/refs.sha256"; return 0; }
+	if cmp -s host/test/kc/refs.sha256 "$M/refs.sha256"; then
+		echo "manifest update byte-identical [ok]"
+	else
+		diff host/test/kc/refs.sha256 "$M/refs.sha256" | head -n 10 | sed 's/^/    /'
+		echo "manifest update [FAIL: refs.sha256 differs after --update]"
+	fi
+}

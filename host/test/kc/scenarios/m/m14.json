@@ -1,0 +1,12 @@
+{
+  "id": "m14",
+  "title": "M204 S, M204 P T, SET_VELOCITY_LIMIT with VELOCITY, ACCEL, SQUARE_CORNER_VELOCITY, feed up to 150 mm/s",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare1.kcfg"},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "m14.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}

@@ -1,0 +1,12 @@
+{
+  "id": "m07",
+  "title": "E retract 2 mm at 40 mm/s, unretract at 25 mm/s (relative E, plain G1)",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare1.kcfg"},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "m07.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}

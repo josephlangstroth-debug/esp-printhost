@@ -1,0 +1,28 @@
+# T15: bed_mesh style yields (pause(monotonic + 6 ms)) in a long job interleaved with a periodic timer and a one-shot callback
+clock 0.0
+timer JOB @0.010 BJOB
+timer HEAT @0.012 BHEAT
+timer STOP @0.050 BSTOP
+cb ONESHOT @0.025 BONE
+body BJOB
+log job-start
+pause m+0.006
+log job-y1
+pause m+0.006
+log job-y2
+pause m+0.006
+log job-y3
+return never
+end_body
+body BHEAT
+log heat
+return +0.010
+end_body
+body BONE
+log oneshot
+result done
+end_body
+body BSTOP
+end
+return never
+end_body
