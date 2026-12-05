@@ -1,6 +1,13 @@
 // ESP32-S3 In-Memory StreamBuffer Console + On-Chip Klipper MCU Runner
 // Bridges the on-chip Klipper Host (Core 0/1) directly to the Klipper C MCU (Core 1)
 // with microsecond wakeup and non-rebooting soft reset support.
+//
+// Copyright (C) 2017-2021  Kevin O'Connor <kevin@koconnor.net>
+// Copyright (C) 2024  Nikhil Robinson <nikhil@techprogeny.com>
+// Derived from Klipper's src/linux/console.c (Kevin O'Connor) by way of the board/console.c of
+// github.com/nikhil-robinson/klipper_esp32 (Nikhil Robinson), and rewritten here for the on-chip host.
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"

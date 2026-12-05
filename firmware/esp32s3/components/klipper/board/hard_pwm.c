@@ -1,5 +1,6 @@
 // Hardware PWM control
 //
+// Copyright (C) 2019  Janne Grunau <janne-3d@jannau.net>
 // Copyright (C) 2024  Nikhil Robinson <nikhil@techprogeny.com>
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
