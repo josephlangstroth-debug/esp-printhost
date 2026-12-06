@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Self-test of neg_suite.py and `kc_cmp.py neg-suite` (contract 5.2: 36 mutations of an invented stream). Stdlib only; runs natively:
+# Self-test of neg_suite.py and `kc_cmp.py neg-suite` (contract 5.2 and 5.5: 42 mutations of an invented stream). Stdlib only; runs natively:
 #   JP --name s2-p0-neg -- python3 -I -m unittest discover -s host/tools/kc_cmp -p 'test_neg_suite.py'
 import contextlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -11,6 +12,7 @@ from unittest import mock
 
 import kc_chan
 import kc_cmp
+import manifest
 import neg_suite
 import rules
 
@@ -36,6 +38,12 @@ def tree(d):
     return out
 
 
+def rows(d, fname):
+    """The parsed lines of a JSON-lines file of the invented stream."""
+    with open(os.path.join(d, fname), encoding='ascii') as f:
+        return [json.loads(ln) for ln in f.read().split('\n')[:-1]]
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='kc_neg_test-')
@@ -54,17 +62,18 @@ class Case(unittest.TestCase):
     # ---- the table ---------------------------------------------------------------------------------------------------------------
 
     def test_ids_and_names_follow_contract(self):
-        self.assertEqual([m[0] for m in neg_suite.MUTATIONS], ['N%02d' % i for i in range(1, 37)])
+        self.assertEqual([m[0] for m in neg_suite.MUTATIONS], ['N%02d' % i for i in range(1, 43)])
         self.assertEqual(neg_suite.MUTATIONS[19][1], 'a 64-bit clock re-encoded with a 32-bit VLQ')
         self.assertEqual(neg_suite.MUTATIONS[29][1], 'stale manifest item')
         self.assertEqual(neg_suite.MUTATIONS[0][1], 'changed value in S')
-        self.assertEqual(len(set(m[1] for m in neg_suite.MUTATIONS)), 36)
+        self.assertEqual(len(set(m[1] for m in neg_suite.MUTATIONS)), 42)
         self.assertTrue(all(callable(m[2]) for m in neg_suite.MUTATIONS))
 
     def test_expected_tags(self):
         want = {'N12': 'P3 clock', 'N13': 'P3 clock', 'N20': 'P1 payload', 'N23': 'P5 derived', 'N24': 'P5 derived', 'N25': 'P6 rpi',
                 'N26': 'P6 rpi', 'N27': 'P4 allow', 'N28': 'P4 allow', 'N29': 'P4 allow', 'N30': 'STALE', 'N31': 'T tape',
-                'N32': 'T tape', 'N33': 'E events', 'N34': 'S status', 'N35': 'K text'}
+                'N32': 'T tape', 'N33': 'E events', 'N34': 'S status', 'N35': 'K text', 'N37': 'CFG settings', 'N38': 'CFG settings',
+                'N39': 'CFG settings', 'N40': 'CFG settings', 'N41': 'OBJ objects', 'N42': 'OBJ objects'}
         for mid, tag in want.items():
             self.assertEqual(expected_of(mid), tag, mid)
 
@@ -72,7 +81,7 @@ class Case(unittest.TestCase):
 
     def test_suite_passes_and_prints_line(self):
         rc, out = run(['neg-suite'])
-        self.assertEqual((rc, out.strip()), (0, 'neg-suite: ok (36 mutations rejected, self-compare pass)'))
+        self.assertEqual((rc, out.strip()), (0, 'neg-suite: ok (42 mutations rejected, self-compare pass)'))
 
     def test_out_dir_keeps_the_reference_and_every_mutation(self):
         out_dir = os.path.join(self.tmp, 'keep')
@@ -191,7 +200,7 @@ class Case(unittest.TestCase):
         m2 = kc_chan.read_channel(os.path.join(ref, 'm2.jsonl'))
         self.assertEqual([(r['name'], r['args']) for r in m2], [('allocate_oids', [['count', 0]]), ('finalize_config', [['crc', 3912464276]])])
         self.assertEqual(sum(1 for r in recs if r['name'] == 'queue_digital_out' and r['phase'] == 'C'), 2)
-        for ch in ('t.tape.jsonl', 'e.jsonl', 'k.jsonl', 's.jsonl', 'allow.json', 'meta.json'):
+        for ch in ('t.tape.jsonl', 'e.jsonl', 'k.jsonl', 's.jsonl', 'settings.jsonl', 'objects.jsonl', 'allow.json', 'meta.json'):
             self.assertTrue(os.path.isfile(os.path.join(ref, ch)), ch)
         self.assertEqual(run(['self', '--ref', ref])[0], 0)                   # canonical: i, cls and the class order are right
 
@@ -240,6 +249,43 @@ class Case(unittest.TestCase):
         import struct
         bits = lambda h: struct.unpack('<q', struct.pack('<d', float.fromhex(h)))[0]
         self.assertEqual(bits(g) - bits(r), 1)
+
+    def test_stream_settings_and_objects_files(self):
+        ref = self.stream()
+        self.assertEqual(rows(ref, 'settings.jsonl'), [
+            {'i': 0, 'sec': 'mcu', 'opt': 'serial', 'ty': 'str', 'val': '/dev/example', 'acc': 0, 'file': True},
+            {'i': 1, 'sec': 'mcu', 'opt': 'baud', 'ty': 'int', 'val': 250000, 'acc': 1, 'file': False},
+            {'i': 2, 'sec': 'stepper_x', 'opt': 'rotation_distance', 'ty': 'float', 'val': {'f': '0x1.4000000000000p+5'}, 'acc': 2, 'file': True}])
+        self.assertEqual(rows(ref, 'objects.jsonl'), [{'i': 0, 'name': 'gcode', 'cls': 'GCodeDispatch'}, {'i': 1, 'name': 'pins', 'cls': 'PrinterPins'},
+                                                      {'i': 2, 'name': 'mcu', 'cls': 'MCU'}])
+
+    def test_config_artifact_mutations_change_one_thing(self):
+        ref = self.stream()
+        want = {'N37': ('settings.jsonl', 'val', 1), 'N39': ('settings.jsonl', 'acc', 2), 'N40': ('settings.jsonl', 'file', 0),
+                'N42': ('objects.jsonl', 'cls', 2)}
+        for mid, (fname, key, line) in want.items():
+            _, got = self.mutated(mid)
+            a, b = rows(ref, fname), rows(got, fname)
+            self.assertEqual(len(a), len(b), mid)
+            self.assertEqual([k for k in range(len(a)) if a[k] != b[k]], [line], mid)
+            self.assertEqual([k for k in a[line] if a[line][k] != b[line][k]], [key], mid)
+        _, got = self.mutated('N38')
+        self.assertEqual(rows(got, 'settings.jsonl'), [r for r in rows(ref, 'settings.jsonl') if r['i'] != 1])
+        _, got = self.mutated('N41')
+        o = rows(ref, 'objects.jsonl')
+        self.assertEqual(rows(got, 'objects.jsonl'), [o[0], o[2], o[1]])
+        self.assertEqual(rows(got, 'settings.jsonl'), rows(ref, 'settings.jsonl'))            # the other file is untouched
+        self.assertEqual(rows(got, 'objects.jsonl')[1]['name'], 'mcu')
+
+    def test_the_manifest_keys_the_two_artifact_files_and_hashes_m_without_fo(self):
+        ref = self.stream()
+        keys = {ln.split('  ', 1)[1]: ln.split('  ', 1)[0] for ln in neg_suite.manifest_text(ref)[1:]}
+        self.assertEqual(sorted(keys), ['ref/neg/e.jsonl', 'ref/neg/k.jsonl', 'ref/neg/m.jsonl', 'ref/neg/m2.jsonl', 'ref/neg/meta.json',
+                                        'ref/neg/objects.jsonl', 'ref/neg/s.jsonl', 'ref/neg/settings.jsonl', 'tape/neg.tape.jsonl'])
+        self.assertEqual(keys['ref/neg/m.jsonl'], manifest.mjsonl_hash(os.path.join(ref, 'm.jsonl')))
+        self.assertEqual(keys['ref/neg/m2.jsonl'], manifest.mjsonl_hash(os.path.join(ref, 'm2.jsonl')))
+        self.assertEqual(keys['ref/neg/settings.jsonl'], manifest.file_hash(os.path.join(ref, 'settings.jsonl')))
+        self.assertEqual(keys['ref/neg/objects.jsonl'], manifest.file_hash(os.path.join(ref, 'objects.jsonl')))
 
 
 if __name__ == '__main__':

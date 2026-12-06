@@ -1,26 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""kc_cmp: the comparator of the kc reference harness (contract 5.2, SPEC 5.1). Standard library only; siblings rules, allow, manifest, kc_chan.
+"""kc_cmp: the comparator of the kc reference harness (contract 5.2, 5.4, 5.5, SPEC 5.1). Standard library only; siblings rules, allow, manifest, kc_chan.
 
-  kc_cmp.py compare   --ref <dir> --got <dir> [--channels m,m2,t,e,k,s] [--classes S,C,...] [--p1-only] [--diff-count]
+  kc_cmp.py compare   --ref <dir> --got <dir> [--channels m,m2,t,e,k,s,cfg,obj] [--classes S,C,...] [--cut config] [--p1-only] [--diff-count]
                       [--allow <allow.json>] [--gate Gn] [--manifest <refs.sha256>] [--context 20]
   kc_cmp.py self      --ref <dir>
   kc_cmp.py manifest  (--check | --update | --add <key>...) [--manifest <file>] [--inputs <dir>]
   kc_cmp.py normalise --dir <dir> --dict <dictionary file>
-  kc_cmp.py neg-suite [--out <dir>]      the 36 mutations of neg_suite.py: each must make compare fail; prints `neg-suite: ok (36 mutations rejected, self-compare pass)`
+  kc_cmp.py neg-suite [--out <dir>]      the 42 mutations of neg_suite.py: each must make compare fail; prints `neg-suite: ok (42 mutations rejected, self-compare pass)`
+  kc_cmp.py labels    [--cut config] --ref <dir>...      the distinct labels of the e.jsonl of each directory: `label <text>` lines in bytewise order,
+                      then `labels: <n> distinct`; with --cut config only the rows up to the first config_end row (a file without one: exit 4)
+  kc_cmp.py rekey-check --old <dir> --new <dir> [--ids a,b,...]      a pre-re-key reference directory against the regenerated one, per id:
+                      channels m, m2, k, s, t as `compare` does; e after dropping the rows load_hit, add_object, invoke, config_end of the
+                      new side and the `i` key of both; meta.json without its volatile keys; one line `kc_cmp rekey <id> [ok]` or
+                      `[FAIL: <tag>]` per id, then `kc_cmp: rekey PASS ids=<n>` or `kc_cmp: rekey FAIL (<n> ids)`
 
-`compare` reads only the channel files named by --channels (m.jsonl, m2.jsonl, t.tape.jsonl, e.jsonl, k.jsonl, s.jsonl) from directories that
-are already normalised (`normalise` first); meta.json is optional. Default channels: all six. A channel file absent on both sides is
-`kc_cmp <ch> absent on both [ok]`, on one side only exit 4; rule P6 applies only where m2 exists. Output: the tape first, then m, m2, e, k, s;
+`compare` reads only the channel files named by --channels (m.jsonl, m2.jsonl, t.tape.jsonl, e.jsonl, k.jsonl, s.jsonl, settings.jsonl for cfg,
+objects.jsonl for obj) from directories that are already normalised (`normalise` first); meta.json is optional. Default channels: all eight.
+A channel file absent on both sides is `kc_cmp <ch> absent on both [ok]` (channel m excepted, below), on one side only exit 4; rule P6 applies
+only where m2 exists. Channel m absent or empty on both sides is exit 4 (`malformed input: channel m is absent or empty on both sides`).
+Output: the tape first, then m, m2, e, k, s, cfg, obj;
 `kc_cmp <ch> <cls> <n>/<n> [ok]` or `... FAIL at class index <k>: ref `..` got `..` [FAIL: <tag>]` per class (a failing class is followed by
 indented context lines: the role of the oid, the position, the tape row and G-code line behind a Python-sent record, `--context` records of
 both sides), whole-channel rule lines, informational `[info]` lines (never decide), `diff-lines <n>` with --diff-count, and the verdict
-`kc_cmp: PASS channels=<..> classes=<..>` or `kc_cmp: FAIL (<n> failing rules)`.
+`kc_cmp: PASS channels=<the compared channels> [classes=<..> when m was compared] [cut=config]` or `kc_cmp: FAIL (<n> failing rules)`.
+The failure tags of the line channels are `T tape`, `E events`, `K text`, `S status`, `CFG settings`, `OBJ objects`.
 
 --p1-only: payload bytes and counts per class only (a side that comes from a raw serial file has no Python ints, clocks or queue ids).
 --classes: channels m and m2 are restricted to the named classes (per-class rules and lines only; P5, P6 and the partition check need every
-class and are skipped); a named class that is absent on both sides fails at class index 0 as `P2 count`, and so does a named class
-when channel m is requested and absent on both sides (the filter must never select nothing silently).
+class and are skipped); a named class that is absent on both sides fails at class index 0 as `P2 count`.
+--cut config: the config-phase compare of gate G4 (contract 5.4). It selects class C for m and m2 (an explicit --classes other than C is a
+usage error), the e rows up to and including the first `config_end` row of each side (a side without one is exit 4; the class column of the
+line is `cut`), the first K rows of k (K = the `k` field of that side's config_end row; a shorter file is exit 4; channel k needs channel e),
+and the whole files of cfg and obj; channels s and t have no cut and are a usage error.
 The reference directory is checked first against --manifest (default host/test/kc/refs.sha256 when that file exists; by default only a --ref
 under <manifest dir>/ref/ is checked, so a scratch run dir named like a scenario is not; "under" is the path as written, made absolute, with no
 link resolved, so host/test/kc/ref/<id> is checked although `ref` is a link to the cluster; an explicit --manifest checks any --ref): the
@@ -28,7 +40,7 @@ link resolved, so host/test/kc/ref/<id> is checked although `ref` is a link to t
 prints `STALE <key>`, an absent file `MISSING <key>`, exit 3.
 
 Exit codes: 0 pass; 1 differences; 2 usage; 3 stale reference or manifest; 4 malformed input (unparsable JSON, a channel file on one side
-only, an unknown class, a malformed manifest or allow file).
+only, an unknown class, a malformed manifest or allow file, channel m absent or empty, a cut without its config_end row, an id on one side only).
 """
 import os
 import sys
@@ -37,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 
 import allow as allow_mod  # noqa: E402
 import kc_chan  # noqa: E402
@@ -46,10 +59,17 @@ import rules  # noqa: E402
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 DEFAULT_ALLOW = os.path.join(ROOT, 'host', 'test', 'kc', 'allow.json')
 DEFAULT_MANIFEST = os.path.join(ROOT, 'host', 'test', 'kc', 'refs.sha256')
-FILES = {'m': 'm.jsonl', 'm2': 'm2.jsonl', 't': 't.tape.jsonl', 'e': 'e.jsonl', 'k': 'k.jsonl', 's': 's.jsonl'}
-CANON = ('m', 'm2', 't', 'e', 'k', 's')
-REPORT = ('t', 'm', 'm2', 'e', 'k', 's')
+FILES = {'m': 'm.jsonl', 'm2': 'm2.jsonl', 't': 't.tape.jsonl', 'e': 'e.jsonl', 'k': 'k.jsonl', 's': 's.jsonl',
+         'cfg': 'settings.jsonl', 'obj': 'objects.jsonl'}
+CANON = ('m', 'm2', 't', 'e', 'k', 's', 'cfg', 'obj')
+REPORT = ('t', 'm', 'm2', 'e', 'k', 's', 'cfg', 'obj')
 TAPE = FILES['t']
+CUT_LABEL = 'cut'                                       # the class column of the e and k lines under --cut config
+E_ADDED_BY_REKEY = frozenset(('load_hit', 'add_object', 'invoke', 'config_end'))     # the E row kinds the re-key adds (contract 5.3)
+LABEL_FIELDS = {'event_handler': 'owner', 'invoke': 'owner', 'gcode_cmd': 'owner', 'timer': 'owner',
+                'load_object': 'by', 'load_hit': 'by', 'add_object': 'by'}
+CHANNEL_NAMES = ', '.join(CANON)
+REKEY_TAG = re.compile(r'\[FAIL: ([^\]]+)\]\s*$')
 
 
 class Usage(Exception):
@@ -232,10 +252,54 @@ def _blocks(d):
         return None
 
 
+def _check_cut(cut, channels, classes):
+    """The usage rules of --cut config (contract 5.4, amendment 7); returns the classes the cut selects."""
+    if cut != 'config':
+        raise Usage('--cut takes config')
+    if 's' in channels or 't' in channels:
+        raise Usage('--cut config does not apply to channel s or t')
+    if 'k' in channels and 'e' not in channels:
+        raise Usage('--cut config needs channel e when k is compared')
+    if classes is not None and classes != ['C']:
+        raise Usage('--cut config selects class C only')
+    return ['C']
+
+
+def _config_end(side, lines):
+    """(index of the first config_end row, its `k`) of the lines of an e.jsonl; ChanError when there is none."""
+    for n, ln in enumerate(lines):
+        row = json.loads(ln)
+        if isinstance(row, dict) and row.get('ev') == 'config_end':
+            k = row.get('k')
+            if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+                raise kc_chan.ChanError('malformed input: the config_end row of %s e.jsonl has no count k' % side)
+            return n, k
+    raise kc_chan.ChanError('malformed input: %s e.jsonl has no config_end row' % side)
+
+
+def apply_cut(data, channels):
+    """Replace the e and k lines of `data` by the config-phase slices (contract 5.4); cfg, obj, m and m2 are not touched here."""
+    if 'e' not in channels:
+        return
+    er, eg = data['e'] if data['e'] is not None else ([], [])
+    (nr, kr), (ng, kg) = _config_end('ref', er), _config_end('got', eg)
+    data['e'] = (er[:nr + 1], eg[:ng + 1])
+    if 'k' not in channels:
+        return
+    kref, kgot = data['k'] if data['k'] is not None else ([], [])
+    for side, count, lines in (('ref', kr, kref), ('got', kg, kgot)):
+        if count > len(lines):
+            raise kc_chan.ChanError('malformed input: %s k.jsonl has %d lines, config_end says %d' % (side, len(lines), count))
+    if data['k'] is not None:
+        data['k'] = (kref[:kr], kgot[:kg])
+
+
 def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_path=None, gate=None, manifest=None, context=20,
-            canonical=False, strict_manifest=False):
+            canonical=False, strict_manifest=False, cut=None):
     """Returns (stdout lines, exit code). Raises Usage, Stale, kc_chan.ChanError, allow.AllowError, manifest.ManifestError."""
     out, nfail = [], 0
+    if cut is not None:
+        classes = _check_cut(cut, channels, classes)
     if manifest is not None:
         stale = manifest_mod.check_ref(manifest, ref, {FILES[c] for c in channels}, strict_manifest)
         if stale:
@@ -248,10 +312,12 @@ def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_p
             raise kc_chan.ChanError('channel %s: %s exists on the %s side only' % (ch, FILES[ch], 'ref' if er else 'got'))
         if er:
             data[ch] = (load_channel(ref, ch, canonical), load_channel(got, ch, canonical))
-        elif ch == 'm' and classes is not None:
-            data[ch] = ([], [])
         else:
             data[ch] = None
+    if 'm' in data and (data['m'] is None or not (data['m'][0] or data['m'][1])):
+        raise kc_chan.ChanError('malformed input: channel m is absent or empty on both sides')           # PH4
+    if cut is not None:
+        apply_cut(data, channels)
     patterns = []
     allow_errs = []
     if allow_path is None and os.path.isfile(DEFAULT_ALLOW):
@@ -290,13 +356,14 @@ def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_p
                     out.append('kc_cmp m info cross-queue timed order differs [info]')
         else:
             n, f, only_numbering = rules.compare_lines(ch, r, g, patterns if ch == 'k' else None)
+            column = CUT_LABEL if cut is not None and ch in ('e', 'k') else ''
             if f:
-                out.append(rules.format_failure(f))
+                out.append(rules.format_failure(f._replace(label=column)))
                 if only_numbering:
-                    out.append('kc_cmp %s %-3s differs only by numbering [info]' % (ch, ''))
+                    out.append('kc_cmp %s %-3s differs only by numbering [info]' % (ch, column))
                 nfail += 1
             else:
-                out.append(rules.ok_line(ch, '', n))
+                out.append(rules.ok_line(ch, column, n))
     br, bg = _blocks(ref), _blocks(got)
     if br is not None and bg is not None:
         out.append('kc_cmp info blocks ref %d got %d [info]' % (br, bg))
@@ -308,9 +375,127 @@ def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_p
     if nfail:
         out.append('kc_cmp: FAIL (%d failing rules)' % nfail)
         return out, 1
-    shown = ','.join(c for c in CANON if c in channels)
-    out.append('kc_cmp: PASS channels=%s%s' % (shown, '' if sizes is None else ' classes=' + ','.join(sizes)))
+    shown = ','.join(c for c in CANON if data.get(c) is not None)           # PH4: only the channels that were compared
+    out.append('kc_cmp: PASS channels=%s%s%s' % (shown, '' if sizes is None else ' classes=' + ','.join(sizes),
+                                                   '' if cut is None else ' cut=' + cut))
     return out, 0
+
+
+# ---- labels ---------------------------------------------------------------------------------------------------------------------
+
+def e_labels(d, cut):
+    """The set of labels named by the rows of d/e.jsonl (contract 5.5); with cut config only the rows up to the first config_end row."""
+    path = os.path.join(d, FILES['e'])
+    if not os.path.isfile(path):
+        raise kc_chan.ChanError('malformed input: %s has no e.jsonl' % d)
+    try:
+        lines = read_lines(path)
+    except OSError as e:
+        raise kc_chan.ChanError('malformed input: cannot read %s: %s' % (path, e))
+    found, ended = set(), False
+    for n, ln in enumerate(lines):
+        row = json.loads(ln)
+        if not isinstance(row, dict):
+            raise kc_chan.ChanError('malformed input: %s line %d is not an object' % (path, n + 1))
+        ev = row.get('ev')
+        field = LABEL_FIELDS.get(ev)
+        if field is not None:
+            found.add(row.get(field))
+        elif ev == 'send_event' and isinstance(row.get('handlers'), list):
+            found.update(row['handlers'])
+        elif ev == 'config_end':
+            ended = True
+            if cut:
+                break
+    if cut and not ended:
+        raise kc_chan.ChanError('malformed input: %s has no config_end row' % path)
+    return {x for x in found if isinstance(x, str)}
+
+
+def labels(dirs, cut):
+    """(stdout lines, exit code) of `kc_cmp.py labels`."""
+    union = set()
+    for d in dirs:
+        if not os.path.isdir(d):
+            raise Usage('%s is not a directory' % d)
+    for d in dirs:
+        union |= e_labels(d, cut)
+    ordered = sorted(union, key=lambda s: s.encode('utf-8'))
+    return ['label ' + x for x in ordered] + ['labels: %d distinct' % len(ordered)], 0
+
+
+# ---- rekey-check ----------------------------------------------------------------------------------------------------------------
+
+def _e_without(lines, drop_added):
+    """The rows of an e.jsonl without their `i` key, re-serialised; `drop_added` first drops the row kinds the re-key adds."""
+    out = []
+    for ln in lines:
+        row = json.loads(ln)
+        if isinstance(row, dict):
+            if drop_added and row.get('ev') in E_ADDED_BY_REKEY:
+                continue
+            row.pop('i', None)
+        out.append(json.dumps(row, separators=(',', ':'), ensure_ascii=True))
+    return out
+
+
+def _both_or_neither(old, new, name):
+    """Whether the file exists on both sides; ChanError when on one side only."""
+    a, b = os.path.isfile(os.path.join(old, name)), os.path.isfile(os.path.join(new, name))
+    if a != b:
+        raise kc_chan.ChanError('malformed input: %s exists on the %s side only (%s, %s)' % (name, 'old' if a else 'new', old, new))
+    return a
+
+
+def _first_tag(lines):
+    for ln in lines:
+        m = REKEY_TAG.search(ln) if ln.startswith('kc_cmp') else None
+        if m:
+            return m.group(1)
+    return 'compare'
+
+
+def rekey_id(old, new):
+    """The failure tag of one id (None when the new reference is the old one plus the allowed differences)."""
+    lines, rc = compare(old, new, ['m', 'm2', 'k', 's', 't'])
+    if rc != 0:
+        return _first_tag(lines)
+    if _both_or_neither(old, new, FILES['e']):
+        a = _e_without(read_lines(os.path.join(old, FILES['e'])), False)
+        b = _e_without(read_lines(os.path.join(new, FILES['e'])), True)
+        if a != b:
+            return 'E events'
+    if _both_or_neither(old, new, 'meta.json'):
+        try:
+            if manifest_mod.meta_hash(os.path.join(old, 'meta.json')) != manifest_mod.meta_hash(os.path.join(new, 'meta.json')):
+                return 'META'
+        except (ValueError, manifest_mod.Missing) as e:
+            raise kc_chan.ChanError('malformed input: %s' % e)
+    return None
+
+
+def rekey_check(old, new, ids):
+    """(stdout lines, exit code) of `kc_cmp.py rekey-check`; ids None means every directory of `old`, bytewise."""
+    for d in (old, new):
+        if not os.path.isdir(d):
+            raise Usage('%s is not a directory' % d)
+    if ids is None:
+        ids = sorted((n for n in os.listdir(old) if os.path.isdir(os.path.join(old, n))), key=lambda s: s.encode('utf-8', 'surrogateescape'))
+    for i in ids:
+        for side, top in (('old', old), ('new', new)):
+            if not os.path.isdir(os.path.join(top, i)):
+                raise kc_chan.ChanError('malformed input: id %s is not a directory of --%s' % (i, side))
+    out, failed = [], 0
+    for i in ids:
+        tag = rekey_id(os.path.join(old, i), os.path.join(new, i))
+        if tag is None:
+            out.append('kc_cmp rekey %s [ok]' % i)
+        else:
+            out.append('kc_cmp rekey %s [FAIL: %s]' % (i, tag))
+            failed += 1
+    if failed:
+        return out + ['kc_cmp: rekey FAIL (%d ids)' % failed], 1
+    return out + ['kc_cmp: rekey PASS ids=%d' % len(ids)], 0
 
 
 # ---- CLI --------------------------------------------------------------------------------------------------------------------------
@@ -330,6 +515,7 @@ def build_parser():
     c.add_argument('--got', required=True)
     c.add_argument('--channels', default=','.join(CANON))
     c.add_argument('--classes')
+    c.add_argument('--cut', choices=['config'], help='compare the config phase only (it selects class C; channels s and t cannot be cut)')
     c.add_argument('--p1-only', action='store_true')
     c.add_argument('--diff-count', action='store_true')
     c.add_argument('--allow')
@@ -348,8 +534,15 @@ def build_parser():
     n = sub.add_parser('normalise', help='canonical order, class and text for m.jsonl and m2.jsonl of a directory')
     n.add_argument('--dir', required=True)
     n.add_argument('--dict', required=True)
-    z = sub.add_parser('neg-suite', help='apply the 36 mutations of neg_suite.py to an invented stream; each must make compare fail')
+    z = sub.add_parser('neg-suite', help='apply the 42 mutations of neg_suite.py to an invented stream; each must make compare fail')
     z.add_argument('--out', help='keep the generated reference and mutated directories here; must be new, empty or a directory an earlier neg-suite run created (default: a temporary directory)')
+    lb = sub.add_parser('labels', help='the distinct labels of the e.jsonl of each directory')
+    lb.add_argument('--cut', choices=['config'], help='only the rows up to the first config_end row of each file')
+    lb.add_argument('--ref', required=True, nargs='+', metavar='DIR')
+    rk = sub.add_parser('rekey-check', help='compare a pre-re-key reference directory with the regenerated one')
+    rk.add_argument('--old', required=True)
+    rk.add_argument('--new', required=True)
+    rk.add_argument('--ids', help='comma-separated scenario ids (default: every directory of --old)')
     return p
 
 
@@ -375,6 +568,14 @@ def main(argv=None):
                 raise Usage('neg-suite --out: %s' % e)
             _emit(lines)
             return rc
+        if a.cmd == 'labels':
+            lines, rc = labels(a.ref, a.cut)
+            _emit(lines)
+            return rc
+        if a.cmd == 'rekey-check':
+            lines, rc = rekey_check(a.old, a.new, None if a.ids is None else _csv(a.ids, '--ids'))
+            _emit(lines)
+            return rc
         if a.cmd == 'manifest':
             mode = 'check' if a.check else 'update' if a.update else 'add'
             lines, rc = manifest_mod.run(mode, a.manifest, a.inputs, a.add or ())
@@ -392,7 +593,7 @@ def main(argv=None):
         channels = _csv(a.channels, '--channels')
         bad = [c for c in channels if c not in FILES]
         if bad:
-            raise Usage('unknown channel %s (m, m2, t, e, k, s)' % ','.join(bad))
+            raise Usage('unknown channel %s (%s)' % (','.join(bad), CHANNEL_NAMES))
         classes = None
         if a.classes is not None:
             classes = _csv(a.classes, '--classes')
@@ -412,7 +613,7 @@ def main(argv=None):
             raise Usage('cannot read %s' % a.manifest)
         manifest = a.manifest if a.manifest is not None else (DEFAULT_MANIFEST if os.path.isfile(DEFAULT_MANIFEST) else None)
         lines, rc = compare(a.ref, a.got, channels, classes, a.p1_only, a.diff_count, a.allow, a.gate, manifest, a.context,
-                             strict_manifest=a.manifest is not None)
+                             strict_manifest=a.manifest is not None, cut=a.cut)
         _emit(lines)
         return rc
     except Usage as e:

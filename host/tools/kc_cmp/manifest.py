@@ -3,7 +3,7 @@
 
   run(mode, manifest_path, inputs=None, keys=()) -> (stdout lines, exit code)     mode: 'check' | 'update' | 'add'
   check_ref(manifest_path, ref_dir) -> [line]                                     STALE/MISSING lines of one reference directory
-  tree_hash(top), file_hash(path), meta_hash(path), cmds_hash(path)
+  tree_hash(top), file_hash(path), meta_hash(path), mjsonl_hash(path), cmds_hash(path)
 
 The manifest is `# python 3.12.3` first, more `# <label>: <value>` header lines, then `<64 hex>  <key>` entries sorted bytewise by key.
 Layout: the manifest file lives in `<host>/test/kc/`; a repo key is a path below that directory (`ref/<id>/m.jsonl`, `tape/<id>.tape.jsonl`,
@@ -19,6 +19,9 @@ Hash definitions
                    symlink is hashed through the link), sorted bytewise by relative path, no leading `./`; the same as the `treehash`
                    function of host/tools/kc_ref/setup_inputs.sh (pinned by test_manifest.py), so `--check` agrees with inputs.sha256.
   meta.json        sha256 of the canonical JSON (sorted keys, compact) without `wall_s`, `blocks`, `drain_waited_ms`, `rss_kb`.
+  m.jsonl, m2.jsonl  (`mjsonl_hash`, keys `ref/<id>/m.jsonl` and `ref/<id>/m2.jsonl`) each line parsed as JSON, the key `fo` (the
+                   producer's position, which a re-run may change) removed, the line written again with
+                   `json.dumps(obj, separators=(',',':'), ensure_ascii=True)`, sha256 of the lines each followed by one `\\n`.
   <dict>#cmds      sha256 of the canonical JSON (sorted keys, compact, ASCII) of the object {commands, responses, config, enumerations}
                    taken from the dictionary file (the version string, which holds build time and host, is left out).
 
@@ -34,7 +37,8 @@ import re
 HEADER = '# python 3.12.3'
 VOLATILE = ('wall_s', 'blocks', 'drain_waited_ms', 'rss_kb')
 ENTRY = re.compile(r'^([0-9a-f]{64})  (\S.*)$')
-REF_FILES = ('m.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'meta.json')
+REF_FILES = ('m.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl', 'objects.jsonl', 'meta.json')
+MJSONL = ('m.jsonl', 'm2.jsonl')
 VENDORED = ('klipper_chelper', 'klipper_libm')
 INPUT_DIRS = ('owner', 'dict', 'baseline', 'klipper')
 DICT_PARTS = ('commands', 'responses', 'config', 'enumerations')
@@ -104,6 +108,28 @@ def meta_hash(path):
     return hashlib.sha256(_canon(obj)).hexdigest()
 
 
+def mjsonl_hash(path):
+    """Hash of an m or m2 channel file without the `fo` key of its lines (contract 5.5). ValueError for a line that is not JSON."""
+    try:
+        with open(path, 'rb') as f:
+            text = f.read().decode('utf-8')
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        raise Missing(path)
+    lines = text.split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
+    h = hashlib.sha256()
+    for n, line in enumerate(lines, 1):
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            raise ValueError('%s line %d is not JSON' % (path, n))
+        if isinstance(obj, dict):
+            obj.pop('fo', None)
+        h.update((json.dumps(obj, separators=(',', ':'), ensure_ascii=True) + '\n').encode('ascii'))
+    return h.hexdigest()
+
+
 def cmds_hash(path):
     obj = _json_file(path)
     if not isinstance(obj, dict) or any(p not in obj for p in DICT_PARTS):
@@ -151,6 +177,8 @@ def compute(key, lay):
         return file_hash(os.path.join(lay.host, key))
     if re.match(r'^ref/[^/]+/meta\.json$', key):
         return meta_hash(os.path.join(lay.kcdir, key))
+    if re.match(r'^ref/[^/]+/m2?\.jsonl$', key):
+        return mjsonl_hash(os.path.join(lay.kcdir, key))
     return file_hash(os.path.join(lay.kcdir, key))
 
 
@@ -177,7 +205,7 @@ def scan_keys(lay):
             out.append('tape/' + f)
     for c in listdir(os.path.join(lay.kcdir, 'scenarios')):
         for f in listdir(os.path.join(lay.kcdir, 'scenarios', c)):
-            if f.endswith('.json') and os.path.isfile(os.path.join(lay.kcdir, 'scenarios', c, f)):
+            if f.endswith(('.json', '.gcode')) and os.path.isfile(os.path.join(lay.kcdir, 'scenarios', c, f)):
                 out.append('scenarios/%s/%s' % (c, f))
     for f in listdir(os.path.join(lay.host, 'tools', 'kc_ref')):
         if f.endswith('.py') and os.path.isfile(os.path.join(lay.host, 'tools', 'kc_ref', f)):
@@ -351,7 +379,7 @@ def check_ref(manifest_path, ref_dir, wanted=(), strict=False):
                 out.append('MISSING %s' % key)
             continue
         try:
-            got = meta_hash(path) if name == 'meta.json' else file_hash(path)
+            got = meta_hash(path) if name == 'meta.json' else mjsonl_hash(path) if name in MJSONL else file_hash(path)
         except (ValueError, OSError, Missing):
             got = None
         if got != entries[key]:

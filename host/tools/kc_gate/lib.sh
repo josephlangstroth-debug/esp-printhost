@@ -28,6 +28,12 @@ KC_STAGES_G2="build replay twin lto aarch64 paths old"
 KC_STAGES_G3="build unit python cpp sanitizers crosscheck paths old"
 KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
 
+# Corpus pins (contract 8.4, D38): the scenario count, the number of kc_ref test files and the neg-suite mutation count; g0.sh and the
+# later gate scripts read these three, nothing else spells the numbers.
+KC_CORPUS_N=32
+KC_REF_TEST_FILES_N=12
+KC_NEG_N=42
+
 # gate id -> gate script file name
 kc_gate_script() {
 	case $1 in

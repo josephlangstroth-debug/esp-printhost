@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 import kc_cmp
+import manifest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEADER = '# python 3.12.3\n'
@@ -58,22 +59,22 @@ class ManifestCase(unittest.TestCase):
     # ---- operations ---------------------------------------------------------------------------------------------------------------
 
     def test_manifest_ops(self):
-        self.put('ref/x/m.jsonl', 'one\n')
+        self.put('ref/x/k.jsonl', 'one\n')
         self.put('scenarios/w/a.json', '{}\n')
-        rc, out = self.mf('--add', 'scenarios/w/a.json', 'ref/x/m.jsonl')                  # reverse order in, sorted out; creates the file
+        rc, out = self.mf('--add', 'scenarios/w/a.json', 'ref/x/k.jsonl')                  # reverse order in, sorted out; creates the file
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.text(), HEADER + '%s  ref/x/m.jsonl\n%s  scenarios/w/a.json\n' % (sha(b'one\n'), sha(b'{}\n')))
+        self.assertEqual(self.text(), HEADER + '%s  ref/x/k.jsonl\n%s  scenarios/w/a.json\n' % (sha(b'one\n'), sha(b'{}\n')))
         rc, out = self.mf('--check')
         self.assertEqual(rc, 0, out)
         self.assertEqual(out.splitlines()[-1], 'manifest: ok (2 keys checked, 0 unchecked)')
-        self.put('ref/x/m.jsonl', 'two\n')
+        self.put('ref/x/k.jsonl', 'two\n')
         rc, out = self.mf('--check')
         self.assertEqual(rc, 3)
-        self.assertIn('STALE ref/x/m.jsonl', out.splitlines())
+        self.assertIn('STALE ref/x/k.jsonl', out.splitlines())
         self.assertEqual(out.splitlines()[-1], 'manifest: FAIL (1 problems)')
-        rc, out = self.mf('--add', 'ref/x/m.jsonl')                                        # --add updates an existing key
+        rc, out = self.mf('--add', 'ref/x/k.jsonl')                                        # --add updates an existing key
         self.assertEqual(rc, 0)
-        self.assertIn('%s  ref/x/m.jsonl\n' % sha(b'two\n'), self.text())
+        self.assertIn('%s  ref/x/k.jsonl\n' % sha(b'two\n'), self.text())
         self.assertEqual(self.mf('--check')[0], 0)
         # an input: key without --inputs is UNCHECKED and does not fail
         before = self.text()
@@ -90,7 +91,7 @@ class ManifestCase(unittest.TestCase):
         # a first line other than '# python 3.12.3' fails
         with open(self.man, 'w') as f:
             f.write('# python 3.11.0\n')
-        for args in (['--check'], ['--update'], ['--add', 'ref/x/m.jsonl']):
+        for args in (['--check'], ['--update'], ['--add', 'ref/x/k.jsonl']):
             rc, out = self.mf(*args)
             self.assertEqual(rc, 4, args)
             self.assertIn("first line is not '# python 3.12.3'", out)
@@ -98,7 +99,7 @@ class ManifestCase(unittest.TestCase):
             f.write('')
         self.assertEqual(self.mf('--check')[0], 4)
         # --update on a consistent manifest leaves it byte-identical, and rewrites a changed entry
-        self.set_manifest('%s  ref/x/m.jsonl\n%s  scenarios/w/a.json\n' % (sha(b'two\n'), sha(b'{}\n')))
+        self.set_manifest('%s  ref/x/k.jsonl\n%s  scenarios/w/a.json\n' % (sha(b'two\n'), sha(b'{}\n')))
         same = self.text()
         rc, out = self.mf('--update')
         self.assertEqual((rc, self.text()), (0, same), out)
@@ -149,27 +150,79 @@ class ManifestCase(unittest.TestCase):
         self.assertEqual(self.mf('--check')[0], 3)
 
     def test_manifest_unkeyed(self):
-        self.put('ref/x/m.jsonl', 'a')
-        self.put('ref/x/m2.jsonl', 'a')
+        self.put('ref/x/m.jsonl', '{"i":0}\n')
+        self.put('ref/x/m2.jsonl', '{"i":0}\n')
         self.put('ref/x/k.jsonl', 'a')
         self.put('ref/x/meta.json', '{}')
+        self.put('ref/x/settings.jsonl', 'a')
+        self.put('ref/x/objects.jsonl', 'a')
         self.put('ref/x/t.tape.jsonl', 'a')                                                  # the tape copy is keyed as tape/<id>.tape.jsonl
         self.put('ref/x/random.txt', 'a')
         self.put('tape/x.tape.jsonl', 'a')
         self.put('scenarios/w/x.json', '{}')
-        self.put('scenarios/w/x.gcode', 'G28\n')
+        self.put('scenarios/w/x.gcode', 'G28\n')                                             # PH13: the G-code of a scenario is keyed too
+        self.put('scenarios/w/x.txt', 'a')
         self.set_manifest('')
         rc, out = self.mf('--check')
         self.assertEqual(rc, 3)
         lines = out.splitlines()
         self.assertEqual([ln for ln in lines if ln.startswith('UNKEYED')],
                          ['UNKEYED ref/x/k.jsonl', 'UNKEYED ref/x/m.jsonl', 'UNKEYED ref/x/m2.jsonl', 'UNKEYED ref/x/meta.json',
+                          'UNKEYED ref/x/objects.jsonl', 'UNKEYED ref/x/settings.jsonl', 'UNKEYED scenarios/w/x.gcode',
                           'UNKEYED scenarios/w/x.json', 'UNKEYED tape/x.tape.jsonl'])
-        self.assertEqual(self.mf('--add', 'ref/x/k.jsonl', 'ref/x/m.jsonl', 'ref/x/m2.jsonl', 'ref/x/meta.json', 'tape/x.tape.jsonl',
-                                 'scenarios/w/x.json')[0], 0)
+        self.assertEqual(self.mf('--add', 'ref/x/k.jsonl', 'ref/x/m.jsonl', 'ref/x/m2.jsonl', 'ref/x/meta.json', 'ref/x/objects.jsonl',
+                                 'ref/x/settings.jsonl', 'scenarios/w/x.gcode', 'tape/x.tape.jsonl', 'scenarios/w/x.json')[0], 0)
         self.assertEqual(self.mf('--check')[0], 0)
         self.assertEqual(self.mf('--update')[0], 0)                                         # --update never adds a key
-        self.assertEqual(len(self.text().splitlines()), 7)
+        self.assertEqual(len(self.text().splitlines()), 10)
+
+    def test_mjsonl_hash_ignores_fo_and_formatting(self):
+        a = self.put('ref/a/m.jsonl', '{"i":0,"fo":5,"name":"a"}\n{"i":1,"fo":9,"name":"b"}\n')
+        b = self.put('ref/b/m.jsonl', '{"i":0,"fo":50,"name":"a"}\n{"i":1,"fo":0,"name":"b"}\n')
+        c = self.put('ref/c/m.jsonl', '{ "i": 0, "name": "a" }\n{"i":1,"name":"b"}\n')                  # no fo at all, another layout
+        want = sha(b'{"i":0,"name":"a"}\n{"i":1,"name":"b"}\n')
+        for p in (a, b, c):
+            self.assertEqual(manifest.mjsonl_hash(p), want, p)
+        d = self.put('ref/d/m.jsonl', '{"i":0,"fo":5,"name":"a"}\n{"i":1,"fo":9,"name":"c"}\n')
+        self.assertNotEqual(manifest.mjsonl_hash(d), want)
+        e = self.put('ref/e/m.jsonl', '{"i":1,"fo":9,"name":"b"}\n{"i":0,"fo":5,"name":"a"}\n')          # the line order matters
+        self.assertNotEqual(manifest.mjsonl_hash(e), want)
+        f = self.put('ref/f/m.jsonl', '')
+        self.assertEqual(manifest.mjsonl_hash(f), sha(b''))
+        self.put('ref/g/m.jsonl', 'not json\n')
+        with self.assertRaises(ValueError):
+            manifest.mjsonl_hash(os.path.join(self.kc, 'ref/g/m.jsonl'))
+        with self.assertRaises(manifest.Missing):
+            manifest.mjsonl_hash(os.path.join(self.kc, 'ref/none/m.jsonl'))
+
+    def test_m_and_m2_keys_use_the_fo_free_hash(self):
+        for name in ('m.jsonl', 'm2.jsonl'):
+            self.put('ref/x/' + name, '{"i":0,"fo":5,"name":"a"}\n{"i":1,"fo":9,"name":"b"}\n')
+        rc, out = self.mf('--add', 'ref/x/m.jsonl', 'ref/x/m2.jsonl')
+        self.assertEqual(rc, 0, out)
+        want = sha(b'{"i":0,"name":"a"}\n{"i":1,"name":"b"}\n')
+        self.assertIn('%s  ref/x/m.jsonl\n' % want, self.text())
+        self.assertIn('%s  ref/x/m2.jsonl\n' % want, self.text())
+        for name in ('m.jsonl', 'm2.jsonl'):                                                 # other fo values: still the same hash
+            self.put('ref/x/' + name, '{"i":0,"fo":8,"name":"a"}\n{"i":1,"fo":1,"name":"b"}\n')
+        self.assertEqual(self.mf('--check')[0], 0)
+        self.assertEqual(self.mf('--update')[0], 0)
+        self.assertIn('%s  ref/x/m.jsonl\n' % want, self.text())
+
+    def test_check_ref_flags_a_changed_m_or_m2(self):
+        lines = '{"i":0,"fo":5,"bytes":"01","name":"a"}\n{"i":1,"fo":9,"bytes":"02","name":"b"}\n'
+        d = os.path.join(self.tmp, 'run', 'x')
+        for name in ('m.jsonl', 'm2.jsonl'):
+            self.put(name, lines, d)
+        self.set_manifest(''.join('%s  ref/x/%s\n' % (manifest.mjsonl_hash(os.path.join(d, n)), n) for n in ('m.jsonl', 'm2.jsonl')))
+        self.assertEqual(manifest.check_ref(self.man, d, {'m.jsonl'}, True), [])
+        for name in ('m.jsonl', 'm2.jsonl'):
+            self.put(name, lines.replace('"fo":5', '"fo":6'), d)                             # fo only: still equal
+        self.assertEqual(manifest.check_ref(self.man, d, {'m.jsonl'}, True), [])
+        for name in ('m.jsonl', 'm2.jsonl'):
+            self.put(name, lines.replace('"bytes":"02"', '"bytes":"03"'), d)                 # a changed value is stale
+            self.assertEqual(manifest.check_ref(self.man, d, {'m.jsonl'}, True), ['STALE ref/x/%s' % name], name)
+            self.put(name, lines, d)
 
     def test_manifest_unkeyed_harness_and_vendored(self):
         self.put('tools/kc_ref/kc_ref.py', 'x = 1\n', self.host)

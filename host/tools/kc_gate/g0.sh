@@ -17,7 +17,7 @@
 
 G0_CL=/shared/home/hpc/ratos-esp/kc
 G0_SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15"
-G0_EXPECT=28                     # 1 (c00) + 20 (m01-m20) + 1 (w1) + 6 (the W variants)
+G0_EXPECT=$KC_CORPUS_N               # the scenario count: lib.sh (contract 8.4, D38)
 
 g0_gw() { printf '%s/work/kc-g0\n' "$G0_CL"; }
 
@@ -60,7 +60,10 @@ import json, sys
 mode, path = sys.argv[1], sys.argv[2]
 d = json.load(open(path))
 if mode == "channels":
-    print(",".join(d["channels"]))
+    ch = list(d["channels"])
+    if "e" in ch:
+        ch += [c for c in ("cfg", "obj") if c not in ch]
+    print(",".join(ch))
 elif mode == "mchannels":
     print(",".join(c for c in d["channels"] if c in ("m", "m2")))
 elif mode == "dict":
@@ -270,11 +273,11 @@ stage_G0_selftest() {
 		echo "+ bash host/tools/kc_gate/test_gate.sh"
 		return 0
 	fi
-	if [ "$nfiles" -ne 10 ]; then
-		echo "selftest kc_ref [FAIL: $nfiles test files in host/tools/kc_ref, expected 10]"
+	if [ "$nfiles" -ne "$KC_REF_TEST_FILES_N" ]; then
+		echo "selftest kc_ref [FAIL: $nfiles test files in host/tools/kc_ref, expected $KC_REF_TEST_FILES_N]"
 		return 0
 	fi
-	# the ten sandbox jobs, four at a time, in the background; the other checks run meanwhile
+	# the kc_ref sandbox jobs, one per test file, four at a time, in the background; the other checks run meanwhile
 	export -f g0_selftest_one
 	export LOG GP
 	( printf '%s\n' "$files" | xargs -P 4 -n 1 bash -c 'g0_selftest_one "$0"' ) &
@@ -295,7 +298,7 @@ stage_G0_selftest() {
 	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite > "$LOG/$job.out" 2> "$LOG/$job.err"
 	rc=$?
 	last=$(grep -v '^[[:space:]]*$' "$LOG/$job.out" | tail -n 1)
-	if [ "$rc" -eq 0 ] && [ "$last" = "neg-suite: ok (36 mutations rejected, self-compare pass)" ]; then
+	if [ "$rc" -eq 0 ] && [ "$last" = "neg-suite: ok ($KC_NEG_N mutations rejected, self-compare pass)" ]; then
 		echo "selftest $last [ok]"
 	else
 		tail -n 12 "$LOG/$job.out" | sed 's/^/    /'
@@ -460,7 +463,7 @@ $G0_VCMP"
 		done
 		[ "$fl" = 0 ] && echo "virtual $id 3 runs identical [ok]"
 	done
-	# the throughput line (Q9): one batch of 28 jobs per run that was made
+	# the throughput line (Q9): one batch of G0_EXPECT jobs per run that was made
 	echo "virtual throughput: $((batches * G0_EXPECT)) runs in $total s at jobs=4 [ok]"
 	# the references stay on the cluster: host/test/kc/ref is a link to run1 (it dangles on the laptop); the tapes come back as real files
 	if [ -d host/test/kc/ref ] && [ ! -L host/test/kc/ref ]; then

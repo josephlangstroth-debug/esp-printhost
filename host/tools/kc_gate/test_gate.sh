@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (39 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (40 checks)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -202,10 +202,10 @@ pass
 # ssh drops its "-o X" pairs and the host word, maps the cluster root to a fixture directory with sed and runs the rest of the command text with
 # bash -c, so the remote snippet of g0_run1_state really runs, over fixture trees below $FIXROOT/work/kc-g0/run1/<id>/. A second ssh stub exits 255
 # (an unreadable cluster), and an mv that exits 1 stands in front of PATH for the failed --force move.
-GW=$(. host/tools/kc_gate/g0.sh; g0_gw)
+GW=$(. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_gw)
 D=$(date +%Y%m%d)
-IDS=$(. host/tools/kc_gate/g0.sh; g0_ids)
-NEXP=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; echo $G0_EXPECT')   # 28 until T0.5 makes it $KC_CORPUS_N: the checks read it
+IDS=$(. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_ids)
+NEXP=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; echo $G0_EXPECT')   # $KC_CORPUS_N of lib.sh (g0.sh needs lib.sh sourced first): the checks read it
 NSC=$(find host/test/kc/scenarios -name '*.json' | wc -l)
 mkdir -p "$T/bin" "$T/bin255" "$T/mvfail"
 cat > "$T/bin/ssh" <<'EOF'
@@ -347,5 +347,15 @@ OUT=$(bash host/tools/kc_gate.sh G0 --dry-run --only 4,8 2>&1); RC=$?
 [ "$(printf '%s\n' "$OUT" | grep -c -e '--fetch out:/')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "G0 --dry-run --only 4,8: a --fetch LOCAL_DIR is not absolute"; }
 pass
 
-[ "$n" -eq 39 ] || die "ran $n checks, want 39"
+# 40: the corpus pins (contract 8.4, D38): lib.sh holds the three literals, g0.sh reads them and holds no literal 28 for G0_EXPECT
+[ "$(grep -c 'G0_EXPECT=28' host/tools/kc_gate/g0.sh)" -eq 0 ] || die "g0.sh still sets G0_EXPECT=28"
+for pin in 'G0_EXPECT=$KC_CORPUS_N' '$KC_REF_TEST_FILES_N' '$KC_NEG_N'; do
+	grep -Fq -e "$pin" host/tools/kc_gate/g0.sh || die "g0.sh does not read $pin"
+done
+for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=12 KC_NEG_N=42; do
+	grep -qx -e "$line" host/tools/kc_gate/lib.sh || die "lib.sh lacks the line $line"
+done
+pass
+
+[ "$n" -eq 40 ] || die "ran $n checks, want 40"
 echo "gate tests: ok ($n checks)"

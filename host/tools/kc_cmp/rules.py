@@ -9,8 +9,10 @@
 
 Per class (the `cls` field of the canonical records, file order inside a class, all cases of a twin file one after the other):
   P1 payload bytes equal in order; P2 same count, then name, argument names and values; P3 `min_clock`/`req_clock` equal where both
-  sides are non-null. The first failing position of a class selects the tag (P1 before P2 before P3 at one position; counts last: a
-  class present on one side only fails at class index 0 with `<none>` for the missing side). Whole-channel rules, skipped under
+  sides are non-null, and a null on the got side is a P3 failure when the reference record was sent by Python (`py` true) and its clock is
+  non-null (PH3: a core that drops the clocks of Python-sent records must not pass). The first failing position of a class selects the
+  tag (P1 before P2 before P3 at one position; counts last: a class present on one side only fails at class index 0 with `<none>` for
+  the missing side). Whole-channel rules, skipped under
   `classes` (they need every class) and under `p1_only`: P5 (allocate_oids count, finalize_config crc equal; channel m), P6 (every m2
   record is exactly allocate_oids count=0 then finalize_config crc=3912464276; both sides; channel m2) and the queue partition (the `q` of
   non-null records is a bijection with the classes, per side). P4 (the allow-list) is checked by kc_cmp.py through allow.py.
@@ -24,7 +26,7 @@ import kc_chan
 CLASS_RE = re.compile(r'^(?:C|S|T[0-9]+|D[0-9]+|X[0-9]+)$')
 NONE = '<none>'
 RPI_RECORDS = (('allocate_oids', [['count', 0]]), ('finalize_config', [['crc', 3912464276]]))
-LINE_TAGS = {'t': 'T tape', 'e': 'E events', 'k': 'K text', 's': 'S status'}
+LINE_TAGS = {'t': 'T tape', 'e': 'E events', 'k': 'K text', 's': 'S status', 'cfg': 'CFG settings', 'obj': 'OBJ objects'}
 
 # kind: 'class' (label = class, index = class index), 'line' (label '', index = line number), 'rule' (label = rule name, msg)
 Failure = collections.namedtuple('Failure', 'ch tag kind label index ref got msg')
@@ -69,6 +71,14 @@ def _shown(rec, tag):
     return t
 
 
+def _clock_differs(r, g, field):
+    """P3 for one clock field: equal where both sides are non-null; a null on the got side also fails (PH3) when the reference record
+    was sent by Python (py true) and has a clock. A null in the reference is never compared."""
+    if r[field] is None:
+        return False
+    return r[field] != g[field] if g[field] is not None else bool(r['py'])
+
+
 def check_class(ch, cls, R, G, p1_only):
     for k in range(min(len(R), len(G))):
         r, g = R[k], G[k]
@@ -78,7 +88,7 @@ def check_class(ch, cls, R, G, p1_only):
         elif not p1_only:
             if r['name'] != g['name'] or _canon(r['args']) != _canon(g['args']):
                 tag = 'P2 args'
-            elif any(r[f] is not None and g[f] is not None and r[f] != g[f] for f in ('min_clock', 'req_clock')):
+            elif any(_clock_differs(r, g, f) for f in ('min_clock', 'req_clock')):
                 tag = 'P3 clock'
         if tag:
             return Failure(ch, tag, 'class', cls, k, _shown(r, tag), _shown(g, tag), None)
