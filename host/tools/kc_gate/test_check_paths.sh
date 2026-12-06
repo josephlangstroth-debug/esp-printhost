@@ -166,8 +166,8 @@ put $L/VENDORED.md 'musl v1.2.6 math files; the licence is in COPYRIGHT'
 put $L/src/math/fma.c 'double fma(double x, double y, double z) { return x * y + z; }'
 (cd "$CL/$L" && sha256sum COPYRIGHT src/math/fma.c > MANIFEST.sha256)
 fixture 5
-# (6) check a: the additive edit of specs.cpp WITH its exceptions line (added lines only)
-newclone; put host/tools/kc_path_exceptions.txt 'host/src/cfg/specs.cpp'; printf '// x\n' >> "$CL/host/src/cfg/specs.cpp"; fixture 6
+# (6) check a: the additive edit of specs.cpp WITH its exceptions line (the six lines of the committed file) (added lines only)
+newclone; printf '// x\n' >> "$CL/host/src/cfg/specs.cpp"; fixture 6
 # (7) check h: catch (...) with the FiberKilled marker on the same line
 newclone; put host/src/kc/printer/x.cpp 'try { f(); } catch (...) { throw; }  // kc: rethrows FiberKilled'; fixture 7
 # (8) check h: catch (...) under host/src/kc/rt/ is outside the rule
