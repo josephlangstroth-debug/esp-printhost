@@ -13,7 +13,7 @@ GCH_KP=host/tools/spikes/kc_timing/kc_p10_cluster.sh
 GCH_KT=host/tools/spikes/kc_timing
 GCH_CH=host/test/kc/golden/chip
 GCH_QEMU_DEFAULT=w1,m01,m02,m03,m04,m05
-GCH_TAPES=28   # tapes that pack on the merged tree: W1, c00, m01-m20, the six W variants
+GCH_TAPES=$KC_CORPUS_N   # tapes that pack on the merged tree: one per scenario of the corpus (lib.sh)
 
 # gch_set: the effective QEMU set, comma separated. A set that lacks a member of the default is only honoured on a branch.
 gch_set() {

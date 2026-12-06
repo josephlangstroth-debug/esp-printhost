@@ -453,7 +453,7 @@ stage_G1_recorded() {
 		kc_partial "recorded"
 		return $?
 	fi
-	# one record run per committed scenario (all 28; the W1 run alone does not reach the E, pressure advance, M204, M220, M221 and G92 sites),
+	# one record run per committed scenario (every one of the corpus; the W1 run alone does not reach the E, pressure advance, M204, M220, M221 and G92 sites),
 	# written on the cluster below $R; the recorded.jsonl files come back by rsync and are joined in scenario-id order
 	local R=/shared/home/hpc/ratos-esp/kc/work/${GP}g1-rec rc rec=host/test/kc/golden/num/recorded.jsonl libm=host/test/kc/golden/num/recorded_libm.jsonl extra k f cnt
 	if [ "${DRY:-0}" = 1 ]; then
@@ -465,15 +465,15 @@ stage_G1_recorded() {
 	kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$R" --variant record --tag g1rec --jobs 4 > "$G1D/refall.out" 2>&1
 	rc=$?
 	tail -n 3 "$G1D/refall.out"
-	if [ "$rc" -ne 0 ] || ! grep -q '^kc_ref_all: 28 ok, 0 failed' "$G1D/refall.out"; then
-		echo "g1 recorded [FAIL: kc_ref_all.sh --variant record exit $rc, not 28 ok]"
+	if [ "$rc" -ne 0 ] || ! grep -q "^kc_ref_all: $KC_CORPUS_N ok, 0 failed" "$G1D/refall.out"; then
+		echo "g1 recorded [FAIL: kc_ref_all.sh --variant record exit $rc, not $KC_CORPUS_N ok]"
 		return 0
 	fi
 	rm -rf "$G1D/rec"; mkdir -p "$G1D/rec" "$(dirname "$rec")"
 	rsync -a -e "ssh -o BatchMode=yes" --include='*/' --include='recorded.jsonl' --exclude='*' "jogelab:$R/" "$G1D/rec/" || { echo "g1 recorded [FAIL: rsync of the recorded.jsonl files]"; return 0; }
 	cnt=$(ls "$G1D"/rec/*/recorded.jsonl 2>/dev/null | wc -l)
-	if [ "$cnt" != 28 ] || [ ! -s "$G1D/rec/w1/recorded.jsonl" ]; then
-		echo "g1 recorded [FAIL: $cnt of 28 recorded.jsonl files, w1 present: $([ -s "$G1D/rec/w1/recorded.jsonl" ] && echo yes || echo no)]"
+	if [ "$cnt" != "$KC_CORPUS_N" ] || [ ! -s "$G1D/rec/w1/recorded.jsonl" ]; then
+		echo "g1 recorded [FAIL: $cnt of $KC_CORPUS_N recorded.jsonl files, w1 present: $([ -s "$G1D/rec/w1/recorded.jsonl" ] && echo yes || echo no)]"
 		return 0
 	fi
 	( export LC_ALL=C; cat "$G1D"/rec/*/recorded.jsonl > "$rec" )

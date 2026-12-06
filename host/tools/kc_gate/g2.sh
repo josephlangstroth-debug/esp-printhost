@@ -19,7 +19,7 @@
 # in the job. The decoded scripts are in $LOG/g2/<job>.sh and, under --dry-run, printed.
 #
 # Cluster directories (all below /shared/home/hpc/ratos-esp/kc/work, names carry the job prefix GP so two runs never share them):
-#   ${GP}g2-refs  the 27 scenarios of kc_ref_all.sh (w1 is G0's own, or the hand-off): <id>/{t.tape.jsonl,m.jsonl,meta.json,...}
+#   ${GP}g2-refs  the scenarios of kc_ref_all.sh but w1 (w1 is G0's own, or the hand-off): <id>/{t.tape.jsonl,m.jsonl,meta.json,...}
 #   ${GP}g2-run   the stage 2 replays: <id>/m.jsonl (normalised in place by the compare job), <id>.digest, <id>.err; a64/ for stage 5
 #   ${GP}g2-twin  the twin shards <kin>-<flips>-<seed>.{tape.jsonl,ref.m.jsonl,ref.digest,got.digest,err}, rep/ (replay output), a64/
 #
@@ -448,7 +448,7 @@ stage_G2_replay() {
 	else
 		g2_spawn nm 1 manifest g2_nj "${GP}g2-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm -- "$G2_T_MANIFEST"
 	fi
-	# 2. the reference runs of every scenario but w1: tapes and normalised reference channels (a fresh Klipper run, the 27 jobs of kc_ref_all.sh)
+	# 2. the reference runs of every scenario but w1: tapes and normalised reference channels (a fresh Klipper run, one job per scenario of kc_ref_all.sh)
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$G2_REFS" --skip w1 --jobs 4 --tag g2
 	elif [ "${KC_GATE_TEST:-}" = 1 ] && [ "${KC_G2_REUSE_REFS:-}" = 1 ]; then

@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (40 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -56,12 +56,18 @@ want_list G0 "1:inputs 2:selftest 3:virtual 4:real 5:roundtrip 6:rounding 7:sens
 want_list G1 "1:build 2:unit 3:vectors 4:sweep 5:recorded 6:aarch64 7:lint 8:paths 9:old"
 want_list G2 "1:build 2:replay 3:twin 4:lto 5:aarch64 6:paths 7:old"
 want_list G3 "1:build 2:unit 3:python 4:cpp 5:sanitizers 6:crosscheck 7:paths 8:old"
+want_list G4 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:labels 8:thermistor 9:sanitizers 10:paths 11:old"
 want_list GCH "1:qemu 2:pc 3:image 4:run 5:identity 6:opcounts 7:paths 8:old"
 
-# 6, 7: all --dry-run prints 42 stage lines and ends with the dry-run line
+# 6, 7: all --dry-run prints one stage line per entry of the tables (53: G0 10, G1 9, G2 7, G3 8, G4 11, GCH 8), one gate line per gate (6), and
+# ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
 dry all
 c=$(printf '%s\n' "$OUT" | grep -c '^=== stage ')
-[ "$c" -eq 42 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want 42"; }
+want_c=$(bash -c '. host/tools/kc_gate/lib.sh; t=0; for g in $KC_GATES; do v=KC_STAGES_$g; t=$((t + $(echo ${!v} | wc -w))); done; echo $t')
+[ "$want_c" -eq 53 ] || die "the tables of lib.sh hold $want_c stages, want 53"
+[ "$c" -eq "$want_c" ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want $want_c"; }
+c=$(printf '%s\n' "$OUT" | grep -c '^=== gate ')
+[ "$c" -eq 6 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 6"; }
 pass
 expect "all --dry-run last line" "gate: dry run, nothing executed" 0
 
@@ -357,5 +363,101 @@ for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=12 KC_NEG_N=42; do
 done
 pass
 
-[ "$n" -eq 40 ] || die "ran $n checks, want 40"
+# 41: the usage line of a bare kc_gate.sh is built from the tables and exits 2; an unknown track is a usage error (exit 2); --track p3 gives the s2-p3- prefix
+OUT=$($GATE 2>&1); RC=$?
+expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
+OUT=$($GATE G0 --track p9 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--track p9: exit $RC, want 2"; }
+printf '%s\n' "$OUT" | grep -q "^kc_gate: unknown track 'p9'" || { printf '%s\n' "$OUT" >&2; die "--track p9: message missing"; }
+pass
+dry G0 --track p3
+printf '%s\n' "$OUT" | grep -q -e '--name s2-p3-old' || { printf '%s\n' "$OUT" >&2; die "--track p3 prints no command with --name s2-p3-old"; }
+pass
+
+# 42: the track table: KC_TRACKS holds the six tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
+for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-; do
+	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_track_prefix ${tp%%:*}")" = "${tp#*:}" ] || die "kc_track_prefix ${tp%%:*} does not print ${tp#*:}"
+done
+OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_track_prefix p9'); RC=$?
+{ [ "$RC" -eq 1 ] && [ -z "$OUT" ]; } || die "kc_track_prefix p9: exit $RC, output '$OUT'"
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; kc_gate_script G4')" = g4.sh ] || die "kc_gate_script G4 is not g4.sh"
+pass
+
+# 43: no gate script holds a corpus literal in code (27 or 28): comment-only lines are exempt, and the two "--time 28" lines are minutes
+out=$(grep -nE '\b(27|28)\b' host/tools/kc_gate/g?.sh host/tools/kc_gate/gchip.sh | grep -vE -e '--time 28' -e ':[0-9]+:[[:space:]]*#')
+[ -z "$out" ] || { printf '%s\n' "$out" >&2; die "a gate script still holds the literal 27 or 28 in code"; }
+pass
+
+# 44-46: kc_corpus_check (a text filter over host/test/kc/refs.sha256 of the current directory) against fixture files
+mkcorpus() {  # dir count [extra line]: a fixture host/test/kc/refs.sha256 with <count> scenario keys c/s<k>.json
+	local d=$1 k h
+	mkdir -p "$d/host/test/kc"
+	: > "$d/host/test/kc/refs.sha256"
+	h=$(printf '%064d' 0 | tr 0 a)
+	for k in $(seq 1 "$2"); do echo "$h  scenarios/c/s$k.json" >> "$d/host/test/kc/refs.sha256"; done
+	[ -z "${3:-}" ] || echo "$3" >> "$d/host/test/kc/refs.sha256"
+}
+cc() { OUT=$(cd "$1" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; kc_corpus_check inputs' "$ROOT" 2>&1); RC=$?; }
+mkcorpus "$T/cc32" 32
+cc "$T/cc32"
+[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 32 keys: exit $RC, '$OUT'"
+pass
+mkcorpus "$T/cc33" 33
+cc "$T/cc33"
+[ "$OUT" = "inputs refs.sha256 [FAIL: 33 scenario keys in refs.sha256, expected 32]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 33 keys: exit $RC, '$OUT'"
+pass
+# a key of another extension does not count (a .gcode key next to 32 scenario keys), and the call is silent about nothing else
+mkcorpus "$T/cc32g" 32 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
+cc "$T/cc32g"
+[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
+pass
+
+# 47: G1 stage 5 reads KC_CORPUS_N: with 33 and a kc_run that reports 32 jobs the stage says "not 33 ok" (the old script printed 28 whatever the table said)
+g1_n() {
+	local R=$T/g1n
+	mkdir -p "$R"
+	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=33
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/g1.sh
+	kc_run() { echo "kc_ref_all: 32 ok, 0 failed, 1 s"; }
+	stage_G1_recorded
+}
+OUT=$(g1_n 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'not 33 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=33 and 32 ok: no 'not 33 ok]' text"; }
+pass
+
+# 48-50: kc_manifest_unchecked: the number of unchecked keys of a "manifest: ok" line, 0 when none, 1 when some, 2 for any other text (a text filter)
+mu() { OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_manifest_unchecked "$1"' _ "$1" 2>&1); RC=$?; }
+mu "manifest: ok (450 keys checked, 0 unchecked)"
+{ [ "$RC" -eq 0 ] && [ "$OUT" = 0 ]; } || die "kc_manifest_unchecked of 0 unchecked: exit $RC, '$OUT'"
+pass
+mu "manifest: ok (449 keys checked, 1 unchecked)"
+{ [ "$RC" -eq 1 ] && [ "$OUT" = 1 ]; } || die "kc_manifest_unchecked of 1 unchecked: exit $RC, '$OUT'"
+pass
+mu "manifest: FAIL (2 problems)"
+{ [ "$RC" -eq 2 ] && [ -z "$OUT" ]; } || die "kc_manifest_unchecked of a FAIL line: exit $RC, '$OUT'"
+pass
+
+# 51: G0 stage 1 accepts the manifest line "ok" only with 0 unchecked keys (kc_manifest_unchecked) and prints the corpus line of kc_corpus_check; the
+# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real
+g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs for a canned job output
+	local R=$T/g0in
+	LOG=$R/log GP=zz- DRY=0
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/lib.sh
+	. host/tools/kc_gate/g0.sh
+	bash() { echo "setup_inputs: ok (1 inputs)"; }
+	g0_nj() { { echo manifest-begin; echo "$MLINE"; echo "manifest rc=0"; echo manifest-end; echo ids-begin; seq 1 "$NIDS"; echo ids-end; } > "$LOG/${GP}g0-inputs.out"; }
+	stage_G0_inputs
+}
+OUT=$(MLINE="manifest: ok (450 keys checked, 0 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'inputs manifest: ok (450 keys checked, 0 unchecked) [ok]' || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: no ok line for 0 unchecked"; }
+printf '%s\n' "$OUT" | grep -qxF "inputs refs.sha256 holds $NEXP scenario keys [ok]" || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: no kc_corpus_check line"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "G0 stage 1: a FAIL with 0 unchecked"; }
+OUT=$(MLINE="manifest: ok (449 keys checked, 1 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'inputs manifest --check [FAIL: manifest: ok (449 keys checked, 1 unchecked)]' || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked did not fail"; }
+printf '%s\n' "$OUT" | grep -q 'keys checked, 1 unchecked) \[ok\]' && { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked printed an ok line"; }
+pass
+
 echo "gate tests: ok ($n checks)"

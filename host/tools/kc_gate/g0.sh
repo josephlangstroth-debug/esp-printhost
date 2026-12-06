@@ -237,11 +237,13 @@ echo ids-end"
 	[ "$rc" -eq 0 ] || return 0
 	g0_sec "$log" manifest | sed -n '/^manifest rc=/!p' | grep -v '^manifest: ok' | head -n 10 | sed 's/^/    /'
 	last=$(g0_sec "$log" manifest | grep '^manifest: ' | tail -n 1)
-	if g0_sec "$log" manifest | grep -qx 'manifest rc=0' && printf '%s\n' "$last" | grep -q '^manifest: ok'; then
+	# a manifest line "ok" passes only with 0 unchecked keys (kc_manifest_unchecked, contract Changes 26): a key that cannot be checked is not a pass
+	if g0_sec "$log" manifest | grep -qx 'manifest rc=0' && printf '%s\n' "$last" | grep -q '^manifest: ok' && kc_manifest_unchecked "$last" > /dev/null; then
 		echo "inputs $last [ok]"
 	else
 		echo "inputs manifest --check [FAIL: ${last:-no manifest line}]"
 	fi
+	kc_corpus_check inputs
 	n=$(g0_sec "$log" ids | grep -c .)
 	if [ "$n" -eq "$G0_EXPECT" ]; then
 		echo "inputs kc_scn list: $n scenario ids [ok]"

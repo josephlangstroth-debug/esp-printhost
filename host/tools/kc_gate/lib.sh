@@ -21,11 +21,12 @@
 #   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
 # Test knobs (KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, ...) are filtered by the dispatcher, which honours them only with KC_GATE_TEST=1.
 
-KC_GATES="G0 G1 G2 G3 GCH"
+KC_GATES="G0 G1 G2 G3 G4 GCH"
 KC_STAGES_G0="inputs selftest virtual real roundtrip rounding sensitivity manifest paths old"
 KC_STAGES_G1="build unit vectors sweep recorded aarch64 lint paths old"
 KC_STAGES_G2="build replay twin lto aarch64 paths old"
 KC_STAGES_G3="build unit python cpp sanitizers crosscheck paths old"
+KC_STAGES_G4="inputs build unit pi run compare labels thermistor sanitizers paths old"
 KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
 
 # Corpus pins (contract 8.4, D38): the scenario count, the number of kc_ref test files and the neg-suite mutation count; g0.sh and the
@@ -34,11 +35,51 @@ KC_CORPUS_N=32
 KC_REF_TEST_FILES_N=12
 KC_NEG_N=42
 
+# Track table (contract 8.1): track name -> default job prefix; kc_gate.sh reads it for --track and for its usage text.
+KC_TRACKS="p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-"
+
+# kc_track_prefix <track>: print the job prefix of a track; return 1 and print nothing for a name that is not in KC_TRACKS
+kc_track_prefix() {
+	local t
+	for t in $KC_TRACKS; do
+		if [ "${t%%:*}" = "$1" ]; then echo "${t#*:}"; return 0; fi
+	done
+	return 1
+}
+
 # gate id -> gate script file name
 kc_gate_script() {
 	case $1 in
-		G0) echo g0.sh ;; G1) echo g1.sh ;; G2) echo g2.sh ;; G3) echo g3.sh ;; GCH) echo gchip.sh ;;
+		G0) echo g0.sh ;; G1) echo g1.sh ;; G2) echo g2.sh ;; G3) echo g3.sh ;; G4) echo g4.sh ;; GCH) echo gchip.sh ;;
 	esac
+}
+
+# kc_corpus_check <line prefix>: a text filter over host/test/kc/refs.sha256 of the current directory (contract 8.4). The number of its scenario
+# keys (<64 hex>  scenarios/<dir>/<file>.json) must equal KC_CORPUS_N. Prints "<prefix> refs.sha256 holds <n> scenario keys [ok]" and returns 0, or
+# "<prefix> refs.sha256 [FAIL: <n> scenario keys in refs.sha256, expected <N>]" and returns 1. G0 stage 1 calls it with "inputs", G4 stage 1 with "g4 inputs:".
+kc_corpus_check() {
+	local n
+	if [ ! -f host/test/kc/refs.sha256 ]; then
+		echo "$1 refs.sha256 [FAIL: host/test/kc/refs.sha256 is missing]"
+		return 1
+	fi
+	n=$(grep -cE '^[0-9a-f]{64}  scenarios/[^/]+/[^/]+\.json$' host/test/kc/refs.sha256)
+	if [ "$n" -eq "$KC_CORPUS_N" ]; then
+		echo "$1 refs.sha256 holds $n scenario keys [ok]"
+		return 0
+	fi
+	echo "$1 refs.sha256 [FAIL: $n scenario keys in refs.sha256, expected $KC_CORPUS_N]"
+	return 1
+}
+
+# kc_manifest_unchecked <manifest line>: from "manifest: ok (<n> keys checked, <u> unchecked)" print <u>; return 0 when <u> is 0 and 1 otherwise.
+# Any other text (manifest: FAIL (...)) prints nothing and returns 2. A text filter; a key that cannot be checked must not pass an inputs stage.
+kc_manifest_unchecked() {
+	local u
+	u=$(printf '%s\n' "$1" | sed -n 's/^manifest: ok ([0-9]* keys checked, \([0-9]*\) unchecked)$/\1/p')
+	[ -n "$u" ] || return 2
+	echo "$u"
+	[ "$u" -eq 0 ]
 }
 
 kc_run() {

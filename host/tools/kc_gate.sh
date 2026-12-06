@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Gate dispatcher of stage 2 "kc" (Klipper-shaped core): lists and runs the stages of G0, G1, G2, G3 and GCH. One command from the laptop;
+# Gate dispatcher of stage 2 "kc" (Klipper-shaped core): lists and runs the stages of G0, G1, G2, G3, G4 and GCH. One command from the laptop;
 # every compile, test, reference run and Python job is a cluster job (host/tools/jogelab-test.sh, tools/jogelab-py.sh, host/tools/kc_ref/
 # kc_noble.sh); the laptop only drives ssh and reads git. Contract: docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md section 5.4.
 #
-#   host/tools/kc_gate.sh G0|G1|G2|G3|GCH|all [--track p0|p1|p2|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]
+#   host/tools/kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]
 #
-#   --track     selects the default job prefix: s2-p0- (the default), s2-p1-, s2-p2-, s2-p10-, s2-m- (merged tree)
+#   --track     selects the default job prefix from KC_TRACKS of lib.sh: s2-p0- (the default), s2-p1-, s2-p2-, s2-p3- (G4 on a track branch), s2-p10-,
+#               s2-m- (merged tree)
 #   --branch    pre-merge run on a track branch: kc_partial notes are accepted and printed as "GATE <id>: PASS (partial: ...)"; rejected with
 #               --track m and with all (a merged-tree run never accepts a partial)
 #   --dry-run   print every stage and every command without running anything
@@ -27,9 +28,13 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 ROOT=$(pwd)
 TOOLS=${GATE_TOOLS:-$(cd "$ROOT/.." && pwd)/tools}   # tools/jogelab-py.sh and jogelab-shard.sh live beside the worktrees
 KG=host/tools/kc_gate
+. "$ROOT/$KG/lib.sh"   # the tables (KC_GATES, KC_TRACKS, KC_STAGES_*) are needed by usage() below
 
 usage() {
-	echo "usage: kc_gate.sh G0|G1|G2|G3|GCH|all [--track p0|p1|p2|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" >&2
+	local g t gl="" tl=""   # the gate and track lists of the usage text read the tables of lib.sh
+	for g in $KC_GATES; do gl+=${gl:+|}$g; done
+	for t in $KC_TRACKS; do tl+=${tl:+|}${t%%:*}; done
+	echo "usage: kc_gate.sh $gl|all [--track $tl] [--branch] [--dry-run] [--force] [--only N[,N...]]" >&2
 	exit 2
 }
 
@@ -46,13 +51,8 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-. "$ROOT/$KG/lib.sh"
-
 case " $KC_GATES all " in *" $GATE "*) [ -n "$GATE" ] || usage ;; *) echo "kc_gate: unknown gate '$GATE'" >&2; usage ;; esac
-case $TRACK in
-	p0) PFX=s2-p0- ;; p1) PFX=s2-p1- ;; p2) PFX=s2-p2- ;; p10) PFX=s2-p10- ;; m) PFX=s2-m- ;;
-	*) echo "kc_gate: unknown track '$TRACK'" >&2; usage ;;
-esac
+PFX=$(kc_track_prefix "$TRACK") || { echo "kc_gate: unknown track '$TRACK'" >&2; usage; }
 if [ "$BRANCH" = 1 ] && { [ "$TRACK" = m ] || [ "$GATE" = all ]; }; then
 	echo "kc_gate: --branch is a per-track option (the merged-tree run never accepts a partial)" >&2
 	exit 2
