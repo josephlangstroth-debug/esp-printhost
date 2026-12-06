@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (37 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (39 checks)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -335,5 +335,17 @@ OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --on
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01 --skip m02: exit $RC, want 2"; }
 pass
 
-[ "$n" -eq 37 ] || die "ran $n checks, want 37"
+# 38: a relative --fetch LOCAL_DIR exits 2 before any ssh (the argument checks come first)
+OUT=$(bash host/tools/kc_ref/kc_noble.sh --name x --fetch out:rel/dir -- true 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_noble --fetch out:rel/dir: exit $RC, want 2"; }
+printf '%s\n' "$OUT" | grep -q 'kc_noble: --fetch LOCAL_DIR must be absolute' || { printf '%s\n' "$OUT" >&2; die "kc_noble --fetch out:rel/dir: no 'must be absolute' text"; }
+pass
+
+# 39: the dry run of G0 stages 4 and 8 prints exactly two --fetch options and both carry an absolute LOCAL_DIR
+OUT=$(bash host/tools/kc_gate.sh G0 --dry-run --only 4,8 2>&1); RC=$?
+[ "$(printf '%s\n' "$OUT" | grep -c -e '--fetch ')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "G0 --dry-run --only 4,8: not two lines with --fetch"; }
+[ "$(printf '%s\n' "$OUT" | grep -c -e '--fetch out:/')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "G0 --dry-run --only 4,8: a --fetch LOCAL_DIR is not absolute"; }
+pass
+
+[ "$n" -eq 39 ] || die "ran $n checks, want 39"
 echo "gate tests: ok ($n checks)"

@@ -147,10 +147,10 @@ stage_G3_python() {
 	run="$run"'; (cd $KC_SRC/host/test/kc/reactor && grep -v "^#" traces.sha256 | sha256sum -c - > $KC_WORK/tc.log 2>&1; echo "trace-check rc $?"; sed "s/^/trace-check /" $KC_WORK/tc.log)'
 	run="$run"'; python -m unittest discover -s host/tools/kc_g3 -p test_g3.py > $KC_WORK/ut.log 2>&1; echo "unittest rc $?"; echo "unittest last $(tail -n 1 $KC_WORK/ut.log)"; tail -n 6 $KC_WORK/ut.log | sed "s/^/unittest /"'
 	if [ "${DRY:-0}" = 1 ]; then
-		kc_noble --name "${GP}g3-ref" --time 25 --fetch reactor:$gold -- "$run"
+		kc_noble --name "${GP}g3-ref" --time 25 --fetch "reactor:$ROOT/$gold" -- "$run"
 		return 0
 	fi
-	kc_noble --name "${GP}g3-ref" --time 25 --fetch reactor:$gold -- "$run" > "$o" 2>&1
+	kc_noble --name "${GP}g3-ref" --time 25 --fetch "reactor:$ROOT/$gold" -- "$run" > "$o" 2>&1
 	rc=$?
 	if [ "$rc" -ne 0 ]; then
 		tail -n 12 "$o" | sed 's/^/    /'

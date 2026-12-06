@@ -113,7 +113,7 @@ KC_TEST(chanm_hexfloat_matches_cpython) {
     const std::string path = kct::golden_dir() + "/num/hexfloat-1.sha";
     std::ifstream in(path);
     if (!in) {
-        const std::string why = "missing " + path + "; generate it with: host/tools/kc_ref/kc_noble.sh --name s2-p1-t15 --time 5 --fetch golden-num:host/test/kc/golden/num "
+        const std::string why = "missing " + path + "; generate it with: host/tools/kc_ref/kc_noble.sh --name s2-p1-t15 --time 5 --fetch golden-num:$PWD/host/test/kc/golden/num "
             "-- 'python3 host/tools/kc_num/gen_streams.py hexfloat --seed 1 --n 100000 --out host/test/kc/golden/num/hexfloat-1.sha && "
             "rm -rf $KC_WORK/golden-num && cp -r host/test/kc/golden/num $KC_WORK/golden-num'";
         KC_SKIP(why.c_str());

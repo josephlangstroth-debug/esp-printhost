@@ -2,7 +2,8 @@
 # Self-test of vtime.py (virtual reactor, virtual poll, feed) and of the pieces of hooks.py that act on the clock and on the G-code
 # dispatcher. Runs inside the noble sandbox (it imports Klipper's reactor, gcode and chelper):
 #   KN --name s2-p0-w1t -- 'python -m unittest discover -s host/tools/kc_ref -p "test_vtime.py"'
-import math
+import glob
+import json
 import os
 import select
 import subprocess
@@ -308,55 +309,30 @@ class DispatchCase(unittest.TestCase):
         self.assertFalse(getattr(gcode.GCodeDispatch.cmd_default, 'kc_wrapped', False))
 
 
-class FakeLib:
-    def __init__(self, n):
-        self.n = n
-        self.calls = 0
+class StepCostInert(unittest.TestCase):
+    """cost.per_1000_steps_ms is inert (amendment 90): the recorded run never got a step count back from itersolve_generate_steps."""
 
-    def itersolve_generate_steps(self, sk, flush_time):
-        self.calls += 1
-        return self.n
-
-    def other(self):
-        return 'other'
-
-    def free(self, x):
-        return 'free'
-
-
-class StepCostCase(unittest.TestCase):
-    def make(self, n, per1000):
-        self.vr = VR(per1000=per1000)
-        self.h = hooks.Hooks(FakeWriter())
-        self.h.reactor = self.vr
-        return hooks.HookedLib(self.h, FakeLib(n))
-
-    def test_cost_per_1000_steps_charges_the_clock(self):
-        lib = self.make(2500, 2.0)
-        self.assertEqual(lib.itersolve_generate_steps('sk', 1.0), 2500)
-        self.assertEqual(self.vr.now.hex(), (math.fabs(2500) * (2.0 / 1000.0) / 1000.0).hex())
-        self.assertAlmostEqual(self.vr.now, 0.005, places=12)
-
-    def test_negative_count_uses_fabs(self):
-        lib = self.make(-1000, 3.0)
-        self.assertEqual(lib.itersolve_generate_steps('sk', 1.0), -1000)
-        self.assertEqual(self.vr.now.hex(), (1000.0 * (3.0 / 1000.0) / 1000.0).hex())
-
-    def test_default_zero_advances_nothing(self):
-        lib = self.make(2500, 0.0)
-        lib.itersolve_generate_steps('sk', 1.0)
-        self.assertEqual(self.vr.now, 0.0)
-
-    def test_zero_steps_advance_nothing(self):
-        lib = self.make(0, 2.0)
-        lib.itersolve_generate_steps('sk', 1.0)
-        self.assertEqual(self.vr.now, 0.0)
-
-    def test_other_functions_pass_through(self):
-        lib = self.make(10, 2.0)
-        self.assertEqual(lib.other(), 'other')
-        self.assertEqual(lib.free(None), 'free')
-        self.assertEqual(self.vr.now, 0.0)
+    def test_every_recorded_itersolve_row_returns_zero(self):
+        tapes = os.path.normpath(os.path.join(HERE, '..', '..', 'test', 'kc', 'tape'))
+        paths = sorted(glob.glob(os.path.join(tapes, '*.tape.jsonl')))
+        self.assertTrue(paths, 'no tape below %s' % tapes)         # a bare loop over an absent directory would check nothing
+        total, per_tape = 0, {}
+        for path in paths:
+            n = 0
+            with open(path, 'rb') as f:
+                for k, line in enumerate(f.read().decode('ascii').split('\n')):
+                    if k == 0 or not line:
+                        continue                                    # the header row
+                    row = json.loads(line)
+                    if row.get('fn') == 'itersolve_generate_steps':
+                        self.assertEqual(row['r'], 0, '%s row %s' % (os.path.basename(path), row['n']))
+                        self.assertIs(type(row['r']), int)
+                        n += 1
+            per_tape[os.path.basename(path)] = n
+            total += n
+        self.assertGreater(total, 0)
+        self.assertIn('w1.tape.jsonl', per_tape)
+        self.assertGreater(per_tape['w1.tape.jsonl'], 0)
 
 
 def pairs(**kw):

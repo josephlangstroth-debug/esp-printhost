@@ -509,7 +509,7 @@ $G0_REAL" || return 0
 	done
 	ACC=host/test/kc/out/${GP}g0-acc
 	if [ "${DRY:-0}" != 1 ]; then rm -rf "$ACC"; fi
-	g0_nj "${GP}g0-acc" --fetch "out:$ACC" -- "GW=$GW
+	g0_nj "${GP}g0-acc" --fetch "out:$ROOT/$ACC" -- "GW=$GW
 rm -rf \$KC_WORK/out/*
 mkdir -p \$KC_WORK/out
 python host/tools/kc_ref/kc_scn.py list host/test/kc/scenarios > \$KC_WORK/out/ids.txt && python host/tools/kc_ref/screen.py summarize --screens \$GW/screen --out \$KC_WORK/out/acceptance.json > \$KC_WORK/out/acc.lines && cat \$KC_WORK/out/acc.lines
@@ -675,7 +675,7 @@ stage_G0_sensitivity() {
 stage_G0_manifest() {
 	local M=host/test/kc/out/${GP}g0-manifest
 	if [ "${DRY:-0}" != 1 ]; then rm -rf "$M"; fi
-	g0_nj "${GP}g0-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --fetch "out:$M" -- "rm -rf \$KC_WORK/out/*
+	g0_nj "${GP}g0-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --fetch "out:$ROOT/$M" -- "rm -rf \$KC_WORK/out/*
 mkdir -p \$KC_WORK/out
 python host/tools/kc_cmp/kc_cmp.py manifest --update --inputs \$KC_INPUTS && cp host/test/kc/refs.sha256 \$KC_WORK/out/refs.sha256" || return 0
 	[ "${DRY:-0}" = 1 ] && { echo "+ cmp host/test/kc/refs.sha256 $M/refs.sha256"; return 0; }

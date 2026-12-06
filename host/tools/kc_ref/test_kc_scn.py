@@ -100,6 +100,16 @@ class ValidateTests(ScnCase):
         self.assertIn('kc_scn: x1: ', self.err)
         self.assertIn("channel 'q'", self.err)
 
+    def test_per_1000_steps_must_be_zero(self):
+        self.assertEqual(self.validate(self.scenario(id='p1', cost={'per_command_ms': 0.0, 'per_1000_steps_ms': 0.5})), 2)
+        self.assertIn('cost.per_1000_steps_ms must be 0: the knob is inert (amendment 90)', self.err)
+        self.assertIn('kc_scn: p1: ', self.err)
+        self.assertEqual(self.validate(self.scenario(id='p2', cost={'per_command_ms': 2.0, 'per_1000_steps_ms': 0})), 0)
+
+    def test_cfg_and_obj_are_channels(self):
+        self.assertEqual(kc_scn.CHANNELS, ('m', 'm2', 'k', 's', 'e', 't', 'cfg', 'obj'))
+        self.assertEqual(self.validate(self.scenario(id='x3', channels=['m', 'e', 'cfg', 'obj'])), 0)
+
     def test_eof_before_last_chunk(self):
         s = self.scenario(id='x2', chunks=[{'at': 0.0, 'gcode': 'G90\n'}, {'at': 1.0, 'gcode': 'G91\n'}], eof_at=0.5)
         self.assertEqual(self.validate(s), 2)

@@ -25,7 +25,7 @@ import math
 import os
 import sys
 
-CHANNELS = ('m', 'm2', 'k', 's', 'e', 't')
+CHANNELS = ('m', 'm2', 'k', 's', 'e', 't', 'cfg', 'obj')
 ENDS = ('eof_restart', 'error_exit', 'limit')
 KINDS = ('owner', 'file')
 REQUIRED = ('id', 'title', 'config', 'dict', 'ready_to_feed', 'chunks', 'eof_at', 'cost', 'channels', 'expect')
@@ -118,6 +118,8 @@ def _check(d, stem, scn_dir):
     for k in ('per_command_ms', 'per_1000_steps_ms'):
         if not _num(cost.get(k)) or cost[k] < 0:
             return 'cost.%s is not a number >= 0' % k
+        if k == 'per_1000_steps_ms' and cost[k] != 0:        # I5: no run ever got a step count back from the helper (amendment 90)
+            return 'cost.per_1000_steps_ms must be 0: the knob is inert (amendment 90)'
     ch = d['channels']
     if not isinstance(ch, list):
         return 'channels is not a list'

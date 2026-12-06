@@ -330,7 +330,7 @@ stage_G2_build() {
 	# 2. the CPython hex-float golden that chanm_hexfloat_matches_cpython needs and nothing else generates (a missing file is a skip, exit 77,
 	# which is a failure here); removed first so that the file that is there afterwards is the job's
 	[ "${DRY:-0}" = 1 ] || rm -f "$hexf"
-	g2_spawn nb 1 hexf g2_nj "${GP}g2-hexf" --time 5 --fetch golden-num:host/test/kc/golden/num -- \
+	g2_spawn nb 1 hexf g2_nj "${GP}g2-hexf" --time 5 --fetch "golden-num:$ROOT/host/test/kc/golden/num" -- \
 		'python3 host/tools/kc_num/gen_streams.py hexfloat --seed 1 --n 100000 --out host/test/kc/golden/num/hexfloat-1.sha && rm -rf $KC_WORK/golden-num && cp -r host/test/kc/golden/num $KC_WORK/golden-num'
 	# 3. the plain build on jogewindows (musl) and the LTO twin on jogelab-vm (glibc; it reads /shared in stage 4)
 	g2_spawn bw 1 build g2_jt jogewindows "${GP}g2-build" "kc_replay kc_digest kc_p1_tests" "$G2_T_BUILD"

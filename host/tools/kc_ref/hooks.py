@@ -2,7 +2,8 @@
 # What the launcher patches into the unmodified Klipper to record a reference run (contract 1.2, 4.1, 4.2; starting material poc/kc_ref_poc.py):
 #
 #   Hooks(writer, out_dir=None, channels=())   one per run; writer is a tapeproxy.TapeWriter (or anything with .event(name, t, **fields));
-#                                    channels is the subset of "k", "s", "e" that is recorded into out_dir (files k.jsonl, s.jsonl, e.jsonl)
+#                                    channels is the subset of "k", "s", "e", "cfg", "obj" that is recorded into out_dir (files k.jsonl, s.jsonl,
+#                                    e.jsonl, settings.jsonl, objects.jsonl); cfg and obj are implied by e and exist only with it (D27)
 #     .reactor                       the VirtualReactor (kc_ref sets it from the Reactor subclass); None until then
 #     .install_chelper()             chelper.get_ffi -> tapeproxy's logging lib, wrapped by HookedLib (steps cost, harness errors, alloc paths)
 #     .install_encode()              MessageFormat.encode / encode_by_name capture -> .enc [(name, [[param, value]...], hex)]
@@ -14,10 +15,14 @@
 #                                    cmd_default hands to a registered handler is counted once, by cmd_default, see _begin)
 #     .install_k()                   channel K: an output handler on every GCodeDispatch (records i, g, text)
 #     .install_s()                   channel S: after each counted handler, in a finally, status of every printer object (tape muted)
-#     .install_e()                   channel E: load_object, reactor timers, event handlers, send_event, G-code registrations, shutdown
+#     .install_e()                   channel E: load_object, load_hit, add_object, reactor timers, event handlers, invoke (the three events of the
+#                                    config phase), send_event, G-code registrations, shutdown, config_end; also the objects snapshot at the marker
+#     .install_cfg()                 the settings snapshot at ConfigValidate.check_unused (contract 5.2)
 #     .install() / .uninstall()      all of the above (k, s, e only for the requested channels) / restore every patched attribute
-#     .close_channels()              close the K and S files; .commit_channels() writes E and renames the three files into place;
-#                                    .discard_channels() removes them (a failed run leaves no channel file)
+#     .close_channels()              close the K and S files; .commit_channels() writes E, settings and objects from memory and renames the
+#                                    files into place; .discard_channels() removes them (a failed run leaves no channel file)
+#   settings_records(items, status_settings, fileconfig)   the records of settings.jsonl (contract 5.2), a pure function
+#   objects_records(items)           the records of objects.jsonl (contract 5.2), a pure function
 #   label(callback)                  the E-channel owner label of a callback (contract 4.2)
 #   encode_status(value)             value encoding V of contract 4.2 (HarnessError "unsupported status value type" for anything else)
 #   HookedLib(hooks, lib)            the second proxy layer over the tape proxy
@@ -44,7 +49,8 @@ _DRAIN_LIMIT_MS = 5000
 # objects whose status the S record carries as the `cfg` hash only (spec 5.8.1: "configfile/fastconfig as a hash")
 _HASHED_STATUS = ('configfile', 'fastconfig')
 _REACTOR_NEVER = 9999999999999999.            # reactor.py _NEVER
-CHANNEL_FILES = {'k': 'k.jsonl', 's': 's.jsonl', 'e': 'e.jsonl'}
+CHANNEL_FILES = {'k': 'k.jsonl', 's': 's.jsonl', 'e': 'e.jsonl', 'cfg': 'settings.jsonl', 'obj': 'objects.jsonl'}
+_INVOKE_EVENTS = ('klippy:mcu_identify', 'klippy:connect', 'klippy:ready')      # the events the config phase dispatches (contract 5.3, invoke rows)
 
 
 def _dumps(obj, **kw):
@@ -116,6 +122,53 @@ def _harness(cb):
     return getattr(cb, 'kc_harness', False)
 
 
+def _setting_type(value, where):
+    """The `ty` of a settings record (contract 5.2): bool is tested before int, a list or tuple is `tuple`, any other type is refused."""
+    if isinstance(value, bool):
+        return 'bool'
+    if isinstance(value, int):
+        return 'int'
+    if isinstance(value, float):
+        return 'float'
+    if isinstance(value, str):
+        return 'str'
+    if isinstance(value, (list, tuple)):
+        return 'tuple'
+    raise HarnessError('unsupported settings value type %s at %s' % (type(value).__name__, where))
+
+
+def settings_records(items, status_settings, fileconfig):
+    """The records of settings.jsonl (contract 5.2), one per option of `status_settings` (Klipper's grouped dict: sections in the order of
+    their first access, options in the order of their first access inside it), in that walk order. `items` is the flat
+    `list(access_tracking.items())` taken before the check: `acc` is the index of the (section, option) key in it. `fileconfig` is anything
+    with sections() and has_option(section, option): `file` is true when some section S has S.lower() == sec and holds the option."""
+    acc = {key: n for n, (key, _) in enumerate(items)}
+    by_lower = {}
+    for s in fileconfig.sections():
+        by_lower.setdefault(s.lower(), []).append(s)
+    out = []
+    for sec, options in status_settings.items():
+        for opt, value in options.items():
+            where = '%s.%s' % (sec, opt)
+            ty = _setting_type(value, where)
+            out.append({'i': len(out), 'sec': sec, 'opt': opt, 'ty': ty, 'val': encode_status(value, where), 'acc': acc[(sec, opt)],
+                        'file': any(fileconfig.has_option(s, opt) for s in by_lower.get(sec, ()))})
+    return out
+
+
+def objects_records(items):
+    """The records of objects.jsonl (contract 5.2) for `items` = [(name, obj)] in insertion order: `cls` is type(obj).__name__."""
+    return [{'i': i, 'name': name, 'cls': type(obj).__name__} for i, (name, obj) in enumerate(items)]
+
+
+def _caller_label(frame):
+    """The `by` of a load_object, load_hit or add_object row (contract 5.3): for the CALLING frame, Type.method when it has `self`, else the
+    function's qualified name."""
+    if 'self' in frame.f_locals:
+        return '%s.%s' % (type(frame.f_locals['self']).__name__, frame.f_code.co_name)
+    return getattr(frame.f_code, 'co_qualname', None)
+
+
 def _value(v):
     """A Python value captured at encode time as JSON holds it: enumeration keys stay strings, buffers become lowercase hex."""
     if isinstance(v, (bytes, bytearray, list, tuple)):
@@ -182,11 +235,17 @@ class Hooks:
         self.writer = writer
         self.out_dir = out_dir
         self.channels = frozenset(c for c in channels if c in CHANNEL_FILES)
+        if 'e' in self.channels:                # settings and objects are implied by E, and exist only with it (D27)
+            self.channels |= {'cfg', 'obj'}
+        else:
+            self.channels -= {'cfg', 'obj'}
         if self.channels and out_dir is None:
             raise ValueError('channels %s need an out_dir' % sorted(self.channels))
-        self._files = {}                # 'k', 's': the open temporary file; 'e' is held in memory until commit_channels
+        self._files = {}                # 'k', 's': the open temporary file; 'e', 'cfg' and 'obj' are held in memory until commit_channels
         self._events = [] if 'e' in self.channels else None      # E records without their `i` (the file index is assigned at commit)
         self._k_n = 0
+        self._settings = None           # settings.jsonl records, captured at ConfigValidate.check_unused (install_cfg)
+        self._objects = None            # objects.jsonl records, captured at the config_end marker (install_e)
         self._handoff = False           # set by the cmd_default wrapper: the first wrapped handler it calls is the same source line
         self.reactor = None
         self.gline = 0                  # the next GLINE counter value (equals the number of counted source lines so far)
@@ -221,6 +280,7 @@ class Hooks:
             self.install_s()
         if 'e' in self.channels:
             self.install_e()
+            self.install_cfg()
 
     def uninstall(self):
         while self._undo:
@@ -255,17 +315,25 @@ class Hooks:
                 os.unlink(path)
 
     def commit_channels(self):
-        """Close K and S, write E from memory, and rename the temporary files to k.jsonl, s.jsonl and e.jsonl."""
+        """Close K and S, write E, settings and objects from memory (one line per record), and rename the temporary files that exist to
+        k.jsonl, s.jsonl, e.jsonl, settings.jsonl and objects.jsonl. A snapshot that was never taken (a run that did not get there) writes
+        nothing."""
         self.close_channels()
         if self._events is not None:
-            with open(os.path.join(self.out_dir, CHANNEL_FILES['e']) + '.tmp', 'wb') as f:
-                for i, rec in enumerate(self._events):
-                    obj = {'i': i}
-                    obj.update(rec)
-                    f.write((_dumps(obj) + '\n').encode('ascii'))
+            self._write_lines('e', ({'i': i, **rec} for i, rec in enumerate(self._events)))
+        if self._settings is not None and 'cfg' in self.channels:
+            self._write_lines('cfg', self._settings)
+        if self._objects is not None and 'obj' in self.channels:
+            self._write_lines('obj', self._objects)
         for ch in self.channels:
             path = os.path.join(self.out_dir, CHANNEL_FILES[ch])
-            os.replace(path + '.tmp', path)
+            if os.path.lexists(path + '.tmp'):
+                os.replace(path + '.tmp', path)
+
+    def _write_lines(self, ch, records):
+        with open(os.path.join(self.out_dir, CHANNEL_FILES[ch]) + '.tmp', 'wb') as f:
+            for rec in records:
+                f.write((_dumps(rec) + '\n').encode('ascii'))
 
     # -- channel K -------------------------------------------------------------------------------------------------------------------
     def install_k(self):
@@ -339,13 +407,10 @@ class Hooks:
         orig_load = klippy.Printer.load_object
 
         def load_object(self, config, section, *rest, **kw):
-            if section in self.objects:
+            by = _caller_label(sys._getframe(1))
+            if section in self.objects:                 # the early return of klippy.py:91-92
+                events.append({'ev': 'load_hit', 'name': section, 'by': by})
                 return orig_load(self, config, section, *rest, **kw)
-            f = sys._getframe(1)
-            if 'self' in f.f_locals:
-                by = '%s.%s' % (type(f.f_locals['self']).__name__, f.f_code.co_name)
-            else:
-                by = getattr(f.f_code, 'co_qualname', None)
             rec = {'ev': 'load_object', 'name': section, 'module': section.split()[0], 'by': by}
             events.append(rec)          # before the call: the order is the order the loads begin in
             ok = False
@@ -359,6 +424,14 @@ class Hooks:
                         if events[k] is rec:
                             del events[k]
                             break
+
+        orig_add = klippy.Printer.add_object
+
+        def add_object(self, name, obj):
+            by = _caller_label(sys._getframe(1))
+            res = orig_add(self, name, obj)
+            events.append({'ev': 'add_object', 'name': name, 'by': by})        # after the call returned: a refused duplicate leaves no row
+            return res
 
         orig_reg, orig_unreg, orig_upd = reactor.SelectReactor.register_timer, reactor.SelectReactor.unregister_timer, reactor.SelectReactor.update_timer
 
@@ -381,9 +454,18 @@ class Hooks:
 
         orig_handler, orig_send, orig_shutdown = klippy.Printer.register_event_handler, klippy.Printer.send_event, klippy.Printer.invoke_shutdown
 
+        def invoking(event, cb):
+            def invoke(*args, **kw):
+                events.append({'ev': 'invoke', 'event': event, 'owner': label(cb)})      # immediately before the handler runs
+                return cb(*args, **kw)
+            invoke.kc_orig = getattr(cb, 'kc_orig', cb)         # label() and the send_event list name the handler, not this closure
+            return invoke
+
         def register_event_handler(self, event, callback):
             if not _harness(callback):
                 events.append({'ev': 'event_handler', 'event': event, 'owner': label(callback)})
+                if event in _INVOKE_EVENTS:
+                    callback = invoking(event, callback)
             return orig_handler(self, event, callback)
 
         def send_event(self, event, *params):
@@ -396,13 +478,45 @@ class Hooks:
                 events.append({'ev': 'shutdown', 'msg': msg})
             return orig_shutdown(self, msg, details)
 
+        orig_connect = klippy.Printer._connect
+
+        def _connect(self, eventtime):
+            res = orig_connect(self, eventtime)
+            if self.state_message is klippy.message_ready:      # the klippy:ready loop returned with the state still ready: the marker
+                events.append({'ev': 'config_end', 'k': hooks._k_n})
+                hooks._objects = objects_records(list(self.objects.items()))
+            return res
+
         self._patch(klippy.Printer, 'load_object', load_object)
+        self._patch(klippy.Printer, 'add_object', add_object)
+        self._patch(klippy.Printer, '_connect', _connect)
         self._patch(reactor.SelectReactor, 'register_timer', register_timer)
         self._patch(reactor.SelectReactor, 'unregister_timer', unregister_timer)
         self._patch(reactor.SelectReactor, 'update_timer', update_timer)
         self._patch(klippy.Printer, 'register_event_handler', register_event_handler)
         self._patch(klippy.Printer, 'send_event', send_event)
         self._patch(klippy.Printer, 'invoke_shutdown', invoke_shutdown)
+
+    # -- channel cfg (settings.jsonl) ---------------------------------------------------------------------------------------------------
+    def install_cfg(self):
+        """The settings snapshot (contract 5.2): the flat tracker is copied before ConfigValidate.check_unused, the records are built from the
+        grouped dict it leaves in status_settings, and only when the check returned (an exception goes on to Klipper and no snapshot exists)."""
+        import configfile
+        orig = configfile.ConfigValidate.check_unused
+        hooks = self
+
+        def check_unused(self, fileconfig):
+            items = list(self.access_tracking.items())
+            res = orig(self, fileconfig)
+            try:
+                hooks._settings = settings_records(items, self.status_settings, fileconfig)
+            except HarnessError as e:                   # Klipper would turn it into "Internal error during connect": keep the real cause
+                if hooks.harness_error is None:
+                    hooks.harness_error = e
+                raise
+            return res
+
+        self._patch(configfile.ConfigValidate, 'check_unused', check_unused)
 
     def install_chelper(self):
         import chelper
