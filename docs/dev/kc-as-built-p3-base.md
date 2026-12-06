@@ -4,7 +4,7 @@ Written by Task T0.6 and completed by Task T0.14. The numbers below were printed
 
 ## Re-key
 
-Steps 1 to 3 of T0.6 (the numbers of Steps 5 and 6 are added by the same task after its manifest step).
+Steps 1 to 6 of T0.6 (the NAS tar and the full G0 verdict are added after the controller commit).
 
 - Tree: `T05` = `9a8e029fa64eacda07b0f8d7171093a4da4c5370`, `GEN` = `9a8e029fa64eacda07b0f8d7171093a4da4c5370`.
 - Step 1 (`G0 --only 3 --force`): `PREV` = `run1.prev.20261206`; run 1 `kc_ref_all: 32 ok, 0 failed, 395 s`, run 2 `32 ok, 0 failed, 392 s`, run 3 `32 ok, 0 failed, 381 s`; 32 lines `3 runs identical [ok]`; `32 tapes in host/test/kc/tape`.
@@ -21,6 +21,9 @@ Steps 1 to 3 of T0.6 (the numbers of Steps 5 and 6 are added by the same task af
 | m01 | 38 | 3215279577 | 98 | 45 | 215 | 1 | 1 |
 
   The pinned lines: `c01 step 1`, `c02 pwm 1`, `c03 pwm 1`, `c04 oids 1`, all as expected.
+
+- Step 5 (`G0 --only 4`, then job `s2-p3-base-g0-accdiff`): `real host/test/kc/acceptance.json written from this run (first run) [ok]`; 32 lines `acceptance <id> accepted|excluded [ok]` (31 accepted; `w1_cost2` excluded, as in the committed 28); `c01` to `c04` all `accepted`; `real w1 accepted [ok]`; `real w1 vs R4 t4.serial class-equal [ok]`; `acceptance28 equal` and `4`.
+- Step 6 (job `s2-p3-base-g0-manifest`): `unkeyed 119` (64 `settings.jsonl` and `objects.jsonl`, 32 keys for `c01` to `c04` (their other files, tapes and scenarios), 21 `.gcode`, 2 harness tests); `manifest: added 119 keys`, `manifest: updated (73 keys changed, 0 unchecked)`, `manifest: ok (450 keys checked, 0 unchecked)`, `second update identical`. The 73 STALE keys of the first check equal the 73 keys built from the committed `refs.sha256` (28 `e.jsonl`, 28 `m.jsonl`, 8 `m2.jsonl`, 8 keyed harness files, `acceptance.json`): `diff` printed nothing. The working-tree `refs.sha256` holds 450 keys and its five header lines, with `# generator:` set to `GEN`; against HEAD it removes 73 keys and adds 192 lines (73 changed plus 119 added).
 
 ## Label inventory
 
