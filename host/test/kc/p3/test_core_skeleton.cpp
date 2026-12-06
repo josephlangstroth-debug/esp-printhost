@@ -11,6 +11,7 @@
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/config.h>
+#include "p3_testenv.h"
 #include <algorithm>
 #include <initializer_list>
 #include <iterator>
@@ -57,4 +58,5 @@ KC_TEST(core_skeleton_links) {
   t.add_late_hook("l2", 20, [](Printer&, Config&) {}); t.add_late_hook("l1", 10, [](Printer&, Config&) {});
   KC_CHECK_EQ(t.early_hooks().size(), (size_t)2); KC_CHECK_EQ(std::string(t.early_hooks()[0].name) + t.early_hooks()[1].name, std::string("e1e2"));
   KC_CHECK_EQ(t.late_hooks().size(), (size_t)2); KC_CHECK_EQ(std::string(t.late_hooks()[0].name) + t.late_hooks()[1].name, std::string("l1l2"));
+  { TestHostEnv env; env.put("a/b.txt", "x"); CHECK(env.vfs().write_replace("/home/pi/a/c.txt", "y") == ph::cfg::kFsOk); }   // the sink of TestHostEnv (contract Changes 45)
 }
