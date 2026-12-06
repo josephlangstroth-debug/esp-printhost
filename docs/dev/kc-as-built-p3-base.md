@@ -4,7 +4,7 @@ Written by Task T0.6 and completed by Task T0.14. The numbers below were printed
 
 ## Re-key
 
-Steps 1 to 6 of T0.6 (the NAS tar and the full G0 verdict are added after the controller commit).
+Steps 1 to 10 of T0.6 (the controller committed `refs.sha256` and `acceptance.json` in step 8; the full G0 verdict and the NAS tar of steps 9 and 10 are recorded below).
 
 - Tree: `T05` = `9a8e029fa64eacda07b0f8d7171093a4da4c5370`, `GEN` = `9a8e029fa64eacda07b0f8d7171093a4da4c5370`.
 - Step 1 (`G0 --only 3 --force`): `PREV` = `run1.prev.20261206`; run 1 `kc_ref_all: 32 ok, 0 failed, 395 s`, run 2 `32 ok, 0 failed, 392 s`, run 3 `32 ok, 0 failed, 381 s`; 32 lines `3 runs identical [ok]`; `32 tapes in host/test/kc/tape`.
@@ -24,6 +24,8 @@ Steps 1 to 6 of T0.6 (the NAS tar and the full G0 verdict are added after the co
 
 - Step 5 (`G0 --only 4`, then job `s2-p3-base-g0-accdiff`): `real host/test/kc/acceptance.json written from this run (first run) [ok]`; 32 lines `acceptance <id> accepted|excluded [ok]` (31 accepted; `w1_cost2` excluded, as in the committed 28); `c01` to `c04` all `accepted`; `real w1 accepted [ok]`; `real w1 vs R4 t4.serial class-equal [ok]`; `acceptance28 equal` and `4`.
 - Step 6 (job `s2-p3-base-g0-manifest`): `unkeyed 119` (64 `settings.jsonl` and `objects.jsonl`, 32 keys for `c01` to `c04` (their other files, tapes and scenarios), 21 `.gcode`, 2 harness tests); `manifest: added 119 keys`, `manifest: updated (73 keys changed, 0 unchecked)`, `manifest: ok (450 keys checked, 0 unchecked)`, `second update identical`. The 73 STALE keys of the first check equal the 73 keys built from the committed `refs.sha256` (28 `e.jsonl`, 28 `m.jsonl`, 8 `m2.jsonl`, 8 keyed harness files, `acceptance.json`): `diff` printed nothing. The working-tree `refs.sha256` holds 450 keys and its five header lines, with `# generator:` set to `GEN`; against HEAD it removes 73 keys and adds 192 lines (73 changed plus 119 added).
+- Step 9 (`G0 --track p0`, all ten stages, run on the committed tree `fe58616854f8f10018a2333e0365953a6c56a2a4` with the 32 references of run 1 kept and runs 2 and 3 regenerated): no line holds `[FAIL`; ten stages each with `[ok]` lines; stage 1 `inputs manifest: ok (450 keys checked, 0 unchecked) [ok]` and `inputs kc_scn list: 32 scenario ids [ok]`; stage 3 `virtual run 1: the 32 references of ... are kept` with run 2 `kc_ref_all: 32 ok, 0 failed, 215 s` and run 3 `32 ok, 0 failed, 205 s`, 32 lines `3 runs identical [ok]`, `virtual 32 tapes in host/test/kc/tape [ok]`; stage 8 `manifest update byte-identical [ok]`; last line `GATE G0: PASS`.
+- Step 10 (NAS tar): `kc-g0-run1-20261206.tar.gz` in the NAS stage 2 backup directory, 169536349 bytes, checksum file `kc-g0-run1-20261206.tar.gz.sha256` (`sha256sum -c` prints `OK`); the tar lists 32 entries ending `/settings.jsonl`, and its 312 file names and byte sizes equal a `find -printf` of the cluster `run1`. The old tar `kc-g0-run1-20261203.tar.gz` (162434081 bytes) and the cluster directory `run1.prev.20261206` are kept.
 
 ## Label inventory
 
