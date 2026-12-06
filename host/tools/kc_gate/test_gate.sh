@@ -613,4 +613,105 @@ out=$(grep -nE -- '--fetch "?[A-Za-z0-9_-]+:[^/$"]' host/tools/kc_gate/g?.sh)
 [ -z "$out" ] || { printf '%s\n' "$out" >&2; die "a gate script has a --fetch with a relative LOCAL_DIR"; }
 pass
 
+# 65-80 (T0.9, I4): job names carry a hash of the file list. kc_job_suffix of lib.sh in a throwaway repository: 8 hex characters of the names
+# below host/ (never the content); kc_reap_src and the names kc_jt and jt() pass, against a PATH stub ssh and a stub jogelab-test.sh
+sfx() { bash -c '. "$1/host/tools/kc_gate/lib.sh"; kc_job_suffix "${2:-}"' _ "$ROOT" "${1:-}"; }
+S=$T/sfx
+mkdir -p "$S/host"
+printf 'one\n' > "$S/host/a.txt"
+git -C "$S" init -q
+git -C "$S" add host/a.txt
+S0=$(sfx "$S")
+printf '%s\n' "$S0" | grep -Eq '^[0-9a-f]{8}$' || die "kc_job_suffix prints '$S0', want 8 hex characters"
+pass
+[ "$(cd "$S" && sfx)" = "$S0" ] || die "kc_job_suffix without an argument does not use the current directory"
+pass
+printf 'two, longer\n' > "$S/host/a.txt"
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix changed when only the content of a file changed"
+pass
+printf 'x\n' > "$S/host/b.txt"; git -C "$S" add host/b.txt
+S1=$(sfx "$S")
+[ "$S1" != "$S0" ] || die "kc_job_suffix did not change when a tracked file was added"
+pass
+rm -f "$S/host/b.txt"; git -C "$S" rm -q --cached host/b.txt
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix is not S0 again after the added file was removed"
+pass
+mv "$S/host/a.txt" "$S/host/c.txt"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change when a file was renamed"
+mv "$S/host/c.txt" "$S/host/a.txt"
+pass
+printf 'u\n' > "$S/host/u.txt"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for an untracked present file"
+rm -f "$S/host/u.txt"
+pass
+ln -s a.txt "$S/host/l"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for a new link"
+rm -f "$S/host/l"
+pass
+# what the rsync of jogelab-test.sh leaves out, and the scratch output no job reads, is not in the hash; golden/ is
+for f in build/x test/ratos/ref/y q/__pycache__/z test/kc/out/w .venv/v; do
+	mkdir -p "$S/host/$(dirname "$f")"; printf 'z\n' > "$S/host/$f"
+	[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix changed for host/$f, which no job sends or reads"
+	rm -rf "$S/host/${f%%/*}"
+done
+pass
+mkdir -p "$S/host/test/kc/golden"; printf 'g\n' > "$S/host/test/kc/golden/g"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for a file below host/test/kc/golden"
+rm -rf "$S/host/test"
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix is not S0 after the test directory was removed"
+pass
+
+# kc_reap_src: one ssh to the cluster (a PATH stub records its arguments), nothing under DRY=1
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/ssh.args"\n' "$T" > "$T/bin/ssh"
+chmod +x "$T/bin/ssh"
+reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
+: > "$T/ssh.args"
+reap kc_reap_src
+[ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
+for w in jogelab '-mmin +1440' 'rm -rf' '/src' 'BatchMode=yes'; do
+	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
+done
+pass
+: > "$T/ssh.args"
+DRY=1 reap kc_reap_src
+[ ! -s "$T/ssh.args" ] || die "kc_reap_src ran ssh under DRY=1"
+pass
+
+# the old stage of a dry run prints the suffixed name
+dry G0 --only 10
+printf '%s\n' "$OUT" | grep -Eq -e '--name s2-p0-old-[0-9a-f]{8} ' || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 10 prints no --name s2-p0-old-<8 hex> "; }
+pass
+
+# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether the reap ran first
+stub_jt() {  # <root>
+	mkdir -p "$1/host/tools/kc_gate" "$1/host/tools/spikes/kc_timing"
+	cp host/tools/kc_gate/lib.sh "$1/host/tools/kc_gate/lib.sh"
+	printf '#!/bin/sh\necho "$*" >> "%s/args"\nif [ -s "%s/ssh.args" ]; then echo yes >> "%s/pre"; else echo no >> "%s/pre"; fi\necho "----- run output -----"\necho hi\n' "$T" "$T" "$T" "$T" > "$1/host/tools/jogelab-test.sh"
+	chmod +x "$1/host/tools/jogelab-test.sh"
+}
+R=$T/jtroot
+stub_jt "$R"
+rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
+OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""' 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_jt with the stub exited $RC"; }
+[ -f "$T/jtlog/zz-x.out" ] || die "kc_jt left no \$LOG/zz-x.out"
+[ "$(cat "$T/args")" != "" ] && grep -Eq -e '--name zz-x-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "kc_jt passed no --name zz-x-<8 hex> to jogelab-test.sh"; }
+grep -qF -e "--name zz-x-$(sfx "$R")" "$T/args" || die "the --name suffix of kc_jt is not the kc_job_suffix of its root"
+printf '%s\n' "$OUT" | grep -qx 'hi' || { printf '%s\n' "$OUT" >&2; die "kc_jt did not print the run output"; }
+printf '%s\n' "$OUT" | grep -qF -e '+ JOGELAB_NODE=jogewindows JOGELAB_CPUS=8 JOGELAB_MEM=9000 host/tools/jogelab-test.sh --name zz-x-' || { printf '%s\n' "$OUT" >&2; die "the echoed kc_jt line does not show the suffixed name"; }
+[ "$(cat "$T/pre")" = yes ] || die "kc_jt ran its job before the kc_reap_src ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" || die "kc_jt left no kc_reap_src ssh line"
+pass
+R2=$T/p10root
+stub_jt "$R2"
+cp host/tools/spikes/kc_timing/kc_p10_cluster.sh host/tools/spikes/kc_timing/qemu-env.sh "$R2/host/tools/spikes/kc_timing/"   # the script reads qemu-env.sh when it loads
+rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
+(cd "$R2" && PATH=$T/bin:$PATH bash host/tools/spikes/kc_timing/kc_p10_cluster.sh ops-selftest > /dev/null 2>&1)   # prints FAIL lines for the stub, which is fine
+grep -Eq -e '--name s2-p10-gch-opstest-jogewindows-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "jt() passed no --name s2-p10-gch-opstest-jogewindows-<8 hex>"; }
+grep -qF -e "--name s2-p10-gch-opstest-jogewindows-$(sfx "$R2")" "$T/args" || die "the --name suffix of jt() is not the kc_job_suffix of its root"
+[ -s "$T/pre" ] && ! grep -qx no "$T/pre" || die "jt() ran a job before the kc_reap_src ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" || die "jt() left no kc_reap_src ssh line"
+pass
+
 echo "gate tests: ok ($n checks)"

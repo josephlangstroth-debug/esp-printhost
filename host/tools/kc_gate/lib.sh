@@ -16,7 +16,10 @@
 #                                            JOGELAB_MEM are already set in the call's environment; the three reach that one job only. The job's
 #                                            output goes to <out> (default $LOG/<name>.out); the lines after the run marker are printed. A job that
 #                                            exits non-zero prints "[FAIL: ...]" and returns its status. A run string with a single quote is
-#                                            refused (jogelab-test.sh would truncate it).
+#                                            refused (jogelab-test.sh would truncate it). The job's name is <name>-<kc_job_suffix> (the hash of the
+#                                            file list, T0.9); <out> and the echoed "+ ..." line keep the plain name resp. show the suffixed one;
+#                                            kc_reap_src runs before the job (not under --dry-run).
+#   kc_job_suffix [<root>], kc_reap_src      the 8-hex file-list hash of a repository root (default $PWD) and the removal of old shared job copies
 #   kc_noble <args...>                       host/tools/kc_ref/kc_noble.sh with the CLI of contract 5.3, through kc_run
 #   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
 #   kc_asan_count_ok <file> <exe>            true when the job lines in <file> hold "asan-init <exe> <n>" with n above 0 (GM12: the build really is sanitized)
@@ -89,8 +92,30 @@ kc_run() {
 	"$@"
 }
 
+# kc_job_suffix [<repo root>]: 8 hex characters of the SHA-256 of the bytewise-sorted names of the files and links below <root>/host (default
+# $PWD) that the rsync of host/tools/jogelab-test.sh sends (it leaves out build/, .venv/, __pycache__/ and test/ratos/ref/; host/test/kc/out is
+# scratch output that no job reads and is left out too, host/test/kc/golden is in). Names only: it never reads file content and never uses git, so
+# an uncommitted rm or mv and the gitignored golden/, tape/ and skr2_dict.h change it and an edit of a file's content does not. kc_jt and jt() of
+# kc_p10_cluster.sh append it to the job name: jogelab-build.sbatch copies host/ into a node-local directory per name and never deletes, so a
+# deleted or renamed file would otherwise survive in the copy of every reused name (contract 9 T0.9). Prints nothing and fails on an unreadable root.
+kc_job_suffix() {
+	local root=${1:-$PWD}
+	( cd "$root" && [ -d host ] && find host \( -name build -o -name .venv -o -name __pycache__ \) -prune -o -path host/test/ratos/ref -prune \
+		-o -path host/test/kc/out -prune -o \( -type f -o -type l \) -print | LC_ALL=C sort | sha256sum | cut -c1-8 )
+}
+
+# kc_reap_src: one ssh to the cluster that removes /shared/home/hpc/ratos-esp/s2-*-<8 hex>/src when the lastnode file of that job directory (written
+# by jogelab-test.sh at every start) is older than 24 hours: every new job name leaves a full copy of host/ (about 600 MB) that nothing removes.
+# Only names that end in 8 hex characters match, and the next job of such a name writes src again; the node-local build directories keep their
+# own 3-day pruning. Does nothing under DRY=1; a failed ssh only prints a note (the job that follows does not depend on it). Always returns 0.
+kc_reap_src() {
+	[ "${DRY:-0}" = 1 ] && return 0
+	ssh -o BatchMode=yes jogelab 'cd /shared/home/hpc/ratos-esp && for d in s2-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]; do [ -d "$d/src" ] && [ -n "$(find "$d/lastnode" -mmin +1440 2>/dev/null)" ] && rm -rf "$d/src"; done; true' > /dev/null || echo "kc_reap_src: ssh to jogelab failed (old job copies were not removed)" >&2
+	return 0
+}
+
 kc_jt() {
-	local name=$1 targets=${2:-} cmd=${3:-} out=${4:-} node cpus mem t rc
+	local name=$1 targets=${2:-} cmd=${3:-} out=${4:-} node cpus mem t rc sfx
 	local -a targs=()
 	[ -n "$out" ] || out=$LOG/$name.out
 	case $cmd in
@@ -110,9 +135,12 @@ kc_jt() {
 		esac
 	fi
 	for t in $targets; do targs+=(--target "$t"); done
-	echo "+ JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name $name${targs[*]:+ ${targs[*]}} --run '$cmd'"
+	sfx=$(kc_job_suffix) || sfx=
+	[ -n "$sfx" ] || { echo "kc_jt $name: no file list hash [FAIL: kc_job_suffix printed nothing in $PWD]"; return 2; }
+	echo "+ JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name $name-$sfx${targs[*]:+ ${targs[*]}} --run '$cmd'"
 	[ "${DRY:-0}" = 1 ] && return 0
-	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name "$name" "${targs[@]}" --run "$cmd" > "$out" 2>&1
+	kc_reap_src
+	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name "$name-$sfx" "${targs[@]}" --run "$cmd" > "$out" 2>&1
 	rc=$?
 	sed -n '/^----- run output -----$/,$p' "$out" | sed '1d'
 	if [ "$rc" -ne 0 ]; then

@@ -40,6 +40,7 @@ set -euo pipefail
 KT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$KT/../../../.." && pwd)
 HOST=$ROOT/host
+. "$HOST/tools/kc_gate/lib.sh"   # kc_job_suffix and kc_reap_src (T0.9): every job name below carries the hash of the file list
 CH=$HOST/test/kc/golden/chip
 LOGD=$HOST/test/kc/out/p10-logs
 GP=${GATE_PREFIX:-s2-p10-}
@@ -65,8 +66,10 @@ stage_chelper() {
 # the lines the run string printed (after the run marker of jogelab-test.sh) go to <out file>, the whole job output to <out file>.job.
 # Returns the job's status; on failure the end of the job output is printed. A single quote in the run string is refused (jogelab-test.sh
 # puts the string between single quotes remotely).
+# The job is named <job name>-<8 hex>, the hash of the file list of the repository (kc_job_suffix of lib.sh, T0.9: a deleted or renamed file must not
+# survive in a reused build copy); <out file> keeps the plain name. kc_reap_src (old shared copies) runs before the job.
 jt() {
-	local node=$1 name=$2 target=$3 cmd=$4 out=$5 cpus mem rc=0
+	local node=$1 name=$2 target=$3 cmd=$4 out=$5 cpus mem rc=0 sfx
 	case $cmd in *\'*) echo "jt $name: single quote in the run string" >&2; return 2 ;; esac
 	case $node in
 		jogewindows) cpus=8; mem=9000 ;;
@@ -75,7 +78,10 @@ jt() {
 		*) echo "jt $name: unknown node $node" >&2; return 2 ;;
 	esac
 	mkdir -p "$LOGD"
-	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem "$HOST/tools/jogelab-test.sh" --name "$name" --target "$target" --run "$cmd" \
+	kc_reap_src
+	sfx=$(kc_job_suffix "$ROOT") || sfx=
+	[ -n "$sfx" ] || { echo "jt $name: no file list hash (kc_job_suffix printed nothing)" >&2; return 2; }
+	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem "$HOST/tools/jogelab-test.sh" --name "$name-$sfx" --target "$target" --run "$cmd" \
 		> "$out.job" 2>&1 || rc=$?
 	sed -n '/^----- run output -----$/,$p' "$out.job" | sed '1d' > "$out"
 	if [ "$rc" -ne 0 ]; then
