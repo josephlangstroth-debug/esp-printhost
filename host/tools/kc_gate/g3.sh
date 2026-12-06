@@ -257,7 +257,7 @@ stage_G3_cpp() {
 }
 
 # ---- 5 sanitizers ----
-G3_SAN_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p2_tests kc_trace_run && cd ../san && ./kc_p2_tests && sh $HOSTSRC/tools/kc_g3/run_all.sh cpp ./kc_trace_run $HOSTSRC/test/kc/reactor/traces $HOSTSRC/test/kc/golden/reactor'
+G3_SAN_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p2_tests kc_trace_run && cd ../san && echo "asan-init kc_p2_tests $(nm kc_p2_tests | grep -c __asan_init)" && ./kc_p2_tests && sh $HOSTSRC/tools/kc_g3/run_all.sh cpp ./kc_trace_run $HOSTSRC/test/kc/reactor/traces $HOSTSRC/test/kc/golden/reactor'
 G3_TSAN_RUN='cmake -S $HOSTSRC -B ../tsan -G Ninja -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread >/dev/null && ninja -C ../tsan kc_p2_tests && cd ../tsan && ./kc_p2_tests; echo "tsan-rc $?"'
 
 stage_G3_sanitizers() {
@@ -278,10 +278,16 @@ stage_G3_sanitizers() {
 			continue
 		fi
 		n=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped$' "$f" | tail -n 1)
-		case $n in
-			*" passed, 0 failed, 0 skipped") echo "san $node unit $n [ok]" ;;
-			*) echo "san $node [FAIL: unit summary '${n:-missing}']"; continue ;;
-		esac
+		if printf '%s\n' "$n" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then   # n above 0: "0 passed" is not a pass (GM12)
+			echo "san $node unit $n [ok]"
+		else
+			echo "san $node [FAIL: unit summary '${n:-missing}']"; continue
+		fi
+		if kc_asan_count_ok "$f" kc_p2_tests; then
+			echo "san $node asan-init kc_p2_tests [ok]"
+		else
+			echo "san $node [FAIL: no __asan_init in kc_p2_tests]"; continue
+		fi
 		if grep -qx 'g3 cpp 20 traces equal, 2000 generated equal, 0 differences' "$f"; then
 			echo "san $node cpp 20 traces equal, 2000 generated equal, 0 differences [ok]"
 		else

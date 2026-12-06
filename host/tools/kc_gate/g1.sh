@@ -144,8 +144,8 @@ g1_lines() { awk -v p="stream $2 $3 " 'index($0, p) == 1' "$1"; }
 g1_inputs() { awk '{ s += $7 } END { printf "%d\n", s }' "$1"; }
 g1_malformed() { awk 'NF != 8 || $7 !~ /^[0-9]+$/ || $8 !~ /^[0-9a-f]+$/ { b++ } END { print b + 0 }' "$1"; }
 g1_dups() { awk 'seen[$0]++ { d++ } END { print d + 0 }' "$1"; }
-# number of lines of $2 that are not lines of $1
-g1_missing() { awk 'NR == FNR { a[$0] = 1; next } !($0 in a) { bad++ } END { print bad + 0 }' "$1" "$2"; }
+# number of lines of $2 that are not lines of $1 (the first file is told by name, not by NR == FNR: an empty first file would otherwise be read as the second)
+g1_missing() { awk 'FILENAME == ARGV[1] { a[$0] = 1; next } !($0 in a) { bad++ } END { print bad + 0 }' "$1" "$2"; }
 
 # g1_compare <what> <fn> <variant> <file A> <file B> <expected inputs> [subset]: the lines of <fn> <variant> in the two files (A = reference or
 # x86-64, B = C++ or macstudio) are the same set, every line is unique and well formed, and the summed counts on both sides are the designed

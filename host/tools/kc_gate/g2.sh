@@ -191,6 +191,7 @@ EOS
 IFS= read -r -d '' G2_T_SAN <<'EOS'
 cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON > ../san.cfg.log 2>&1 && ninja -C ../san kc_p1_tests kc_replay > ../san.ninja.log 2>&1 || { echo "san-build FAIL"; tail -n 12 ../san.ninja.log; exit 1; }
 cd ../san
+for e in kc_p1_tests kc_replay; do echo "asan-init $e $(nm $e | grep -c __asan_init)"; done
 for p in @UNITS@; do
 	./kc_p1_tests $p > u.$p.out 2>&1; r=$?
 	echo "san $p rc=$r $(tail -n 1 u.$p.out)"
@@ -511,6 +512,13 @@ stage_G2_replay() {
 			else
 				grep "^san-detail $n " "$f" | head -n 4 | sed 's/^/    /'
 				echo "g2 replay sanitizers $n [FAIL: '${line:-no line}']"
+			fi
+		done
+		for e in kc_p1_tests kc_replay; do   # GM12: a build without the ASan runtime would pass with clean output
+			if kc_asan_count_ok "$f" "$e"; then
+				echo "g2 replay sanitizers asan-init $e [ok]"
+			else
+				echo "g2 replay sanitizers $e [FAIL: no __asan_init in $e]"
 			fi
 		done
 		line=$(grep '^san replay w1 ' "$f" | head -n 1)

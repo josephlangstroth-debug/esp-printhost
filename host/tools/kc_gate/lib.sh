@@ -19,6 +19,7 @@
 #                                            refused (jogelab-test.sh would truncate it).
 #   kc_noble <args...>                       host/tools/kc_ref/kc_noble.sh with the CLI of contract 5.3, through kc_run
 #   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
+#   kc_asan_count_ok <file> <exe>            true when the job lines in <file> hold "asan-init <exe> <n>" with n above 0 (GM12: the build really is sanitized)
 # Test knobs (KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, ...) are filtered by the dispatcher, which honours them only with KC_GATE_TEST=1.
 
 KC_GATES="G0 G1 G2 G3 G4 GCH"
@@ -133,9 +134,20 @@ kc_partial() {
 	return 1
 }
 
+# kc_asan_count_ok <file> <exe>: true when <file> (the lines of a sanitizer job) holds an "asan-init <exe> <n>" line with n above 0, the last such line
+# deciding. The jobs print it from `nm <exe> | grep -c __asan_init` (G3_SAN_RUN, G2_T_SAN): a "sanitizer" build that links no ASan runtime would
+# otherwise pass with clean output (GM12). A text filter; a missing file, a missing line or a count of 0 is false.
+kc_asan_count_ok() {
+	[ -f "$1" ] || return 1
+	awk -v e="$2" '$1 == "asan-init" && $2 == e { n = $3 } END { exit !(n ~ /^[0-9]+$/ && n > 0) }' "$1"
+}
+
 # ---- the shared stage "paths": the guard, a clean committed tree, the commit, the numerics lint ----
 kc_stage_paths() {
-	local out rc st last
+	local out rc st last want stubs=3
+	[ -f host/test/kc/refs.sha256 ] && stubs=$((stubs - 1))   # GM16: the guard counts a stub for each of these files that is still missing
+	[ -f host/tools/kc_num/numerics_lint.py ] && stubs=$((stubs - 1))
+	want="kc_check_paths: ok (10 checks, $stubs stubs)"
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_check_paths.sh
 		echo "+ git status --porcelain   (must print nothing)"
@@ -144,11 +156,11 @@ kc_stage_paths() {
 	fi
 	out=$(bash host/tools/kc_check_paths.sh 2>&1); rc=$?
 	last=$(printf '%s\n' "$out" | tail -n 1)
-	if [ "$rc" -eq 0 ] && printf '%s\n' "$last" | grep -q '^kc_check_paths: ok'; then
+	if [ "$rc" -eq 0 ] && [ "$last" = "$want" ]; then
 		echo "paths $last [ok]"
 	else
 		printf '%s\n' "$out" | grep 'FAIL' | sed 's/^/    /'
-		echo "paths kc_check_paths [FAIL: guard exit $rc]"
+		echo "paths kc_check_paths [FAIL: guard exit $rc, last line '$last', want '$want']"
 	fi
 	# the jobs of every gate run the working tree while the guard reads HEAD: a dirty tree makes the verdict meaningless
 	st=$(git status --porcelain)
@@ -181,6 +193,7 @@ kc_stage_paths() {
 KC_OLD_RUN='ctest > ctest.full 2>&1; tail -14 ctest.full; echo "ctest skipped: $(grep -ci skipped ctest.full)"'
 KC_OLD_RUN+='; ctest -N > ctest.n 2>&1; if grep -q "Total Tests: 9" ctest.n; then echo "ctest total: 9"; else echo "ctest total: not 9"; fi'
 KC_OLD_RUN+='; echo "ph_tests: $(./ph_tests | tail -1)"; echo "gcode_rt_tests: $(./gcode_rt_tests | tail -1)"'
+KC_OLD_RUN+='; echo "cfg_tests: $(./cfg_tests | tail -1)"'   # cfg_tests ran only inside ctest: its own line gives the floor of D39 something to read
 KC_OLD_RUN+='; echo "ratos_diff: $(./ratos_diff $HOSTSRC/test/ratos/golden --skip-if-missing --groups 10 | grep "^cases" | tail -1)"'
 KC_OLD_RUN+='; echo "gcode_rt_diff: $(./gcode_rt_diff --synthetic | grep "^scenarios" | tail -1)"'
 KC_OLD_RUN+='; echo "nm ph::kc: $(nm -C ph_tests ph_tests_fixed | grep -c "ph::kc" || true)"'
@@ -204,20 +217,21 @@ kc_stage_old() {
 	if grep -q '^100% tests passed' "$run"; then echo "old ctest 100% tests passed [ok]"; else echo "old ctest [FAIL: not 100% tests passed]"; fi
 	if [ "$(sed -n 's/^ctest skipped: //p' "$run")" = 0 ]; then echo "old ctest skipped 0 [ok]"; else echo "old ctest skipped [FAIL: a ctest test was SKIPPED or the count is missing]"; fi
 	if grep -q '^ctest total: 9$' "$run"; then echo "old ctest total 9 [ok]"; else echo "old ctest total [FAIL: ctest -N does not list Total Tests: 9]"; fi
-	# the four baseline counts of contract 5.4: label, field, baseline, field that must be 0 (a missing line fails too)
-	sed -i 's/^ph_tests: \([0-9]*\) passed, \([0-9]*\) failed/ph_tests: passed \1 failed \2/; s/^gcode_rt_tests: \([0-9]*\) passed, \([0-9]*\) failed/gcode_rt_tests: passed \1 failed \2/' "$run"
+	# the baseline counts of contract 5.4 raised by D39 (GM7): label, field, floor, field that must be 0 (a missing line fails too)
+	sed -i 's/^ph_tests: \([0-9]*\) passed, \([0-9]*\) failed/ph_tests: passed \1 failed \2/; s/^cfg_tests: \([0-9]*\) passed, \([0-9]*\) failed/cfg_tests: passed \1 failed \2/; s/^gcode_rt_tests: \([0-9]*\) passed, \([0-9]*\) failed/gcode_rt_tests: passed \1 failed \2/' "$run"
 	old_atleast() {
 		v=$(old_num "$1" "$2"); z=$(old_num "$1" "$4")
 		if [ -n "$v" ] && [ "$v" -ge "$3" ] && [ "$z" = 0 ]; then
 			echo "old $1 $2 $v >= $3, $4 0 [ok]"
 		else
-			echo "old $1 [FAIL: $2 ${v:-missing} (baseline $3), $4 ${z:-missing} (must be 0)]"
+			echo "old $1 [FAIL: $2 ${v:-missing} (floor $3), $4 ${z:-missing} (must be 0)]"
 		fi
 	}
-	old_atleast ph_tests passed 13352 failed
-	old_atleast gcode_rt_tests passed 8685 failed
+	old_atleast ph_tests passed 35839 failed
+	old_atleast gcode_rt_tests passed 8750 failed
 	old_atleast ratos_diff match 936 mismatch
-	old_atleast gcode_rt_diff match 48 mismatch
+	old_atleast gcode_rt_diff match 106 mismatch
+	old_atleast cfg_tests passed 34169 failed
 	if [ "$(sed -n 's/^nm ph::kc: //p' "$run")" = 0 ]; then echo "old nm ph::kc none [ok]"; else echo "old nm ph::kc [FAIL: ph::kc symbols in the old test binaries, or no count]"; fi
 	fails=$(grep '^compile-commands:' "$run" | tail -n 1)
 	if [ -n "$fails" ]; then echo "old $fails"; else echo "old compile-commands [FAIL: no compile-commands line]"; fi

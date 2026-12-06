@@ -10,7 +10,7 @@ cd "$ROOT" || exit 2
 T=$(mktemp -d "${TMPDIR:-/tmp}/kc-gate-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 export TMPDIR=$T   # the dispatcher's log directories land here and vanish with it
-unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM
+unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM GATE_TOOLS GCH_FW_DIR
 for v in $(compgen -e | grep '^KC_'); do unset "$v"; done   # an inherited override would change the runs below
 
 GATE="bash host/tools/kc_gate.sh"
@@ -26,7 +26,10 @@ list() { printf '%s\n' "$OUT" | sed -n 's/^=== stage \([0-9]*\): \(.*\)/\1:\2/p'
 
 # an empty script directory: the dry runs below must not depend on the gate scripts the tracks add later
 mkdir "$T/empty"
-dry() { OUT=$(KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE "$@" --dry-run 2>&1); RC=$?; }
+# SUF is the suffix of a PASS verdict line: a real run (run below) has two test knobs active, a dry run prints no verdict (GM6)
+SUF=
+KSUF=" (test knobs active: KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, not a verdict)"
+dry() { OUT=$(KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE "$@" --dry-run 2>&1); RC=$?; SUF=; }
 
 # fixture gate scripts: g0.sh with stages 1-8 printing "x [ok]" plus the overrides given as arguments (one function definition each)
 fixture() {  # dir overrides...
@@ -38,10 +41,12 @@ fixture() {  # dir overrides...
 	} > "$d/g0.sh"
 }
 # run <scripts dir> <args...>: a real run with the shared stages skipped; sets OUT and RC
-run() { local d=$1; shift; OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$d $GATE "$@" 2>&1); RC=$?; }
-# expect <what> <last line> <exit code>
+run() { local d=$1; shift; OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$d $GATE "$@" 2>&1); RC=$?; SUF=$KSUF; }
+# expect <what> <last line> <exit code>: a wanted "GATE ...: PASS..." line gets the test-knob suffix after run (GM6); FAIL lines never do
 expect() {
-	[ "$(last)" = "$2" ] || { printf '%s\n' "$OUT" >&2; die "$1: last line '$(last)', want '$2'"; }
+	local w=$2
+	case $w in "GATE "*": PASS"*) w=$w$SUF ;; esac
+	[ "$(last)" = "$w" ] || { printf '%s\n' "$OUT" >&2; die "$1: last line '$(last)', want '$w'"; }
 	[ "$RC" -eq "$3" ] || { printf '%s\n' "$OUT" >&2; die "$1: exit $RC, want $3"; }
 	pass
 }
@@ -82,6 +87,14 @@ pass
 # 10: an unknown gate exits 2
 OUT=$($GATE G9 --dry-run 2>&1); RC=$?
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G9: exit $RC, want 2"; }
+pass
+
+# 53 (GM5): GATE_TOOLS and GCH_FW_DIR are printed like the KC_ variables, and only when set
+OUT=$(GATE_TOOLS=/x GCH_FW_DIR=/y $GATE G0 --dry-run 2>&1); RC=$?
+printf '%s\n' "$OUT" | grep -qxF 'gate: override GATE_TOOLS=/x' || { printf '%s\n' "$OUT" >&2; die "no 'gate: override GATE_TOOLS=/x' line"; }
+printf '%s\n' "$OUT" | grep -qxF 'gate: override GCH_FW_DIR=/y' || { printf '%s\n' "$OUT" >&2; die "no 'gate: override GCH_FW_DIR=/y' line"; }
+OUT=$($GATE G0 --dry-run 2>&1); RC=$?
+printf '%s\n' "$OUT" | grep -q 'gate: override \(GATE_TOOLS\|GCH_FW_DIR\)=' && { printf '%s\n' "$OUT" >&2; die "an unset GATE_TOOLS or GCH_FW_DIR was printed"; }
 pass
 
 # 11: all eight stages of a fixture G0 print x [ok]: PASS
@@ -458,6 +471,146 @@ printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "G0 sta
 OUT=$(MLINE="manifest: ok (449 keys checked, 1 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
 printf '%s\n' "$OUT" | grep -qxF 'inputs manifest --check [FAIL: manifest: ok (449 keys checked, 1 unchecked)]' || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked did not fail"; }
 printf '%s\n' "$OUT" | grep -q 'keys checked, 1 unchecked) \[ok\]' && { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked printed an ok line"; }
+pass
+
+# 52 (GM6): GATE all with a fixture script per gate: the PASS line of all carries the same test-knob suffix as the PASS lines of the gates (a dry run has none)
+mkdir "$T/fall"
+for g in G0 G1 G2 G3 G4 GCH; do
+	f=$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script $g")
+	for s in $(bash -c ". host/tools/kc_gate/lib.sh; v=KC_STAGES_$g; echo \${!v}"); do
+		case $s in paths|old) ;; *) echo "stage_${g}_$s() { echo \"x [ok]\"; }" ;; esac
+	done > "$T/fall/$f"
+done
+run "$T/fall" all
+expect "all PASS with test knobs" "GATE all: PASS" 0
+printf '%s\n' "$OUT" | grep -qxF "GATE G4: PASS$KSUF" || { printf '%s\n' "$OUT" >&2; die "all printed no suffixed PASS line for G4"; }
+
+# 54 (GM8): GATE_PREFIX must match ^[A-Za-z0-9][A-Za-z0-9._-]*$; a value with a blank, a slash, a leading dash, or an empty one exits 2 (so does a rejected value with a good --only)
+for gp in "a b" "../x" "-x" ""; do
+	OUT=$(GATE_PREFIX=$gp KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE G0 --dry-run 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX='$gp': exit $RC, want 2"; }
+	printf '%s\n' "$OUT" | grep -qF 'kc_gate: bad GATE_PREFIX' || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX='$gp': message missing"; }
+done
+OUT=$(GATE_PREFIX=a.b_c-1- KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE G0 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX=a.b_c-1-: exit $RC, want 0"; }
+pass
+
+# 55 (GM10): --only 01 (a leading zero) exits 2, also inside a list; a failing --only stage still ends GATE <id>: FAIL (<stage>) with exit 1
+for o in 01 1,02 00; do
+	OUT=$($GATE G0 --only $o --dry-run 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--only $o: exit $RC, want 2"; }
+done
+run "$T/f2" G0 --only 2
+expect "failing --only stage" "GATE G0: FAIL (selftest)" 1
+
+# 56-60 (GM7): kc_stage_old of lib.sh against a canned job output (kc_jt prints the file), in a temporary directory that holds host/test/ratos/golden/
+old_chk() {  # <canned file> (in $CANNED): the lines kc_stage_old prints; called only inside $( )
+	local R=$T/oldchk
+	mkdir -p "$R/wd/host/test/ratos/golden" "$R/log"
+	cd "$R/wd" || exit 2
+	LOG=$R/log GP=zz- DRY=0
+	. "$ROOT/host/tools/kc_gate/lib.sh"
+	kc_jt() { cat "$CANNED"; }
+	kc_stage_old
+}
+cat > "$T/old.good" <<'EOC'
+100% tests passed, 0 tests failed out of 9
+ctest skipped: 0
+ctest total: 9
+ph_tests: 35839 passed, 0 failed
+gcode_rt_tests: 8750 passed, 0 failed
+cfg_tests: 34169 passed, 0 failed
+ratos_diff: cases 936  match 936  mismatch 0
+gcode_rt_diff: scenarios 106  match 106  mismatch 0  state-violations 0  leaks 0
+nm ph::kc: 0
+compile-commands: 12 kc commands [ok]
+EOC
+OUT=$(CANNED=$T/old.good old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '\[FAIL' && { printf '%s\n' "$OUT" >&2; die "kc_stage_old: a FAIL for the good canned output"; }
+for l in "old ph_tests passed 35839 >= 35839, failed 0 [ok]" "old gcode_rt_tests passed 8750 >= 8750, failed 0 [ok]" "old cfg_tests passed 34169 >= 34169, failed 0 [ok]" \
+	"old ratos_diff match 936 >= 936, mismatch 0 [ok]" "old gcode_rt_diff match 106 >= 106, mismatch 0 [ok]"; do
+	printf '%s\n' "$OUT" | grep -qxF "$l" || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: no line '$l' for the good canned output"; }
+done
+pass
+sed 's/^ph_tests: 35839 /ph_tests: 20000 /' "$T/old.good" > "$T/old.ph"
+OUT=$(CANNED=$T/old.ph old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old ph_tests \[FAIL' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: ph_tests 20000 is not a FAIL"; }
+pass
+sed 's/^cfg_tests: 34169 /cfg_tests: 100 /' "$T/old.good" > "$T/old.cfg"
+OUT=$(CANNED=$T/old.cfg old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old cfg_tests \[FAIL' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: cfg_tests 100 is not a FAIL"; }
+pass
+sed '/^cfg_tests:/d' "$T/old.good" > "$T/old.nocfg"
+OUT=$(CANNED=$T/old.nocfg old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old cfg_tests \[FAIL: passed missing' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: no cfg_tests line is not 'FAIL: passed missing'"; }
+pass
+# every floor is exact: one below it fails, and the line that fails is the one of that suite
+for fl in 's/^ph_tests: 35839 /ph_tests: 35838 /:ph_tests' 's/^gcode_rt_tests: 8750 /gcode_rt_tests: 8749 /:gcode_rt_tests' 's/^cfg_tests: 34169 /cfg_tests: 34168 /:cfg_tests' \
+	's/^ratos_diff: cases 936  match 936 /ratos_diff: cases 936  match 935 /:ratos_diff' 's/^gcode_rt_diff: scenarios 106  match 106 /gcode_rt_diff: scenarios 106  match 105 /:gcode_rt_diff'; do
+	sed "${fl%:*}" "$T/old.good" > "$T/old.floor"
+	OUT=$(CANNED=$T/old.floor old_chk 2>&1)
+	printf '%s\n' "$OUT" | grep -q "^old ${fl##*:} \[FAIL" || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: one below the ${fl##*:} floor is not a FAIL"; }
+done
+pass
+
+# 61 (GM11): g1_missing of g1.sh: an empty first file does not turn the second into the reference set (it prints the number of lines of the second); equal files print 0
+g1m() {  # called only inside $( )
+	local R=$T/g1m
+	LOG=$R/log GP=zz- DRY=0
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/g1.sh
+	: > "$R/empty"; printf 'a\nb\n' > "$R/two"; printf 'a\nb\n' > "$R/two2"
+	echo "$(g1_missing "$R/empty" "$R/two") $(g1_missing "$R/two" "$R/two2") $(g1_missing "$R/two" "$R/empty")"
+}
+OUT=$(g1m 2>&1)
+[ "$OUT" = "2 0 0" ] || die "g1_missing: empty first file, equal files, empty second file print '$OUT', want '2 0 0'"
+pass
+
+# 62 (GM12): kc_asan_count_ok of lib.sh: true only for a line "asan-init <exe> <n>" with n above 0, for that exe
+printf 'noise\nasan-init kc_p2_tests 3\n' > "$T/ai.three"
+printf 'asan-init kc_p2_tests 0\n' > "$T/ai.zero"
+printf '4 passed, 0 failed, 0 skipped\n' > "$T/ai.none"
+printf 'asan-init kc_p1_tests 3\n' > "$T/ai.other"
+aic() { bash -c '. host/tools/kc_gate/lib.sh; kc_asan_count_ok "$1" "$2"' _ "$1" "$2"; }
+aic "$T/ai.three" kc_p2_tests || die "kc_asan_count_ok: 'asan-init kc_p2_tests 3' is not true"
+for f in ai.zero ai.none ai.other; do
+	aic "$T/$f" kc_p2_tests && die "kc_asan_count_ok: $f is true for kc_p2_tests"
+done
+aic "$T/missing-file" kc_p2_tests && die "kc_asan_count_ok: a missing file is true"
+pass
+
+# 63 (GM12): stage_G3_sanitizers of g3.sh against canned job lines (g3_bg and g3_wait do nothing): 0 passed fails the unit summary, a zero __asan_init count fails
+g3san() {  # <lines of the canned job, one per argument>; called only inside $( )
+	local R=$T/g3san node
+	rm -rf "$R"; mkdir -p "$R"
+	LOG=$R GP=zz- DRY=0
+	. host/tools/kc_gate/lib.sh
+	. host/tools/kc_gate/g3.sh
+	g3_bg() { :; }
+	g3_wait() { :; }
+	for node in jogewindows macstudio; do
+		printf '%s\n' "$@" > "$LOG/zz-g3-san-$node.lines"
+		echo 0 > "$LOG/zz-g3-san-$node.rc"
+	done
+	stage_G3_sanitizers 2> /dev/null
+}
+OUT=$(g3san "asan-init kc_p2_tests 3" "0 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: unit summary' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: '0 passed' is not a unit summary FAIL"; }
+OUT=$(g3san "asan-init kc_p2_tests 0" "4 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: no __asan_init' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a zero __asan_init count is not a FAIL"; }
+OUT=$(g3san "4 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: no __asan_init' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a missing asan-init line is not a FAIL"; }
+OUT=$(g3san "asan-init kc_p2_tests 3" "4 passed, 0 failed, 0 skipped" "g3 cpp 20 traces equal, 2000 generated equal, 0 differences" 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'san jogewindows unit 4 passed, 0 failed, 0 skipped [ok]' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: the good canned lines print no unit ok line"; }
+printf '%s\n' "$OUT" | grep -qxF 'san jogewindows no ASan or UBSan report [ok]' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: the good canned lines print no final ok line"; }
+printf '%s\n' "$OUT" | grep -q 'san jogewindows \[FAIL' && { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a FAIL for the good canned lines"; }
+pass
+
+# 64 (GM12): the G3 run string and the G2 job print the asan-init lines (the job line and its parse), and no --fetch has a relative LOCAL_DIR (the lint of T0.3's rule)
+[ "$(grep -c 'asan-init' host/tools/kc_gate/g2.sh)" -ge 2 ] || die "g2.sh has fewer than two lines with asan-init"
+grep -q 'asan-init kc_p2_tests' host/tools/kc_gate/g3.sh || die "g3.sh prints no asan-init line"
+out=$(grep -nE -- '--fetch "?[A-Za-z0-9_-]+:[^/$"]' host/tools/kc_gate/g?.sh)
+[ -z "$out" ] || { printf '%s\n' "$out" >&2; die "a gate script has a --fetch with a relative LOCAL_DIR"; }
 pass
 
 echo "gate tests: ok ($n checks)"
