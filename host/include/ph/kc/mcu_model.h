@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+#include <ph/kc/chips.h>
+#include <ph/kc/cmdenc.h>
+#include <ph/kc/dictionary.h>
+#include <ph/kc/config.h>
+#include <ph/kc/chelper.h>
+#include <ph/kc/mcu_msg.h>
+#include <ph/kc/reactor.h>
+namespace ph::kc {
+class Printer; class McuModel; class McuStepper;      // McuStepper: units/stepper.h (motion)
+
+class ClockFile {            // ClockSync (clocksync.py:13-57) and SecondarySync (:164-217), file-mode paths only
+public:
+    // Registers its timer through printer.register_timer: owner "ClockSync._get_clock_event" (main) or "SecondarySync._get_clock_event" (main != nullptr), wake NEVER
+    // (old rows 16 and 26). `main` is the main clock of a secondary; the McuModel that is built over a ClockFile owns it (contract 4.12 below).
+    ClockFile(Printer& printer, ClockFile* main);
+    void connect_file(McuSink& sink, double mcu_freq, double eventtime);   // clock_est = (0, 0, freq); sink.set_clock_est(1e12, eventtime, 0, 0); secondary: clock_adj = (0, freq)
+    // int(print_time * freq) (pynum::py_int); secondary: int((print_time - offset) * adjusted_freq). Before connect_file the main sync's freq is 1.0 (clocksync.py:19)
+    // and a secondary's clock_adj is (0., 1.0) (clocksync.py:167), so its products are int(print_time) there; only McuModel::seconds_to_clock uses MCU._mcu_freq,
+    // which is 0. until _mcu_identify (mcu.py:592, 806). No constructor reaches either before identify.
+    int64_t print_time_to_clock(double print_time) const;
+    double clock_to_print_time(int64_t clock) const;        // clock / freq (true division)
+    double estimated_print_time(double eventtime) const;    // 0.0 in file mode for every MCU (mcu.py:672-675)
+    double mcu_freq() const;
+    [[noreturn]] void calibrate_clock(double print_time, double eventtime);   // NotPortedError("SecondarySync.calibrate_clock: plan 5"): dead code in batch (F1 0 item 7)
+};
+
+class CommandWrapper {       // serialhdl.CommandWrapper (serialhdl.py:82-96)
+public:
+    // msgparser.lookup_command(msgformat): ProtocolError "mcu '<name>': Unknown command: <name>" or "mcu '<name>': Command format mismatch: <given> vs <dictionary>";
+    // msgtag = msgid & 0xffffffff; cq defaults to the default queue
+    CommandWrapper(McuModel& mcu, const std::string& msgformat, std::optional<uint32_t> cq = std::nullopt);
+    // MessageFormat.encode (PyVlq, 64-bit exact) then McuSink::send with from_python = true, min_clock and req_clock as given (the pre-clamp values, P1C amendment 31)
+    void send(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);
+    [[noreturn]] void send_wait_ack(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("CommandWrapper.send_wait_ack: plan 5")
+    uint32_t msgtag() const;
+    uint32_t command_queue() const;
+};
+class QueryCommand {         // serialhdl.CommandQueryWrapper, file-output stub (SPEC 5.4.3): looks up BOTH formats like Klipper, sends nothing
+public:
+    QueryCommand(McuModel& mcu, const std::string& msgformat, const std::string& respformat, std::optional<int> oid = std::nullopt,
+                 std::optional<uint32_t> cq = std::nullopt, bool is_async = false);
+    [[noreturn]] void send(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("QueryCommand.send: plan 5") (a file-mode query never returns, F1 0 item 6)
+};
+
+class McuModel : public Module, public PinChip {     // mcu.MCU; registry names "mcu" and "mcu <name>"; [mcu rpi] is a full instance (F1 5.7)
+public:
+    static constexpr const char* kLabel = "MCU";
+    // MCU.__init__ (mcu.py:550-616). Reads: ph::cfg::load_mcu(config.raw(), pins().space()) does the tracked reads in Klipper's order and registers the chip (ph_cfg texts);
+    // then `serial` and `max_stepper_error` are re-read with note_valid = false (load_mcu returns void; no tracker effect). Then: attach_chip, new_sink, the default
+    // command queue is allocated FIRST (serialhdl.py:24), load_object(config, "error_mcu", ...) with by "MCU.__init__", and the six handlers are registered in this order with
+    // owners MCU._firmware_restart, MCU._mcu_identify, MCU._connect, MCU._shutdown, MCU._disconnect, MCU._ready.
+    // `sync` is the ClockFile that the early hook `mcu` built for this MCU (the main one, or a secondary one that points at the main one); the McuModel OWNS it.
+    McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> sync);
+    const char* class_label() const override { return kLabel; }
+    ClockFile& clock();                                                  // the owned ClockFile
+    // ---- config API (mcu.py:850-903, 960-965) ----
+    // Section name without the "mcu " prefix: "mcu" for the main section (mcu.py:554-556). Recorders::Mcu::name and new_sink use it as it is; StartArgs::dictionary_json
+    // is keyed "" for the main MCU and by name() for every other one ("rpi"), and run_config_phase (contract 4.14) applies the same mapping when it writes m and m2.
+    const std::string& name() const;
+    int create_oid();                                                    // _oid_count += 1; return _oid_count - 1
+    void register_config_callback(std::function<void()> cb);
+    void add_config_cmd(std::string cmd, bool is_init = false, bool on_restart = false);   // is_init wins over on_restart
+    int64_t get_query_slot(int oid);                                     // print_time_to_clock(int(0. + 1.5)) + seconds_to_clock(oid * .01): oid * .01 FIRST, then * freq, then int()
+    int64_t seconds_to_clock(double t);                                  // int(t * mcu_freq) through pynum::py_int; mcu_freq is 0 before identify
+    int64_t print_time_to_clock(double print_time);
+    double clock_to_print_time(int64_t clock);
+    double estimated_print_time(double eventtime);                       // 0.0 (file mode)
+    uint32_t alloc_command_queue();                                      // this MCU's sink queue ordinal
+    CommandWrapper lookup_command(const std::string& msgformat, std::optional<uint32_t> cq = std::nullopt);
+    std::optional<CommandWrapper> try_lookup_command(const std::string& msgformat);   // nullopt on ProtocolError
+    QueryCommand lookup_query_command(const std::string& msgformat, const std::string& respformat, std::optional<int> oid = std::nullopt,
+                                      std::optional<uint32_t> cq = std::nullopt, bool is_async = false);
+    void request_move_queue_slot();                                      // _reserved_move_slots += 1
+    void register_stepqueue(chelper::StepCompress* sc);                  // appended in McuStepper construction order
+    void register_flush_callback(std::function<void(double flush_time, uint64_t clear_history_clock)> cb);
+    void flush_moves(double print_time, double clear_history_time);      // real (ToolHead._advance_flush_time calls it in the cut): steppersync_flush through chelper::StepperSync; McuError "Internal error in MCU '<name>' stepcompress" on a non-zero return
+    bool is_fileoutput() const;                                          // true
+    const Dictionary& dictionary() const;                                // empty until _mcu_identify
+    double get_constant_float(const std::string& name);                  // ProtocolError "mcu '<n>': Firmware constant '<c>' not found" / "Unable to parse firmware constant <c>: <text>"
+    int64_t get_constant_int(const std::string& name);
+    std::optional<std::string> get_constant(const std::string& name);   // text; nullopt = absent (the `default=None` form)
+    double get_max_stepper_error() const;                                // the value read as max_stepper_error (default 0.000025); stepper.py:101 needs it
+    RecordingSink& sink();  chelper::SinkQueue& sink_queue();
+    // PinChip (mcu.py:844-849): endstop -> McuEndstop, digital_out -> McuDigitalOut, pwm -> McuPwm, adc -> McuAdc; else PinError("pin type <t> not supported on mcu")
+    std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
+};
+
+class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry
+public:
+    McuTrsync(McuModel& mcu, chelper::TrDispatch& dispatch);   // create_oid, alloc_command_queue, register_config_callback, klippy:shutdown handler "MCU_trsync._shutdown" (shell, plan 4); the callback does config_trsync, the restart trsync_start, five lookups on its own queue (the fourth a query lookup), three unqueued tag lookups and trdispatch_mcu_alloc (F1 5.3)
+    McuModel& get_mcu();
+    int get_oid() const;
+    uint32_t get_command_queue() const;
+    void add_stepper(McuStepper& stepper);                     // skips a stepper already in the list (mcu.py:132-135)
+    std::vector<McuStepper*> get_steppers() const;
+    [[noreturn]] void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // mcu.py:191; NotPortedError("MCU_trsync.start: plan 3"); set_home_end_time and stop likewise
+    [[noreturn]] void set_home_end_time(double home_end_time);   // NotPortedError("MCU_trsync.set_home_end_time: plan 3")
+    [[noreturn]] void stop();                                    // NotPortedError("MCU_trsync.stop: plan 3")
+};
+class TriggerDispatch {      // mcu.py:226-285
+public:
+    explicit TriggerDispatch(McuModel& mcu);      // trdispatch_alloc (chelper::TrDispatch), then McuTrsync(mcu, *this): oid, command queue, callback, klippy:shutdown handler "MCU_trsync._shutdown"
+    int get_oid() const; uint32_t get_command_queue() const;
+    // the per-MCU trsync lookup (mcu.py:240-255): the McuTrsync whose MCU is the stepper's, else a NEW McuTrsync for that MCU (own oid, command queue, config callback
+    // and klippy:shutdown handler, appended to the list), then McuTrsync::add_stepper; ConfigError("Multi-mcu homing not supported on multi-mcu shared axis") when a
+    // `stepper_*` name has a same-axis stepper (the first 9 characters of the name) in another trsync's list
+    void add_stepper(McuStepper& stepper);
+    std::vector<McuStepper*> get_steppers() const;
+    [[noreturn]] void start(double print_time);   // NotPortedError("TriggerDispatch.start: plan 3"); wait_end, stop likewise
+    [[noreturn]] void wait_end(double home_end_time);   // NotPortedError("TriggerDispatch.wait_end: plan 3")
+    [[noreturn]] void stop();                           // NotPortedError("TriggerDispatch.stop: plan 3")
+};
+class McuEndstop : public PinObject {            // mcu.MCU_endstop (mcu.py:287-353)
+public:
+    McuEndstop(McuModel& mcu, KcPinParams& params);   // create_oid FIRST, register_config_callback, THEN TriggerDispatch (oid N endstop, N + 1 trsync)
+    McuModel& get_mcu(); void add_stepper(McuStepper& stepper); std::vector<McuStepper*> get_steppers() const;
+    // _build_config (callback): config_endstop oid=%d pin=%s pull_up=%d; add_config_cmd("endstop_home oid=%d clock=%d ... trsync_oid=0 trigger_reason=0", on_restart=True); two lookups on the trsync queue
+    [[noreturn]] void home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true);   // NotPortedError plan 3; home_wait, query_endstop likewise
+    [[noreturn]] void home_wait(double home_end_time);   // NotPortedError("MCU_endstop.home_wait: plan 3")
+    [[noreturn]] void query_endstop(double print_time);   // NotPortedError("MCU_endstop.query_endstop: plan 3")
+};
+class McuDigitalOut : public PinObject {         // mcu.MCU_digital_out (mcu.py:355-396)
+public:
+    McuDigitalOut(McuModel& mcu, KcPinParams& params);   // registers its callback; start = shutdown = invert; max_duration 2.
+    McuModel& get_mcu(); void setup_max_duration(double max_duration);
+    void setup_start_value(double start_value, double shutdown_value);   // mcu.py:370
+    // _build_config: texts and order of F1 5.3: pins.error "Pin with max duration must have start value equal to shutdown value" / "Digital pin max duration too large", request_move_queue_slot, create_oid, config_digital_out, update_digital_out (on_restart), alloc_command_queue, lookup_command("queue_digital_out oid=%c clock=%u on_ticks=%u")
+    [[noreturn]] void set_digital(double print_time, int value);   // NotPortedError plan 4
+};
+class McuPwm : public PinObject {                // mcu.MCU_pwm (mcu.py:398-483)
+public:
+    McuPwm(McuModel& mcu, KcPinParams& params);
+    McuModel& get_mcu(); void setup_max_duration(double max_duration);
+    void setup_cycle_time(double cycle_time, bool hardware_pwm = false);
+    void setup_start_value(double start_value, double shutdown_value);   // mcu.py:419
+    // _build_config: alloc_command_queue FIRST, _last_clock = print_time_to_clock(0. + .200), software branch (config_digital_out, set_digital_out_pwm_cycle, init queue_digital_out) or hardware branch (config_pwm_out with the %d of floats, PWM_MAX): F1 5.3
+    [[noreturn]] void set_pwm(double print_time, double value);   // mcu.py:476; NotPortedError plan 4
+};
+class McuAdc : public PinObject {                // mcu.MCU_adc (mcu.py:485-541)
+public:
+    McuAdc(McuModel& mcu, KcPinParams& params);
+    McuModel& get_mcu();
+    void setup_adc_sample(double sample_time, int sample_count, double minval = 0., double maxval = 1., int range_check_count = 0);   // mcu.py:499: sample_count is required
+    void setup_adc_callback(double report_time, std::function<void(double read_time, double read_value)> callback);
+    // _build_config: no oid when sample_count is 0; create_oid, config_analog_in oid=%d pin=%s, clock = get_query_slot(oid), ADC_MAX through get_constant_float, min and max samples through pynum::py_int (the math.ceil site through py_int of std::ceil), the init query_analog_in line
+    [[noreturn]] void handle_analog_in_state(const std::vector<Value>& response);   // NotPortedError("MCU_adc._handle_analog_in_state: plan 4")
+};
+}
