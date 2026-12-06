@@ -10,6 +10,8 @@ Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktre
   kc_ref.py --scenario <scenario.json> --pi-only [--inputs <KC_INPUTS dir>]
 
 Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
+A scenario `config.autosave` list (contract 5.8) is appended to that printer.cfg as the SAVE_CONFIG block kc_scn.render_autosave builds (after a newline
+when the file lacks one), for both kinds.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
 with --keep-log: it holds the config text), and k.jsonl, s.jsonl, e.jsonl for the channels asked for (a channel file exists only for a run that
 wrote its M records). The channels cfg and obj (settings.jsonl, objects.jsonl, contract 5.2) are implied by e: they are written whenever e is
@@ -166,7 +168,8 @@ def check_inputs(inputs, refs):
 
 def build_pi(inputs, scn):
     """Wipe the private home (all but the marker file) and lay out the config tree (contract 5.1: owner files and the RatOS symlink, or the
-    scenario's bare config). A home without the marker file is refused before anything is wiped."""
+    scenario's bare config), then append the scenario's `config.autosave` block to printer.cfg (kc_scn.render_autosave). A home without the
+    marker file is refused before anything is wiped."""
     if os.path.realpath(PI) != PI:
         raise UsageError('%s is not the private home directory of the sandbox' % PI)
     if not os.path.isfile(os.path.join(PI, MARKER)):         # PH8: nothing is wiped in a directory that kc_noble.sh did not make
@@ -190,7 +193,15 @@ def build_pi(inputs, scn):
         os.symlink(os.path.join(inputs, 'ratos-configuration'), os.path.join(cfg, 'RatOS'))
     else:
         shutil.copyfile(os.path.join(kc_scn.ROOT, c['path']), os.path.join(cfg, 'printer.cfg'))
-    return os.path.join(cfg, 'printer.cfg')
+    printer_cfg = os.path.join(cfg, 'printer.cfg')
+    if c.get('autosave'):                                   # contract 5.8: the block goes after the copied text, for both kinds
+        with open(printer_cfg, 'rb') as f:
+            text = f.read()
+        with open(printer_cfg, 'ab') as f:
+            if text and not text.endswith(b'\n'):
+                f.write(b'\n')
+            f.write(kc_scn.render_autosave(c['autosave']).encode('utf-8'))
+    return printer_cfg
 
 
 def write_meta(path, meta):

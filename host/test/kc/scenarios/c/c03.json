@@ -1,0 +1,13 @@
+{
+  "id": "c03",
+  "title": "owner config chain plus an autosave block that turns on hardware pwm for a fan (C3)",
+  "config": {"kind": "owner", "autosave": [{"section": "fan", "option": "hardware_pwm", "value": "True"}, {"section": "fan", "option": "cycle_time", "value": "0.0001"}]},
+  "dict": "skr2",
+  "rpi_dict": "linux",
+  "ready_to_feed": 5.0,
+  "chunks": [],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "m2", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}

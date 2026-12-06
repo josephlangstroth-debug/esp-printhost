@@ -72,6 +72,10 @@ class ValidateTests(ScnCase):
     def test_c00_valid(self):
         self.assertEqual(run(['validate', os.path.join(SCN, 'c', 'c00.json')])[0], 0)
 
+    def test_c01_to_c04_valid(self):
+        for sid in ('c01', 'c02', 'c03', 'c04'):
+            self.assertEqual(run(['validate', os.path.join(SCN, 'c', sid + '.json')])[0], 0, sid)
+
     def test_oversize_chunk(self):
         s = self.scenario(id='big', chunks=[{'at': 0.0, 'gcode': 'G' * 4096 + '\n'}])
         self.assertEqual(len(s['chunks'][0]['gcode'].encode()), 4097)

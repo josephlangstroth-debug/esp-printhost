@@ -1,0 +1,13 @@
+{
+  "id": "c01",
+  "title": "owner config chain plus an autosave block that sets a step pulse duration (C1)",
+  "config": {"kind": "owner", "autosave": [{"section": "stepper_x", "option": "step_pulse_duration", "value": "0.000002"}]},
+  "dict": "skr2",
+  "rpi_dict": "linux",
+  "ready_to_feed": 5.0,
+  "chunks": [],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "m2", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}
