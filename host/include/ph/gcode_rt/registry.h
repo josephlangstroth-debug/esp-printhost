@@ -7,6 +7,7 @@
 #include "ph/gcode_rt/step.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -39,6 +40,9 @@ public:
     std::optional<Entry> take_command(const std::string& name);
     // register_command(name, prev) for an entry taken earlier: same checks, never when_not_ready
     void put_command(const std::string& name, Entry e);
+    // Called after each change with op "register" (register_command, which the first register_mux_command of a command also reaches), "take"
+    // (take_command, also when nothing was there) or "put" (put_command), and the command name. A throwing call is not reported.
+    void set_listener(std::function<void(const char* op, const std::string& name)> fn) { listener_ = std::move(fn); }
     void register_mux_command(const std::string& cmd, const std::string& key, std::optional<std::string> value,
                               Handler fn, std::optional<std::string> help = std::nullopt);
 
@@ -64,6 +68,7 @@ private:
     std::map<std::string, uint64_t> ready_seq_, base_seq_;  // registration number of every name in each table
     uint64_t seq_ = 0;
     std::map<std::string, Mux> mux_;  // keyed by the ORIGINAL command name, never erased
+    std::function<void(const char*, const std::string&)> listener_;
     bool ready_flag_ = false;
 };
 
