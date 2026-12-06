@@ -27,6 +27,11 @@ namespace {
 // directory below it succeeds.
 struct TestHostEnv : ph::kc::HostEnv {
     TestHostEnv() { vfs_.mount("/home/pi", &backend_, &backend_); }
+    // vfs_ holds a mount that points at backend_: a copy or move would leave the copy pointing into the original
+    TestHostEnv(const TestHostEnv&) = delete;
+    TestHostEnv(TestHostEnv&&) = delete;
+    TestHostEnv& operator=(const TestHostEnv&) = delete;
+    TestHostEnv& operator=(TestHostEnv&&) = delete;
     std::string home() const override { return "/home/pi"; }
     ph::cfg::Vfs& vfs() override { return vfs_; }
     bool read_proc_meminfo(std::string& out) override { out.clear(); return true; }
