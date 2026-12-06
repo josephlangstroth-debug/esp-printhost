@@ -1,0 +1,9 @@
+# A1: read_macro_spec and read_delayed_spec, declared in specs.h and defined in specs.cpp (additive, no deleted line)
+host/include/ph/cfg/specs.h
+host/src/cfg/specs.cpp
+# A2: take_connect_handlers and take_ready_handlers on GCodeRuntime (additive, no deleted line)
+host/include/ph/gcode_rt/runtime.h
+host/src/gcode_rt/runtime.cpp
+# A7: CommandRegistry::set_listener and its three listener calls (additive, no deleted line)
+host/include/ph/gcode_rt/registry.h
+host/src/gcode_rt/registry.cpp

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# T0 self-test of host/tools/kc_check_paths.sh (contract section 5.5, amendments 53, 55, 57, 58). Laptop: git and bash only, no compiler.
+# T0 self-test of host/tools/kc_check_paths.sh (contract section 5.5, amendments 53, 55, 57, 58; plan 2 section 9 T0.2 and Changes 9, 23). Laptop: git and bash only, no compiler.
 # Every case works in a throwaway clone (git clone -s) that receives the working-tree guard, base-commit file and protected manifest;
 # a mutation is committed in the clone and must make the guard exit 1 with "FAIL (<letter>:" in its output. The clone holds committed
 # HEAD, so the test also passes on the merged tree (gate G0 stage 2 runs it there).
-# Run: bash host/tools/kc_gate/test_check_paths.sh        last line: check_paths tests: ok (22 mutations rejected, ...)
+# Run: bash host/tools/kc_gate/test_check_paths.sh        last line: check_paths tests: ok (31 mutations rejected, ...)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -74,7 +74,14 @@ nfw=$(grep -c ' firmware/' host/test/kc/protected.sha256)
 [ "$nfw" -gt 0 ] || die "protected.sha256 has no firmware line"
 [ "$(grep -c -E '^[0-9a-f]{40}  firmware/' host/test/kc/protected.sha256)" -eq "$nfw" ] || die "a firmware line of protected.sha256 does not match ^[0-9a-f]{40}  firmware/"
 
-# ---- the 22 mutations
+# ---- kc_path_exceptions.txt (contract 4.16): its non-comment, non-blank lines are exactly the six additive-edit paths, so a directory
+# prefix (a trailing slash) or a seventh path fails here
+[ -f host/tools/kc_path_exceptions.txt ] || die "host/tools/kc_path_exceptions.txt is missing"
+sed '/^#/d;/^[[:space:]]*$/d' host/tools/kc_path_exceptions.txt | LC_ALL=C sort | diff - <(printf '%s\n' \
+	host/include/ph/cfg/specs.h host/src/cfg/specs.cpp host/include/ph/gcode_rt/runtime.h host/src/gcode_rt/runtime.cpp \
+	host/include/ph/gcode_rt/registry.h host/src/gcode_rt/registry.cpp | LC_ALL=C sort) || die "kc_path_exceptions.txt is not exactly the six paths of contract 4.16"
+
+# ---- the 31 mutations
 newclone; put host/src/not_kc.cpp 'int x;'; mutation M1 a
 newclone; printf '# x\n' >> "$CL/host/CMakeLists.txt"; mutation M2 b
 newclone; printf '// x\n' >> "$CL/host/src/toolhead.cpp"; mutation M3 c
@@ -106,15 +113,30 @@ put host/test/kc/refs.sha256 "# python 3.12.3
 $H0  ref/w1_gap0.02/m.jsonl
 $H1  ref/w1/m.jsonl"
 mutation M22 j
-[ "$nmut" -eq 22 ] || die "ran $nmut mutations, want 22"
+# M23 to M26: the exceptions branch of check a (a listed path with only added lines passes, everything else is outside the paths)
+newclone; put host/tools/kc_path_exceptions.txt ''; printf '// x\n' >> "$CL/host/src/cfg/specs.cpp"; mutation M23 a
+newclone; put host/tools/kc_path_exceptions.txt 'host/src/cfg/specs.cpp'; sed -i '1s/$/ x/' "$CL/host/src/cfg/specs.cpp"; mutation M24 a      # a changed line: 1 added, 1 deleted
+newclone; put host/tools/kc_path_exceptions.txt 'host/src/cfg/specs.cpp'; sed -i '2d' "$CL/host/src/cfg/specs.cpp"; mutation M25 a           # only a deletion
+newclone; put host/tools/kc_path_exceptions.txt 'host/cmake/cfg.cmake'; printf '# x\n' >> "$CL/host/cmake/cfg.cmake"; mutation M26 a        # listed but not an allowed tree
+# M27, M28: the 16-path marker scan of check e
+newclone; printf '# %s\n' "$m1" >> "$CL/host/cmake/kc/p1.cmake"; mutation M27 e
+newclone; printf '# %s\n' "$m1" >> "$CL/host/tools/kc_gate.sh"; mutation M28 e
+# M29 to M31: check h, the FiberKilled rule and the ESP-portability include rule (review focus 2)
+newclone; put host/src/kc/printer/x.cpp 'try { f(); } catch (...) { g(); }'; mutation M29 h
+newclone; put host/src/kc/printer/x.cpp '#include <iostream>'; mutation M30 h
+newclone; put host/src/kc/mcu/y.cpp 'void f() { std::cerr << 1; }'; mutation M31 h
+[ "$nmut" -eq 31 ] || die "ran $nmut mutations, want 31"
 
 # ---- regression (fix round 1): check h matches a blocking name by substring after a leading boundary, as the contract's pattern does, so
-# longer identifiers that start with a listed name are still caught. Not part of the 22; the counter is restored after each.
+# longer identifiers that start with a listed name are still caught. Not part of the 31; the counter is restored after each.
 for pair in 'vTaskDelayUntil(5);' 'xSemaphoreTakeFromISR(s);' 'std::condition_variable_any cv;'; do
 	newclone; put host/src/kc/bl.cpp "$pair"; mutation R-block h; nmut=$((nmut - 1))
 done
+# the same for the new h rules, not counted: catch(...) without a space, and an ESP-portability include in a header
+newclone; put host/src/kc/printer/r.cpp 'try { f(); } catch(...) { g(); }'; mutation R-catch h; nmut=$((nmut - 1))
+newclone; put host/include/ph/kc/r.h '#include <iostream>'; mutation R-header h; nmut=$((nmut - 1))
 
-# ---- the five fixtures (each committed in a fresh clone; the guard exits 0 and prints an ok line)
+# ---- the eleven fixtures (each committed in a fresh clone; the guard exits 0 and prints an ok line)
 # (1) check h: set_time( and fill_time( are not the wall-clock name time(
 newclone; put host/src/kc/st.cpp 'void set_time(double); void fill_time(double);'; fixture 1
 # (2) check h: std::chrono is allowed in poller_real.cpp (a duration, no clock read)
@@ -144,5 +166,18 @@ put $L/VENDORED.md 'musl v1.2.6 math files; the licence is in COPYRIGHT'
 put $L/src/math/fma.c 'double fma(double x, double y, double z) { return x * y + z; }'
 (cd "$CL/$L" && sha256sum COPYRIGHT src/math/fma.c > MANIFEST.sha256)
 fixture 5
+# (6) check a: the additive edit of specs.cpp WITH its exceptions line (added lines only)
+newclone; put host/tools/kc_path_exceptions.txt 'host/src/cfg/specs.cpp'; printf '// x\n' >> "$CL/host/src/cfg/specs.cpp"; fixture 6
+# (7) check h: catch (...) with the FiberKilled marker on the same line
+newclone; put host/src/kc/printer/x.cpp 'try { f(); } catch (...) { throw; }  // kc: rethrows FiberKilled'; fixture 7
+# (8) check h: catch (...) under host/src/kc/rt/ is outside the rule
+newclone; put host/src/kc/rt/c.cpp 'try { f(); } catch (...) { g(); }'; fixture 8
+# (9) check h: a comment-only line that names catch (...)
+newclone; put host/src/kc/printer/y.cpp '// catch (...) is banned here'; fixture 9
+# (10) check h: PC code (run/, run.h, fixed_hostenv.h) may include <fstream>
+newclone; put host/src/kc/run/run.cpp '#include <fstream>'; put host/include/ph/kc/run.h '#include <fstream>'
+put host/include/ph/kc/fixed_hostenv.h '#include <fstream>'; fixture 10
+# (11) check h: a comment-only line that names <iostream>
+newclone; put host/src/kc/printer/z.cpp '// no <iostream> here'; fixture 11
 
-echo "check_paths tests: ok ($nmut mutations rejected, clean tree and the five fixtures pass)"
+echo "check_paths tests: ok ($nmut mutations rejected, clean tree and the eleven fixtures pass)"
