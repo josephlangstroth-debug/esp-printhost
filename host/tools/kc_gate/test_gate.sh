@@ -714,4 +714,44 @@ grep -qF -e "--name s2-p10-gch-opstest-jogewindows-$(sfx "$R2")" "$T/args" || di
 grep -qF -e '-mmin +1440' "$T/ssh.args" || die "jt() left no kc_reap_src ssh line"
 pass
 
+
+# T0.12: the verdict functions of G0 stage 2 (g0.sh) against canned job outputs, each with its negative
+g0call() { bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; "$@"' g0call "$@"; }
+want_out() {  # <what> <wanted line> <command...>: the one line the command prints
+	local what=$1 w=$2 got; shift 2
+	got=$("$@" 2>&1) || { printf '%s\n' "$got" >&2; die "$what: the command failed: $got"; }
+	[ "$got" = "$w" ] || die "$what: printed '$got', want '$w'"
+	pass
+}
+printf 'noise\nregistry checks: ok (5)\ntest-exes: x\n' > "$T/v.reg"
+printf 'noise\nregistry checks: FAIL: x\n' > "$T/v.noreg"
+want_out "g0_verdict_has ok" "g0 selftest registry checks: ok (5) [ok]" g0call g0_verdict_has registry "$T/v.reg" "registry checks: ok (5)"
+want_out "g0_verdict_has missing line" "g0 selftest registry [FAIL: no line 'registry checks: ok (5)']" g0call g0_verdict_has registry "$T/v.noreg" "registry checks: ok (5)"
+want_out "g0_verdict_has missing file" "g0 selftest registry [FAIL: no line 'registry checks: ok (5)']" g0call g0_verdict_has registry "$T/v.nofile" "registry checks: ok (5)"
+printf 'x\npaths lint tests: ok (7 checks)\n' > "$T/v.pl"
+printf 'Ran 3 tests\n\nOK\n\n' > "$T/v.ok"
+printf 'x\ncc_check tests: ok (4 cases)\n' > "$T/v.cc"
+printf 'Ran 3 tests\n\nFAILED (failures=1)\n' > "$T/v.bad"
+want_out "g0_verdict_last paths lint" "g0 selftest paths lint tests: ok (7 checks) [ok]" g0call g0_verdict_last "paths lint tests" "$T/v.pl" "paths lint tests: ok (7 checks)"
+want_out "g0_verdict_last dict" "g0 selftest test_gen_dict.py: OK [ok]" g0call g0_verdict_last test_gen_dict.py "$T/v.ok" OK
+want_out "g0_verdict_last cc_check" "g0 selftest cc_check tests: ok (4 cases) [ok]" g0call g0_verdict_last "cc_check tests" "$T/v.cc" "cc_check tests: ok (4 cases)"
+want_out "g0_verdict_last failing last line" "g0 selftest test_gen_dict.py [FAIL: last line 'FAILED (failures=1)']" g0call g0_verdict_last test_gen_dict.py "$T/v.bad" OK
+want_out "g0_verdict_last wrong line" "g0 selftest cc_check tests [FAIL: last line 'paths lint tests: ok (7 checks)']" g0call g0_verdict_last "cc_check tests" "$T/v.pl" "cc_check tests: ok (4 cases)"
+printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests \n' > "$T/v.exe"
+printf 'test-exes: kc_t0_tests kc_zz_tests\n' > "$T/v.exe.zz"
+printf 'test-exes: \n' > "$T/v.exe.empty"
+printf 'x\ny\n' > "$T/v.exe.none"
+printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests\n' > "$T/v.exe.nop3"
+want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
+want_out "g0_exes_verdict unknown name" "g0 selftest test executables [FAIL: kc_zz_tests is named by no gate]" g0call g0_exes_verdict "$T/v.exe.zz"
+want_out "g0_exes_verdict no name" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.empty"
+want_out "g0_exes_verdict no line" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.none"
+want_out "g0_exes_verdict not built" "g0 selftest test executables [FAIL: kc_p3_tests is named by a gate but not built]" g0call g0_exes_verdict "$T/v.exe.nop3"
+
+# T0.12: the dry run of G0 stage 2 prints the new jobs and commands
+OUT=$($GATE G0 --only 2 --dry-run 2>&1); RC=$?
+for w in 'g0-t0-[0-9a-f]\{8\}' '--target kc_t0_tests' 'run_registry_checks.sh' 'test_paths_lint.sh' 'test_cc_check.sh' 'g0-self-dict'; do
+	printf '%s\n' "$OUT" | grep -q -e "$w" || { printf '%s\n' "$OUT" >&2; die "G0 --only 2 --dry-run prints nothing for '$w'"; }
+done
+pass
 echo "gate tests: ok ($n checks)"

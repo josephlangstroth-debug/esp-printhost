@@ -93,4 +93,8 @@ foreach(f ${KC_FRAGMENTS})
     include(${f})
 endforeach()
 
+# the names of the test executables, one per line: G0 stage 2 compares them with the executables the gates name (KC_EXE_GATES of lib.sh)
+string(REPLACE ";" "\n" kc_test_exes_text "${KC_TEST_EXES}")
+file(WRITE ${CMAKE_BINARY_DIR}/kc_test_exes.txt "${kc_test_exes_text}\n")
+
 add_custom_target(kc_tests DEPENDS ${KC_ALL_TARGETS})

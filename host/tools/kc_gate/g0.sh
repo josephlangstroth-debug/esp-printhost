@@ -263,16 +263,93 @@ g0_selftest_one() {
 	printf '%s\n' "$last" > "$LOG/$job.verdict"
 }
 
+# The verdicts of the T0 safety-net runs (T0.12). Pure: they read a file and print one line that ends in [ok] or [FAIL: ...]. The label is the short
+# name of the check; an [ok] line prints the wanted line after "g0 selftest" (prefixed by "<label>: " when the wanted line does not start with the label).
+g0_ok_line() {  # <label> <wanted line>
+	case $2 in
+		"$1"*) echo "g0 selftest $2 [ok]" ;;
+		*) echo "g0 selftest $1: $2 [ok]" ;;
+	esac
+}
+# g0_verdict_last <label> <file> <wanted last line>: [ok] when the last non-blank line of <file> is exactly the wanted line
+g0_verdict_last() {
+	local last
+	last=$(grep -v '^[[:space:]]*$' "$2" 2>/dev/null | tail -n 1)
+	if [ "$last" = "$3" ]; then
+		g0_ok_line "$1" "$3"
+	else
+		echo "g0 selftest $1 [FAIL: last line '$last']"
+	fi
+}
+# g0_verdict_has <label> <file> <wanted line>: [ok] when <file> holds the wanted line exactly (a missing file holds none)
+g0_verdict_has() {
+	if [ -f "$2" ] && grep -Fxq -e "$3" "$2"; then
+		g0_ok_line "$1" "$3"
+	else
+		echo "g0 selftest $1 [FAIL: no line '$3']"
+	fi
+}
+# g0_exes_verdict <file>: the last line "test-exes: <names>" of <file> (the names of the test executables the build wrote to kc_test_exes.txt) must
+# list at least one name (an absent line or an empty list fails), every name must be a key of KC_EXE_GATES (lib.sh), and every key must be listed
+# (contract 9 T0.12 item 5, Changes 51; the checks run in this order).
+g0_exes_verdict() {
+	local line names n e k found list=
+	line=$(grep '^test-exes:' "$1" 2>/dev/null | tail -n 1)
+	names=$(printf '%s\n' "${line#test-exes:}" | tr -s ' \t' '\n' | grep -v '^$')
+	if [ -z "$line" ] || [ -z "$names" ]; then
+		echo "g0 selftest test executables [FAIL: no test-exes line or no names]"
+		return 0
+	fi
+	for n in $names; do
+		found=0
+		for e in $KC_EXE_GATES; do [ "${e%%=*}" = "$n" ] && found=1; done
+		if [ "$found" -eq 0 ]; then
+			echo "g0 selftest test executables [FAIL: $n is named by no gate]"
+			return 0
+		fi
+		list="$list${list:+ }$n"
+	done
+	for e in $KC_EXE_GATES; do
+		k=${e%%=*}
+		found=0
+		for n in $names; do [ "$n" = "$k" ] && found=1; done
+		if [ "$found" -eq 0 ]; then
+			echo "g0 selftest test executables [FAIL: $k is named by a gate but not built]"
+			return 0
+		fi
+	done
+	echo "g0 selftest test executables: $list each named by a gate [ok]"
+}
+# g0_local_test <label> <wanted last line> <command...>: runs a laptop self-test script (bash, compiles nothing) and judges its last line
+g0_local_test() {
+	local label=$1 want=$2 out rc f
+	shift 2
+	f=$LOG/${GP}g0-local-$(printf '%s' "$label" | tr -c 'A-Za-z0-9' '-').out
+	out=$("$@" 2>&1); rc=$?
+	printf '%s\n' "$out" > "$f"
+	if [ "$rc" -ne 0 ]; then
+		printf '%s\n' "$out" | tail -n 8 | sed 's/^/    /'
+		echo "g0 selftest $label [FAIL: exit $rc, last line '$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)']"
+		return 0
+	fi
+	g0_verdict_last "$label" "$f" "$want"
+}
+
 stage_G0_selftest() {
-	local f files nfiles job last out rc
+	local f files nfiles job last out rc skr2 t0pid dictpid
 	files=$(cd host/tools/kc_ref && ls test_*.py | LC_ALL=C sort)
 	nfiles=$(printf '%s\n' "$files" | grep -c .)
+	skr2=$(cd "$ROOT/.." && pwd)/skr2-firmware   # the firmware directory beside the worktrees, as g1.sh computes it
 	if [ "${DRY:-0}" = 1 ]; then
 		echo "+ jogelab-py.sh --name ${GP}g0-self-cmp --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p test_*.py"
 		echo "+ jogelab-py.sh --name ${GP}g0-self-neg --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite"
 		for f in $files; do echo "+ kc_noble.sh --name ${GP}g0-self-$(printf %s "${f%.py}" | sed s/^test_//) --cpus 2 --time 25 -- python -m unittest discover -s host/tools/kc_ref -p $f"; done
 		echo "+ bash host/tools/kc_gate/test_check_paths.sh"
 		echo "+ bash host/tools/kc_gate/test_gate.sh"
+		kc_jt "${GP}g0-t0" kc_t0_tests 'sh $HOSTSRC/test/kc/t0/run_registry_checks.sh ./kc_t0_tests; echo "test-exes: $(tr "\n" " " < kc_test_exes.txt)"' "$LOG/${GP}g0-t0.out"
+		echo "+ bash host/tools/kc_gate/test_paths_lint.sh"
+		echo "+ jogelab-py.sh --name ${GP}g0-self-dict --also $skr2 -- python3 -I -m unittest discover -s host/tools/kc_gate -p test_gen_dict.py"
+		echo "+ bash host/tools/kc_gate/test_cc_check.sh"
 		return 0
 	fi
 	if [ "$nfiles" -ne "$KC_REF_TEST_FILES_N" ]; then
@@ -284,6 +361,12 @@ stage_G0_selftest() {
 	export LOG GP
 	( printf '%s\n' "$files" | xargs -P 4 -n 1 bash -c 'g0_selftest_one "$0"' ) &
 	local bgpid=$!
+
+	# T0.12: the registry job (a C++ build and run on the default node) and the dictionary generator test run in the background as well
+	( kc_jt "${GP}g0-t0" kc_t0_tests 'sh $HOSTSRC/test/kc/t0/run_registry_checks.sh ./kc_t0_tests; echo "test-exes: $(tr "\n" " " < kc_test_exes.txt)"' "$LOG/${GP}g0-t0.out" > "$LOG/${GP}g0-t0.run" 2>&1 ) &
+	t0pid=$!
+	( "$TOOLS/jogelab-py.sh" --name "${GP}g0-self-dict" --also "$skr2" -- python3 -I -m unittest discover -s host/tools/kc_gate -p 'test_gen_dict.py' > "$LOG/${GP}g0-self-dict.out" 2> "$LOG/${GP}g0-self-dict.err"; echo $? > "$LOG/${GP}g0-self-dict.rc" ) &
+	dictpid=$!
 
 	job=${GP}g0-self-cmp
 	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p 'test_*.py' > "$LOG/$job.out" 2> "$LOG/$job.err"
@@ -322,6 +405,21 @@ stage_G0_selftest() {
 	else
 		printf '%s\n' "$out" | tail -n 8 | sed 's/^/    /'
 		echo "selftest test_gate.sh [FAIL: exit $rc, last line '$last']"
+	fi
+
+	# T0.12: the safety nets of T0 as standing runs (registry checks and the test executables, paths lint, gen_dict, cc_check)
+	g0_local_test "paths lint tests" "paths lint tests: ok (7 checks)" bash host/tools/kc_gate/test_paths_lint.sh
+	g0_local_test "cc_check tests" "cc_check tests: ok (4 cases)" bash host/tools/kc_gate/test_cc_check.sh
+	wait "$t0pid"
+	g0_verdict_has registry "$LOG/${GP}g0-t0.run" "registry checks: ok (5)"
+	g0_exes_verdict "$LOG/${GP}g0-t0.run"
+	wait "$dictpid"
+	rc=$(cat "$LOG/${GP}g0-self-dict.rc" 2>/dev/null || echo "none")
+	if [ "$rc" = 0 ]; then
+		g0_verdict_last test_gen_dict.py "$LOG/${GP}g0-self-dict.out" OK
+	else
+		tail -n 12 "$LOG/${GP}g0-self-dict.out" 2>/dev/null | sed 's/^/    /'
+		echo "g0 selftest test_gen_dict.py [FAIL: job exit $rc]"
 	fi
 
 	wait "$bgpid"
