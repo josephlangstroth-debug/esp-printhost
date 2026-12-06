@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (24 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (37 checks)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -198,5 +198,142 @@ OUT=$(EXTRA="foo" g1_check $all7 2>&1)
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded foo n=0 [FAIL: no recorded foo input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: an extra kind without records was not a FAIL"; }
 pass
 
-[ "$n" -eq 24 ] || die "ran $n checks, want 24"
+# 25-37: the run1 probe of G0 stage 3 (g0_run1_state and g0_run1_prepare of g0.sh; contract 9 T0.1 and Changes 5, 38, 50) and kc_ref_all.sh --only. A PATH stub
+# ssh drops its "-o X" pairs and the host word, maps the cluster root to a fixture directory with sed and runs the rest of the command text with
+# bash -c, so the remote snippet of g0_run1_state really runs, over fixture trees below $FIXROOT/work/kc-g0/run1/<id>/. A second ssh stub exits 255
+# (an unreadable cluster), and an mv that exits 1 stands in front of PATH for the failed --force move.
+GW=$(. host/tools/kc_gate/g0.sh; g0_gw)
+D=$(date +%Y%m%d)
+IDS=$(. host/tools/kc_gate/g0.sh; g0_ids)
+NEXP=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; echo $G0_EXPECT')   # 28 until T0.5 makes it $KC_CORPUS_N: the checks read it
+NSC=$(find host/test/kc/scenarios -name '*.json' | wc -l)
+mkdir -p "$T/bin" "$T/bin255" "$T/mvfail"
+cat > "$T/bin/ssh" <<'EOF'
+#!/bin/bash
+while [ "${1:-}" = -o ]; do shift 2; done
+shift
+cmd=$(printf '%s ' "$@" | sed "s|/shared/home/hpc/ratos-esp/kc|$FIXROOT|g")
+exec bash -c "$cmd"
+EOF
+printf '#!/bin/sh\nexit 255\n' > "$T/bin255/ssh"
+printf '#!/bin/sh\nexit 1\n' > "$T/mvfail/mv"
+chmod +x "$T/bin/ssh" "$T/bin255/ssh" "$T/mvfail/mv"
+XP=   # extra PATH directories in front of the working ssh stub, each followed by a colon
+FIXROOT=
+state() { FIXROOT=$FIXROOT PATH=$XP$T/bin:$PATH bash -c ". host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_run1_state $GW"; }
+prep() { FIXROOT=$FIXROOT PATH=$XP$T/bin:$PATH FORCE=$1 DRY=0 bash -c ". host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_run1_prepare $GW"; }
+# mkfix <root>: a complete run1 for every id of g0_ids
+mkfix() {
+	local id f
+	for id in $IDS; do
+		mkdir -p "$1/work/kc-g0/run1/$id"
+		for f in m.jsonl meta.json t.tape.jsonl; do : > "$1/work/kc-g0/run1/$id/$f"; done
+	done
+}
+nprev() { find "$FIXROOT/work/kc-g0" -maxdepth 1 -name 'run1.prev.*' | wc -l; }
+# want_prep <what> <rc> <line>: the last prep call (PO, PRC) returned <rc> and printed exactly <line>
+want_prep() {
+	[ "$PRC" -eq "$2" ] || die "$1: prep returned $PRC, want $2 (output: $PO)"
+	[ "$PO" = "$3" ] || die "$1: prep printed '$PO', want '$3'"
+}
+
+# 25: a complete run1: the state is complete and the keep line is printed (return 10)
+FIXROOT=$T/fx1; mkfix "$FIXROOT"
+[ "$(state)" = complete ] || die "complete run1: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "complete run1" 10 "virtual run 1: the $NEXP references of $GW/run1 are kept (--force regenerates them) [ok]"
+pass
+
+# 26: no run1: the state is absent and run 1 is generated (return 0)
+FIXROOT=$T/fx2; mkdir -p "$FIXROOT/work/kc-g0"
+[ "$(state)" = absent ] || die "absent run1: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "absent run1" 0 ""
+pass
+
+# 27: one directory removed (m02, an id before and after T0.4): the state is "missing m02" and the FAIL line names it (return 1)
+FIXROOT=$T/fx3; mkfix "$FIXROOT"; rm -rf "$FIXROOT/work/kc-g0/run1/m02"
+[ "$(state)" = "missing m02" ] || die "run1 without m02: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "run1 without m02" 1 "virtual run 1 [FAIL: run1 is missing m02: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+pass
+
+# 28: a file removed from one directory (m03/meta.json): the state is "incomplete m03" (return 1)
+FIXROOT=$T/fx4; mkfix "$FIXROOT"; rm -f "$FIXROOT/work/kc-g0/run1/m03/meta.json"
+[ "$(state)" = "incomplete m03" ] || die "run1 with m03 incomplete: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "run1 with m03 incomplete" 1 "virtual run 1 [FAIL: run1 is incomplete m03: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+pass
+
+# 29: an ssh that exits 255: the state is unreadable and nothing is regenerated, with or without --force; --force moves nothing then
+FIXROOT=$T/fx5; mkfix "$FIXROOT"; XP=$T/bin255:
+[ "$(state)" = unreadable ] || die "ssh status 255: state '$(state)'"
+PO=$(prep 0); PRC=$?
+[ "$PRC" -eq 1 ] || die "unreadable run1: prep 0 returned $PRC, want 1"
+PO=$(prep 1); PRC=$?
+XP=
+[ "$PRC" -eq 1 ] || die "unreadable run1: prep 1 returned $PRC, want 1"
+case $PO in "virtual run 1 [FAIL: run1 is unreadable"*) ;; *) die "unreadable run1: prep 1 printed '$PO'" ;; esac
+case $PO in *"pass --force"*) die "unreadable run1: the FAIL line offers --force" ;; esac
+[ "$(nprev)" -eq 0 ] || die "unreadable run1: --force left a run1.prev.* behind"
+[ -d "$FIXROOT/work/kc-g0/run1" ] || die "unreadable run1: run1 is gone"
+pass
+
+# 30: --force on a complete run1: a failed move is a FAIL (return 1, no [ok] line, run1 untouched); the move itself sets run1 aside as run1.prev.<date>
+FIXROOT=$T/fx6; mkfix "$FIXROOT"; XP=$T/mvfail:
+PO=$(prep 1); PRC=$?
+XP=
+want_prep "failed move" 1 "virtual run 1 [FAIL: cannot move run1 to run1.prev.$D]"
+[ -d "$FIXROOT/work/kc-g0/run1" ] || die "failed move: run1 is gone"
+[ ! -e "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "failed move: run1.prev.$D exists"
+PO=$(prep 1); PRC=$?
+want_prep "move" 0 "virtual run 1: previous run1 kept as run1.prev.$D [ok]"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "move: run1.prev.$D does not exist"
+[ ! -e "$FIXROOT/work/kc-g0/run1" ] || die "move: run1 still exists"
+pass
+
+# 31: a second --force the same day on a rebuilt run1 goes to run1.prev.<date>-2 (the first one stays)
+mkfix "$FIXROOT"
+PO=$(prep 1); PRC=$?
+want_prep "second move" 0 "virtual run 1: previous run1 kept as run1.prev.$D-2 [ok]"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D-2" ] || die "second move: run1.prev.$D-2 does not exist"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "second move: run1.prev.$D is gone"
+[ ! -e "$FIXROOT/work/kc-g0/run1" ] || die "second move: run1 still exists"
+pass
+
+# 32: --force with an absent run1 moves nothing and returns 0
+FIXROOT=$T/fx8; mkdir -p "$FIXROOT/work/kc-g0"
+PO=$(prep 1); PRC=$?
+want_prep "force on absent run1" 0 ""
+[ "$(nprev)" -eq 0 ] || die "force on absent run1: a run1.prev.* exists"
+pass
+
+# 33, 34: the dry run of stage 3 prints the probe command (with the connect timeout) and, under --force, the run1.prev move
+OUT=$($GATE G0 --only 3 --dry-run 2>&1)
+printf '%s\n' "$OUT" | grep -q 'ConnectTimeout=15' || { printf '%s\n' "$OUT" >&2; die "G0 --only 3 --dry-run prints no probe command with ConnectTimeout=15"; }
+pass
+OUT=$($GATE G0 --only 3 --dry-run --force 2>&1)
+printf '%s\n' "$OUT" | grep -q 'run1\.prev' || { printf '%s\n' "$OUT" >&2; die "G0 --only 3 --dry-run --force prints no run1.prev move"; }
+pass
+
+# 35: kc_ref_all.sh --only m01,m02 --dry-run lists exactly two jobs and counts the selection against the whole corpus
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only m01,m02 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01,m02 --dry-run: exit $RC"; }
+[ "$(printf '%s\n' "$OUT" | grep -c '^kc_ref_all: job ')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01,m02 --dry-run: not two job lines"; }
+printf '%s\n' "$OUT" | grep -q '^kc_ref_all: job .* m01$' || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: no job line for m01"; }
+printf '%s\n' "$OUT" | grep -q '^kc_ref_all: job .* m02$' || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: no job line for m02"; }
+[ "$(printf '%s\n' "$OUT" | tail -n 1)" = "kc_ref_all: dry run, 2 of $NSC scenarios, nothing executed" ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: wrong last line"; }
+pass
+
+# 36: an unknown id is a usage error (exit 2)
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only zz --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only zz: exit $RC, want 2"; }
+pass
+
+# 37: --only together with --skip is a usage error (exit 2)
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only m01 --skip m02 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01 --skip m02: exit $RC, want 2"; }
+pass
+
+[ "$n" -eq 37 ] || die "ran $n checks, want 37"
 echo "gate tests: ok ($n checks)"

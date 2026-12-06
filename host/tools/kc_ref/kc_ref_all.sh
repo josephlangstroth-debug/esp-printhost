@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Run kc_ref and the channel normaliser on every scenario of a directory, one cluster job per scenario (contract 5.1, amendments 6, 42, 49).
 #
-#   host/tools/kc_ref/kc_ref_all.sh <dir-of-scenarios> <out> [--jobs N] [--tag rN] [--skip <id>[,<id>]] [--variant V] [--dry-run]
+#   host/tools/kc_ref/kc_ref_all.sh <dir-of-scenarios> <out> [--jobs N] [--tag rN] [--skip <id>[,<id>]] [--only <id>[,<id>]] [--variant V] [--dry-run]
 #
 #   <dir-of-scenarios>  a directory below the worktree; every *.json below it is a scenario, its id is the file stem
 #   <out>               a CLUSTER directory (absolute, on the shared filesystem); each job copies $KC_WORK/out/<id> to <out>/<id> there,
@@ -10,8 +10,10 @@
 #   --jobs N            parallel jobs, 1..8 (default 4); lowered to 4 when the 1-minute load average of jogewindows is above 4
 #   --tag rN            job names get the suffix -rN, so three runs of one gate never share a work directory
 #   --skip a,b          leave the named scenarios out (an id that is not in the directory is a usage error)
+#   --only a,b          run only the named scenarios (an id that is not in the directory is a usage error, and so is --only together with
+#                       --skip); the output directories of the other ids are not touched, and the last line counts the selected ids
 #   --variant V         passed through to kc_ref.py
-#   --dry-run           print the jobs and exit, without contacting the cluster (the one addition to the contract's argument list; the
+#   --dry-run          print the jobs and exit, without contacting the cluster (the one addition to the contract's argument list; the
 #                       test_corpus.py check of --skip runs it inside the sandbox, where ssh does not exist)
 #
 # Each job is `kc_noble.sh --name ${GATE_PREFIX:-s2-p0-}ref-<id>[-<tag>]` (kc_gate.sh exports GATE_PREFIX, so a G2 or merged-tree run never submits
@@ -23,18 +25,19 @@
 set -uo pipefail
 
 usage() {
-	echo "usage: kc_ref_all.sh <dir-of-scenarios> <out> [--jobs N] [--tag rN] [--skip <id>[,<id>]] [--variant V] [--dry-run]" >&2
+	echo "usage: kc_ref_all.sh <dir-of-scenarios> <out> [--jobs N] [--tag rN] [--skip <id>[,<id>]] [--only <id>[,<id>]] [--variant V] [--dry-run]" >&2
 	exit 2
 }
 die2() { echo "kc_ref_all: $*" >&2; exit 2; }
 
-DIR=""; OUT=""; JOBS=4; TAG=""; SKIP=""; VARIANT=""; DRY=0
+DIR=""; OUT=""; JOBS=4; TAG=""; SKIP=""; ONLY=""; ONLY_SET=0; VARIANT=""; DRY=0
 POS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--jobs) [ $# -ge 2 ] || usage; JOBS=$2; shift 2 ;;
 		--tag) [ $# -ge 2 ] || usage; TAG=$2; shift 2 ;;
 		--skip) [ $# -ge 2 ] || usage; SKIP=$2; shift 2 ;;
+		--only) [ $# -ge 2 ] || usage; ONLY=$2; ONLY_SET=1; shift 2 ;;
 		--variant) [ $# -ge 2 ] || usage; VARIANT=$2; shift 2 ;;
 		--dry-run) DRY=1; shift ;;
 		-*) echo "kc_ref_all: unknown option: $1" >&2; usage ;;
@@ -43,6 +46,8 @@ while [ $# -gt 0 ]; do
 done
 [ ${#POS[@]} -eq 2 ] || usage
 DIR=${POS[0]}; OUT=${POS[1]}
+[ "$ONLY_SET" -eq 0 ] || [ -z "$SKIP" ] || die2 "--only and --skip exclude each other"
+[ "$ONLY_SET" -eq 0 ] || [ -n "$ONLY" ] || die2 "--only needs at least one scenario id"
 
 case $JOBS in "" | *[!0-9]*) die2 "--jobs must be a whole number from 1 to 8 (got '$JOBS')" ;; esac
 [ "$JOBS" -ge 1 ] && [ "$JOBS" -le 8 ] || die2 "--jobs must be from 1 to 8 (got $JOBS)"
@@ -69,6 +74,14 @@ if [ -n "$SKIP" ]; then
 		printf '%s\n' "$LIST" | cut -d' ' -f1 | grep -qxF -- "$s" || die2 "--skip $s: no such scenario below $DIR"
 		LIST=$(printf '%s\n' "$LIST" | awk -v s="$s" '$1 != s')
 	done
+fi
+if [ "$ONLY_SET" -eq 1 ]; then
+	IFS=, read -r -a ON <<< "$ONLY"
+	ALL=$LIST
+	for s in "${ON[@]}"; do
+		printf '%s\n' "$ALL" | cut -d' ' -f1 | grep -qxF -- "$s" || die2 "--only $s: no such scenario below $DIR"
+	done
+	LIST=$(printf '%s\n' "$ALL" | awk -v ids="$ONLY" 'BEGIN { n = split(ids, a, ","); for (i = 1; i <= n; i++) want[a[i]] = 1 } ($1 in want)')
 fi
 N=$(printf '%s\n' "$LIST" | grep -c .)
 

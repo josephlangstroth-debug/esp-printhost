@@ -16,7 +16,7 @@
 # Output lines of a stage end in [ok] or [FAIL: <criterion>] (lib.sh protocol); the lines of a job that are not table lines are only used here.
 
 G0_CL=/shared/home/hpc/ratos-esp/kc
-G0_SSH="ssh -o BatchMode=yes"
+G0_SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15"
 G0_EXPECT=28                     # 1 (c00) + 20 (m01-m20) + 1 (w1) + 6 (the W variants)
 
 g0_gw() { printf '%s/work/kc-g0\n' "$G0_CL"; }
@@ -333,25 +333,101 @@ stage_G0_selftest() {
 }
 
 # ---- stage 3: virtual ---------------------------------------------------------------------------------------------------------------------
-# g0_run1_complete <GW>: every scenario has the channel file m.jsonl, meta.json and t.tape.jsonl below <GW>/run1 (one ssh, text tests only)
-g0_run1_complete() {
-	local ids
+# g0_run1_probe_text <GW>: the remote snippet of g0_run1_state on one line (POSIX sh, text tests only). It prints one of: absent, complete,
+# incomplete <ids>, missing <ids>; a run1 that exists but is not a directory ends with status 3 (unreadable for the caller).
+g0_run1_probe_text() {
+	local ids t
 	ids=$(g0_ids | tr '\n' ' ')
-	$G0_SSH jogelab "for id in $ids; do test -f $1/run1/\$id/m.jsonl && test -f $1/run1/\$id/meta.json && test -f $1/run1/\$id/t.tape.jsonl || exit 1; done" > /dev/null 2>&1
+	t="d=$1/run1; if [ ! -e \"\$d\" ] && [ ! -L \"\$d\" ]; then echo absent; exit 0; fi; [ -d \"\$d\" ] || exit 3; inc=; mis=; "
+	t="${t}for id in $ids; do if [ -d \"\$d/\$id\" ]; then "
+	t="${t}[ -f \"\$d/\$id/m.jsonl\" ] && [ -f \"\$d/\$id/meta.json\" ] && [ -f \"\$d/\$id/t.tape.jsonl\" ] || inc=\"\$inc \$id\"; "
+	t="${t}else mis=\"\$mis \$id\"; fi; done; "
+	t="${t}if [ -n \"\$inc\" ]; then echo \"incomplete\$inc\"; elif [ -n \"\$mis\" ]; then echo \"missing\$mis\"; else echo complete; fi"
+	printf '%s' "$t"
+}
+
+# g0_run1_state <GW>: the state of <GW>/run1 against the scenario ids on the laptop, one ssh, printed as exactly one of
+#   complete | absent | missing <ids> | incomplete <ids> | unreadable
+# complete: every id has m.jsonl, meta.json and t.tape.jsonl below run1; absent: there is no run1; missing: run1 exists, every directory of an id is
+# complete and some ids have no directory; incomplete: an id directory lacks a file; unreadable: the ssh status was not 0 (or the answer is none of
+# the above), so nothing can be said about run1.
+g0_run1_state() {
+	local out rc
+	out=$($G0_SSH jogelab "$(g0_run1_probe_text "$1")" 2> /dev/null < /dev/null)
+	rc=$?
+	if [ "$rc" -ne 0 ]; then echo unreadable; return 0; fi
+	case $out in
+		complete | absent | "missing "* | "incomplete "*) printf '%s\n' "$out" ;;
+		*) echo unreadable ;;
+	esac
+}
+
+# g0_run1_move_text <GW>: the remote snippet that sets run1 aside: it prints the name it chose (the first free run1.prev.<date>, then -2, -3, ...) and
+# then moves run1 to it; its status is that of mv
+g0_run1_move_text() {
+	local t
+	t="cd $1 || exit 1; b=run1.prev.\$(date +%Y%m%d); n=\$b; i=2; "
+	t="${t}while [ -e \"\$n\" ] || [ -L \"\$n\" ]; do n=\$b-\$i; i=\$((i + 1)); done; echo \"\$n\"; mv run1 \"\$n\""
+	printf '%s' "$t"
+}
+
+# g0_run1_prepare <GW>: the run-1 decision of stage 3; prints the stage's run-1 line. Returns 0 = run 1 must now be generated, 10 = the existing run1
+# is kept, 1 = a [FAIL line was printed.
+# run1 is the committed reference (host/test/kc/ref links to it and refs.sha256 hashes its files), and its m.jsonl is not byte-reproducible: the raw
+# arrival position `fo` of a record across the queues is thread timing, so a regenerated run1 can never equal the committed hash and stage 8 would
+# fail. A complete run1 is therefore kept (runs 2 and 3 are compared with it); --force (FORCE=1) sets it aside as run1.prev.<date> first and then
+# regenerates it, after which the controller re-keys. Any state but complete or absent is a FAIL without --force, and an unreadable cluster is a FAIL
+# whatever FORCE is: nothing is moved or regenerated then. Under DRY the probe command (with FORCE=1 also the move command) is printed instead of
+# run, and 0 is returned.
+g0_run1_prepare() {
+	local GW=$1 st mvout n rc
+	if [ "${DRY:-0}" = 1 ]; then
+		echo "+ $G0_SSH jogelab $(g0_run1_probe_text "$GW")"
+		[ "${FORCE:-0}" = 1 ] && echo "+ $G0_SSH jogelab $(g0_run1_move_text "$GW")"
+		return 0
+	fi
+	st=$(g0_run1_state "$GW")
+	case $st in
+		unreadable)
+			echo "virtual run 1 [FAIL: run1 is unreadable: the ssh probe of $GW/run1 failed or gave no usable answer; nothing was moved or regenerated]"
+			return 1 ;;
+		absent) return 0 ;;
+		complete)
+			if [ "${FORCE:-0}" != 1 ]; then
+				echo "virtual run 1: the $G0_EXPECT references of $GW/run1 are kept (--force regenerates them) [ok]"
+				return 10
+			fi ;;
+		*)
+			if [ "${FORCE:-0}" != 1 ]; then
+				echo "virtual run 1 [FAIL: run1 is $st: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+				return 1
+			fi ;;
+	esac
+	# --force and a run1 that exists: set it aside on the cluster before anything replaces a directory of it
+	mvout=$($G0_SSH jogelab "$(g0_run1_move_text "$GW")" 2> /dev/null < /dev/null)
+	rc=$?
+	n=$(printf '%s\n' "$mvout" | sed -n '1p')
+	case $n in run1.prev.*) ;; *) n=run1.prev.$(date +%Y%m%d) ;; esac
+	if [ "$rc" -ne 0 ]; then
+		echo "virtual run 1 [FAIL: cannot move run1 to $n]"
+		return 1
+	fi
+	echo "virtual run 1: previous run1 kept as $n [ok]"
+	return 0
 }
 
 stage_G0_virtual() {
-	local GW r log id total=0 s last n bad fl batches=0
+	local GW r log id total=0 s last n bad fl batches=0 rc
 	GW=$(g0_gw)
 	for r in 1 2 3; do
 		log=$LOG/virtual-r$r.out
-		# run1 is the committed reference (host/test/kc/ref links to it and refs.sha256 hashes its files), and its m.jsonl is not byte-reproducible:
-		# the raw arrival position `fo` of a record across the queues is thread timing, so a regenerated run1 can never equal the committed hash and
-		# stage 8 would fail. A complete run1 is therefore kept (runs 2 and 3 are compared with it); --force (FORCE=1) regenerates it, after which
-		# the controller refreshes refs.sha256.
-		if [ "$r" = 1 ] && [ "${FORCE:-0}" != 1 ] && [ "${DRY:-0}" != 1 ] && g0_run1_complete "$GW"; then
-			echo "virtual run 1: the $G0_EXPECT references of $GW/run1 are kept (--force regenerates them) [ok]"
-			continue
+		if [ "$r" = 1 ]; then
+			g0_run1_prepare "$GW"
+			rc=$?
+			case $rc in
+				10) continue ;;
+				1) return 0 ;;
+			esac
 		fi
 		g0_run "$log" bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$GW/run$r" --jobs 4 --tag "r$r"
 		batches=$((batches + 1))
