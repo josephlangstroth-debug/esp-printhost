@@ -104,7 +104,7 @@ first run on `c41fe8a` (the rerun passed the same judges with the same pinned co
   rows" counts only the `load_object` rows of the E channel (36 in the reference and in the `kc_run` output, read with `grep -c` on both files). The two
   numbers are different counts and both hold; the contract's figure is not stale.
 - Totals: unit groups core 74, mcu 72, motion 82, io 61, misc 46; `<T>` = 335 tests in five groups (the list job's `core_` count, 74, equals the core group);
-  the sanitizer unit build runs the same 335. `<n>` labels: 235.
+  the sanitizer unit build runs the same 335. `<n>` labels: 235. After the final fix wave (merged as `cacc571`, contract Changes 66): core 76, total 337 in five groups, sanitizer unit 337.
 - `kc_cmp` lines per compare block: 7 for a two-MCU id (`c00`: `m C 45/45`, `m2 C 2/2`, `e cut 1100/1100`, `k cut 1/1`, `cfg 904/904`, `obj 278/278`, the
   verdict `kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config`) and 7 for a one-MCU id (`m01`: `m C 21/21`, `m2 absent on both`, `e cut 202/202`,
   `k cut 1/1`, `cfg 98/98`, `obj 45/45`, the verdict without `m2`), all 32 blocks measured. `c04` reads `m C 46/46`,
