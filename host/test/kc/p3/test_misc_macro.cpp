@@ -2,8 +2,8 @@
 // The gcode_macro module object and load_template (K/extras/gcode_macro.py:86-96; F2c 3.5; contract 4.17, 6.4 row gcode_macro).
 #include "../kctest.h"
 #include "p3_testenv.h"
-#include <ph/gcode_rt/command.h>
-#include <ph/gcode_rt/step.h>
+#include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/module.h>
 #include <ph/kc/events.h>

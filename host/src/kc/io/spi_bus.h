@@ -8,7 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <ph/cfg/pins.h>
+#include "ph/cfg/pins.h"
 #include <ph/kc/config.h>
 #include <ph/kc/dictionary.h>
 #include <ph/kc/mcu_model.h>

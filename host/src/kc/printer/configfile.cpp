@@ -3,8 +3,8 @@
 // tracker and the deprecation log that every Config of the root shares. check_unused_options (klippy.py:127) builds the settings list the writer of chan_cfg.cpp
 // serializes.
 #include <ph/kc/configfile.h>
-#include <ph/cfg/diag.h>
-#include <ph/cfg/pyrules.h>
+#include "ph/cfg/diag.h"
+#include "ph/cfg/pyrules.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>

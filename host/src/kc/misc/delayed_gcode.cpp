@@ -2,7 +2,7 @@
 // [delayed_gcode NAME] sections (K/extras/delayed_gcode.py:10-24; F2c 3.5, 7.1, 7.3; contract 4.16 A1, A2, A7, 6.4 row delayed_gcode).
 #include "gcode_macro_obj.h"
 #include "shell.h"
-#include <ph/cfg/specs.h>
+#include "ph/cfg/specs.h"
 #include <ph/kc/clock.h>
 #include <ph/kc/config.h>
 #include <ph/kc/errors.h>

@@ -18,6 +18,7 @@ public:
     // _handle_ready body: runtime().set_ready() (the K row "// Klipper state: Ready"); _handle_shutdown: runtime().shutdown(msg); _handle_disconnect: NotPortedError plan 4.
     explicit GCodeDispatch(Printer& printer);
     const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }                 // gcode.py:165 (the body is plan 4's)
     ph::gc::GCodeRuntime& runtime();
     ph::gc::CommandRegistry& registry();
     ph::gc::StatusRegistry& status();

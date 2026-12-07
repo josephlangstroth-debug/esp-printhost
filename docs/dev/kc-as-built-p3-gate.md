@@ -3,8 +3,9 @@
 Branch `s3-gate`, files `host/tools/kc_gate/g4.sh`, `g4_inputs.sh`, `g4_pi.sh`, `g4_run.sh`, `g4_compare.sh`, `g4_therm.sh`, the G4 checks of
 `test_gate.sh`. Gate G4 compares the config phase of the 32 scenarios (`c00`-`c04`, `m01`-`m20`, `w1` and its six variants) with the references. Every
 judge is a pure function of a lines file and is fed canned text by `test_gate.sh`; the helper scripts run only inside cluster jobs. Status at the end
-of G.5: the branch run passes and the first merged-tree run passes (`kc_gate.sh G4 --track m` ends `GATE G4: PASS`, no `partial`, on tree `c41fe8a`; section 2);
-nothing is open (`## Open`).
+of G.5: the branch run passes and the merged-tree run passes (`kc_gate.sh G4 --track m` ends `GATE G4: PASS`, no `partial`): the first PASS was on tree
+`c41fe8a`, and `a008e3e` then narrowed the P2 reduction to class C (`rules.py`, `test_cmp_cli.py`) and passed again (section 2). The binding merged-tree verdict
+is the M.1 run, the controller's G4 run on the merged tree after the final fix wave; nothing else is open (`## Open`).
 
 ## 1. Frozen interfaces as built
 
@@ -62,7 +63,8 @@ line), then per scenario the `norm` exit status, the compare exit status, the fa
 - `g4_run.sh <exe> <out dir> <pi root> <inputs> <plain out dir or -> <ids|all>`: `inputs <dir>`, then per scenario `run <id> rc=<n> <last log line>`,
   `san <id> <n>`, and with a plain out dir `same <id> <n>` (-1: no plain directory).
 - `g4_compare.sh <out root>`: the `canary` lines, then per scenario `cmp-missing <id>` or `cmp-begin <id>` / `kc_cmp compare` output / `cmp rc=<n>` /
-  `cmp-end <id>`, `norm <id> rc=<n>`, `meta <id> ...`, `lines <id> ...`.
+  `cmp-end <id>`, `norm <id> rc=<n>`, `meta <id> ...`, `lines <id> ...`. Every `kc_cmp compare` of it (the six canary runs and the per-scenario ones) passes
+  `--gate G4`, so an allow-list entry whose `removed_by` is G4 or earlier fails the run (final fix wave, section 3 item 8).
 - `g4_therm.sh <got root> <name:id:oid:min:max>...`: `therm <name> got=<n> ref=<n>` (`-` for a missing file).
 
 ### Cluster directories and job names
@@ -77,8 +79,8 @@ line), then per scenario the `norm` exit status, the compare exit status, the fa
 
 ## 2. Measured numbers
 
-Merged-tree run `kc_gate.sh G4 --track m` on the committed tree `c41fe8a` (output `host/test/kc/out/g4-merged.txt`, gitignored; 375 s wall), ending in
-`GATE G4: PASS`: no `partial` (`grep -c partial` prints 0), no `[FAIL`, `g4 run <id>: ... startable=true [ok]` for all 32 ids, the canary line,
+First merged-tree run `kc_gate.sh G4 --track m` on the committed tree `c41fe8a` (375 s wall; its transcript `host/test/kc/out/g4-merged.txt`, gitignored, was
+overwritten by the rerun on `a008e3e` below), ending in `GATE G4: PASS`: no `partial` (`grep -c partial` prints 0), no `[FAIL`, `g4 run <id>: ... startable=true [ok]` for all 32 ids, the canary line,
 `g4 compare: 32 of 32 scenarios equal [ok]`, `g4 labels: 235 reference labels, all in the table [ok]`, `g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]`
 and the three thermistor lines (`heater_bed` 12005/32303, `extruder` 652/32332, `bare1` 1290/32303), `g4 san unit: 335 passed ...`, `g4 san run c00 [ok]`,
 `g4 san run m01 [ok]`, and the shared `paths` (`paths head c41fe8a...`) and `old` lines (ph_tests 35839, gcode_rt_tests 8750, the RatOS differential 936, the synthetic gcode_rt differential
@@ -88,6 +90,11 @@ History of the first merged-tree runs, for the record: the first run failed at s
 plan 4`, a shell that threw for an empty request queue: fixed on the io track by `ee4e7b4`, merged here as `d5fa514`); a rerun after that fix passed stage 5 and failed
 at stage 6 on rule P2 (`config_stepper ... invert_step=-1` against `4294967295`: the reference holds the Python int of the command text, `kc_run` the 32-bit
 value decoded from the payload, the payload bytes being equal): fixed by contract Changes 65 in `host/tools/kc_cmp/rules.py` (commit `c41fe8a`, section 3).
+
+After that PASS, `a008e3e` (the class-C restriction of P2: `rules.py` and `test_cmp_cli.py`, so it is not a docs-only commit) was committed and G4 was run again on
+it: `GATE G4: PASS`, 371 s, `g4 compare: 32 of 32 scenarios equal [ok]`, `g4 unit total: 335 tests in five groups [ok]`, `paths head a008e3e...`; that transcript is
+the `g4-merged.txt` on disk. Stage2-core `4e50b95` is code-identical to `a008e3e` (`git diff a008e3e 4e50b95 -- host` is empty). The numbers below are those of the
+first run on `c41fe8a` (the rerun passed the same judges with the same pinned counts). The binding merged-tree verdict is the M.1 run after the final fix wave, which supersedes both.
 
 - Stage 5 lines: `g4 run c00: objects=278 settings=904 events=1100 k=1 startable=true [ok]` (also `c02`, `c03` and the seven `w1` ones); `c01`
   `objects=278 settings=905 events=1100`, `c04` `objects=279 settings=908 events=1103`; `g4 run m01: objects=45 settings=98 events=202 k=1 startable=true
@@ -102,7 +109,7 @@ value decoded from the payload, the payload bytes being equal): fixed by contrac
   verdict `kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config`) and 7 for a one-MCU id (`m01`: `m C 21/21`, `m2 absent on both`, `e cut 202/202`,
   `k cut 1/1`, `cfg 98/98`, `obj 45/45`, the verdict without `m2`), all 32 blocks measured. `c04` reads `m C 46/46`,
   `e cut 1103/1103`, `cfg 908/908`, `obj 279/279`.
-- Wall time of the whole run: 375 s (the per-name build directories on the cluster were warm, see below). Job `Elapsed` (Slurm) and the stage wall from job
+- Wall time of the whole first run: 375 s (371 s on the rerun on `a008e3e`; the per-name build directories on the cluster were warm, see below). Job `Elapsed` (Slurm) and the stage wall from job
   start to the next stage's first job, warm: stage 1 `-inputs` 12 s (stage 42 s); stage 2 `-build` 6 s and `-runbuild` 3 s (32 s); stage 3 `-unit` 6 s
   (17 s); stage 4 `-pi` 2 s (24 s); stage 5 `-run` 2 s (13 s); stage 6 `-compare` 27 s (41 s); stage 7 `-labels` 0 s and `./kc_run --list-labels` 1 s
   (45 s); stage 8 thermistor unit 2 s and `-therm` 0 s (37 s); stage 9 `-san` 12 s and `-sanrun` 7 s (56 s); stage 10 (28 s, with the numerics lint job
@@ -116,12 +123,13 @@ value decoded from the payload, the payload bytes being equal): fixed by contrac
 2. Stage 6 normalises a copy of each stage 5 directory under `${GP}g4-compare/out/got/<id>` (cleared first, so a rerun never normalises twice) and takes
    the four counts from `kc_run`'s `meta.json`, so it runs without stage 5's log; stage 8 reads those copies.
 3. The extra pass line `g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]` (stage 8's unit part).
-4. Stage-internal FAIL texts that the contract's Changes entry (Changes 64) adds on top of the table; they add no pass line and change none:
+4. Stage-internal FAIL texts that the contract's Changes entry (Changes 49) adds on top of the table; they add no pass line and change none:
    - G.1: `g4 inputs [FAIL: no references section]`, `g4 inputs [FAIL: manifest exit unknown]`, `g4 unit <t> [FAIL: unit <t>: no group line]`,
      `g4 unit <t> [FAIL: unit <t>: exit <rc>: <last>]`.
    - G.2: `g4 run [FAIL: no inputs line]`, `g4 san [FAIL: san run <id> exit unknown: no run line]`, `g4 san [FAIL: san run <id> has no same line]`.
    - G.3: `<id> no kc_run counts in meta.json`, `<id> is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario`, a missing channel line read as
-     `<id> <ch> n=0`, a missing or `-` lines value counted as 0.
+     `<id> <ch> n=0`, a missing or `-` lines value counted as 0, `g4 compare <id> [FAIL: no kc_run output for <id>]` (a `cmp-missing` line) and
+     `g4 compare <id> [FAIL: kc_cmp exit unknown]` (no `cmp rc=` line; `g4.sh` `g4_judge_cmp_id`); neither is in Changes 49 yet.
    - G.4: `g4 thermistor <name> [FAIL: thermistor <name> has no result line]`, `g4 thermistor <name> [FAIL: thermistor <name> reference: no file]`.
    - G.5 review carry-overs (commit "kc: G.5 review carry-overs", each with a `test_gate.sh` fixture): `g4 san [FAIL: san run <id> has no san line]`
      (a missing `san <id>` line is no longer read as 0; judged after the exit status and before the `same` line); `g4_compare.sh` prints
@@ -129,17 +137,21 @@ value decoded from the payload, the payload bytes being equal): fixed by contrac
      `g4 compare <id> [FAIL: <id> normalise exit <rc>]` and a missing line into `[FAIL: <id> normalise exit unknown: no norm line]`, judged before the
      compare exit status; `g4 labels [FAIL: labels summary says <s> distinct, <n> label lines read]` and
      `g4 labels [FAIL: labels summary line missing, <n> label lines read]` (the `labels: <n> distinct` line of `kc_cmp labels` against the distinct
-     `label` lines read, between the empty check and the table comparison); and `kc_reap_src` passes `-o ConnectTimeout=20` to its ssh (it starts every
+     `label` lines read, between the empty check and the table comparison); and `kc_reap_src` passes `-o ConnectTimeout=20` (and, after the final review, `-o ServerAliveInterval=15 -o ServerAliveCountMax=4`) to its ssh (it starts every
      real gate run, so a half-up cluster must not hang it).
 5. `g4_branch_needs` and the partial note texts above (`g4 <label> needs <tracks>`) as printed in section 1.
 6. The helper scripts are `g4_inputs.sh`, `g4_pi.sh`, `g4_run.sh`, `g4_compare.sh`, `g4_therm.sh` (contract 8.2 names the stages, not the files).
-7. Rule P2 of `kc_cmp` (not a gate script; contract Changes 65, found by the first merged-tree run): for a class-C record whose reference side is `py` true,
+7. Rule P2 of `kc_cmp` (not a gate script; contract Changes 65, found by the first merged-tree run): for a class-C record whose reference side is `py` true
+   (the class-C qualifier of Changes 65: the reference side's `py` and class decide, whatever the got side says),
    `kc_cmp compare` compares each integer argument as value mod 2^32 on both sides, so the reference's `invert_step=-1` equals the decoded `4294967295`;
    names, argument names, their order, non-integer values, `py` false records and records of every class other than C stay exact, and P1 (payload bytes) still runs first.
-   `host/tools/kc_cmp/rules.py` with tests in `test_cmp_cli.py` (commits `c41fe8a` and the class-C restriction after it); `kc_cmp` is not keyed in `refs.sha256`, so no re-key.
+   `host/tools/kc_cmp/rules.py` with tests in `test_cmp_cli.py` (commits `c41fe8a` and the class-C restriction `a008e3e` after it); `kc_cmp` is not keyed in `refs.sha256`, so no re-key.
+8. Both `kc_cmp compare` calls of `g4_compare.sh` pass `--gate G4` (final fix wave, finding GS-1): the allow-list expiry (`removed_by`) is then enforced at G4, which
+   contract 8.1 and plan 1 contract 4.4 intend and which the first version of the gate never applied; contract 8.1 prints the compare command without the flag.
+   `test_gate.sh` has a stub `kc_cmp` that refuses a compare without it.
 
 ## Open
 
 Nothing of Step 3 is open: the merged-tree run passes, and the two defects it found are fixed (the io flush shell by `ee4e7b4`, rule P2 by Changes 65,
-section 3 item 7). The verdict is the one of tree `c41fe8a`; the note itself is a docs-only commit after it, after which only the `paths` stage is rerun
-(`KG G4 --track p3 --branch --only 10`).
+section 3 item 7). The recorded verdicts are the first PASS on tree `c41fe8a` and the rerun on tree `a008e3e` (section 2); `a008e3e` changed `rules.py` and
+`test_cmp_cli.py`, so the note was not a docs-only follow-up of the first run. The binding merged-tree verdict is the M.1 run after the final fix wave.

@@ -16,8 +16,11 @@ double gear_ratio_product(const PyVal& pairs) {
     return result;
 }
 
-double steps_per_rotation(int64_t full_steps, int64_t microsteps, double gearing) {
-    return static_cast<double>(full_steps * microsteps) * gearing;
+double steps_per_rotation(const std::string& section, int64_t full_steps, int64_t microsteps, double gearing) {
+    int64_t product;
+    if (__builtin_mul_overflow(full_steps, microsteps, &product))   // Python holds the exact big integer; a signed overflow here would be undefined behaviour (early review MS-02)
+        throw ConfigError("Option 'full_steps_per_rotation' times option 'microsteps' is too large in section '" + section + "'");
+    return static_cast<double>(product) * gearing;
 }
 
 double step_dist(double rotation_dist, double steps_per_rot) { return pynum::py_div(rotation_dist, steps_per_rot); }

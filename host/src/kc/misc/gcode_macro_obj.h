@@ -4,7 +4,7 @@
 #pragma once
 #include <optional>
 #include <string>
-#include <ph/gcode_rt/macro.h>
+#include "ph/gcode_rt/macro.h"
 #include <ph/kc/reactor.h>
 #include <ph/kc/units/gcode_macro.h>
 

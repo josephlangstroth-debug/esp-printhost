@@ -4,7 +4,7 @@
 #include "p3_testenv.h"
 #include "../../../src/kc/misc/pathutil.h"
 #include "../../../src/kc/misc/virtual_sdcard.h"
-#include <ph/gcode_rt/registry.h>
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/module.h>
@@ -95,6 +95,7 @@ KC_TEST(misc_printpath_sdcard_rows_and_settings) {   // F2c 3.8, 7.2; virtual_sd
     if (!obj) return;
     KC_CHECK_EQ(std::string(obj->class_label()), "VirtualSD");
     CHECK(obj->has_get_status());
+    try { static_cast<VirtualSd&>(*obj).work_handler(0.0); CHECK(false); } catch (const NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "VirtualSD.work_handler: plan 4"); }   // virtual_sdcard.py:225, contract 6.4 row virtual_sdcard
     const std::vector<std::string> rows = bare_rows(t, m);
     // the rows in the order of the Python: shutdown handler, print_stats (which loads gcode_move and registers its command), the macro module hit, twelve commands
     const char* const kTwelve[][2] = {{"M20", "VirtualSD.cmd_M20"}, {"M21", "VirtualSD.cmd_M21"}, {"M23", "VirtualSD.cmd_M23"}, {"M24", "VirtualSD.cmd_M24"},

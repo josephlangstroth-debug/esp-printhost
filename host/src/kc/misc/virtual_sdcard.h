@@ -16,6 +16,8 @@ public:
     bool has_get_status() const override { return true; }
     // os.path.normpath(os.path.expanduser(path)); the file listing of plan 4 and the SD print path (R.12) start from it
     const std::string& sdcard_dirname() const { return sdcard_dirname_; }
+    // virtual_sdcard.py:225 work_handler(eventtime): the print loop; a shell of plan 4 (contract 6.4 row virtual_sdcard)
+    [[noreturn]] void work_handler(double eventtime);
 private:
     std::string sdcard_dirname_;
 };

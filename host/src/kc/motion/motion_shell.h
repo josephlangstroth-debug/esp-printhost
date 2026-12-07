@@ -3,7 +3,7 @@
 // NotPortedError(site, plan). site is "<Class.method>" of the Python method it stands for, plan is 3, 4 or 5. Private to host/src/kc/motion.
 #pragma once
 #include <string>
-#include <ph/gcode_rt/step.h>
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/reactor.h>

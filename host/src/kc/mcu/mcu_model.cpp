@@ -2,9 +2,9 @@
 // McuModel (contract 4.12): MCU.__init__ (mcu.py:550-616), the handler registrations, _mcu_identify (mcu.py:656-675, 799-826), the firmware
 // constants and the clock arithmetic of the config API. The body of each handler that a later task fills is a lambda in the constructor, so
 // that the private state it reaches needs no header change.
-#include <ph/cfg/crc32.h>
-#include <ph/cfg/modules.h>
-#include <ph/gcode_rt/py_num.h>
+#include "ph/cfg/crc32.h"
+#include "ph/cfg/modules.h"
+#include "ph/gcode_rt/py_num.h"
 #include <ph/kc/cmdenc.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_mcu.h>

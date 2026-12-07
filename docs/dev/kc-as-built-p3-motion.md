@@ -1,6 +1,6 @@
 # Stage 2 kc: as built, plan 2 motion track (P3, F2a scope)
 
-Written by Task N.15 on branch `s3-motion`. Every number below was printed by a cluster job (names in `## Measured numbers`) or by a text filter on the committed tree; the branch gate verdict is `GATE G4: PASS (partial: g4 run needs io misc, g4 compare needs io misc, g4 labels needs io misc, g4 thermistor needs io misc, g4 san run needs io misc)`, taken on the committed tree `66168dad984543e7859e7e1193a84e65d8c3a775`.
+Written by Task N.15 on branch `s3-motion`. Every number below was printed by a cluster job (names in `### Cluster jobs` of `## Measured numbers`) or by a text filter on the committed tree; the branch gate verdict is `GATE G4: PASS (partial: g4 run needs io misc, g4 compare needs io misc, g4 labels needs io misc, g4 thermistor needs io misc, g4 san run needs io misc)`, taken on the committed tree `66168dad984543e7859e7e1193a84e65d8c3a775`.
 
 Source tree: `host/src/kc/motion/` (one unit per `.cpp`, private classes in the `*_impl.h` beside it, never in `host/include`); cross-track headers `host/include/ph/kc/units/{toolhead,stepper,force_move,stepper_enable,gcode_move}.h`; labels `host/include/ph/kc/labels_motion.h`; tests `host/test/kc/p3/test_motion_*.cpp` with the helper header `host/test/kc/p3/motion_testenv.h`.
 
@@ -83,6 +83,13 @@ Printed lines (every one `[ok]`, no `[FAIL`):
 
 Stage times (the gate prints none; these are the modification times of the stage tables of the run on 2026-12-07, each the time a stage ended): stage 1 05:07, stage 2 05:10, stage 3 05:13, stages 4 to 8 05:14, stage 9 05:17, stage 10 05:18, stage 11 05:25; the run ended 05:25:20.
 
+### Cluster jobs
+
+The cluster jobs of the branch gate run and its `--only 10` rerun (job prefix `s2-p3-motion-`; the hex suffix is the file-list hash that `kc_jt` appends): `g4-inputs`,
+`g4-build-360fe485`, `g4-runbuild-360fe485`, `g4-unit-360fe485`, `g4-pi`, `g4-san-360fe485`, `old-360fe485`, `paths-lint` (twice: the run and the rerun). The numbers of the
+tables above come from these jobs; the figures counted with `command grep` and `git` (the test names, the `NotPortedError` sites, the labels) come from text filters on the
+committed tree. Laptop work: git, ssh, text filters and `kc_check_paths.sh` only.
+
 ### `NotPortedError` sites
 
 - Step 1 figure: `command grep -rn 'NotPortedError' host/src/kc/motion | wc -l` prints 28 (every line that names the type: the 17 throwing sites in `.cpp` files, the shell factory header `motion_shell.h`, one `catch` in `toolhead.cpp`, and comment lines of `*_impl.h` and sources).
@@ -107,6 +114,7 @@ Plan-2 rule: a method that runs after the cut is a shell; these are real or diff
 - N-D10: `motion_testenv.h` is a motion file: the motion track owns it although the contract's file list of 3.5 names only the sources, `test_motion_*.cpp`, the cmake file and this note (Changes 16 and 48).
 - N-D11: `ToolHead` has plan-3 stubs where Klipper's code needs moves: the flush timer callback, `klippy:shutdown`, `G4`, `M400`, `SET_VELOCITY_LIMIT`, `M204`, `ToolHead.move`, a non-empty `LookAheadQueue.flush`, `register_lookahead_callback` on a non-empty queue, and `Move.release`. All throw `NotPortedError(..., 3)`.
 - N-D12: the `ToolHead` cut calls (`_calc_print_time`, `_advance_flush_time`, `_flush_lookahead`, `flush_step_generation`, `get_last_move_time`) are real as contract 6.2 says, but only for an empty look-ahead queue.
+- N-D13 (final fix wave, MS-02): `mcalc::steps_per_rotation` takes the section name as its first argument and multiplies `full_steps_per_rotation` by `microsteps` with `__builtin_mul_overflow`. Python multiplies exact big integers (`stepper.py:290`) and goes on; a product that does not fit an `int64_t` (above about 9.2e18) is here `ConfigError("Option 'full_steps_per_rotation' times option 'microsteps' is too large in section '<section>'")` instead of a signed overflow. Both options have only a minimum of 1, so the product is reachable from a user config, but not from the owner chain or `bare1.kcfg`; `motion_calc_step_maths` pins the largest square that fits and the overflow text.
 
 ### Items the controller asked to record, each with its commit
 
@@ -124,8 +132,8 @@ Plan-2 rule: a method that runs after the cut is a shell; these are real or diff
 ## Open items
 
 - The mcu track's `McuModel::get_max_stepper_error()` is the one dependency of `McuStepperImpl::build_config` (`stepper.cpp`); it is in this branch through HO-2 (`mcu_model.h`, `mcu_model.cpp`) and the unit tests pass against it. Nothing is left to do unless the mcu track changes its signature.
-- The `FakeHeaters`, `FakeWebHooks` and `FakeMacro` doubles of `motion_testenv.h` stand in for the real io and misc classes. The first merged run must show that the real `PrinterHeaters::setup_heater` (the first read of `PrinterExtruder`'s constructor), the real `WebHooks` endpoint registrations of `motion_report`, `query_endstops` and `bed_mesh`, and the real `PrinterGCodeMacro::load_template` of `idle_timeout` give the same rows; stages 5 to 8 of G4 cover it once `io` and `misc` are merged.
-- `ToolHead.__init__` loads `statistics` and `tuning_tower` (`kDefaultModules` in `toolhead.cpp`); they are misc's rows and the tests use `FakeDummyModule`. They meet this track at the merge.
+- The `FakeHeaters`, `FakeWebHooks` and `FakeMacro` doubles of `motion_testenv.h` stand in for the real io and misc classes. Closed by the merged-tree G4: the motion units ran against the real `PrinterHeaters::setup_heater` (the first read of `PrinterExtruder`'s constructor), the real `WebHooks` endpoint registrations of `motion_report`, `query_endstops` and `bed_mesh`, and the real `PrinterGCodeMacro::load_template` of `idle_timeout`, and all 32 scenarios were equal (`g4 compare: 32 of 32 scenarios equal [ok]`, first on tree `c41fe8a`, again on `a008e3e`; see `docs/dev/kc-as-built-p3-gate.md` section 2). The binding verdict is the M.1 run after the final fix wave.
+- `ToolHead.__init__` loads `statistics` and `tuning_tower` (`kDefaultModules` in `toolhead.cpp`); they are misc's rows and the tests use `FakeDummyModule`. They met this track at the merge: the merged tree loads misc's real rows, and the same G4 compare (E rows, settings and objects of all 32 scenarios) is equal.
 - Help strings and `DEFAULT_IDLE_GCODE` (`kDefaultIdleGcode` in `idle_timeout.cpp`) are pinned by the unit tests only: no gate compares them, because E rows carry no help or template text. This covers the help rule of the track conventions in every command-registering task (N.3, N.4, N.7, N.8, N.10 to N.13) and `motion_idle_timeout_reads_rows_and_ready` (N.7).
 - RTTI in the motion units (see the list above) must be removed or enabled for the firmware build in stage 4.
 - The lifetime of `this` captures and raw stepper pointers (see the list above) is a plan 3 item.

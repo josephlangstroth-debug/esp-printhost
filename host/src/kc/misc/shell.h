@@ -4,8 +4,8 @@
 #pragma once
 #include <string>
 #include <utility>
-#include <ph/gcode_rt/command.h>
-#include <ph/gcode_rt/step.h>
+#include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/reactor.h>

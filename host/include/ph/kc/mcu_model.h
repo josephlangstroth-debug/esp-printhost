@@ -74,6 +74,7 @@ public:
     // `sync` is the ClockFile that the early hook `mcu` built for this MCU (the main one, or a secondary one that points at the main one); the McuModel OWNS it.
     McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> sync);
     const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }               // mcu.py:1001 (the body is plan 4's)
     ClockFile& clock();                                                  // the owned ClockFile
     // ---- config API (mcu.py:850-903, 960-965) ----
     // Section name without the "mcu " prefix: "mcu" for the main section (mcu.py:554-556). Recorders::Mcu::name and new_sink use it as it is; StartArgs::dictionary_json
@@ -108,8 +109,10 @@ public:
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
-    // backwards: everything that references the SinkQueue (the reaper, the StepperSync, the pin objects and the trsync dispatchers they own) is declared
-    // after it and dies first.
+    // backwards: what this class owns and that references the SinkQueue (the reaper, the StepperSync, the trsync dispatchers) is declared after it and dies first.
+    // The pin objects in pins_ are shared with the units that asked for them (heater, fan, output_pin, adc_temperature, the rails): they may outlive the McuModel, so
+    // a destructor of a pin object must not touch this class's queues. Printer::~Printer destroys the registry from the back, which makes the later-built users die
+    // before the McuModel, but a shared_ptr that something else still holds is not ordered by it.
     Printer& printer_;
     std::string name_;
     std::shared_ptr<ClockFile> sync_;                        // the owned clock (the main one, or a secondary that points at it)

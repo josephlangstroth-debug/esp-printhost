@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace ph::kc;
@@ -58,6 +59,13 @@ struct TestMod : Module {
     const char* class_label() const override { return label; }
     const char* label;
 };
+std::vector<std::string> g_dtor_log;   // the names of the Logged objects in the order they died
+struct Logged : Module {               // logs its name when it dies: the teardown order of the registry (early review EF4)
+    explicit Logged(std::string n) : name(std::move(n)) {}
+    ~Logged() override { g_dtor_log.push_back(name); }
+    const char* class_label() const override { return "Logged"; }
+    std::string name;
+};
 struct ForeignThrow { int v; };   // neither a kc error nor a std::exception
 int g_foreign = 0;                // make_foreign throws ForeignThrow{7} for 0 and std::out_of_range("x") for 1
 std::string g_prefix_seen;
@@ -96,7 +104,9 @@ KC_TEST(core_printer_registry_rules) { TestPrinter tp("", rows); size_t n0 = tp.
   KC_CHECK_EQ(what_of([&] { tp.printer->add_object("x", a, "S.s"); }), std::string("Printer object 'x' already created")); KC_CHECK_EQ(delta(tp, n0).size(), (size_t)1);   // a failed add writes no row
   KC_CHECK_EQ(what_of([&] { tp.printer->lookup_object("y"); }), std::string("Unknown config object 'y'")); CHECK(tp.printer->lookup_object("y", nullptr) == nullptr); CHECK(tp.printer->lookup_as<UnitA>("x") == a);
   tp.printer->add_object("w", std::make_shared<TestMod>("Other"), "S.s"); KC_CHECK_EQ(what_of([&] { tp.printer->lookup_as<UnitA>("w"); }).empty(), false);   // wrong class label: KcError
-  tp.printer->add_object("mcu", a, "S.s"); tp.printer->add_object("mcu b", a, "S.s"); KC_CHECK_EQ(tp.printer->lookup_objects("mcu").size(), (size_t)2); KC_CHECK_EQ(tp.printer->lookup_objects().size(), tp.printer->registry().entries().size()); }
+  tp.printer->add_object("mcu", a, "S.s"); tp.printer->add_object("mcu b", a, "S.s"); KC_CHECK_EQ(tp.printer->lookup_objects("mcu").size(), (size_t)2); KC_CHECK_EQ(tp.printer->lookup_objects().size(), tp.printer->registry().entries().size());
+  g_dtor_log.clear(); { TestPrinter t2("", rows); for (const char* n : {"d1", "d2", "d3"}) t2.printer->add_object(n, std::make_shared<Logged>(n), "S.s"); }   // ~Printer: the entries die from the last built to the first (EF4)
+  KC_CHECK_EQ(g_dtor_log, (std::vector<std::string>{"d3", "d2", "d1"})); }
 KC_TEST(core_printer_load_as_rows) { TestPrinter tp("", rows); size_t n0 = tp.e_rows().size();
   auto loaded = load_text(tp.env, ""); ph::cfg::AccessTracker tracker; Config cfg(*tp.printer, ph::cfg::ConfigWrapper(*loaded->config, tracker, "printer"));   // loaded before cfg: the wrapper keeps a reference to the store
   auto a = tp.printer->load_as<UnitA>(cfg, "unit_a", "TestSite.run");

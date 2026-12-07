@@ -3,8 +3,8 @@
 #include "../kctest.h"
 #include "p3_testenv.h"
 #include "../../../src/kc/misc/save_variables.h"
-#include <ph/cfg/vfs.h>
-#include <ph/gcode_rt/registry.h>
+#include "ph/cfg/vfs.h"
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
