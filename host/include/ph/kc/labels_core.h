@@ -24,7 +24,8 @@ inline constexpr const char* GCodeDispatchCmdSTATUS = "GCodeDispatch.cmd_STATUS"
 inline constexpr const char* GCodeDispatchCmdHELP = "GCodeDispatch.cmd_HELP";
 inline constexpr const char* GCodeIOHandleReady = "GCodeIO._handle_ready";
 inline constexpr const char* GCodeIOHandleShutdown = "GCodeIO._handle_shutdown";
+inline constexpr const char* ConfigAutoSaveCmdSAVECONFIG = "ConfigAutoSave.cmd_SAVE_CONFIG";
 inline constexpr const char* const kLabelsCore[] = { Anon, ReactorCallbackInvoke, AddPrinterObjects, AddEarlyPrinterObjects, LoadConfig, LoadConfigPrefix, PrinterReadConfig,
     GCodeDispatchHandleReady, GCodeDispatchHandleShutdown, GCodeDispatchHandleDisconnect, GCodeDispatchCmdM110, GCodeDispatchCmdM112, GCodeDispatchCmdM115, GCodeDispatchCmdRESTART,
-    GCodeDispatchCmdFIRMWARERESTART, GCodeDispatchCmdECHO, GCodeDispatchCmdSTATUS, GCodeDispatchCmdHELP, GCodeIOHandleReady, GCodeIOHandleShutdown };
+    GCodeDispatchCmdFIRMWARERESTART, GCodeDispatchCmdECHO, GCodeDispatchCmdSTATUS, GCodeDispatchCmdHELP, GCodeIOHandleReady, GCodeIOHandleShutdown, ConfigAutoSaveCmdSAVECONFIG };
 }  // namespace ph::kc::lbl

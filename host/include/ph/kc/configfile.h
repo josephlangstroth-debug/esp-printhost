@@ -33,5 +33,11 @@ public:
     const std::vector<SettingLine>& settings() const;       // empty until check_unused_options succeeded
     void runtime_warning(std::string msg);                  // configfile.py:499-503
     void deprecate(std::string section, std::string option, std::optional<std::string> value, std::string msg);   // :504-519
+private:                                                    // private members only: the interface above is frozen
+    Printer& printer_;
+    std::shared_ptr<const ph::cfg::Loaded> loaded_;
+    ph::cfg::AccessTracker tracker_;
+    ph::cfg::DeprecationLog deprecations_;
+    std::vector<SettingLine> settings_;                     // check_unused_options fills it (C.10)
 };
 }
