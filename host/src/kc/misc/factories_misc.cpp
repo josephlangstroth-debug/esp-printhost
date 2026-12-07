@@ -7,12 +7,16 @@
 namespace ph::kc {
 
 ModulePtr make_shell_command(Printer& printer, Config& config);   // stubs/shell_command.cpp
+ModulePtr make_resonance_generator(Printer& printer, Config& config);   // stubs/resonance_generator.cpp
+ModulePtr make_screws_tilt_adjust(Printer& printer, Config& config);   // stubs/screws_tilt_adjust.cpp
 
 void register_misc_factories(FactoryTable& t) {
     t.add_construction_hook("webhooks", 20, &webhooks_add_early);
     t.add({"error_mcu", UnitStatus::Implemented, &make_error_mcu, nullptr, "PrinterMcuError"});
     t.add({"statistics", UnitStatus::Implemented, &make_statistics, nullptr, "PrinterStats"});
     t.add({"gcode_shell_command", UnitStatus::Stub, nullptr, &make_shell_command, "stub"});
+    t.add({"resonance_generator", UnitStatus::Stub, &make_resonance_generator, nullptr, "stub"});
+    t.add({"screws_tilt_adjust", UnitStatus::Stub, &make_screws_tilt_adjust, nullptr, "stub"});
 }
 
 }  // namespace ph::kc

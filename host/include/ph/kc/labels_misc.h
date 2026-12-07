@@ -10,6 +10,11 @@ inline constexpr const char* PrinterMCUErrorHandleNotifyMcuError = "PrinterMCUEr
 inline constexpr const char* PrinterSysStatsDisconnect = "PrinterSysStats._disconnect";
 inline constexpr const char* PrinterStatsGenerateStats = "PrinterStats.generate_stats";
 inline constexpr const char* PrinterStatsHandleReady = "PrinterStats.handle_ready";
+// resonance_generator and screws_tilt_adjust stubs (R/resonance_generator.py:88-94, K/extras/screws_tilt_adjust.py:42-48)
+inline constexpr const char* ResonanceGeneratorCmdOSCILLATE = "ResonanceGenerator.cmd_OSCILLATE";
+inline constexpr const char* ResonanceGeneratorCmdGENERATERESONANCES = "ResonanceGenerator.cmd_GENERATE_RESONANCES";
+inline constexpr const char* ScrewsTiltAdjustCmdSCREWSTILTCALCULATE = "ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
-                                                     PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady };
+                                                     PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
+                                                     ResonanceGeneratorCmdOSCILLATE, ResonanceGeneratorCmdGENERATERESONANCES, ScrewsTiltAdjustCmdSCREWSTILTCALCULATE };
 }  // namespace ph::kc::lbl

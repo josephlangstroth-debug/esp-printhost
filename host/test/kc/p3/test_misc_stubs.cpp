@@ -193,3 +193,101 @@ KC_TEST(misc_stub_shell_command_duplicate_name) {   // gcode.py:155-158: both se
     CHECK(load(t, r, "gcode_shell_command g1") != nullptr);
     KC_CHECK_EQ(thrown([&] { load(t, r, "gcode_shell_command other g1"); }), "ConfigError|mux command RUN_SHELL_COMMAND CMD g1 already registered ({'g1'})");
 }
+
+namespace {
+
+// index of the first row from `from` that contains the needle, else -1
+int at(const std::vector<std::string>& rows, const std::string& needle, size_t from = 0) {
+    for (size_t i = from; i < rows.size(); i++)
+        if (rows[i].find(needle) != std::string::npos) return static_cast<int>(i);
+    return -1;
+}
+
+// the help text of a registered command, "<none>" when the command or its help is absent
+std::string help_of(TestPrinter& t, const char* cmd) {
+    t.printer->gcode().registry().set_ready(true);
+    const auto* e = t.printer->gcode().registry().find(cmd);
+    return e ? e->help.value_or("<none>") : std::string("<missing>");
+}
+
+}  // namespace
+
+KC_TEST(misc_stub_resonance_phantom_reads) {   // F2c 6.3: six entries of the section that the file does not hold
+    const char* cfg = "[resonance_generator]\n";
+    TestPrinter t(cfg, add_misc);
+    Root r = t.root(cfg);
+    ModulePtr o = load(t, r, "resonance_generator");
+    CHECK(o != nullptr);
+    KC_CHECK_EQ(r.cf->tracker().items().size(), (size_t)6);
+    CHECK(entry_is(r, 0, "resonance_tester", "accel_per_hz", PyVal::real(60.0)));   // first position, last value
+    CHECK(entry_is(r, 1, "resonance_tester", "min_freq", PyVal::real(5.0)));
+    CHECK(entry_is(r, 2, "resonance_tester", "max_freq", PyVal::real(135.0)));
+    CHECK(entry_is(r, 3, "resonance_tester", "hz_per_sec", PyVal::real(1.0)));
+    CHECK(entry_is(r, 4, "resonance_tester", "sweeping_accel", PyVal::real(400.0)));
+    CHECK(entry_is(r, 5, "resonance_tester", "sweeping_period", PyVal::real(1.2)));
+    for (const auto& it : r.cf->tracker().items()) CHECK(it.first.first != "resonance_generator");
+}
+
+KC_TEST(misc_stub_resonance_commands) {   // R/resonance_generator.py:88-94, 137-149
+    const char* cfg = "[resonance_generator]\n";
+    TestPrinter t(cfg, add_misc);
+    Root r = t.root(cfg);
+    const size_t m = t.e_rows().size();
+    ModulePtr o = load(t, r, "resonance_generator");
+    CHECK(o != nullptr);
+    if (!o) return;
+    KC_CHECK_EQ(std::string(o->class_label()), "ResonanceGenerator");
+    CHECK(!o->has_get_status());
+    const std::vector<std::string> all = t.e_rows();
+    const std::vector<std::string> rows(all.begin() + static_cast<std::ptrdiff_t>(m), all.end());
+    const int a = at(rows, gc("register", "OSCILLATE", "ResonanceGenerator.cmd_OSCILLATE"));
+    const int b = at(rows, gc("register", "GENERATE_RESONANCES", "ResonanceGenerator.cmd_GENERATE_RESONANCES"));
+    CHECK(a >= 0);
+    CHECK(b > a);
+    KC_CHECK_EQ(count_rows(rows, "\"ev\":\"gcode_cmd\""), 2);
+    KC_CHECK_EQ(help_of(t, "OSCILLATE"), "Oscillate AXIS at the given FREQ for TIME amount of seconds.");
+    KC_CHECK_EQ(help_of(t, "GENERATE_RESONANCES"), "Generate resonances for AXIS from FREQ_START to FREQ_END hz.");
+}
+
+KC_TEST(misc_stub_screws_rows_and_command) {   // F2c 3.16, 6.2, 7.2
+    const char* cfg = "[screws_tilt_adjust]\nscrew1: 10,20\nscrew2: 30,40\nscrew3: 50,60\nscrew_thread: CCW-M4\nhorizontal_move_z: 10\nspeed: 200\n";
+    TestPrinter t(cfg, add_misc);
+    Root r = t.root(cfg);
+    const size_t m = t.e_rows().size();
+    ModulePtr o = load(t, r, "screws_tilt_adjust");
+    CHECK(o != nullptr);
+    if (!o) return;
+    KC_CHECK_EQ(std::string(o->class_label()), "ScrewsTiltAdjust");
+    CHECK(o->has_get_status());
+    KC_CHECK_EQ(r.cf->tracker().items().size(), (size_t)9);
+    CHECK(entry_is(r, 0, "screws_tilt_adjust", "screw1", PyVal::tuple({PyVal::real(10.0), PyVal::real(20.0)})));
+    CHECK(entry_is(r, 1, "screws_tilt_adjust", "screw1_name", PyVal::str("screw at 10.000,20.000")));
+    CHECK(entry_is(r, 2, "screws_tilt_adjust", "screw2", PyVal::tuple({PyVal::real(30.0), PyVal::real(40.0)})));
+    CHECK(entry_is(r, 3, "screws_tilt_adjust", "screw2_name", PyVal::str("screw at 30.000,40.000")));
+    CHECK(entry_is(r, 4, "screws_tilt_adjust", "screw3", PyVal::tuple({PyVal::real(50.0), PyVal::real(60.0)})));
+    CHECK(entry_is(r, 5, "screws_tilt_adjust", "screw3_name", PyVal::str("screw at 50.000,60.000")));
+    CHECK(entry_is(r, 6, "screws_tilt_adjust", "screw_thread", PyVal::str("CCW-M4")));
+    CHECK(entry_is(r, 7, "screws_tilt_adjust", "horizontal_move_z", PyVal::real(10.0)));
+    CHECK(entry_is(r, 8, "screws_tilt_adjust", "speed", PyVal::real(200.0)));
+    const std::vector<std::string> all = t.e_rows();
+    const std::vector<std::string> rows(all.begin() + static_cast<std::ptrdiff_t>(m), all.end());
+    CHECK(at(rows, gc("register", "SCREWS_TILT_CALCULATE", "ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE")) >= 0);
+    KC_CHECK_EQ(count_rows(rows, "\"ev\":\"gcode_cmd\""), 1);
+    KC_CHECK_EQ(help_of(t, "SCREWS_TILT_CALCULATE"), "Tool to help adjust bed leveling screws by calculating the number of turns to level it.");
+}
+
+KC_TEST(misc_stub_screws_error_texts) {   // K/extras/screws_tilt_adjust.py:20-30
+    {
+        const char* cfg = "[screws_tilt_adjust]\nscrew1: 10,20\nscrew2: 30,40\nscrew_thread: CW-M4\n";
+        TestPrinter t(cfg, add_misc);
+        Root r = t.root(cfg);
+        KC_CHECK_EQ(thrown([&] { load(t, r, "screws_tilt_adjust"); }), "ConfigError|screws_tilt_adjust: Must have at least three screws");
+        for (const auto& it : r.cf->tracker().items()) CHECK(it.first.second != "screw_thread");
+    }
+    {
+        const char* cfg = "[screws_tilt_adjust]\nscrew1: 10\n";
+        TestPrinter t(cfg, add_misc);
+        Root r = t.root(cfg);
+        KC_CHECK_EQ(thrown([&] { load(t, r, "screws_tilt_adjust"); }), "ConfigError|Option 'screw1' in section 'screws_tilt_adjust' must have 2 elements");
+    }
+}
