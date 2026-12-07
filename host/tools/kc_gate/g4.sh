@@ -9,9 +9,11 @@
 #   2 build       kc_p3_tests on jogewindows (musl) and kc_run on jogelab-vm (glibc), side by side
 #   3 unit        one job: --list, then the five groups core mcu motion io misc; the names are judged first (the filter is a substring match)
 #   4 pi          noble job g4-pi: the private home of every scenario (g4_pi.sh)
+#   5 run         (gate milestone B, G.2) job g4-run on jogelab-vm: kc_run on the private home of every scenario (g4_run.sh)
 #   8 thermistor  the unit part only (./kc_p3_tests io_thermistor_)
-#   9 sanitizers  the unit part only (ASan/UBSan build of kc_p3_tests)
-# Stages 5, 6 and 7 and the rest of 8 and 9 are stubs here (gate milestone B replaces them). Stages 10 (paths) and 11 (old) are the shared functions
+#   9 sanitizers  the unit part (ASan/UBSan build of kc_p3_tests) and, from G.2, job g4-sanrun on jogelab-vm: the sanitized kc_run on c00 and m01,
+#                 compared byte for byte with the output of stage 5
+# Stages 6 and 7 and the rest of 8 are stubs here (gate milestone B replaces them). Stages 10 (paths) and 11 (old) are the shared functions
 # of lib.sh.
 #
 # Every job writes its lines to $LOG/<name>.lines and its exit status to $LOG/<name>.rc (g4_jt, g4_nj). A stage that runs a job calls g4_ran for it
@@ -24,6 +26,7 @@
 
 G4_CL=/shared/home/hpc/ratos-esp/kc
 G4_TRACKS="core mcu motion io misc"
+G4_SAN_IDS="c00 m01"   # the scenarios of the sanitized kc_run (contract 8.2 row 9)
 
 # the run strings: single-quoted, so that nothing expands on the laptop and the node expands $HOSTSRC, $t and $?; no single quote inside
 G4_UNIT_RUN='./kc_p3_tests --list > g4.list; echo list-begin; cat g4.list; echo list-end; for t in core mcu motion io misc; do ./kc_p3_tests ${t}_ > g4.$t.out 2>&1; echo "group $t rc=$? $(tail -n 1 g4.$t.out)"; done'
@@ -353,6 +356,49 @@ g4_judge_san_unit() {
 	return 0
 }
 
+# g4_lab <file> <label> <id>: the last "<label> <id> <value>" line of the file with its fields after the id joined by single spaces (empty when
+# there is no such line). Exact field comparison, so an id with a dot is not a pattern.
+g4_lab() { awk -v l="$2" -v id="$3" '$1 == l && $2 == id { s = $3; for (i = 4; i <= NF; i++) s = s " " $i; v = s; found = 1 } END { if (found) print v }' "$1"; }
+
+# g4_judge_san_run <lines file of the g4-sanrun job>: the asan-init check first (its FAIL line alone, returns 1); then per id of G4_SAN_IDS one line,
+# the first of the four outcomes that applies: the exit status of kc_run (a missing run line is exit unknown), the sanitizer lines of its log, the
+# comparison with the stage 5 output (-1: there is none; n > 0: n files differ), else the pass line. Returns 1 when any line is a FAIL.
+g4_judge_san_run() {
+	local f=$1 id rc text n bad=0
+	if ! kc_asan_count_ok "$f" kc_run; then
+		echo "g4 san [FAIL: san no __asan_init in kc_run]"
+		return 1
+	fi
+	for id in $G4_SAN_IDS; do
+		rc=$(awk -v id="$id" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { r = substr($3, 4) } END { print r }' "$f")
+		text=$(awk -v id="$id" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { s = ""; for (i = 4; i <= NF; i++) s = s (i > 4 ? " " : "") $i; t = s } END { print t }' "$f")
+		if [ -z "$rc" ]; then
+			echo "g4 san [FAIL: san run $id exit unknown: no run line]"
+			bad=1
+			continue
+		fi
+		if [ "$rc" != 0 ]; then
+			echo "g4 san [FAIL: san run $id exit $rc: $text]"
+			bad=1
+			continue
+		fi
+		n=$(g4_lab "$f" san "$id")
+		if [ "${n:-0}" != 0 ]; then
+			echo "g4 san [FAIL: san run $id sanitizer report ($n lines)]"
+			bad=1
+			continue
+		fi
+		n=$(g4_lab "$f" same "$id")
+		case $n in
+			0) echo "g4 san run $id [ok]" ;;
+			-1) echo "g4 san [FAIL: san run $id has no stage 5 output to compare]"; bad=1 ;;
+			"") echo "g4 san [FAIL: san run $id has no same line]"; bad=1 ;;
+			*) echo "g4 san [FAIL: san run $id output differs from stage 5 in $n files]"; bad=1 ;;
+		esac
+	done
+	return $bad
+}
+
 stage_G4_sanitizers() {
 	g4_plan || return 0
 	g4_jt jogewindows "${GP}g4-san" "kc_p3_tests" "$G4_SAN_UNIT_RUN"
@@ -361,7 +407,13 @@ stage_G4_sanitizers() {
 		g4_judge_san_unit "$LOG/${GP}g4-san.lines" || return 0
 	fi
 	g4_cross "san run" || return 0
-	g4_stub "san run"
+	g4_paths
+	# single-quoted up to the three paths, which the laptop expands; the node expands $HOSTSRC
+	g4_jt jogelab-vm "${GP}g4-sanrun" "kc_run" 'cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo "asan-init kc_run $(nm ../san/kc_run | grep -c __asan_init)" && sh $HOSTSRC/tools/kc_gate/g4_run.sh ../san/kc_run '"$G4_SANOUT $G4_PI $G4_INPUTS $G4_OUT $G4_SAN_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran san "${GP}g4-sanrun" || return 0
+	g4_judge_san_run "$LOG/${GP}g4-sanrun.lines"
+	return 0
 }
 
 # g4_judge_therm_unit <lines file of the unit job>: the last line must be "4 passed, 0 failed, 0 skipped" (contract 7: exactly four tests)
@@ -389,7 +441,81 @@ stage_G4_thermistor() {
 	g4_stub thermistor
 }
 
-# ---- (f) the stubs of gate milestone B ----
-stage_G4_run() { g4_plan || return 0; g4_cross run || return 0; g4_stub run; }
+# ---- (f) stage 5: run ----
+# g4_paths: the cluster paths of the run stages (the stages call it, so that --only 5 needs no earlier stage): G4_PI the private homes of stage 4,
+# G4_OUT the kc_run output of stage 5 (one directory per id, the input of stage 6), G4_SANOUT that of the sanitized run of stage 9, G4_INPUTS the
+# inputs directory (the default that kc_noble.sh gives the noble stages)
+g4_paths() {
+	G4_PI=$G4_CL/work/${GP}g4-pi/out/pi
+	G4_OUT=$G4_CL/work/${GP}g4-out
+	G4_SANOUT=$G4_CL/work/${GP}g4-sanout
+	G4_INPUTS=${KC_INPUTS:-$G4_CL/inputs}
+}
+
+# g4_judge_run <lines file of the g4-run job>: "run <id> rc=<n> <last line>" per scenario. The count of the run lines first (a single FAIL line, no
+# per-id line); then one line per run line, in file order: the pass line built from the last line of kc_run, or the FAIL of contract 8.2 row 5 with
+# the amendments 27 and 49 (exit 1 and startable=false are "not startable"; any other exit, or exit 0 without the done line, is "kc_run exit <n>:
+# <first line>", the first line being the text after "kc_run: <id> FAIL:" when the last line has that marker and the whole line otherwise).
+# Returns 1 when any line is a FAIL.
+g4_judge_run() {
+	local f=$1 N=$KC_CORPUS_N k line rest id rc text pfx fld first bad=0
+	k=$(grep -Ec '^run [^ ]+ rc=[0-9]+( |$)' "$f")
+	if [ "$k" -ne "$N" ]; then
+		echo "g4 run [FAIL: $k scenarios ran, expected $N]"
+		return 1
+	fi
+	while IFS= read -r line; do
+		rest=${line#run }
+		id=${rest%% *}
+		rest=${rest#"$id"}
+		rest=${rest# }
+		rc=${rest%% *}
+		rc=${rc#rc=}
+		case $rest in *" "*) text=${rest#* } ;; *) text= ;; esac
+		pfx="kc_run: $id config phase done: "
+		fld=
+		case $text in
+			"$pfx"*) fld=$(printf '%s\n' "${text#"$pfx"}" | sed -n 's/^objects=\([0-9][0-9]*\) settings=\([0-9][0-9]*\) events=\([0-9][0-9]*\) k=\([0-9][0-9]*\) m=[0-9][0-9]* m2=[0-9][0-9]* startable=\(true\|false\)$/\1 \2 \3 \4 \5/p') ;;
+		esac
+		if [ "$rc" = 1 ]; then
+			echo "g4 run $id [FAIL: not startable]"
+			bad=1
+		elif [ "$rc" = 0 ] && [ -n "$fld" ]; then
+			set -- $fld
+			if [ "$5" = true ]; then
+				echo "g4 run $id: objects=$1 settings=$2 events=$3 k=$4 startable=true [ok]"
+			else
+				echo "g4 run $id [FAIL: not startable]"
+				bad=1
+			fi
+		else
+			first=$text
+			case $text in "kc_run: $id FAIL: "*) first=${text#"kc_run: $id FAIL: "} ;; esac
+			echo "g4 run $id [FAIL: kc_run exit $rc: $first]"
+			bad=1
+		fi
+	done < <(grep -E '^run [^ ]+ rc=[0-9]+( |$)' "$f")
+	return $bad
+}
+
+stage_G4_run() {
+	local f=$LOG/${GP}g4-run.lines dir
+	g4_plan || return 0
+	g4_cross run || return 0
+	g4_paths
+	g4_jt jogelab-vm "${GP}g4-run" "kc_run" 'sh $HOSTSRC/tools/kc_gate/g4_run.sh ./kc_run '"$G4_OUT $G4_PI $G4_INPUTS - all"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran run "${GP}g4-run" || return 0
+	dir=$(sed -n 's/^inputs \(.*\)$/\1/p' "$f" | head -n 1)
+	if [ -z "$dir" ]; then
+		echo "g4 run [FAIL: no inputs line]"
+		return 0
+	fi
+	echo "g4 run: inputs $dir [ok]"
+	g4_judge_run "$f"
+	return 0
+}
+
+# ---- (g) the stubs of gate milestone B ----
 stage_G4_compare() { g4_plan || return 0; g4_cross compare || return 0; g4_stub compare; }
 stage_G4_labels() { g4_plan || return 0; g4_cross labels || return 0; g4_stub labels; }

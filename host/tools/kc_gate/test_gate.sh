@@ -910,6 +910,142 @@ printf 'ok   io_thermistor_a\n3 passed, 0 failed, 0 skipped\n' > "$T/th.three"
 g4w "thermistor unit" "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]" g4_judge_therm_unit "$T/th.ok"
 g4w "thermistor unit of three" "g4 thermistor [FAIL: thermistor unit: 3 passed, 0 failed, 0 skipped]" g4_judge_therm_unit "$T/th.three"
 
+# G.2: stage 5 (run) and the kc_run part of stage 9 (g4_judge_run, g4_judge_san_run and g4_run.sh), against canned output. The done lines carry invented shapes.
+G4D1='kc_run: c00 config phase done: objects=278 settings=233 events=701 k=1 m=45 m2=2 startable=true'
+G4D2='kc_run: m01 config phase done: objects=120 settings=90 events=300 k=1 m=30 m2=0 startable=true'
+G4OK1="g4 run c00: objects=278 settings=233 events=701 k=1 startable=true [ok]"
+g4rk() {  # <file> <the rest of the run line of m01 after "run m01 ">: a two-scenario run file whose first scenario is good
+	printf 'run c00 rc=0 %s\nsan c00 0\nrun m01 %s\nsan m01 0\n' "$G4D1" "$2" > "$1"
+}
+g4rk "$T/run.ok" "rc=0 $G4D2"
+G4T_N=2 g4w "run ok" "$G4OK1
+g4 run m01: objects=120 settings=90 events=300 k=1 startable=true [ok]" g4_judge_run "$T/run.ok"
+g4rk "$T/run.rc1" "rc=1 ${G4D2%true}false"
+G4T_N=2 g4w "run exit 1 is not startable" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc1"
+g4rk "$T/run.rc1t" "rc=1 $G4D2"
+G4T_N=2 g4w "run exit 1 whatever the line says" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc1t"
+g4rk "$T/run.rc0f" "rc=0 ${G4D2%true}false"
+G4T_N=2 g4w "run exit 0 with startable=false" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc0f"
+g4rk "$T/run.rc3" "rc=3 kc_run: m01 FAIL: unknown section"
+G4T_N=2 g4w "run exit 3" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 3: unknown section]" g4_judge_run "$T/run.rc3"
+g4rk "$T/run.rc4" "rc=4 kc_run: m01 FAIL: no constructor for section fan"
+G4T_N=2 g4w "run exit 4" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 4: no constructor for section fan]" g4_judge_run "$T/run.rc4"
+g4rk "$T/run.rc2" "rc=2 kc_run: not implemented"
+G4T_N=2 g4w "run exit 2 skeleton" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 2: kc_run: not implemented]" g4_judge_run "$T/run.rc2"
+g4rk "$T/run.rc2d" "rc=2 kc_run: dictionary 'rpi': the config has no [mcu rpi] section"
+G4T_N=2 g4w "run exit 2 dictionary" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 2: kc_run: dictionary 'rpi': the config has no [mcu rpi] section]" g4_judge_run "$T/run.rc2d"
+g4rk "$T/run.wrong" "rc=0 kc_run: m01 gone wrong"
+G4T_N=2 g4w "run exit 0 with another last line" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 0: kc_run: m01 gone wrong]" g4_judge_run "$T/run.wrong"
+g4rk "$T/run.otherid" "rc=0 $G4D1"
+G4T_N=2 g4w "run done line of another id" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 0: $G4D1]" g4_judge_run "$T/run.otherid"
+g4rk "$T/run.bare" "rc=5"
+G4T_N=2 g4w "run exit 5 without any output" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 5: ]" g4_judge_run "$T/run.bare"
+printf 'run c00 rc=0 %s\nsan c00 0\n' "$G4D1" > "$T/run.one"
+G4T_N=2 g4w "run one scenario of two" "g4 run [FAIL: 1 scenarios ran, expected 2]" g4_judge_run "$T/run.one"
+: > "$T/run.none"
+G4T_N=2 g4w "run no scenario" "g4 run [FAIL: 0 scenarios ran, expected 2]" g4_judge_run "$T/run.none"
+printf 'run w1_gap0.02 rc=0 kc_run: w1_gap0.02 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=5 startable=true\n' > "$T/run.dot"
+G4T_N=1 g4w "run an id with a dot" "g4 run w1_gap0.02: objects=1 settings=2 events=3 k=1 startable=true [ok]" g4_judge_run "$T/run.dot"
+
+# the san run judge: the order of the outcomes is exit, sanitizer lines, same; the file lines are found by id, whatever their order
+g4sk() {  # <file> <asan-init count> <the rest of the run line of m01 after "run m01 "> <san m01> <same m01> [<run line of c00 after "run c00 "> <same c00>]
+	printf 'asan-init kc_run %s\nrun c00 %s\nrun m01 %s\nsan c00 0\nsan m01 %s\nsame c00 %s\nsame m01 %s\n' "$2" "${6:-rc=0 $G4D1}" "$3" "$4" "${7:-0}" "$5" > "$1"
+}
+g4sk "$T/sr.ok" 5 "rc=0 $G4D2" 0 0
+g4w "san run ok" "g4 san run c00 [ok]
+g4 san run m01 [ok]" g4_judge_san_run "$T/sr.ok"
+g4sk "$T/sr.diff" 5 "rc=0 $G4D2" 0 2
+g4w "san run output differs" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 output differs from stage 5 in 2 files]" g4_judge_san_run "$T/sr.diff"
+g4sk "$T/sr.nostage5" 5 "rc=0 $G4D2" 0 -1
+g4w "san run no stage 5 output" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no stage 5 output to compare]" g4_judge_san_run "$T/sr.nostage5"
+g4sk "$T/sr.report" 5 "rc=0 $G4D2" 2 0
+g4w "san run sanitizer report" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 sanitizer report (2 lines)]" g4_judge_san_run "$T/sr.report"
+g4sk "$T/sr.rc3" 5 "rc=3 kc_run: m01 FAIL: unknown section" 0 0
+g4w "san run exit 3" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit 3: kc_run: m01 FAIL: unknown section]" g4_judge_san_run "$T/sr.rc3"
+g4sk "$T/sr.noinit" 0 "rc=0 $G4D2" 0 0
+g4w "san run no asan-init" "g4 san [FAIL: san no __asan_init in kc_run]" g4_judge_san_run "$T/sr.noinit"
+g4sk "$T/sr.before4" 5 "rc=0 $G4D2" 0 0 "rc=4 kc_run: c00 FAIL: no constructor for section fan" -1
+g4w "san run exit before the missing output" "g4 san [FAIL: san run c00 exit 4: kc_run: c00 FAIL: no constructor for section fan]
+g4 san run m01 [ok]" g4_judge_san_run "$T/sr.before4"
+g4sk "$T/sr.order" 5 "rc=0 $G4D2" 2 3
+g4w "san run sanitizer lines before same" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 sanitizer report (2 lines)]" g4_judge_san_run "$T/sr.order"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nsan c00 0\nsame c00 0\n' "$G4D1" > "$T/sr.norun"
+g4w "san run a missing run line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit unknown: no run line]" g4_judge_san_run "$T/sr.norun"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsan m01 0\nsame c00 0\n' "$G4D1" "$G4D2" > "$T/sr.nosame"
+g4w "san run a missing same line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no same line]" g4_judge_san_run "$T/sr.nosame"
+
+# g4_run.sh over a stub kc_run (a shell script that writes channel files; no compiler, no cluster): the printed lines, the clearing of the out dir,
+# the ordering of "all", and the three values of "same" (equal, differing or one-sided files, no plain directory)
+mkdir -p "$T/rs/host/test/kc/scenarios/c" "$T/rs/host/test/kc/scenarios/m" "$T/rs/host/test/kc/scenarios/w"
+for f in c/c00 m/m01 w/w1_gap0.02; do echo '{}' > "$T/rs/host/test/kc/scenarios/$f.json"; done
+cat > "$T/rs/stub_kc_run" <<'STUB'
+#!/bin/sh
+# stub kc_run: --scenario F --inputs D --pi P --out O; STUB_MODE picks what it writes
+while [ $# -gt 0 ]; do
+	case $1 in --scenario) f=$2 ;; --out) o=$2 ;; --pi) p=$2 ;; esac
+	shift
+done
+id=$(basename "$f" .json)
+mkdir -p "$o"
+echo "e of $id" > "$o/e.jsonl"
+echo "m of $id${STUB_MODE:+ $STUB_MODE}" > "$o/m.jsonl"
+echo "{\"scenario\":\"$id\"}" > "$o/meta.json"
+[ "$STUB_MODE" = extra ] && [ "$id" = m01 ] && echo "m2" > "$o/m2.jsonl"
+echo "pi was $p"
+[ "$id" = m01 ] && [ -n "$STUB_MODE" ] && { echo "==1==ERROR: AddressSanitizer: stub" >&2; echo "x.cpp:1:1: runtime error: stub" >&2; exit 1; }
+echo "kc_run: $id config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true"
+exit 0
+STUB
+chmod +x "$T/rs/stub_kc_run"
+mkdir -p "$T/rs/o1/zz" && echo stale > "$T/rs/o1/zz/old"
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o1" /pi/root /in/dir - all)
+want="inputs /in/dir
+run c00 rc=0 kc_run: c00 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san c00 0
+run m01 rc=0 kc_run: m01 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san m01 0
+run w1_gap0.02 rc=0 kc_run: w1_gap0.02 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san w1_gap0.02 0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: all, no comparison"; }
+[ ! -e "$T/rs/o1/zz" ] && [ -f "$T/rs/o1/m01.log" ] && [ -f "$T/rs/o1/w1_gap0.02/meta.json" ] || die "g4_run.sh: the out dir was not cleared or the logs are missing"
+grep -qx 'pi was /pi/root/c00' "$T/rs/o1/c00.log" || die "g4_run.sh: the private home of an id is not <pi root>/<id>"
+pass
+got=$(env HOSTSRC="$T/rs/host" STUB_MODE=extra sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o2" /pi/root /in/dir "$T/rs/o1" c00 m01 nosuch)
+want="inputs /in/dir
+run c00 rc=0 kc_run: c00 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san c00 0
+same c00 1
+run m01 rc=1 x.cpp:1:1: runtime error: stub
+san m01 2
+same m01 2
+run nosuch rc=2 g4_run: no scenario file nosuch.json"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: named ids against a plain directory"; }
+pass
+rm -rf "$T/rs/o1/c00"
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o3" /pi/root /in/dir "$T/rs/o1" c00)
+[ "$(printf '%s\n' "$got" | tail -n 1)" = "same c00 -1" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: an absent plain directory is not -1"; }
+pass
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o1" /pi/root /in/dir "$T/rs/o1b" m01 > /dev/null; echo rc=$?)
+[ "$got" = "rc=0" ] || die "g4_run.sh: exit status $got"
+pass
+
 # g4_ran: a job with status 0 is silent, any other status (or none) prints the FAIL line first
 mkdir -p "$T/g4log"
 echo 0 > "$T/g4log/zz-g4-a.rc"; echo 124 > "$T/g4log/zz-g4-b.rc"
@@ -926,6 +1062,8 @@ cp "$T/pi.ok" "$G4CAN/pi.lines"
 echo kc_p3_tests > "$G4CAN/build.lines"
 echo kc_run > "$G4CAN/runbuild.lines"
 cp "$T/san.ok" "$G4CAN/san.lines"
+printf 'inputs /shared/inputs\nrun c00 rc=0 %s\nsan c00 0\nrun m01 rc=0 %s\nsan m01 0\n' "$G4D1" "$G4D2" > "$G4CAN/run.lines"
+cp "$T/sr.ok" "$G4CAN/sanrun.lines"
 {
 	echo list-begin; printf '%s\n' core_a mcu_a motion_a io_a misc_a; echo list-end
 	for t in core mcu motion io misc; do echo "group $t rc=0 1 passed, 0 failed, 0 skipped"; done
@@ -977,6 +1115,46 @@ g4good stage_G4_unit "g4 unit total: 5 tests in five groups"
 g4good stage_G4_build "g4 build musl: kc_p3_tests"
 g4good stage_G4_build "g4 build glibc: kc_run"
 g4good stage_G4_sanitizers "g4 san unit: 4 passed, 0 failed, 0 skipped"
+g4kill stage_G4_run run run "g4 run"
+g4kill stage_G4_sanitizers sanrun san "g4 san run"
+g4good stage_G4_run "g4 run: inputs /shared/inputs"
+g4good stage_G4_run "g4 run c00: objects=278 settings=233 events=701 k=1 startable=true"
+g4good stage_G4_run "g4 run m01: objects=120"
+g4good stage_G4_sanitizers "g4 san run c00"
+g4good stage_G4_sanitizers "g4 san run m01"
+# a run job with no inputs line is a FAIL (the stage never prints an inputs line it did not read)
+mkdir -p "$T/g4can.noin"; cp "$G4CAN"/*.lines "$T/g4can.noin/"; sed 1d "$G4CAN/run.lines" > "$T/g4can.noin/run.lines"
+out=$(G4CAN=$T/g4can.noin G4T_N=2 g4k none stage_G4_run 2>&1)
+[ "$out" = "g4 run [FAIL: no inputs line]" ] || { printf '%s\n' "$out" >&2; die "g4 run: a missing inputs line did not fail"; }
+pass
+# under --branch both stages end in their partial notes before any job (s3-gate needs every track); the unit part of stage 9 still runs
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_run 2>&1)
+[ "$out" = "partial note: g4 run needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 run: the branch note"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_sanitizers 2>&1)
+[ "$out" = "g4 san unit: 4 passed, 0 failed, 0 skipped [ok]
+partial note: g4 san run needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 san: the branch note after the unit part"; }
+pass
+# the run strings under --dry-run: single-quoted up to the paths, so the node expands $HOSTSRC and the laptop the paths; no single quote inside
+dryrun() {
+	(
+		LOG=$T/g4dry GP=zz- DRY=1 BRANCH=0
+		rm -rf "$LOG"; mkdir -p "$LOG"
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g4.sh
+		"$1"
+	) 2>&1 | sed 's/--name \(zz-g4-[a-z]*\)-[0-9a-f]\{8\} /--name \1 /'
+}
+CLW=/shared/home/hpc/ratos-esp/kc
+out=$(dryrun stage_G4_run)
+[ "$out" = "+ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-run --target kc_run --run 'sh \$HOSTSRC/tools/kc_gate/g4_run.sh ./kc_run $CLW/work/zz-g4-out $CLW/work/zz-g4-pi/out/pi $CLW/inputs - all'" ] || { printf '%s\n' "$out" >&2; die "g4 run: the dry-run command"; }
+pass
+out=$(dryrun stage_G4_sanitizers | sed -n '/zz-g4-sanrun/p')
+[ "$out" = "+ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-sanrun --target kc_run --run 'cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo \"asan-init kc_run \$(nm ../san/kc_run | grep -c __asan_init)\" && sh \$HOSTSRC/tools/kc_gate/g4_run.sh ../san/kc_run $CLW/work/zz-g4-sanout $CLW/work/zz-g4-pi/out/pi $CLW/inputs $CLW/work/zz-g4-out c00 m01'" ] || { printf '%s\n' "$out" >&2; die "g4 san run: the dry-run command"; }
+pass
+out=$(KC_INPUTS=/elsewhere/inputs dryrun stage_G4_run)
+case $out in *" /elsewhere/inputs - all'") ;; *) printf '%s\n' "$out" >&2; die "g4 run: KC_INPUTS is not passed on" ;; esac
+pass
 # a bad name ends stage 3 before any group line; on a branch only the own group is judged and no total is printed
 cp "$G4CAN/unit.lines" "$G4CAN/unit.lines.good"
 sed 's/^motion_a$/motion_stepper_gear_ratio_default/' "$G4CAN/unit.lines.good" > "$T/unit.badname"
