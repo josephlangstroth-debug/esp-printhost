@@ -193,6 +193,20 @@ public:
     void setup_start_value(double start_value, double shutdown_value);   // mcu.py:419
     // _build_config: alloc_command_queue FIRST, _last_clock = print_time_to_clock(0. + .200), software branch (config_digital_out, set_digital_out_pwm_cycle, init queue_digital_out) or hardware branch (config_pwm_out with the %d of floats, PWM_MAX): F1 5.3
     [[noreturn]] void set_pwm(double print_time, double value);   // mcu.py:476; NotPortedError plan 4
+private:
+    void build_config();                                     // the registered config callback (mcu.py:431-473)
+    McuModel& mcu_;
+    bool hardware_pwm_ = false;
+    double cycle_time_ = 0.100;
+    double max_duration_ = 2.;
+    int oid_ = -1;                                           // None until _build_config
+    std::string pin_;                                        // pin_params['pin']
+    int invert_;                                             // pin_params['invert'] (0 or 1)
+    double start_value_;                                     // float(invert); setup_start_value inverts and clamps to [0, 1]
+    double shutdown_value_;
+    int64_t last_clock_ = 0;
+    double pwm_max_ = 0.;
+    std::optional<CommandWrapper> set_cmd_;                  // queue_pwm_out or queue_digital_out on this pin's own command queue
 };
 class McuAdc : public PinObject {                // mcu.MCU_adc (mcu.py:485-541)
 public:
