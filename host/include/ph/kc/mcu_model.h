@@ -48,12 +48,20 @@ public:
     [[noreturn]] void send_wait_ack(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("CommandWrapper.send_wait_ack: plan 5")
     uint32_t msgtag() const;
     uint32_t command_queue() const;
+private:
+    McuModel* mcu_;                  // not owned; the MCU outlives every wrapper it hands out
+    const MsgDef* def_;              // an entry of the MCU's Dictionary
+    uint32_t msgtag_;                // msgid & 0xffffffff
+    uint32_t cq_;                    // the sink's queue ordinal
 };
 class QueryCommand {         // serialhdl.CommandQueryWrapper, file-output stub (SPEC 5.4.3): looks up BOTH formats like Klipper, sends nothing
 public:
     QueryCommand(McuModel& mcu, const std::string& msgformat, const std::string& respformat, std::optional<int> oid = std::nullopt,
                  std::optional<uint32_t> cq = std::nullopt, bool is_async = false);
     [[noreturn]] void send(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("QueryCommand.send: plan 5") (a file-mode query never returns, F1 0 item 6)
+private:
+    CommandWrapper cmd_;             // the looked-up request
+    std::string response_;           // the first word of respformat: the name of the response to wait for
 };
 
 class McuModel : public Module, public PinChip {     // mcu.MCU; registry names "mcu" and "mcu <name>"; [mcu rpi] is a full instance (F1 5.7)
@@ -125,7 +133,7 @@ private:
     std::vector<std::shared_ptr<PinObject>> pins_;           // objects built through setup_pin, kept alive here (U.11)
 };
 
-class McuTrsync {         // mcu.MCU_trsync (mcu.py:105-171); not in the registry
+class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry
 public:
     McuTrsync(McuModel& mcu, chelper::TrDispatch& dispatch);   // create_oid, alloc_command_queue, register_config_callback, klippy:shutdown handler "MCU_trsync._shutdown" (shell, plan 4); the callback does config_trsync, the restart trsync_start, five lookups on its own queue (the fourth a query lookup), three unqueued tag lookups and trdispatch_mcu_alloc (F1 5.3)
     McuModel& get_mcu();

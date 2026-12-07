@@ -69,6 +69,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
         auto file = files.find(name_ == "mcu" ? std::string() : name_);
         if (file == files.end()) throw KcError("expected str, bytes or os.PathLike object, not NoneType");
         std::string err;
+        emergency_stop_.reset(); reset_.reset(); config_reset_.reset();   // they point into the dictionary that load_json is about to replace
         if (!dict_.load_json(file->second, &err)) throw ProtocolError("mcu '" + name_ + "': Error during identify: " + err);
         sync_->connect_file(*sink_, get_constant_float("CLOCK_FREQ"), printer_.reactor().monotonic());
         // mcu.py:799-826: the reserved pins in the dictionary's key order, the clock and sums base, the lookups
@@ -81,9 +82,10 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
         }
         mcu_freq_ = get_constant_float("CLOCK_FREQ");
         stats_base_ = get_constant_float("STATS_SUMSQ_BASE");
-        // lookup_command("emergency_stop"): U.5 replaces this check by the lookup, with the same text. reset and config_reset are looked up
-        // there too (try_lookup_command, state only)
-        if (dict_.by_name("emergency_stop") == nullptr) throw ProtocolError("mcu '" + name_ + "': Unknown command: emergency_stop");
+        // mcu.py _mcu_identify: emergency_stop must exist, reset and config_reset may not (the linux dictionary has no reset)
+        emergency_stop_ = lookup_command("emergency_stop");
+        reset_ = try_lookup_command("reset");
+        config_reset_ = try_lookup_command("config_reset");
         // msgparser.get_constant('CANBUS_BRIDGE', 0) is the text of the constant: any non-empty text is true, even "0"
         std::optional<std::string> bridge = get_constant("CANBUS_BRIDGE");
         if (bridge && !bridge->empty()) {
