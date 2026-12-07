@@ -8,6 +8,8 @@
 #include <ph/kc/printer.h>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -170,4 +172,78 @@ KC_TEST(mcu_connect_ready_returns) {
     f.identify();
     f.connect();
     KC_CHECK_EQ(what_of([&] { f.printer->send_event("klippy:ready"); }), std::string());   // MCU._ready returns at once in file mode
+}
+
+namespace {
+
+// a pin of one type set up through the pin registry, as the class it really is
+template <class T>
+T& pin_as(const std::shared_ptr<PinObject>& p) {
+    T* t = dynamic_cast<T*>(p.get());
+    if (t == nullptr) throw std::runtime_error("pin object of another class");
+    return *t;
+}
+
+// One rail of the m01 construction order (F2b 4): the stepper first (its oid is taken at once, its line is added by the callback), then the enable pin and
+// the endstop, whose oids come at connect and at the endstop's own construction.
+void bare1_rail(McuFixture& f, const std::string& step, const std::string& dir, const std::string& enable, const std::string& endstop) {
+    McuModel& m = f.mcu();
+    const int oid = m.create_oid();
+    m.register_config_callback([&m, oid, step, dir] {
+        m.add_config_cmd("config_stepper oid=" + std::to_string(oid) + " step_pin=" + step + " dir_pin=" + dir + " invert_step=0 step_pulse_ticks=336");
+    });
+    pin_as<McuDigitalOut>(f.printer->pins().setup_pin("digital_out", enable)).setup_max_duration(0.);
+    f.printer->pins().setup_pin("endstop", endstop);
+}
+
+}  // namespace
+
+KC_TEST(mcu_connect_bare1_stream) {   // the whole config stream of [m01] (bare1.kcfg), built with the model's own API in the order of F2b 4
+    McuFixture f(std::string("[mcu]\nserial: /dev/serial/by-id/kc-bare1-unused\n"));
+    f.identify();
+    McuModel& m = f.mcu();
+    bare1_rail(f, "PE2", "PE3", "!PE4", "^PA0");
+    bare1_rail(f, "PE5", "PE6", "!PE7", "^PA1");
+    bare1_rail(f, "PD4", "PD5", "!PD6", "^PA2");
+    // the extruder: its thermistor, its heater pin, its stepper and its enable pin
+    McuAdc& adc = pin_as<McuAdc>(f.printer->pins().setup_pin("adc", "PC0"));
+    adc.setup_adc_sample(0.001, 8, 1290.5 / 32760.0, 32302.5 / 32760.0, 4);
+    adc.setup_adc_callback(0.3, [](double, double) {});
+    McuPwm& heater = pin_as<McuPwm>(f.printer->pins().setup_pin("pwm", "PB0"));
+    heater.setup_max_duration(5.0);
+    heater.setup_cycle_time(0.1, false);
+    heater.setup_start_value(0., 0.);
+    const int e_oid = m.create_oid();
+    m.register_config_callback([&m, e_oid] {
+        m.add_config_cmd("config_stepper oid=" + std::to_string(e_oid) + " step_pin=PD7 dir_pin=PD8 invert_step=0 step_pulse_ticks=336");
+    });
+    pin_as<McuDigitalOut>(f.printer->pins().setup_pin("digital_out", "!PD9")).setup_max_duration(0.);
+    f.connect();
+    const std::string stepper_tail = " invert_step=0 step_pulse_ticks=336";
+    const std::vector<std::string> body = {
+        "allocate_oids count=16",
+        "config_stepper oid=0 step_pin=PE2 dir_pin=PE3" + stepper_tail,
+        "config_digital_out oid=10 pin=PE4 value=1 default_value=1 max_duration=0",
+        "config_endstop oid=1 pin=PA0 pull_up=1",
+        "config_trsync oid=2",
+        "config_stepper oid=3 step_pin=PE5 dir_pin=PE6" + stepper_tail,
+        "config_digital_out oid=11 pin=PE7 value=1 default_value=1 max_duration=0",
+        "config_endstop oid=4 pin=PA1 pull_up=1",
+        "config_trsync oid=5",
+        "config_stepper oid=6 step_pin=PD4 dir_pin=PD5" + stepper_tail,
+        "config_digital_out oid=12 pin=PD6 value=1 default_value=1 max_duration=0",
+        "config_endstop oid=7 pin=PA2 pull_up=1",
+        "config_trsync oid=8",
+        "config_analog_in oid=13 pin=PC0",
+        "config_digital_out oid=14 pin=PB0 value=0 default_value=0 max_duration=840000000",
+        "set_digital_out_pwm_cycle oid=14 cycle_ticks=16800000",
+        "config_stepper oid=9 step_pin=PD7 dir_pin=PD8" + stepper_tail,
+        "config_digital_out oid=15 pin=PD9 value=1 default_value=1 max_duration=0"};
+    KC_CHECK_EQ(body.size(), (size_t)18);
+    KC_CHECK_EQ(crc_of(body), 3215279577u);
+    std::vector<std::string> all = body;
+    all.push_back("finalize_config crc=3215279577");
+    all.push_back("query_analog_in oid=13 clock=189840000 sample_ticks=168000 sample_count=8 rest_ticks=50400000 min_value=1290 max_value=32303 range_check_count=4");
+    all.push_back("queue_digital_out oid=14 clock=33600000 on_ticks=0");
+    CHECK(sent_equals(m, all));
 }

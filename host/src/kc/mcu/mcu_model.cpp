@@ -12,6 +12,7 @@
 #include <ph/kc/printer.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/pyval.h>
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
@@ -191,6 +192,27 @@ void McuModel::add_config_cmd(std::string cmd, bool is_init, bool on_restart) {
 }
 
 void McuModel::request_move_queue_slot() { reserved_move_slots_++; }
+
+// ---- move queue tracking (mcu.py:960-980) ----
+
+// the queues belong to the caller and must outlive the steppersync that _connect builds from this list
+void McuModel::register_stepqueue(chelper::StepCompress* sc) { stepqueues_.push_back(sc); }
+
+void McuModel::register_flush_callback(std::function<void(double, uint64_t)> cb) { flush_callbacks_.push_back(std::move(cb)); }
+
+void McuModel::flush_moves(double print_time, double clear_history_time) {
+    if (!steppersync_) return;
+    const int64_t clock = print_time_to_clock(print_time);
+    if (clock < 0) return;
+    // `for cb in self._flush_callbacks` runs over the live list: by index, the size re-read each pass, the function copied first
+    for (size_t i = 0; i < flush_callbacks_.size(); i++) {
+        std::function<void(double, uint64_t)> cb = flush_callbacks_[i];
+        cb(print_time, static_cast<uint64_t>(clock));
+    }
+    const int64_t clear_history_clock = std::max<int64_t>(0, print_time_to_clock(clear_history_time));
+    if (steppersync_->flush(static_cast<uint64_t>(clock), static_cast<uint64_t>(clear_history_clock)) != 0)
+        throw McuError("Internal error in MCU '" + name_ + "' stepcompress");
+}
 
 const Dictionary& McuModel::dictionary() const { return dict_; }
 

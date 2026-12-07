@@ -94,7 +94,7 @@ public:
                                       std::optional<uint32_t> cq = std::nullopt, bool is_async = false);
     void request_move_queue_slot();                                      // _reserved_move_slots += 1
     void register_stepqueue(chelper::StepCompress* sc);                  // appended in McuStepper construction order
-    void register_flush_callback(std::function<void(double flush_time, uint64_t clear_history_clock)> cb);
+    void register_flush_callback(std::function<void(double flush_time, uint64_t flush_clock)> cb);   // called with (print_time, print_time_to_clock(print_time)), mcu.py:972: not the clear-history clock
     void flush_moves(double print_time, double clear_history_time);      // real (ToolHead._advance_flush_time calls it in the cut): steppersync_flush through chelper::StepperSync; McuError "Internal error in MCU '<name>' stepcompress" on a non-zero return
     bool is_fileoutput() const;                                          // true
     const Dictionary& dictionary() const;                                // empty until _mcu_identify
