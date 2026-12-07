@@ -3,9 +3,10 @@
 #include <ph/kc/dictionary.h>
 #include <ph/json_mini.h>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <set>
-#include <stdexcept>
 
 namespace ph::kc {
 namespace {
@@ -63,6 +64,14 @@ bool output_params(const std::string& fmt, std::vector<MsgParam>& out) {
     return true;
 }
 
+// A JSON number as the text of a constant: an integral value as its decimal integer text (Python str(int)), any other as %.17g
+std::string number_text(double v) {
+    char buf[40];
+    if (std::floor(v) == v && std::fabs(v) < 9.0e18) std::snprintf(buf, sizeof buf, "%lld", static_cast<long long>(v));
+    else std::snprintf(buf, sizeof buf, "%.17g", v);
+    return buf;
+}
+
 }  // namespace
 
 bool Dictionary::add_message(const std::string& format, int id, MsgDef::Kind kind, std::string* err) {
@@ -103,11 +112,11 @@ bool Dictionary::add_message(const std::string& format, int id, MsgDef::Kind kin
 }
 
 bool Dictionary::load_json(std::string_view json, std::string* err) {
-    defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear();
+    defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear(); constants_.clear();
     version_.clear(); command_count_ = response_count_ = 0;
     auto fail = [&](const std::string& why) {
         if (err) *err = why;
-        defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear();
+        defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear(); constants_.clear();
         version_.clear(); command_count_ = response_count_ = 0;
         return false;
     };
@@ -177,7 +186,12 @@ bool Dictionary::load_json(std::string_view json, std::string* err) {
     if (const JVal* cfg = root.get("config")) {
         if (cfg->type != JVal::Obj) return fail("dictionary 'config' is not an object");
         for (const auto& kv : cfg->obj) {
-            if (kv.second.type == JVal::Num) { config_[kv.first] = kv.second.num; continue; }
+            if (kv.second.type == JVal::Num) {
+                config_[kv.first] = kv.second.num;
+                constants_.emplace_back(kv.first, number_text(kv.second.num));
+                continue;
+            }
+            if (kv.second.type == JVal::Str) constants_.emplace_back(kv.first, kv.second.str);   // the text as it is
             if (kv.second.type == JVal::Str && !kv.second.str.empty()) {   // Python converts a numeric string constant here
                 char* end = nullptr;
                 double v = std::strtod(kv.second.str.c_str(), &end);
@@ -226,11 +240,29 @@ bool Dictionary::config_num(std::string_view name, double& out) const {
     return true;
 }
 
-// The five declarations of contract 4.12 (plan 2): throwing stubs in the skeleton, defined by the mcu track (HO-2).
-bool Dictionary::config_str(std::string_view, std::string&) const { throw std::logic_error("Dictionary::config_str: HO-2"); }
-const std::vector<std::pair<std::string, std::string>>& Dictionary::constants() const { throw std::logic_error("Dictionary::constants: HO-2"); }
-bool Dictionary::enum_exists(std::string_view) const { throw std::logic_error("Dictionary::enum_exists: HO-2"); }
-bool Dictionary::enum_key_exact(std::string_view, int64_t, std::string&) const { throw std::logic_error("Dictionary::enum_key_exact: HO-2"); }
-const std::map<std::string, int64_t, std::less<>>* Dictionary::enumeration(std::string_view) const { throw std::logic_error("Dictionary::enumeration: HO-2"); }
+// Amendment of plan 2 (contract 4.12, C8)
+bool Dictionary::config_str(std::string_view name, std::string& out) const {
+    for (const auto& kv : constants_)
+        if (kv.first == name) { out = kv.second; return true; }
+    return false;
+}
+
+const std::vector<std::pair<std::string, std::string>>& Dictionary::constants() const { return constants_; }
+
+bool Dictionary::enum_exists(std::string_view enum_name) const { return enums_.find(enum_name) != enums_.end(); }
+
+bool Dictionary::enum_key_exact(std::string_view enum_name, int64_t value, std::string& out) const {
+    auto e = enums_.find(enum_name);
+    if (e == enums_.end()) return false;
+    auto k = e->second.by_value.find(value);
+    if (k == e->second.by_value.end()) return false;
+    out = k->second;
+    return true;
+}
+
+const std::map<std::string, int64_t, std::less<>>* Dictionary::enumeration(std::string_view enum_name) const {
+    auto e = enums_.find(enum_name);
+    return e == enums_.end() ? nullptr : &e->second.by_key;
+}
 
 }  // namespace ph::kc
