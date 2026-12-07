@@ -1496,7 +1496,8 @@ case $script in
 				exit ${STUB_NORM_RC:-0}
 				;;
 			compare)
-				while [ $# -gt 0 ]; do case $1 in --ref) r=$2 ;; --got) g=$2 ;; esac; shift; done
+				gate=; while [ $# -gt 0 ]; do case $1 in --ref) r=$2 ;; --got) g=$2 ;; --gate) gate=$2 ;; esac; shift; done
+				[ "$gate" = G4 ] || { echo "stub: kc_cmp compare without --gate G4"; exit 7; }
 				echo "stub compare $r $g"
 				if ! cmp -s "$r/e.jsonl" "$g/e.jsonl"; then echo "kc_cmp e cut FAIL at line 0: ref \`a\` got \`b\` [FAIL: E events]"; exit 1; fi
 				if ! cmp -s "$r/settings.jsonl" "$g/settings.jsonl"; then echo "kc_cmp cfg FAIL at line 0: ref \`a\` got \`b\` [FAIL: CFG settings]"; exit 1; fi
@@ -1580,6 +1581,14 @@ pass
 printf '{"i":0,"ev":3}\n{"i":1,"ev":"config_end","k":1}\n' > "$T/cs/w/host/test/kc/ref/m01/e.jsonl"
 got=$(cs_run STUB_X=1 2>&1 | grep '^canary m01 emut')
 [ "$got" = "canary m01 emut rc=0 tag=no" ] || die "g4_compare.sh: an inert E mutation is '$got'"
+pass
+
+# GS-1: every kc_cmp compare of g4_compare.sh passes --gate G4 (the allow-list expiry is enforced at G4); the stub refuses a call without it (exit 7), so a copy of
+# the script with the flag stripped must show the refusal in all eight calls (six canary runs, two scenarios), and the real script passes the flag twice
+sed 's/ --gate G4//' host/tools/kc_gate/g4_compare.sh > "$T/cs/g4c_noflag.sh"
+got=$(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" KC_WORK="$T/cs/kcw" KC_INPUTS="$T/cs/in" STUB_IDS="$T/cs/ids" sh "$T/cs/g4c_noflag.sh" "$T/cs/out" 2>&1)
+[ "$(printf '%s\n' "$got" | grep -c '^stub: kc_cmp compare without --gate G4$')" = 2 ] && [ "$(printf '%s\n' "$got" | grep -c ' rc=7')" = 8 ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh without --gate G4 is not refused by the stub"; }
+[ "$(grep -c -e '--gate G4' host/tools/kc_gate/g4_compare.sh)" -ge 2 ] || die "g4_compare.sh: the script does not pass --gate G4 in both compare calls"
 pass
 
 # G.4: stage 7 (labels) and stage 8 (thermistor): g4_judge_labels, g4_judge_therm, the stages over canned job output, the run strings, and g4_therm.sh
