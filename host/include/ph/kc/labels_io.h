@@ -27,9 +27,21 @@ inline constexpr const char* DisplayGroupInit = "DisplayGroup.__init__";
 inline constexpr const char* PrinterTemplateEvaluatorInit = "PrinterTemplateEvaluator.__init__";
 inline constexpr const char* LookupDisplayTemplates = "lookup_display_templates";
 inline constexpr const char* LookupTemplateEval = "lookup_template_eval";
+inline constexpr const char* FanHandleRequestRestart = "Fan._handle_request_restart";
+inline constexpr const char* PrinterFanCmdM106 = "PrinterFan.cmd_M106";
+inline constexpr const char* PrinterFanCmdM107 = "PrinterFan.cmd_M107";
+inline constexpr const char* PrinterHeaterFanInit = "PrinterHeaterFan.__init__";
+inline constexpr const char* PrinterHeaterFanHandleReady = "PrinterHeaterFan.handle_ready";
+inline constexpr const char* PrinterHeaterFanCallback = "PrinterHeaterFan.callback";
+inline constexpr const char* ControllerFanInit = "ControllerFan.__init__";
+inline constexpr const char* ControllerFanHandleReady = "ControllerFan.handle_ready";
+inline constexpr const char* ControllerFanHandleConnect = "ControllerFan.handle_connect";
+inline constexpr const char* ControllerFanCallback = "ControllerFan.callback";
 inline constexpr const char* const kLabelsIo[] = { PrinterHeatersLoadConfig, PrinterHeatersHandleReady, PrinterHeatersTurnOffAllHeaters, PrinterHeatersCmdTURNOFFHEATERS,
     PrinterHeatersCmdM105, PrinterHeatersCmdTEMPERATUREWAIT, HelperTemperatureDiagnosticsInit, QueryADCCmdQUERYADC,
     PrinterSensorGenericInit, TemperatureHOSTInit, HeaterCheckHandleConnect, HeaterCheckHandleShutdown, PIDCalibrateCmdPIDCALIBRATE,
     HeaterInit, HeaterHandleShutdown, PrinterHeaterBedInit, PrinterHeaterBedCmdM140, PrinterHeaterBedCmdM190,
-    GCodeRequestQueueHandleConnect, DisplayTemplateInit, DisplayGroupInit, PrinterTemplateEvaluatorInit, LookupDisplayTemplates, LookupTemplateEval };
+    GCodeRequestQueueHandleConnect, DisplayTemplateInit, DisplayGroupInit, PrinterTemplateEvaluatorInit, LookupDisplayTemplates, LookupTemplateEval,
+    FanHandleRequestRestart, PrinterFanCmdM106, PrinterFanCmdM107, PrinterHeaterFanInit, PrinterHeaterFanHandleReady, PrinterHeaterFanCallback,
+    ControllerFanInit, ControllerFanHandleReady, ControllerFanHandleConnect, ControllerFanCallback };
 }  // namespace ph::kc::lbl
