@@ -171,9 +171,10 @@ KC_TEST(mcu_labels_texts) {
     KC_CHECK_EQ(std::string(lbl::MCUReady), std::string("MCU._ready"));
     std::vector<std::string> in_array;
     for (const char* l : lbl::kLabelsMcu) in_array.push_back(l);
-    KC_CHECK_EQ(in_array.size(), (size_t)9);   // the seven above and the U.2 pair
+    KC_CHECK_EQ(std::string(lbl::MCUFirmwareRestartBridge), std::string("MCU._firmware_restart_bridge"));   // U.4
+    KC_CHECK_EQ(in_array.size(), (size_t)10);   // the seven above, the bridge handler of U.4 and the U.2 pair
     for (const char* l : {lbl::MCUInit, lbl::MCUFirmwareRestart, lbl::MCUMcuIdentify, lbl::MCUConnect, lbl::MCUShutdown, lbl::MCUDisconnect, lbl::MCUReady,
-                          lbl::ClockSyncGetClockEvent, lbl::SecondarySyncGetClockEvent}) {
+                          lbl::MCUFirmwareRestartBridge, lbl::ClockSyncGetClockEvent, lbl::SecondarySyncGetClockEvent}) {
         int n = 0;
         for (const std::string& s : in_array) if (s == l) n++;
         KC_CHECK_EQ(n, 1);
