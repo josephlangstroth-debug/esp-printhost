@@ -47,10 +47,11 @@ def _reduced(args):
 
 
 def _args_differ(r, g):
-    """P2 on the arguments of one record pair. Exact, except that a reference record sent by Python (`py` true) holds the Python ints of
-    the command text (`invert_step=-1`) while `kc_run` writes the value decoded from the payload (the unsigned 32-bit `4294967295`):
-    both sides are then compared with each integer reduced modulo 2^32 (contract Changes 65). P1 has already seen equal bytes."""
-    if r['py']:
+    """P2 on the arguments of one record pair. Exact, except that a class-C reference record sent by Python (`py` true, class `C`)
+    holds the Python ints of the command text (`invert_step=-1`) while `kc_run` writes the value decoded from the payload (the unsigned
+    32-bit `4294967295`): both sides are then compared with each integer reduced modulo 2^32 (contract Changes 65). Records of every
+    other class stay exact. P1 has already seen equal bytes."""
+    if r['py'] and r['cls'] == 'C':
         return _canon(_reduced(r['args'])) != _canon(_reduced(g['args']))
     return _canon(r['args']) != _canon(g['args'])
 

@@ -255,6 +255,16 @@ class Case(unittest.TestCase):
         self.assertIn('kc_cmp m C   FAIL at class index 1:', out)
         self.assertIn('[FAIL: P2 args]', out)
 
+    def test_python_sent_non_c_integer_args_stay_exact(self):
+        """A py-true record of a class other than C (here T7) gets no reduction: -1 against 4294967295 fails P2 (contract Changes 65)."""
+        ref_m = base_m()
+        ref_m[4]['args'][1][1] = -1
+        rc, out = self.cmp(*self.pair(lambda r: r[4]['args'][1].__setitem__(1, 4294967295), ref_m=ref_m))
+        self.assertEqual(rc, 1, out)
+        self.assertIn('kc_cmp m T7  FAIL at class index 0:', out)
+        self.assertIn('[FAIL: P2 args]', out)
+        self.assertNotIn('[FAIL: P1', out)
+
     def test_python_sent_cut_config_compare_modulo_2_32(self):
         """The G4 form: --cut config on a record that is both Python-sent and class C."""
         ref_m = base_m()

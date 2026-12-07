@@ -133,10 +133,10 @@ value decoded from the payload, the payload bytes being equal): fixed by contrac
      real gate run, so a half-up cluster must not hang it).
 5. `g4_branch_needs` and the partial note texts above (`g4 <label> needs <tracks>`) as printed in section 1.
 6. The helper scripts are `g4_inputs.sh`, `g4_pi.sh`, `g4_run.sh`, `g4_compare.sh`, `g4_therm.sh` (contract 8.2 names the stages, not the files).
-7. Rule P2 of `kc_cmp` (not a gate script; contract Changes 65, found by the first merged-tree run): for a record whose reference side is `py` true,
+7. Rule P2 of `kc_cmp` (not a gate script; contract Changes 65, found by the first merged-tree run): for a class-C record whose reference side is `py` true,
    `kc_cmp compare` compares each integer argument as value mod 2^32 on both sides, so the reference's `invert_step=-1` equals the decoded `4294967295`;
-   names, argument names, their order, non-integer values and `py` false records stay exact, and P1 (payload bytes) still runs first.
-   `host/tools/kc_cmp/rules.py` with tests in `test_cmp_cli.py` (commit `c41fe8a`); `kc_cmp` is not keyed in `refs.sha256`, so no re-key.
+   names, argument names, their order, non-integer values, `py` false records and records of every class other than C stay exact, and P1 (payload bytes) still runs first.
+   `host/tools/kc_cmp/rules.py` with tests in `test_cmp_cli.py` (commits `c41fe8a` and the class-C restriction after it); `kc_cmp` is not keyed in `refs.sha256`, so no re-key.
 
 ## Open
 
