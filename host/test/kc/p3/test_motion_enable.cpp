@@ -102,4 +102,5 @@ KC_TEST(motion_enable_no_pin_and_lookup_errors) {   // stepper_enable.py:27-31, 
   // the motor callbacks run after the cut: shells of plan 3
   KC_CHECK_EQ(what_of([&] { static_cast<EnableTrackingImpl&>(en->lookup_enable("stepper_x")).motor_enable(0.); }), std::string("EnableTracking.motor_enable: plan 3"));
   KC_CHECK_EQ(what_of([&] { static_cast<EnableTrackingImpl&>(en->lookup_enable("stepper_x")).motor_disable(0.); }), std::string("EnableTracking.motor_disable: plan 3"));
+  KC_CHECK_EQ(what_of([&] { en->motor_off(); }), std::string("PrinterStepperEnable.motor_off: plan 3"));
 }

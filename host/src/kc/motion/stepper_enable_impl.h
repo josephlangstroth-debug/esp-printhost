@@ -60,6 +60,7 @@ public:
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
     void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // stepper_enable.py:91-94
+    void motor_off();                                                     // shell (plan 3): stepper_enable.py:91-98
     EnableTracking& lookup_enable(const std::string& name) override;
     std::vector<std::string> get_steppers() const override;
 private:

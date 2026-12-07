@@ -82,6 +82,9 @@ void StepperEnableImpl::register_stepper(Config& config, McuStepperImpl& mcu_ste
     enable_lines_[name] = std::make_unique<EnableTrackingImpl>(mcu_stepper, std::move(enable));
 }
 
+// K/extras/stepper_enable.py:91-98: runs after the cut (kinematics _motor_off, the idle timeout), a shell of plan 3
+void StepperEnableImpl::motor_off() { throw NotPortedError("PrinterStepperEnable.motor_off", 3); }
+
 // K/extras/stepper_enable.py:128-132
 EnableTracking& StepperEnableImpl::lookup_enable(const std::string& name) {
     auto it = enable_lines_.find(name);
