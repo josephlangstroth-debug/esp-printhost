@@ -15,7 +15,9 @@ inline constexpr const char* PrinterMotionReportConnect = "PrinterMotionReport._
 inline constexpr const char* PrinterMotionReportShutdown = "PrinterMotionReport._shutdown";
 inline constexpr const char* QueryEndstopsCmdQUERYENDSTOPS = "QueryEndstops.cmd_QUERY_ENDSTOPS";
 inline constexpr const char* PrinterHomingCmdG28 = "PrinterHoming.cmd_G28";
+inline constexpr const char* PrinterStepper = "PrinterStepper";
+inline constexpr const char* PrinterRailAddExtraStepper = "PrinterRail.add_extra_stepper";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
-    PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28 };
+    PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper };
 }  // namespace ph::kc::lbl

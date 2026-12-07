@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // McuStepperImpl (contract 4.17, N.2): stepper.MCU_stepper (K/stepper.py:20-234). The constructor, _build_config, the position arithmetic, the kinematics and
 // trapq bookkeeping and generate_steps are real (they run inside the cut); set_position, get_past_mcu_position and mcu_to_commanded_position run after it and are
-// shells (contract Changes 33).
+// shells (contract Changes 33). load_stepper (N.5) is the function PrinterStepper of K/stepper.py:237-290.
 #include "stepper_impl.h"
 #include "calc.h"
+#include "force_move_impl.h"
+#include "motion_report_impl.h"
+#include "rail_impl.h"
+#include "stepper_enable_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
@@ -196,5 +200,44 @@ void McuStepperImpl::set_position(const std::vector<double>&) { throw NotPortedE
 int64_t McuStepperImpl::get_past_mcu_position(double) { throw NotPortedError("MCU_stepper.get_past_mcu_position", 3); }
 
 double McuStepperImpl::mcu_to_commanded_position(int64_t) { throw NotPortedError("MCU_stepper.mcu_to_commanded_position", 3); }
+
+namespace {
+
+// K/stepper.py:268-290 parse_step_distance(config, units_in_radians, note_valid=True): (rotation_dist, steps_per_rotation)
+std::pair<double, double> parse_step_distance(Config& config, bool units_in_radians) {
+    double rotation_dist;
+    if (units_in_radians) {
+        rotation_dist = 2. * 3.141592653589793;
+        config.get("gear_ratio");                      // required in the radian form (stepper.py:278)
+    } else {
+        rotation_dist = as_real(config.getfloat("rotation_distance", std::nullopt, {}, {}, PyNum::real(0.)));
+    }
+    const int64_t microsteps = as_int(config.getint("microsteps", std::nullopt, PyNum::integer(1)));
+    const int64_t full_steps = as_int(config.getint("full_steps_per_rotation", Dflt(PyVal::integer(200)), PyNum::integer(1)));
+    if (full_steps % 4) throw ConfigError("full_steps_per_rotation invalid in section '" + config.get_name() + "'");
+    // parse_gear_ratio (stepper.py:260-266): the absent option records the tuple ()
+    const PyVal gear_ratio = config.getlists("gear_ratio", Dflt(PyVal::tuple({})), {":", ","}, 2, ElemKind::Float);
+    return {rotation_dist, mcalc::steps_per_rotation(full_steps, microsteps, mcalc::gear_ratio_product(gear_ratio))};
+}
+
+}  // namespace
+
+// K/stepper.py:237-257
+std::shared_ptr<McuStepperImpl> load_stepper(Printer& printer, Config& config, bool units_in_radians) {
+    const std::string name = config.get_name();
+    ChipRegistry& ppins = printer.pins();
+    KcPinParams& step_pin_params = ppins.lookup_pin(as_str(config.get("step_pin")), true);
+    KcPinParams& dir_pin_params = ppins.lookup_pin(as_str(config.get("dir_pin")), true);
+    const std::pair<double, double> step = parse_step_distance(config, units_in_radians);
+    const PyVal pulse = config.getfloat("step_pulse_duration", Dflt(PyVal::none()), PyNum::real(0.), PyNum::real(.001));
+    std::optional<double> step_pulse_duration;
+    if (!is_none(pulse)) step_pulse_duration = as_real(pulse);
+    auto mcu_stepper = std::make_shared<McuStepperImpl>(printer, name, step_pin_params, dir_pin_params, step.first, step.second, step_pulse_duration, units_in_radians);
+    // the helper modules, in this order (stepper.py:254-256)
+    printer.load_as<StepperEnableImpl>(config, "stepper_enable", lbl::PrinterStepper)->register_stepper(config, *mcu_stepper);
+    printer.load_as<ForceMoveImpl>(config, "force_move", lbl::PrinterStepper)->register_stepper(config, *mcu_stepper);
+    printer.load_as<PrinterMotionReport>(config, "motion_report", lbl::PrinterStepper)->register_stepper(config, *mcu_stepper);
+    return mcu_stepper;
+}
 
 }  // namespace ph::kc
