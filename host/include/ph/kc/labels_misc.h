@@ -52,6 +52,10 @@ inline constexpr const char* HostResponderCmdM118 = "HostResponder.cmd_M118";
 inline constexpr const char* HostResponderCmdRESPOND = "HostResponder.cmd_RESPOND";
 inline constexpr const char* TuningTowerInit = "TuningTower.__init__";
 inline constexpr const char* TuningTowerCmdTUNINGTOWER = "TuningTower.cmd_TUNING_TOWER";
+// ratos_homing and fastconfig (R/ratos_homing.py:13-24, R/fastconfig.py:22-35)
+inline constexpr const char* RatOSHomingInit = "RatOSHoming.__init__";
+inline constexpr const char* RatOSHomingCmdG28 = "RatOSHoming.cmd_G28";
+inline constexpr const char* ImmutablePrinterConfigStatusWrapperHandleConnect = "ImmutablePrinterConfigStatusWrapper._handle_connect";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
@@ -61,5 +65,6 @@ inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroIn
                                                      PauseResumeHandleConnect, PauseResumeCmdPAUSE, PauseResumeCmdRESUME, PauseResumeCmdCLEARPAUSE, PauseResumeCmdCANCELPRINT,
                                                      PauseResumeHandleCancelRequest, PauseResumeHandlePauseRequest, PauseResumeHandleResumeRequest,
                                                      DisplayStatusCmdM73, DisplayStatusCmdM117, DisplayStatusCmdSETDISPLAYTEXT, HostResponderCmdM118, HostResponderCmdRESPOND,
-                                                     TuningTowerInit, TuningTowerCmdTUNINGTOWER };
+                                                     TuningTowerInit, TuningTowerCmdTUNINGTOWER,
+                                                     RatOSHomingInit, RatOSHomingCmdG28, ImmutablePrinterConfigStatusWrapperHandleConnect };
 }  // namespace ph::kc::lbl
