@@ -191,6 +191,15 @@ public:
     [[noreturn]] void home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true);   // NotPortedError plan 3; home_wait, query_endstop likewise
     [[noreturn]] void home_wait(double home_end_time);   // NotPortedError("MCU_endstop.home_wait: plan 3")
     [[noreturn]] void query_endstop(double print_time);   // NotPortedError("MCU_endstop.query_endstop: plan 3")
+private:
+    void build_config();                                     // the registered config callback (mcu.py:306-322)
+    McuModel& mcu_;
+    std::string pin_;                                        // pin_params['pin']
+    int pullup_;                                             // pin_params['pullup'] (0, 1 or -1)
+    int oid_;                                                // the endstop's own oid, taken FIRST (mcu.py:292)
+    std::unique_ptr<TriggerDispatch> dispatch_;              // built after the callback is registered: its trsync takes oid + 1
+    std::optional<CommandWrapper> home_cmd_;                 // endstop_home on the trsync's command queue
+    std::optional<QueryCommand> query_cmd_;                  // endstop_query_state / endstop_state on the same queue
 };
 class McuDigitalOut : public PinObject {         // mcu.MCU_digital_out (mcu.py:355-396)
 public:

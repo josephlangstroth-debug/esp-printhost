@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -251,9 +252,16 @@ RecordingSink& McuModel::sink() { return *sink_; }
 
 chelper::SinkQueue& McuModel::sink_queue() { return *sink_queue_; }
 
-// The dispatch skeleton: U.11 replaces the body by the four-way dispatch (mcu.py:844-849). It also gives McuModel its vtable at link time.
-std::shared_ptr<PinObject> McuModel::setup_pin(const std::string& pin_type, KcPinParams&) {
-    throw PinError("pin type " + pin_type + " not supported on mcu");
+// mcu.py:844-849 (_pin_classes): the four pin types of an MCU; each object registers its config callback in its constructor and is kept alive here
+std::shared_ptr<PinObject> McuModel::setup_pin(const std::string& pin_type, KcPinParams& params) {
+    std::shared_ptr<PinObject> obj;
+    if (pin_type == "endstop") obj = std::make_shared<McuEndstop>(*this, params);
+    else if (pin_type == "digital_out") obj = std::make_shared<McuDigitalOut>(*this, params);
+    else if (pin_type == "pwm") obj = std::make_shared<McuPwm>(*this, params);
+    else if (pin_type == "adc") obj = std::make_shared<McuAdc>(*this, params);
+    else throw PinError("pin type " + pin_type + " not supported on mcu");
+    pins_.push_back(obj);
+    return obj;
 }
 
 }  // namespace ph::kc
