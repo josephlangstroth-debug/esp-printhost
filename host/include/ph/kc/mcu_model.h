@@ -29,6 +29,13 @@ public:
     double estimated_print_time(double eventtime) const;    // 0.0 in file mode for every MCU (mcu.py:672-675)
     double mcu_freq() const;
     [[noreturn]] void calibrate_clock(double print_time, double eventtime);   // NotPortedError("SecondarySync.calibrate_clock: plan 5"): dead code in batch (F1 0 item 7)
+private:
+    Printer& printer_;
+    ClockFile* main_;                // the main clock of a secondary, null for the main sync; not owned
+    double freq_ = 1.0;              // ClockSync.mcu_freq (clocksync.py:19)
+    double adj_offset_ = 0.0;        // SecondarySync.clock_adj (clocksync.py:167)
+    double adj_freq_ = 1.0;
+    TimerPtr timer_;
 };
 
 class CommandWrapper {       // serialhdl.CommandWrapper (serialhdl.py:82-96)

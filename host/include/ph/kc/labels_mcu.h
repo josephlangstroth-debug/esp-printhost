@@ -4,5 +4,7 @@
 #pragma once
 namespace ph::kc::lbl {
 inline constexpr const char* MCUMcuIdentify = "MCU._mcu_identify";
-inline constexpr const char* const kLabelsMcu[] = { MCUMcuIdentify };
+inline constexpr const char* ClockSyncGetClockEvent = "ClockSync._get_clock_event";
+inline constexpr const char* SecondarySyncGetClockEvent = "SecondarySync._get_clock_event";
+inline constexpr const char* const kLabelsMcu[] = { MCUMcuIdentify, ClockSyncGetClockEvent, SecondarySyncGetClockEvent };
 }  // namespace ph::kc::lbl
