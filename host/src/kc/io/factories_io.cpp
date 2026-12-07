@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The io track's rows and hooks of the factory table (contract 4.3, D3). The skeleton lands the empty body; the io track fills it.
+// The io track's rows and hooks of the factory table (contract 4.3, D3): the heaters row and the thermal sensor rows of contract 6.3 (Changes 17 (b) for the unit
+// texts). The rows of the fans, output pins, adxl345 and the TMC drivers are added by the tasks that port them.
 #include <ph/kc/module.h>
+#include "heaters.h"
+#include "sensors.h"
 
 namespace ph::kc {
 
-void register_io_factories(FactoryTable&) {}
+void register_io_factories(FactoryTable& t) {
+    t.add(FactoryEntry{"heaters", UnitStatus::Implemented, &heaters_load_config, nullptr, "PrinterHeaters"});
+    t.add(FactoryEntry{"adc_temperature", UnitStatus::Implemented, &adc_temperature_load_config, nullptr, "PrinterADCtoTemperature"});
+    t.add(FactoryEntry{"temperature_mcu", UnitStatus::Implemented, &temperature_mcu_load_config, nullptr, "PrinterTemperatureMCU"});
+    t.add(FactoryEntry{"temperature_host", UnitStatus::Stub, &temperature_host_load_config, nullptr, "TemperatureHost"});
+    t.add(FactoryEntry{"bme280", UnitStatus::Stub, &bme280_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"ds18b20", UnitStatus::Stub, &ds18b20_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"htu21d", UnitStatus::Stub, &htu21d_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"sht3x", UnitStatus::Stub, &sht3x_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"aht10", UnitStatus::Stub, &aht10_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"lm75", UnitStatus::Stub, &lm75_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"spi_temperature", UnitStatus::Stub, &spi_temperature_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"temperature_combined", UnitStatus::Stub, &temperature_combined_load_config, nullptr, "SensorFactoryStub"});
+    t.add(FactoryEntry{"thermistor", UnitStatus::Implemented, nullptr, &thermistor_load_config_prefix, "CustomThermistor"});
+}
 
 }  // namespace ph::kc
