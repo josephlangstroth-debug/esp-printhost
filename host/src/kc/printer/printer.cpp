@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Printer (contract 4.11, klippy.py:28-227): construction, the object registry, load_object, events, timers and callbacks with their E rows, the
-// state text and shutdown. connect() and read_config() (the start sequence) are empty here; the start sequence of C.11 fills them.
+// state text and shutdown, and the start sequence (read_config, connect). The failure branches of connect (step 5, the ready-handler exception) are C.12.
 #include <ph/kc/printer.h>
 #include <ph/cfg/modules.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <exception>
+#include <memory>
 #include <utility>
 
 namespace ph::kc {
@@ -205,7 +206,30 @@ int Printer::run() {
 
 bool Printer::config_done() const { return config_done_; }
 
-void Printer::connect() {}
-void Printer::read_config() {}
+// ---- the start sequence (contract 4.11; klippy.py:114-170) ----
+
+// klippy.py:114-127. The configfile object is a direct store (no add_object row).
+void Printer::read_config() {
+    registry_.set("configfile", std::make_shared<ConfigFileObject>(*this, loaded_));
+    Config config = configfile().read_main_config();
+    for (const auto& h : factories_.early_hooks()) h.fn(*this, config);
+    // the section list is taken before the loop: a factory may load further objects, but the sections visited are the ones present now
+    for (Config& s : config.get_prefix_sections("")) load_object(config, s.get_name(), OnMissing::ReturnNull, lbl::PrinterReadConfig);
+    for (const auto& h : factories_.late_hooks()) h.fn(*this, config);
+    configfile().check_unused_options(config);
+}
+
+// The callback body of the constructor's register_callback (klippy.py:128-170), success path: the failure branches of step 5 belong to C.12.
+void Printer::connect() {
+    read_config();
+    send_event("klippy:mcu_identify");
+    bus_.run_loop("klippy:connect", [this] { return state_message_ == kMessageStartup; });
+    set_state(kMessageReady);
+    bus_.run_loop("klippy:ready", [this] { return state_message_ == kMessageReady; });
+    if (state_message_ != kMessageReady) return;
+    rec_.events.config_end(rec_.k.size());
+    config_done_ = true;
+    request_exit("config_done");
+}
 
 }  // namespace ph::kc
