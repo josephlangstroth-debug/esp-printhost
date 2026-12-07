@@ -29,13 +29,17 @@ const std::vector<std::string>& default_group_names() {
 }  // namespace
 
 GCodeRequestQueue::GCodeRequestQueue(Config& config, McuModel& mcu) : printer_(config.get_printer()), mcu_(mcu) {
-    mcu_.register_flush_callback([this](double, uint64_t) { flush_notification(); });
+    mcu_.register_flush_callback([this](double print_time, uint64_t clock) { flush_notification(print_time, clock); });
     printer_.register_event_handler("klippy:connect", lbl::GCodeRequestQueueHandleConnect, [this](const EventArgs&) { handle_connect(); });
 }
 
 void GCodeRequestQueue::handle_connect() { toolhead_ = printer_.lookup_as<ToolHead>("toolhead"); }
 
-void GCodeRequestQueue::flush_notification() { throw NotPortedError("GCodeRequestQueue._flush_notification", 4); }
+// output_pin.py:29-31: `while rqueue:` does nothing for the empty queue; the body (the callback, next_min_flush_time and the toolhead note) is plan 4
+void GCodeRequestQueue::flush_notification(double, uint64_t) {
+    if (rqueue_.empty()) return;
+    throw NotPortedError("GCodeRequestQueue._flush_notification", 4);
+}
 void GCodeRequestQueue::send_async_request() { throw NotPortedError("GCodeRequestQueue.send_async_request", 4); }
 void GCodeRequestQueue::queue_gcode_request() { throw NotPortedError("GCodeRequestQueue.queue_gcode_request", 4); }
 
