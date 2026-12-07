@@ -80,7 +80,7 @@ public:
     // ---- the config phase (klippy.py:114-170) ----
     int run();                                       // reactor().run(); 0 when the config_end row was written, 4 otherwise
     bool config_done() const;
-private:                                             // core-private, not interface (the other private members are the implementer's); their bodies are HO-3
+private:                                             // core-private, not interface (the other private members are the implementer's); the connect and read_config bodies are in printer.cpp
     void connect();                                  // the start sequence below: the body of the callback that the constructor registers
     void read_config();                              // step 2 of the start sequence (klippy.py:114-127)
     static void check_label(const ModulePtr& obj, const char* want, const std::string& name);   // lookup_as and load_as: a null object passes, a wrong class label is a KcError
