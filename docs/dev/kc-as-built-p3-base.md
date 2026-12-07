@@ -666,3 +666,22 @@ Six questions that the plan could not decide; none blocks the merge of the base.
 6. May `run1.prev.20261206` (and any `run1.prev.<date>-<n>` variant) on the cluster and the two NAS tars, `kc-g0-run1-20261203.tar.gz` and `kc-g0-run1-20261206.tar.gz`, be deleted? They stay until the owner decides.
 
 Left for the owner, not a question: the cluster scratch directory `kc/work/s2-fr-vp` (21 MB, T0.13) was not removed because the controller's delete was refused by the permission layer; the owner can remove it.
+
+## Base gate
+
+The merge gate of contract 2.1, row "base" (T0.14 Step 4), run one command at a time with `GATE_PREFIX=s2-p3-base-` on the clean committed tree `7dc9d7e176f18c8b1274e5891e38ef1cf75c746b` (the carry-over commit `bd91391` and the note of the previous step on top of `0040bc1`). No run printed a `[FAIL` result line and none printed a partial note of a track that has not merged: G4's stages 1 to 9 are not run at the base (they print `[FAIL: stage not implemented]` if asked) and the gate track implements them from HO-G.
+
+| | Command | Last line |
+|---|---|---|
+| (a) | `KG G0 --track p3` | `GATE G0: PASS` (all ten stages, the 32 re-keyed references: `inputs manifest: ok (450 keys checked, 0 unchecked)`, `inputs refs.sha256 holds 32 scenario keys`, `virtual throughput: 64 runs in 334 s at jobs=4`, `real w1 accepted`, `manifest update byte-identical`, `paths clean tree`) |
+| (b) | `KG G1 --track p3 --only 5,8,9` | `gate: stages 5,8,9 done (partial run, no verdict)` |
+| (c) | `KG G2 --track p3 --only 1,2,6,7` | `gate: stages 1,2,6,7 done (partial run, no verdict)` |
+| (d) | `KG G3 --track p3 --only 1,2,4,5,7,8` | `gate: stages 1,2,4,5,7,8 done (partial run, no verdict)`; stage 4 carries the two review carry-overs: `g3 vpoll 300 sequences equal [ok]`, `g3 vpoll features: empty 128 modify_after_eof 25 null_eof 56 hup_without_in 20 [ok]`; the reactor suite ends `67 passed, 0 failed, 0 skipped` on `jogewindows`, `jogelab-vm` and `macstudio`, and in the sanitizer stage on `jogewindows` and `macstudio` |
+| (e) | `KG GCH --track p3 --only 2,7,8` | `gate: stages 2,7,8 done (partial run, no verdict)` |
+| (f) | `bash host/tools/kc_gate/test_gate.sh` | `gate tests: ok (100 checks)` |
+| (g) | `KG all --track p3 --dry-run` | 6 lines `=== gate `, 53 lines `=== stage `, last line `gate: dry run, nothing executed` (the six occurrences of the text `[FAIL` in its output are inside the printed run strings of the `old` stage, which name their own failure texts; no result line) |
+| (h) | `KG G4 --track p3 --branch --only 10,11` | `gate: stages 10,11 done (partial run, no verdict)` (`paths head` names `7dc9d7e176f18c8b1274e5891e38ef1cf75c746b`; `old ctest total 9`, ph_tests 35839, gcode_rt_diff 106, cfg_tests 34169, all at their floors with 0 failures) |
+| (i) | `bash host/tools/kc_check_paths.sh` | `kc_check_paths: ok (10 checks, 1 stubs)` |
+| (j) | `JW JT --name s2-p3-base-t14-unit --target kc_p3_tests --run './kc_p3_tests; ./kc_p3_tests --list'` | `4 passed, 0 failed, 0 skipped`, then the list of exactly four names: `core_additive_read_macro_spec_equals_macro_specs`, `core_additive_take_connect_handlers_moves_and_clears`, `core_additive_registry_listener_ops`, `core_skeleton_links` |
+
+Verdict: the base gate passes. The controller merges `s3-base` into `stage2-core` (HO-0). This note's own commit is docs-only, so only the shared stage `paths` was run again after it (`KG G0 --track p3 --only 9`: `paths ... [ok]` with `paths head` naming the commit of this note).
