@@ -10,5 +10,6 @@ inline constexpr const char* AddPrinterObjects = "add_printer_objects";
 inline constexpr const char* AddEarlyPrinterObjects = "add_early_printer_objects";
 inline constexpr const char* LoadConfig = "load_config";
 inline constexpr const char* LoadConfigPrefix = "load_config_prefix";
-inline constexpr const char* const kLabelsCore[] = { Anon, ReactorCallbackInvoke, AddPrinterObjects, AddEarlyPrinterObjects, LoadConfig, LoadConfigPrefix };
+inline constexpr const char* PrinterReadConfig = "Printer._read_config";
+inline constexpr const char* const kLabelsCore[] = { Anon, ReactorCallbackInvoke, AddPrinterObjects, AddEarlyPrinterObjects, LoadConfig, LoadConfigPrefix, PrinterReadConfig };
 }  // namespace ph::kc::lbl
