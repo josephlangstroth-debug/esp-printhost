@@ -13,6 +13,7 @@ inline constexpr const char* MCUReady = "MCU._ready";
 inline constexpr const char* MCUFirmwareRestartBridge = "MCU._firmware_restart_bridge";
 inline constexpr const char* ClockSyncGetClockEvent = "ClockSync._get_clock_event";
 inline constexpr const char* SecondarySyncGetClockEvent = "SecondarySync._get_clock_event";
+inline constexpr const char* MCUTrsyncShutdown = "MCU_trsync._shutdown";
 inline constexpr const char* const kLabelsMcu[] = { MCUInit, MCUFirmwareRestart, MCUMcuIdentify, MCUConnect, MCUShutdown, MCUDisconnect, MCUReady,
-    MCUFirmwareRestartBridge, ClockSyncGetClockEvent, SecondarySyncGetClockEvent };
+    MCUFirmwareRestartBridge, ClockSyncGetClockEvent, SecondarySyncGetClockEvent, MCUTrsyncShutdown };
 }  // namespace ph::kc::lbl

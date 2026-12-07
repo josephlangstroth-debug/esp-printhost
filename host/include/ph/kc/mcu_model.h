@@ -144,6 +144,16 @@ public:
     [[noreturn]] void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // mcu.py:191; NotPortedError("MCU_trsync.start: plan 3"); set_home_end_time and stop likewise
     [[noreturn]] void set_home_end_time(double home_end_time);   // NotPortedError("MCU_trsync.set_home_end_time: plan 3")
     [[noreturn]] void stop();                                    // NotPortedError("MCU_trsync.stop: plan 3")
+private:
+    void build_config();                                       // the registered config callback (mcu.py:156-189)
+    McuModel& mcu_;
+    chelper::TrDispatch& dispatch_;                            // owned by the TriggerDispatch that owns this object
+    std::vector<McuStepper*> steppers_;                        // not owned
+    int oid_;
+    uint32_t cmd_queue_;                                       // this trsync's own command queue ordinal
+    std::optional<CommandWrapper> start_cmd_, set_timeout_cmd_, trigger_cmd_, stepper_stop_cmd_;
+    std::optional<QueryCommand> query_cmd_;
+    chelper::TrDispatch::Mcu dispatch_mcu_{nullptr};           // owned by `dispatch_`; set by build_config
 };
 class TriggerDispatch {      // mcu.py:226-285
 public:
@@ -157,6 +167,10 @@ public:
     [[noreturn]] void start(double print_time);   // NotPortedError("TriggerDispatch.start: plan 3"); wait_end, stop likewise
     [[noreturn]] void wait_end(double home_end_time);   // NotPortedError("TriggerDispatch.wait_end: plan 3")
     [[noreturn]] void stop();                           // NotPortedError("TriggerDispatch.stop: plan 3")
+private:
+    McuModel& mcu_;
+    chelper::TrDispatch trdispatch_;                    // declared BEFORE the trsyncs: they reference it and die first
+    std::vector<std::unique_ptr<McuTrsync>> trsyncs_;
 };
 class McuEndstop : public PinObject {            // mcu.MCU_endstop (mcu.py:287-353)
 public:
