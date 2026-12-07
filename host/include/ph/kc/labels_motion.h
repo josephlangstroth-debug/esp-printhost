@@ -5,5 +5,12 @@
 namespace ph::kc::lbl {
 inline constexpr const char* ToolHeadInit = "ToolHead.__init__";
 inline constexpr const char* MCUStepperQueryMcuPosition = "MCU_stepper._query_mcu_position";
-inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition };
+inline constexpr const char* PrinterStepperEnableHandleRequestRestart = "PrinterStepperEnable._handle_request_restart";
+inline constexpr const char* PrinterStepperEnableCmdM18 = "PrinterStepperEnable.cmd_M18";
+inline constexpr const char* PrinterStepperEnableCmdSETSTEPPERENABLE = "PrinterStepperEnable.cmd_SET_STEPPER_ENABLE";
+inline constexpr const char* ForceMoveCmdSTEPPERBUZZ = "ForceMove.cmd_STEPPER_BUZZ";
+inline constexpr const char* ForceMoveCmdFORCEMOVE = "ForceMove.cmd_FORCE_MOVE";
+inline constexpr const char* ForceMoveCmdSETKINEMATICPOSITION = "ForceMove.cmd_SET_KINEMATIC_POSITION";
+inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
+    PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION };
 }  // namespace ph::kc::lbl

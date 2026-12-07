@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PrinterStepperEnable, EnableTracking and StepperEnablePin (contract 4.17, N.3): extras/stepper_enable.py:11-135. The constructors, setup_enable_pin,
+// register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable, motor_disable, motor_off, the event handler and the commands
+// run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include <ph/kc/chips.h>
+#include <ph/kc/config.h>
+#include <ph/kc/mcu_model.h>
+#include <ph/kc/module.h>
+#include <ph/kc/printer.h>
+#include <ph/kc/units/stepper_enable.h>
+#include "stepper_impl.h"
+
+namespace ph::kc {
+
+// K/extras/stepper_enable.py:11-24: one enable line, shared by every stepper that names the same pin (the record of the pin keeps it in `user`)
+struct StepperEnablePin {
+    StepperEnablePin(std::shared_ptr<McuDigitalOut> mcu_enable, int count) : mcu_enable(std::move(mcu_enable)), enable_count(count) {}
+    std::shared_ptr<McuDigitalOut> mcu_enable;   // null for a stepper with no enable pin
+    int enable_count;
+    bool is_dedicated = true;
+};
+
+// K/extras/stepper_enable.py:26-44; a null pin is Python's None
+std::shared_ptr<StepperEnablePin> setup_enable_pin(Printer& printer, const std::string* pin);
+
+// K/extras/stepper_enable.py:47-74
+class EnableTrackingImpl : public EnableTracking {
+public:
+    // registers motor_enable as an active callback of the stepper (stepper_enable.py:53)
+    EnableTrackingImpl(McuStepperImpl& stepper, std::shared_ptr<StepperEnablePin> enable);
+    ~EnableTrackingImpl() override;
+    EnableTrackingImpl(const EnableTrackingImpl&) = delete;              // the active callback holds `this`
+    EnableTrackingImpl& operator=(const EnableTrackingImpl&) = delete;
+    bool is_motor_enabled() const override;
+    bool has_dedicated_enable() const override;
+    void register_state_callback(std::function<void(double print_time, bool is_enable)> cb) override;
+    // shells (plan 3: they run after the cut)
+    void motor_enable(double print_time);
+    void motor_disable(double print_time);
+private:
+    McuStepperImpl& stepper_;
+    std::shared_ptr<StepperEnablePin> enable_;
+    std::vector<std::function<void(double, bool)>> callbacks_;
+    bool is_enabled_ = false;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);   // the stepper's active callback outlives this object when the stepper does: it checks this first
+};
+
+// K/extras/stepper_enable.py:77-135
+class StepperEnableImpl : public PrinterStepperEnable {
+public:
+    // gcode:request_restart handler, then M18, M84, SET_STEPPER_ENABLE (stepper_enable.py:79-90)
+    explicit StepperEnableImpl(Printer& printer);
+    const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }
+    void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // stepper_enable.py:91-94
+    EnableTracking& lookup_enable(const std::string& name) override;
+    std::vector<std::string> get_steppers() const override;
+private:
+    Printer& printer_;
+    std::map<std::string, std::unique_ptr<EnableTrackingImpl>> enable_lines_;
+    std::vector<std::string> order_;                                      // registration order (a Python dict keeps it; a name registered again keeps its first place)
+};
+
+// the table row's load_config (K/extras/stepper_enable.py:136-137)
+ModulePtr stepper_enable_load_config(Printer& printer, Config& config);
+
+}  // namespace ph::kc
