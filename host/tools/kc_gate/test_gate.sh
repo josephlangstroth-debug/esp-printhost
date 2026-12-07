@@ -1591,6 +1591,120 @@ got=$(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" KC_WORK="$T/cs/kcw" KC_INPUTS="
 [ "$(grep -c -e '--gate G4' host/tools/kc_gate/g4_compare.sh)" -ge 2 ] || die "g4_compare.sh: the script does not pass --gate G4 in both compare calls"
 pass
 
+# GS-4: g4_pi.sh over a stub `python` (kc_ref.py --scenario F --pi-only --inputs D) and a stub `cp` (the script copies /home/pi, which no test may touch): the rc
+# line per scenario, rc=1 when the "private home built for <id>" line is missing or the copy fails, the pidetail lines (the last three log lines), the cleared out dir
+mkdir -p "$T/pw/bin" "$T/pw/w/host/test/kc/scenarios/a" "$T/pw/w/host/test/kc/scenarios/b" "$T/pw/kcw/out/pi/zz" "$T/pw/in"
+for id in c00 m01 w1x; do printf '{"id":"%s"}\n' "$id" > "$T/pw/w/host/test/kc/scenarios/$([ "$id" = c00 ] && echo a || echo b)/$id.json"; done
+cat > "$T/pw/bin/python" <<'STUB'
+#!/bin/sh
+# python host/tools/kc_ref/kc_ref.py --scenario F --pi-only --inputs D: STUB_PI_NOLINE=<id> leaves out the success line, STUB_PI_RC=<id>:<n> exits n for that id
+while [ $# -gt 0 ]; do case $1 in --scenario) f=$2 ;; esac; shift; done
+id=$(basename "$f" .json)
+echo "stub ref start $id"; echo "stub ref line 2"; echo "stub ref line 3"
+[ "${STUB_PI_NOLINE:-}" = "$id" ] || echo "kc_ref: private home built for $id"
+echo "stub ref last"
+case ${STUB_PI_RC:-} in "$id":*) exit "${STUB_PI_RC#*:}" ;; esac
+exit 0
+STUB
+cat > "$T/pw/bin/cp" <<'STUB'
+#!/bin/sh
+# the copy of /home/pi: logs its arguments, fails for the target of STUB_CP_FAIL=<id>
+echo "cp $*" >> "$KC_WORK/cp.log"
+case $* in *"/out/pi/${STUB_CP_FAIL:-no-such-id}") exit 1 ;; esac
+exit 0
+STUB
+chmod +x "$T/pw/bin/python" "$T/pw/bin/cp"
+pi_run() {  # <env assignments...>: g4_pi.sh from the fake worktree root
+	(cd "$T/pw/w" && env PATH="$T/pw/bin:$PATH" KC_WORK="$T/pw/kcw" KC_INPUTS="$T/pw/in" "$@" sh "$ROOT/host/tools/kc_gate/g4_pi.sh" 2>&1; echo "exit=$?")
+}
+rm -f "$T/pw/kcw/cp.log"
+got=$(pi_run STUB_X=1)
+want="pi c00 rc=0
+pi m01 rc=0
+pi w1x rc=0
+exit=0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_pi.sh: the plain run"; }
+[ ! -e "$T/pw/kcw/out/pi/zz" ] || die "g4_pi.sh: the out dir was not cleared"
+[ "$(cat "$T/pw/kcw/cp.log")" = "cp -a /home/pi $T/pw/kcw/out/pi/c00
+cp -a /home/pi $T/pw/kcw/out/pi/m01
+cp -a /home/pi $T/pw/kcw/out/pi/w1x" ] || die "g4_pi.sh: the copy of the private home is not 'cp -a /home/pi <out>/<id>'"
+pass
+got=$(pi_run STUB_PI_NOLINE=m01)
+want="pi c00 rc=0
+pi m01 rc=1
+pidetail m01 stub ref line 2
+pidetail m01 stub ref line 3
+pidetail m01 stub ref last
+pi w1x rc=0
+exit=0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_pi.sh: a missing 'private home built' line is not rc=1 with its detail"; }
+pass
+got=$(pi_run STUB_CP_FAIL=m01)
+want="pi c00 rc=0
+pi m01 rc=1
+pidetail m01 stub ref line 3
+pidetail m01 kc_ref: private home built for m01
+pidetail m01 stub ref last
+pi w1x rc=0
+exit=0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_pi.sh: a failed cp -a is not rc=1"; }
+pass
+got=$(pi_run STUB_PI_RC=w1x:3)
+want="pi c00 rc=0
+pi m01 rc=0
+pi w1x rc=3
+pidetail w1x stub ref line 3
+pidetail w1x kc_ref: private home built for w1x
+pidetail w1x stub ref last
+exit=0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_pi.sh: the exit status of kc_ref.py is not reported"; }
+pass
+
+# GS-4: g4_inputs.sh over a stub `python` (kc_scn.py list, kc_cmp.py manifest --check) and a fake reference tree: the three labelled sections in order, the manifest
+# exit status line, and one "missing <id> <file>" line per absent settings.jsonl or objects.jsonl
+mkdir -p "$T/ip/bin" "$T/ip/w/host/test/kc/ref/c00" "$T/ip/w/host/test/kc/ref/m01" "$T/ip/w/host/test/kc/ref/w1x" "$T/ip/kcw" "$T/ip/in"
+printf 'c00\nm01\nw1x\n' > "$T/ip/ids"
+for f in settings.jsonl objects.jsonl; do : > "$T/ip/w/host/test/kc/ref/c00/$f"; done
+: > "$T/ip/w/host/test/kc/ref/m01/settings.jsonl"
+cat > "$T/ip/bin/python" <<'STUB'
+#!/bin/sh
+script=$1; sub=$2
+case $script in
+	*kc_scn.py) cat "$STUB_IDS" ;;
+	*kc_cmp.py) [ "$sub" = manifest ] && { echo "$STUB_MANIFEST_LINE"; exit "${STUB_MANIFEST_RC:-0}"; } ;;
+esac
+STUB
+chmod +x "$T/ip/bin/python"
+in_run() {  # <env assignments...>: g4_inputs.sh from the fake worktree root
+	(cd "$T/ip/w" && env PATH="$T/ip/bin:$PATH" KC_WORK="$T/ip/kcw" KC_INPUTS="$T/ip/in" STUB_IDS="$T/ip/ids" "$@" sh "$ROOT/host/tools/kc_gate/g4_inputs.sh" 2>&1; echo "exit=$?")
+}
+got=$(in_run STUB_MANIFEST_LINE="manifest: ok (3 files)")
+want="ids-begin
+c00
+m01
+w1x
+ids-end
+manifest-begin
+manifest: ok (3 files)
+manifest rc=0
+manifest-end
+refs-begin
+missing m01 objects.jsonl
+missing w1x settings.jsonl
+missing w1x objects.jsonl
+refs-end
+exit=0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_inputs.sh: the sections and the missing lines"; }
+[ "$(cat "$T/ip/kcw/g4.ids")" = "$(cat "$T/ip/ids")" ] || die "g4_inputs.sh: the id list is not kept in \$KC_WORK/g4.ids"
+pass
+got=$(in_run STUB_MANIFEST_LINE="STALE host/x" STUB_MANIFEST_RC=1 | sed -n '/^manifest-begin$/,/^manifest-end$/p')
+want="manifest-begin
+STALE host/x
+manifest rc=1
+manifest-end"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_inputs.sh: the manifest exit status is not in the lines"; }
+pass
+
 # G.4: stage 7 (labels) and stage 8 (thermistor): g4_judge_labels, g4_judge_therm, the stages over canned job output, the run strings, and g4_therm.sh
 # over invented files. The label and counts shapes are those of contract 5.5 and 8.2.
 printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 3 distinct\n' > "$T/lb.ref"
