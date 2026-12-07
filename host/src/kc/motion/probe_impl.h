@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-267, 366-372, 501-580, constructor path only. The endstop wrapper, the command helper, the offsets
+// helper, the session helper and the homing helper (the pin chip `probe`) are built in Klipper's order; every command body and every event handler runs after the
+// cut and is a shell (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include <ph/kc/chips.h>
+#include <ph/kc/config.h>
+#include <ph/kc/module.h>
+#include <ph/kc/printer.h>
+#include <ph/kc/units/stepper.h>
+#include "stepper_impl.h"
+
+namespace ph::kc {
+
+class McuEndstop;
+
+// K/extras/probe.py:501-523: the endstop of the probe pin, wrapped. Its calls reach the McuEndstop it owns; its position is the z_offset.
+class ProbeEndstopWrapper : public PinObject {
+public:
+    // z_offset, deactivate_on_each_sample, the gcode_macro object (a load_object by ProbeEndstopWrapper.__init__), the two templates, then the endstop of the pin
+    explicit ProbeEndstopWrapper(Config& config);
+    void add_stepper(McuStepper& stepper);                 // probe.py:517: the inner endstop's add_stepper
+    std::vector<McuStepper*> get_steppers() const;         // probe.py:518
+    double get_position_endstop() const;                   // probe.py:578-579: z_offset
+    McuEndstop& mcu_endstop();                             // the object the pin made (probe.py:513-514)
+    bool stow_on_each_sample() const { return stow_on_each_sample_; }
+    const std::string& activate_gcode() const { return activate_gcode_; }       // the template text of the option
+    const std::string& deactivate_gcode() const { return deactivate_gcode_; }
+
+private:
+    double position_endstop_;
+    bool stow_on_each_sample_;
+    std::string activate_gcode_;
+    std::string deactivate_gcode_;
+    std::shared_ptr<PinObject> mcu_endstop_;               // an McuEndstop
+};
+
+// K/extras/probe.py:38-62: the five commands, in that order, each with its description. The bodies are shells of plan 3.
+struct ProbeCommandHelper {
+    explicit ProbeCommandHelper(Config& config);
+    std::string name;
+};
+
+// K/extras/probe.py:366-372: the xyz offsets of the probe
+struct ProbeOffsetsHelper {
+    explicit ProbeOffsetsHelper(Config& config);   // x_offset, y_offset, then z_offset again
+    double x_offset;
+    double y_offset;
+    double z_offset;
+};
+
+// K/extras/probe.py:176-222: homing via probe:z_virtual_endstop. It is the pin chip named `probe`.
+class HomingViaProbeHelper : public PinChip {
+public:
+    // register_chip("probe", this) with the pins object, then the six event handlers of the helper (all shells of plan 3 except the identify handler of N.8)
+    HomingViaProbeHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe);
+    HomingViaProbeHelper(const HomingViaProbeHelper&) = delete;     // the chip registry keeps its address
+    HomingViaProbeHelper& operator=(const HomingViaProbeHelper&) = delete;
+    // probe.py:224-229: only the endstop pin z_virtual_endstop without invert or pull-up, and the answer is the wrapper itself
+    std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
+
+private:
+    std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;
+};
+
+// K/extras/probe.py:232-267
+class ProbeSessionHelper {
+public:
+    // z_position (untracked read of stepper_z.position_min or printer.minimum_z_position), the homing helper, the sampling options, the command_error handler
+    ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe);
+    ProbeSessionHelper(const ProbeSessionHelper&) = delete;
+    ProbeSessionHelper& operator=(const ProbeSessionHelper&) = delete;
+    double z_position() const { return z_position_; }
+
+private:
+    double z_position_;
+    HomingViaProbeHelper homing_helper_;    // declared after z_position_: its constructor runs after that read (probe.py:239-248)
+    double speed_;
+    double lift_speed_;
+    int sample_count_;
+    double sample_retract_dist_;
+    std::string samples_result_;            // "median" or "average"
+    double samples_tolerance_;
+    int samples_retries_;
+};
+
+// K/extras/probe.py:562-569
+class PrinterProbe : public Module {
+public:
+    static constexpr const char* kLabel = "PrinterProbe";
+    explicit PrinterProbe(Config& config);
+    const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }
+    const std::shared_ptr<ProbeEndstopWrapper>& mcu_probe() const { return mcu_probe_; }
+    const ProbeOffsetsHelper& probe_offsets() const { return probe_offsets_; }
+    const ProbeSessionHelper& probe_session() const { return probe_session_; }
+
+private:
+    std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;   // the members are in the order of probe.py:564-569
+    ProbeCommandHelper cmd_helper_;
+    ProbeOffsetsHelper probe_offsets_;
+    ProbeSessionHelper probe_session_;
+};
+
+// the table row's load_config (K/extras/probe.py:579-580)
+ModulePtr probe_load_config(Printer& printer, Config& config);
+
+}  // namespace ph::kc
