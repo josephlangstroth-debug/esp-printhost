@@ -13,6 +13,14 @@ export TMPDIR=$T   # the dispatcher's log directories land here and vanish with 
 unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM GATE_TOOLS GCH_FW_DIR
 for v in $(compgen -e | grep '^KC_'); do unset "$v"; done   # an inherited override would change the runs below
 
+# No test may reach the cluster. kc_gate.sh calls kc_reap_src (one ssh) before its first stage in every run that is not a --dry-run, so the whole
+# file runs with a stub ssh first on the PATH that only appends its arguments to $T/gate-ssh.log; a test that needs another ssh puts its own stub in front.
+mkdir "$T/gbin"
+printf '#!/bin/sh\necho "$*" >> "%s/gate-ssh.log"\n' "$T" > "$T/gbin/ssh"
+chmod +x "$T/gbin/ssh"
+PATH=$T/gbin:$PATH
+[ "$(command -v ssh)" = "$T/gbin/ssh" ] || { echo "gate tests: FAIL: the stub ssh is not first on the PATH" >&2; exit 1; }
+
 GATE="bash host/tools/kc_gate.sh"
 n=0
 OUT=
@@ -669,7 +677,7 @@ reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
 : > "$T/ssh.args"
 reap kc_reap_src
 [ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
-for w in jogelab '-mmin +1440' 'rm -rf' '/src' 'BatchMode=yes'; do
+for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes'; do
 	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
 done
 pass
@@ -678,12 +686,93 @@ DRY=1 reap kc_reap_src
 [ ! -s "$T/ssh.args" ] || die "kc_reap_src ran ssh under DRY=1"
 pass
 
+# kc_reap_src against fixture job directories (finding TRI-01): the remote loop really runs, locally. A PATH stub ssh drops the "-o X" pairs and the
+# host word, insists on the "cd /shared/home/hpc/ratos-esp && " head of the command and runs the rest after a cd into the fixture root, so the loop
+# sees only $T/reapfx. Removed: the src of a job directory s2-*-<8 hex> whose lastnode is older than 24 hours and below which nothing was modified
+# within 60 minutes. Kept: a src that is young (the directory itself or one file deep inside, a job of another worktree in its rsync phase), a
+# lastnode that is 23 hours old or missing, a name that does not end in exactly 8 hex characters, kc/, run1, a directory without src. Nothing but
+# the src of a removed directory goes: its lastnode and its other files stay.
+mkdir -p "$T/reapbin"
+cat > "$T/reapbin/ssh" <<'EOF'
+#!/bin/bash
+while [ "${1:-}" = -o ]; do shift 2; done
+shift
+cmd=$1
+case $cmd in "cd /shared/home/hpc/ratos-esp && "*) ;; *) echo "reap stub: unexpected command: $cmd" >&2; exit 97 ;; esac
+exec sh -c "cd \"\$REAPROOT\" && ${cmd#cd /shared/home/hpc/ratos-esp && }"
+EOF
+chmod +x "$T/reapbin/ssh"
+RF=$T/reapfx
+# mkjob <name> <lastnode: old|day|new|none> <src: old|mid|young-dir|young-file|none>: a job directory with a src tree of two files below host/ and firmware/
+mkjob() {
+	local d=$RF/$1 s
+	mkdir -p "$d"
+	printf 'node\n' > "$d/targets.txt"
+	case $2 in
+		old) printf 'jogewindows\n' > "$d/lastnode"; touch -d '3 days ago' "$d/lastnode" ;;
+		day) printf 'jogewindows\n' > "$d/lastnode"; touch -d '23 hours ago' "$d/lastnode" ;;
+		new) printf 'jogewindows\n' > "$d/lastnode" ;;
+	esac
+	[ "$3" != none ] || return 0
+	mkdir -p "$d/src/host/a" "$d/src/firmware/x"
+	printf 'one\n' > "$d/src/host/a/b.txt"; printf 'two\n' > "$d/src/firmware/x/y.txt"
+	case $3 in mid) s='90 minutes ago' ;; *) s='3 days ago' ;; esac
+	find "$d/src" -exec touch -d "$s" {} +
+	case $3 in
+		young-dir) touch "$d/src" ;;
+		young-file) touch -d '30 minutes ago' "$d/src/host/a/b.txt" ;;
+	esac
+}
+rm -rf "$RF"; mkdir -p "$RF"
+mkjob s2-p3-gate-g4-build-aaaaaaaa old old          # removed
+mkjob s2-m-old-0a1b2c3d old old                     # removed (digits and letters a-f)
+mkjob s2-p3-gate-g4-mid-9a8b7c6d old mid            # removed: nothing below src is younger than 60 minutes (90 minutes is past the window)
+mkjob s2-p3-gate-g4-fresh-bbbbbbbb old young-dir    # kept: src itself was modified a moment ago (the directory of a job that is in its rsync phase)
+mkjob s2-p3-gate-g4-half-b1b2b3b4 old young-file    # kept: one file deep inside src is 30 minutes old
+mkjob s2-p3-gate-g3-unit-cccccccc new old           # kept: lastnode is fresh
+mkjob s2-p3-gate-g3-day-a1a1a1a1 day old            # kept: lastnode is 23 hours old
+mkjob s2-m-nolast-eeeeeeee none old                 # kept: no lastnode
+mkjob s2-p3-x-abcdef123 old old                     # kept: 9 hex characters
+mkjob s2-p3-x-abcdeg12 old old                      # kept: g is no hex digit
+mkjob s2-p3-x-abcdef1 old old                       # kept: 7 hex characters
+mkjob s2-p3-gate-g4-nosrc-11111111 old none         # kept: nothing to remove
+mkjob kc old old                                    # kept: never kc/
+mkjob run1 old old                                  # kept: never run1
+mkdir -p "$RF/kc/work/kc-g0/run1/m01"; printf 'ref\n' > "$RF/kc/work/kc-g0/run1/m01/m.jsonl"; touch -d '3 days ago' "$RF/kc/work/kc-g0/run1/m01/m.jsonl"   # a reference
+reapfx_list() { (cd "$RF" && find . | LC_ALL=C sort); }
+reapfx_list > "$T/reapfx.before"
+reapfx_run() { ( PATH=$T/reapbin:$PATH; REAPROOT=$RF; export REAPROOT; . host/tools/kc_gate/lib.sh; DRY=0 kc_reap_src ) 2>&1; }
+OUT=$(reapfx_run); RC=$?
+[ "$RC" -eq 0 ] && [ -z "$OUT" ] || die "kc_reap_src over the fixture directories: exit $RC, output '$OUT'"
+reapfx_list > "$T/reapfx.after"
+gone=$(LC_ALL=C comm -23 "$T/reapfx.before" "$T/reapfx.after" | sed -n 's#^\./\([^/]*\)/src$#\1#p' | paste -sd' ')
+[ "$gone" = "s2-m-old-0a1b2c3d s2-p3-gate-g4-build-aaaaaaaa s2-p3-gate-g4-mid-9a8b7c6d" ] || die "kc_reap_src removed the src of '$gone'"
+pass
+# only below the src of those three directories: lastnode and the other files stay, nothing else is touched, nothing is added
+out=$(LC_ALL=C comm -23 "$T/reapfx.before" "$T/reapfx.after" | grep -vE '^\./(s2-m-old-0a1b2c3d|s2-p3-gate-g4-build-aaaaaaaa|s2-p3-gate-g4-mid-9a8b7c6d)/src(/|$)')
+[ -z "$out" ] || die "kc_reap_src removed more than a src tree: $out"
+[ -z "$(LC_ALL=C comm -13 "$T/reapfx.before" "$T/reapfx.after")" ] || die "kc_reap_src added a path"
+for d in s2-m-old-0a1b2c3d s2-p3-gate-g4-build-aaaaaaaa s2-p3-gate-g4-mid-9a8b7c6d; do
+	[ -f "$RF/$d/lastnode" ] && [ -f "$RF/$d/targets.txt" ] && [ ! -e "$RF/$d/src" ] || die "kc_reap_src: $d does not hold lastnode and targets.txt without src"
+done
+for d in s2-p3-gate-g4-fresh-bbbbbbbb s2-p3-gate-g4-half-b1b2b3b4; do
+	[ -f "$RF/$d/src/host/a/b.txt" ] && [ -f "$RF/$d/src/firmware/x/y.txt" ] || die "kc_reap_src touched the young src of $d"
+done
+[ -f "$RF/kc/work/kc-g0/run1/m01/m.jsonl" ] && [ -d "$RF/kc/src" ] && [ -d "$RF/run1/src" ] || die "kc_reap_src touched kc/ or run1"
+pass
+# a second reap finds nothing more to remove
+OUT=$(reapfx_run); RC=$?
+reapfx_list > "$T/reapfx.again"
+[ "$RC" -eq 0 ] && [ -z "$OUT" ] && cmp -s "$T/reapfx.after" "$T/reapfx.again" || die "a second kc_reap_src changed the fixture directories (exit $RC, output '$OUT')"
+pass
+
 # the old stage of a dry run prints the suffixed name
 dry G0 --only 10
 printf '%s\n' "$OUT" | grep -Eq -e '--name s2-p0-old-[0-9a-f]{8} ' || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 10 prints no --name s2-p0-old-<8 hex> "; }
 pass
 
-# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether the reap ran first
+# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether an ssh (the reap) came first.
+# Neither reaps per job (finding TRI-01): kc_jt runs no ssh at all, and the P10 driver runs exactly one reap per invocation, before its first job.
 stub_jt() {  # <root>
 	mkdir -p "$1/host/tools/kc_gate" "$1/host/tools/spikes/kc_timing"
 	cp host/tools/kc_gate/lib.sh "$1/host/tools/kc_gate/lib.sh"
@@ -693,15 +782,16 @@ stub_jt() {  # <root>
 R=$T/jtroot
 stub_jt "$R"
 rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
-OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""' 2>&1); RC=$?
+OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""; kc_jt zz-y "" "echo hi" ""' 2>&1); RC=$?
 [ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_jt with the stub exited $RC"; }
 [ -f "$T/jtlog/zz-x.out" ] || die "kc_jt left no \$LOG/zz-x.out"
 [ "$(cat "$T/args")" != "" ] && grep -Eq -e '--name zz-x-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "kc_jt passed no --name zz-x-<8 hex> to jogelab-test.sh"; }
 grep -qF -e "--name zz-x-$(sfx "$R")" "$T/args" || die "the --name suffix of kc_jt is not the kc_job_suffix of its root"
 printf '%s\n' "$OUT" | grep -qx 'hi' || { printf '%s\n' "$OUT" >&2; die "kc_jt did not print the run output"; }
 printf '%s\n' "$OUT" | grep -qF -e '+ JOGELAB_NODE=jogewindows JOGELAB_CPUS=8 JOGELAB_MEM=9000 host/tools/jogelab-test.sh --name zz-x-' || { printf '%s\n' "$OUT" >&2; die "the echoed kc_jt line does not show the suffixed name"; }
-[ "$(cat "$T/pre")" = yes ] || die "kc_jt ran its job before the kc_reap_src ssh"
-grep -qF -e '-mmin +1440' "$T/ssh.args" || die "kc_jt left no kc_reap_src ssh line"
+[ "$(grep -c . "$T/args")" -eq 2 ] || { cat "$T/args" >&2; die "two kc_jt calls did not start two jobs"; }
+[ ! -s "$T/ssh.args" ] || { cat "$T/ssh.args" >&2; die "kc_jt ran an ssh (a per-job reap races a sibling job in its rsync phase)"; }
+[ "$(cat "$T/pre")" = "$(printf 'no\nno')" ] || die "a kc_jt job saw an ssh before it started"
 pass
 R2=$T/p10root
 stub_jt "$R2"
@@ -710,8 +800,53 @@ rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
 (cd "$R2" && PATH=$T/bin:$PATH bash host/tools/spikes/kc_timing/kc_p10_cluster.sh ops-selftest > /dev/null 2>&1)   # prints FAIL lines for the stub, which is fine
 grep -Eq -e '--name s2-p10-gch-opstest-jogewindows-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "jt() passed no --name s2-p10-gch-opstest-jogewindows-<8 hex>"; }
 grep -qF -e "--name s2-p10-gch-opstest-jogewindows-$(sfx "$R2")" "$T/args" || die "the --name suffix of jt() is not the kc_job_suffix of its root"
-[ -s "$T/pre" ] && ! grep -qx no "$T/pre" || die "jt() ran a job before the kc_reap_src ssh"
-grep -qF -e '-mmin +1440' "$T/ssh.args" || die "jt() left no kc_reap_src ssh line"
+[ "$(grep -c . "$T/args")" -eq 2 ] || { cat "$T/args" >&2; die "ops-selftest did not start two jobs (jogewindows, macstudio)"; }
+[ "$(grep -c . "$T/ssh.args")" -eq 1 ] || { cat "$T/ssh.args" >&2; die "kc_p10_cluster.sh ran $(grep -c . "$T/ssh.args") ssh lines for two jobs, want exactly one reap"; }
+[ "$(cat "$T/pre")" = "$(printf 'yes\nyes')" ] || die "a job of kc_p10_cluster.sh started before the reap ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" && grep -qF -e '-mmin -60' "$T/ssh.args" || die "kc_p10_cluster.sh left no kc_reap_src ssh line"
+pass
+
+# kc_gate.sh calls kc_reap_src exactly once per run (finding TRI-01): after the argument checks, before the first stage, once for all gates of an "all" run and
+# never under --dry-run. The stub ssh at the top of this file logs every ssh in $T/gate-ssh.log; the fixture stage inputs of gate G0 fails when the log is
+# still empty, so a PASS of G0 also proves that the reap came before the first stage.
+GL=$T/gate-ssh.log
+FR=$T/fx_reap
+fixture "$FR" 'stage_G0_inputs() { if [ -s "'"$GL"'" ]; then echo "x [ok]"; else echo "x [FAIL: no reap before the first stage]"; fi; }'
+for s in build unit vectors sweep recorded aarch64 lint; do echo "stage_G1_$s() { echo \"x [ok]\"; }"; done > "$FR/g1.sh"
+: > "$GL"
+run "$FR" G0
+expect "reap before the first stage of G0" "GATE G0: PASS" 0
+[ "$(grep -c . "$GL")" -eq 1 ] || { cat "$GL" >&2; die "kc_gate.sh G0 ran $(grep -c . "$GL") ssh lines, want exactly one reap"; }
+for w in jogelab 'BatchMode=yes' '-mmin +1440' '-mmin -60' 'rm -rf'; do
+	grep -qF -e "$w" "$GL" || { cat "$GL" >&2; die "the ssh line of the kc_gate.sh reap holds no '$w'"; }
+done
+pass
+: > "$GL"
+run "$FR" G0 --only 2
+[ "$RC" -eq 0 ] && [ "$(grep -c . "$GL")" -eq 1 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh G0 --only 2: exit $RC, $(grep -c . "$GL") ssh lines, want exit 0 and one reap"; }
+pass
+# two gates, one reap: G0 and G1 both run (and pass) before G2 has no script
+: > "$GL"
+run "$FR" all
+[ "$RC" -eq 1 ] && [ "$(last)" = "GATE G2: FAIL (build)" ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh all over the G0 and G1 fixtures: exit $RC, last line '$(last)'"; }
+printf '%s\n' "$OUT" | grep -qx "GATE G0: PASS$KSUF" && printf '%s\n' "$OUT" | grep -qx "GATE G1: PASS$KSUF" || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh all did not pass G0 and G1"; }
+[ "$(grep -c . "$GL")" -eq 1 ] || { cat "$GL" >&2; die "kc_gate.sh all ran $(grep -c . "$GL") ssh lines for two gates, want exactly one reap"; }
+pass
+# a usage or argument error exits before the reap
+: > "$GL"
+for a in "G9" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
+	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$FR $GATE $a 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh $a: exit $RC, want 2"; }
+done
+[ ! -s "$GL" ] || { cat "$GL" >&2; die "kc_gate.sh reaped before an argument error"; }
+pass
+# --dry-run: no ssh at all, for one gate and for all
+: > "$GL"
+dry G0 --only 1,2
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 1,2: exit $RC"; }
+dry all
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "dry all: exit $RC"; }
+[ ! -s "$GL" ] || { cat "$GL" >&2; die "kc_gate.sh --dry-run ran an ssh (the reap)"; }
 pass
 
 

@@ -20,6 +20,8 @@
 #   GATE_TOOLS (environment) is the directory of jogelab-py.sh and jogelab-shard.sh (default: tools/ beside the worktrees); GCH_FW_DIR (environment)
 #               is the firmware directory of gate GCH. Both are printed at the top like the KC_* variables when set.
 #   JOGELAB_NODE (environment, default jogewindows) is the node of the C++ jobs; kc_jt (lib.sh) fills CPUS and MEM from one table.
+#   Before the first stage (never under --dry-run) the dispatcher calls kc_reap_src of lib.sh once: one ssh that deletes the old source copies of
+#   finished job directories on the cluster (24 hours past the last start, nothing below src modified in the last 60 minutes). kc_jt reaps nothing.
 #   Test knobs (KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, KC_G2_MIN_SCENARIOS, KC_GCH_QEMU, KC_SWEEP_SCALE) are honoured only with KC_GATE_TEST=1;
 #   without it the dispatcher prints "gate: ignoring test knob <name>" and runs normally. Every active KC_* variable is printed at the top.
 #               With a test knob active every "GATE <id>: PASS..." line (and "GATE all: PASS") ends with " (test knobs active: <names>, not a verdict)".
@@ -99,6 +101,11 @@ export GATE_PREFIX=$GP GP
 export JOGELAB_NODE=${JOGELAB_NODE:-jogewindows}
 LOG=$(mktemp -d "${TMPDIR:-/tmp}/kc-gate.XXXXXX") || exit 2
 echo "gate: job prefix $GP, tables and job output in $LOG"
+
+# The one reap of old job source copies of a run (kc_reap_src of lib.sh): serial, before the first stage, so before any job. kc_jt reaps nothing,
+# because a reap between two jobs of a parallel stage (g3.sh, g4.sh start several side by side) could remove the src of a sibling job that is
+# still in its rsync phase. A --dry-run prints commands only and never reaches the cluster.
+[ "$DRY" = 1 ] || kc_reap_src
 
 want() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 KC_CUR_STAGE=""
