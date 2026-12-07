@@ -3,7 +3,8 @@
 Branch `s3-gate`, files `host/tools/kc_gate/g4.sh`, `g4_inputs.sh`, `g4_pi.sh`, `g4_run.sh`, `g4_compare.sh`, `g4_therm.sh`, the G4 checks of
 `test_gate.sh`. Gate G4 compares the config phase of the 32 scenarios (`c00`-`c04`, `m01`-`m20`, `w1` and its six variants) with the references. Every
 judge is a pure function of a lines file and is fed canned text by `test_gate.sh`; the helper scripts run only inside cluster jobs. Status at the end
-of G.5: the branch run passes, the first merged-tree run does NOT (see `## Open`).
+of G.5: the branch run passes and the first merged-tree run passes (`kc_gate.sh G4 --track m` ends `GATE G4: PASS`, no `partial`, on tree `c41fe8a`; section 2);
+nothing is open (`## Open`).
 
 ## 1. Frozen interfaces as built
 
@@ -76,22 +77,38 @@ line), then per scenario the `norm` exit status, the compare exit status, the fa
 
 ## 2. Measured numbers
 
-First merged-tree run `kc_gate.sh G4 --track m` (output `host/test/kc/out/g4-merged.txt`, gitignored; 507 s wall, ending in `GATE G4: FAIL (run)` at
-stage 5). Stages 6 to 11 were then run one by one with `--only` for the diagnosis (`g4-merged-rest.txt`, `g4-merged-only-7.txt`, `-8`, `-9`, `-10-11`).
+Merged-tree run `kc_gate.sh G4 --track m` on the committed tree `c41fe8a` (output `host/test/kc/out/g4-merged.txt`, gitignored; 375 s wall), ending in
+`GATE G4: PASS`: no `partial` (`grep -c partial` prints 0), no `[FAIL`, `g4 run <id>: ... startable=true [ok]` for all 32 ids, the canary line,
+`g4 compare: 32 of 32 scenarios equal [ok]`, `g4 labels: 235 reference labels, all in the table [ok]`, `g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]`
+and the three thermistor lines (`heater_bed` 12005/32303, `extruder` 652/32332, `bare1` 1290/32303), `g4 san unit: 335 passed ...`, `g4 san run c00 [ok]`,
+`g4 san run m01 [ok]`, and the shared `paths` (`paths head c41fe8a...`) and `old` lines (ph_tests 35839, gcode_rt_tests 8750, the RatOS differential 936, the synthetic gcode_rt differential
+106, cfg_tests 34169, `ctest` total 9, no `ph::kc` symbol, 249 kc compile commands).
 
-- Stages 1 to 4 pass: 32 scenarios, 32 refs.sha256 keys, manifest 0 unkeyed 0 missing 0 stale, 32 private homes. Unit groups core 74, mcu 72, motion
-  82, io 61, misc 46; total `<T>` = 335 tests in five groups (the list job's `core_` count, 74, equals the core group). Labels: 235 reference labels,
-  all in the table. Sanitizer unit build: 335 passed.
-- Marker `k` of `config_end` (Q3, expected 1): 1 on `m01` (and on the 19 other one-MCU scenarios), as `meta.json` and the `k` channel of `kc_cmp` say;
-  `c00` stops before its `config_end` row (k=0 in its partial output).
-- Stage 5 line of `m01`: `g4 run m01: objects=45 settings=98 events=202 k=1 startable=true [ok]` (identical for `m01`-`m20`). The contract's
-  figure of 36 `load_object` rows for `m01` is stale: the reference holds 45 and `kc_cmp` reports `obj 45/45`. `c00` has no stage 5 pass line (see Open);
-  its partial output holds m=45, m2=2, e=1049, cfg=904, obj=278 (the counts of contract section 8.2 for m, m2, cfg and obj already agree).
-- `m01` compare block: m 21/21, m2 absent on both, e 202/202, k 1/1, cfg 98/98, obj 45/45, then the verdict line: 7 `kc_cmp` lines per one-MCU
-  scenario. A two-MCU block has the same 7 lines (the m2 line holds `n/n` instead of `absent on both`); it was not measured on a passing `c00`.
-- Job `Elapsed` (Slurm): `-build` 00:01:02, `-runbuild` 00:01:15, `-unit` 00:01:27 (stages 2 and 3), `-pi` 00:00:02 (stage 4, noble sandbox),
-  `-run` 00:01:16 (stage 5), `-compare` 00:00:12 (stage 6; the stage in 37 s with the dispatcher). Stage 7 alone 33 s, stage 8 alone 54 s, stage 9
-  alone 404 s (the sanitizer build dominates), stages 10 and 11 alone 442 s. Branch run (`s3-gate`, `--branch`): 959 s, `GATE G4: PASS (partial: ...)`.
+History of the first merged-tree runs, for the record: the first run failed at stage 5 (12 owner-chain scenarios, `GCodeRequestQueue._flush_notification:
+plan 4`, a shell that threw for an empty request queue: fixed on the io track by `ee4e7b4`, merged here as `d5fa514`); a rerun after that fix passed stage 5 and failed
+at stage 6 on rule P2 (`config_stepper ... invert_step=-1` against `4294967295`: the reference holds the Python int of the command text, `kc_run` the 32-bit
+value decoded from the payload, the payload bytes being equal): fixed by contract Changes 65 in `host/tools/kc_cmp/rules.py` (commit `c41fe8a`, section 3).
+
+- Stage 5 lines: `g4 run c00: objects=278 settings=904 events=1100 k=1 startable=true [ok]` (also `c02`, `c03` and the seven `w1` ones); `c01`
+  `objects=278 settings=905 events=1100`, `c04` `objects=279 settings=908 events=1103`; `g4 run m01: objects=45 settings=98 events=202 k=1 startable=true
+  [ok]` (identical for `m01`-`m20`). The marker `k` of `config_end` (Q3, expected 1) is 1 on all 32 scenarios. The contract's pinned facts for `c00`
+  (904 `settings.jsonl` lines, 278 `objects.jsonl` rows) and for `m01` (98 settings, 21 class-C lines) are met.
+- `m01` wording: `objects=45` counts every row of `objects.jsonl` (every registered object; `kc_cmp obj 45/45`), while the contract's "36 `load_object`
+  rows" counts only the `load_object` rows of the E channel (36 in the reference and in the `kc_run` output, read with `grep -c` on both files). The two
+  numbers are different counts and both hold; the contract's figure is not stale.
+- Totals: unit groups core 74, mcu 72, motion 82, io 61, misc 46; `<T>` = 335 tests in five groups (the list job's `core_` count, 74, equals the core group);
+  the sanitizer unit build runs the same 335. `<n>` labels: 235.
+- `kc_cmp` lines per compare block: 7 for a two-MCU id (`c00`: `m C 45/45`, `m2 C 2/2`, `e cut 1100/1100`, `k cut 1/1`, `cfg 904/904`, `obj 278/278`, the
+  verdict `kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config`) and 7 for a one-MCU id (`m01`: `m C 21/21`, `m2 absent on both`, `e cut 202/202`,
+  `k cut 1/1`, `cfg 98/98`, `obj 45/45`, the verdict without `m2`), all 32 blocks measured. `c04` reads `m C 46/46`,
+  `e cut 1103/1103`, `cfg 908/908`, `obj 279/279`.
+- Wall time of the whole run: 375 s (the per-name build directories on the cluster were warm, see below). Job `Elapsed` (Slurm) and the stage wall from job
+  start to the next stage's first job, warm: stage 1 `-inputs` 12 s (stage 42 s); stage 2 `-build` 6 s and `-runbuild` 3 s (32 s); stage 3 `-unit` 6 s
+  (17 s); stage 4 `-pi` 2 s (24 s); stage 5 `-run` 2 s (13 s); stage 6 `-compare` 27 s (41 s); stage 7 `-labels` 0 s and `./kc_run --list-labels` 1 s
+  (45 s); stage 8 thermistor unit 2 s and `-therm` 0 s (37 s); stage 9 `-san` 12 s and `-sanrun` 7 s (56 s); stage 10 (28 s, with the numerics lint job
+  1 s); stage 11 `old` 28 s (29 s). The first merged-tree run (cold build directories) took: `-build` 1:02, `-runbuild` 1:15, `-unit` 1:27, stage 9
+  alone 404 s (the sanitizer build dominates), stages 10 and 11 alone 442 s; a new job name starts from a cold build directory. Branch run (`s3-gate`, `--branch`, cold):
+  959 s, `GATE G4: PASS (partial: ...)`.
 
 ## 3. Deviations from the contract
 
@@ -116,25 +133,13 @@ stage 5). Stages 6 to 11 were then run one by one with `--only` for the diagnosi
      real gate run, so a half-up cluster must not hang it).
 5. `g4_branch_needs` and the partial note texts above (`g4 <label> needs <tracks>`) as printed in section 1.
 6. The helper scripts are `g4_inputs.sh`, `g4_pi.sh`, `g4_run.sh`, `g4_compare.sh`, `g4_therm.sh` (contract 8.2 names the stages, not the files).
+7. Rule P2 of `kc_cmp` (not a gate script; contract Changes 65, found by the first merged-tree run): for a record whose reference side is `py` true,
+   `kc_cmp compare` compares each integer argument as value mod 2^32 on both sides, so the reference's `invert_step=-1` equals the decoded `4294967295`;
+   names, argument names, their order, non-integer values and `py` false records stay exact, and P1 (payload bytes) still runs first.
+   `host/tools/kc_cmp/rules.py` with tests in `test_cmp_cli.py` (commit `c41fe8a`); `kc_cmp` is not keyed in `refs.sha256`, so no re-key.
 
 ## Open
 
-The first merged-tree run fails at stage 5 (`GATE G4: FAIL (run)`): 12 of the 32 scenarios (`c00`-`c04` and the seven `w1` ones: the owner config chain, which has fan sections; none of the 20
-bare `m` ones does) end in the same error before their `config_end` row.
-
-```
-g4 run c00 [FAIL: kc_run exit 4: Internal error during connect: GCodeRequestQueue._flush_notification: plan 4]
-(the same line for c01, c02, c03, c04, w1, w1_cost2, w1_gap0.02, w1_gap0.5, w1_gap2.0, w1_r2f0.5, w1_r2f2.5)
-```
-
-Stage 6 run on its own then reports `g4 compare [FAIL: 20 of 32 scenarios equal]`: `m01`-`m20` are equal, the 12 others print
-`kc_cmp: malformed input: got e.jsonl has no config_end row` (exit 4, the `norm` exit status is 0). Stage 9 alone: `g4 san [FAIL: san run c00 exit 4:
-kc_run: c00 FAIL: Internal error during connect: GCodeRequestQueue._flush_notification: plan 4]` and `g4 san run m01 [ok]`. Stages 7, 8 (the thermistor
-lines read the partial `c00` copy, so they are not yet meaningful), 10 and 11 pass on their own.
-
-Diagnosis (owner: the io track, `host/src/kc/io/output_pin.cpp`, `GCodeRequestQueue::flush_notification`): the constructor registers the method as an
-MCU flush callback, as `output_pin.py` does; during connect the input shaper's `connect` (`update_input_shaping`) calls `ToolHead::flush_step_generation`, which
-reaches `McuModel::flush_moves` (real code, motion and mcu tracks), which runs every flush callback. The Klipper body returns at once when its request
-queue is empty (it always is before the cut), but the shell throws `NotPortedError` unconditionally. The fix belongs to io: return when the queue is
-empty and keep the throw only for a non-empty queue. Further connect-phase shells may show up behind this one; the gate prints them one per scenario.
-Nothing of the gate's own scripts failed, so no gate script was changed for this.
+Nothing of Step 3 is open: the merged-tree run passes, and the two defects it found are fixed (the io flush shell by `ee4e7b4`, rule P2 by Changes 65,
+section 3 item 7). The verdict is the one of tree `c41fe8a`; the note itself is a docs-only commit after it, after which only the `paths` stage is rerun
+(`KG G4 --track p3 --branch --only 10`).
