@@ -13,9 +13,16 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 using namespace ph::kc;
+
+// the registered callbacks capture `this`: none of these objects may be copied or moved
+static_assert(!std::is_copy_constructible_v<McuTrsync> && !std::is_move_constructible_v<McuTrsync>, "McuTrsync must not be copied or moved");
+static_assert(!std::is_copy_assignable_v<McuTrsync> && !std::is_move_assignable_v<McuTrsync>, "McuTrsync must not be assigned");
+static_assert(!std::is_copy_constructible_v<TriggerDispatch> && !std::is_move_constructible_v<TriggerDispatch>, "TriggerDispatch must not be copied or moved");
+static_assert(!std::is_copy_assignable_v<TriggerDispatch> && !std::is_move_assignable_v<TriggerDispatch>, "TriggerDispatch must not be assigned");
 
 namespace {
 

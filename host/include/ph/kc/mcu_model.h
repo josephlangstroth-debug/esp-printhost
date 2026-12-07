@@ -136,6 +136,10 @@ private:
 class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry
 public:
     McuTrsync(McuModel& mcu, chelper::TrDispatch& dispatch);   // create_oid, alloc_command_queue, register_config_callback, klippy:shutdown handler "MCU_trsync._shutdown" (shell, plan 4); the callback does config_trsync, the restart trsync_start, five lookups on its own queue (the fourth a query lookup), three unqueued tag lookups and trdispatch_mcu_alloc (F1 5.3)
+    McuTrsync(const McuTrsync&) = delete;                     // the registered callbacks capture `this`
+    McuTrsync(McuTrsync&&) = delete;
+    McuTrsync& operator=(const McuTrsync&) = delete;
+    McuTrsync& operator=(McuTrsync&&) = delete;
     McuModel& get_mcu();
     int get_oid() const;
     uint32_t get_command_queue() const;
@@ -158,6 +162,10 @@ private:
 class TriggerDispatch {      // mcu.py:226-285
 public:
     explicit TriggerDispatch(McuModel& mcu);      // trdispatch_alloc (chelper::TrDispatch), then McuTrsync(mcu, *this): oid, command queue, callback, klippy:shutdown handler "MCU_trsync._shutdown"
+    TriggerDispatch(const TriggerDispatch&) = delete;                // its McuTrsync callbacks capture the McuTrsync address and reference trdispatch_
+    TriggerDispatch(TriggerDispatch&&) = delete;
+    TriggerDispatch& operator=(const TriggerDispatch&) = delete;
+    TriggerDispatch& operator=(TriggerDispatch&&) = delete;
     int get_oid() const; uint32_t get_command_queue() const;
     // the per-MCU trsync lookup (mcu.py:240-255): the McuTrsync whose MCU is the stepper's, else a NEW McuTrsync for that MCU (own oid, command queue, config callback
     // and klippy:shutdown handler, appended to the list), then McuTrsync::add_stepper; ConfigError("Multi-mcu homing not supported on multi-mcu shared axis") when a
@@ -168,13 +176,16 @@ public:
     [[noreturn]] void wait_end(double home_end_time);   // NotPortedError("TriggerDispatch.wait_end: plan 3")
     [[noreturn]] void stop();                           // NotPortedError("TriggerDispatch.stop: plan 3")
 private:
-    McuModel& mcu_;
     chelper::TrDispatch trdispatch_;                    // declared BEFORE the trsyncs: they reference it and die first
     std::vector<std::unique_ptr<McuTrsync>> trsyncs_;
 };
 class McuEndstop : public PinObject {            // mcu.MCU_endstop (mcu.py:287-353)
 public:
     McuEndstop(McuModel& mcu, KcPinParams& params);   // create_oid FIRST, register_config_callback, THEN TriggerDispatch (oid N endstop, N + 1 trsync)
+    McuEndstop(const McuEndstop&) = delete;                    // the registered callback captures `this`
+    McuEndstop(McuEndstop&&) = delete;
+    McuEndstop& operator=(const McuEndstop&) = delete;
+    McuEndstop& operator=(McuEndstop&&) = delete;
     McuModel& get_mcu(); void add_stepper(McuStepper& stepper); std::vector<McuStepper*> get_steppers() const;
     // _build_config (callback): config_endstop oid=%d pin=%s pull_up=%d; add_config_cmd("endstop_home oid=%d clock=%d ... trsync_oid=0 trigger_reason=0", on_restart=True); two lookups on the trsync queue
     [[noreturn]] void home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true);   // NotPortedError plan 3; home_wait, query_endstop likewise
@@ -184,6 +195,10 @@ public:
 class McuDigitalOut : public PinObject {         // mcu.MCU_digital_out (mcu.py:355-396)
 public:
     McuDigitalOut(McuModel& mcu, KcPinParams& params);   // registers its callback; start = shutdown = invert; max_duration 2.
+    McuDigitalOut(const McuDigitalOut&) = delete;              // the registered callback captures `this`
+    McuDigitalOut(McuDigitalOut&&) = delete;
+    McuDigitalOut& operator=(const McuDigitalOut&) = delete;
+    McuDigitalOut& operator=(McuDigitalOut&&) = delete;
     McuModel& get_mcu(); void setup_max_duration(double max_duration);
     void setup_start_value(double start_value, double shutdown_value);   // mcu.py:370
     // _build_config: texts and order of F1 5.3: pins.error "Pin with max duration must have start value equal to shutdown value" / "Digital pin max duration too large", request_move_queue_slot, create_oid, config_digital_out, update_digital_out (on_restart), alloc_command_queue, lookup_command("queue_digital_out oid=%c clock=%u on_ticks=%u")
@@ -202,6 +217,10 @@ private:
 class McuPwm : public PinObject {                // mcu.MCU_pwm (mcu.py:398-483)
 public:
     McuPwm(McuModel& mcu, KcPinParams& params);
+    McuPwm(const McuPwm&) = delete;                            // the registered callback captures `this`
+    McuPwm(McuPwm&&) = delete;
+    McuPwm& operator=(const McuPwm&) = delete;
+    McuPwm& operator=(McuPwm&&) = delete;
     McuModel& get_mcu(); void setup_max_duration(double max_duration);
     void setup_cycle_time(double cycle_time, bool hardware_pwm = false);
     void setup_start_value(double start_value, double shutdown_value);   // mcu.py:419
@@ -225,6 +244,10 @@ private:
 class McuAdc : public PinObject {                // mcu.MCU_adc (mcu.py:485-541)
 public:
     McuAdc(McuModel& mcu, KcPinParams& params);
+    McuAdc(const McuAdc&) = delete;                            // the registered callback captures `this`
+    McuAdc(McuAdc&&) = delete;
+    McuAdc& operator=(const McuAdc&) = delete;
+    McuAdc& operator=(McuAdc&&) = delete;
     McuModel& get_mcu();
     void setup_adc_sample(double sample_time, int sample_count, double minval = 0., double maxval = 1., int range_check_count = 0);   // mcu.py:499: sample_count is required
     void setup_adc_callback(double report_time, std::function<void(double read_time, double read_value)> callback);

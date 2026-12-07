@@ -58,7 +58,7 @@ void McuTrsync::set_home_end_time(double) { throw NotPortedError("MCU_trsync.set
 
 void McuTrsync::stop() { throw NotPortedError("MCU_trsync.stop", 3); }
 
-TriggerDispatch::TriggerDispatch(McuModel& mcu) : mcu_(mcu) { trsyncs_.push_back(std::make_unique<McuTrsync>(mcu, trdispatch_)); }
+TriggerDispatch::TriggerDispatch(McuModel& mcu) { trsyncs_.push_back(std::make_unique<McuTrsync>(mcu, trdispatch_)); }
 
 int TriggerDispatch::get_oid() const { return trsyncs_.front()->get_oid(); }
 
