@@ -9,6 +9,8 @@ inline constexpr const char* PrinterHeatersTurnOffAllHeaters = "PrinterHeaters.t
 inline constexpr const char* PrinterHeatersCmdTURNOFFHEATERS = "PrinterHeaters.cmd_TURN_OFF_HEATERS";
 inline constexpr const char* PrinterHeatersCmdM105 = "PrinterHeaters.cmd_M105";
 inline constexpr const char* PrinterHeatersCmdTEMPERATUREWAIT = "PrinterHeaters.cmd_TEMPERATURE_WAIT";
+inline constexpr const char* HelperTemperatureDiagnosticsInit = "HelperTemperatureDiagnostics.__init__";
+inline constexpr const char* QueryADCCmdQUERYADC = "QueryADC.cmd_QUERY_ADC";
 inline constexpr const char* const kLabelsIo[] = { PrinterHeatersLoadConfig, PrinterHeatersHandleReady, PrinterHeatersTurnOffAllHeaters, PrinterHeatersCmdTURNOFFHEATERS,
-    PrinterHeatersCmdM105, PrinterHeatersCmdTEMPERATUREWAIT };
+    PrinterHeatersCmdM105, PrinterHeatersCmdTEMPERATUREWAIT, HelperTemperatureDiagnosticsInit, QueryADCCmdQUERYADC };
 }  // namespace ph::kc::lbl

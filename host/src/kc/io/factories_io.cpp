@@ -2,6 +2,7 @@
 // The io track's rows and hooks of the factory table (contract 4.3, D3): the heaters row and the thermal sensor rows of contract 6.3 (Changes 17 (b) for the unit
 // texts). The rows of the fans, output pins, adxl345 and the TMC drivers are added by the tasks that port them.
 #include <ph/kc/module.h>
+#include "adc_temperature.h"
 #include "heaters.h"
 #include "sensors.h"
 
@@ -9,6 +10,7 @@ namespace ph::kc {
 
 void register_io_factories(FactoryTable& t) {
     t.add(FactoryEntry{"heaters", UnitStatus::Implemented, &heaters_load_config, nullptr, "PrinterHeaters"});
+    t.add(FactoryEntry{"query_adc", UnitStatus::Implemented, &query_adc_load_config, nullptr, "QueryADC"});
     t.add(FactoryEntry{"adc_temperature", UnitStatus::Implemented, &adc_temperature_load_config, nullptr, "PrinterADCtoTemperature"});
     t.add(FactoryEntry{"temperature_mcu", UnitStatus::Implemented, &temperature_mcu_load_config, nullptr, "PrinterTemperatureMCU"});
     t.add(FactoryEntry{"temperature_host", UnitStatus::Stub, &temperature_host_load_config, nullptr, "TemperatureHost"});

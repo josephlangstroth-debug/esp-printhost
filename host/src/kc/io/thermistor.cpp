@@ -3,6 +3,7 @@
 // adc_temperature.py:36. Every division goes through py_div (a zero divisor is Python's ZeroDivisionError), every real power, root, logarithm and
 // exponential through pynum, in the left-to-right operation order of the Python (F2b 3.5).
 #include "thermistor.h"
+#include <ph/kc/errors.h>
 #include <ph/kc/pynum.h>
 #include <algorithm>
 
@@ -78,6 +79,8 @@ double Thermistor::calc_adc(double temp) const {
     double r = py_exp(ln_r) + inline_resistor_;
     return py_div(r, pullup_ + r);
 }
+
+double Thermistor::calc_temp(double) const { throw NotPortedError("Thermistor.calc_temp", 4); }
 
 std::array<ThermPoint, 3> sorted_points(std::array<ThermPoint, 3> pts) {
     std::stable_sort(pts.begin(), pts.end(), point_less);

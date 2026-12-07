@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Thermistor numerics of K/extras/thermistor.py (contract 7, F2b 3.5) through pynum: the Steinhart-Hart coefficients, calc_adc, the tuple
-// sort of CustomThermistor and the min/max ADC pair of PrinterADCtoTemperature.setup_minmax. calc_temp (runtime) is plan 4's.
+// sort of CustomThermistor and the min/max ADC pair of PrinterADCtoTemperature.setup_minmax. calc_temp (runtime) is a plan 4 shell.
 #pragma once
 #include <array>
 #include <functional>
@@ -17,6 +17,8 @@ public:
     void setup_coefficients_beta(double t1, double r1, double beta);
     // thermistor.py:56-69
     double calc_adc(double temp) const;
+    // thermistor.py:49-55 (runtime, contract 6.3): a shell until plan 4, throws NotPortedError("Thermistor.calc_temp", 4)
+    [[noreturn]] double calc_temp(double adc) const;
     double c1() const { return c1_; }
     double c2() const { return c2_; }
     double c3() const { return c3_; }
