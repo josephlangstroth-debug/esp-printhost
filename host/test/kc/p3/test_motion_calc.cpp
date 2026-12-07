@@ -23,7 +23,9 @@ std::string what_of(const std::function<void()>& f) {
 KC_TEST(motion_calc_step_maths) {   // F2a 4.1, 4.2: x 40/12800, z 4/12800, extruder 5.57/12800; K/stepper.py:262-266 multiplies g1/g2 one pair at a time from 1.
   KC_CHECK_BITS_EQ(gear_ratio_product(PyVal::tuple({})), 1.0);
   KC_CHECK_BITS_EQ(gear_ratio_product(PyVal::tuple({PyVal::tuple({PyVal::real(2.0), PyVal::real(1.0)}), PyVal::tuple({PyVal::real(3.0), PyVal::real(2.0)})})), 3.0);
-  KC_CHECK_BITS_EQ(steps_per_rotation(200, 64, 1.0), 12800.0);
+  KC_CHECK_BITS_EQ(steps_per_rotation("stepper_x", 200, 64, 1.0), 12800.0);
+  KC_CHECK_BITS_EQ(steps_per_rotation("stepper_x", 3037000499LL, 3037000499LL, 1.0), static_cast<double>(3037000499LL * 3037000499LL));   // the largest square that still fits an int64_t
+  KC_CHECK_EQ(what_of([] { steps_per_rotation("stepper_x", 4611686018427387904LL, 4, 1.0); }), std::string("Option 'full_steps_per_rotation' times option 'microsteps' is too large in section 'stepper_x'"));   // MS-02: 2^62 * 4 overflows (Python: an exact big int, no real config)
   KC_CHECK_BITS_EQ(step_dist(40.0, 12800.0), 0.003125); KC_CHECK_BITS_EQ(step_dist(4.0, 12800.0), 0.0003125); KC_CHECK_BITS_EQ(step_dist(5.57, 12800.0), 0.00043515625);
 }
 KC_TEST(motion_calc_homing_positive_dir) {   // K/stepper.py:342-361; texts F2a 7.1

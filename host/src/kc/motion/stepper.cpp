@@ -217,7 +217,7 @@ std::pair<double, double> parse_step_distance(Config& config, bool units_in_radi
     if (full_steps % 4) throw ConfigError("full_steps_per_rotation invalid in section '" + config.get_name() + "'");
     // parse_gear_ratio (stepper.py:260-266): the absent option records the tuple ()
     const PyVal gear_ratio = config.getlists("gear_ratio", Dflt(PyVal::tuple({})), {":", ","}, 2, ElemKind::Float);
-    return {rotation_dist, mcalc::steps_per_rotation(full_steps, microsteps, mcalc::gear_ratio_product(gear_ratio))};
+    return {rotation_dist, mcalc::steps_per_rotation(config.get_name(), full_steps, microsteps, mcalc::gear_ratio_product(gear_ratio))};
 }
 
 }  // namespace

@@ -10,8 +10,9 @@ namespace ph::kc::mcalc {
 
 // K/stepper.py:259-266 parse_gear_ratio: `pairs` is a tuple of 2-tuples; result = 1.0, then result *= g1 / g2 pair by pair.
 double gear_ratio_product(const PyVal& pairs);
-// K/stepper.py:290: full_steps * microsteps (integers) times gearing.
-double steps_per_rotation(int64_t full_steps, int64_t microsteps, double gearing);
+// K/stepper.py:290: full_steps * microsteps (integers) times gearing. Python multiplies exact big integers; a product that does not fit an int64_t (an absurd microsteps or
+// full_steps_per_rotation: no real config reaches it) is a ConfigError naming the section and the two options instead of signed overflow (deviation, motion note).
+double steps_per_rotation(const std::string& section, int64_t full_steps, int64_t microsteps, double gearing);
 // step distance = rotation_dist / steps_per_rot.
 double step_dist(double rotation_dist, double steps_per_rot);
 // K/stepper.py:342-354: the inferred homing_positive_dir; throws ConfigError "Unable to infer homing_positive_dir in section '<s>'".
