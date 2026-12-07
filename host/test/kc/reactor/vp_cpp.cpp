@@ -10,8 +10,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <iostream>
-#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -40,7 +38,7 @@ static int run(int argc, char** argv) {
         std::string tag, t0s, rtfs, eofs;
         int sid, rounding, reg0, nch;
         h >> tag >> sid >> t0s >> rtfs >> rounding >> eofs >> reg0 >> nch;
-        if (tag != "SCN") { std::fprintf(stderr, "bad spec line %zu\n", i); return 3; }
+        if (h.fail() || tag != "SCN" || nch < 0) { std::fprintf(stderr, "bad spec line %zu\n", i); return 3; }
         double t0 = hx(t0s), rtf = hx(rtfs), eof = hx(eofs);
         std::vector<FeedChunk> chunks;
         for (int k = 0; k < nch; k++) {
@@ -49,6 +47,7 @@ static int run(int argc, char** argv) {
             std::string ctag, ats;
             int len;
             c >> ctag >> ats >> len;
+            if (c.fail() || len < 0) { std::fprintf(stderr, "bad spec line %zu\n", i); return 3; }
             chunks.push_back(FeedChunk{hx(ats), std::string((size_t)len, 'A')});
         }
         VirtualClock clock(t0);

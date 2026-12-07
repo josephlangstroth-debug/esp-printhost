@@ -253,6 +253,8 @@ g3_vp_stage() {
 		g3_job jogewindows "${GP}g3-vp" kc_vp_run "$G3_VP_RUN"
 		return 0
 	fi
+	# a stale spec.txt, py.txt or feat.txt of an earlier run must never be reused: the fetch below refills the directory
+	rm -rf "$ROOT/host/test/kc/golden/vpoll"
 	kc_noble --name "${GP}g3-vpy" --cpus 2 --time 10 --fetch "vpoll:$ROOT/host/test/kc/golden/vpoll" -- "$G3_VPY_RUN" > "$o" 2>&1
 	rc=$?
 	if [ "$rc" -ne 0 ]; then
