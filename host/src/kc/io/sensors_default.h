@@ -2,8 +2,8 @@
 // The embedded default-sensor table: the text of K/extras/temperature_sensors.cfg as the private store PrinterHeaters reads its
 // default sections from (K/extras/heaters.py:253-263, the 11 module sections and the 8 default thermistors).
 #pragma once
-#include <ph/cfg/store.h>
-#include <ph/cfg/wrapper.h>
+#include "ph/cfg/store.h"
+#include "ph/cfg/wrapper.h"
 
 #include <memory>
 #include <string>

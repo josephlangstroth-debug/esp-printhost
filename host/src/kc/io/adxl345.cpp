@@ -2,7 +2,7 @@
 // K/extras/adxl345.py and the config-phase half of K/extras/bulk_sensor.py; see adxl345.h.
 #include "adxl345.h"
 
-#include <ph/cfg/modules.h>
+#include "ph/cfg/modules.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/units/webhooks.h>

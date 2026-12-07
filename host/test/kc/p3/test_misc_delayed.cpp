@@ -2,7 +2,7 @@
 // [delayed_gcode NAME] sections (K/extras/delayed_gcode.py:10-24; F2c 3.5, 7.3, 0.11; contract 4.16 A1, A2, 6.4 row delayed_gcode).
 #include "../kctest.h"
 #include "p3_testenv.h"
-#include <ph/gcode_rt/registry.h>
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/module.h>
 #include <ph/kc/events.h>

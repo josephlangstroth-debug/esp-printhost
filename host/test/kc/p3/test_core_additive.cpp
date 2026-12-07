@@ -3,8 +3,8 @@
 // connect and ready handlers, and CommandRegistry reports register, take and put to a listener.
 #include "../kctest.h"
 #include "p3_testenv.h"
-#include <ph/gcode_rt/registry.h>
-#include <ph/gcode_rt/runtime.h>
+#include "ph/gcode_rt/registry.h"
+#include "ph/gcode_rt/runtime.h"
 #include "ph/cfg/modules.h"
 #include "ph/cfg/specs.h"
 #include "ph/cfg/wrapper.h"

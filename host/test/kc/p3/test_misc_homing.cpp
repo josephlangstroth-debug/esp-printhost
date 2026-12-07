@@ -3,7 +3,7 @@
 #include "../kctest.h"
 #include "p3_testenv.h"
 #include "../../../src/kc/misc/shell.h"
-#include <ph/gcode_rt/registry.h>
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>

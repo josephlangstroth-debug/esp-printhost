@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // [gcode_macro NAME] sections (K/extras/gcode_macro.py:127-206; F2c 3.5, 7.1; contract 4.16 A1, A2, A7, 6.4 row gcode_macro).
 #include "gcode_macro_obj.h"
-#include <ph/cfg/modules.h>
-#include <ph/cfg/specs.h>
+#include "ph/cfg/modules.h"
+#include "ph/cfg/specs.h"
 #include <ph/kc/config.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>

@@ -3,7 +3,7 @@
 // created when it is missing, loadVariables over its text, then the registration of SAVE_VARIABLE. The command body is a shell.
 #include "save_variables.h"
 #include "shell.h"
-#include <ph/cfg/vfs.h>
+#include "ph/cfg/vfs.h"
 #include <ph/kc/config.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>

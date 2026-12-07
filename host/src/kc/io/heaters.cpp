@@ -5,8 +5,8 @@
 #include <memory>
 #include <utility>
 #include <vector>
-#include <ph/cfg/modules.h>
-#include <ph/cfg/wrapper.h>
+#include "ph/cfg/modules.h"
+#include "ph/cfg/wrapper.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_io.h>

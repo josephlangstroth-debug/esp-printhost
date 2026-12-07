@@ -7,7 +7,7 @@
 #include "../../../src/kc/motion/extruder_impl.h"
 #include "../../../src/kc/motion/motion_report_impl.h"
 #include "../../../src/kc/motion/toolhead_impl.h"
-#include <ph/gcode_rt/command.h>
+#include "ph/gcode_rt/command.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>

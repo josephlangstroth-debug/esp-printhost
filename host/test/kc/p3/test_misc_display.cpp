@@ -2,7 +2,7 @@
 // display_status, respond and tuning_tower (K/extras/display_status.py:10-24, respond.py:15-28, tuning_tower.py:10-23; F2c 3.10, 3.11, 7.2; contract 6.4).
 #include "../kctest.h"
 #include "p3_testenv.h"
-#include <ph/gcode_rt/registry.h>
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>

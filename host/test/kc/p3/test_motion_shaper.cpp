@@ -6,7 +6,7 @@
 #include "../../../src/kc/motion/firmware_retraction_impl.h"
 #include "../../../src/kc/motion/input_shaper_impl.h"
 #include "../../../src/kc/motion/toolhead_impl.h"
-#include <ph/gcode_rt/command.h>
+#include "ph/gcode_rt/command.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>

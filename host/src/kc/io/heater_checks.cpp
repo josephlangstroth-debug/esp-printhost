@@ -6,7 +6,7 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include <ph/cfg/modules.h>
+#include "ph/cfg/modules.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_io.h>
 #include <ph/kc/printer.h>

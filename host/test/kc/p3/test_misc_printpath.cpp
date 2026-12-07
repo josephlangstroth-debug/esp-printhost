@@ -4,7 +4,7 @@
 #include "p3_testenv.h"
 #include "../../../src/kc/misc/pathutil.h"
 #include "../../../src/kc/misc/virtual_sdcard.h"
-#include <ph/gcode_rt/registry.h>
+#include "ph/gcode_rt/registry.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/module.h>

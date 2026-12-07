@@ -2,7 +2,7 @@
 // io_sensdefault_* (contract 6.3, F2b 3.2): the embedded default-sensor table of K/extras/temperature_sensors.cfg and its private store.
 #include "../kctest.h"
 #include "../../../src/kc/io/sensors_default.h"
-#include <ph/cfg/pyval.h>
+#include "ph/cfg/pyval.h"
 #include <optional>
 #include <string>
 #include <vector>

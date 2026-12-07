@@ -2,7 +2,7 @@
 // Printer (contract 4.11, klippy.py:28-227): construction, the object registry, load_object, events, timers and callbacks with their E rows, the
 // state text and shutdown, and the start sequence (read_config, connect with its failure branches).
 #include <ph/kc/printer.h>
-#include <ph/cfg/modules.h>
+#include "ph/cfg/modules.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <exception>
