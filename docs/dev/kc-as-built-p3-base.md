@@ -114,7 +114,7 @@ Measured build facts (cluster jobs, no number below was taken on the laptop):
 - A deliberately broken header (the `#include <string>` of `labels.h` removed, job `s2-p3-base-t10a-bad`) fails the build in `labels.cpp` with GCC 15.2's wording `'string' is not a member of 'std'`.
 - `kc_p1_tests dict_` stays green with the `Dictionary` stubs (`s2-p3-base-t10a-dict`: 10 passed).
 - The ctest total stays 9 and `kc_check_paths.sh` prints `kc_check_paths: ok (10 checks, 1 stubs)` on the committed tree.
-- Job names carry an 8-hex hash of the file list (T0.9, `kc_job_suffix`): a changed file list is a new name and a full build, and `kc_reap_src` removes regenerable source copies on the cluster that are older than 24 hours.
+- Job names carry an 8-hex hash of the file list (T0.9, `kc_job_suffix`): a changed file list is a new name and a full build, and `kc_reap_src` removes regenerable source copies on the cluster that are older than 24 hours (since the early-review fix on s3-gate 1def81f: once per gate run, serially, before the first job, and never a copy whose `src` changed in the last 60 minutes; contract Changes 64).
 
 Test doubles of `host/test/kc/p3/p3_testenv.h` (header-only, everything in an anonymous namespace, no test names; the same kind of double is duplicated by `mcu_testenv.h`, `motion_testenv.h` and `test_io_util.h` on purpose: one test executable, one owner per file, contract 3.9 and Changes 14, 16, 17 and 41):
 
