@@ -677,7 +677,7 @@ reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
 : > "$T/ssh.args"
 reap kc_reap_src
 [ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
-for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes' 'ConnectTimeout=20'; do
+for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes' 'ConnectTimeout=20' 'ServerAliveInterval=15' 'ServerAliveCountMax=4'; do
 	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
 done
 pass
