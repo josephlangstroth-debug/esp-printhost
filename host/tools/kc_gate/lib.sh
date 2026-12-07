@@ -18,8 +18,10 @@
 #                                            exits non-zero prints "[FAIL: ...]" and returns its status. A run string with a single quote is
 #                                            refused (jogelab-test.sh would truncate it). The job's name is <name>-<kc_job_suffix> (the hash of the
 #                                            file list, T0.9); <out> and the echoed "+ ..." line keep the plain name resp. show the suffixed one;
-#                                            kc_reap_src runs before the job (not under --dry-run).
-#   kc_job_suffix [<root>], kc_reap_src      the 8-hex file-list hash of a repository root (default $PWD) and the removal of old shared job copies
+#                                            kc_jt reaps nothing: the gates start kc_jt jobs side by side, and a reap between two of them could remove
+#                                            the src of a sibling job that is still in its rsync phase (kc_gate.sh reaps once, before its first stage).
+#   kc_job_suffix [<root>], kc_reap_src      the 8-hex file-list hash of a repository root (default $PWD) and the removal of old shared job copies (one
+#                                            serial call per run: kc_gate.sh before its first stage, kc_p10_cluster.sh at its start; never per job)
 #   kc_noble <args...>                       host/tools/kc_ref/kc_noble.sh with the CLI of contract 5.3, through kc_run
 #   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
 #   kc_asan_count_ok <file> <exe>            true when the job lines in <file> hold "asan-init <exe> <n>" with n above 0 (GM12: the build really is sanitized)
@@ -109,10 +111,18 @@ kc_job_suffix() {
 # kc_reap_src: one ssh to the cluster that removes /shared/home/hpc/ratos-esp/s2-*-<8 hex>/src when the lastnode file of that job directory (written
 # by jogelab-test.sh at every start) is older than 24 hours: every new job name leaves a full copy of host/ (about 600 MB) that nothing removes.
 # Only names that end in 8 hex characters match, and the next job of such a name writes src again; the node-local build directories keep their
-# own 3-day pruning. Does nothing under DRY=1; a failed ssh only prints a note (the job that follows does not depend on it). Always returns 0.
+# own 3-day pruning. A directory is also left alone when anything below its src was modified within the last 60 minutes (find -mmin -60 over src,
+# src itself included): jogelab-test.sh creates and rsyncs src before it writes lastnode, so a job of another worktree's gate that is in that phase
+# right now has a young src and a stale lastnode (find stops at the first young entry). rsync -a keeps the mtime of the files it sends, so for a
+# reused name only the entries rsync created or removed are young: the single serial reap before the first job is the real guard, this skip covers
+# a job that another worktree's gate starts at the same moment.
+# Call it ONCE per run, serially, before any job of the run starts (kc_gate.sh before its first stage, kc_p10_cluster.sh at its start), never from
+# kc_jt or jt(): the gates start kc_jt jobs side by side, and a per-job reap could remove the src of a sibling that is still in its rsync phase.
+# Does nothing under DRY=1; a failed ssh only prints a note (the jobs that follow do not depend on it). Always returns 0. The ssh has a 20 second
+# connect timeout (contract Changes 64): the reap now starts every real gate run, so a half-up cluster must not hang it.
 kc_reap_src() {
 	[ "${DRY:-0}" = 1 ] && return 0
-	ssh -o BatchMode=yes jogelab 'cd /shared/home/hpc/ratos-esp && for d in s2-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]; do [ -d "$d/src" ] && [ -n "$(find "$d/lastnode" -mmin +1440 2>/dev/null)" ] && rm -rf "$d/src"; done; true' > /dev/null || echo "kc_reap_src: ssh to jogelab failed (old job copies were not removed)" >&2
+	ssh -o BatchMode=yes -o ConnectTimeout=20 jogelab 'cd /shared/home/hpc/ratos-esp && for d in s2-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]; do [ -d "$d/src" ] && [ -n "$(find "$d/lastnode" -mmin +1440 2>/dev/null)" ] && [ -z "$(find "$d/src" -mmin -60 -print -quit 2>/dev/null)" ] && rm -rf "$d/src"; done; true' > /dev/null || echo "kc_reap_src: ssh to jogelab failed (old job copies were not removed)" >&2
 	return 0
 }
 
@@ -141,7 +151,6 @@ kc_jt() {
 	[ -n "$sfx" ] || { echo "kc_jt $name: no file list hash [FAIL: kc_job_suffix printed nothing in $PWD]"; return 2; }
 	echo "+ JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name $name-$sfx${targs[*]:+ ${targs[*]}} --run '$cmd'"
 	[ "${DRY:-0}" = 1 ] && return 0
-	kc_reap_src
 	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem host/tools/jogelab-test.sh --name "$name-$sfx" "${targs[@]}" --run "$cmd" > "$out" 2>&1
 	rc=$?
 	sed -n '/^----- run output -----$/,$p' "$out" | sed '1d'

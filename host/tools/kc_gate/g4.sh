@@ -9,21 +9,30 @@
 #   2 build       kc_p3_tests on jogewindows (musl) and kc_run on jogelab-vm (glibc), side by side
 #   3 unit        one job: --list, then the five groups core mcu motion io misc; the names are judged first (the filter is a substring match)
 #   4 pi          noble job g4-pi: the private home of every scenario (g4_pi.sh)
-#   8 thermistor  the unit part only (./kc_p3_tests io_thermistor_)
-#   9 sanitizers  the unit part only (ASan/UBSan build of kc_p3_tests)
-# Stages 5, 6 and 7 and the rest of 8 and 9 are stubs here (gate milestone B replaces them). Stages 10 (paths) and 11 (old) are the shared functions
-# of lib.sh.
+#   5 run         (gate milestone B, G.2) job g4-run on jogelab-vm: kc_run on the private home of every scenario (g4_run.sh)
+#   6 compare     (gate milestone B, G.3) noble job g4-compare: the canary (a reference copy compared with itself, with one E row and with one
+#                 settings line changed) and per scenario kc_cmp normalise of a copy of the stage 5 output and kc_cmp compare --cut config
+#                 (g4_compare.sh); the copies stay under G4_GOT for stage 8
+#   7 labels      (gate milestone B, G.4) noble job g4-labels (kc_cmp labels --cut config over every reference) and job g4-runbuild on jogelab-vm
+#                 (./kc_run --list-labels); every reference label must be in the table (comm -13 of the two sorted sets)
+#   8 thermistor  the unit part (./kc_p3_tests io_thermistor_) and, from G.4, noble job g4-therm (g4_therm.sh): the three owner thermistor pairs
+#                 of query_analog_in, counted in the normalised copies of stage 6 and in the references (contract 7)
+#   9 sanitizers  the unit part (ASan/UBSan build of kc_p3_tests) and, from G.2, job g4-sanrun on jogelab-vm: the sanitized kc_run on c00 and m01,
+#                 compared byte for byte with the output of stage 5
+# Stages 10 (paths) and 11 (old) are the shared functions of lib.sh.
 #
 # Every job writes its lines to $LOG/<name>.lines and its exit status to $LOG/<name>.rc (g4_jt, g4_nj). A stage that runs a job calls g4_ran for it
 # first: a job that printed every expected line and was then killed (the Slurm time limit, a dropped ssh) never passes. The judges (g4_judge_*,
 # g4_check_names) are pure functions of a lines file and print table lines only; they never call a job, so test_gate.sh feeds them canned text.
-# The helper scripts g4_inputs.sh and g4_pi.sh run inside a noble job (POSIX sh) and end with exit 0 after their labelled lines: their failures are
+# The helper scripts g4_inputs.sh, g4_pi.sh, g4_compare.sh and g4_therm.sh run inside a noble job (POSIX sh) and end with exit 0 after their labelled lines: their failures are
 # in the lines, so a non-zero status means a killed job or a broken script.
 # On a track branch (--branch) the branch is read from git (g4_branch_name) and the table of contract 8.3 (g4_branch_stages, g4_branch_needs) says
 # which group stage 3 judges and which tracks the partial stages need; every stage starts with g4_plan.
 
 G4_CL=/shared/home/hpc/ratos-esp/kc
 G4_TRACKS="core mcu motion io misc"
+G4_SAN_IDS="c00 m01"   # the scenarios of the sanitized kc_run (contract 8.2 row 9)
+G4_THERM="heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303"   # name:id:oid:min:max, the owner thermistor pairs (contract 7, 8.2 row 8)
 
 # the run strings: single-quoted, so that nothing expands on the laptop and the node expands $HOSTSRC, $t and $?; no single quote inside
 G4_UNIT_RUN='./kc_p3_tests --list > g4.list; echo list-begin; cat g4.list; echo list-end; for t in core mcu motion io misc; do ./kc_p3_tests ${t}_ > g4.$t.out 2>&1; echo "group $t rc=$? $(tail -n 1 g4.$t.out)"; done'
@@ -61,6 +70,12 @@ g4_nj() {
 g4_bg() {
 	if [ "${DRY:-0}" = 1 ]; then g4_jt "$@"; return 0; fi
 	g4_jt "$@" &
+}
+
+# g4_nbg <g4_nj arguments>: g4_nj in the background (under DRY in the foreground, which only prints); the caller waits
+g4_nbg() {
+	if [ "${DRY:-0}" = 1 ]; then g4_nj "$@"; return 0; fi
+	g4_nj "$@" &
 }
 
 # g4_ran <stage> <name>: 0 when the job <name> finished with status 0. Otherwise it prints up to three [FAIL lines of the job and
@@ -127,16 +142,6 @@ g4_cross() {
 	[ "${BRANCH:-0}" = 1 ] || return 0
 	kc_partial "g4 $1 needs $(g4_branch_needs "$(g4_branch_name)")"
 	return 1
-}
-
-# g4_stub <name>: the body of a stage that gate milestone B writes
-g4_stub() {
-	if [ "${DRY:-0}" = 1 ]; then
-		echo "(g4 $1: gate milestone B)"
-	else
-		echo "g4 $1 [FAIL: not implemented before gate milestone B]"
-	fi
-	return 0
 }
 
 # ---- (c) stage 3: unit ----
@@ -353,6 +358,55 @@ g4_judge_san_unit() {
 	return 0
 }
 
+# g4_lab <file> <label> <id>: the last "<label> <id> <value>" line of the file with its fields after the id joined by single spaces (empty when
+# there is no such line). Exact field comparison, so an id with a dot is not a pattern.
+g4_lab() { awk -v l="$2" -v id="$3" '$1 == l && $2 == id { s = $3; for (i = 4; i <= NF; i++) s = s " " $i; v = s; found = 1 } END { if (found) print v }' "$1"; }
+
+# g4_judge_san_run <lines file of the g4-sanrun job>: the asan-init check first (its FAIL line alone, returns 1); then per id of G4_SAN_IDS one line,
+# the first of the four outcomes that applies: the exit status of kc_run (a missing run line is exit unknown), the sanitizer lines of its log (a
+# missing san line is a FAIL, not a 0), the comparison with the stage 5 output (-1: there is none; n > 0: n files differ; a missing same line is a
+# FAIL), else the pass line. Returns 1 when any line is a FAIL.
+g4_judge_san_run() {
+	local f=$1 id rc text n bad=0
+	if ! kc_asan_count_ok "$f" kc_run; then
+		echo "g4 san [FAIL: san no __asan_init in kc_run]"
+		return 1
+	fi
+	for id in $G4_SAN_IDS; do
+		rc=$(awk -v id="$id" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { r = substr($3, 4) } END { print r }' "$f")
+		text=$(awk -v id="$id" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { s = ""; for (i = 4; i <= NF; i++) s = s (i > 4 ? " " : "") $i; t = s } END { print t }' "$f")
+		if [ -z "$rc" ]; then
+			echo "g4 san [FAIL: san run $id exit unknown: no run line]"
+			bad=1
+			continue
+		fi
+		if [ "$rc" != 0 ]; then
+			echo "g4 san [FAIL: san run $id exit $rc: $text]"
+			bad=1
+			continue
+		fi
+		n=$(g4_lab "$f" san "$id")
+		if [ -z "$n" ]; then
+			echo "g4 san [FAIL: san run $id has no san line]"
+			bad=1
+			continue
+		fi
+		if [ "$n" != 0 ]; then
+			echo "g4 san [FAIL: san run $id sanitizer report ($n lines)]"
+			bad=1
+			continue
+		fi
+		n=$(g4_lab "$f" same "$id")
+		case $n in
+			0) echo "g4 san run $id [ok]" ;;
+			-1) echo "g4 san [FAIL: san run $id has no stage 5 output to compare]"; bad=1 ;;
+			"") echo "g4 san [FAIL: san run $id has no same line]"; bad=1 ;;
+			*) echo "g4 san [FAIL: san run $id output differs from stage 5 in $n files]"; bad=1 ;;
+		esac
+	done
+	return $bad
+}
+
 stage_G4_sanitizers() {
 	g4_plan || return 0
 	g4_jt jogewindows "${GP}g4-san" "kc_p3_tests" "$G4_SAN_UNIT_RUN"
@@ -361,7 +415,13 @@ stage_G4_sanitizers() {
 		g4_judge_san_unit "$LOG/${GP}g4-san.lines" || return 0
 	fi
 	g4_cross "san run" || return 0
-	g4_stub "san run"
+	g4_paths
+	# single-quoted up to the three paths, which the laptop expands; the node expands $HOSTSRC
+	g4_jt jogelab-vm "${GP}g4-sanrun" "kc_run" 'cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo "asan-init kc_run $(nm ../san/kc_run | grep -c __asan_init)" && sh $HOSTSRC/tools/kc_gate/g4_run.sh ../san/kc_run '"$G4_SANOUT $G4_PI $G4_INPUTS $G4_OUT $G4_SAN_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran san "${GP}g4-sanrun" || return 0
+	g4_judge_san_run "$LOG/${GP}g4-sanrun.lines"
+	return 0
 }
 
 # g4_judge_therm_unit <lines file of the unit job>: the last line must be "4 passed, 0 failed, 0 skipped" (contract 7: exactly four tests)
@@ -376,6 +436,40 @@ g4_judge_therm_unit() {
 	return 1
 }
 
+# g4_judge_therm <lines file of g4_therm.sh>: one line per spec of G4_THERM, in the order of the table, from "therm <name> got=<n> ref=<n>" (- for a
+# missing file). The pass line (the min and max of the spec) or the FAIL of contract 8.2 row 8: the first applying of no line for the spec, got file
+# missing, reference file missing, got count not 1, reference count not 1. Returns 1 when any line is a FAIL. It needs g4_kv (stage 6).
+g4_judge_therm() {
+	local f=$1 spec name rest min max g r bad=0
+	for spec in $G4_THERM; do
+		name=${spec%%:*}
+		rest=${spec#*:*:*:}   # min:max
+		min=${rest%%:*}
+		max=${rest#*:}
+		g=$(g4_kv "$f" therm "$name" got)
+		r=$(g4_kv "$f" therm "$name" ref)
+		if [ -z "$g" ] && [ -z "$r" ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name has no result line]"
+			bad=1
+		elif [ "$g" = - ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name got: no file (run stage 6 first)]"
+			bad=1
+		elif [ "$r" = - ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name reference: no file]"
+			bad=1
+		elif [ "$g" != 1 ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name got holds ${g:-?} matching lines]"
+			bad=1
+		elif [ "$r" != 1 ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name reference holds ${r:-?} matching lines]"
+			bad=1
+		else
+			echo "g4 thermistor $name min_value=$min max_value=$max [ok]"
+		fi
+	done
+	return $bad
+}
+
 stage_G4_thermistor() {
 	g4_plan || return 0
 	if [ "${BRANCH:-0}" != 1 ] || [ "${G4_BR:-}" = s3-io ]; then
@@ -386,10 +480,293 @@ stage_G4_thermistor() {
 		fi
 	fi
 	g4_cross thermistor || return 0
-	g4_stub thermistor
+	g4_paths
+	g4_nj "${GP}g4-therm" --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g4_therm.sh $G4_GOT $G4_THERM"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran thermistor "${GP}g4-therm" || return 0
+	g4_judge_therm "$LOG/${GP}g4-therm.lines"
+	return 0
 }
 
-# ---- (f) the stubs of gate milestone B ----
-stage_G4_run() { g4_plan || return 0; g4_cross run || return 0; g4_stub run; }
-stage_G4_compare() { g4_plan || return 0; g4_cross compare || return 0; g4_stub compare; }
-stage_G4_labels() { g4_plan || return 0; g4_cross labels || return 0; g4_stub labels; }
+# ---- (f) stage 5: run ----
+# g4_paths: the cluster paths of the run stages (the stages call it, so that --only 5 needs no earlier stage): G4_PI the private homes of stage 4,
+# G4_OUT the kc_run output of stage 5 (one directory per id, the input of stage 6), G4_GOT the normalised copies that stage 6 makes of them (read by
+# stage 8), G4_SANOUT that of the sanitized run of stage 9, G4_INPUTS the
+# inputs directory (the default that kc_noble.sh gives the noble stages)
+g4_paths() {
+	G4_PI=$G4_CL/work/${GP}g4-pi/out/pi
+	G4_OUT=$G4_CL/work/${GP}g4-out
+	G4_GOT=$G4_CL/work/${GP}g4-compare/out/got
+	G4_SANOUT=$G4_CL/work/${GP}g4-sanout
+	G4_INPUTS=${KC_INPUTS:-$G4_CL/inputs}
+}
+
+# g4_judge_run <lines file of the g4-run job>: "run <id> rc=<n> <last line>" per scenario. The count of the run lines first (a single FAIL line, no
+# per-id line); then one line per run line, in file order: the pass line built from the last line of kc_run, or the FAIL of contract 8.2 row 5 with
+# the amendments 27 and 49 (exit 1 and startable=false are "not startable"; any other exit, or exit 0 without the done line, is "kc_run exit <n>:
+# <first line>", the first line being the text after "kc_run: <id> FAIL:" when the last line has that marker and the whole line otherwise).
+# Returns 1 when any line is a FAIL.
+g4_judge_run() {
+	local f=$1 N=$KC_CORPUS_N k line rest id rc text pfx fld first bad=0
+	k=$(grep -Ec '^run [^ ]+ rc=[0-9]+( |$)' "$f")
+	if [ "$k" -ne "$N" ]; then
+		echo "g4 run [FAIL: $k scenarios ran, expected $N]"
+		return 1
+	fi
+	while IFS= read -r line; do
+		rest=${line#run }
+		id=${rest%% *}
+		rest=${rest#"$id"}
+		rest=${rest# }
+		rc=${rest%% *}
+		rc=${rc#rc=}
+		case $rest in *" "*) text=${rest#* } ;; *) text= ;; esac
+		pfx="kc_run: $id config phase done: "
+		fld=
+		case $text in
+			"$pfx"*) fld=$(printf '%s\n' "${text#"$pfx"}" | sed -n 's/^objects=\([0-9][0-9]*\) settings=\([0-9][0-9]*\) events=\([0-9][0-9]*\) k=\([0-9][0-9]*\) m=[0-9][0-9]* m2=[0-9][0-9]* startable=\(true\|false\)$/\1 \2 \3 \4 \5/p') ;;
+		esac
+		if [ "$rc" = 1 ]; then
+			echo "g4 run $id [FAIL: not startable]"
+			bad=1
+		elif [ "$rc" = 0 ] && [ -n "$fld" ]; then
+			set -- $fld
+			if [ "$5" = true ]; then
+				echo "g4 run $id: objects=$1 settings=$2 events=$3 k=$4 startable=true [ok]"
+			else
+				echo "g4 run $id [FAIL: not startable]"
+				bad=1
+			fi
+		else
+			first=$text
+			case $text in "kc_run: $id FAIL: "*) first=${text#"kc_run: $id FAIL: "} ;; esac
+			echo "g4 run $id [FAIL: kc_run exit $rc: $first]"
+			bad=1
+		fi
+	done < <(grep -E '^run [^ ]+ rc=[0-9]+( |$)' "$f")
+	return $bad
+}
+
+stage_G4_run() {
+	local f=$LOG/${GP}g4-run.lines dir
+	g4_plan || return 0
+	g4_cross run || return 0
+	g4_paths
+	g4_jt jogelab-vm "${GP}g4-run" "kc_run" 'sh $HOSTSRC/tools/kc_gate/g4_run.sh ./kc_run '"$G4_OUT $G4_PI $G4_INPUTS - all"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran run "${GP}g4-run" || return 0
+	dir=$(sed -n 's/^inputs \(.*\)$/\1/p' "$f" | head -n 1)
+	if [ -z "$dir" ]; then
+		echo "g4 run [FAIL: no inputs line]"
+		return 0
+	fi
+	echo "g4 run: inputs $dir [ok]"
+	g4_judge_run "$f"
+	return 0
+}
+
+# ---- (g) stage 6: compare ----
+G4_CANARY_IDS="c00 m01"   # the references whose copies the canary compares and mutates (contract 8.2 row 6)
+
+# g4_cmp_two <id>: 0 for a scenario with two MCUs (c00-c04, w1 and its variants), 1 for one MCU (m01-m20), 2 for any other id (contract 8.2 row 6)
+g4_cmp_two() {
+	case $1 in
+		c0[0-4] | w1*) return 0 ;;
+		m[0-9][0-9]) return 1 ;;
+		*) return 2 ;;
+	esac
+}
+
+# g4_judge_canary <lines file of g4_compare.sh>: the canary pass line, or "g4 compare canary [FAIL: <which>]" for the first of self-compare, E
+# mutation, settings mutation (in that order, over both ids) whose line is not exactly the wanted one (a missing line included); returns 1 then
+g4_judge_canary() {
+	local f=$1 kind id want what
+	for kind in self emut smut; do
+		case $kind in
+			self) what="self-compare" ;;
+			emut) what="E mutation" ;;
+			smut) what="settings mutation" ;;
+		esac
+		for id in $G4_CANARY_IDS; do
+			want="canary $id $kind rc=1 tag=yes"
+			[ "$kind" = self ] && want="canary $id self rc=0"
+			if ! grep -qxF "$want" "$f" 2> /dev/null; then
+				echo "g4 compare canary [FAIL: $what]"
+				return 1
+			fi
+		done
+	done
+	echo "g4 compare canary: self-compare pass, E mutation rejected, settings mutation rejected [ok]"
+	return 0
+}
+
+# g4_kv <file> <label> <id> <key>: the value of <key>=<value> on the last "<label> <id> ..." line of the file (empty when there is none)
+g4_kv() {
+	awk -v l="$2" -v id="$3" -v k="$4" '$1 == l && $2 == id { for (i = 3; i <= NF; i++) if (index($i, k "=") == 1) { v = substr($i, length(k) + 2); found = 1 } } END { if (found) print v }' "$1"
+}
+
+# g4_cmp_count <block text> <channel>: the count of the "kc_cmp <channel> ... <n>/<n> [ok]" line (empty when the channel has none: absent on both sides
+# or not printed). Fields, never columns: the class column is padded for e, k, m and m2 and absent for cfg and obj.
+g4_cmp_count() {
+	printf '%s\n' "$1" | awk -v ch="$2" '$1 == "kc_cmp" && $2 == ch && $NF == "[ok]" { for (i = 3; i < NF; i++) if ($i ~ /^[0-9]+\/[0-9]+$/) { split($i, a, "/"); v = a[1] } } END { if (v != "") print v }'
+}
+
+# g4_judge_cmp_id <lines file> <id>: the kc_cmp lines of the id's block, then "g4 compare <id> [ok]" or the first FAIL of contract 8.2 row 6 in the
+# order exit status of kc_cmp normalise (the "norm <id> rc=<n>" line of g4_compare.sh; a missing line is unknown), exit status of kc_cmp compare,
+# failing tag, verdict text, n > 0 per channel, the four counts against meta.json of the kc_run directory, the two line counts against the class C
+# counts (returns 1 for a FAIL)
+g4_judge_cmp_id() {
+	local f=$1 id=$2 block rc tag two=0 verdict want ch a b lines
+	if grep -qxF "cmp-missing $id" "$f"; then
+		echo "g4 compare $id [FAIL: no kc_run output for $id]"
+		return 1
+	fi
+	block=$(awk -v id="$id" '$1 == "cmp-begin" && $2 == id { on = 1; next } $1 == "cmp-end" && $2 == id { on = 0 } on' "$f")
+	printf '%s\n' "$block" | grep -E '^kc_cmp[ :]'
+	rc=$(g4_kv "$f" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		if [ -n "$rc" ]; then
+			echo "g4 compare $id [FAIL: $id normalise exit $rc]"
+		else
+			echo "g4 compare $id [FAIL: $id normalise exit unknown: no norm line]"
+		fi
+		return 1
+	fi
+	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
+	tag=$(printf '%s\n' "$block" | grep -E '^kc_cmp .*\[FAIL: [^]]*\]$' | head -n 1 | sed 's/.*\[FAIL: \([^]]*\)\]$/\1/')
+	if [ "${rc:-x}" != 0 ]; then
+		if [ "${rc:-x}" = 1 ] && [ -n "$tag" ]; then
+			echo "g4 compare $id [FAIL: $tag]"
+		else
+			echo "g4 compare $id [FAIL: kc_cmp exit ${rc:-unknown}]"
+		fi
+		return 1
+	fi
+	if [ -n "$tag" ]; then
+		echo "g4 compare $id [FAIL: $tag]"
+		return 1
+	fi
+	g4_cmp_two "$id" || two=$?
+	case $two in
+		0) verdict="kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config" ;;
+		1) verdict="kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config" ;;
+		*)
+			echo "g4 compare $id [FAIL: $id is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]"
+			return 1
+			;;
+	esac
+	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
+		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
+		echo "g4 compare $id [FAIL: $id pass line is ${want:-(none)}]"
+		return 1
+	fi
+	for ch in m m2 e k cfg obj; do
+		[ "$ch" = m2 ] && [ "$two" = 1 ] && continue   # one MCU: "kc_cmp m2 absent on both"
+		a=$(g4_cmp_count "$block" "$ch")
+		if [ "${a:-0}" -le 0 ]; then
+			echo "g4 compare $id [FAIL: $id $ch n=0]"
+			return 1
+		fi
+	done
+	for ch in e k cfg obj; do
+		a=$(g4_cmp_count "$block" "$ch")
+		b=$(g4_kv "$f" meta "$id" "$ch")
+		if [ -z "$b" ]; then
+			echo "g4 compare $id [FAIL: $id no kc_run counts in meta.json]"
+			return 1
+		fi
+		if [ "$a" != "$b" ]; then
+			echo "g4 compare $id [FAIL: $id $ch count $a, kc_run $b]"
+			return 1
+		fi
+	done
+	for ch in m m2; do
+		b=$(g4_cmp_count "$block" "$ch")
+		[ -n "$b" ] || continue
+		a=$(g4_kv "$f" lines "$id" "$ch")
+		case $a in "" | -) a=0 ;; esac
+		if [ "$a" != "$b" ]; then
+			echo "g4 compare $id [FAIL: $id $ch.jsonl has $a lines, class C has $b]"
+			return 1
+		fi
+	done
+	echo "g4 compare $id [ok]"
+	return 0
+}
+
+# g4_judge_compare <lines file of g4_compare.sh>: the canary first (a failing canary is the only line: the compares below it would prove nothing);
+# then the block of every scenario of the file in file order, and the last line "g4 compare: <N> of <N> scenarios equal [ok]" or
+# "g4 compare [FAIL: <k> of <N> scenarios equal]" (KC_CORPUS_N is N; a scenario that is missing from the file is not equal). Returns 1 on any FAIL.
+g4_judge_compare() {
+	local f=$1 N=$KC_CORPUS_N id k=0 bad=0
+	g4_judge_canary "$f" || return 1
+	for id in $(awk '$1 == "cmp-begin" || $1 == "cmp-missing" { print $2 }' "$f"); do
+		if g4_judge_cmp_id "$f" "$id"; then k=$((k + 1)); else bad=1; fi
+	done
+	if [ "$bad" = 0 ] && [ "$k" -eq "$N" ]; then
+		echo "g4 compare: $N of $N scenarios equal [ok]"
+		return 0
+	fi
+	echo "g4 compare [FAIL: $k of $N scenarios equal]"
+	return 1
+}
+
+stage_G4_compare() {
+	g4_plan || return 0
+	g4_cross compare || return 0
+	g4_paths
+	g4_nj "${GP}g4-compare" --cpus 4 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g4_compare.sh $G4_OUT"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran compare "${GP}g4-compare" || return 0
+	g4_judge_compare "$LOG/${GP}g4-compare.lines"
+	return 0
+}
+
+# ---- (h) stage 7: labels ----
+# g4_judge_labels <reference file> <table file>: the "label <text>" lines of each file, sorted bytewise and made unique; the reference minus the table
+# (comm -13) is what the table lacks. Prints the pass line, or the FAIL of contract 8.2 row 7 (no reference labels at all; or the count of the missing
+# ones and the first five, each as its "label <text>" line, joined by "; "), and returns 1 for a FAIL. The files may hold any other lines. Between
+# the two FAILs the "labels: <n> distinct" summary line of kc_cmp labels in the reference file must be there and equal the number of distinct label
+# lines read ("labels summary line missing, <n> label lines read" or "labels summary says <s> distinct, <n> label lines read").
+g4_judge_labels() {
+	local n s miss k first
+	n=$(grep '^label ' "$1" 2> /dev/null | LC_ALL=C sort -u | grep -c .)
+	if [ "$n" -eq 0 ]; then
+		echo "g4 labels [FAIL: no reference labels]"
+		return 1
+	fi
+	s=$(awk '$1 == "labels:" && $2 ~ /^[0-9]+$/ && $3 == "distinct" && NF == 3 { v = $2 } END { print v }' "$1")
+	if [ -z "$s" ]; then
+		echo "g4 labels [FAIL: labels summary line missing, $n label lines read]"
+		return 1
+	fi
+	if [ "$s" != "$n" ]; then
+		echo "g4 labels [FAIL: labels summary says $s distinct, $n label lines read]"
+		return 1
+	fi
+	miss=$(LC_ALL=C comm -13 <(grep '^label ' "$2" 2> /dev/null | LC_ALL=C sort -u) <(grep '^label ' "$1" | LC_ALL=C sort -u))
+	if [ -n "$miss" ]; then
+		k=$(printf '%s\n' "$miss" | grep -c .)
+		first=$(printf '%s\n' "$miss" | head -n 5 | awk 'NR > 1 { printf "; " } { printf "%s", $0 } END { print "" }')
+		echo "g4 labels [FAIL: $k reference labels not in the table: $first]"
+		return 1
+	fi
+	echo "g4 labels: $n reference labels, all in the table [ok]"
+	return 0
+}
+
+stage_G4_labels() {
+	local bad=0
+	g4_plan || return 0
+	g4_cross labels || return 0
+	# the glob is expanded by the sandbox's sh; the incremental build of stage 2 (same job name) runs --list-labels on the other node meanwhile
+	g4_nbg "${GP}g4-labels" -- "python host/tools/kc_cmp/kc_cmp.py labels --cut config --ref host/test/kc/ref/*"
+	g4_bg jogelab-vm "${GP}g4-runbuild" "kc_run" "./kc_run --list-labels"
+	wait
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran labels "${GP}g4-labels" || bad=1
+	g4_ran labels "${GP}g4-runbuild" || bad=1
+	[ "$bad" = 0 ] || return 0
+	g4_judge_labels "$LOG/${GP}g4-labels.lines" "$LOG/${GP}g4-runbuild.lines"
+	return 0
+}

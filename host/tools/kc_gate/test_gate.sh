@@ -13,6 +13,14 @@ export TMPDIR=$T   # the dispatcher's log directories land here and vanish with 
 unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM GATE_TOOLS GCH_FW_DIR
 for v in $(compgen -e | grep '^KC_'); do unset "$v"; done   # an inherited override would change the runs below
 
+# No test may reach the cluster. kc_gate.sh calls kc_reap_src (one ssh) before its first stage in every run that is not a --dry-run, so the whole
+# file runs with a stub ssh first on the PATH that only appends its arguments to $T/gate-ssh.log; a test that needs another ssh puts its own stub in front.
+mkdir "$T/gbin"
+printf '#!/bin/sh\necho "$*" >> "%s/gate-ssh.log"\n' "$T" > "$T/gbin/ssh"
+chmod +x "$T/gbin/ssh"
+PATH=$T/gbin:$PATH
+[ "$(command -v ssh)" = "$T/gbin/ssh" ] || { echo "gate tests: FAIL: the stub ssh is not first on the PATH" >&2; exit 1; }
+
 GATE="bash host/tools/kc_gate.sh"
 n=0
 OUT=
@@ -669,7 +677,7 @@ reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
 : > "$T/ssh.args"
 reap kc_reap_src
 [ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
-for w in jogelab '-mmin +1440' 'rm -rf' '/src' 'BatchMode=yes'; do
+for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes' 'ConnectTimeout=20'; do
 	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
 done
 pass
@@ -678,12 +686,93 @@ DRY=1 reap kc_reap_src
 [ ! -s "$T/ssh.args" ] || die "kc_reap_src ran ssh under DRY=1"
 pass
 
+# kc_reap_src against fixture job directories (finding TRI-01): the remote loop really runs, locally. A PATH stub ssh drops the "-o X" pairs and the
+# host word, insists on the "cd /shared/home/hpc/ratos-esp && " head of the command and runs the rest after a cd into the fixture root, so the loop
+# sees only $T/reapfx. Removed: the src of a job directory s2-*-<8 hex> whose lastnode is older than 24 hours and below which nothing was modified
+# within 60 minutes. Kept: a src that is young (the directory itself or one file deep inside, a job of another worktree in its rsync phase), a
+# lastnode that is 23 hours old or missing, a name that does not end in exactly 8 hex characters, kc/, run1, a directory without src. Nothing but
+# the src of a removed directory goes: its lastnode and its other files stay.
+mkdir -p "$T/reapbin"
+cat > "$T/reapbin/ssh" <<'EOF'
+#!/bin/bash
+while [ "${1:-}" = -o ]; do shift 2; done
+shift
+cmd=$1
+case $cmd in "cd /shared/home/hpc/ratos-esp && "*) ;; *) echo "reap stub: unexpected command: $cmd" >&2; exit 97 ;; esac
+exec sh -c "cd \"\$REAPROOT\" && ${cmd#cd /shared/home/hpc/ratos-esp && }"
+EOF
+chmod +x "$T/reapbin/ssh"
+RF=$T/reapfx
+# mkjob <name> <lastnode: old|day|new|none> <src: old|mid|young-dir|young-file|none>: a job directory with a src tree of two files below host/ and firmware/
+mkjob() {
+	local d=$RF/$1 s
+	mkdir -p "$d"
+	printf 'node\n' > "$d/targets.txt"
+	case $2 in
+		old) printf 'jogewindows\n' > "$d/lastnode"; touch -d '3 days ago' "$d/lastnode" ;;
+		day) printf 'jogewindows\n' > "$d/lastnode"; touch -d '23 hours ago' "$d/lastnode" ;;
+		new) printf 'jogewindows\n' > "$d/lastnode" ;;
+	esac
+	[ "$3" != none ] || return 0
+	mkdir -p "$d/src/host/a" "$d/src/firmware/x"
+	printf 'one\n' > "$d/src/host/a/b.txt"; printf 'two\n' > "$d/src/firmware/x/y.txt"
+	case $3 in mid) s='90 minutes ago' ;; *) s='3 days ago' ;; esac
+	find "$d/src" -exec touch -d "$s" {} +
+	case $3 in
+		young-dir) touch "$d/src" ;;
+		young-file) touch -d '30 minutes ago' "$d/src/host/a/b.txt" ;;
+	esac
+}
+rm -rf "$RF"; mkdir -p "$RF"
+mkjob s2-p3-gate-g4-build-aaaaaaaa old old          # removed
+mkjob s2-m-old-0a1b2c3d old old                     # removed (digits and letters a-f)
+mkjob s2-p3-gate-g4-mid-9a8b7c6d old mid            # removed: nothing below src is younger than 60 minutes (90 minutes is past the window)
+mkjob s2-p3-gate-g4-fresh-bbbbbbbb old young-dir    # kept: src itself was modified a moment ago (the directory of a job that is in its rsync phase)
+mkjob s2-p3-gate-g4-half-b1b2b3b4 old young-file    # kept: one file deep inside src is 30 minutes old
+mkjob s2-p3-gate-g3-unit-cccccccc new old           # kept: lastnode is fresh
+mkjob s2-p3-gate-g3-day-a1a1a1a1 day old            # kept: lastnode is 23 hours old
+mkjob s2-m-nolast-eeeeeeee none old                 # kept: no lastnode
+mkjob s2-p3-x-abcdef123 old old                     # kept: 9 hex characters
+mkjob s2-p3-x-abcdeg12 old old                      # kept: g is no hex digit
+mkjob s2-p3-x-abcdef1 old old                       # kept: 7 hex characters
+mkjob s2-p3-gate-g4-nosrc-11111111 old none         # kept: nothing to remove
+mkjob kc old old                                    # kept: never kc/
+mkjob run1 old old                                  # kept: never run1
+mkdir -p "$RF/kc/work/kc-g0/run1/m01"; printf 'ref\n' > "$RF/kc/work/kc-g0/run1/m01/m.jsonl"; touch -d '3 days ago' "$RF/kc/work/kc-g0/run1/m01/m.jsonl"   # a reference
+reapfx_list() { (cd "$RF" && find . | LC_ALL=C sort); }
+reapfx_list > "$T/reapfx.before"
+reapfx_run() { ( PATH=$T/reapbin:$PATH; REAPROOT=$RF; export REAPROOT; . host/tools/kc_gate/lib.sh; DRY=0 kc_reap_src ) 2>&1; }
+OUT=$(reapfx_run); RC=$?
+[ "$RC" -eq 0 ] && [ -z "$OUT" ] || die "kc_reap_src over the fixture directories: exit $RC, output '$OUT'"
+reapfx_list > "$T/reapfx.after"
+gone=$(LC_ALL=C comm -23 "$T/reapfx.before" "$T/reapfx.after" | sed -n 's#^\./\([^/]*\)/src$#\1#p' | paste -sd' ')
+[ "$gone" = "s2-m-old-0a1b2c3d s2-p3-gate-g4-build-aaaaaaaa s2-p3-gate-g4-mid-9a8b7c6d" ] || die "kc_reap_src removed the src of '$gone'"
+pass
+# only below the src of those three directories: lastnode and the other files stay, nothing else is touched, nothing is added
+out=$(LC_ALL=C comm -23 "$T/reapfx.before" "$T/reapfx.after" | grep -vE '^\./(s2-m-old-0a1b2c3d|s2-p3-gate-g4-build-aaaaaaaa|s2-p3-gate-g4-mid-9a8b7c6d)/src(/|$)')
+[ -z "$out" ] || die "kc_reap_src removed more than a src tree: $out"
+[ -z "$(LC_ALL=C comm -13 "$T/reapfx.before" "$T/reapfx.after")" ] || die "kc_reap_src added a path"
+for d in s2-m-old-0a1b2c3d s2-p3-gate-g4-build-aaaaaaaa s2-p3-gate-g4-mid-9a8b7c6d; do
+	[ -f "$RF/$d/lastnode" ] && [ -f "$RF/$d/targets.txt" ] && [ ! -e "$RF/$d/src" ] || die "kc_reap_src: $d does not hold lastnode and targets.txt without src"
+done
+for d in s2-p3-gate-g4-fresh-bbbbbbbb s2-p3-gate-g4-half-b1b2b3b4; do
+	[ -f "$RF/$d/src/host/a/b.txt" ] && [ -f "$RF/$d/src/firmware/x/y.txt" ] || die "kc_reap_src touched the young src of $d"
+done
+[ -f "$RF/kc/work/kc-g0/run1/m01/m.jsonl" ] && [ -d "$RF/kc/src" ] && [ -d "$RF/run1/src" ] || die "kc_reap_src touched kc/ or run1"
+pass
+# a second reap finds nothing more to remove
+OUT=$(reapfx_run); RC=$?
+reapfx_list > "$T/reapfx.again"
+[ "$RC" -eq 0 ] && [ -z "$OUT" ] && cmp -s "$T/reapfx.after" "$T/reapfx.again" || die "a second kc_reap_src changed the fixture directories (exit $RC, output '$OUT')"
+pass
+
 # the old stage of a dry run prints the suffixed name
 dry G0 --only 10
 printf '%s\n' "$OUT" | grep -Eq -e '--name s2-p0-old-[0-9a-f]{8} ' || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 10 prints no --name s2-p0-old-<8 hex> "; }
 pass
 
-# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether the reap ran first
+# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether an ssh (the reap) came first.
+# Neither reaps per job (finding TRI-01): kc_jt runs no ssh at all, and the P10 driver runs exactly one reap per invocation, before its first job.
 stub_jt() {  # <root>
 	mkdir -p "$1/host/tools/kc_gate" "$1/host/tools/spikes/kc_timing"
 	cp host/tools/kc_gate/lib.sh "$1/host/tools/kc_gate/lib.sh"
@@ -693,15 +782,16 @@ stub_jt() {  # <root>
 R=$T/jtroot
 stub_jt "$R"
 rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
-OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""' 2>&1); RC=$?
+OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""; kc_jt zz-y "" "echo hi" ""' 2>&1); RC=$?
 [ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_jt with the stub exited $RC"; }
 [ -f "$T/jtlog/zz-x.out" ] || die "kc_jt left no \$LOG/zz-x.out"
 [ "$(cat "$T/args")" != "" ] && grep -Eq -e '--name zz-x-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "kc_jt passed no --name zz-x-<8 hex> to jogelab-test.sh"; }
 grep -qF -e "--name zz-x-$(sfx "$R")" "$T/args" || die "the --name suffix of kc_jt is not the kc_job_suffix of its root"
 printf '%s\n' "$OUT" | grep -qx 'hi' || { printf '%s\n' "$OUT" >&2; die "kc_jt did not print the run output"; }
 printf '%s\n' "$OUT" | grep -qF -e '+ JOGELAB_NODE=jogewindows JOGELAB_CPUS=8 JOGELAB_MEM=9000 host/tools/jogelab-test.sh --name zz-x-' || { printf '%s\n' "$OUT" >&2; die "the echoed kc_jt line does not show the suffixed name"; }
-[ "$(cat "$T/pre")" = yes ] || die "kc_jt ran its job before the kc_reap_src ssh"
-grep -qF -e '-mmin +1440' "$T/ssh.args" || die "kc_jt left no kc_reap_src ssh line"
+[ "$(grep -c . "$T/args")" -eq 2 ] || { cat "$T/args" >&2; die "two kc_jt calls did not start two jobs"; }
+[ ! -s "$T/ssh.args" ] || { cat "$T/ssh.args" >&2; die "kc_jt ran an ssh (a per-job reap races a sibling job in its rsync phase)"; }
+[ "$(cat "$T/pre")" = "$(printf 'no\nno')" ] || die "a kc_jt job saw an ssh before it started"
 pass
 R2=$T/p10root
 stub_jt "$R2"
@@ -710,8 +800,53 @@ rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
 (cd "$R2" && PATH=$T/bin:$PATH bash host/tools/spikes/kc_timing/kc_p10_cluster.sh ops-selftest > /dev/null 2>&1)   # prints FAIL lines for the stub, which is fine
 grep -Eq -e '--name s2-p10-gch-opstest-jogewindows-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "jt() passed no --name s2-p10-gch-opstest-jogewindows-<8 hex>"; }
 grep -qF -e "--name s2-p10-gch-opstest-jogewindows-$(sfx "$R2")" "$T/args" || die "the --name suffix of jt() is not the kc_job_suffix of its root"
-[ -s "$T/pre" ] && ! grep -qx no "$T/pre" || die "jt() ran a job before the kc_reap_src ssh"
-grep -qF -e '-mmin +1440' "$T/ssh.args" || die "jt() left no kc_reap_src ssh line"
+[ "$(grep -c . "$T/args")" -eq 2 ] || { cat "$T/args" >&2; die "ops-selftest did not start two jobs (jogewindows, macstudio)"; }
+[ "$(grep -c . "$T/ssh.args")" -eq 1 ] || { cat "$T/ssh.args" >&2; die "kc_p10_cluster.sh ran $(grep -c . "$T/ssh.args") ssh lines for two jobs, want exactly one reap"; }
+[ "$(cat "$T/pre")" = "$(printf 'yes\nyes')" ] || die "a job of kc_p10_cluster.sh started before the reap ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" && grep -qF -e '-mmin -60' "$T/ssh.args" || die "kc_p10_cluster.sh left no kc_reap_src ssh line"
+pass
+
+# kc_gate.sh calls kc_reap_src exactly once per run (finding TRI-01): after the argument checks, before the first stage, once for all gates of an "all" run and
+# never under --dry-run. The stub ssh at the top of this file logs every ssh in $T/gate-ssh.log; the fixture stage inputs of gate G0 fails when the log is
+# still empty, so a PASS of G0 also proves that the reap came before the first stage.
+GL=$T/gate-ssh.log
+FR=$T/fx_reap
+fixture "$FR" 'stage_G0_inputs() { if [ -s "'"$GL"'" ]; then echo "x [ok]"; else echo "x [FAIL: no reap before the first stage]"; fi; }'
+for s in build unit vectors sweep recorded aarch64 lint; do echo "stage_G1_$s() { echo \"x [ok]\"; }"; done > "$FR/g1.sh"
+: > "$GL"
+run "$FR" G0
+expect "reap before the first stage of G0" "GATE G0: PASS" 0
+[ "$(grep -c . "$GL")" -eq 1 ] || { cat "$GL" >&2; die "kc_gate.sh G0 ran $(grep -c . "$GL") ssh lines, want exactly one reap"; }
+for w in jogelab 'BatchMode=yes' '-mmin +1440' '-mmin -60' 'rm -rf'; do
+	grep -qF -e "$w" "$GL" || { cat "$GL" >&2; die "the ssh line of the kc_gate.sh reap holds no '$w'"; }
+done
+pass
+: > "$GL"
+run "$FR" G0 --only 2
+[ "$RC" -eq 0 ] && [ "$(grep -c . "$GL")" -eq 1 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh G0 --only 2: exit $RC, $(grep -c . "$GL") ssh lines, want exit 0 and one reap"; }
+pass
+# two gates, one reap: G0 and G1 both run (and pass) before G2 has no script
+: > "$GL"
+run "$FR" all
+[ "$RC" -eq 1 ] && [ "$(last)" = "GATE G2: FAIL (build)" ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh all over the G0 and G1 fixtures: exit $RC, last line '$(last)'"; }
+printf '%s\n' "$OUT" | grep -qx "GATE G0: PASS$KSUF" && printf '%s\n' "$OUT" | grep -qx "GATE G1: PASS$KSUF" || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh all did not pass G0 and G1"; }
+[ "$(grep -c . "$GL")" -eq 1 ] || { cat "$GL" >&2; die "kc_gate.sh all ran $(grep -c . "$GL") ssh lines for two gates, want exactly one reap"; }
+pass
+# a usage or argument error exits before the reap
+: > "$GL"
+for a in "G9" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
+	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$FR $GATE $a 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh $a: exit $RC, want 2"; }
+done
+[ ! -s "$GL" ] || { cat "$GL" >&2; die "kc_gate.sh reaped before an argument error"; }
+pass
+# --dry-run: no ssh at all, for one gate and for all
+: > "$GL"
+dry G0 --only 1,2
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 1,2: exit $RC"; }
+dry all
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "dry all: exit $RC"; }
+[ ! -s "$GL" ] || { cat "$GL" >&2; die "kc_gate.sh --dry-run ran an ssh (the reap)"; }
 pass
 
 
@@ -910,6 +1045,152 @@ printf 'ok   io_thermistor_a\n3 passed, 0 failed, 0 skipped\n' > "$T/th.three"
 g4w "thermistor unit" "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]" g4_judge_therm_unit "$T/th.ok"
 g4w "thermistor unit of three" "g4 thermistor [FAIL: thermistor unit: 3 passed, 0 failed, 0 skipped]" g4_judge_therm_unit "$T/th.three"
 
+# G.2: stage 5 (run) and the kc_run part of stage 9 (g4_judge_run, g4_judge_san_run and g4_run.sh), against canned output. The done lines carry invented shapes.
+G4D1='kc_run: c00 config phase done: objects=278 settings=233 events=701 k=1 m=45 m2=2 startable=true'
+G4D2='kc_run: m01 config phase done: objects=120 settings=90 events=300 k=1 m=30 m2=0 startable=true'
+G4OK1="g4 run c00: objects=278 settings=233 events=701 k=1 startable=true [ok]"
+g4rk() {  # <file> <the rest of the run line of m01 after "run m01 ">: a two-scenario run file whose first scenario is good
+	printf 'run c00 rc=0 %s\nsan c00 0\nrun m01 %s\nsan m01 0\n' "$G4D1" "$2" > "$1"
+}
+g4rk "$T/run.ok" "rc=0 $G4D2"
+G4T_N=2 g4w "run ok" "$G4OK1
+g4 run m01: objects=120 settings=90 events=300 k=1 startable=true [ok]" g4_judge_run "$T/run.ok"
+g4rk "$T/run.rc1" "rc=1 ${G4D2%true}false"
+G4T_N=2 g4w "run exit 1 is not startable" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc1"
+g4rk "$T/run.rc1t" "rc=1 $G4D2"
+G4T_N=2 g4w "run exit 1 whatever the line says" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc1t"
+g4rk "$T/run.rc0f" "rc=0 ${G4D2%true}false"
+G4T_N=2 g4w "run exit 0 with startable=false" "$G4OK1
+g4 run m01 [FAIL: not startable]" g4_judge_run "$T/run.rc0f"
+g4rk "$T/run.rc3" "rc=3 kc_run: m01 FAIL: unknown section"
+G4T_N=2 g4w "run exit 3" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 3: unknown section]" g4_judge_run "$T/run.rc3"
+g4rk "$T/run.rc4" "rc=4 kc_run: m01 FAIL: no constructor for section fan"
+G4T_N=2 g4w "run exit 4" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 4: no constructor for section fan]" g4_judge_run "$T/run.rc4"
+g4rk "$T/run.rc2" "rc=2 kc_run: not implemented"
+G4T_N=2 g4w "run exit 2 skeleton" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 2: kc_run: not implemented]" g4_judge_run "$T/run.rc2"
+g4rk "$T/run.rc2d" "rc=2 kc_run: dictionary 'rpi': the config has no [mcu rpi] section"
+G4T_N=2 g4w "run exit 2 dictionary" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 2: kc_run: dictionary 'rpi': the config has no [mcu rpi] section]" g4_judge_run "$T/run.rc2d"
+g4rk "$T/run.wrong" "rc=0 kc_run: m01 gone wrong"
+G4T_N=2 g4w "run exit 0 with another last line" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 0: kc_run: m01 gone wrong]" g4_judge_run "$T/run.wrong"
+g4rk "$T/run.otherid" "rc=0 $G4D1"
+G4T_N=2 g4w "run done line of another id" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 0: $G4D1]" g4_judge_run "$T/run.otherid"
+g4rk "$T/run.bare" "rc=5"
+G4T_N=2 g4w "run exit 5 without any output" "$G4OK1
+g4 run m01 [FAIL: kc_run exit 5: ]" g4_judge_run "$T/run.bare"
+printf 'run c00 rc=0 %s\nsan c00 0\n' "$G4D1" > "$T/run.one"
+G4T_N=2 g4w "run one scenario of two" "g4 run [FAIL: 1 scenarios ran, expected 2]" g4_judge_run "$T/run.one"
+: > "$T/run.none"
+G4T_N=2 g4w "run no scenario" "g4 run [FAIL: 0 scenarios ran, expected 2]" g4_judge_run "$T/run.none"
+printf 'run w1_gap0.02 rc=0 kc_run: w1_gap0.02 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=5 startable=true\n' > "$T/run.dot"
+G4T_N=1 g4w "run an id with a dot" "g4 run w1_gap0.02: objects=1 settings=2 events=3 k=1 startable=true [ok]" g4_judge_run "$T/run.dot"
+
+# the san run judge: the order of the outcomes is exit, sanitizer lines, same; the file lines are found by id, whatever their order
+g4sk() {  # <file> <asan-init count> <the rest of the run line of m01 after "run m01 "> <san m01> <same m01> [<run line of c00 after "run c00 "> <same c00>]
+	printf 'asan-init kc_run %s\nrun c00 %s\nrun m01 %s\nsan c00 0\nsan m01 %s\nsame c00 %s\nsame m01 %s\n' "$2" "${6:-rc=0 $G4D1}" "$3" "$4" "${7:-0}" "$5" > "$1"
+}
+g4sk "$T/sr.ok" 5 "rc=0 $G4D2" 0 0
+g4w "san run ok" "g4 san run c00 [ok]
+g4 san run m01 [ok]" g4_judge_san_run "$T/sr.ok"
+g4sk "$T/sr.diff" 5 "rc=0 $G4D2" 0 2
+g4w "san run output differs" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 output differs from stage 5 in 2 files]" g4_judge_san_run "$T/sr.diff"
+g4sk "$T/sr.nostage5" 5 "rc=0 $G4D2" 0 -1
+g4w "san run no stage 5 output" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no stage 5 output to compare]" g4_judge_san_run "$T/sr.nostage5"
+g4sk "$T/sr.report" 5 "rc=0 $G4D2" 2 0
+g4w "san run sanitizer report" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 sanitizer report (2 lines)]" g4_judge_san_run "$T/sr.report"
+g4sk "$T/sr.rc3" 5 "rc=3 kc_run: m01 FAIL: unknown section" 0 0
+g4w "san run exit 3" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit 3: kc_run: m01 FAIL: unknown section]" g4_judge_san_run "$T/sr.rc3"
+g4sk "$T/sr.noinit" 0 "rc=0 $G4D2" 0 0
+g4w "san run no asan-init" "g4 san [FAIL: san no __asan_init in kc_run]" g4_judge_san_run "$T/sr.noinit"
+g4sk "$T/sr.before4" 5 "rc=0 $G4D2" 0 0 "rc=4 kc_run: c00 FAIL: no constructor for section fan" -1
+g4w "san run exit before the missing output" "g4 san [FAIL: san run c00 exit 4: kc_run: c00 FAIL: no constructor for section fan]
+g4 san run m01 [ok]" g4_judge_san_run "$T/sr.before4"
+g4sk "$T/sr.order" 5 "rc=0 $G4D2" 2 3
+g4w "san run sanitizer lines before same" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 sanitizer report (2 lines)]" g4_judge_san_run "$T/sr.order"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nsan c00 0\nsame c00 0\n' "$G4D1" > "$T/sr.norun"
+g4w "san run a missing run line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit unknown: no run line]" g4_judge_san_run "$T/sr.norun"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsan m01 0\nsame c00 0\n' "$G4D1" "$G4D2" > "$T/sr.nosame"
+g4w "san run a missing same line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no same line]" g4_judge_san_run "$T/sr.nosame"
+# a missing san line is a FAIL, not a 0 (G.5 review carry-over): judged after the exit status and before the same line
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsame c00 0\nsame m01 0\n' "$G4D1" "$G4D2" > "$T/sr.nosan"
+g4w "san run a missing san line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no san line]" g4_judge_san_run "$T/sr.nosan"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsame c00 0\n' "$G4D1" "$G4D2" > "$T/sr.nosan2"
+g4w "san run a missing san line before a missing same line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no san line]" g4_judge_san_run "$T/sr.nosan2"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=3 kc_run: m01 FAIL: x\nsan c00 0\nsame c00 0\n' "$G4D1" > "$T/sr.nosan3"
+g4w "san run the exit status before a missing san line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit 3: kc_run: m01 FAIL: x]" g4_judge_san_run "$T/sr.nosan3"
+
+# g4_run.sh over a stub kc_run (a shell script that writes channel files; no compiler, no cluster): the printed lines, the clearing of the out dir,
+# the ordering of "all", and the three values of "same" (equal, differing or one-sided files, no plain directory)
+mkdir -p "$T/rs/host/test/kc/scenarios/c" "$T/rs/host/test/kc/scenarios/m" "$T/rs/host/test/kc/scenarios/w"
+for f in c/c00 m/m01 w/w1_gap0.02; do echo '{}' > "$T/rs/host/test/kc/scenarios/$f.json"; done
+cat > "$T/rs/stub_kc_run" <<'STUB'
+#!/bin/sh
+# stub kc_run: --scenario F --inputs D --pi P --out O; STUB_MODE picks what it writes
+while [ $# -gt 0 ]; do
+	case $1 in --scenario) f=$2 ;; --out) o=$2 ;; --pi) p=$2 ;; esac
+	shift
+done
+id=$(basename "$f" .json)
+mkdir -p "$o"
+echo "e of $id" > "$o/e.jsonl"
+echo "m of $id${STUB_MODE:+ $STUB_MODE}" > "$o/m.jsonl"
+echo "{\"scenario\":\"$id\"}" > "$o/meta.json"
+[ "$STUB_MODE" = extra ] && [ "$id" = m01 ] && echo "m2" > "$o/m2.jsonl"
+echo "pi was $p"
+[ "$id" = m01 ] && [ -n "$STUB_MODE" ] && { echo "==1==ERROR: AddressSanitizer: stub" >&2; echo "x.cpp:1:1: runtime error: stub" >&2; exit 1; }
+echo "kc_run: $id config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true"
+exit 0
+STUB
+chmod +x "$T/rs/stub_kc_run"
+mkdir -p "$T/rs/o1/zz" && echo stale > "$T/rs/o1/zz/old"
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o1" /pi/root /in/dir - all)
+want="inputs /in/dir
+run c00 rc=0 kc_run: c00 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san c00 0
+run m01 rc=0 kc_run: m01 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san m01 0
+run w1_gap0.02 rc=0 kc_run: w1_gap0.02 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san w1_gap0.02 0"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: all, no comparison"; }
+[ ! -e "$T/rs/o1/zz" ] && [ -f "$T/rs/o1/m01.log" ] && [ -f "$T/rs/o1/w1_gap0.02/meta.json" ] || die "g4_run.sh: the out dir was not cleared or the logs are missing"
+grep -qx 'pi was /pi/root/c00' "$T/rs/o1/c00.log" || die "g4_run.sh: the private home of an id is not <pi root>/<id>"
+pass
+got=$(env HOSTSRC="$T/rs/host" STUB_MODE=extra sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o2" /pi/root /in/dir "$T/rs/o1" c00 m01 nosuch)
+want="inputs /in/dir
+run c00 rc=0 kc_run: c00 config phase done: objects=1 settings=2 events=3 k=1 m=4 m2=0 startable=true
+san c00 0
+same c00 1
+run m01 rc=1 x.cpp:1:1: runtime error: stub
+san m01 2
+same m01 2
+run nosuch rc=2 g4_run: no scenario file nosuch.json"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: named ids against a plain directory"; }
+pass
+rm -rf "$T/rs/o1/c00"
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o3" /pi/root /in/dir "$T/rs/o1" c00)
+[ "$(printf '%s\n' "$got" | tail -n 1)" = "same c00 -1" ] || { printf '%s\n' "$got" >&2; die "g4_run.sh: an absent plain directory is not -1"; }
+pass
+got=$(env HOSTSRC="$T/rs/host" sh host/tools/kc_gate/g4_run.sh "$T/rs/stub_kc_run" "$T/rs/o1" /pi/root /in/dir "$T/rs/o1b" m01 > /dev/null; echo rc=$?)
+[ "$got" = "rc=0" ] || die "g4_run.sh: exit status $got"
+pass
+
 # g4_ran: a job with status 0 is silent, any other status (or none) prints the FAIL line first
 mkdir -p "$T/g4log"
 echo 0 > "$T/g4log/zz-g4-a.rc"; echo 124 > "$T/g4log/zz-g4-b.rc"
@@ -926,6 +1207,8 @@ cp "$T/pi.ok" "$G4CAN/pi.lines"
 echo kc_p3_tests > "$G4CAN/build.lines"
 echo kc_run > "$G4CAN/runbuild.lines"
 cp "$T/san.ok" "$G4CAN/san.lines"
+printf 'inputs /shared/inputs\nrun c00 rc=0 %s\nsan c00 0\nrun m01 rc=0 %s\nsan m01 0\n' "$G4D1" "$G4D2" > "$G4CAN/run.lines"
+cp "$T/sr.ok" "$G4CAN/sanrun.lines"
 {
 	echo list-begin; printf '%s\n' core_a mcu_a motion_a io_a misc_a; echo list-end
 	for t in core mcu motion io misc; do echo "group $t rc=0 1 passed, 0 failed, 0 skipped"; done
@@ -977,6 +1260,46 @@ g4good stage_G4_unit "g4 unit total: 5 tests in five groups"
 g4good stage_G4_build "g4 build musl: kc_p3_tests"
 g4good stage_G4_build "g4 build glibc: kc_run"
 g4good stage_G4_sanitizers "g4 san unit: 4 passed, 0 failed, 0 skipped"
+g4kill stage_G4_run run run "g4 run"
+g4kill stage_G4_sanitizers sanrun san "g4 san run"
+g4good stage_G4_run "g4 run: inputs /shared/inputs"
+g4good stage_G4_run "g4 run c00: objects=278 settings=233 events=701 k=1 startable=true"
+g4good stage_G4_run "g4 run m01: objects=120"
+g4good stage_G4_sanitizers "g4 san run c00"
+g4good stage_G4_sanitizers "g4 san run m01"
+# a run job with no inputs line is a FAIL (the stage never prints an inputs line it did not read)
+mkdir -p "$T/g4can.noin"; cp "$G4CAN"/*.lines "$T/g4can.noin/"; sed 1d "$G4CAN/run.lines" > "$T/g4can.noin/run.lines"
+out=$(G4CAN=$T/g4can.noin G4T_N=2 g4k none stage_G4_run 2>&1)
+[ "$out" = "g4 run [FAIL: no inputs line]" ] || { printf '%s\n' "$out" >&2; die "g4 run: a missing inputs line did not fail"; }
+pass
+# under --branch both stages end in their partial notes before any job (s3-gate needs every track); the unit part of stage 9 still runs
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_run 2>&1)
+[ "$out" = "partial note: g4 run needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 run: the branch note"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_sanitizers 2>&1)
+[ "$out" = "g4 san unit: 4 passed, 0 failed, 0 skipped [ok]
+partial note: g4 san run needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 san: the branch note after the unit part"; }
+pass
+# the run strings under --dry-run: single-quoted up to the paths, so the node expands $HOSTSRC and the laptop the paths; no single quote inside
+dryrun() {
+	(
+		LOG=$T/g4dry GP=zz- DRY=1 BRANCH=0
+		rm -rf "$LOG"; mkdir -p "$LOG"
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g4.sh
+		"$1"
+	) 2>&1 | sed 's/--name \(zz-g4-[a-z]*\)-[0-9a-f]\{8\} /--name \1 /'
+}
+CLW=/shared/home/hpc/ratos-esp/kc
+out=$(dryrun stage_G4_run)
+[ "$out" = "+ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-run --target kc_run --run 'sh \$HOSTSRC/tools/kc_gate/g4_run.sh ./kc_run $CLW/work/zz-g4-out $CLW/work/zz-g4-pi/out/pi $CLW/inputs - all'" ] || { printf '%s\n' "$out" >&2; die "g4 run: the dry-run command"; }
+pass
+out=$(dryrun stage_G4_sanitizers | sed -n '/zz-g4-sanrun/p')
+[ "$out" = "+ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-sanrun --target kc_run --run 'cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo \"asan-init kc_run \$(nm ../san/kc_run | grep -c __asan_init)\" && sh \$HOSTSRC/tools/kc_gate/g4_run.sh ../san/kc_run $CLW/work/zz-g4-sanout $CLW/work/zz-g4-pi/out/pi $CLW/inputs $CLW/work/zz-g4-out c00 m01'" ] || { printf '%s\n' "$out" >&2; die "g4 san run: the dry-run command"; }
+pass
+out=$(KC_INPUTS=/elsewhere/inputs dryrun stage_G4_run)
+case $out in *" /elsewhere/inputs - all'") ;; *) printf '%s\n' "$out" >&2; die "g4 run: KC_INPUTS is not passed on" ;; esac
+pass
 # a bad name ends stage 3 before any group line; on a branch only the own group is judged and no total is printed
 cp "$G4CAN/unit.lines" "$G4CAN/unit.lines.good"
 sed 's/^motion_a$/motion_stepper_gear_ratio_default/' "$G4CAN/unit.lines.good" > "$T/unit.badname"
@@ -986,5 +1309,465 @@ out=$(G4CAN=$T/g4can.bad G4T_N=2 g4k none stage_G4_unit 2>&1)
 pass
 out=$(G4K_BRANCH=s3-mcu G4T_N=2 g4k none stage_G4_unit 2>&1)
 [ "$out" = "g4 unit mcu: 1 passed, 0 failed, 0 skipped [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 unit: a branch run did not judge its own group alone"; }
+pass
+
+# G.3: stage 6 (compare): g4_judge_compare over canned job output (the numbers are invented, the shapes are those of contract 5.4 and amendment 7),
+# the killed-job rule, the run string, and g4_compare.sh over a stub `python`.
+G4CM_CAN=$'canary c00 self rc=0\ncanary c00 emut rc=1 tag=yes\ncanary c00 smut rc=1 tag=yes\ncanary m01 self rc=0\ncanary m01 emut rc=1 tag=yes\ncanary m01 smut rc=1 tag=yes'
+G4CM_PASS="g4 compare canary: self-compare pass, E mutation rejected, settings mutation rejected [ok]"
+G4CM_V2='kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config'
+G4CM_V1='kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config'
+G4CM_C00B=$'kc_cmp m C   45/45 [ok]\nkc_cmp m2 C   2/2 [ok]\nkc_cmp e cut 701/701 [ok]\nkc_cmp k cut 1/1 [ok]\nkc_cmp cfg     233/233 [ok]\nkc_cmp obj     278/278 [ok]\n'"$G4CM_V2"
+G4CM_C00M='m=45 m2=2 e=701 k=1 cfg=233 obj=278'
+G4CM_C00L='m=45 m2=2'
+G4CM_M01B=$'kc_cmp m C   21/21 [ok]\nkc_cmp m2 absent on both [ok]\nkc_cmp e cut 400/400 [ok]\nkc_cmp k cut 1/1 [ok]\nkc_cmp cfg     98/98 [ok]\nkc_cmp obj     36/36 [ok]\n'"$G4CM_V1"
+G4CM_M01M='m=21 m2=0 e=400 k=1 cfg=98 obj=36'
+G4CM_M01L='m=21 m2=-'
+# g4cmblk <id> <kc_cmp lines> <rc> <meta fields> <lines fields> [<normalise rc, default 0>]: one scenario block of the job output
+g4cmblk() { printf 'cmp-begin %s\n%s\ncmp rc=%s\ncmp-end %s\nnorm %s rc=%s\nmeta %s %s\nlines %s %s\n' "$1" "$2" "$3" "$1" "$1" "${6:-0}" "$1" "$4" "$1" "$5"; }
+G4CM_C00=$(g4cmblk c00 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")
+G4CM_M01=$(g4cmblk m01 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")
+# g4cmw <what> <wanted output> <canary lines> <blocks...>: writes the job output file and checks g4_judge_compare over it (two scenarios)
+g4cmw() {
+	local what=$1 want=$2 can=$3
+	shift 3
+	{ printf '%s\n' "$can"; printf '%s\n' "$@"; } > "$T/cm.lines"
+	G4T_N=2 g4w "compare $what" "$want" g4_judge_compare "$T/cm.lines"
+}
+# g4cmc <what> <fail text of c00 or ok> <c00 kc_cmp lines> <c00 rc> <c00 meta> <c00 lines>: c00 varies, m01 is good
+g4cmc() {
+	local what=$1 res=$2 body=$3 want fin
+	want="$G4CM_PASS"$'\n'"$body"$'\n'"g4 compare c00 $res"$'\n'"$G4CM_M01B"$'\ng4 compare m01 [ok]'
+	case $res in
+		"[ok]") fin="g4 compare: 2 of 2 scenarios equal [ok]" ;;
+		*) fin="g4 compare [FAIL: 1 of 2 scenarios equal]" ;;
+	esac
+	g4cmw "$what" "$want"$'\n'"$fin" "$G4CM_CAN" "$(g4cmblk c00 "$body" "$4" "$5" "$6" "${7:-0}")" "$G4CM_M01"
+}
+G4CM_GOODC00="$G4CM_C00B"
+g4cmw "ok" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare: 2 of 2 scenarios equal [ok]" "$G4CM_CAN" "$G4CM_C00" "$G4CM_M01"
+# the canary is judged first, and a failing canary is the only line
+g4cmw "canary E mutation passes" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary c00 emut rc=1 tag=yes/canary c00 emut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary settings mutation passes" "g4 compare canary [FAIL: settings mutation]" "${G4CM_CAN/canary m01 smut rc=1 tag=yes/canary m01 smut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary self-compare fails" "g4 compare canary [FAIL: self-compare]" "${G4CM_CAN/canary c00 self rc=0/canary c00 self rc=1}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary rejected for another tag" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary m01 emut rc=1 tag=yes/canary m01 emut rc=1 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary exit 4 on the mutation" "g4 compare canary [FAIL: settings mutation]" "${G4CM_CAN/canary c00 smut rc=1 tag=yes/canary c00 smut rc=4 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary of the second id" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary m01 emut rc=1 tag=yes/canary m01 emut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary self and mutation both fail" "g4 compare canary [FAIL: self-compare]" "${G4CM_CAN/canary m01 self rc=0/canary m01 self rc=3}"$'\ncanary c00 emut rc=0 tag=no' "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary lines missing" "g4 compare canary [FAIL: self-compare]" "" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary one id missing" "g4 compare canary [FAIL: self-compare]" $'canary c00 self rc=0\ncanary c00 emut rc=1 tag=yes\ncanary c00 smut rc=1 tag=yes' "$G4CM_C00" "$G4CM_M01"
+# the verdict text
+g4cmc "verdict without cfg" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,m2,e,k,obj classes=C cut=config]" "${G4CM_C00B/channels=m,m2,e,k,cfg,obj/channels=m,m2,e,k,obj}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "one-MCU verdict for c00" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config]" "${G4CM_C00B/"$G4CM_V2"/$G4CM_V1}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "verdict without the cut" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C]" "${G4CM_C00B/ cut=config/}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "no verdict line" "[FAIL: c00 pass line is (none)]" "${G4CM_C00B%$'\n'*}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmw "two-MCU verdict for m01" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+${G4CM_M01B/"$G4CM_V1"/$G4CM_V2}
+g4 compare m01 [FAIL: m01 pass line is $G4CM_V2]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk m01 "${G4CM_M01B/"$G4CM_V1"/$G4CM_V2}" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# the counts against kc_run
+g4cmc "cfg count" "[FAIL: c00 cfg count 232, kc_run 233]" "${G4CM_C00B/233\/233/232/232}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "obj count" "[FAIL: c00 obj count 277, kc_run 278]" "${G4CM_C00B/278\/278/277/277}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "e count" "[FAIL: c00 e count 700, kc_run 701]" "${G4CM_C00B/701\/701/700/700}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "k count" "[FAIL: c00 k count 2, kc_run 1]" "${G4CM_C00B/ 1\/1 / 2/2 }" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "obj n=0" "[FAIL: c00 obj n=0]" "${G4CM_C00B/278\/278/0/0}" 0 "${G4CM_C00M/obj=278/obj=0}" "$G4CM_C00L"
+g4cmc "obj n=0 whatever kc_run says" "[FAIL: c00 obj n=0]" "${G4CM_C00B/278\/278/0/0}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "m n=0" "[FAIL: c00 m n=0]" "${G4CM_C00B/45\/45/0/0}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "m2 n=0" "[FAIL: c00 m2 n=0]" "${G4CM_C00B/ 2\/2 / 0/0 }" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "a channel line is missing" "[FAIL: c00 cfg n=0]" "$(printf '%s\n' "$G4CM_C00B" | grep -v '^kc_cmp cfg')" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "meta without counts" "[FAIL: c00 no kc_run counts in meta.json]" "$G4CM_C00B" 0 "" "$G4CM_C00L"
+g4cmc "meta without one count" "[FAIL: c00 no kc_run counts in meta.json]" "$G4CM_C00B" 0 "m=45 m2=2 e=701 k=1 obj=278" "$G4CM_C00L"
+g4cmc "m.jsonl lines" "[FAIL: c00 m.jsonl has 46 lines, class C has 45]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=46 m2=2"
+g4cmc "m2.jsonl lines" "[FAIL: c00 m2.jsonl has 3 lines, class C has 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=45 m2=3"
+g4cmc "m2.jsonl absent" "[FAIL: c00 m2.jsonl has 0 lines, class C has 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=45 m2=-"
+g4cmc "no lines line" "[FAIL: c00 m.jsonl has 0 lines, class C has 45]" "$G4CM_C00B" 0 "$G4CM_C00M" ""
+g4cmc "counts before line counts" "[FAIL: c00 cfg count 232, kc_run 233]" "${G4CM_C00B/233\/233/232/232}" 0 "$G4CM_C00M" "m=46 m2=2"
+# the exit status and the tag come first
+g4cmc "E events" "[FAIL: E events]" $'kc_cmp m C   45/45 [ok]\nkc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]\nkc_cmp: FAIL' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "K text" "[FAIL: K text]" $'kc_cmp e cut 701/701 [ok]\nkc_cmp k cut FAIL at line 0: ref `a` got `b` [FAIL: K text]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "CFG settings" "[FAIL: CFG settings]" $'kc_cmp cfg FAIL at line 7: ref `x` got `y` [FAIL: CFG settings]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "OBJ objects" "[FAIL: OBJ objects]" $'kc_cmp obj FAIL at line 7: ref `x` got `y` [FAIL: OBJ objects]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "the first failing tag" "[FAIL: E events]" $'kc_cmp e cut FAIL at line 3: ref `a 1/2` got `b` [FAIL: E events]\nkc_cmp cfg FAIL at line 7: ref `x` got `y` [FAIL: CFG settings]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "tag before the verdict text" "[FAIL: E events]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 4" "[FAIL: kc_cmp exit 4]" "kc_cmp: malformed input: got e.jsonl has no config_end row" 4 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 3" "[FAIL: kc_cmp exit 3]" "kc_cmp: STALE reference ref/c00/e.jsonl" 3 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 2" "[FAIL: kc_cmp exit 2]" "kc_cmp: --cut config does not apply to channel s or t" 2 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 1 without a tag" "[FAIL: kc_cmp exit 1]" "kc_cmp: FAIL" 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 4 before the tag" "[FAIL: kc_cmp exit 4]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 4 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "no exit status" "[FAIL: kc_cmp exit unknown]" "$G4CM_C00B" "" "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 0 with a failing line" "[FAIL: OBJ objects]" "$G4CM_C00B"$'\nkc_cmp obj FAIL at line 7: ref `x` got `y` [FAIL: OBJ objects]' 0 "$G4CM_C00M" "$G4CM_C00L"
+# the exit status of kc_cmp normalise (G.5 review carry-over): judged right after the kc_cmp lines, before the compare exit status and tag, and a
+# missing norm line is an unknown exit
+g4cmc "normalise exit 2" "[FAIL: c00 normalise exit 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L" 2
+g4cmc "normalise exit 1 before the compare tag" "[FAIL: c00 normalise exit 1]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 1 "$G4CM_C00M" "$G4CM_C00L" 1
+g4cmc "normalise exit 7 before the compare exit" "[FAIL: c00 normalise exit 7]" "kc_cmp: malformed input: got e.jsonl has no config_end row" 4 "$G4CM_C00M" "$G4CM_C00L" 7
+g4cmw "normalise no norm line" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [FAIL: c00 normalise exit unknown: no norm line]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$(g4cmblk c00 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L" | grep -v '^norm ')" "$G4CM_M01"
+# a scenario with no kc_run output, a scenario missing from the job output, an id that is neither one-MCU nor two-MCU
+g4cmw "no kc_run output" "$G4CM_PASS
+g4 compare c00 [FAIL: no kc_run output for c00]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "cmp-missing c00" "$G4CM_M01"
+g4cmw "one id short" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00"
+g4cmw "two ids fail" "$G4CM_PASS
+g4 compare c00 [FAIL: no kc_run output for c00]
+g4 compare m01 [FAIL: no kc_run output for m01]
+g4 compare [FAIL: 0 of 2 scenarios equal]" "$G4CM_CAN" $'cmp-missing c00\ncmp-missing m01'
+g4cmw "an id that is neither" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+${G4CM_M01B}
+g4 compare x99 [FAIL: x99 is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk x99 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# an id with a dot, and the variants of w1 (two MCUs)
+printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1_gap0.02 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.dot"
+G4T_N=1 g4w "compare an id with a dot" "$G4CM_PASS
+$G4CM_C00B
+g4 compare w1_gap0.02 [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.dot"
+printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.w1"
+G4T_N=1 g4w "compare w1" "$G4CM_PASS
+$G4CM_C00B
+g4 compare w1 [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.w1"
+# the one-MCU and two-MCU classes of contract 8.2 row 6: 12 and 20 of the 32 ids
+mc=0; tc=0; oc=0
+for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20; do
+	g4_t g4_cmp_two "$i"; r=$?
+	case $r in 0) tc=$((tc + 1)) ;; 1) oc=$((oc + 1)) ;; *) mc=$((mc + 1)) ;; esac
+done
+[ "$tc $oc $mc" = "12 20 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 20 0'"
+pass
+for i in c05 m1 m001 x w2 w; do
+	g4_t g4_cmp_two "$i"; [ $? -eq 2 ] || die "g4 compare: id $i is neither one-MCU nor two-MCU"
+done
+pass
+# the stage: the killed-job rule, the good run, the branch note, the run string
+{ printf '%s\n' "$G4CM_CAN" "$G4CM_C00" "$G4CM_M01"; } > "$G4CAN/compare.lines"
+g4kill stage_G4_compare compare compare "g4 compare"
+g4good stage_G4_compare "g4 compare: 2 of 2 scenarios equal"
+g4good stage_G4_compare "g4 compare canary: self-compare pass"
+g4good stage_G4_compare "g4 compare c00"
+out=$(G4T_N=2 g4k none stage_G4_compare 2>&1)
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "g4 compare: 2 of 2 scenarios equal [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the stage over good canned output"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_compare 2>&1)
+[ "$out" = "partial note: g4 compare needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the branch note"; }
+pass
+out=$(dryrun stage_G4_compare)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-compare --cpus 4 --time 20 --sync host/tools/kc_gate -- sh host/tools/kc_gate/g4_compare.sh $CLW/work/zz-g4-out" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the dry-run command"; }
+pass
+out=$(KC_INPUTS=/elsewhere/inputs dryrun stage_G4_compare)
+case $out in *" $CLW/work/zz-g4-out") ;; *) printf '%s\n' "$out" >&2; die "g4 compare: the out root is not the run output" ;; esac
+pass
+out=$( (LOG=$T/g4log GP=zz- DRY=0 BRANCH=0; . host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; g4_paths; echo "$G4_GOT") )
+[ "$out" = "$CLW/work/zz-g4-compare/out/got" ] || die "g4 compare: G4_GOT is '$out'"
+pass
+
+# g4_compare.sh over a stub `python` (a POSIX sh script that stands in for kc_scn.py list, kc_cmp.py normalise and kc_cmp.py compare; no cluster, no
+# compiler, no real python): the canary copies and mutations, the missing output, the meta counts, the copy that is normalised once, the lines lines
+mkdir -p "$T/cs/bin" "$T/cs/w/host/test/kc/scenarios/c" "$T/cs/w/host/test/kc/ref/c00" "$T/cs/w/host/test/kc/ref/m01"
+cat > "$T/cs/bin/python" <<'STUB'
+#!/bin/sh
+# the stub: python <script> <subcommand> ...
+script=$1; sub=$2; shift 2
+case $script in
+	*kc_scn.py) cat "$STUB_IDS" ;;
+	*kc_cmp.py)
+		case $sub in
+			normalise)
+				while [ $# -gt 0 ]; do case $1 in --dir) d=$2 ;; esac; shift; done
+				echo normalised >> "$d/norm.count"
+				exit ${STUB_NORM_RC:-0}
+				;;
+			compare)
+				while [ $# -gt 0 ]; do case $1 in --ref) r=$2 ;; --got) g=$2 ;; esac; shift; done
+				echo "stub compare $r $g"
+				if ! cmp -s "$r/e.jsonl" "$g/e.jsonl"; then echo "kc_cmp e cut FAIL at line 0: ref \`a\` got \`b\` [FAIL: E events]"; exit 1; fi
+				if ! cmp -s "$r/settings.jsonl" "$g/settings.jsonl"; then echo "kc_cmp cfg FAIL at line 0: ref \`a\` got \`b\` [FAIL: CFG settings]"; exit 1; fi
+				echo "kc_cmp: PASS"
+				exit ${STUB_CMP_RC:-0}
+				;;
+		esac
+		;;
+esac
+STUB
+for id in c00 m01; do
+	d=$T/cs/w/host/test/kc/ref/$id
+	printf '{"i":0,"ev":"timer"}\n{"i":1,"ev":"config_end","k":1}\n' > "$d/e.jsonl"
+	printf '{"i":0,"sec":"mcu","opt":"serial"}\n{"i":1,"sec":"mcu","opt":"baud"}\n' > "$d/settings.jsonl"
+	printf '{"i":0,"name":"gcode"}\n' > "$d/objects.jsonl"
+	printf 'k0\n' > "$d/k.jsonl"
+	printf 'm0\nm1\nm2\n' > "$d/m.jsonl"
+	echo '{"scenario":"x"}' > "$d/meta.json"
+done
+printf 'r2a\nr2b\n' > "$T/cs/w/host/test/kc/ref/c00/m2.jsonl"
+printf 'c00\nm01\nm02\n' > "$T/cs/ids"
+mkdir -p "$T/cs/out/c00" "$T/cs/out/m01" "$T/cs/kcw" "$T/cs/in/dict"
+printf 'm0\nm1\n' > "$T/cs/out/c00/m.jsonl"; printf 'a\nb\nc\n' > "$T/cs/out/c00/m2.jsonl"
+printf '{"scenario":"c00","mode":"core","end":"config_done","startable":true,"n":{"m":45,"m2":2,"e":701,"k":1,"cfg":233,"obj":278}}\n' > "$T/cs/out/c00/meta.json"
+printf 'm0\n' > "$T/cs/out/m01/m.jsonl"
+for id in c00 m01; do cp "$T/cs/w/host/test/kc/ref/$id/e.jsonl" "$T/cs/w/host/test/kc/ref/$id/settings.jsonl" "$T/cs/out/$id/"; done
+printf '{"scenario":"m01","mode":"core","end":"config_done","startable":true,"n":{"m":21,"m2":0,"e":400,"k":1,"cfg":98,"obj":36}}\n' > "$T/cs/out/m01/meta.json"
+cs_run() {  # <env assignments...>: g4_compare.sh from the fake worktree root, the stub python first on the PATH
+	(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" KC_WORK="$T/cs/kcw" KC_INPUTS="$T/cs/in" STUB_IDS="$T/cs/ids" "$@" sh "$ROOT/host/tools/kc_gate/g4_compare.sh" "$T/cs/out")
+}
+chmod +x "$T/cs/bin/python"
+[ "$(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" sh -c "command -v python")" = "$T/cs/bin/python" ] || die "g4_compare.sh: the stub python is not first on the PATH"
+got=$(cs_run STUB_X=1 2>&1); rc=$?
+[ "$rc" -eq 0 ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: exit status $rc"; }
+want="canary c00 self rc=0
+canary c00 emut rc=1 tag=yes
+canary c00 smut rc=1 tag=yes
+canary m01 self rc=0
+canary m01 emut rc=1 tag=yes
+canary m01 smut rc=1 tag=yes
+cmp-begin c00
+stub compare host/test/kc/ref/c00 $T/cs/kcw/out/got/c00
+kc_cmp: PASS
+cmp rc=0
+cmp-end c00
+norm c00 rc=0
+meta c00 m=45 m2=2 e=701 k=1 cfg=233 obj=278
+lines c00 m=2 m2=3
+cmp-begin m01
+stub compare host/test/kc/ref/m01 $T/cs/kcw/out/got/m01
+kc_cmp: PASS
+cmp rc=0
+cmp-end m01
+norm m01 rc=0
+meta m01 m=21 m2=0 e=400 k=1 cfg=98 obj=36
+lines m01 m=1 m2=-
+cmp-missing m02"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: the labelled lines"; }
+pass
+# the canary copies carry the mutation and nothing else, and the references are untouched
+[ "$(sed -n 1p "$T/cs/kcw/canary/m01/e.jsonl")" = '{"i":0,"ev":"timer"}' ] || die "g4_compare.sh: the last canary copy (settings mutation) has a changed E row"
+[ "$(sed -n 1p "$T/cs/kcw/canary/m01/settings.jsonl")" = '{"i":0,"sec":"mcu","opt":"zserial"}' ] || die "g4_compare.sh: the settings mutation of the last canary copy"
+[ "$(sed -n 1p "$T/cs/w/host/test/kc/ref/c00/e.jsonl")" = '{"i":0,"ev":"timer"}' ] || die "g4_compare.sh: a reference was changed"
+[ ! -e "$T/cs/kcw/canary/m01/m2.jsonl" ] && [ -f "$T/cs/kcw/canary/m01/meta.json" ] && [ -f "$T/cs/kcw/canary/m01/objects.jsonl" ] || die "g4_compare.sh: the canary copy of m01 has the wrong files"
+pass
+# the got copies are normalised once, a rerun starts from a clean copy, and the kc_run directory is never normalised
+cs_run STUB_X=1 > /dev/null 2>&1
+[ "$(wc -l < "$T/cs/kcw/out/got/c00/norm.count" | tr -d ' ')" = 1 ] || die "g4_compare.sh: a rerun normalised the got copy twice"
+[ ! -e "$T/cs/out/c00/norm.count" ] || die "g4_compare.sh: the kc_run directory was normalised in place"
+[ ! -e "$T/cs/kcw/out/got/m02" ] || die "g4_compare.sh: a got copy exists for an id without output"
+pass
+got=$(cs_run STUB_CMP_RC=4 2>&1 | grep -c '^cmp rc=4$')
+[ "$got" = 2 ] || die "g4_compare.sh: the exit status of kc_cmp compare is not reported"
+pass
+# the exit status of kc_cmp normalise is reported per scenario (G.5 review carry-over), and the compare still runs after a failed normalise
+got=$(cs_run STUB_NORM_RC=3 2>&1)
+[ "$(printf '%s\n' "$got" | grep -c '^norm .* rc=3$')" = 2 ] && [ "$(printf '%s\n' "$got" | grep -c '^cmp rc=0$')" = 2 ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: the exit status of kc_cmp normalise is not reported"; }
+[ "$(printf '%s\n' "$got" | grep '^norm ' | paste -sd' ')" = "norm c00 rc=3 norm m01 rc=3" ] || die "g4_compare.sh: the norm lines are not one per scenario with output"
+pass
+# a mutation that does not change anything is reported as tag=no (the canary is not vacuous)
+printf '{"i":0,"ev":3}\n{"i":1,"ev":"config_end","k":1}\n' > "$T/cs/w/host/test/kc/ref/m01/e.jsonl"
+got=$(cs_run STUB_X=1 2>&1 | grep '^canary m01 emut')
+[ "$got" = "canary m01 emut rc=0 tag=no" ] || die "g4_compare.sh: an inert E mutation is '$got'"
+pass
+
+# G.4: stage 7 (labels) and stage 8 (thermistor): g4_judge_labels, g4_judge_therm, the stages over canned job output, the run strings, and g4_therm.sh
+# over invented files. The label and counts shapes are those of contract 5.5 and 8.2.
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 3 distinct\n' > "$T/lb.ref"
+printf 'label GCodeMove.cmd_G1\nlabel <anon>\n' > "$T/lb.two"
+printf 'label MCU._connect\nlabel Extra.x\nlabel GCodeMove.cmd_G1\nlabel <anon>\n' > "$T/lb.all"
+g4w "labels one missing" "g4 labels [FAIL: 1 reference labels not in the table: label MCU._connect]" g4_judge_labels "$T/lb.ref" "$T/lb.two"
+g4w "labels all present, unsorted, one extra" "g4 labels: 3 reference labels, all in the table [ok]" g4_judge_labels "$T/lb.ref" "$T/lb.all"
+printf 'e.jsonl x\nlabels: 0 distinct\n' > "$T/lb.none"
+g4w "labels no reference labels" "g4 labels [FAIL: no reference labels]" g4_judge_labels "$T/lb.none" "$T/lb.all"
+g4w "labels an empty reference file" "g4 labels [FAIL: no reference labels]" g4_judge_labels /dev/null "$T/lb.all"
+printf 'label g.a\nlabel f.a\nlabel e.a\nlabel d.a\nlabel c.a\nlabel b.a\nlabel a.a\nlabels: 7 distinct\n' > "$T/lb.seven"
+printf 'label g.a\n' > "$T/lb.g"
+g4w "labels six missing print the first five" "g4 labels [FAIL: 6 reference labels not in the table: label a.a; label b.a; label c.a; label d.a; label e.a]" g4_judge_labels "$T/lb.seven" "$T/lb.g"
+g4w "labels the count is the whole difference" "g4 labels [FAIL: 7 reference labels not in the table: label a.a; label b.a; label c.a; label d.a; label e.a]" g4_judge_labels "$T/lb.seven" /dev/null
+g4w "labels an absent table file" "g4 labels [FAIL: 3 reference labels not in the table: label <anon>; label GCodeMove.cmd_G1; label MCU._connect]" g4_judge_labels "$T/lb.ref" "$T/lb.absent"
+# bytewise order on both sides (an uppercase label sorts before a lowercase one), duplicates count once, other lines of either file are ignored
+printf 'label z.b\nlabel Z.a\nlabel a.c\nlabel Z.a\nlabels: 3 distinct\n' > "$T/lb.case.ref"
+printf 'noise\nlabel a.c\nlabel z.b\nlabel Z.a\nlabels: 3 distinct\nlabelx y\n' > "$T/lb.case.tab"
+g4w "labels bytewise order, duplicates, noise" "g4 labels: 3 reference labels, all in the table [ok]" g4_judge_labels "$T/lb.case.ref" "$T/lb.case.tab"
+printf 'label A.b c\nlabel A.b\nlabels: 2 distinct\n' > "$T/lb.sp.ref"; printf 'label A.b\n' > "$T/lb.sp.tab"
+g4w "labels a label with a space" "g4 labels [FAIL: 1 reference labels not in the table: label A.b c]" g4_judge_labels "$T/lb.sp.ref" "$T/lb.sp.tab"
+printf 'label A.bc\nlabels: 1 distinct\n' > "$T/lb.pf.ref"
+g4w "labels a prefix is not the label" "g4 labels [FAIL: 1 reference labels not in the table: label A.bc]" g4_judge_labels "$T/lb.pf.ref" "$T/lb.sp.tab"
+# the "labels: <n> distinct" summary of kc_cmp labels against the label lines read (G.5 review carry-over): a mismatch either way or a missing
+# summary is a FAIL, judged after the empty check and before the table comparison
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 4 distinct\n' > "$T/lb.sum4"
+g4w "labels the summary says more" "g4 labels [FAIL: labels summary says 4 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum4" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 2 distinct\n' > "$T/lb.sum2"
+g4w "labels the summary says fewer" "g4 labels [FAIL: labels summary says 2 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum2" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\n' > "$T/lb.nosum"
+g4w "labels no summary line" "g4 labels [FAIL: labels summary line missing, 3 label lines read]" g4_judge_labels "$T/lb.nosum" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: x distinct\n' > "$T/lb.sumx"
+g4w "labels a non-numeric summary" "g4 labels [FAIL: labels summary line missing, 3 label lines read]" g4_judge_labels "$T/lb.sumx" "$T/lb.all"
+g4w "labels the summary is judged before the table" "g4 labels [FAIL: labels summary says 4 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum4" "$T/lb.two"
+
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.ok"
+G4TM_OK="g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]"
+g4w "therm all three" "$G4TM_OK" g4_judge_therm "$T/tm.ok"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=0 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.got0"
+g4w "therm got 0" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder [FAIL: thermistor extruder got holds 0 matching lines]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.got0"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=2\n' > "$T/tm.ref2"
+g4w "therm reference 2" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 reference holds 2 matching lines]" g4_judge_therm "$T/tm.ref2"
+printf 'therm heater_bed got=2 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.got2"
+g4w "therm got 2" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds 2 matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.got2"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=- ref=1\n' > "$T/tm.nofile"
+g4w "therm got file missing" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 got: no file (run stage 6 first)]" g4_judge_therm "$T/tm.nofile"
+printf 'therm heater_bed got=1 ref=-\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.noref"
+g4w "therm reference file missing" "g4 thermistor heater_bed [FAIL: thermistor heater_bed reference: no file]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.noref"
+printf 'therm heater_bed got=0 ref=0\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.both0"
+g4w "therm got is judged before the reference" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds 0 matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.both0"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\n' > "$T/tm.short"
+g4w "therm a spec without a line" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 has no result line]" g4_judge_therm "$T/tm.short"
+g4w "therm an empty file" "g4 thermistor heater_bed [FAIL: thermistor heater_bed has no result line]
+g4 thermistor extruder [FAIL: thermistor extruder has no result line]
+g4 thermistor bare1 [FAIL: thermistor bare1 has no result line]" g4_judge_therm /dev/null
+printf 'therm heater_bed got=x ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.nan"
+g4w "therm a non-numeric count" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds x matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.nan"
+# the table: name:id:oid:min:max of contract 7
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; echo "$G4_THERM"')" = "heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303" ] || die "g4 thermistor: G4_THERM is not the table of contract 8.2 row 8"
+pass
+
+# the stages: killed-job rule, good run, branch notes, run strings
+G4CAN_MAIN=$G4CAN
+cp "$T/lb.ref" "$G4CAN/labels.lines"
+{ echo kc_run; cat "$T/lb.all"; } > "$G4CAN/runbuild.lines"
+g4kill stage_G4_labels labels labels "g4 labels:"
+g4kill stage_G4_labels runbuild labels "g4 labels:"
+g4good stage_G4_labels "g4 labels: 3 reference labels, all in the table"
+out=$(G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "g4 labels: 3 reference labels, all in the table [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the stage over good canned output"; }
+pass
+# a reference label the table lacks fails the stage with the label named
+mkdir -p "$T/g4can.lb"; cp "$G4CAN"/*.lines "$T/g4can.lb/"; cp "$T/lb.two" "$T/g4can.lb/runbuild.lines"
+out=$(G4CAN=$T/g4can.lb G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "g4 labels [FAIL: 1 reference labels not in the table: label MCU._connect]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: a missing label did not fail the stage"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "partial note: g4 labels needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the branch note"; }
+pass
+out=$(dryrun stage_G4_labels)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-labels -- python host/tools/kc_cmp/kc_cmp.py labels --cut config --ref host/test/kc/ref/*
++ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-runbuild --target kc_run --run './kc_run --list-labels'" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the dry-run commands"; }
+pass
+
+mkdir -p "$T/g4can.th"; cp "$G4CAN"/*.lines "$T/g4can.th/"
+cp "$T/th.ok" "$T/g4can.th/unit.lines"
+cp "$T/tm.ok" "$T/g4can.th/therm.lines"
+G4CAN=$T/g4can.th
+g4kill stage_G4_thermistor therm thermistor "g4 thermistor heater_bed"
+g4kill stage_G4_thermistor unit thermistor "g4 thermistor unit:"
+g4good stage_G4_thermistor "g4 thermistor unit: 4 passed, 0 failed, 0 skipped"
+g4good stage_G4_thermistor "g4 thermistor heater_bed min_value=12005 max_value=32303"
+g4good stage_G4_thermistor "g4 thermistor extruder min_value=652 max_value=32332"
+g4good stage_G4_thermistor "g4 thermistor bare1 min_value=1290 max_value=32303"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+$G4TM_OK" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the stage over good canned output"; }
+pass
+# a failing unit part ends the stage before the greps; a failing grep line fails the stage
+cp "$T/th.three" "$T/g4can.th/unit.lines"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor [FAIL: thermistor unit: 3 passed, 0 failed, 0 skipped]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: a failing unit part did not end the stage"; }
+pass
+cp "$T/th.ok" "$T/g4can.th/unit.lines"
+cp "$T/tm.got0" "$T/g4can.th/therm.lines"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder [FAIL: thermistor extruder got holds 0 matching lines]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: a failing grep line"; }
+pass
+cp "$T/tm.ok" "$T/g4can.th/therm.lines"
+# on a branch: s3-gate needs every track and runs no unit part; s3-io runs the four tests, then the note
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "partial note: g4 thermistor needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the s3-gate branch note"; }
+pass
+out=$(G4K_BRANCH=s3-io G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+partial note: g4 thermistor needs motion misc (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the s3-io branch note"; }
+pass
+G4CAN=$G4CAN_MAIN
+out=$(dryrun stage_G4_thermistor | tail -n 1)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-therm --sync host/tools/kc_gate -- sh host/tools/kc_gate/g4_therm.sh $CLW/work/zz-g4-compare/out/got heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the dry-run command"; }
+pass
+
+# g4_therm.sh over invented files: the pattern counts exactly the init query_analog_in of the spec on both sides
+mkdir -p "$T/th/w/host/test/kc/ref/c00" "$T/th/w/host/test/kc/ref/m01" "$T/th/got/c00"
+tl() {  # <oid> <min> <max> <range_check_count> [sample_count]: one m.jsonl line
+	printf '{"i":1,"name":"query_analog_in","args":[],"cls":"C","text":"query_analog_in oid=%s clock=198240000 sample_ticks=168000 sample_count=%s rest_ticks=50400000 min_value=%s max_value=%s range_check_count=%s"}\n' "$1" "${5:-8}" "$2" "$3" "$4"
+}
+{
+	tl 16 0 32760 0; tl 18 12005 32303 4; tl 26 652 32332 4
+	tl 180 12005 32303 4; tl 18 12006 32303 4; tl 18 112005 32303 4; tl 18 12005 322303 4; tl 18 12005 32303 40; tl 18 12005 32303 4 80
+	printf '{"i":2,"name":"set_next_step_dir","text":"mention oid=18 min_value=12005 max_value=32303"}\n'
+} > "$T/th/got/c00/m.jsonl"
+cp "$T/th/got/c00/m.jsonl" "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+{ tl 13 1290 32303 4; tl 14 1290 32303 4; } > "$T/th/w/host/test/kc/ref/m01/m.jsonl"
+THS=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; echo "$G4_THERM"')
+th_run() { (cd "$T/th/w" && sh "$ROOT/host/tools/kc_gate/g4_therm.sh" "$@"); }
+got=$(th_run "$T/th/got" $THS; echo "rc=$?")
+[ "$got" = "therm heater_bed got=1 ref=1
+therm extruder got=1 ref=1
+therm bare1 got=- ref=1
+rc=0" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: the counts over invented files (the m01 got file is missing)"; }
+pass
+mkdir -p "$T/th/got/m01"
+{ tl 13 1290 32303 4; tl 13 1290 32303 4; } > "$T/th/got/m01/m.jsonl"
+echo "mutated" >> "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+tl 26 652 32332 4 >> "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+rm "$T/th/w/host/test/kc/ref/m01/m.jsonl"
+got=$(th_run "$T/th/got" $THS)
+[ "$got" = "therm heater_bed got=1 ref=1
+therm extruder got=1 ref=2
+therm bare1 got=2 ref=-" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: duplicate lines and a missing reference file"; }
+pass
+: > "$T/th/got/c00/m.jsonl"
+got=$(th_run "$T/th/got" heater_bed:c00:18:12005:32303)
+[ "$got" = "therm heater_bed got=0 ref=1" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: an empty got file is not 0"; }
+pass
+got=$(th_run "$T/th/got" 2>&1; echo "rc=$?")
+case $got in *usage*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: no spec is not a usage error" ;; esac
+pass
+got=$(th_run "$T/th/got" heater_bed:c00:18:12005 2>&1; echo "rc=$?")
+case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: a short spec is not a usage error" ;; esac
+pass
+got=$(th_run "$T/th/got" heater_bed:c00:18:x:32303 2>&1; echo "rc=$?")
+case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: a non-numeric spec is not a usage error" ;; esac
+pass
+sh -n host/tools/kc_gate/g4_therm.sh || die "g4_therm.sh: sh -n"
 pass
 echo "gate tests: ok ($n checks)"

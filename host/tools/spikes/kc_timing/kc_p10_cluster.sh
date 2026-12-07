@@ -40,7 +40,7 @@ set -euo pipefail
 KT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$KT/../../../.." && pwd)
 HOST=$ROOT/host
-. "$HOST/tools/kc_gate/lib.sh"   # kc_job_suffix and kc_reap_src (T0.9): every job name below carries the hash of the file list
+. "$HOST/tools/kc_gate/lib.sh"   # kc_job_suffix and kc_reap_src (T0.9): every job name below carries the hash of the file list; the reap runs once, before the dispatch at the end
 CH=$HOST/test/kc/golden/chip
 LOGD=$HOST/test/kc/out/p10-logs
 GP=${GATE_PREFIX:-s2-p10-}
@@ -67,7 +67,8 @@ stage_chelper() {
 # Returns the job's status; on failure the end of the job output is printed. A single quote in the run string is refused (jogelab-test.sh
 # puts the string between single quotes remotely).
 # The job is named <job name>-<8 hex>, the hash of the file list of the repository (kc_job_suffix of lib.sh, T0.9: a deleted or renamed file must not
-# survive in a reused build copy); <out file> keeps the plain name. kc_reap_src (old shared copies) runs before the job.
+# survive in a reused build copy); <out file> keeps the plain name. jt reaps nothing: pc starts two jobs side by side, and a reap between them could
+# remove the src of the sibling that is still in its rsync phase (kc_reap_src runs once, at the start of the run, below).
 jt() {
 	local node=$1 name=$2 target=$3 cmd=$4 out=$5 cpus mem rc=0 sfx
 	case $cmd in *\'*) echo "jt $name: single quote in the run string" >&2; return 2 ;; esac
@@ -78,7 +79,6 @@ jt() {
 		*) echo "jt $name: unknown node $node" >&2; return 2 ;;
 	esac
 	mkdir -p "$LOGD"
-	kc_reap_src
 	sfx=$(kc_job_suffix "$ROOT") || sfx=
 	[ -n "$sfx" ] || { echo "jt $name: no file list hash (kc_job_suffix printed nothing)" >&2; return 2; }
 	JOGELAB_NODE=$node JOGELAB_CPUS=$cpus JOGELAB_MEM=$mem "$HOST/tools/jogelab-test.sh" --name "$name-$sfx" --target "$target" --run "$cmd" \
@@ -846,6 +846,9 @@ ops_selftest() {
 	done
 	[ "$bad" -eq 0 ]
 }
+
+# The one reap of old shared job copies of this run (kc_reap_src of lib.sh): serial, before any subcommand starts a job; jt() reaps nothing.
+kc_reap_src
 
 case "${1:-}" in
 	stage-chelper) stage_chelper ;;
