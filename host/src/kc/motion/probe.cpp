@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-62, 176-267, 366-372, 501-580. See probe_impl.h.
+#include "probe_impl.h"
+#include "motion_shell.h"
+#include <ph/kc/errors.h>
+#include <ph/kc/gcode_object.h>
+#include <ph/kc/labels_motion.h>
+#include <ph/kc/mcu_model.h>
+#include <ph/kc/units/gcode_macro.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ph::kc {
+
+namespace {
+
+constexpr const char* kQueryProbeHelp = "Return the status of the z-probe";                      // K/extras/probe.py:69
+constexpr const char* kProbeHelp = "Probe Z-height at current XY position";                      // :78
+constexpr const char* kProbeCalibrateHelp = "Calibrate the probe's z_offset";                    // :94
+constexpr const char* kProbeAccuracyHelp = "Probe Z-height accuracy at current XY position";     // :112
+constexpr const char* kZOffsetApplyProbeHelp = "Adjust the probe's z_offset";                    // :158
+
+// K/extras/probe.py:239-246: the position to move to during a probe; both reads leave no entry in the access tracker
+double read_z_position(Config& config) {
+    if (config.has_section("stepper_z")) {
+        Config zconfig = config.getsection("stepper_z");
+        return as_real(zconfig.getfloat("position_min", Dflt(PyVal::real(0.)), {}, {}, {}, {}, false));
+    }
+    Config pconfig = config.getsection("printer");
+    return as_real(pconfig.getfloat("minimum_z_position", Dflt(PyVal::real(0.)), {}, {}, {}, {}, false));
+}
+
+}  // namespace
+
+// K/extras/probe.py:502-523
+ProbeEndstopWrapper::ProbeEndstopWrapper(Config& config) {
+    Printer& printer = config.get_printer();
+    position_endstop_ = as_real(config.getfloat("z_offset"));
+    stow_on_each_sample_ = as_bool(config.getboolean("deactivate_on_each_sample", Dflt(PyVal::boolean(true))));
+    std::shared_ptr<PrinterGCodeMacro> gcode_macro = printer.load_as<PrinterGCodeMacro>(config, "gcode_macro", lbl::ProbeEndstopWrapperInit);
+    activate_gcode_ = gcode_macro->load_template(config, "activate_gcode", std::string());
+    deactivate_gcode_ = gcode_macro->load_template(config, "deactivate_gcode", std::string());
+    // create an "endstop" object to handle the probe pin
+    mcu_endstop_ = printer.pins().setup_pin("endstop", as_str(config.get("pin")));
+    if (!dynamic_cast<McuEndstop*>(mcu_endstop_.get())) throw KcError("ProbeEndstopWrapper: the endstop object of this pin type is not supported");
+}
+
+void ProbeEndstopWrapper::add_stepper(McuStepper& stepper) { mcu_endstop().add_stepper(stepper); }
+
+std::vector<McuStepper*> ProbeEndstopWrapper::get_steppers() const { return static_cast<McuEndstop&>(*mcu_endstop_).get_steppers(); }
+
+double ProbeEndstopWrapper::get_position_endstop() const { return position_endstop_; }
+
+McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
+
+// K/extras/probe.py:38-62: the bodies run after the cut
+ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name()) {
+    GCodeDispatch& gcode = config.get_printer().gcode();
+    gcode.register_command("QUERY_PROBE", lbl::ProbeCommandHelperCmdQUERYPROBE, motion_shell_handler(lbl::ProbeCommandHelperCmdQUERYPROBE, 3), false,
+                           std::string(kQueryProbeHelp));
+    gcode.register_command("PROBE", lbl::ProbeCommandHelperCmdPROBE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBE, 3), false, std::string(kProbeHelp));
+    gcode.register_command("PROBE_CALIBRATE", lbl::ProbeCommandHelperCmdPROBECALIBRATE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBECALIBRATE, 3), false,
+                           std::string(kProbeCalibrateHelp));
+    gcode.register_command("PROBE_ACCURACY", lbl::ProbeCommandHelperCmdPROBEACCURACY, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBEACCURACY, 3), false,
+                           std::string(kProbeAccuracyHelp));
+    gcode.register_command("Z_OFFSET_APPLY_PROBE", lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE,
+                           motion_shell_handler(lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE, 3), false, std::string(kZOffsetApplyProbeHelp));
+}
+
+// K/extras/probe.py:367-370
+ProbeOffsetsHelper::ProbeOffsetsHelper(Config& config)
+    : x_offset(as_real(config.getfloat("x_offset", Dflt(PyVal::real(0.))))),
+      y_offset(as_real(config.getfloat("y_offset", Dflt(PyVal::real(0.))))),
+      z_offset(as_real(config.getfloat("z_offset"))) {}
+
+// K/extras/probe.py:177-194
+HomingViaProbeHelper::HomingViaProbeHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe) : mcu_probe_(std::move(mcu_probe)) {
+    Printer& printer = config.get_printer();
+    // register z_virtual_endstop pin
+    printer.pins().register_chip("probe", this);
+    // register event handlers; the identify handler becomes real in N.8 (it needs the kinematics of the toolhead)
+    printer.register_event_handler("klippy:mcu_identify", lbl::HomingViaProbeHelperHandleMcuIdentify, motion_shell_event(lbl::HomingViaProbeHelperHandleMcuIdentify, 3));
+    printer.register_event_handler("homing:homing_move_begin", lbl::HomingViaProbeHelperHandleHomingMoveBegin,
+                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomingMoveBegin, 3));
+    printer.register_event_handler("homing:homing_move_end", lbl::HomingViaProbeHelperHandleHomingMoveEnd,
+                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomingMoveEnd, 3));
+    printer.register_event_handler("homing:home_rails_begin", lbl::HomingViaProbeHelperHandleHomeRailsBegin,
+                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsBegin, 3));
+    printer.register_event_handler("homing:home_rails_end", lbl::HomingViaProbeHelperHandleHomeRailsEnd,
+                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsEnd, 3));
+    printer.register_event_handler("gcode:command_error", lbl::HomingViaProbeHelperHandleCommandError,
+                                   motion_shell_event(lbl::HomingViaProbeHelperHandleCommandError, 3));
+}
+
+// K/extras/probe.py:224-229
+std::shared_ptr<PinObject> HomingViaProbeHelper::setup_pin(const std::string& pin_type, KcPinParams& params) {
+    if (pin_type != "endstop" || params.p.pin != "z_virtual_endstop") throw PinError("Probe virtual endstop only useful as endstop pin");
+    if (params.p.invert != 0 || params.p.pullup != 0) throw PinError("Can not pullup/invert probe virtual endstop");
+    return mcu_probe_;
+}
+
+// K/extras/probe.py:233-266
+ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe)
+    : z_position_(read_z_position(config)), homing_helper_(config, std::move(mcu_probe)) {
+    // configurable probing speeds
+    speed_ = as_real(config.getfloat("speed", Dflt(PyVal::real(5.0)), {}, {}, PyNum::real(0.)));
+    lift_speed_ = as_real(config.getfloat("lift_speed", Dflt(PyVal::real(speed_)), {}, {}, PyNum::real(0.)));
+    // multi-sample support (for improved accuracy)
+    sample_count_ = static_cast<int>(as_int(config.getint("samples", Dflt(PyVal::integer(1)), PyNum::integer(1))));
+    sample_retract_dist_ = as_real(config.getfloat("sample_retract_dist", Dflt(PyVal::real(2.)), {}, {}, PyNum::real(0.)));
+    const std::vector<std::pair<PyVal, PyVal>> atypes = {{PyVal::str("median"), PyVal::str("median")}, {PyVal::str("average"), PyVal::str("average")}};
+    samples_result_ = as_str(config.getchoice("samples_result", atypes, Dflt(PyVal::str("average"))));
+    samples_tolerance_ = as_real(config.getfloat("samples_tolerance", Dflt(PyVal::real(0.100)), PyNum::real(0.)));
+    samples_retries_ = static_cast<int>(as_int(config.getint("samples_tolerance_retries", Dflt(PyVal::integer(0)), PyNum::integer(0))));
+    // register event handlers
+    config.get_printer().register_event_handler("gcode:command_error", lbl::ProbeSessionHelperHandleCommandError,
+                                                motion_shell_event(lbl::ProbeSessionHelperHandleCommandError, 3));
+}
+
+// K/extras/probe.py:563-569
+PrinterProbe::PrinterProbe(Config& config)
+    : mcu_probe_(std::make_shared<ProbeEndstopWrapper>(config)), cmd_helper_(config), probe_offsets_(config), probe_session_(config, mcu_probe_) {}
+
+// K/extras/probe.py:579-580
+ModulePtr probe_load_config(Printer&, Config& config) { return std::make_shared<PrinterProbe>(config); }
+
+}  // namespace ph::kc

@@ -2,6 +2,7 @@
 // PrinterRail and LookupMultiRail (contract 6.2, N.5): K/stepper.py:299-432. See rail_impl.h.
 #include "rail_impl.h"
 #include "calc.h"
+#include "probe_impl.h"
 #include "query_endstops_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_motion.h>
@@ -15,11 +16,16 @@ void endstop_add_stepper(PinObject& endstop, McuStepperImpl& stepper) {
         mcu_endstop->add_stepper(stepper);
         return;
     }
+    if (auto* wrapper = dynamic_cast<ProbeEndstopWrapper*>(&endstop)) {
+        wrapper->add_stepper(stepper);   // forwards to the endstop of the probe pin
+        return;
+    }
     throw KcError("PrinterRail: the endstop object of this pin type is not supported");
 }
 
 std::optional<double> endstop_position(PinObject& endstop) {
     if (dynamic_cast<McuEndstop*>(&endstop)) return std::nullopt;   // MCU_endstop has no get_position_endstop
+    if (auto* wrapper = dynamic_cast<ProbeEndstopWrapper*>(&endstop)) return wrapper->get_position_endstop();   // the probe's z_offset
     throw KcError("PrinterRail: the endstop object of this pin type is not supported");
 }
 

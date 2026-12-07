@@ -31,7 +31,7 @@ struct HomingInfo {
     double second_homing_speed;
 };
 
-// The two places where the rail meets the type of an endstop object (private dispatch). Today only McuEndstop exists; the probe's endstop wrapper joins in N.6.
+// The two places where the rail meets the type of an endstop object (private dispatch): McuEndstop and the probe's endstop wrapper (N.6).
 void endstop_add_stepper(PinObject& endstop, McuStepperImpl& stepper);           // endstop.add_stepper(stepper); KcError for a type it does not know
 std::optional<double> endstop_position(PinObject& endstop);                      // get_position_endstop() of an endstop that has one (stepper.py:313), else nullopt
 

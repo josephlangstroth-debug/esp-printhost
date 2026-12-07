@@ -17,7 +17,23 @@ inline constexpr const char* QueryEndstopsCmdQUERYENDSTOPS = "QueryEndstops.cmd_
 inline constexpr const char* PrinterHomingCmdG28 = "PrinterHoming.cmd_G28";
 inline constexpr const char* PrinterStepper = "PrinterStepper";
 inline constexpr const char* PrinterRailAddExtraStepper = "PrinterRail.add_extra_stepper";
+inline constexpr const char* ProbeEndstopWrapperInit = "ProbeEndstopWrapper.__init__";
+inline constexpr const char* ProbeCommandHelperCmdQUERYPROBE = "ProbeCommandHelper.cmd_QUERY_PROBE";
+inline constexpr const char* ProbeCommandHelperCmdPROBE = "ProbeCommandHelper.cmd_PROBE";
+inline constexpr const char* ProbeCommandHelperCmdPROBECALIBRATE = "ProbeCommandHelper.cmd_PROBE_CALIBRATE";
+inline constexpr const char* ProbeCommandHelperCmdPROBEACCURACY = "ProbeCommandHelper.cmd_PROBE_ACCURACY";
+inline constexpr const char* ProbeCommandHelperCmdZOFFSETAPPLYPROBE = "ProbeCommandHelper.cmd_Z_OFFSET_APPLY_PROBE";
+inline constexpr const char* HomingViaProbeHelperHandleMcuIdentify = "HomingViaProbeHelper._handle_mcu_identify";
+inline constexpr const char* HomingViaProbeHelperHandleHomingMoveBegin = "HomingViaProbeHelper._handle_homing_move_begin";
+inline constexpr const char* HomingViaProbeHelperHandleHomingMoveEnd = "HomingViaProbeHelper._handle_homing_move_end";
+inline constexpr const char* HomingViaProbeHelperHandleHomeRailsBegin = "HomingViaProbeHelper._handle_home_rails_begin";
+inline constexpr const char* HomingViaProbeHelperHandleHomeRailsEnd = "HomingViaProbeHelper._handle_home_rails_end";
+inline constexpr const char* HomingViaProbeHelperHandleCommandError = "HomingViaProbeHelper._handle_command_error";
+inline constexpr const char* ProbeSessionHelperHandleCommandError = "ProbeSessionHelper._handle_command_error";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
-    PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper };
+    PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
+    ProbeCommandHelperCmdQUERYPROBE, ProbeCommandHelperCmdPROBE, ProbeCommandHelperCmdPROBECALIBRATE, ProbeCommandHelperCmdPROBEACCURACY,
+    ProbeCommandHelperCmdZOFFSETAPPLYPROBE, HomingViaProbeHelperHandleMcuIdentify, HomingViaProbeHelperHandleHomingMoveBegin, HomingViaProbeHelperHandleHomingMoveEnd,
+    HomingViaProbeHelperHandleHomeRailsBegin, HomingViaProbeHelperHandleHomeRailsEnd, HomingViaProbeHelperHandleCommandError, ProbeSessionHelperHandleCommandError };
 }  // namespace ph::kc::lbl
