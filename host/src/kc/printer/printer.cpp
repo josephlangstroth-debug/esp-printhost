@@ -48,7 +48,9 @@ Printer::Printer(Reactor& reactor, HostEnv& env, const FactoryTable& factories, 
     for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
 }
 
-Printer::~Printer() = default;
+// The registry dies first and from the back: a later-built unit shares objects of the units built before it (the pin objects of the McuModel, the runtime and status
+// registry of GCodeDispatch that the MacroStore needs), and a std::vector would destroy its elements from the first to the last (early review EF4).
+Printer::~Printer() { registry_.destroy_back_to_front(); }
 
 Reactor& Printer::reactor() { return reactor_; }
 HostEnv& Printer::env() { return env_; }

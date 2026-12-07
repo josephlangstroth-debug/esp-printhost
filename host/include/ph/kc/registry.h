@@ -21,6 +21,7 @@ public:
     // lookup_objects(module=...) (klippy.py:81-89): the entry named `module` first when present, then the names that start with module + ' ', in order
     std::vector<ObjectEntry> with_module_prefix(std::string_view module) const;
     std::set<std::string> names() const;                      // the exact registered names (check_unused, C17)
+    void destroy_back_to_front();                             // destroys the objects from the last registered to the first (Printer::~Printer): a later-built unit that shares objects of an earlier one dies first
     static const char* class_of(const ObjectEntry& e);        // e.obj->class_label(), "NoneType" for nullptr
 private:
     std::vector<ObjectEntry> entries_;

@@ -109,8 +109,10 @@ public:
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
-    // backwards: everything that references the SinkQueue (the reaper, the StepperSync, the pin objects and the trsync dispatchers they own) is declared
-    // after it and dies first.
+    // backwards: what this class owns and that references the SinkQueue (the reaper, the StepperSync, the trsync dispatchers) is declared after it and dies first.
+    // The pin objects in pins_ are shared with the units that asked for them (heater, fan, output_pin, adc_temperature, the rails): they may outlive the McuModel, so
+    // a destructor of a pin object must not touch this class's queues. Printer::~Printer destroys the registry from the back, which makes the later-built users die
+    // before the McuModel, but a shared_ptr that something else still holds is not ordered by it.
     Printer& printer_;
     std::string name_;
     std::shared_ptr<ClockFile> sync_;                        // the owned clock (the main one, or a secondary that points at it)

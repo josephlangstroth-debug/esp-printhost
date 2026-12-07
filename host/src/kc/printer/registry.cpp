@@ -44,6 +44,14 @@ std::set<std::string> ModuleRegistry::names() const {
     return out;
 }
 
+void ModuleRegistry::destroy_back_to_front() {
+    while (!entries_.empty()) {
+        ObjectEntry e = std::move(entries_.back());   // the entry is out of the registry before its destructor runs
+        entries_.pop_back();
+        index_.erase(e.name);
+    }
+}
+
 const char* ModuleRegistry::class_of(const ObjectEntry& e) { return e.obj ? e.obj->class_label() : "NoneType"; }
 
 }  // namespace ph::kc
