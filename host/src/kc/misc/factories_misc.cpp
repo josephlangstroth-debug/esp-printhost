@@ -11,6 +11,9 @@ namespace ph::kc {
 ModulePtr make_shell_command(Printer& printer, Config& config);   // stubs/shell_command.cpp
 ModulePtr make_resonance_generator(Printer& printer, Config& config);   // stubs/resonance_generator.cpp
 ModulePtr make_screws_tilt_adjust(Printer& printer, Config& config);   // stubs/screws_tilt_adjust.cpp
+ModulePtr make_display_status(Printer& printer, Config& config);   // display_status.cpp
+ModulePtr make_respond(Printer& printer, Config& config);   // respond.cpp
+ModulePtr make_tuning_tower(Printer& printer, Config& config);   // tuning_tower.cpp
 
 void register_misc_factories(FactoryTable& t) {
     t.add_construction_hook("webhooks", 20, &webhooks_add_early);
@@ -19,6 +22,9 @@ void register_misc_factories(FactoryTable& t) {
     t.add({"virtual_sdcard", UnitStatus::Implemented, &make_virtual_sdcard, nullptr, "VirtualSd"});
     t.add({"print_stats", UnitStatus::Implemented, &make_print_stats, nullptr, "PrintStats"});
     t.add({"pause_resume", UnitStatus::Implemented, &make_pause_resume, nullptr, "PauseResume"});
+    t.add({"display_status", UnitStatus::Implemented, &make_display_status, nullptr, "DisplayStatus"});
+    t.add({"respond", UnitStatus::Implemented, &make_respond, nullptr, "HostResponder"});
+    t.add({"tuning_tower", UnitStatus::Implemented, &make_tuning_tower, nullptr, "TuningTower"});
     t.add({"error_mcu", UnitStatus::Implemented, &make_error_mcu, nullptr, "PrinterMcuError"});
     t.add({"statistics", UnitStatus::Implemented, &make_statistics, nullptr, "PrinterStats"});
     t.add({"gcode_shell_command", UnitStatus::Stub, nullptr, &make_shell_command, "stub"});

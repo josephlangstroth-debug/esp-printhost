@@ -44,6 +44,14 @@ inline constexpr const char* PauseResumeCmdCANCELPRINT = "PauseResume.cmd_CANCEL
 inline constexpr const char* PauseResumeHandleCancelRequest = "PauseResume._handle_cancel_request";
 inline constexpr const char* PauseResumeHandlePauseRequest = "PauseResume._handle_pause_request";
 inline constexpr const char* PauseResumeHandleResumeRequest = "PauseResume._handle_resume_request";
+// display_status, respond and tuning_tower (K/extras/display_status.py:10-24, respond.py:15-28, tuning_tower.py:10-23)
+inline constexpr const char* DisplayStatusCmdM73 = "DisplayStatus.cmd_M73";
+inline constexpr const char* DisplayStatusCmdM117 = "DisplayStatus.cmd_M117";
+inline constexpr const char* DisplayStatusCmdSETDISPLAYTEXT = "DisplayStatus.cmd_SET_DISPLAY_TEXT";
+inline constexpr const char* HostResponderCmdM118 = "HostResponder.cmd_M118";
+inline constexpr const char* HostResponderCmdRESPOND = "HostResponder.cmd_RESPOND";
+inline constexpr const char* TuningTowerInit = "TuningTower.__init__";
+inline constexpr const char* TuningTowerCmdTUNINGTOWER = "TuningTower.cmd_TUNING_TOWER";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
@@ -51,5 +59,7 @@ inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroIn
                                                      VirtualSDInit, VirtualSDHandleShutdown, VirtualSDCmdM20, VirtualSDCmdM21, VirtualSDCmdM23, VirtualSDCmdM24, VirtualSDCmdM25, VirtualSDCmdM26, VirtualSDCmdM27,
                                                      VirtualSDCmdError, VirtualSDCmdSDCARDRESETFILE, VirtualSDCmdSDCARDPRINTFILE, PrintStatsInit, PrintStatsCmdSETPRINTSTATSINFO,
                                                      PauseResumeHandleConnect, PauseResumeCmdPAUSE, PauseResumeCmdRESUME, PauseResumeCmdCLEARPAUSE, PauseResumeCmdCANCELPRINT,
-                                                     PauseResumeHandleCancelRequest, PauseResumeHandlePauseRequest, PauseResumeHandleResumeRequest };
+                                                     PauseResumeHandleCancelRequest, PauseResumeHandlePauseRequest, PauseResumeHandleResumeRequest,
+                                                     DisplayStatusCmdM73, DisplayStatusCmdM117, DisplayStatusCmdSETDISPLAYTEXT, HostResponderCmdM118, HostResponderCmdRESPOND,
+                                                     TuningTowerInit, TuningTowerCmdTUNINGTOWER };
 }  // namespace ph::kc::lbl
