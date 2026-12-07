@@ -4,5 +4,6 @@
 #pragma once
 namespace ph::kc::lbl {
 inline constexpr const char* ToolHeadInit = "ToolHead.__init__";
-inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit };
+inline constexpr const char* MCUStepperQueryMcuPosition = "MCU_stepper._query_mcu_position";
+inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition };
 }  // namespace ph::kc::lbl
