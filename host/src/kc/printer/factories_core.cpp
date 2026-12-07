@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The core track's rows and hooks of the factory table (contract 4.3, D3). The skeleton lands the empty body; the core track fills it.
+#include "board_pins.h"
 #include <ph/kc/chips.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
@@ -27,6 +28,7 @@ void pins_hook(Printer& printer, Config&) {
 void register_core_factories(FactoryTable& t) {
     t.add_construction_hook("gcode", 10, gcode_hook);
     t.add_early_hook("pins", 10, pins_hook);
+    t.add({"board_pins", UnitStatus::Implemented, board_pins_load_config, board_pins_load_config_prefix, "BoardPins"});
 }
 
 }  // namespace ph::kc
