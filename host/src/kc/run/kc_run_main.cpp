@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
 
     std::string pi_dir, out_dir, scenario_path, inputs_dir;
     bool have_pi = false, have_out = false, have_inputs = false;
-    std::vector<std::pair<std::string, std::string>> dict_flags;     // MCU key ("" main) -> file, in command-line order
+    std::vector<std::pair<std::string, std::string>> dict_flags;     // dictionary key ("" main, else the name of [mcu <name>]) -> file, in command-line order
     double max_virtual_s = RunOptions().max_virtual_s;
 
     for (int i = 1; i < argc; ++i) {
@@ -90,12 +90,15 @@ int main(int argc, char** argv) {
         } else if (a == "--dict") {
             std::string v;
             if (!value(v)) return usage("--dict needs a value");
-            // <mcu>=<file> names a secondary MCU; an '=' after a '/' belongs to a plain path
+            // <mcu>=<file> names an MCU by its config name: "mcu" is the main MCU (the key "", the same as a plain --dict <file>), any other name is the
+            // section [mcu <name>] (run_config_phase rejects a name that no MCU section of the config has); an '=' after a '/' belongs to a plain path
             size_t eq = v.find('=');
-            if (eq != std::string::npos && eq > 0 && v.find('/') > eq)
-                dict_flags.emplace_back(v.substr(0, eq), v.substr(eq + 1));
-            else
+            if (eq != std::string::npos && eq > 0 && v.find('/') > eq) {
+                std::string mcu_name = v.substr(0, eq);
+                dict_flags.emplace_back(mcu_name == "mcu" ? std::string() : mcu_name, v.substr(eq + 1));
+            } else {
                 dict_flags.emplace_back(std::string(), v);
+            }
         } else if (a == "--max-virtual-s") {
             std::string v;
             if (!value(v)) return usage("--max-virtual-s needs a value");

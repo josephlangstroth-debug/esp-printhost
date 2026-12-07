@@ -6,8 +6,10 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -58,6 +60,23 @@ bool write_file(const std::string& dir, const char* name, const std::function<vo
 // the dictionary key of a sink: "" for the MCU named mcu (the main one), else the sink's own name (Changes entry 12)
 std::string dictionary_key(const std::string& mcu_name) { return mcu_name == "mcu" ? std::string() : mcu_name; }
 
+// the dictionary keys the MCU sections of a config give: [mcu] -> "", [mcu <name>] -> dictionary_key(<name>) (McuModel::name(), mcu.py:554-556: the section
+// name without its "mcu " prefix)
+std::set<std::string> mcu_dictionary_keys(const ph::cfg::ConfigStore& store) {
+    std::set<std::string> keys;
+    for (const ph::cfg::SectionRec& sec : store.sections()) {
+        std::string_view n = store.name_of(sec);
+        if (n == "mcu")
+            keys.insert(std::string());
+        else if (n.rfind("mcu ", 0) == 0)
+            keys.insert(dictionary_key(std::string(n.substr(4))));
+    }
+    return keys;
+}
+
+// a dictionary key as the config names its MCU: "mcu" for the main one
+std::string key_label(const std::string& key) { return key.empty() ? std::string("mcu") : key; }
+
 // meta.json (contract 4.14): compact separators, one line
 std::string meta_text(const RunOptions& opt, bool config_done, bool startable, const RunReport& r) {
     std::string s = "{\"scenario\":";
@@ -76,13 +95,26 @@ int run_config_phase(const RunOptions& opt, HostEnv& env, const FactoryTable& ta
         Dictionary probe;
         std::string err;
         if (!probe.load_json(kv.second, &err)) {
-            report.diags.push_back("dictionary '" + kv.first + "': " + err);
+            report.diags.push_back("dictionary '" + key_label(kv.first) + "': " + err);
             return 2;
         }
     }
 
-    // load, classify (every Implemented or Stub row is waived: D33, D44)
     ph::cfg::Loaded loaded = ph::cfg::load_main_config(env.vfs(), "/home/pi/printer_data/config/printer.cfg");
+
+    // a dictionary key must name an MCU section of the config ("" the section [mcu], else [mcu <key>]): a usage error with one diagnostic line, never silently
+    // ignored. Found before the load diagnostics are added and before anything runs; a config that did not load is exit 3's business.
+    if (loaded.report.loaded()) {
+        const std::set<std::string> mcu_keys = mcu_dictionary_keys(*loaded.config);
+        for (const auto& kv : opt.dictionary_json) {
+            if (mcu_keys.count(kv.first)) continue;
+            report.diags.push_back("dictionary '" + key_label(kv.first) + "': the config has no [" + (kv.first.empty() ? std::string("mcu") : "mcu " + kv.first) +
+                                   "] section");
+            return 2;
+        }
+    }
+
+    // classify (every Implemented or Stub row is waived: D33, D44)
     ph::cfg::Overrides overrides;
     for (const FactoryEntry& e : table.entries())
         if (e.status != UnitStatus::Out) overrides.waived[e.module] = std::string("ported in ph_kc: ") + e.unit;
