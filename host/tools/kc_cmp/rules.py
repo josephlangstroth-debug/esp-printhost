@@ -41,9 +41,9 @@ def _canon(obj):
 
 def _reduced(args):
     """The argument pairs with every integer value reduced modulo 2^32 (Python's modulo: -1 gives 4294967295). A name, the order of the
-    pairs and every value that is not an integer (a buffer is a hex string) are kept as they are."""
-    return [[p[0], p[1] % MOD32] if isinstance(p, (list, tuple)) and len(p) == 2 and isinstance(p[1], int) and not isinstance(p[1], bool)
-            else p for p in args]
+    pairs and every value that is not an integer (a buffer is a hex string) are kept as they are. The pairs are valid here: read_m
+    (kc_cmp.py) has checked that each one is a [name, int or str] list, so a malformed pair is a bug of the caller and raises."""
+    return [[name, value % MOD32 if isinstance(value, int) else value] for name, value in args]
 
 
 def _args_differ(r, g):

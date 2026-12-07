@@ -866,6 +866,23 @@ class P2ModuloRules(unittest.TestCase):
         ref[0]['req_clock'] = 9
         self.assertEqual([x.tag for x in rules.check_m(ref, got, classes=['C'])], ['P3 clock'])
 
+    def test_the_reduction_keys_on_the_reference_side_only(self):
+        """Contract Changes 65: the `py` of the REFERENCE record decides. A reference sent by Python is reduced whatever the got side says, and a reference that was
+        not sent by Python stays exact even when the got side says py true."""
+        ref = self.canon([('oid', 8), ('step_pin', -1)], py=True)
+        got = self.canon([('oid', 8), ('step_pin', 4294967295)], py=False)
+        self.assertEqual(rules.check_m(ref, got, classes=['C']), [])
+        ref = self.canon([('oid', 8), ('step_pin', -1)], py=False)
+        got = self.canon([('oid', 8), ('step_pin', 4294967295)], py=True)
+        self.assertEqual([x.tag for x in rules.check_m(ref, got, classes=['C'])], ['P2 args'])
+
+    def test_a_malformed_pair_is_not_kept_unreduced(self):
+        """kc_cmp.read_m has validated every pair, so _reduced assumes them valid and raises on a malformed one instead of passing it through."""
+        for bad in ([['oid']], [['oid', 8, 9]], [7]):
+            with self.assertRaises((ValueError, TypeError)):
+                rules._reduced(bad)
+        self.assertEqual(rules._reduced([['oid', -1], ['buf', '0a']]), [['oid', 4294967295], ['buf', '0a']])
+
 
 if __name__ == '__main__':
     unittest.main()
