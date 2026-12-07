@@ -64,7 +64,7 @@ The factory functions are 19: `make_gcode_macro_module`, `make_gcode_macro`, `ma
 - `resonance_generator`: the `max_freq` lower bound is the static 5.0; Klipper's is the value of `min_freq` (contract Changes 18b).
 - `gcode_shell_command`: no `shlex` split of the command (the bodies are shells).
 - `fastconfig._handle_connect` is empty.
-- `save_variables`: a refused name, or a file over 1 MiB, is treated as the parse error; a failed file creation is a `KcError` that carries the Errno text of a missing directory only.
+- `save_variables`: a refused name, or a file over 1 MiB, is treated as the parse error; a failed file creation is a `KcError` whose text follows the Vfs code of the failed write: `[Errno 21] Is a directory`, `[Errno 17] File exists`, `[Errno 5] Input/output error`, and `[Errno 2] No such file or directory` for any other code (a missing directory included; only that last case has a test).
 - `statistics.handle_ready` never arms the timer (file mode).
 - The waiver reason of the three stubs reads `ported in ph_kc: stub`.
 - `error_mcu.add_clarify` stores nothing observable.
