@@ -71,6 +71,12 @@ inline constexpr const char* PrinterExtruderInit = "PrinterExtruder.__init__";
 inline constexpr const char* ExtruderStepperHandleConnect = "ExtruderStepper._handle_connect";
 inline constexpr const char* PrinterExtruderCmdM104 = "PrinterExtruder.cmd_M104";
 inline constexpr const char* PrinterExtruderCmdM109 = "PrinterExtruder.cmd_M109";
+inline constexpr const char* InputShaperConnect = "InputShaper.connect";
+inline constexpr const char* InputShaperCmdSETINPUTSHAPER = "InputShaper.cmd_SET_INPUT_SHAPER";
+inline constexpr const char* FirmwareRetractionCmdSETRETRACTION = "FirmwareRetraction.cmd_SET_RETRACTION";
+inline constexpr const char* FirmwareRetractionCmdGETRETRACTION = "FirmwareRetraction.cmd_GET_RETRACTION";
+inline constexpr const char* FirmwareRetractionCmdG10 = "FirmwareRetraction.cmd_G10";
+inline constexpr const char* FirmwareRetractionCmdG11 = "FirmwareRetraction.cmd_G11";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
@@ -83,5 +89,7 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     ManualProbeCmdMANUALPROBE, ManualProbeCmdZENDSTOPCALIBRATE, ManualProbeCmdZOFFSETAPPLYENDSTOP, ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, IdleTimeoutInit,
     IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime, ToolHeadFlushHandler, ToolHeadCmdG4,
     ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff,
-    PrinterExtruderInit, ExtruderStepperHandleConnect, PrinterExtruderCmdM104, PrinterExtruderCmdM109 };
+    PrinterExtruderInit, ExtruderStepperHandleConnect, PrinterExtruderCmdM104, PrinterExtruderCmdM109,
+    InputShaperConnect, InputShaperCmdSETINPUTSHAPER, FirmwareRetractionCmdSETRETRACTION, FirmwareRetractionCmdGETRETRACTION, FirmwareRetractionCmdG10,
+    FirmwareRetractionCmdG11 };
 }  // namespace ph::kc::lbl
