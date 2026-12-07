@@ -1165,4 +1165,256 @@ pass
 out=$(G4K_BRANCH=s3-mcu G4T_N=2 g4k none stage_G4_unit 2>&1)
 [ "$out" = "g4 unit mcu: 1 passed, 0 failed, 0 skipped [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 unit: a branch run did not judge its own group alone"; }
 pass
+
+# G.3: stage 6 (compare): g4_judge_compare over canned job output (the numbers are invented, the shapes are those of contract 5.4 and amendment 7),
+# the killed-job rule, the run string, and g4_compare.sh over a stub `python`.
+G4CM_CAN=$'canary c00 self rc=0\ncanary c00 emut rc=1 tag=yes\ncanary c00 smut rc=1 tag=yes\ncanary m01 self rc=0\ncanary m01 emut rc=1 tag=yes\ncanary m01 smut rc=1 tag=yes'
+G4CM_PASS="g4 compare canary: self-compare pass, E mutation rejected, settings mutation rejected [ok]"
+G4CM_V2='kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config'
+G4CM_V1='kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config'
+G4CM_C00B=$'kc_cmp m C   45/45 [ok]\nkc_cmp m2 C   2/2 [ok]\nkc_cmp e cut 701/701 [ok]\nkc_cmp k cut 1/1 [ok]\nkc_cmp cfg     233/233 [ok]\nkc_cmp obj     278/278 [ok]\n'"$G4CM_V2"
+G4CM_C00M='m=45 m2=2 e=701 k=1 cfg=233 obj=278'
+G4CM_C00L='m=45 m2=2'
+G4CM_M01B=$'kc_cmp m C   21/21 [ok]\nkc_cmp m2 absent on both [ok]\nkc_cmp e cut 400/400 [ok]\nkc_cmp k cut 1/1 [ok]\nkc_cmp cfg     98/98 [ok]\nkc_cmp obj     36/36 [ok]\n'"$G4CM_V1"
+G4CM_M01M='m=21 m2=0 e=400 k=1 cfg=98 obj=36'
+G4CM_M01L='m=21 m2=-'
+# g4cmblk <id> <kc_cmp lines> <rc> <meta fields> <lines fields>: one scenario block of the job output
+g4cmblk() { printf 'cmp-begin %s\n%s\ncmp rc=%s\ncmp-end %s\nmeta %s %s\nlines %s %s\n' "$1" "$2" "$3" "$1" "$1" "$4" "$1" "$5"; }
+G4CM_C00=$(g4cmblk c00 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")
+G4CM_M01=$(g4cmblk m01 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")
+# g4cmw <what> <wanted output> <canary lines> <blocks...>: writes the job output file and checks g4_judge_compare over it (two scenarios)
+g4cmw() {
+	local what=$1 want=$2 can=$3
+	shift 3
+	{ printf '%s\n' "$can"; printf '%s\n' "$@"; } > "$T/cm.lines"
+	G4T_N=2 g4w "compare $what" "$want" g4_judge_compare "$T/cm.lines"
+}
+# g4cmc <what> <fail text of c00 or ok> <c00 kc_cmp lines> <c00 rc> <c00 meta> <c00 lines>: c00 varies, m01 is good
+g4cmc() {
+	local what=$1 res=$2 body=$3 want fin
+	want="$G4CM_PASS"$'\n'"$body"$'\n'"g4 compare c00 $res"$'\n'"$G4CM_M01B"$'\ng4 compare m01 [ok]'
+	case $res in
+		"[ok]") fin="g4 compare: 2 of 2 scenarios equal [ok]" ;;
+		*) fin="g4 compare [FAIL: 1 of 2 scenarios equal]" ;;
+	esac
+	g4cmw "$what" "$want"$'\n'"$fin" "$G4CM_CAN" "$(g4cmblk c00 "$body" "$4" "$5" "$6")" "$G4CM_M01"
+}
+G4CM_GOODC00="$G4CM_C00B"
+g4cmw "ok" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare: 2 of 2 scenarios equal [ok]" "$G4CM_CAN" "$G4CM_C00" "$G4CM_M01"
+# the canary is judged first, and a failing canary is the only line
+g4cmw "canary E mutation passes" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary c00 emut rc=1 tag=yes/canary c00 emut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary settings mutation passes" "g4 compare canary [FAIL: settings mutation]" "${G4CM_CAN/canary m01 smut rc=1 tag=yes/canary m01 smut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary self-compare fails" "g4 compare canary [FAIL: self-compare]" "${G4CM_CAN/canary c00 self rc=0/canary c00 self rc=1}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary rejected for another tag" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary m01 emut rc=1 tag=yes/canary m01 emut rc=1 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary exit 4 on the mutation" "g4 compare canary [FAIL: settings mutation]" "${G4CM_CAN/canary c00 smut rc=1 tag=yes/canary c00 smut rc=4 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary of the second id" "g4 compare canary [FAIL: E mutation]" "${G4CM_CAN/canary m01 emut rc=1 tag=yes/canary m01 emut rc=0 tag=no}" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary self and mutation both fail" "g4 compare canary [FAIL: self-compare]" "${G4CM_CAN/canary m01 self rc=0/canary m01 self rc=3}"$'\ncanary c00 emut rc=0 tag=no' "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary lines missing" "g4 compare canary [FAIL: self-compare]" "" "$G4CM_C00" "$G4CM_M01"
+g4cmw "canary one id missing" "g4 compare canary [FAIL: self-compare]" $'canary c00 self rc=0\ncanary c00 emut rc=1 tag=yes\ncanary c00 smut rc=1 tag=yes' "$G4CM_C00" "$G4CM_M01"
+# the verdict text
+g4cmc "verdict without cfg" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,m2,e,k,obj classes=C cut=config]" "${G4CM_C00B/channels=m,m2,e,k,cfg,obj/channels=m,m2,e,k,obj}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "one-MCU verdict for c00" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config]" "${G4CM_C00B/"$G4CM_V2"/$G4CM_V1}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "verdict without the cut" "[FAIL: c00 pass line is kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C]" "${G4CM_C00B/ cut=config/}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "no verdict line" "[FAIL: c00 pass line is (none)]" "${G4CM_C00B%$'\n'*}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmw "two-MCU verdict for m01" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+${G4CM_M01B/"$G4CM_V1"/$G4CM_V2}
+g4 compare m01 [FAIL: m01 pass line is $G4CM_V2]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk m01 "${G4CM_M01B/"$G4CM_V1"/$G4CM_V2}" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# the counts against kc_run
+g4cmc "cfg count" "[FAIL: c00 cfg count 232, kc_run 233]" "${G4CM_C00B/233\/233/232/232}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "obj count" "[FAIL: c00 obj count 277, kc_run 278]" "${G4CM_C00B/278\/278/277/277}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "e count" "[FAIL: c00 e count 700, kc_run 701]" "${G4CM_C00B/701\/701/700/700}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "k count" "[FAIL: c00 k count 2, kc_run 1]" "${G4CM_C00B/ 1\/1 / 2/2 }" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "obj n=0" "[FAIL: c00 obj n=0]" "${G4CM_C00B/278\/278/0/0}" 0 "${G4CM_C00M/obj=278/obj=0}" "$G4CM_C00L"
+g4cmc "obj n=0 whatever kc_run says" "[FAIL: c00 obj n=0]" "${G4CM_C00B/278\/278/0/0}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "m n=0" "[FAIL: c00 m n=0]" "${G4CM_C00B/45\/45/0/0}" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "m2 n=0" "[FAIL: c00 m2 n=0]" "${G4CM_C00B/ 2\/2 / 0/0 }" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "a channel line is missing" "[FAIL: c00 cfg n=0]" "$(printf '%s\n' "$G4CM_C00B" | grep -v '^kc_cmp cfg')" 0 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "meta without counts" "[FAIL: c00 no kc_run counts in meta.json]" "$G4CM_C00B" 0 "" "$G4CM_C00L"
+g4cmc "meta without one count" "[FAIL: c00 no kc_run counts in meta.json]" "$G4CM_C00B" 0 "m=45 m2=2 e=701 k=1 obj=278" "$G4CM_C00L"
+g4cmc "m.jsonl lines" "[FAIL: c00 m.jsonl has 46 lines, class C has 45]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=46 m2=2"
+g4cmc "m2.jsonl lines" "[FAIL: c00 m2.jsonl has 3 lines, class C has 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=45 m2=3"
+g4cmc "m2.jsonl absent" "[FAIL: c00 m2.jsonl has 0 lines, class C has 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "m=45 m2=-"
+g4cmc "no lines line" "[FAIL: c00 m.jsonl has 0 lines, class C has 45]" "$G4CM_C00B" 0 "$G4CM_C00M" ""
+g4cmc "counts before line counts" "[FAIL: c00 cfg count 232, kc_run 233]" "${G4CM_C00B/233\/233/232/232}" 0 "$G4CM_C00M" "m=46 m2=2"
+# the exit status and the tag come first
+g4cmc "E events" "[FAIL: E events]" $'kc_cmp m C   45/45 [ok]\nkc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]\nkc_cmp: FAIL' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "K text" "[FAIL: K text]" $'kc_cmp e cut 701/701 [ok]\nkc_cmp k cut FAIL at line 0: ref `a` got `b` [FAIL: K text]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "CFG settings" "[FAIL: CFG settings]" $'kc_cmp cfg FAIL at line 7: ref `x` got `y` [FAIL: CFG settings]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "OBJ objects" "[FAIL: OBJ objects]" $'kc_cmp obj FAIL at line 7: ref `x` got `y` [FAIL: OBJ objects]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "the first failing tag" "[FAIL: E events]" $'kc_cmp e cut FAIL at line 3: ref `a 1/2` got `b` [FAIL: E events]\nkc_cmp cfg FAIL at line 7: ref `x` got `y` [FAIL: CFG settings]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "tag before the verdict text" "[FAIL: E events]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 4" "[FAIL: kc_cmp exit 4]" "kc_cmp: malformed input: got e.jsonl has no config_end row" 4 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 3" "[FAIL: kc_cmp exit 3]" "kc_cmp: STALE reference ref/c00/e.jsonl" 3 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 2" "[FAIL: kc_cmp exit 2]" "kc_cmp: --cut config does not apply to channel s or t" 2 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 1 without a tag" "[FAIL: kc_cmp exit 1]" "kc_cmp: FAIL" 1 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 4 before the tag" "[FAIL: kc_cmp exit 4]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 4 "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "no exit status" "[FAIL: kc_cmp exit unknown]" "$G4CM_C00B" "" "$G4CM_C00M" "$G4CM_C00L"
+g4cmc "exit 0 with a failing line" "[FAIL: OBJ objects]" "$G4CM_C00B"$'\nkc_cmp obj FAIL at line 7: ref `x` got `y` [FAIL: OBJ objects]' 0 "$G4CM_C00M" "$G4CM_C00L"
+# a scenario with no kc_run output, a scenario missing from the job output, an id that is neither one-MCU nor two-MCU
+g4cmw "no kc_run output" "$G4CM_PASS
+g4 compare c00 [FAIL: no kc_run output for c00]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "cmp-missing c00" "$G4CM_M01"
+g4cmw "one id short" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00"
+g4cmw "two ids fail" "$G4CM_PASS
+g4 compare c00 [FAIL: no kc_run output for c00]
+g4 compare m01 [FAIL: no kc_run output for m01]
+g4 compare [FAIL: 0 of 2 scenarios equal]" "$G4CM_CAN" $'cmp-missing c00\ncmp-missing m01'
+g4cmw "an id that is neither" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [ok]
+${G4CM_M01B}
+g4 compare x99 [FAIL: x99 is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk x99 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# an id with a dot, and the variants of w1 (two MCUs)
+printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1_gap0.02 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.dot"
+G4T_N=1 g4w "compare an id with a dot" "$G4CM_PASS
+$G4CM_C00B
+g4 compare w1_gap0.02 [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.dot"
+printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.w1"
+G4T_N=1 g4w "compare w1" "$G4CM_PASS
+$G4CM_C00B
+g4 compare w1 [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.w1"
+# the one-MCU and two-MCU classes of contract 8.2 row 6: 12 and 20 of the 32 ids
+mc=0; tc=0; oc=0
+for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20; do
+	g4_t g4_cmp_two "$i"; r=$?
+	case $r in 0) tc=$((tc + 1)) ;; 1) oc=$((oc + 1)) ;; *) mc=$((mc + 1)) ;; esac
+done
+[ "$tc $oc $mc" = "12 20 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 20 0'"
+pass
+for i in c05 m1 m001 x w2 w; do
+	g4_t g4_cmp_two "$i"; [ $? -eq 2 ] || die "g4 compare: id $i is neither one-MCU nor two-MCU"
+done
+pass
+# the stage: the killed-job rule, the good run, the branch note, the run string
+{ printf '%s\n' "$G4CM_CAN" "$G4CM_C00" "$G4CM_M01"; } > "$G4CAN/compare.lines"
+g4kill stage_G4_compare compare compare "g4 compare"
+g4good stage_G4_compare "g4 compare: 2 of 2 scenarios equal"
+g4good stage_G4_compare "g4 compare canary: self-compare pass"
+g4good stage_G4_compare "g4 compare c00"
+out=$(G4T_N=2 g4k none stage_G4_compare 2>&1)
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "g4 compare: 2 of 2 scenarios equal [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the stage over good canned output"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_compare 2>&1)
+[ "$out" = "partial note: g4 compare needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the branch note"; }
+pass
+out=$(dryrun stage_G4_compare)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-compare --cpus 4 --time 20 --sync host/tools/kc_gate -- sh host/tools/kc_gate/g4_compare.sh $CLW/work/zz-g4-out" ] || { printf '%s\n' "$out" >&2; die "g4 compare: the dry-run command"; }
+pass
+out=$(KC_INPUTS=/elsewhere/inputs dryrun stage_G4_compare)
+case $out in *" $CLW/work/zz-g4-out") ;; *) printf '%s\n' "$out" >&2; die "g4 compare: the out root is not the run output" ;; esac
+pass
+out=$( (LOG=$T/g4log GP=zz- DRY=0 BRANCH=0; . host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; g4_paths; echo "$G4_GOT") )
+[ "$out" = "$CLW/work/zz-g4-compare/out/got" ] || die "g4 compare: G4_GOT is '$out'"
+pass
+
+# g4_compare.sh over a stub `python` (a POSIX sh script that stands in for kc_scn.py list, kc_cmp.py normalise and kc_cmp.py compare; no cluster, no
+# compiler, no real python): the canary copies and mutations, the missing output, the meta counts, the copy that is normalised once, the lines lines
+mkdir -p "$T/cs/bin" "$T/cs/w/host/test/kc/scenarios/c" "$T/cs/w/host/test/kc/ref/c00" "$T/cs/w/host/test/kc/ref/m01"
+cat > "$T/cs/bin/python" <<'STUB'
+#!/bin/sh
+# the stub: python <script> <subcommand> ...
+script=$1; sub=$2; shift 2
+case $script in
+	*kc_scn.py) cat "$STUB_IDS" ;;
+	*kc_cmp.py)
+		case $sub in
+			normalise)
+				while [ $# -gt 0 ]; do case $1 in --dir) d=$2 ;; esac; shift; done
+				echo normalised >> "$d/norm.count"
+				;;
+			compare)
+				while [ $# -gt 0 ]; do case $1 in --ref) r=$2 ;; --got) g=$2 ;; esac; shift; done
+				echo "stub compare $r $g"
+				if ! cmp -s "$r/e.jsonl" "$g/e.jsonl"; then echo "kc_cmp e cut FAIL at line 0: ref \`a\` got \`b\` [FAIL: E events]"; exit 1; fi
+				if ! cmp -s "$r/settings.jsonl" "$g/settings.jsonl"; then echo "kc_cmp cfg FAIL at line 0: ref \`a\` got \`b\` [FAIL: CFG settings]"; exit 1; fi
+				echo "kc_cmp: PASS"
+				exit ${STUB_CMP_RC:-0}
+				;;
+		esac
+		;;
+esac
+STUB
+for id in c00 m01; do
+	d=$T/cs/w/host/test/kc/ref/$id
+	printf '{"i":0,"ev":"timer"}\n{"i":1,"ev":"config_end","k":1}\n' > "$d/e.jsonl"
+	printf '{"i":0,"sec":"mcu","opt":"serial"}\n{"i":1,"sec":"mcu","opt":"baud"}\n' > "$d/settings.jsonl"
+	printf '{"i":0,"name":"gcode"}\n' > "$d/objects.jsonl"
+	printf 'k0\n' > "$d/k.jsonl"
+	printf 'm0\nm1\nm2\n' > "$d/m.jsonl"
+	echo '{"scenario":"x"}' > "$d/meta.json"
+done
+printf 'r2a\nr2b\n' > "$T/cs/w/host/test/kc/ref/c00/m2.jsonl"
+printf 'c00\nm01\nm02\n' > "$T/cs/ids"
+mkdir -p "$T/cs/out/c00" "$T/cs/out/m01" "$T/cs/kcw" "$T/cs/in/dict"
+printf 'm0\nm1\n' > "$T/cs/out/c00/m.jsonl"; printf 'a\nb\nc\n' > "$T/cs/out/c00/m2.jsonl"
+printf '{"scenario":"c00","mode":"core","end":"config_done","startable":true,"n":{"m":45,"m2":2,"e":701,"k":1,"cfg":233,"obj":278}}\n' > "$T/cs/out/c00/meta.json"
+printf 'm0\n' > "$T/cs/out/m01/m.jsonl"
+for id in c00 m01; do cp "$T/cs/w/host/test/kc/ref/$id/e.jsonl" "$T/cs/w/host/test/kc/ref/$id/settings.jsonl" "$T/cs/out/$id/"; done
+printf '{"scenario":"m01","mode":"core","end":"config_done","startable":true,"n":{"m":21,"m2":0,"e":400,"k":1,"cfg":98,"obj":36}}\n' > "$T/cs/out/m01/meta.json"
+cs_run() {  # <env assignments...>: g4_compare.sh from the fake worktree root, the stub python first on the PATH
+	(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" KC_WORK="$T/cs/kcw" KC_INPUTS="$T/cs/in" STUB_IDS="$T/cs/ids" "$@" sh "$ROOT/host/tools/kc_gate/g4_compare.sh" "$T/cs/out")
+}
+chmod +x "$T/cs/bin/python"
+[ "$(cd "$T/cs/w" && env PATH="$T/cs/bin:$PATH" sh -c "command -v python")" = "$T/cs/bin/python" ] || die "g4_compare.sh: the stub python is not first on the PATH"
+got=$(cs_run STUB_X=1 2>&1); rc=$?
+[ "$rc" -eq 0 ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: exit status $rc"; }
+want="canary c00 self rc=0
+canary c00 emut rc=1 tag=yes
+canary c00 smut rc=1 tag=yes
+canary m01 self rc=0
+canary m01 emut rc=1 tag=yes
+canary m01 smut rc=1 tag=yes
+cmp-begin c00
+stub compare host/test/kc/ref/c00 $T/cs/kcw/out/got/c00
+kc_cmp: PASS
+cmp rc=0
+cmp-end c00
+meta c00 m=45 m2=2 e=701 k=1 cfg=233 obj=278
+lines c00 m=2 m2=3
+cmp-begin m01
+stub compare host/test/kc/ref/m01 $T/cs/kcw/out/got/m01
+kc_cmp: PASS
+cmp rc=0
+cmp-end m01
+meta m01 m=21 m2=0 e=400 k=1 cfg=98 obj=36
+lines m01 m=1 m2=-
+cmp-missing m02"
+[ "$got" = "$want" ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: the labelled lines"; }
+pass
+# the canary copies carry the mutation and nothing else, and the references are untouched
+[ "$(sed -n 1p "$T/cs/kcw/canary/m01/e.jsonl")" = '{"i":0,"ev":"timer"}' ] || die "g4_compare.sh: the last canary copy (settings mutation) has a changed E row"
+[ "$(sed -n 1p "$T/cs/kcw/canary/m01/settings.jsonl")" = '{"i":0,"sec":"mcu","opt":"zserial"}' ] || die "g4_compare.sh: the settings mutation of the last canary copy"
+[ "$(sed -n 1p "$T/cs/w/host/test/kc/ref/c00/e.jsonl")" = '{"i":0,"ev":"timer"}' ] || die "g4_compare.sh: a reference was changed"
+[ ! -e "$T/cs/kcw/canary/m01/m2.jsonl" ] && [ -f "$T/cs/kcw/canary/m01/meta.json" ] && [ -f "$T/cs/kcw/canary/m01/objects.jsonl" ] || die "g4_compare.sh: the canary copy of m01 has the wrong files"
+pass
+# the got copies are normalised once, a rerun starts from a clean copy, and the kc_run directory is never normalised
+cs_run STUB_X=1 > /dev/null 2>&1
+[ "$(wc -l < "$T/cs/kcw/out/got/c00/norm.count" | tr -d ' ')" = 1 ] || die "g4_compare.sh: a rerun normalised the got copy twice"
+[ ! -e "$T/cs/out/c00/norm.count" ] || die "g4_compare.sh: the kc_run directory was normalised in place"
+[ ! -e "$T/cs/kcw/out/got/m02" ] || die "g4_compare.sh: a got copy exists for an id without output"
+pass
+got=$(cs_run STUB_CMP_RC=4 2>&1 | grep -c '^cmp rc=4$')
+[ "$got" = 2 ] || die "g4_compare.sh: the exit status of kc_cmp compare is not reported"
+pass
+# a mutation that does not change anything is reported as tag=no (the canary is not vacuous)
+printf '{"i":0,"ev":3}\n{"i":1,"ev":"config_end","k":1}\n' > "$T/cs/w/host/test/kc/ref/m01/e.jsonl"
+got=$(cs_run STUB_X=1 2>&1 | grep '^canary m01 emut')
+[ "$got" = "canary m01 emut rc=0 tag=no" ] || die "g4_compare.sh: an inert E mutation is '$got'"
+pass
 echo "gate tests: ok ($n checks)"
