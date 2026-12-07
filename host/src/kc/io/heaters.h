@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // K/extras/heaters.py PrinterHeaters (contract 4.17, 6.3; F2b 3.1): registry name "heaters". The constructor, the lazy load of the 19 default sensor sections
-// (load_config), the sensor factories, setup_sensor, register_sensor and the ready handler are real; setup_heater and lookup_heater wait for the Heater class,
+// (load_config), the sensor factories, setup_sensor, register_sensor, setup_heater, lookup_heater and the ready handler are real (the Heater is heater.h),
 // and the command and restart bodies are shells of plan 4 (D2).
 #pragma once
 #include <cstddef>
@@ -40,8 +40,10 @@ public:
     const std::vector<std::string>& available_monitors() const { return available_monitors_; }
     std::vector<std::string> sensor_factory_names() const;                              // in registration order
 
-    std::shared_ptr<Heater> setup_heater(Config& config, const std::string& gcode_id) override;   // NotPortedError("PrinterHeaters.setup_heater", 3)
-    std::shared_ptr<Heater> lookup_heater(const std::string& name) override;                       // NotPortedError("PrinterHeaters.lookup_heater", 3)
+    // heaters.py:268-278: ConfigError "Heater <name> already registered" (name = last word of the section); setup_sensor, the Heater, register_sensor(config, gcode_id), then
+    // available_heaters gets config.get_name()
+    std::shared_ptr<Heater> setup_heater(Config& config, const std::string& gcode_id) override;
+    std::shared_ptr<Heater> lookup_heater(const std::string& name) override;                       // heaters.py:280-284: ConfigError "Unknown heater '<name>'"
 
     // shells of plan 4
     [[noreturn]] void cmd_TURN_OFF_HEATERS();
@@ -52,6 +54,7 @@ public:
 private:
     Printer& printer_;
     std::vector<std::pair<std::string, SensorFactory>> factories_;   // sensor_factories: a dict in insertion order
+    std::vector<std::pair<std::string, std::shared_ptr<Heater>>> heaters_;   // self.heaters: a dict in insertion order
     std::vector<std::string> available_heaters_, available_sensors_, available_monitors_;
     std::set<std::string> gcode_ids_;
     bool has_started_ = false;

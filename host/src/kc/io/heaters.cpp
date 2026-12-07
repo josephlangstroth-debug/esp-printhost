@@ -4,11 +4,14 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
+#include <ph/cfg/modules.h>
 #include <ph/cfg/wrapper.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_io.h>
 #include <ph/kc/printer.h>
+#include "heater.h"
 #include "sensors_default.h"
 
 namespace ph::kc {
@@ -71,8 +74,24 @@ std::vector<std::string> HeatersUnit::sensor_factory_names() const {
     return names;
 }
 
-std::shared_ptr<Heater> HeatersUnit::setup_heater(Config&, const std::string&) { throw NotPortedError("PrinterHeaters.setup_heater", 3); }
-std::shared_ptr<Heater> HeatersUnit::lookup_heater(const std::string&) { throw NotPortedError("PrinterHeaters.lookup_heater", 3); }
+std::shared_ptr<Heater> HeatersUnit::setup_heater(Config& config, const std::string& gcode_id) {
+    std::vector<std::string> words = ph::cfg::py_split_words(config.get_name());
+    std::string heater_name = words.empty() ? std::string() : words.back();
+    for (const auto& h : heaters_)
+        if (h.first == heater_name) throw ConfigError("Heater " + heater_name + " already registered");
+    std::shared_ptr<TempSensor> sensor = setup_sensor(config);
+    std::shared_ptr<Heater> heater = std::make_shared<HeaterUnit>(config, sensor);
+    heaters_.emplace_back(heater_name, heater);
+    register_sensor(config, gcode_id);
+    available_heaters_.push_back(config.get_name());
+    return heater;
+}
+
+std::shared_ptr<Heater> HeatersUnit::lookup_heater(const std::string& name) {
+    for (const auto& h : heaters_)
+        if (h.first == name) return h.second;
+    throw ConfigError("Unknown heater '" + name + "'");
+}
 
 void HeatersUnit::cmd_TURN_OFF_HEATERS() { throw NotPortedError("PrinterHeaters.cmd_TURN_OFF_HEATERS", 4); }
 void HeatersUnit::cmd_M105() { throw NotPortedError("PrinterHeaters.cmd_M105", 4); }
