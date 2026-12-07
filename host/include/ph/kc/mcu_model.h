@@ -216,5 +216,17 @@ public:
     void setup_adc_callback(double report_time, std::function<void(double read_time, double read_value)> callback);
     // _build_config: no oid when sample_count is 0; create_oid, config_analog_in oid=%d pin=%s, clock = get_query_slot(oid), ADC_MAX through get_constant_float, min and max samples through pynum::py_int (the math.ceil site through py_int of std::ceil), the init query_analog_in line
     [[noreturn]] void handle_analog_in_state(const std::vector<Value>& response);   // NotPortedError("MCU_adc._handle_analog_in_state: plan 4")
+private:
+    void build_config();                                     // the registered config callback (mcu.py:513-541)
+    McuModel& mcu_;
+    std::string pin_;                                        // pin_params['pin']
+    double min_sample_ = 0.;                                 // the minval and maxval fractions of setup_adc_sample until _build_config scales them
+    double max_sample_ = 0.;
+    double sample_time_ = 0.;
+    double report_time_ = 0.;
+    int sample_count_ = 0;                                   // 0 until setup_adc_sample: then _build_config makes no oid
+    int range_check_count_ = 0;
+    int oid_ = -1;                                           // None until _build_config
+    std::function<void(double, double)> callback_;           // only called by _handle_analog_in_state, a shell in file mode
 };
 }

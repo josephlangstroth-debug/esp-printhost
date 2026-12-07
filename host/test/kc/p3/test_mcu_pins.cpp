@@ -293,3 +293,102 @@ KC_TEST(mcu_pwm_move_slots) {
     KC_CHECK_EQ(connect_n(300, 200, true), std::string());
     KC_CHECK_EQ(connect_n(301, 200, true), std::string("mcu: Too few moves available on MCU 'mcu'"));
 }
+
+// ---- U.9: McuAdc, unit prefix mcu_adc_ (F1 5.3, [c00] lines 3, 37 and 43, [m01], mcu.py:485-541) ----
+
+namespace {
+
+// an ADC pin of a fresh fixture's MCU, with `before` oids already taken by other objects (the oid of the pin is then `before`); the fixture is identified
+// but not connected, the caller sets the pin up and connects
+struct AdcRig {
+    McuFixture f;
+    KcPinParams params;
+    McuAdc adc;
+    explicit AdcRig(const std::string& pin, int before, const std::string& dict = skr2_json())
+        : f(kMain, dict), params((f.identify(), f.printer->pins().parse_pin(pin, true))), adc(f.mcu(), params) {
+        for (int i = 0; i < before; i++) f.mcu().create_oid();
+    }
+};
+
+// the encoded bytes (hex) of message `index` in m's sent list
+std::string adc_hex(McuModel& m, size_t index) { return hex_bytes(m.sink().records().at(index).msg.bytes); }
+
+}  // namespace
+
+KC_TEST(mcu_adc_c00_lines) {
+    // [c00] lines 3 and 37: 16 oids are taken before the pin's, so it is oid 16 and allocate_oids says 17
+    AdcRig r("ADC_TEMPERATURE", 16);
+    McuModel& m = r.f.mcu();
+    r.adc.setup_adc_sample(0.001, 8);
+    r.adc.setup_adc_callback(0.3, [](double, double) {});
+    r.f.connect();
+    const std::vector<std::string> body = {"allocate_oids count=17", "config_analog_in oid=16 pin=ADC_TEMPERATURE"};
+    std::vector<std::string> all = body;
+    all.push_back("finalize_config crc=" + std::to_string(crc_of(body)));
+    all.push_back("query_analog_in oid=16 clock=194880000 sample_ticks=168000 sample_count=8 rest_ticks=50400000 min_value=0 max_value=32760 range_check_count=0");
+    CHECK(sent_equals(m, all));
+    KC_CHECK_EQ(adc_hex(m, 0), std::string("0811"));
+    KC_CHECK_EQ(adc_hex(m, 1), std::string("2010817e"));
+    KC_CHECK_EQ(m.create_oid(), 17);
+    CHECK(&r.adc.get_mcu() == &m);
+    // the pin does not take a move slot or a command queue of its own
+    KC_CHECK_EQ(m.alloc_command_queue(), 1u);
+}
+
+KC_TEST(mcu_adc_thermistor_clamps) {
+    {   // [c00] line 43: the owner's thermistor limits through the real arithmetic, oid 26
+        AdcRig r("ADC_TEMPERATURE", 26);
+        McuModel& m = r.f.mcu();
+        r.adc.setup_adc_sample(0.001, 8, 652.5 / 32760.0, 32331.5 / 32760.0, 4);
+        r.adc.setup_adc_callback(0.3, [](double, double) {});
+        r.f.connect();
+        const std::vector<std::string> body = {"allocate_oids count=27", "config_analog_in oid=26 pin=ADC_TEMPERATURE"};
+        std::vector<std::string> all = body;
+        all.push_back("finalize_config crc=" + std::to_string(crc_of(body)));
+        all.push_back("query_analog_in oid=26 clock=211680000 sample_ticks=168000 sample_count=8 rest_ticks=50400000 min_value=652 max_value=32332 range_check_count=4");
+        CHECK(sent_equals(m, all));
+    }
+    {   // both limits above the 16-bit range clamp to 65535 (3.0 x 32760 = 98280)
+        AdcRig r("ADC_TEMPERATURE", 0);
+        McuModel& m = r.f.mcu();
+        r.adc.setup_adc_sample(0.001, 8, 3.0, 3.0);
+        r.adc.setup_adc_callback(0.3, [](double, double) {});
+        r.f.connect();
+        const std::vector<std::string> body = {"allocate_oids count=1", "config_analog_in oid=0 pin=ADC_TEMPERATURE"};
+        std::vector<std::string> all = body;
+        all.push_back("finalize_config crc=" + std::to_string(crc_of(body)));
+        all.push_back("query_analog_in oid=0 clock=168000000 sample_ticks=168000 sample_count=8 rest_ticks=50400000 min_value=65535 max_value=65535 range_check_count=0");
+        CHECK(sent_equals(m, all));
+    }
+    {   // both limits below zero clamp to 0 (the min is int(-32760.0), the max is ceil(-32760.0))
+        AdcRig r("ADC_TEMPERATURE", 0);
+        McuModel& m = r.f.mcu();
+        r.adc.setup_adc_sample(0.001, 8, -1.0, -1.0);
+        r.adc.setup_adc_callback(0.3, [](double, double) {});
+        r.f.connect();
+        const std::vector<std::string> body = {"allocate_oids count=1", "config_analog_in oid=0 pin=ADC_TEMPERATURE"};
+        std::vector<std::string> all = body;
+        all.push_back("finalize_config crc=" + std::to_string(crc_of(body)));
+        all.push_back("query_analog_in oid=0 clock=168000000 sample_ticks=168000 sample_count=8 rest_ticks=50400000 min_value=0 max_value=0 range_check_count=0");
+        CHECK(sent_equals(m, all));
+    }
+}
+
+KC_TEST(mcu_adc_no_sample_no_oid) {
+    // an ADC pin that nobody set up takes no oid and sends nothing of its own: only the empty config of F5 C10
+    AdcRig r("ADC_TEMPERATURE", 0);
+    McuModel& m = r.f.mcu();
+    r.f.connect();
+    CHECK(sent_equals(m, {"allocate_oids count=0", "finalize_config crc=3912464276"}));
+    KC_CHECK_EQ(adc_hex(m, 0), std::string("0800"));
+    KC_CHECK_EQ(adc_hex(m, 1), std::string("068ec9cdef14"));
+    KC_CHECK_EQ(m.create_oid(), 0);
+    KC_CHECK_EQ(pin_thrown([&] { r.adc.handle_analog_in_state({}); }), std::string("not ported: MCU_adc._handle_analog_in_state: plan 4"));
+}
+
+KC_TEST(mcu_adc_missing_adc_max) {
+    const std::string no_adc_max = edit_dict(skr2_json(), [](nlohmann::json& j) { j["config"].erase("ADC_MAX"); });
+    AdcRig r("ADC_TEMPERATURE", 0, no_adc_max);
+    r.adc.setup_adc_sample(0.001, 8);
+    KC_CHECK_EQ(pin_thrown([&] { r.f.connect(); }), std::string("protocol: mcu 'mcu': Firmware constant 'ADC_MAX' not found"));
+}
