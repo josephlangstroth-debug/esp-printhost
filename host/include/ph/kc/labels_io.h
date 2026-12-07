@@ -13,7 +13,10 @@ inline constexpr const char* HelperTemperatureDiagnosticsInit = "HelperTemperatu
 inline constexpr const char* QueryADCCmdQUERYADC = "QueryADC.cmd_QUERY_ADC";
 inline constexpr const char* PrinterSensorGenericInit = "PrinterSensorGeneric.__init__";
 inline constexpr const char* TemperatureHOSTInit = "Temperature_HOST.__init__";
+inline constexpr const char* HeaterCheckHandleConnect = "HeaterCheck.handle_connect";
+inline constexpr const char* HeaterCheckHandleShutdown = "HeaterCheck.handle_shutdown";
+inline constexpr const char* PIDCalibrateCmdPIDCALIBRATE = "PIDCalibrate.cmd_PID_CALIBRATE";
 inline constexpr const char* const kLabelsIo[] = { PrinterHeatersLoadConfig, PrinterHeatersHandleReady, PrinterHeatersTurnOffAllHeaters, PrinterHeatersCmdTURNOFFHEATERS,
     PrinterHeatersCmdM105, PrinterHeatersCmdTEMPERATUREWAIT, HelperTemperatureDiagnosticsInit, QueryADCCmdQUERYADC,
-    PrinterSensorGenericInit, TemperatureHOSTInit };
+    PrinterSensorGenericInit, TemperatureHOSTInit, HeaterCheckHandleConnect, HeaterCheckHandleShutdown, PIDCalibrateCmdPIDCALIBRATE };
 }  // namespace ph::kc::lbl
