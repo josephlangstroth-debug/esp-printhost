@@ -72,22 +72,23 @@ void GCodeDispatch::handle_disconnect() { throw NotPortedError("GCodeDispatch._h
 // ---- the rows ----
 
 void GCodeDispatch::row_register(const std::string& cmd, const char* owner) {
-    labels_[cmd] = owner;
+    if (owner) labels_[cmd] = owner; else labels_.erase(cmd);   // a null label is "none": the same as no entry
     printer_.event_log().gcode_cmd("register", cmd, owner);
 }
 
+// Contract 4.16: a take writes the label remembered for ITS name (null if none) and remembers that label for the next put, whatever the put's name (a
+// gcode_macro rename takes M84 and puts M84.1); the put writes the remembered label and uses it up.
 void GCodeDispatch::row_take(const std::string& cmd) {
     const char* owner = nullptr;
     auto it = labels_.find(cmd);
     if (it != labels_.end()) { owner = it->second; labels_.erase(it); }
-    if (owner) taken_[cmd] = owner; else taken_.erase(cmd);
+    taken_label_ = owner;                           // the most recent take decides; a take that found no label remembers none
     printer_.event_log().gcode_cmd("unregister", cmd, owner);
 }
 
 void GCodeDispatch::row_put(const std::string& cmd) {
-    const char* owner = lbl::Anon;                  // an entry that was never taken through this object: the Python's lambda
-    auto it = taken_.find(cmd);
-    if (it != taken_.end()) { owner = it->second; taken_.erase(it); }
+    const char* owner = taken_label_;               // nothing remembered (no take before, or already used up): null, as a take with no label
+    taken_label_ = nullptr;
     row_register(cmd, owner);
 }
 

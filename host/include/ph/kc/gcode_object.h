@@ -52,8 +52,8 @@ private:                                   // private members only: the interfac
     struct Mute;                           // depth counter that silences the listener while a wrapper calls the registry (cpp)
     void handle_ready(); void handle_shutdown(); void handle_disconnect();
     void row_register(const std::string& cmd, const char* owner);   // E row `register`; remembers the label of cmd
-    void row_take(const std::string& cmd);                          // E row `unregister` with the remembered label (null: none); remembers it for the put
-    void row_put(const std::string& cmd);                           // E row `register` with the label remembered by the take
+    void row_take(const std::string& cmd);                          // E row `unregister` with the label remembered for cmd (null: none); remembers it for the next put
+    void row_put(const std::string& cmd);                           // E row `register` with the label of the most recent take, whatever the names (null: none)
     void on_listener(const char* op, const std::string& name);      // the A7 listener (4.16)
     Printer& printer_;
     std::unique_ptr<ph::gc::RuntimeHost> host_;                      // declared before runtime_: the runtime keeps a reference to it
@@ -64,7 +64,7 @@ private:                                   // private members only: the interfac
     const char* scope_label_ = nullptr;    // OwnerScope
     std::map<std::string, const char*> labels_;   // cmd -> the label of the handler now registered
     std::map<std::string, const char*> fixed_;    // set_name_label
-    std::map<std::string, const char*> taken_;    // cmd -> the label remembered by the last take, for the put that follows
+    const char* taken_label_ = nullptr;    // the label the most recent take remembered (null: none), used up by the next put whatever its name
 };
 class GCodeIo : public Module {            // registry name "gcode_io"; a shell in plan 2 (the fd, chunking and the EOF restart are plan 4)
 public:
