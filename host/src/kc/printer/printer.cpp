@@ -194,7 +194,9 @@ void Printer::invoke_shutdown(const std::string& msg) {
     bus_.run_loop("klippy:shutdown", [] { return true; });   // no row of its own; each handler is wrapped at registration (register_event_handler)
     EventArgs a;
     a.values.push_back(Value(std::string(msg)));
-    bus_.send("klippy:notify_mcu_shutdown", a);
+    // Best effort: error_mcu's handler of this event is a shell of plan 4 that throws NotPortedError, and Klipper's own handler (error_mcu.py:91) only logs. An
+    // exception from it must not turn the shutdown (an error end that has set its state) into an abort of the run (early review EF2).
+    try { bus_.send("klippy:notify_mcu_shutdown", a); } catch (const std::exception&) {}
 }
 
 // ---- the config phase ----
@@ -228,7 +230,8 @@ void Printer::connect() {
         EventArgs a;
         a.values.push_back(Value(std::string(message)));
         a.values.push_back(Value(std::string(what)));
-        send_event("klippy:notify_mcu_error", a);
+        // Best effort, for the reason of invoke_shutdown: error_mcu's handler (error_mcu.py:126 only logs) is a shell that throws NotPortedError until plan 4
+        try { send_event("klippy:notify_mcu_error", a); } catch (const std::exception&) {}
     };
     try {
         read_config();

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -158,7 +159,16 @@ int main(int argc, char** argv) {
 
     FixedHostEnv env(pi_dir);
     RunReport report;
-    int rc = run_config_phase(opt, env, full_factory_table(), report);
+    int rc;
+    try {
+        rc = run_config_phase(opt, env, full_factory_table(), report);
+    } catch (const std::exception& e) {
+        // run_config_phase rethrows every exception of the run except the virtual time limit (early review EF2): the error end is exit 4 with the one FAIL line, never an abort
+        std::string why = first_line(e.what());
+        if (why.empty()) why = "unexpected exception";
+        std::printf("kc_run: %s FAIL: %s\n", opt.scenario_id.c_str(), why.c_str());
+        return 4;
+    }
 
     if (rc == 2) {
         for (const std::string& d : report.diags) std::fprintf(stderr, "kc_run: %s\n", d.c_str());

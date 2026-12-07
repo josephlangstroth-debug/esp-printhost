@@ -146,6 +146,26 @@ void halted(TestPrinter& tp, const std::string& state, const std::string& catego
     KC_CHECK_EQ(msg.second, category);
     for (const std::string& s : evs(tp.e_rows())) CHECK(s.rfind("config_end|", 0) != 0);
 }
+
+// ---- the error end with the real error_mcu (early review EF2): its two notify handlers are shells of plan 4 and throw NotPortedError; the Printer drops it ----
+ModulePtr make_cx(Printer& p, Config&) {   // a klippy:connect thrower with no notify handler of its own: the only one on the notify events is error_mcu's shell
+    p.register_event_handler("klippy:connect", "T.connx", [](const EventArgs&) { g_throw(); });
+    return std::make_shared<TestMod>();
+}
+
+void real_rows(FactoryTable& t) {
+    register_misc_factories(t);
+    t.add({"unit_cx", UnitStatus::Implemented, make_cx, nullptr, "UnitCx"});
+    t.add({"unit_r", UnitStatus::Implemented, make_r, nullptr, "UnitR"});
+}
+
+std::unique_ptr<TestPrinter> run_real(const std::string& text, std::function<void()> thrower) {
+    g_throw = std::move(thrower);
+    auto tp = std::make_unique<TestPrinter>(text, real_rows);
+    tp->poller.set_limit(1.0);
+    g_rc = tp->printer->run();
+    return tp;
+}
 }  // namespace
 
 KC_TEST(core_start_takes_no_virtual_time) { TestPrinter tp("[unit_a]\nx: 2\n", rows); tp.poller.set_limit(1.0); KC_CHECK_EQ(tp.printer->run(), 0); KC_CHECK_BITS_EQ(tp.clock.monotonic(), 0.0); KC_CHECK_BITS_EQ(tp.reactor.monotonic(), 0.0);   // contract Q2: a config phase takes 0 virtual seconds
@@ -176,6 +196,16 @@ KC_TEST(core_start_failure_error_of_the_mcu) { auto tp = run_case("[unit_c]\n", 
 KC_TEST(core_start_ready_handler_error) { auto tp = run_case("[unit_r]\n", [] { throw std::runtime_error("r"); }); auto d = evs(tp->e_rows());   // klippy.py:165-168
   CHECK(std::find(d.begin(), d.end(), "shutdown|Internal error during ready callback: r|") != d.end()); CHECK(tp->printer->is_shutdown());
   KC_CHECK_EQ(tp->printer->get_state_message().first, std::string("Internal error during ready callback: r")); KC_CHECK_EQ(tp->printer->get_state_message().second, std::string("shutdown")); CHECK(!tp->printer->config_done()); KC_CHECK_EQ(g_rc, 4); }   // run() ran once, in run_case: invoke_shutdown requested error_exit, and a second run() would restart the idle loop
+KC_TEST(core_start_failure_connect_real_notify_handlers) {   // ProtocolError and McuError at connect with the real error_mcu loaded: its notify handler throws, the run still ends in exit 4 with the state text
+  struct Case { std::function<void()> thrower; const char* state; };
+  const Case cases[] = {{[] { throw ProtocolError("p"); }, "Protocol error"}, {[] { throw McuError("m"); }, "MCU error during connect"}};
+  for (const Case& c : cases) {
+    auto tp = run_real("[error_mcu]\n[unit_cx]\n", c.thrower); halted(*tp, c.state, "error");
+    auto d = evs(tp->e_rows()); CHECK(std::find(d.begin(), d.end(), "send_event|klippy:notify_mcu_error|") != d.end()); } }   // the send happened (its only handler is the shell that threw)
+KC_TEST(core_start_ready_handler_error_real_notify_handlers) { auto tp = run_real("[error_mcu]\n[unit_r]\n", [] { throw std::runtime_error("r"); });   // klippy.py:165-168 with the real error_mcu: invoke_shutdown drops the shell's NotPortedError
+  auto d = evs(tp->e_rows()); CHECK(std::find(d.begin(), d.end(), "shutdown|Internal error during ready callback: r|") != d.end()); CHECK(std::find(d.begin(), d.end(), "send_event|klippy:notify_mcu_shutdown|") != d.end());
+  CHECK(tp->printer->is_shutdown()); KC_CHECK_EQ(tp->printer->get_state_message().first, std::string("Internal error during ready callback: r")); KC_CHECK_EQ(tp->printer->get_state_message().second, std::string("shutdown"));
+  CHECK(!tp->printer->config_done()); KC_CHECK_EQ(g_rc, 4); KC_CHECK_EQ(tp->printer->run_result(), std::string("error_exit")); }
 KC_TEST(core_start_stops_when_state_changes) { g_calls = 0; auto tp = run_case("[unit_h]\n", [] {});   // klippy.py:132-135: unit_h registers two klippy:connect handlers, T.h1 calls printer.set_state("halt") and counts, T.h2 only counts
   KC_CHECK_EQ(g_calls, 1); for (auto& s : evs(tp->e_rows())) CHECK(s != "invoke|klippy:connect|T.h2"); halted(*tp, "halt", "error");
   g_calls = 0; auto t2 = run_case("[unit_h2]\n", [] {}); KC_CHECK_EQ(g_calls, 1); halted(*t2, "halt2", "error"); }   // unit_h2: the same pair on klippy:ready (T.r1 sets "halt2"); the loop stops and no config_end row exists
