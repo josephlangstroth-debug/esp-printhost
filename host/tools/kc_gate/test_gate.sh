@@ -754,4 +754,20 @@ for w in 'g0-t0-[0-9a-f]\{8\}' '--target kc_t0_tests' 'run_registry_checks.sh' '
 	printf '%s\n' "$OUT" | grep -q -e "$w" || { printf '%s\n' "$OUT" >&2; die "G0 --only 2 --dry-run prints nothing for '$w'"; }
 done
 pass
+
+# T0.13: the dry run of G3 stage 4 prints the two jobs of the permanent poller differential, and g3_vp_features reads the counts vp_py.py wrote
+OUT=$($GATE G3 --only 4 --dry-run 2>&1); RC=$?
+for w in 'vp_py.py' 'kc_vp_run' 'g3-vpy ' 'g3-vp-[0-9a-f]\{8\}'; do
+	printf '%s\n' "$OUT" | grep -q -e "$w" || { printf '%s\n' "$OUT" >&2; die "G3 --only 4 --dry-run prints nothing for '$w'"; }
+done
+pass
+g3feat() {  # <feat file>; called only inside $( )
+	bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g3.sh; g3_vp_features "$1"; true' _ "$1"
+}
+printf 'FEAT empty 41\nFEAT modify_after_eof 17\nFEAT null_eof 59\nFEAT hup_without_in 8\n' > "$T/feat.ok"
+printf 'FEAT empty 41\nFEAT modify_after_eof 17\nFEAT null_eof 0\nFEAT hup_without_in 8\n' > "$T/feat.null0"
+: > "$T/feat.empty"
+want_out "g3_vp_features all four counts" "g3 vpoll features: empty 41 modify_after_eof 17 null_eof 59 hup_without_in 8 [ok]" g3feat "$T/feat.ok"
+want_out "g3_vp_features a count of 0" "cpp vpoll [FAIL: feature null_eof never generated]" g3feat "$T/feat.null0"
+want_out "g3_vp_features an empty file" "cpp vpoll [FAIL: no feature counts]" g3feat "$T/feat.empty"
 echo "gate tests: ok ($n checks)"

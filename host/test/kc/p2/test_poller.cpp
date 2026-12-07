@@ -6,6 +6,8 @@
 #include <ph/kc/poller.h>
 #include <chrono>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 using namespace ph::kc;
@@ -28,6 +30,18 @@ KC_TEST(poller_virtual_ms_rounding_switch) { VirtualClock c(0.1); Feed f(0.0, {{
   p.wait(1000, o); KC_CHECK_BITS_EQ(c.monotonic(), 0.1 + 201 / 1000.0); }
 KC_TEST(poller_virtual_eof_reports_hup) { VirtualClock c(0.0); Feed f(0.0, {}, 0.5); VirtualPoller p(c, &f, 7); p.add(7, true, false); std::vector<PollEvent> o;
   p.wait(1000, o); KC_CHECK_BITS_EQ(c.monotonic(), 0.5); KC_CHECK_EQ(o.size(), (size_t)1); CHECK(o[0].in && o[0].hup); }
+KC_TEST(poller_virtual_hup_at_eof_without_in_flag) { VirtualClock c(0.0); Feed f(0.0, {}, 0.5); VirtualPoller p(c, &f, 7); p.add(7, false, false); std::vector<PollEvent> o;
+  p.wait(1000, o); KC_CHECK_BITS_EQ(c.monotonic(), 0.5); KC_CHECK_EQ(o.size(), (size_t)1); CHECK(o[0].hup && !o[0].in);   // POLLHUP is reported whatever the registered flags
+  VirtualClock c2(0.0); Feed g(0.0, {{0.2, "x"}}, 0.5); VirtualPoller q(c2, &g, 7); q.add(7, false, false); o.clear();   // and beside unread data: a closed pipe reports both
+  q.wait(1000, o); KC_CHECK_BITS_EQ(c2.monotonic(), 0.2); CHECK(o.empty()); q.wait(1000, o); KC_CHECK_BITS_EQ(c2.monotonic(), 0.5); KC_CHECK_EQ(o.size(), (size_t)1); CHECK(o[0].hup && !o[0].in); }
+KC_TEST(poller_virtual_modify_after_data_still_reports_eof_hup) { VirtualClock c(0.0); Feed f(0.0, {{0.2, "x"}}, 0.5); VirtualPoller p(c, &f, 7); p.add(7, true, false); std::vector<PollEvent> o;
+  p.wait(1000, o); uint8_t b[4]; f.read(c.monotonic(), b, 4); p.modify(7, false, false); o.clear(); p.wait(1000, o); KC_CHECK_BITS_EQ(c.monotonic(), 0.5); KC_CHECK_EQ(o.size(), (size_t)1); CHECK(o[0].hup); }
+KC_TEST(poller_virtual_limit_throws_and_keeps_the_clock) { VirtualClock c(9.5); VirtualPoller p(c, nullptr, -1); p.set_limit(10.0); std::vector<PollEvent> o;
+  p.wait(400, o); KC_CHECK_BITS_EQ(c.monotonic(), 9.5 + 400 / 1000.0); bool t = false;
+  try { p.wait(200, o); } catch (const std::runtime_error& e) { t = std::string(e.what()) == "virtual time limit"; } CHECK(t); KC_CHECK_BITS_EQ(c.monotonic(), 9.5 + 400 / 1000.0); }
+KC_TEST(poller_virtual_limit_boundary_and_feed_arrival) { VirtualClock c(9.0); VirtualPoller p(c, nullptr, -1); p.set_limit(10.0); std::vector<PollEvent> o; p.wait(1000, o); KC_CHECK_BITS_EQ(c.monotonic(), 10.0);   // equal is allowed
+  VirtualClock c2(0.0); Feed f(0.0, {{20.0, "x"}}, kNever); VirtualPoller q(c2, &f, 7); q.set_limit(10.0); q.add(7, true, false); bool t = false;
+  try { q.wait(100000, o); } catch (const std::runtime_error&) { t = true; } CHECK(t); KC_CHECK_BITS_EQ(c2.monotonic(), 0.0); }
 KC_TEST(poller_real_wake_from_another_thread_interrupts_the_wait) { RealPoller p; RealClock c; std::vector<PollEvent> o;
   std::thread t([&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); p.wake(); }); double t0 = c.monotonic(); p.wait(5000, o); double dt = c.monotonic() - t0; t.join();
   KC_CHECK_EQ(o.size(), (size_t)1); KC_CHECK_EQ(o[0].fd, kAsyncFd); CHECK(dt < 2.0); }
