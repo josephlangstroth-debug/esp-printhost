@@ -65,7 +65,7 @@ public:
     size_t command_count() const { return command_count_; }
     size_t response_count() const { return response_count_; }
 
-    // Amendment of plan 2 (contract 4.12, C8): the declarations land with throwing stubs in the skeleton and get their bodies in the mcu track.
+    // Amendment of plan 2 (contract 4.12, C8), additive: the string constants and the exact enumeration views (config_num is unchanged).
     bool config_str(std::string_view name, std::string& out) const;      // a constant as text: a JSON string as it is, a JSON number as its integer decimal text (Python str(int)); false when absent
     const std::vector<std::pair<std::string, std::string>>& constants() const;   // every `config` entry (name, text), sorted-key order (json_mini order = file order for skr2 and linux)
     bool enum_exists(std::string_view enum_name) const;
@@ -86,6 +86,7 @@ private:
     std::unordered_map<std::string, const MsgDef*> by_format_;
     std::map<std::string, Enum, std::less<>> enums_;
     std::map<std::string, double, std::less<>> config_;
+    std::vector<std::pair<std::string, std::string>> constants_;   // every `config` entry as text, in the order of the parsed object (sorted by key)
     std::string version_;
     size_t command_count_ = 0, response_count_ = 0;
 };
