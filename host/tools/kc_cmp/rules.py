@@ -8,8 +8,10 @@
   format_failure(f) / ok_line(ch, cls, n)                                 the stdout lines
 
 Per class (the `cls` field of the canonical records, file order inside a class, all cases of a twin file one after the other):
-  P1 payload bytes equal in order; P2 same count, then name, argument names and values; P3 `min_clock`/`req_clock` equal where both
-  sides are non-null, and a null on the got side is a P3 failure when the reference record was sent by Python (`py` true) and its clock is
+  P1 payload bytes equal in order; P2 same count, then name, argument names and values (for a record whose reference side is `py` true
+  each integer value is compared modulo 2^32 on both sides: the reference holds the Python int of the command text, the other side the
+  value decoded from the payload; names, order and non-integer values stay exact: contract Changes 65); P3 `min_clock`/`req_clock`
+  equal where both sides are non-null, and a null on the got side is a P3 failure when the reference record was sent by Python (`py` true) and its clock is
   non-null (PH3: a core that drops the clocks of Python-sent records must not pass). The first failing position of a class selects the
   tag (P1 before P2 before P3 at one position; counts last: a class present on one side only fails at class index 0 with `<none>` for
   the missing side). Whole-channel rules, skipped under
@@ -25,6 +27,7 @@ import kc_chan
 
 CLASS_RE = re.compile(r'^(?:C|S|T[0-9]+|D[0-9]+|X[0-9]+)$')
 NONE = '<none>'
+MOD32 = 2 ** 32
 RPI_RECORDS = (('allocate_oids', [['count', 0]]), ('finalize_config', [['crc', 3912464276]]))
 LINE_TAGS = {'t': 'T tape', 'e': 'E events', 'k': 'K text', 's': 'S status', 'cfg': 'CFG settings', 'obj': 'OBJ objects'}
 
@@ -34,6 +37,22 @@ Failure = collections.namedtuple('Failure', 'ch tag kind label index ref got msg
 
 def _canon(obj):
     return json.dumps(obj, sort_keys=False, separators=(',', ':'), ensure_ascii=True)
+
+
+def _reduced(args):
+    """The argument pairs with every integer value reduced modulo 2^32 (Python's modulo: -1 gives 4294967295). A name, the order of the
+    pairs and every value that is not an integer (a buffer is a hex string) are kept as they are."""
+    return [[p[0], p[1] % MOD32] if isinstance(p, (list, tuple)) and len(p) == 2 and isinstance(p[1], int) and not isinstance(p[1], bool)
+            else p for p in args]
+
+
+def _args_differ(r, g):
+    """P2 on the arguments of one record pair. Exact, except that a reference record sent by Python (`py` true) holds the Python ints of
+    the command text (`invert_step=-1`) while `kc_run` writes the value decoded from the payload (the unsigned 32-bit `4294967295`):
+    both sides are then compared with each integer reduced modulo 2^32 (contract Changes 65). P1 has already seen equal bytes."""
+    if r['py']:
+        return _canon(_reduced(r['args'])) != _canon(_reduced(g['args']))
+    return _canon(r['args']) != _canon(g['args'])
 
 
 def text_of(rec):
@@ -86,7 +105,7 @@ def check_class(ch, cls, R, G, p1_only):
         if r['bytes'] != g['bytes']:
             tag = 'P1 payload'
         elif not p1_only:
-            if r['name'] != g['name'] or _canon(r['args']) != _canon(g['args']):
+            if r['name'] != g['name'] or _args_differ(r, g):
                 tag = 'P2 args'
             elif any(_clock_differs(r, g, f) for f in ('min_clock', 'req_clock')):
                 tag = 'P3 clock'

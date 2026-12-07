@@ -15,6 +15,7 @@ import unittest
 import kc_chan
 import kc_cmp
 import manifest as manifest_mod
+import rules
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
@@ -210,6 +211,61 @@ class Case(unittest.TestCase):
         ref_m[4]['req_clock'] = None
         rc, out = self.cmp(*self.pair(lambda r: r[4].__setitem__('min_clock', 7), ref_m=ref_m))
         self.assertEqual(rc, 0, out)
+
+    # ---- P2 on a Python-sent record: integer arguments modulo 2^32 (contract Changes 65) -----------------------------------------
+
+    def test_python_sent_integer_args_compare_modulo_2_32(self):
+        """The reference holds the Python int of the command text (-1), kc_run the 32-bit value decoded from the payload (4294967295)."""
+        for ref_v, got_v in ((-1, 4294967295), (4294967295, -1), (4294967301, 5), (-4294967296, 0)):
+            ref_m = base_m()
+            ref_m[1]['args'][1][1] = ref_v
+            rc, out = self.cmp(*self.pair(lambda r, v=got_v: r[1]['args'][1].__setitem__(1, v), ref_m=ref_m))
+            self.assertEqual(rc, 0, '%s vs %s: %s' % (ref_v, got_v, out))
+            self.assertIn('kc_cmp m C   2/2 [ok]', out)
+
+    def test_python_sent_integer_args_differing_value_fails_p2(self):
+        ref_m = base_m()
+        ref_m[1]['args'][1][1] = 5
+        rc, out = self.cmp(*self.pair(lambda r: r[1]['args'][1].__setitem__(1, 6), ref_m=ref_m))
+        self.assertEqual(rc, 1, out)
+        self.assertIn('kc_cmp m C   FAIL at class index 1:', out)
+        self.assertIn('[FAIL: P2 args]', out)
+        self.assertNotIn('[FAIL: P1', out)
+        self.assertEqual(out.splitlines()[-1], 'kc_cmp: FAIL (1 failing rules)')
+
+    def test_python_sent_integer_args_reduction_leaves_p1_first(self):
+        """Equal after the reduction, but the payload bytes differ: P1 still fails (it runs before P2)."""
+        ref_m = base_m()
+        ref_m[1]['args'][1][1] = -1
+
+        def mut(r):
+            r[1]['args'][1][1] = 4294967295
+            r[1]['bytes'] = '0a08ff'
+        rc, out = self.cmp(*self.pair(mut, ref_m=ref_m))
+        self.assertEqual(rc, 1, out)
+        self.assertIn('[FAIL: P1 payload]', out)
+        self.assertNotIn('[FAIL: P2', out)
+
+    def test_not_python_sent_integer_args_stay_exact(self):
+        ref_m = base_m()
+        ref_m[1]['py'] = False
+        ref_m[1]['args'][1][1] = -1
+        rc, out = self.cmp(*self.pair(lambda r: r[1]['args'][1].__setitem__(1, 4294967295), ref_m=ref_m))
+        self.assertEqual(rc, 1, out)
+        self.assertIn('kc_cmp m C   FAIL at class index 1:', out)
+        self.assertIn('[FAIL: P2 args]', out)
+
+    def test_python_sent_cut_config_compare_modulo_2_32(self):
+        """The G4 form: --cut config on a record that is both Python-sent and class C."""
+        ref_m = base_m()
+        ref_m[1]['args'][1][1] = -1
+        ref = self.write_dir('ref', m=ref_m, e=['{"i":0,"ev":"config_end","k":0}'], k=[])
+        got_m = base_m()
+        got_m[1]['args'][1][1] = 4294967295
+        got = self.write_dir('got', m=got_m, e=['{"i":0,"ev":"config_end","k":0}'], k=[])
+        rc, out = self.cmp(ref, got, '--channels', 'm,e,k', '--cut', 'config')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('kc_cmp m C   2/2 [ok]', out)
 
     def test_class_missing_on_one_side_fails(self):
         ref, got = self.pair(lambda r: r.pop())                       # got has no T7 record
@@ -742,6 +798,63 @@ class Case(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertNotIn('ModuleNotFoundError', p.stderr)
             self.assertNotEqual(p.stdout, '')
+
+
+class P2ModuloRules(unittest.TestCase):
+    """rules.check_m on canonical records: what P2 reduces modulo 2^32 and what it leaves exact (contract Changes 65)."""
+
+    @staticmethod
+    def canon(args, py=True, bytes_='0a08ff'):
+        recs, _ = kc_chan.normalise_records([rec('config_stepper', args, 'C', q=0, py=py, bytes_=bytes_)])
+        return recs
+
+    def fails(self, ref_args, got_args, py=True):
+        return rules.check_m(self.canon(ref_args, py), self.canon(got_args, py=True), classes=['C'])
+
+    def test_integers_are_reduced_on_both_sides(self):
+        self.assertEqual(self.fails([('oid', 8), ('step_pin', -1)], [('oid', 8), ('step_pin', 4294967295)]), [])
+        self.assertEqual(self.fails([('oid', 8), ('step_pin', 4294967295)], [('oid', 8), ('step_pin', -1)]), [])
+        self.assertEqual(self.fails([('oid', 8), ('step_pin', 2 ** 32 + 5)], [('oid', 8), ('step_pin', 5)]), [])
+
+    def test_a_different_value_still_fails(self):
+        f = self.fails([('oid', 8), ('step_pin', 5)], [('oid', 8), ('step_pin', 6)])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+        f = self.fails([('oid', 8), ('step_pin', -1)], [('oid', 8), ('step_pin', 4294967294)])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+
+    def test_not_python_sent_stays_exact(self):
+        f = self.fails([('oid', 8), ('step_pin', -1)], [('oid', 8), ('step_pin', 4294967295)], py=False)
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+
+    def test_a_differing_argument_name_still_fails(self):
+        f = self.fails([('oid', 8), ('step_pin', 3)], [('oid', 8), ('dir_pin', 3)])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+
+    def test_argument_order_still_matters(self):
+        f = self.fails([('oid', 8), ('step_pin', 3)], [('step_pin', 3), ('oid', 8)])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+
+    def test_non_integer_values_stay_exact(self):
+        f = self.fails([('oid', 8), ('buf', '0a0b')], [('oid', 8), ('buf', '0a0c')])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+        f = self.fails([('oid', 8), ('buf', '-1')], [('oid', 8), ('buf', '4294967295')])       # numeric-looking text is not an integer
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+        f = self.fails([('oid', 8), ('buf', -1)], [('oid', 8), ('buf', '4294967295')])         # an integer against text
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+        self.assertEqual(self.fails([('oid', 8), ('buf', '0a0b')], [('oid', 8), ('buf', '0a0b')]), [])
+
+    def test_an_argument_count_difference_still_fails(self):
+        f = self.fails([('oid', 8), ('step_pin', 3)], [('oid', 8)])
+        self.assertEqual([x.tag for x in f], ['P2 args'])
+
+    def test_p1_is_judged_before_p2(self):
+        ref, got = self.canon([('oid', 8), ('step_pin', 5)]), self.canon([('oid', 8), ('step_pin', 6)], bytes_='0a0801')
+        self.assertEqual([x.tag for x in rules.check_m(ref, got, classes=['C'])], ['P1 payload'])
+
+    def test_p3_is_judged_after_p2(self):
+        ref, got = self.canon([('oid', 8), ('step_pin', -1)]), self.canon([('oid', 8), ('step_pin', 4294967295)])
+        ref[0]['req_clock'] = 9
+        self.assertEqual([x.tag for x in rules.check_m(ref, got, classes=['C'])], ['P3 clock'])
 
 
 if __name__ == '__main__':
