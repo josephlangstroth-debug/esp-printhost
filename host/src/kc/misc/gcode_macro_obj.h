@@ -25,4 +25,15 @@ private:
 
 // gcode_macro.load_config: the module object
 ModulePtr make_gcode_macro_module(Printer& printer, Config& config);
+
+// One [gcode_macro NAME] section (gcode_macro.py:127-206): the object holds nothing of its own, the macro lives in the MacroStore of PrinterGCodeMacroObj
+class GCodeMacroObj : public Module {
+public:
+    static constexpr const char* kLabel = "GCodeMacro";
+    const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }
+};
+
+// gcode_macro.load_config_prefix (gcode_macro.cpp)
+ModulePtr make_gcode_macro(Printer& printer, Config& config);
 }  // namespace ph::kc
