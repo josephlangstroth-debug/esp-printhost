@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ToolHeadImpl (contract 4.17, 6.2, N.8): K/toolhead.py:211-295, 458-459, 503-505, 586-589, 615-618, 676-678. The constructor, the accessors, get_position,
-// set_extruder and register_step_generator run in the config phase and are real; the flush chain of the other four ToolHead methods is N.9's (stubs until then),
-// and move, _flush_handler, _handle_shutdown and the four command bodies run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
+// ToolHeadImpl (contract 4.17, 6.2, N.8, N.9): K/toolhead.py:211-295, 297-335, 367-384, 458-459, 503-505, 586-605, 615-618, 676-678. The constructor, the
+// accessors, get_position, set_extruder, the flush chain and the step-generator and look-ahead registrations run in the config phase and are real; move,
+// _flush_handler, _handle_shutdown and the four command bodies run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
 // through this header, so every accessor a test names is public here.
 #pragma once
 #include <cstddef>
@@ -22,7 +22,14 @@
 
 namespace ph::kc {
 
-inline constexpr double BUFFER_TIME_HIGH = 2.0;   // K/toolhead.py:194 (the other constants of the module are N.9's)
+// K/toolhead.py:113, 193-206 (the constants the config phase uses; the BGFLUSH, MOVE_BATCH, DRIP and BUFFER_TIME_LOW ones belong to plan 3)
+inline constexpr double LOOKAHEAD_FLUSH_TIME = 0.250;
+inline constexpr double BUFFER_TIME_HIGH = 2.0;
+inline constexpr double BUFFER_TIME_START = 0.250;
+inline constexpr double MIN_KIN_TIME = 0.100;
+inline constexpr double STEPCOMPRESS_FLUSH_TIME = 0.050;
+inline constexpr double SDS_CHECK_TIME = 0.001;   // step+dir+step filter in stepcompress.c
+inline constexpr double MOVE_HISTORY_EXPIRE = 30.;
 
 // K/toolhead.py:14: the move of the look-ahead queue; plan 3 defines it. Only the pointer type exists here: the queue stays empty and the deleter never runs.
 struct Move;
@@ -32,19 +39,21 @@ struct MoveDelete {
 
 class ToolHeadImpl;
 
-// K/toolhead.py:117-175: the skeleton of the queue (N.8: construction, set_flush_time, junction_flush; N.9 adds flush and get_last)
+// K/toolhead.py:117-175: the queue (N.8: construction, set_flush_time, junction_flush; N.9: flush and get_last of an empty queue; add_move and reset are plan 3)
 class LookAheadQueue {
 public:
     explicit LookAheadQueue(ToolHeadImpl& toolhead);
     LookAheadQueue(const LookAheadQueue&) = delete;
     LookAheadQueue& operator=(const LookAheadQueue&) = delete;
     void set_flush_time(double flush_time);       // toolhead.py:123-124
+    Move* get_last() const;                       // :126-130: the last move, null when the queue is empty
+    void flush(bool lazy = false);                // :131-179: an empty queue only; a non-empty one is NotPortedError("LookAheadQueue.flush: plan 3")
     double junction_flush() const { return junction_flush_; }
 
 private:
     ToolHeadImpl& toolhead_;
     std::vector<std::unique_ptr<Move, MoveDelete>> queue_;
-    double junction_flush_;                       // LOOKAHEAD_FLUSH_TIME (toolhead.py:113; N.9 names the constant)
+    double junction_flush_;                       // LOOKAHEAD_FLUSH_TIME
 };
 
 // The one type of toolhead.extruder: the dummy of K/kinematics/extruder.py:287-303 and the PrinterExtruder of N.10 (toolhead_impl.h cannot include extruder_impl.h)
@@ -72,10 +81,10 @@ public:
     bool has_get_status() const override { return true; }
 
     // ---- ToolHead (contract 4.17) ----
-    void flush_step_generation() override;                                              // toolhead.py:374-377: N.9
-    void note_step_generation_scan_time(double delay, double old_delay = 0.) override;  // :592-599: N.9
-    double get_last_move_time() override;                                               // :378-384: N.9
-    void register_lookahead_callback(std::function<void(double print_time)> cb) override;   // :600-605: N.9
+    void flush_step_generation() override;                                              // toolhead.py:374-377
+    void note_step_generation_scan_time(double delay, double old_delay = 0.) override;  // :592-599
+    double get_last_move_time() override;                                               // :378-384
+    void register_lookahead_callback(std::function<void(double print_time)> cb) override;   // :600-605
     void register_step_generator(std::function<void(double flush_time)> sg) override;   // :590-591: real (CartKinematics calls it at construction)
 
     // ---- MoveTransform ----
@@ -127,13 +136,18 @@ private:
     double need_flush_time_ = 0.;
     double step_gen_time_ = 0.;
     double clear_history_time_ = 0.;
-    double kin_flush_delay_ = 0.001;                 // SDS_CHECK_TIME (toolhead.py:200; N.9 names the constant)
+    double kin_flush_delay_ = SDS_CHECK_TIME;
     std::vector<double> kin_flush_times_;
     chelper::Trapq trapq_;                           // declared before everything that references it: the kinematics and their steppers die first
     std::vector<std::function<void(double)>> step_generators_;
     std::unique_ptr<DummyExtruder> dummy_extruder_;
     MotionExtruder* extruder_ = nullptr;             // the dummy until set_extruder; not owned otherwise
     std::unique_ptr<CartKinematics> kin_;
+
+    // the private chain of the flush (K/toolhead.py:297-335, 367-373)
+    void advance_flush_time(double flush_time);       // _advance_flush_time
+    void calc_print_time();                           // _calc_print_time
+    void flush_lookahead();                           // _flush_lookahead
 };
 
 // the late hook `toolhead` (toolhead.py:676-678; klippy.py:124-125): ToolHead(config.getsection("printer")), add_object("toolhead", ...)

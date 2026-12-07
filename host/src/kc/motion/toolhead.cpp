@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ToolHeadImpl and the skeleton of LookAheadQueue (contract 6.2, N.8): K/toolhead.py:117-128, 211-295, 458-459, 503-507, 586-591, 613-618, 676-678.
+// ToolHeadImpl and LookAheadQueue (contract 6.2, N.8, N.9): K/toolhead.py:117-179, 211-335, 367-384, 458-459, 503-507, 586-618, 676-678.
 // See toolhead_impl.h.
 #include "toolhead_impl.h"
 #include "calc.h"
@@ -9,6 +9,7 @@
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -29,10 +30,19 @@ constexpr const char* const kDefaultModules[] = {"gcode_move", "homing", "idle_t
 void MoveDelete::operator()(Move*) const { throw NotPortedError("Move.release", 3); }
 
 // K/toolhead.py:117-121
-LookAheadQueue::LookAheadQueue(ToolHeadImpl& toolhead) : toolhead_(toolhead), junction_flush_(0.250) {}
+LookAheadQueue::LookAheadQueue(ToolHeadImpl& toolhead) : toolhead_(toolhead), junction_flush_(LOOKAHEAD_FLUSH_TIME) {}
 
 // K/toolhead.py:123-124
 void LookAheadQueue::set_flush_time(double flush_time) { junction_flush_ = flush_time; }
+
+// K/toolhead.py:126-130
+Move* LookAheadQueue::get_last() const { return queue_.empty() ? nullptr : queue_.back().get(); }
+
+// K/toolhead.py:131-179: the pass over a non-empty queue (set_junction, _process_moves) is plan 3
+void LookAheadQueue::flush(bool) {
+    junction_flush_ = LOOKAHEAD_FLUSH_TIME;
+    if (!queue_.empty()) throw NotPortedError("LookAheadQueue.flush", 3);
+}
 
 // K/toolhead.py:212-295
 ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer), lookahead_(*this) {
@@ -93,11 +103,90 @@ ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer)
     for (const char* module_name : kDefaultModules) printer.load_object(config, module_name, Printer::OnMissing::Raise, lbl::ToolHeadInit);
 }
 
-// the stubs of the flush chain: N.9 gives them their bodies
-void ToolHeadImpl::flush_step_generation() { throw NotPortedError("ToolHead.flush_step_generation", 3); }
-void ToolHeadImpl::note_step_generation_scan_time(double, double) { throw NotPortedError("ToolHead.note_step_generation_scan_time", 3); }
-double ToolHeadImpl::get_last_move_time() { throw NotPortedError("ToolHead.get_last_move_time", 3); }
-void ToolHeadImpl::register_lookahead_callback(std::function<void(double)>) { throw NotPortedError("ToolHead.register_lookahead_callback", 3); }
+// K/toolhead.py:297-326
+void ToolHeadImpl::advance_flush_time(double flush_time) {
+    flush_time = pynum::py_max(flush_time, last_flush_time_);
+    // generate steps via itersolve
+    const double sg_flush_want = pynum::py_min(flush_time + STEPCOMPRESS_FLUSH_TIME, print_time_ - kin_flush_delay_);
+    const double sg_flush_time = pynum::py_max(sg_flush_want, flush_time);
+    // the list is read by index: a generator may not append, but the Python loop would see it
+    for (size_t i = 0; i < step_generators_.size(); i++) step_generators_[i](sg_flush_time);
+    min_restart_time_ = pynum::py_max(min_restart_time_, sg_flush_time);
+    // free trapq entries that are no longer needed
+    double clear_history_time = clear_history_time_;
+    if (!can_pause_) clear_history_time = flush_time - MOVE_HISTORY_EXPIRE;
+    const double free_time = sg_flush_time - kin_flush_delay_;
+    trapq_.finalize_moves(free_time, clear_history_time);
+    extruder_->update_move_time(free_time, clear_history_time);
+    // flush stepcompress and mcu steppersync
+    for (McuModel* m : all_mcus_) m->flush_moves(flush_time, clear_history_time);
+    last_flush_time_ = flush_time;
+}
+
+// K/toolhead.py:327-336
+void ToolHeadImpl::calc_print_time() {
+    const double curtime = printer_.reactor().monotonic();
+    const double est_print_time = all_mcus_[0]->estimated_print_time(curtime);
+    double kin_time = pynum::py_max(est_print_time + MIN_KIN_TIME, min_restart_time_);
+    kin_time += kin_flush_delay_;
+    const double min_print_time = pynum::py_max(est_print_time + BUFFER_TIME_START, kin_time);
+    if (min_print_time > print_time_) {
+        print_time_ = min_print_time;
+        EventArgs args;
+        args.values = {Value(curtime), Value(est_print_time), Value(print_time_)};
+        printer_.send_event("toolhead:sync_print_time", args);
+    }
+}
+
+// K/toolhead.py:367-373
+void ToolHeadImpl::flush_lookahead() {
+    // transit from "NeedPrime"/"Priming"/"Drip"/main state to "NeedPrime"
+    lookahead_.flush();
+    special_queuing_state_ = "NeedPrime";
+    need_check_pause_ = -1.;
+    lookahead_.set_flush_time(BUFFER_TIME_HIGH);
+    check_stall_time_ = 0.;
+}
+
+// K/toolhead.py:374-377
+void ToolHeadImpl::flush_step_generation() {
+    flush_lookahead();
+    advance_flush_time(step_gen_time_);
+    min_restart_time_ = pynum::py_max(min_restart_time_, print_time_);
+}
+
+// K/toolhead.py:378-384
+double ToolHeadImpl::get_last_move_time() {
+    if (!special_queuing_state_.empty()) {
+        flush_lookahead();
+        calc_print_time();
+    } else {
+        lookahead_.flush();
+    }
+    return print_time_;
+}
+
+// K/toolhead.py:592-599
+void ToolHeadImpl::note_step_generation_scan_time(double delay, double old_delay) {
+    flush_step_generation();
+    if (old_delay != 0.) {   // `if old_delay:`
+        auto it = std::find(kin_flush_times_.begin(), kin_flush_times_.end(), old_delay);
+        if (it == kin_flush_times_.end()) throw KcError("ValueError: " + std::to_string(old_delay) + " is not in list");   // list.index
+        kin_flush_times_.erase(it);
+    }
+    if (delay != 0.) kin_flush_times_.push_back(delay);
+    std::vector<double> all = kin_flush_times_;   // max(self.kin_flush_times + [SDS_CHECK_TIME])
+    all.push_back(SDS_CHECK_TIME);
+    double new_delay = all[0];
+    for (size_t i = 1; i < all.size(); i++) new_delay = pynum::py_max(new_delay, all[i]);
+    kin_flush_delay_ = new_delay;
+}
+
+// K/toolhead.py:600-605: the queue is empty in this plan, so the callback runs at once with the last move time
+void ToolHeadImpl::register_lookahead_callback(std::function<void(double)> cb) {
+    if (lookahead_.get_last() != nullptr) throw NotPortedError("ToolHead.register_lookahead_callback", 3);   // Move.timing_callbacks: plan 3
+    cb(get_last_move_time());
+}
 
 // K/toolhead.py:590-591
 void ToolHeadImpl::register_step_generator(std::function<void(double)> sg) { step_generators_.push_back(std::move(sg)); }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Motion N.8 (contract 6.2, 4.1, 4.17; F2a 4.9, 4.10, 5.5, 5.6; K/toolhead.py:211-295, 458-459, 615-618, 676-678, K/kinematics/cartesian.py:11-51,
+// Motion N.8 and N.9 (contract 6.2, 4.1, 4.17; F2a 4.9, 4.10, 5.5, 5.6; K/toolhead.py:211-295, 458-459, 615-618, 676-678, K/kinematics/cartesian.py:11-51,
 // K/extras/probe.py:196-200): the ToolHead constructor, CartKinematics, DummyExtruder and the null-factory rows. Unit prefix motion_toolhead_; the identify test
 // of the probe lives here because it needs the toolhead.
 #include "../kctest.h"
@@ -241,4 +241,62 @@ KC_TEST(motion_probe_identify_adds_z_stepper) {   // K/extras/probe.py:196-200, 
   std::vector<McuStepper*> steppers = probe->mcu_probe()->get_steppers();
   KC_CHECK_EQ(steppers.size(), (size_t)1);
   if (steppers.size() == 1) KC_CHECK_EQ(steppers[0]->get_name(), std::string("stepper_z"));
+}
+
+KC_TEST(motion_toolhead_flush_step_generation) {   // K/toolhead.py:374-377, 297-326 on a fresh toolhead (print_time 0, kin_flush_delay 0.001)
+  MotionFixture f(kMcu + kSections, true);
+  std::shared_ptr<ToolHeadImpl> th = toolhead_of(f);
+  CHECK(th != nullptr);
+  if (!th) return;
+  std::vector<double> got;
+  th->register_step_generator([&](double t) { got.push_back(t); });
+  KC_CHECK_EQ(th->step_generator_count(), (size_t)4);
+  const size_t n0 = f.rows().size();
+  th->flush_step_generation();
+  // sg_flush_time = max(min(0 + 0.050, 0 - 0.001), 0) = 0 (the three kinematics generators ran before the extra one)
+  KC_CHECK_EQ(got.size(), (size_t)1);
+  if (got.size() == 1) KC_CHECK_BITS_EQ(got[0], 0.0);
+  KC_CHECK_EQ(th->special_queuing_state(), std::string("NeedPrime"));
+  KC_CHECK_BITS_EQ(th->lookahead().junction_flush(), 2.0);
+  KC_CHECK_BITS_EQ(th->print_time(), 0.0);
+  CHECK(delta(f, n0).empty());
+}
+
+KC_TEST(motion_toolhead_scan_time_and_lookahead_callback) {   // the chain of ExtruderStepper._handle_connect, F5 C4 (b); K/toolhead.py:327-336, 378-384, 592-605
+  MotionFixture f(kMcu + kSections, true);
+  std::shared_ptr<ToolHeadImpl> th = toolhead_of(f);
+  CHECK(th != nullptr);
+  if (!th) return;
+  const size_t n0 = f.rows().size();
+  th->note_step_generation_scan_time(0.01, 0.);
+  KC_CHECK_BITS_EQ(th->kin_flush_delay(), 0.01);
+  CHECK(th->kin_flush_times() == (std::vector<double>{0.01}));
+  double seen = -1.;
+  th->register_lookahead_callback([&](double t) { seen = t; });
+  // _calc_print_time: max(0 + .250, max(0 + .100, 0) + .01)
+  KC_CHECK_BITS_EQ(seen, 0.25);
+  KC_CHECK_BITS_EQ(th->print_time(), 0.25);
+  const std::vector<std::string> rows = delta(f, n0);
+  const std::vector<std::string> e = evs(rows);
+  size_t count = 0, at = e.size();
+  for (size_t i = 0; i < e.size(); i++)
+    if (e[i] == "send_event|toolhead:sync_print_time|") { count++; at = i; }
+  KC_CHECK_EQ(count, (size_t)1);
+  if (at < rows.size()) CHECK(rows[at].find("\"handlers\":[]") != std::string::npos);
+}
+
+KC_TEST(motion_toolhead_repeat_get_last_move_time) {   // K/toolhead.py:378-384, 327-336, 592-599
+  MotionFixture f(kMcu + kSections, true);
+  std::shared_ptr<ToolHeadImpl> th = toolhead_of(f);
+  CHECK(th != nullptr);
+  if (!th) return;
+  th->note_step_generation_scan_time(0.01, 0.);
+  th->register_lookahead_callback([](double) {});
+  const size_t n0 = f.rows().size();
+  KC_CHECK_BITS_EQ(th->get_last_move_time(), 0.25);
+  // min_print_time is not above print_time: no second sync row
+  for (const std::string& row : delta(f, n0)) CHECK(row.find("toolhead:sync_print_time") == std::string::npos);
+  th->note_step_generation_scan_time(0.02, 0.01);
+  CHECK(th->kin_flush_times() == (std::vector<double>{0.02}));
+  KC_CHECK_BITS_EQ(th->kin_flush_delay(), 0.02);
 }
