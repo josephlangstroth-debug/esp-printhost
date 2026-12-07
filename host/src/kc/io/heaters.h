@@ -50,6 +50,7 @@ public:
     [[noreturn]] void cmd_M105();
     [[noreturn]] void cmd_TEMPERATURE_WAIT();
     [[noreturn]] void turn_off_all_heaters();
+    [[noreturn]] void wait_for_temperature(const std::shared_ptr<Heater>& heater);   // heaters.py:336 _wait_for_temperature (contract 6.3 row heaters)
 
 private:
     Printer& printer_;

@@ -58,7 +58,8 @@ KC_TEST(io_heaters_register_sensor_errors) { IoRig r("[mcu]\nserial: /dev/exampl
 KC_TEST(io_heaters_ready_and_shells) { IoRig r(kMcu); auto h = r.p().load_as<HeatersUnit>(*r.root, "heaters", ph::kc::lbl::Anon);
   CHECK(!h->has_started()); h->handle_ready(); CHECK(h->has_started());
   try { h->cmd_M105(); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "PrinterHeaters.cmd_M105: plan 4"); }
-  try { h->turn_off_all_heaters(); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "PrinterHeaters.turn_off_all_heaters: plan 4"); } }
+  try { h->turn_off_all_heaters(); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "PrinterHeaters.turn_off_all_heaters: plan 4"); }
+  try { h->wait_for_temperature(nullptr); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "PrinterHeaters._wait_for_temperature: plan 4"); } }   // heaters.py:336, contract 6.3 row heaters
 KC_TEST(io_ntcsection_reads_and_registers) {   // `thermistor <name>` of the main config: reads first, then the hit, then add_sensor_factory; the object is None (heaters.py via thermistor.py:87-108)
   IoRig r(std::string(kMcu) + "[thermistor bench3]\ntemperature1: 25\nresistance1: 100000\ntemperature2: 150\nresistance2: 1641.9\ntemperature3: 250\nresistance3: 226.15\n"
     "[thermistor benchbeta]\ntemperature1: 25\nresistance1: 100000\nbeta: 3950\n");

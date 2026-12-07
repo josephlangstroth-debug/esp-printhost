@@ -49,6 +49,8 @@ VirtualSd::VirtualSd(Printer& printer, Config& config) {
                            "Loads a SD file and starts the print.  May include files in subdirectories.");
 }
 
+void VirtualSd::work_handler(double) { throw NotPortedError("VirtualSD.work_handler", 4); }
+
 ModulePtr make_virtual_sdcard(Printer& printer, Config& config) { return std::make_shared<VirtualSd>(printer, config); }
 
 }  // namespace ph::kc

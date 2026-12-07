@@ -97,6 +97,7 @@ void HeatersUnit::cmd_TURN_OFF_HEATERS() { throw NotPortedError("PrinterHeaters.
 void HeatersUnit::cmd_M105() { throw NotPortedError("PrinterHeaters.cmd_M105", 4); }
 void HeatersUnit::cmd_TEMPERATURE_WAIT() { throw NotPortedError("PrinterHeaters.cmd_TEMPERATURE_WAIT", 4); }
 void HeatersUnit::turn_off_all_heaters() { throw NotPortedError("PrinterHeaters.turn_off_all_heaters", 4); }
+void HeatersUnit::wait_for_temperature(const std::shared_ptr<Heater>&) { throw NotPortedError("PrinterHeaters._wait_for_temperature", 4); }
 
 ModulePtr heaters_load_config(Printer& printer, Config&) { return std::make_shared<HeatersUnit>(printer); }
 
