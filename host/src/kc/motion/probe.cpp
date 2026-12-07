@@ -2,6 +2,7 @@
 // PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-62, 176-267, 366-372, 501-580. See probe_impl.h.
 #include "probe_impl.h"
 #include "motion_shell.h"
+#include "toolhead_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
@@ -81,8 +82,12 @@ HomingViaProbeHelper::HomingViaProbeHelper(Config& config, std::shared_ptr<Probe
     Printer& printer = config.get_printer();
     // register z_virtual_endstop pin
     printer.pins().register_chip("probe", this);
-    // register event handlers; the identify handler becomes real in N.8 (it needs the kinematics of the toolhead)
-    printer.register_event_handler("klippy:mcu_identify", lbl::HomingViaProbeHelperHandleMcuIdentify, motion_shell_event(lbl::HomingViaProbeHelperHandleMcuIdentify, 3));
+    // register event handlers; K/extras/probe.py:196-200: _handle_mcu_identify adds every stepper of the kinematics that is active on Z to the probe's endstop
+    printer.register_event_handler("klippy:mcu_identify", lbl::HomingViaProbeHelperHandleMcuIdentify, [this, &printer](const EventArgs&) {
+        std::shared_ptr<ToolHeadImpl> toolhead = printer.lookup_as<ToolHeadImpl>("toolhead");
+        for (const std::shared_ptr<McuStepperImpl>& stepper : toolhead->get_kinematics().get_steppers())
+            if (stepper->get_stepper_kinematics()->is_active_axis('z')) mcu_probe_->add_stepper(*stepper);
+    });
     printer.register_event_handler("homing:homing_move_begin", lbl::HomingViaProbeHelperHandleHomingMoveBegin,
                                    motion_shell_event(lbl::HomingViaProbeHelperHandleHomingMoveBegin, 3));
     printer.register_event_handler("homing:homing_move_end", lbl::HomingViaProbeHelperHandleHomingMoveEnd,

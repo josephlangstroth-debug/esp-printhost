@@ -9,6 +9,7 @@
 #include "probe_impl.h"
 #include "query_endstops_impl.h"
 #include "stepper_enable_impl.h"
+#include "toolhead_impl.h"
 #include <ph/kc/module.h>
 
 namespace ph::kc {
@@ -23,6 +24,9 @@ void register_motion_factories(FactoryTable& t) {
     t.add({"gcode_move", UnitStatus::Implemented, gcode_move_load_config, nullptr, "GCodeMove"});
     t.add({"manual_probe", UnitStatus::Stub, manual_probe_load_config, nullptr, "ManualProbe"});
     t.add({"idle_timeout", UnitStatus::Implemented, idle_timeout_load_config, nullptr, "IdleTimeout"});
+    // the kinds Klipper has no module for: load_object answers None (D33); ToolHead and the kinematics read their sections
+    for (const char* kind : {"printer", "stepper_x", "stepper_y", "stepper_z", "extruder"}) t.add({kind, UnitStatus::Implemented, nullptr, nullptr, "ToolHead"});
+    t.add_late_hook("toolhead", 10, toolhead_add_printer_objects);
 }
 
 }  // namespace ph::kc

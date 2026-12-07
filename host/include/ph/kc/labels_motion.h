@@ -60,6 +60,13 @@ inline constexpr const char* IdleTimeoutHandleReady = "IdleTimeout.handle_ready"
 inline constexpr const char* IdleTimeoutCmdSETIDLETIMEOUT = "IdleTimeout.cmd_SET_IDLE_TIMEOUT";
 inline constexpr const char* IdleTimeoutTimeoutHandler = "IdleTimeout.timeout_handler";
 inline constexpr const char* IdleTimeoutHandleSyncPrintTime = "IdleTimeout.handle_sync_print_time";
+inline constexpr const char* ToolHeadFlushHandler = "ToolHead._flush_handler";
+inline constexpr const char* ToolHeadCmdG4 = "ToolHead.cmd_G4";
+inline constexpr const char* ToolHeadCmdM400 = "ToolHead.cmd_M400";
+inline constexpr const char* ToolHeadCmdSETVELOCITYLIMIT = "ToolHead.cmd_SET_VELOCITY_LIMIT";
+inline constexpr const char* ToolHeadCmdM204 = "ToolHead.cmd_M204";
+inline constexpr const char* ToolHeadHandleShutdown = "ToolHead._handle_shutdown";
+inline constexpr const char* CartKinematicsMotorOff = "CartKinematics._motor_off";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
@@ -70,5 +77,6 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     GCodeMoveCmdG20, GCodeMoveCmdG21, GCodeMoveCmdM82, GCodeMoveCmdM83, GCodeMoveCmdG90, GCodeMoveCmdG91, GCodeMoveCmdG92, GCodeMoveCmdM220, GCodeMoveCmdM221,
     GCodeMoveCmdSETGCODEOFFSET, GCodeMoveCmdSAVEGCODESTATE, GCodeMoveCmdRESTOREGCODESTATE, GCodeMoveCmdM114, GCodeMoveCmdGETPOSITION, ManualProbeInit,
     ManualProbeCmdMANUALPROBE, ManualProbeCmdZENDSTOPCALIBRATE, ManualProbeCmdZOFFSETAPPLYENDSTOP, ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, IdleTimeoutInit,
-    IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime };
+    IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime, ToolHeadFlushHandler, ToolHeadCmdG4,
+    ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff };
 }  // namespace ph::kc::lbl
