@@ -56,6 +56,15 @@ inline constexpr const char* TuningTowerCmdTUNINGTOWER = "TuningTower.cmd_TUNING
 inline constexpr const char* RatOSHomingInit = "RatOSHoming.__init__";
 inline constexpr const char* RatOSHomingCmdG28 = "RatOSHoming.cmd_G28";
 inline constexpr const char* ImmutablePrinterConfigStatusWrapperHandleConnect = "ImmutablePrinterConfigStatusWrapper._handle_connect";
+// named_offsets (R/named_offsets.py:79-140)
+inline constexpr const char* NamedOffsetManagerHandleConnect = "NamedOffsetManager._handle_connect";
+inline constexpr const char* NamedOffsetManagerHandleMotorOff = "NamedOffsetManager._handle_motor_off";
+inline constexpr const char* NamedOffsetManagerCmdGETNAMEDOFFSETS = "NamedOffsetManager.cmd_GET_NAMED_OFFSETS";
+inline constexpr const char* NamedOffsetManagerCmdSETNAMEDOFFSET = "NamedOffsetManager.cmd_SET_NAMED_OFFSET";
+inline constexpr const char* NamedOffsetManagerCmdRESETNAMEDOFFSET = "NamedOffsetManager.cmd_RESET_NAMED_OFFSET";
+inline constexpr const char* NamedOffsetManagerCmdSAVEGCODESTATE = "NamedOffsetManager.cmd_SAVE_GCODE_STATE";
+inline constexpr const char* NamedOffsetManagerCmdRESTOREGCODESTATE = "NamedOffsetManager.cmd_RESTORE_GCODE_STATE";
+inline constexpr const char* NamedOffsetManagerCmdGETPOSITION = "NamedOffsetManager.cmd_GET_POSITION";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
@@ -66,5 +75,7 @@ inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroIn
                                                      PauseResumeHandleCancelRequest, PauseResumeHandlePauseRequest, PauseResumeHandleResumeRequest,
                                                      DisplayStatusCmdM73, DisplayStatusCmdM117, DisplayStatusCmdSETDISPLAYTEXT, HostResponderCmdM118, HostResponderCmdRESPOND,
                                                      TuningTowerInit, TuningTowerCmdTUNINGTOWER,
-                                                     RatOSHomingInit, RatOSHomingCmdG28, ImmutablePrinterConfigStatusWrapperHandleConnect };
+                                                     RatOSHomingInit, RatOSHomingCmdG28, ImmutablePrinterConfigStatusWrapperHandleConnect,
+                                                     NamedOffsetManagerHandleConnect, NamedOffsetManagerHandleMotorOff, NamedOffsetManagerCmdGETNAMEDOFFSETS, NamedOffsetManagerCmdSETNAMEDOFFSET,
+                                                     NamedOffsetManagerCmdRESETNAMEDOFFSET, NamedOffsetManagerCmdSAVEGCODESTATE, NamedOffsetManagerCmdRESTOREGCODESTATE, NamedOffsetManagerCmdGETPOSITION };
 }  // namespace ph::kc::lbl
