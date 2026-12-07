@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 #include <ph/kc/reactor.h>          // Value
 namespace ph::kc {
@@ -26,5 +28,9 @@ public:
     size_t count(const std::string& event) const;
     std::vector<std::string> owners(const std::string& event) const;
     static bool records_invoke(const std::string& event);   // true for klippy:mcu_identify, klippy:connect, klippy:ready only (D26)
+private:
+    chan::EventLog& log_;
+    std::map<std::string, std::vector<std::pair<const char*, EventFn>>> handlers_;   // node-based: a vector keeps its address while other events are added
+    void call_handlers(const std::string& event, const EventArgs& args, const std::function<bool()>* keep_going);
 };
 }

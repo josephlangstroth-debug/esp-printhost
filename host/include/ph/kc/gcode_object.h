@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include "ph/gcode_rt/registry.h"
@@ -37,8 +39,32 @@ public:
     // call the registry, so a direct registration writes exactly one `gcode_cmd` row; the listener serves only registrations made inside library calls.
     // An OwnerScope sets the owner label the listener uses for every `register` or `put` it sees until the scope ends (GCodeMacro.cmd around load_macro, ...);
     // set_name_label fixes a label for one command name for good (SET_GCODE_VARIABLE and UPDATE_DELAYED_GCODE: "<anon>").
-    class OwnerScope { public: OwnerScope(GCodeDispatch& g, const char* label); ~OwnerScope(); };
+    class OwnerScope {
+    public:
+        OwnerScope(GCodeDispatch& g, const char* label); ~OwnerScope();
+    private:
+        OwnerScope(const OwnerScope&) = delete; OwnerScope& operator=(const OwnerScope&) = delete;
+        GCodeDispatch& g_; const char* prev_;
+    };
     void set_name_label(const std::string& cmd, const char* label);
+private:                                   // private members only: the interface above is frozen
+    class Host;                            // the private RuntimeHost (cpp)
+    struct Mute;                           // depth counter that silences the listener while a wrapper calls the registry (cpp)
+    void handle_ready(); void handle_shutdown(); void handle_disconnect();
+    void row_register(const std::string& cmd, const char* owner);   // E row `register`; remembers the label of cmd
+    void row_take(const std::string& cmd);                          // E row `unregister` with the remembered label (null: none); remembers it for the put
+    void row_put(const std::string& cmd);                           // E row `register` with the label remembered by the take
+    void on_listener(const char* op, const std::string& name);      // the A7 listener (4.16)
+    Printer& printer_;
+    std::unique_ptr<ph::gc::RuntimeHost> host_;                      // declared before runtime_: the runtime keeps a reference to it
+    std::unique_ptr<ph::gc::GCodeRuntime> runtime_;
+    ph::gc::StatusRegistry status_;        // what status() hands to the macro store of the misc track
+    int mute_ = 0;                         // wrappers inside the library: the listener only counts
+    int muted_registers_ = 0;              // `register` ops the listener saw while muted (the first register_mux_command of a command)
+    const char* scope_label_ = nullptr;    // OwnerScope
+    std::map<std::string, const char*> labels_;   // cmd -> the label of the handler now registered
+    std::map<std::string, const char*> fixed_;    // set_name_label
+    std::map<std::string, const char*> taken_;    // cmd -> the label remembered by the last take, for the put that follows
 };
 class GCodeIo : public Module {            // registry name "gcode_io"; a shell in plan 2 (the fd, chunking and the EOF restart are plan 4)
 public:
