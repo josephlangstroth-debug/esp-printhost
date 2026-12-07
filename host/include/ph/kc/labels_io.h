@@ -37,11 +37,17 @@ inline constexpr const char* ControllerFanInit = "ControllerFan.__init__";
 inline constexpr const char* ControllerFanHandleReady = "ControllerFan.handle_ready";
 inline constexpr const char* ControllerFanHandleConnect = "ControllerFan.handle_connect";
 inline constexpr const char* ControllerFanCallback = "ControllerFan.callback";
+inline constexpr const char* TMCCommandHelperInit = "TMCCommandHelper.__init__";
+inline constexpr const char* TMCCommandHelperHandleSyncMcuPos = "TMCCommandHelper._handle_sync_mcu_pos";
+inline constexpr const char* TMCCommandHelperHandleMcuIdentify = "TMCCommandHelper._handle_mcu_identify";
+inline constexpr const char* TMCCommandHelperHandleConnect = "TMCCommandHelper._handle_connect";
+inline constexpr const char* LookupTmcUartMutex = "lookup_tmc_uart_mutex";
 inline constexpr const char* const kLabelsIo[] = { PrinterHeatersLoadConfig, PrinterHeatersHandleReady, PrinterHeatersTurnOffAllHeaters, PrinterHeatersCmdTURNOFFHEATERS,
     PrinterHeatersCmdM105, PrinterHeatersCmdTEMPERATUREWAIT, HelperTemperatureDiagnosticsInit, QueryADCCmdQUERYADC,
     PrinterSensorGenericInit, TemperatureHOSTInit, HeaterCheckHandleConnect, HeaterCheckHandleShutdown, PIDCalibrateCmdPIDCALIBRATE,
     HeaterInit, HeaterHandleShutdown, PrinterHeaterBedInit, PrinterHeaterBedCmdM140, PrinterHeaterBedCmdM190,
     GCodeRequestQueueHandleConnect, DisplayTemplateInit, DisplayGroupInit, PrinterTemplateEvaluatorInit, LookupDisplayTemplates, LookupTemplateEval,
     FanHandleRequestRestart, PrinterFanCmdM106, PrinterFanCmdM107, PrinterHeaterFanInit, PrinterHeaterFanHandleReady, PrinterHeaterFanCallback,
-    ControllerFanInit, ControllerFanHandleReady, ControllerFanHandleConnect, ControllerFanCallback };
+    ControllerFanInit, ControllerFanHandleReady, ControllerFanHandleConnect, ControllerFanCallback,
+    TMCCommandHelperInit, TMCCommandHelperHandleSyncMcuPos, TMCCommandHelperHandleMcuIdentify, TMCCommandHelperHandleConnect, LookupTmcUartMutex };
 }  // namespace ph::kc::lbl

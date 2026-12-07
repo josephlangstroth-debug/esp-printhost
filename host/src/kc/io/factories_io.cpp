@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The io track's rows and hooks of the factory table (contract 4.3, D3): the heaters row and the thermal sensor rows of contract 6.3 (Changes 17 (b) for the unit
-// texts), the heater_bed row, the verify_heater and pid_calibrate rows, output_pin, the three fan rows and adxl345. The rows of the TMC drivers are added by the tasks that port them.
+// texts), the heater_bed row, the verify_heater and pid_calibrate rows, output_pin, the three fan rows, adxl345 and tmc2209.
 #include <ph/kc/module.h>
 #include "adc_temperature.h"
 #include "adxl345.h"
@@ -11,6 +11,7 @@
 #include "output_pin.h"
 #include "sensors.h"
 #include "temperature_sensors.h"
+#include "tmc2209.h"
 
 namespace ph::kc {
 
@@ -38,6 +39,7 @@ void register_io_factories(FactoryTable& t) {
     t.add(FactoryEntry{"heater_fan", UnitStatus::Implemented, nullptr, &heater_fan_load_config_prefix, "PrinterHeaterFan"});
     t.add(FactoryEntry{"controller_fan", UnitStatus::Implemented, nullptr, &controller_fan_load_config_prefix, "ControllerFan"});
     t.add(FactoryEntry{"adxl345", UnitStatus::Implemented, &adxl345_load_config, &adxl345_load_config_prefix, "Adxl345"});
+    t.add(FactoryEntry{"tmc2209", UnitStatus::Implemented, nullptr, &tmc2209_load_config_prefix, "Tmc2209"});
 }
 
 }  // namespace ph::kc
