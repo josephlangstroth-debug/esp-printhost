@@ -65,6 +65,27 @@ inline constexpr const char* NamedOffsetManagerCmdRESETNAMEDOFFSET = "NamedOffse
 inline constexpr const char* NamedOffsetManagerCmdSAVEGCODESTATE = "NamedOffsetManager.cmd_SAVE_GCODE_STATE";
 inline constexpr const char* NamedOffsetManagerCmdRESTOREGCODESTATE = "NamedOffsetManager.cmd_RESTORE_GCODE_STATE";
 inline constexpr const char* NamedOffsetManagerCmdGETPOSITION = "NamedOffsetManager.cmd_GET_POSITION";
+// ratos (R/ratos.py:156-178, 226-244): the connect and shutdown handlers and the 18 commands (method name = command name without a leading underscore)
+inline constexpr const char* RatOSConnect = "RatOS._connect";
+inline constexpr const char* RatOSHandleShutdown = "RatOS._handle_shutdown";
+inline constexpr const char* RatOSCmdHELLORATOS = "RatOS.cmd_HELLO_RATOS";
+inline constexpr const char* RatOSCmdCACHEISGRAPHFILES = "RatOS.cmd_CACHE_IS_GRAPH_FILES";
+inline constexpr const char* RatOSCmdSHOWISGRAPHFILES = "RatOS.cmd_SHOW_IS_GRAPH_FILES";
+inline constexpr const char* RatOSCmdCONSOLEECHO = "RatOS.cmd_CONSOLE_ECHO";
+inline constexpr const char* RatOSCmdRATOSLOG = "RatOS.cmd_" "RATOS" "_LOG";
+inline constexpr const char* RatOSCmdPROCESSGCODEFILE = "RatOS.cmd_PROCESS_GCODE_FILE";
+inline constexpr const char* RatOSCmdALLOWUNKNOWNGCODEGENERATOR = "RatOS.cmd_ALLOW_UNKNOWN_GCODE_GENERATOR";
+inline constexpr const char* RatOSCmdBYPASSGCODEPROCESSING = "RatOS.cmd_BYPASS_GCODE_PROCESSING";
+inline constexpr const char* RatOSCmdSYNCGCODEPOSITION = "RatOS.cmd_SYNC_GCODE_POSITION";
+inline constexpr const char* RatOSCmdCHECKBEDMESHPROFILEEXISTS = "RatOS.cmd_CHECK_BED_MESH_PROFILE_EXISTS";
+inline constexpr const char* RatOSCmdRAISEERROR = "RatOS.cmd_RAISE_ERROR";
+inline constexpr const char* RatOSCmdTRY = "RatOS.cmd_TRY";
+inline constexpr const char* RatOSCmdDEBUGECHOSTACKTRACE = "RatOS.cmd_DEBUG_ECHO_STACK_TRACE";
+inline constexpr const char* RatOSCmdMOVETOSAFEZHOME = "RatOS.cmd_MOVE_TO_SAFE_Z_HOME";
+inline constexpr const char* RatOSCmdBEACONCHECKDIRECTIONALREPEATABILITY = "RatOS.cmd_BEACON_CHECK_DIRECTIONAL_REPEATABILITY";
+inline constexpr const char* RatOSCmdCAMERASNAPSHOT = "RatOS.cmd_CAMERA_SNAPSHOT";
+inline constexpr const char* RatOSCmdBEACONPROBECLEAN = "RatOS.cmd_BEACON_PROBE_CLEAN";
+inline constexpr const char* RatOSCmdSETZEROREFERENCEPOSITION = "RatOS.cmd_SET_ZERO_REFERENCE_POSITION";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
@@ -77,5 +98,10 @@ inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroIn
                                                      TuningTowerInit, TuningTowerCmdTUNINGTOWER,
                                                      RatOSHomingInit, RatOSHomingCmdG28, ImmutablePrinterConfigStatusWrapperHandleConnect,
                                                      NamedOffsetManagerHandleConnect, NamedOffsetManagerHandleMotorOff, NamedOffsetManagerCmdGETNAMEDOFFSETS, NamedOffsetManagerCmdSETNAMEDOFFSET,
-                                                     NamedOffsetManagerCmdRESETNAMEDOFFSET, NamedOffsetManagerCmdSAVEGCODESTATE, NamedOffsetManagerCmdRESTOREGCODESTATE, NamedOffsetManagerCmdGETPOSITION };
+                                                     NamedOffsetManagerCmdRESETNAMEDOFFSET, NamedOffsetManagerCmdSAVEGCODESTATE, NamedOffsetManagerCmdRESTOREGCODESTATE, NamedOffsetManagerCmdGETPOSITION,
+                                                     RatOSConnect, RatOSHandleShutdown, RatOSCmdHELLORATOS, RatOSCmdCACHEISGRAPHFILES, RatOSCmdSHOWISGRAPHFILES, RatOSCmdCONSOLEECHO,
+                                                     RatOSCmdRATOSLOG, RatOSCmdPROCESSGCODEFILE, RatOSCmdALLOWUNKNOWNGCODEGENERATOR, RatOSCmdBYPASSGCODEPROCESSING,
+                                                     RatOSCmdSYNCGCODEPOSITION, RatOSCmdCHECKBEDMESHPROFILEEXISTS, RatOSCmdRAISEERROR, RatOSCmdTRY, RatOSCmdDEBUGECHOSTACKTRACE,
+                                                     RatOSCmdMOVETOSAFEZHOME, RatOSCmdBEACONCHECKDIRECTIONALREPEATABILITY, RatOSCmdCAMERASNAPSHOT, RatOSCmdBEACONPROBECLEAN,
+                                                     RatOSCmdSETZEROREFERENCEPOSITION };
 }  // namespace ph::kc::lbl

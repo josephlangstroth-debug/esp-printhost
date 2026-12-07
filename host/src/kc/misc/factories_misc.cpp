@@ -17,6 +17,7 @@ ModulePtr make_tuning_tower(Printer& printer, Config& config);   // tuning_tower
 ModulePtr make_ratos_homing(Printer& printer, Config& config);   // ratos_homing.cpp
 ModulePtr make_fastconfig(Printer& printer, Config& config);   // fastconfig.cpp
 ModulePtr make_named_offsets(Printer& printer, Config& config);   // named_offsets.cpp
+ModulePtr make_ratos(Printer& printer, Config& config);   // ratos.cpp
 
 void register_misc_factories(FactoryTable& t) {
     t.add_construction_hook("webhooks", 20, &webhooks_add_early);
@@ -30,6 +31,7 @@ void register_misc_factories(FactoryTable& t) {
     t.add({"tuning_tower", UnitStatus::Implemented, &make_tuning_tower, nullptr, "TuningTower"});
     t.add({"ratos_homing", UnitStatus::Implemented, &make_ratos_homing, nullptr, "RatosHoming"});
     t.add({"fastconfig", UnitStatus::Implemented, &make_fastconfig, nullptr, "FastConfig"});
+    t.add({"ratos", UnitStatus::Implemented, &make_ratos, nullptr, "Ratos"});
     t.add({"named_offsets", UnitStatus::Implemented, &make_named_offsets, nullptr, "NamedOffsets"});
     t.add({"error_mcu", UnitStatus::Implemented, &make_error_mcu, nullptr, "PrinterMcuError"});
     t.add({"statistics", UnitStatus::Implemented, &make_statistics, nullptr, "PrinterStats"});
