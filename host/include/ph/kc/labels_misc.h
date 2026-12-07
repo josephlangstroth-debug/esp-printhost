@@ -21,8 +21,35 @@ inline constexpr const char* PrinterStatsHandleReady = "PrinterStats.handle_read
 inline constexpr const char* ResonanceGeneratorCmdOSCILLATE = "ResonanceGenerator.cmd_OSCILLATE";
 inline constexpr const char* ResonanceGeneratorCmdGENERATERESONANCES = "ResonanceGenerator.cmd_GENERATE_RESONANCES";
 inline constexpr const char* ScrewsTiltAdjustCmdSCREWSTILTCALCULATE = "ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE";
+// virtual_sdcard, print_stats and pause_resume (K/extras/virtual_sdcard.py:17-48, print_stats.py:8-17, pause_resume.py:8-32)
+inline constexpr const char* VirtualSDInit = "VirtualSD.__init__";
+inline constexpr const char* VirtualSDHandleShutdown = "VirtualSD.handle_shutdown";
+inline constexpr const char* VirtualSDCmdM20 = "VirtualSD.cmd_M20";
+inline constexpr const char* VirtualSDCmdM21 = "VirtualSD.cmd_M21";
+inline constexpr const char* VirtualSDCmdM23 = "VirtualSD.cmd_M23";
+inline constexpr const char* VirtualSDCmdM24 = "VirtualSD.cmd_M24";
+inline constexpr const char* VirtualSDCmdM25 = "VirtualSD.cmd_M25";
+inline constexpr const char* VirtualSDCmdM26 = "VirtualSD.cmd_M26";
+inline constexpr const char* VirtualSDCmdM27 = "VirtualSD.cmd_M27";
+inline constexpr const char* VirtualSDCmdError = "VirtualSD.cmd_error";
+inline constexpr const char* VirtualSDCmdSDCARDRESETFILE = "VirtualSD.cmd_SDCARD_RESET_FILE";
+inline constexpr const char* VirtualSDCmdSDCARDPRINTFILE = "VirtualSD.cmd_SDCARD_PRINT_FILE";
+inline constexpr const char* PrintStatsInit = "PrintStats.__init__";
+inline constexpr const char* PrintStatsCmdSETPRINTSTATSINFO = "PrintStats.cmd_SET_PRINT_STATS_INFO";
+inline constexpr const char* PauseResumeHandleConnect = "PauseResume.handle_connect";
+inline constexpr const char* PauseResumeCmdPAUSE = "PauseResume.cmd_PAUSE";
+inline constexpr const char* PauseResumeCmdRESUME = "PauseResume.cmd_RESUME";
+inline constexpr const char* PauseResumeCmdCLEARPAUSE = "PauseResume.cmd_CLEAR_PAUSE";
+inline constexpr const char* PauseResumeCmdCANCELPRINT = "PauseResume.cmd_CANCEL_PRINT";
+inline constexpr const char* PauseResumeHandleCancelRequest = "PauseResume._handle_cancel_request";
+inline constexpr const char* PauseResumeHandlePauseRequest = "PauseResume._handle_pause_request";
+inline constexpr const char* PauseResumeHandleResumeRequest = "PauseResume._handle_resume_request";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
-                                                     ResonanceGeneratorCmdOSCILLATE, ResonanceGeneratorCmdGENERATERESONANCES, ScrewsTiltAdjustCmdSCREWSTILTCALCULATE };
+                                                     ResonanceGeneratorCmdOSCILLATE, ResonanceGeneratorCmdGENERATERESONANCES, ScrewsTiltAdjustCmdSCREWSTILTCALCULATE,
+                                                     VirtualSDInit, VirtualSDHandleShutdown, VirtualSDCmdM20, VirtualSDCmdM21, VirtualSDCmdM23, VirtualSDCmdM24, VirtualSDCmdM25, VirtualSDCmdM26, VirtualSDCmdM27,
+                                                     VirtualSDCmdError, VirtualSDCmdSDCARDRESETFILE, VirtualSDCmdSDCARDPRINTFILE, PrintStatsInit, PrintStatsCmdSETPRINTSTATSINFO,
+                                                     PauseResumeHandleConnect, PauseResumeCmdPAUSE, PauseResumeCmdRESUME, PauseResumeCmdCLEARPAUSE, PauseResumeCmdCANCELPRINT,
+                                                     PauseResumeHandleCancelRequest, PauseResumeHandlePauseRequest, PauseResumeHandleResumeRequest };
 }  // namespace ph::kc::lbl
