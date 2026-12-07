@@ -13,16 +13,18 @@
 #   6 compare     (gate milestone B, G.3) noble job g4-compare: the canary (a reference copy compared with itself, with one E row and with one
 #                 settings line changed) and per scenario kc_cmp normalise of a copy of the stage 5 output and kc_cmp compare --cut config
 #                 (g4_compare.sh); the copies stay under G4_GOT for stage 8
-#   8 thermistor  the unit part only (./kc_p3_tests io_thermistor_)
+#   7 labels      (gate milestone B, G.4) noble job g4-labels (kc_cmp labels --cut config over every reference) and job g4-runbuild on jogelab-vm
+#                 (./kc_run --list-labels); every reference label must be in the table (comm -13 of the two sorted sets)
+#   8 thermistor  the unit part (./kc_p3_tests io_thermistor_) and, from G.4, noble job g4-therm (g4_therm.sh): the three owner thermistor pairs
+#                 of query_analog_in, counted in the normalised copies of stage 6 and in the references (contract 7)
 #   9 sanitizers  the unit part (ASan/UBSan build of kc_p3_tests) and, from G.2, job g4-sanrun on jogelab-vm: the sanitized kc_run on c00 and m01,
 #                 compared byte for byte with the output of stage 5
-# Stage 7 and the rest of 8 are stubs here (gate milestone B replaces them). Stages 10 (paths) and 11 (old) are the shared functions
-# of lib.sh.
+# Stages 10 (paths) and 11 (old) are the shared functions of lib.sh.
 #
 # Every job writes its lines to $LOG/<name>.lines and its exit status to $LOG/<name>.rc (g4_jt, g4_nj). A stage that runs a job calls g4_ran for it
 # first: a job that printed every expected line and was then killed (the Slurm time limit, a dropped ssh) never passes. The judges (g4_judge_*,
 # g4_check_names) are pure functions of a lines file and print table lines only; they never call a job, so test_gate.sh feeds them canned text.
-# The helper scripts g4_inputs.sh, g4_pi.sh and g4_compare.sh run inside a noble job (POSIX sh) and end with exit 0 after their labelled lines: their failures are
+# The helper scripts g4_inputs.sh, g4_pi.sh, g4_compare.sh and g4_therm.sh run inside a noble job (POSIX sh) and end with exit 0 after their labelled lines: their failures are
 # in the lines, so a non-zero status means a killed job or a broken script.
 # On a track branch (--branch) the branch is read from git (g4_branch_name) and the table of contract 8.3 (g4_branch_stages, g4_branch_needs) says
 # which group stage 3 judges and which tracks the partial stages need; every stage starts with g4_plan.
@@ -30,6 +32,7 @@
 G4_CL=/shared/home/hpc/ratos-esp/kc
 G4_TRACKS="core mcu motion io misc"
 G4_SAN_IDS="c00 m01"   # the scenarios of the sanitized kc_run (contract 8.2 row 9)
+G4_THERM="heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303"   # name:id:oid:min:max, the owner thermistor pairs (contract 7, 8.2 row 8)
 
 # the run strings: single-quoted, so that nothing expands on the laptop and the node expands $HOSTSRC, $t and $?; no single quote inside
 G4_UNIT_RUN='./kc_p3_tests --list > g4.list; echo list-begin; cat g4.list; echo list-end; for t in core mcu motion io misc; do ./kc_p3_tests ${t}_ > g4.$t.out 2>&1; echo "group $t rc=$? $(tail -n 1 g4.$t.out)"; done'
@@ -67,6 +70,12 @@ g4_nj() {
 g4_bg() {
 	if [ "${DRY:-0}" = 1 ]; then g4_jt "$@"; return 0; fi
 	g4_jt "$@" &
+}
+
+# g4_nbg <g4_nj arguments>: g4_nj in the background (under DRY in the foreground, which only prints); the caller waits
+g4_nbg() {
+	if [ "${DRY:-0}" = 1 ]; then g4_nj "$@"; return 0; fi
+	g4_nj "$@" &
 }
 
 # g4_ran <stage> <name>: 0 when the job <name> finished with status 0. Otherwise it prints up to three [FAIL lines of the job and
@@ -133,16 +142,6 @@ g4_cross() {
 	[ "${BRANCH:-0}" = 1 ] || return 0
 	kc_partial "g4 $1 needs $(g4_branch_needs "$(g4_branch_name)")"
 	return 1
-}
-
-# g4_stub <name>: the body of a stage that gate milestone B writes
-g4_stub() {
-	if [ "${DRY:-0}" = 1 ]; then
-		echo "(g4 $1: gate milestone B)"
-	else
-		echo "g4 $1 [FAIL: not implemented before gate milestone B]"
-	fi
-	return 0
 }
 
 # ---- (c) stage 3: unit ----
@@ -431,6 +430,40 @@ g4_judge_therm_unit() {
 	return 1
 }
 
+# g4_judge_therm <lines file of g4_therm.sh>: one line per spec of G4_THERM, in the order of the table, from "therm <name> got=<n> ref=<n>" (- for a
+# missing file). The pass line (the min and max of the spec) or the FAIL of contract 8.2 row 8: the first applying of no line for the spec, got file
+# missing, reference file missing, got count not 1, reference count not 1. Returns 1 when any line is a FAIL. It needs g4_kv (stage 6).
+g4_judge_therm() {
+	local f=$1 spec name rest min max g r bad=0
+	for spec in $G4_THERM; do
+		name=${spec%%:*}
+		rest=${spec#*:*:*:}   # min:max
+		min=${rest%%:*}
+		max=${rest#*:}
+		g=$(g4_kv "$f" therm "$name" got)
+		r=$(g4_kv "$f" therm "$name" ref)
+		if [ -z "$g" ] && [ -z "$r" ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name has no result line]"
+			bad=1
+		elif [ "$g" = - ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name got: no file (run stage 6 first)]"
+			bad=1
+		elif [ "$r" = - ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name reference: no file]"
+			bad=1
+		elif [ "$g" != 1 ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name got holds ${g:-?} matching lines]"
+			bad=1
+		elif [ "$r" != 1 ]; then
+			echo "g4 thermistor $name [FAIL: thermistor $name reference holds ${r:-?} matching lines]"
+			bad=1
+		else
+			echo "g4 thermistor $name min_value=$min max_value=$max [ok]"
+		fi
+	done
+	return $bad
+}
+
 stage_G4_thermistor() {
 	g4_plan || return 0
 	if [ "${BRANCH:-0}" != 1 ] || [ "${G4_BR:-}" = s3-io ]; then
@@ -441,7 +474,12 @@ stage_G4_thermistor() {
 		fi
 	fi
 	g4_cross thermistor || return 0
-	g4_stub thermistor
+	g4_paths
+	g4_nj "${GP}g4-therm" --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g4_therm.sh $G4_GOT $G4_THERM"
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran thermistor "${GP}g4-therm" || return 0
+	g4_judge_therm "$LOG/${GP}g4-therm.lines"
+	return 0
 }
 
 # ---- (f) stage 5: run ----
@@ -668,5 +706,40 @@ stage_G4_compare() {
 	return 0
 }
 
-# ---- (h) the stub of gate milestone B ----
-stage_G4_labels() { g4_plan || return 0; g4_cross labels || return 0; g4_stub labels; }
+# ---- (h) stage 7: labels ----
+# g4_judge_labels <reference file> <table file>: the "label <text>" lines of each file, sorted bytewise and made unique; the reference minus the table
+# (comm -13) is what the table lacks. Prints the pass line, or the FAIL of contract 8.2 row 7 (no reference labels at all; or the count of the missing
+# ones and the first five, each as its "label <text>" line, joined by "; "), and returns 1 for a FAIL. The files may hold any other lines.
+g4_judge_labels() {
+	local n miss k first
+	n=$(grep '^label ' "$1" 2> /dev/null | LC_ALL=C sort -u | grep -c .)
+	if [ "$n" -eq 0 ]; then
+		echo "g4 labels [FAIL: no reference labels]"
+		return 1
+	fi
+	miss=$(LC_ALL=C comm -13 <(grep '^label ' "$2" 2> /dev/null | LC_ALL=C sort -u) <(grep '^label ' "$1" | LC_ALL=C sort -u))
+	if [ -n "$miss" ]; then
+		k=$(printf '%s\n' "$miss" | grep -c .)
+		first=$(printf '%s\n' "$miss" | head -n 5 | awk 'NR > 1 { printf "; " } { printf "%s", $0 } END { print "" }')
+		echo "g4 labels [FAIL: $k reference labels not in the table: $first]"
+		return 1
+	fi
+	echo "g4 labels: $n reference labels, all in the table [ok]"
+	return 0
+}
+
+stage_G4_labels() {
+	local bad=0
+	g4_plan || return 0
+	g4_cross labels || return 0
+	# the glob is expanded by the sandbox's sh; the incremental build of stage 2 (same job name) runs --list-labels on the other node meanwhile
+	g4_nbg "${GP}g4-labels" -- "python host/tools/kc_cmp/kc_cmp.py labels --cut config --ref host/test/kc/ref/*"
+	g4_bg jogelab-vm "${GP}g4-runbuild" "kc_run" "./kc_run --list-labels"
+	wait
+	[ "${DRY:-0}" = 1 ] && return 0
+	g4_ran labels "${GP}g4-labels" || bad=1
+	g4_ran labels "${GP}g4-runbuild" || bad=1
+	[ "$bad" = 0 ] || return 0
+	g4_judge_labels "$LOG/${GP}g4-labels.lines" "$LOG/${GP}g4-runbuild.lines"
+	return 0
+}

@@ -1417,4 +1417,182 @@ printf '{"i":0,"ev":3}\n{"i":1,"ev":"config_end","k":1}\n' > "$T/cs/w/host/test/
 got=$(cs_run STUB_X=1 2>&1 | grep '^canary m01 emut')
 [ "$got" = "canary m01 emut rc=0 tag=no" ] || die "g4_compare.sh: an inert E mutation is '$got'"
 pass
+
+# G.4: stage 7 (labels) and stage 8 (thermistor): g4_judge_labels, g4_judge_therm, the stages over canned job output, the run strings, and g4_therm.sh
+# over invented files. The label and counts shapes are those of contract 5.5 and 8.2.
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 3 distinct\n' > "$T/lb.ref"
+printf 'label GCodeMove.cmd_G1\nlabel <anon>\n' > "$T/lb.two"
+printf 'label MCU._connect\nlabel Extra.x\nlabel GCodeMove.cmd_G1\nlabel <anon>\n' > "$T/lb.all"
+g4w "labels one missing" "g4 labels [FAIL: 1 reference labels not in the table: label MCU._connect]" g4_judge_labels "$T/lb.ref" "$T/lb.two"
+g4w "labels all present, unsorted, one extra" "g4 labels: 3 reference labels, all in the table [ok]" g4_judge_labels "$T/lb.ref" "$T/lb.all"
+printf 'e.jsonl x\nlabels: 0 distinct\n' > "$T/lb.none"
+g4w "labels no reference labels" "g4 labels [FAIL: no reference labels]" g4_judge_labels "$T/lb.none" "$T/lb.all"
+g4w "labels an empty reference file" "g4 labels [FAIL: no reference labels]" g4_judge_labels /dev/null "$T/lb.all"
+printf 'label g.a\nlabel f.a\nlabel e.a\nlabel d.a\nlabel c.a\nlabel b.a\nlabel a.a\nlabels: 7 distinct\n' > "$T/lb.seven"
+printf 'label g.a\n' > "$T/lb.g"
+g4w "labels six missing print the first five" "g4 labels [FAIL: 6 reference labels not in the table: label a.a; label b.a; label c.a; label d.a; label e.a]" g4_judge_labels "$T/lb.seven" "$T/lb.g"
+g4w "labels the count is the whole difference" "g4 labels [FAIL: 7 reference labels not in the table: label a.a; label b.a; label c.a; label d.a; label e.a]" g4_judge_labels "$T/lb.seven" /dev/null
+g4w "labels an absent table file" "g4 labels [FAIL: 3 reference labels not in the table: label <anon>; label GCodeMove.cmd_G1; label MCU._connect]" g4_judge_labels "$T/lb.ref" "$T/lb.absent"
+# bytewise order on both sides (an uppercase label sorts before a lowercase one), duplicates count once, other lines of either file are ignored
+printf 'label z.b\nlabel Z.a\nlabel a.c\nlabel Z.a\nlabels: 3 distinct\n' > "$T/lb.case.ref"
+printf 'noise\nlabel a.c\nlabel z.b\nlabel Z.a\nlabels: 3 distinct\nlabelx y\n' > "$T/lb.case.tab"
+g4w "labels bytewise order, duplicates, noise" "g4 labels: 3 reference labels, all in the table [ok]" g4_judge_labels "$T/lb.case.ref" "$T/lb.case.tab"
+printf 'label A.b c\nlabel A.b\n' > "$T/lb.sp.ref"; printf 'label A.b\n' > "$T/lb.sp.tab"
+g4w "labels a label with a space" "g4 labels [FAIL: 1 reference labels not in the table: label A.b c]" g4_judge_labels "$T/lb.sp.ref" "$T/lb.sp.tab"
+printf 'label A.bc\n' > "$T/lb.pf.ref"
+g4w "labels a prefix is not the label" "g4 labels [FAIL: 1 reference labels not in the table: label A.bc]" g4_judge_labels "$T/lb.pf.ref" "$T/lb.sp.tab"
+
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.ok"
+G4TM_OK="g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]"
+g4w "therm all three" "$G4TM_OK" g4_judge_therm "$T/tm.ok"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=0 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.got0"
+g4w "therm got 0" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder [FAIL: thermistor extruder got holds 0 matching lines]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.got0"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=2\n' > "$T/tm.ref2"
+g4w "therm reference 2" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 reference holds 2 matching lines]" g4_judge_therm "$T/tm.ref2"
+printf 'therm heater_bed got=2 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.got2"
+g4w "therm got 2" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds 2 matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.got2"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=- ref=1\n' > "$T/tm.nofile"
+g4w "therm got file missing" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 got: no file (run stage 6 first)]" g4_judge_therm "$T/tm.nofile"
+printf 'therm heater_bed got=1 ref=-\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.noref"
+g4w "therm reference file missing" "g4 thermistor heater_bed [FAIL: thermistor heater_bed reference: no file]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.noref"
+printf 'therm heater_bed got=0 ref=0\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.both0"
+g4w "therm got is judged before the reference" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds 0 matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.both0"
+printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\n' > "$T/tm.short"
+g4w "therm a spec without a line" "g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 [FAIL: thermistor bare1 has no result line]" g4_judge_therm "$T/tm.short"
+g4w "therm an empty file" "g4 thermistor heater_bed [FAIL: thermistor heater_bed has no result line]
+g4 thermistor extruder [FAIL: thermistor extruder has no result line]
+g4 thermistor bare1 [FAIL: thermistor bare1 has no result line]" g4_judge_therm /dev/null
+printf 'therm heater_bed got=x ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.nan"
+g4w "therm a non-numeric count" "g4 thermistor heater_bed [FAIL: thermistor heater_bed got holds x matching lines]
+g4 thermistor extruder min_value=652 max_value=32332 [ok]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" g4_judge_therm "$T/tm.nan"
+# the table: name:id:oid:min:max of contract 7
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; echo "$G4_THERM"')" = "heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303" ] || die "g4 thermistor: G4_THERM is not the table of contract 8.2 row 8"
+pass
+
+# the stages: killed-job rule, good run, branch notes, run strings
+G4CAN_MAIN=$G4CAN
+cp "$T/lb.ref" "$G4CAN/labels.lines"
+{ echo kc_run; cat "$T/lb.all"; } > "$G4CAN/runbuild.lines"
+g4kill stage_G4_labels labels labels "g4 labels:"
+g4kill stage_G4_labels runbuild labels "g4 labels:"
+g4good stage_G4_labels "g4 labels: 3 reference labels, all in the table"
+out=$(G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "g4 labels: 3 reference labels, all in the table [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the stage over good canned output"; }
+pass
+# a reference label the table lacks fails the stage with the label named
+mkdir -p "$T/g4can.lb"; cp "$G4CAN"/*.lines "$T/g4can.lb/"; cp "$T/lb.two" "$T/g4can.lb/runbuild.lines"
+out=$(G4CAN=$T/g4can.lb G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "g4 labels [FAIL: 1 reference labels not in the table: label MCU._connect]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: a missing label did not fail the stage"; }
+pass
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_labels 2>&1)
+[ "$out" = "partial note: g4 labels needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the branch note"; }
+pass
+out=$(dryrun stage_G4_labels)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-labels -- python host/tools/kc_cmp/kc_cmp.py labels --cut config --ref host/test/kc/ref/*
++ JOGELAB_NODE=jogelab-vm JOGELAB_CPUS=4 JOGELAB_MEM=3000 host/tools/jogelab-test.sh --name zz-g4-runbuild --target kc_run --run './kc_run --list-labels'" ] || { printf '%s\n' "$out" >&2; die "g4 labels: the dry-run commands"; }
+pass
+
+mkdir -p "$T/g4can.th"; cp "$G4CAN"/*.lines "$T/g4can.th/"
+cp "$T/th.ok" "$T/g4can.th/unit.lines"
+cp "$T/tm.ok" "$T/g4can.th/therm.lines"
+G4CAN=$T/g4can.th
+g4kill stage_G4_thermistor therm thermistor "g4 thermistor heater_bed"
+g4kill stage_G4_thermistor unit thermistor "g4 thermistor unit:"
+g4good stage_G4_thermistor "g4 thermistor unit: 4 passed, 0 failed, 0 skipped"
+g4good stage_G4_thermistor "g4 thermistor heater_bed min_value=12005 max_value=32303"
+g4good stage_G4_thermistor "g4 thermistor extruder min_value=652 max_value=32332"
+g4good stage_G4_thermistor "g4 thermistor bare1 min_value=1290 max_value=32303"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+$G4TM_OK" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the stage over good canned output"; }
+pass
+# a failing unit part ends the stage before the greps; a failing grep line fails the stage
+cp "$T/th.three" "$T/g4can.th/unit.lines"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor [FAIL: thermistor unit: 3 passed, 0 failed, 0 skipped]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: a failing unit part did not end the stage"; }
+pass
+cp "$T/th.ok" "$T/g4can.th/unit.lines"
+cp "$T/tm.got0" "$T/g4can.th/therm.lines"
+out=$(G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]
+g4 thermistor extruder [FAIL: thermistor extruder got holds 0 matching lines]
+g4 thermistor bare1 min_value=1290 max_value=32303 [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: a failing grep line"; }
+pass
+cp "$T/tm.ok" "$T/g4can.th/therm.lines"
+# on a branch: s3-gate needs every track and runs no unit part; s3-io runs the four tests, then the note
+out=$(G4K_BRANCH=s3-gate G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "partial note: g4 thermistor needs every track (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the s3-gate branch note"; }
+pass
+out=$(G4K_BRANCH=s3-io G4T_N=2 g4k none stage_G4_thermistor 2>&1)
+[ "$out" = "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]
+partial note: g4 thermistor needs motion misc (cross-track stage not run on a branch) [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the s3-io branch note"; }
+pass
+G4CAN=$G4CAN_MAIN
+out=$(dryrun stage_G4_thermistor | tail -n 1)
+[ "$out" = "+ bash host/tools/kc_ref/kc_noble.sh --name zz-g4-therm --sync host/tools/kc_gate -- sh host/tools/kc_gate/g4_therm.sh $CLW/work/zz-g4-compare/out/got heater_bed:c00:18:12005:32303 extruder:c00:26:652:32332 bare1:m01:13:1290:32303" ] || { printf '%s\n' "$out" >&2; die "g4 thermistor: the dry-run command"; }
+pass
+
+# g4_therm.sh over invented files: the pattern counts exactly the init query_analog_in of the spec on both sides
+mkdir -p "$T/th/w/host/test/kc/ref/c00" "$T/th/w/host/test/kc/ref/m01" "$T/th/got/c00"
+tl() {  # <oid> <min> <max> <range_check_count> [sample_count]: one m.jsonl line
+	printf '{"i":1,"name":"query_analog_in","args":[],"cls":"C","text":"query_analog_in oid=%s clock=198240000 sample_ticks=168000 sample_count=%s rest_ticks=50400000 min_value=%s max_value=%s range_check_count=%s"}\n' "$1" "${5:-8}" "$2" "$3" "$4"
+}
+{
+	tl 16 0 32760 0; tl 18 12005 32303 4; tl 26 652 32332 4
+	tl 180 12005 32303 4; tl 18 12006 32303 4; tl 18 112005 32303 4; tl 18 12005 322303 4; tl 18 12005 32303 40; tl 18 12005 32303 4 80
+	printf '{"i":2,"name":"set_next_step_dir","text":"mention oid=18 min_value=12005 max_value=32303"}\n'
+} > "$T/th/got/c00/m.jsonl"
+cp "$T/th/got/c00/m.jsonl" "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+{ tl 13 1290 32303 4; tl 14 1290 32303 4; } > "$T/th/w/host/test/kc/ref/m01/m.jsonl"
+THS=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g4.sh; echo "$G4_THERM"')
+th_run() { (cd "$T/th/w" && sh "$ROOT/host/tools/kc_gate/g4_therm.sh" "$@"); }
+got=$(th_run "$T/th/got" $THS; echo "rc=$?")
+[ "$got" = "therm heater_bed got=1 ref=1
+therm extruder got=1 ref=1
+therm bare1 got=- ref=1
+rc=0" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: the counts over invented files (the m01 got file is missing)"; }
+pass
+mkdir -p "$T/th/got/m01"
+{ tl 13 1290 32303 4; tl 13 1290 32303 4; } > "$T/th/got/m01/m.jsonl"
+echo "mutated" >> "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+tl 26 652 32332 4 >> "$T/th/w/host/test/kc/ref/c00/m.jsonl"
+rm "$T/th/w/host/test/kc/ref/m01/m.jsonl"
+got=$(th_run "$T/th/got" $THS)
+[ "$got" = "therm heater_bed got=1 ref=1
+therm extruder got=1 ref=2
+therm bare1 got=2 ref=-" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: duplicate lines and a missing reference file"; }
+pass
+: > "$T/th/got/c00/m.jsonl"
+got=$(th_run "$T/th/got" heater_bed:c00:18:12005:32303)
+[ "$got" = "therm heater_bed got=0 ref=1" ] || { printf '%s\n' "$got" >&2; die "g4_therm.sh: an empty got file is not 0"; }
+pass
+got=$(th_run "$T/th/got" 2>&1; echo "rc=$?")
+case $got in *usage*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: no spec is not a usage error" ;; esac
+pass
+got=$(th_run "$T/th/got" heater_bed:c00:18:12005 2>&1; echo "rc=$?")
+case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: a short spec is not a usage error" ;; esac
+pass
+got=$(th_run "$T/th/got" heater_bed:c00:18:x:32303 2>&1; echo "rc=$?")
+case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_therm.sh: a non-numeric spec is not a usage error" ;; esac
+pass
+sh -n host/tools/kc_gate/g4_therm.sh || die "g4_therm.sh: sh -n"
+pass
 echo "gate tests: ok ($n checks)"
