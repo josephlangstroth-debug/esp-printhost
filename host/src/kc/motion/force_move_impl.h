@@ -15,7 +15,7 @@ namespace ph::kc {
 
 class ForceMoveImpl : public ForceMove {
 public:
-    // trapq_alloc and cartesian_stepper_alloc('x'), then STEPPER_BUZZ, then the option enable_force_move and the two further commands (force_move.py:32-52)
+    // a trapq and cartesian_stepper_alloc('x'), then STEPPER_BUZZ, then the option enable_force_move and the two further commands (force_move.py:32-52)
     ForceMoveImpl(Printer& printer, Config& config);
     const char* class_label() const override { return kLabel; }
     void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // force_move.py:53-54
