@@ -770,4 +770,221 @@ printf 'FEAT empty 41\nFEAT modify_after_eof 17\nFEAT null_eof 0\nFEAT hup_witho
 want_out "g3_vp_features all four counts" "g3 vpoll features: empty 41 modify_after_eof 17 null_eof 59 hup_without_in 8 [ok]" g3feat "$T/feat.ok"
 want_out "g3_vp_features a count of 0" "cpp vpoll [FAIL: feature null_eof never generated]" g3feat "$T/feat.null0"
 want_out "g3_vp_features an empty file" "cpp vpoll [FAIL: no feature counts]" g3feat "$T/feat.empty"
+
+# G.1: gate G4 milestone A (g4.sh): the branch table, the pure judges and the killed-job rule, against canned job output. No cluster job, no compiler.
+# g4_t runs its arguments in a subshell that has sourced lib.sh and g4.sh (the dispatcher's variables are set by hand; kc_partial appends to $LOG/partial.notes);
+# G4T_N=2 makes a two-scenario corpus
+g4_t() {
+	mkdir -p "$T/g4log"
+	(
+		LOG=$T/g4log GP=zz- DRY=0 BRANCH=0
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g4.sh
+		KC_CORPUS_N=${G4T_N:-$KC_CORPUS_N}
+		"$@"
+	)
+}
+# g4w <what> <wanted output> <cmd...>: the output of the command (through g4_t, unless the command is g4b) must equal the wanted text
+g4w() {
+	local what=$1 want=$2 got
+	shift 2
+	case $1 in
+		g4b) got=$("$@" 2>&1) ;;
+		*) got=$(g4_t "$@" 2>&1) ;;
+	esac
+	[ "$got" = "$want" ] || die "g4 $what: got '$got'"
+	pass
+}
+# g4b <branch> <cmd...>: the same subshell with BRANCH=1 and the branch name fixed
+g4b() {
+	local b=$1
+	shift
+	mkdir -p "$T/g4log"
+	(
+		LOG=$T/g4log GP=zz- DRY=0 BRANCH=1
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g4.sh
+		KC_CORPUS_N=${G4T_N:-$KC_CORPUS_N}
+		g4_branch_name() { echo "$b"; }
+		"$@"
+	)
+}
+
+# the branch table of contract 8.3 and the two pure functions of Changes 20
+g4w "row s3-base" "10,11 -" g4_branch_stages s3-base
+g4w "row s3-core" "1,2,3,4,9,10,11 core" g4_branch_stages s3-core
+g4w "row s3-mcu" "1,2,3,4,9,10,11 mcu" g4_branch_stages s3-mcu
+g4w "row s3-motion" "1,2,3,4,9,10,11 motion" g4_branch_stages s3-motion
+g4w "row s3-io" "1,2,3,4,9,10,11 io" g4_branch_stages s3-io
+g4w "row s3-misc" "1,2,3,4,9,10,11 misc" g4_branch_stages s3-misc
+g4w "row s3-gate" "1,2,3,4,9,10,11 core" g4_branch_stages s3-gate
+g4_t g4_branch_stages s3-x > /dev/null 2>&1; [ $? -eq 1 ] || die "g4 unknown branch name did not return 1"
+g4w "needs core" "mcu motion io misc" g4_branch_needs s3-core
+g4w "needs mcu" "motion io misc" g4_branch_needs s3-mcu
+g4w "needs motion" "io misc" g4_branch_needs s3-motion
+g4w "needs io" "motion misc" g4_branch_needs s3-io
+g4w "needs misc" "motion io" g4_branch_needs s3-misc
+g4w "needs gate" "every track" g4_branch_needs s3-gate
+g4w "needs base" "every track" g4_branch_needs s3-base
+g4w "partial" "partial note: g4 run needs mcu motion io misc (cross-track stage not run on a branch) [ok]" g4b s3-core g4_cross run
+g4w "partial of the gate branch" "partial note: g4 san run needs every track (cross-track stage not run on a branch) [ok]" g4b s3-gate g4_cross "san run"
+g4w "no partial off a branch" "" g4_cross run
+g4w "unknown under --branch" "g4 branch [FAIL: --branch on s3-x: not a track branch of §2.1]" g4b s3-x g4_plan
+g4w "plan off a branch" "" g4_plan
+
+# stage 3: the name check (contract 3.9 and 8.2), the group judge and the group count
+printf 'core_a\nmcu_b\nmotion_stepper_gear_ratio_default\nscale_x\nmisc_core_c\n' > "$T/names"
+g4w "names" "g4 unit names [FAIL: test motion_stepper_gear_ratio_default: io_ inside the name]
+g4 unit names [FAIL: test scale_x: no track token at the start]
+g4 unit names [FAIL: test misc_core_c: core_ inside the name]" g4_check_names "$T/names"
+g4_t g4_check_names "$T/names" > /dev/null; [ $? -eq 1 ] || die "g4 names: a bad list did not return 1"
+printf 'core_a\nmcu_b\nmotion_gear_rate_default\nio_c\nmisc_d\n' > "$T/names.ok"
+g4w "names clean" "" g4_check_names "$T/names.ok"
+g4_t g4_check_names "$T/names.ok"; [ $? -eq 0 ] || die "g4 names: a clean list did not return 0"
+g4w "group ok" "g4 unit core: 4 passed, 0 failed, 0 skipped [ok]" g4_judge_group core "group core rc=0 4 passed, 0 failed, 0 skipped" 4
+g4w "group skip" "g4 unit mcu [FAIL: unit mcu: 3 passed, 0 failed, 1 skipped]" g4_judge_group mcu "group mcu rc=77 3 passed, 0 failed, 1 skipped" 4
+g4w "group none" "g4 unit io [FAIL: unit io: no test matches 'io_']" g4_judge_group io "group io rc=2 no test matches 'io_'" 0
+g4w "group count" "g4 unit misc [FAIL: unit misc: 5 passed but --list names 6]" g4_judge_group misc "group misc rc=0 5 passed, 0 failed, 0 skipped" 6
+g4w "group zero passed" "g4 unit core [FAIL: unit core: 0 passed, 0 failed, 0 skipped]" g4_judge_group core "group core rc=0 0 passed, 0 failed, 0 skipped" 0
+g4w "group exit with a good last line" "g4 unit core [FAIL: unit core: exit 1: 4 passed, 0 failed, 0 skipped]" g4_judge_group core "group core rc=1 4 passed, 0 failed, 0 skipped" 4
+g4w "group missing line" "g4 unit motion [FAIL: unit motion: no group line]" g4_judge_group motion "" 2
+g4w "group n" "4" g4_group_n "group core rc=0 4 passed, 0 failed, 0 skipped"
+
+# stage 1: the inputs judge over canned sections
+g4mk() {  # <file> <ids> <manifest lines> <refs lines>
+	{
+		echo ids-begin; for i in $2; do echo "$i"; done; echo ids-end
+		echo manifest-begin; [ -z "$3" ] || printf '%s\n' "$3"; echo manifest-end
+		echo refs-begin; [ -z "$4" ] || printf '%s\n' "$4"; echo refs-end
+	} > "$1"
+}
+G4MOK=$'manifest: ok (450 keys checked, 0 unchecked)\nmanifest rc=0'
+g4mk "$T/in.ok" "c00 m01" "$G4MOK" ""
+g4mk "$T/in.ids3" "c00 m01 m02" "$G4MOK" ""
+g4mk "$T/in.stale" "c00 m01" $'STALE ref/c00/e.jsonl\nmanifest: FAIL (1 problems)\nmanifest rc=1' ""
+g4mk "$T/in.unkeyed" "c00 m01" $'UNKEYED ref/c05/m.jsonl\nmanifest: FAIL (1 problems)\nmanifest rc=3' ""
+g4mk "$T/in.missing" "c00 m01" $'MISSING ref/m01/k.jsonl\nmanifest: FAIL (1 problems)\nmanifest rc=3' ""
+g4mk "$T/in.nofile" "c00 m01" "$G4MOK" "missing m01 objects.jsonl"
+g4mk "$T/in.unchecked" "c00 m01" $'manifest: ok (449 keys checked, 1 unchecked)\nmanifest rc=0' ""
+g4mk "$T/in.rc2" "c00 m01" "manifest rc=2" ""
+g4mk "$T/in.unreadable" "c00 m01" $'unreadable inputs\nmanifest rc=0' ""
+g4mk "$T/in.norc" "c00 m01" "manifest: ok (450 keys checked, 0 unchecked)" ""
+g4mk "$T/in.both" "c00 m01" $'STALE ref/c00/e.jsonl\nmanifest rc=3' "missing c00 settings.jsonl"
+printf 'ids-begin\nc00\nm01\nids-end\nmanifest-begin\nmanifest: ok (450 keys checked, 0 unchecked)\nmanifest rc=0\nmanifest-end\nrefs-begin\n' > "$T/in.cut"
+G4T_N=2 g4w "inputs ok" "g4 inputs: 2 scenarios [ok]
+g4 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g4 inputs: 2 references hold settings.jsonl and objects.jsonl [ok]" g4_judge_inputs "$T/in.ok"
+G4T_N=2 g4w "inputs ids" "g4 inputs [FAIL: 3 scenario ids, expected 2]" g4_judge_inputs "$T/in.ids3"
+G4T_N=2 g4w "inputs STALE" "g4 inputs [FAIL: manifest STALE ref/c00/e.jsonl]" g4_judge_inputs "$T/in.stale"
+G4T_N=2 g4w "inputs UNKEYED" "g4 inputs [FAIL: manifest UNKEYED ref/c05/m.jsonl]" g4_judge_inputs "$T/in.unkeyed"
+G4T_N=2 g4w "inputs MISSING" "g4 inputs [FAIL: manifest MISSING ref/m01/k.jsonl]" g4_judge_inputs "$T/in.missing"
+G4T_N=2 g4w "inputs reference file" "g4 inputs [FAIL: m01 lacks objects.jsonl]" g4_judge_inputs "$T/in.nofile"
+G4T_N=2 g4w "inputs unchecked" "g4 inputs [FAIL: manifest 1 unchecked]" g4_judge_inputs "$T/in.unchecked"
+G4T_N=2 g4w "inputs manifest exit" "g4 inputs [FAIL: manifest exit 2]" g4_judge_inputs "$T/in.rc2"
+G4T_N=2 g4w "inputs unreadable" "g4 inputs [FAIL: manifest: unreadable inputs]" g4_judge_inputs "$T/in.unreadable"
+G4T_N=2 g4w "inputs no manifest rc" "g4 inputs [FAIL: manifest exit unknown]" g4_judge_inputs "$T/in.norc"
+G4T_N=2 g4w "inputs manifest before references" "g4 inputs [FAIL: manifest STALE ref/c00/e.jsonl]" g4_judge_inputs "$T/in.both"
+G4T_N=2 g4w "inputs cut off references section" "g4 inputs [FAIL: no references section]" g4_judge_inputs "$T/in.cut"
+
+# stage 4: the private-home judge
+printf 'pi c00 rc=0\npi m01 rc=0\n' > "$T/pi.ok"
+printf 'pi c00 rc=0\npi m01 rc=2\n' > "$T/pi.rc2"
+printf 'pi c00 rc=0\n' > "$T/pi.short"
+G4T_N=2 g4w "pi ok" "g4 pi: 2 private homes built [ok]" g4_judge_pi "$T/pi.ok"
+G4T_N=2 g4w "pi exit" "g4 pi m01 [FAIL: kc_ref exit 2]" g4_judge_pi "$T/pi.rc2"
+G4T_N=2 g4w "pi missing line" "g4 pi [FAIL: 1 of 2 private homes built]" g4_judge_pi "$T/pi.short"
+
+# stage 9 (unit part) and stage 8 (unit part)
+printf 'asan-init kc_p3_tests 3\nok   core_x\n4 passed, 0 failed, 0 skipped\n' > "$T/san.ok"
+printf 'asan-init kc_p3_tests 0\nok   core_x\n4 passed, 0 failed, 0 skipped\n' > "$T/san.noinit"
+printf 'asan-init kc_p3_tests 3\nok   core_x\n0 passed, 0 failed, 0 skipped\n' > "$T/san.zero"
+printf 'asan-init kc_p3_tests 3\n==1==ERROR: AddressSanitizer: heap-use-after-free\nok   core_x\n4 passed, 0 failed, 0 skipped\n' > "$T/san.report"
+printf 'asan-init kc_p3_tests 3\nx.cpp:3:5: runtime error: signed integer overflow\n4 passed, 0 failed, 0 skipped\n' > "$T/san.ubsan"
+g4w "san ok" "g4 san unit: 4 passed, 0 failed, 0 skipped [ok]" g4_judge_san_unit "$T/san.ok"
+g4w "san no asan_init" "g4 san [FAIL: san no __asan_init in kc_p3_tests]" g4_judge_san_unit "$T/san.noinit"
+g4w "san zero tests" "g4 san [FAIL: san unit summary '0 passed, 0 failed, 0 skipped']" g4_judge_san_unit "$T/san.zero"
+g4w "san report" "g4 san [FAIL: san report: ==1==ERROR: AddressSanitizer: heap-use-after-free]" g4_judge_san_unit "$T/san.report"
+g4w "san ubsan report" "g4 san [FAIL: san report: x.cpp:3:5: runtime error: signed integer overflow]" g4_judge_san_unit "$T/san.ubsan"
+printf 'ok   io_thermistor_a\n4 passed, 0 failed, 0 skipped\n' > "$T/th.ok"
+printf 'ok   io_thermistor_a\n3 passed, 0 failed, 0 skipped\n' > "$T/th.three"
+g4w "thermistor unit" "g4 thermistor unit: 4 passed, 0 failed, 0 skipped [ok]" g4_judge_therm_unit "$T/th.ok"
+g4w "thermistor unit of three" "g4 thermistor [FAIL: thermistor unit: 3 passed, 0 failed, 0 skipped]" g4_judge_therm_unit "$T/th.three"
+
+# g4_ran: a job with status 0 is silent, any other status (or none) prints the FAIL line first
+mkdir -p "$T/g4log"
+echo 0 > "$T/g4log/zz-g4-a.rc"; echo 124 > "$T/g4log/zz-g4-b.rc"
+g4w "ran ok" "" g4_ran unit zz-g4-a
+g4w "ran killed" "g4 unit [FAIL: job zz-g4-b exit 124]" g4_ran unit zz-g4-b
+g4w "ran no status" "g4 unit [FAIL: job zz-g4-c exit unknown]" g4_ran unit zz-g4-c
+
+# the killed-job rule, one fixture per stage: the stage runs over canned, complete and good job output, the job named gets status 124 and every other
+# job 0. g4k <killed job or none> <stage function>: g4_nj, g4_jt and g4_bg copy $G4CAN/<job>.lines into $LOG instead of running anything
+G4CAN=$T/g4can
+mkdir -p "$G4CAN"
+cp "$T/in.ok" "$G4CAN/inputs.lines"
+cp "$T/pi.ok" "$G4CAN/pi.lines"
+echo kc_p3_tests > "$G4CAN/build.lines"
+echo kc_run > "$G4CAN/runbuild.lines"
+cp "$T/san.ok" "$G4CAN/san.lines"
+{
+	echo list-begin; printf '%s\n' core_a mcu_a motion_a io_a misc_a; echo list-end
+	for t in core mcu motion io misc; do echo "group $t rc=0 1 passed, 0 failed, 0 skipped"; done
+} > "$G4CAN/unit.lines"
+g4k() {
+	(
+		LOG=$T/g4klog GP=zz- DRY=0 BRANCH=0
+		rm -rf "$LOG"; mkdir -p "$LOG"
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g4.sh
+		KC_CORPUS_N=${G4T_N:-$KC_CORPUS_N}
+		KJOB=$1
+		[ -z "${G4K_BRANCH:-}" ] || { BRANCH=1; g4_branch_name() { echo "$G4K_BRANCH"; }; }
+		g4k_put() {
+			cp "${G4CAN}/${1#zz-g4-}.lines" "$LOG/$1.lines"
+			if [ "$1" = "zz-g4-$KJOB" ]; then echo 124; else echo 0; fi > "$LOG/$1.rc"
+		}
+		g4_nj() { g4k_put "$1"; }
+		g4_jt() { g4k_put "$2"; }
+		g4_bg() { g4_jt "$@"; }
+		"$2"
+	)
+}
+# g4kill <stage function> <killed job> <stage label> <pass line pattern of that job>
+g4kill() {
+	local out
+	out=$(G4T_N=2 g4k "$2" "$1" 2>&1)
+	[ "$(printf '%s\n' "$out" | grep -cxF "g4 $3 [FAIL: job zz-g4-$2 exit 124]")" -eq 1 ] || { printf '%s\n' "$out" >&2; die "g4 killed $1: not one FAIL line for job $2"; }
+	if printf '%s\n' "$out" | grep -Eq -e "^$4.*\[ok\]"; then printf '%s\n' "$out" >&2; die "g4 killed $1: the killed job's [ok] line was printed"; fi
+	pass
+}
+# the same stage with no job killed prints the pass line, so the canned output is good (the kill fixtures are not vacuous)
+g4good() {
+	local out
+	out=$(G4T_N=2 g4k none "$1" 2>&1)
+	printf '%s\n' "$out" | grep -Eq -e "^$2.*\[ok\]" || { printf '%s\n' "$out" >&2; die "g4 good $1: no line matching '$2 ... [ok]' over the canned output"; }
+	printf '%s\n' "$out" | grep -q -e 'exit 124' && { printf '%s\n' "$out" >&2; die "g4 good $1: a job was reported killed"; }
+	pass
+}
+g4kill stage_G4_inputs inputs inputs "g4 inputs:"
+g4kill stage_G4_pi pi pi "g4 pi:"
+g4kill stage_G4_unit unit unit "g4 unit"
+g4kill stage_G4_build build build "g4 build musl"
+g4kill stage_G4_build runbuild build "g4 build glibc"
+g4kill stage_G4_sanitizers san san "g4 san unit:"
+g4good stage_G4_inputs "g4 inputs: 2 scenarios"
+g4good stage_G4_pi "g4 pi: 2 private homes built"
+g4good stage_G4_unit "g4 unit total: 5 tests in five groups"
+g4good stage_G4_build "g4 build musl: kc_p3_tests"
+g4good stage_G4_build "g4 build glibc: kc_run"
+g4good stage_G4_sanitizers "g4 san unit: 4 passed, 0 failed, 0 skipped"
+# a bad name ends stage 3 before any group line; on a branch only the own group is judged and no total is printed
+cp "$G4CAN/unit.lines" "$G4CAN/unit.lines.good"
+sed 's/^motion_a$/motion_stepper_gear_ratio_default/' "$G4CAN/unit.lines.good" > "$T/unit.badname"
+mkdir -p "$T/g4can.bad"; cp "$G4CAN"/*.lines "$T/g4can.bad/"; cp "$T/unit.badname" "$T/g4can.bad/unit.lines"
+out=$(G4CAN=$T/g4can.bad G4T_N=2 g4k none stage_G4_unit 2>&1)
+[ "$out" = "g4 unit names [FAIL: test motion_stepper_gear_ratio_default: io_ inside the name]" ] || { printf '%s\n' "$out" >&2; die "g4 unit: a bad name did not end the stage alone"; }
+pass
+out=$(G4K_BRANCH=s3-mcu G4T_N=2 g4k none stage_G4_unit 2>&1)
+[ "$out" = "g4 unit mcu: 1 passed, 0 failed, 0 skipped [ok]" ] || { printf '%s\n' "$out" >&2; die "g4 unit: a branch run did not judge its own group alone"; }
+pass
 echo "gate tests: ok ($n checks)"
