@@ -30,10 +30,45 @@ inline constexpr const char* HomingViaProbeHelperHandleHomeRailsBegin = "HomingV
 inline constexpr const char* HomingViaProbeHelperHandleHomeRailsEnd = "HomingViaProbeHelper._handle_home_rails_end";
 inline constexpr const char* HomingViaProbeHelperHandleCommandError = "HomingViaProbeHelper._handle_command_error";
 inline constexpr const char* ProbeSessionHelperHandleCommandError = "ProbeSessionHelper._handle_command_error";
+inline constexpr const char* GCodeMoveHandleReady = "GCodeMove._handle_ready";
+inline constexpr const char* GCodeMoveHandleShutdown = "GCodeMove._handle_shutdown";
+inline constexpr const char* GCodeMoveResetLastPosition = "GCodeMove.reset_last_position";
+inline constexpr const char* GCodeMoveHandleActivateExtruder = "GCodeMove._handle_activate_extruder";
+inline constexpr const char* GCodeMoveHandleHomeRailsEnd = "GCodeMove._handle_home_rails_end";
+inline constexpr const char* GCodeMoveCmdG1 = "GCodeMove.cmd_G1";
+inline constexpr const char* GCodeMoveCmdG20 = "GCodeMove.cmd_G20";
+inline constexpr const char* GCodeMoveCmdG21 = "GCodeMove.cmd_G21";
+inline constexpr const char* GCodeMoveCmdM82 = "GCodeMove.cmd_M82";
+inline constexpr const char* GCodeMoveCmdM83 = "GCodeMove.cmd_M83";
+inline constexpr const char* GCodeMoveCmdG90 = "GCodeMove.cmd_G90";
+inline constexpr const char* GCodeMoveCmdG91 = "GCodeMove.cmd_G91";
+inline constexpr const char* GCodeMoveCmdG92 = "GCodeMove.cmd_G92";
+inline constexpr const char* GCodeMoveCmdM220 = "GCodeMove.cmd_M220";
+inline constexpr const char* GCodeMoveCmdM221 = "GCodeMove.cmd_M221";
+inline constexpr const char* GCodeMoveCmdSETGCODEOFFSET = "GCodeMove.cmd_SET_GCODE_OFFSET";
+inline constexpr const char* GCodeMoveCmdSAVEGCODESTATE = "GCodeMove.cmd_SAVE_GCODE_STATE";
+inline constexpr const char* GCodeMoveCmdRESTOREGCODESTATE = "GCodeMove.cmd_RESTORE_GCODE_STATE";
+inline constexpr const char* GCodeMoveCmdM114 = "GCodeMove.cmd_M114";
+inline constexpr const char* GCodeMoveCmdGETPOSITION = "GCodeMove.cmd_GET_POSITION";
+inline constexpr const char* ManualProbeInit = "ManualProbe.__init__";
+inline constexpr const char* ManualProbeCmdMANUALPROBE = "ManualProbe.cmd_MANUAL_PROBE";
+inline constexpr const char* ManualProbeCmdZENDSTOPCALIBRATE = "ManualProbe.cmd_Z_ENDSTOP_CALIBRATE";
+inline constexpr const char* ManualProbeCmdZOFFSETAPPLYENDSTOP = "ManualProbe.cmd_Z_OFFSET_APPLY_ENDSTOP";
+inline constexpr const char* ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS = "ManualProbe.cmd_Z_OFFSET_APPLY_DELTA_ENDSTOPS";
+inline constexpr const char* IdleTimeoutInit = "IdleTimeout.__init__";
+inline constexpr const char* IdleTimeoutHandleReady = "IdleTimeout.handle_ready";
+inline constexpr const char* IdleTimeoutCmdSETIDLETIMEOUT = "IdleTimeout.cmd_SET_IDLE_TIMEOUT";
+inline constexpr const char* IdleTimeoutTimeoutHandler = "IdleTimeout.timeout_handler";
+inline constexpr const char* IdleTimeoutHandleSyncPrintTime = "IdleTimeout.handle_sync_print_time";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
     ProbeCommandHelperCmdQUERYPROBE, ProbeCommandHelperCmdPROBE, ProbeCommandHelperCmdPROBECALIBRATE, ProbeCommandHelperCmdPROBEACCURACY,
     ProbeCommandHelperCmdZOFFSETAPPLYPROBE, HomingViaProbeHelperHandleMcuIdentify, HomingViaProbeHelperHandleHomingMoveBegin, HomingViaProbeHelperHandleHomingMoveEnd,
-    HomingViaProbeHelperHandleHomeRailsBegin, HomingViaProbeHelperHandleHomeRailsEnd, HomingViaProbeHelperHandleCommandError, ProbeSessionHelperHandleCommandError };
+    HomingViaProbeHelperHandleHomeRailsBegin, HomingViaProbeHelperHandleHomeRailsEnd, HomingViaProbeHelperHandleCommandError, ProbeSessionHelperHandleCommandError,
+    GCodeMoveHandleReady, GCodeMoveHandleShutdown, GCodeMoveResetLastPosition, GCodeMoveHandleActivateExtruder, GCodeMoveHandleHomeRailsEnd, GCodeMoveCmdG1,
+    GCodeMoveCmdG20, GCodeMoveCmdG21, GCodeMoveCmdM82, GCodeMoveCmdM83, GCodeMoveCmdG90, GCodeMoveCmdG91, GCodeMoveCmdG92, GCodeMoveCmdM220, GCodeMoveCmdM221,
+    GCodeMoveCmdSETGCODEOFFSET, GCodeMoveCmdSAVEGCODESTATE, GCodeMoveCmdRESTOREGCODESTATE, GCodeMoveCmdM114, GCodeMoveCmdGETPOSITION, ManualProbeInit,
+    ManualProbeCmdMANUALPROBE, ManualProbeCmdZENDSTOPCALIBRATE, ManualProbeCmdZOFFSETAPPLYENDSTOP, ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, IdleTimeoutInit,
+    IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime };
 }  // namespace ph::kc::lbl

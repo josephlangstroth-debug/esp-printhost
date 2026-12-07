@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The motion track's rows and hooks of the factory table (contract 4.3, D3). The skeleton lands the empty body; the motion track fills it.
 #include "force_move_impl.h"
+#include "gcode_move_impl.h"
 #include "homing_impl.h"
+#include "idle_timeout_impl.h"
+#include "manual_probe_impl.h"
 #include "motion_report_impl.h"
 #include "probe_impl.h"
 #include "query_endstops_impl.h"
@@ -17,6 +20,9 @@ void register_motion_factories(FactoryTable& t) {
     t.add({"query_endstops", UnitStatus::Implemented, query_endstops_load_config, nullptr, "QueryEndstops"});
     t.add({"homing", UnitStatus::Implemented, homing_load_config, nullptr, "PrinterHoming"});
     t.add({"probe", UnitStatus::Implemented, probe_load_config, nullptr, "PrinterProbe"});
+    t.add({"gcode_move", UnitStatus::Implemented, gcode_move_load_config, nullptr, "GCodeMove"});
+    t.add({"manual_probe", UnitStatus::Stub, manual_probe_load_config, nullptr, "ManualProbe"});
+    t.add({"idle_timeout", UnitStatus::Implemented, idle_timeout_load_config, nullptr, "IdleTimeout"});
 }
 
 }  // namespace ph::kc
