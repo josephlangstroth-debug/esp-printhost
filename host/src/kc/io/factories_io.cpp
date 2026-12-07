@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The io track's rows and hooks of the factory table (contract 4.3, D3): the heaters row and the thermal sensor rows of contract 6.3 (Changes 17 (b) for the unit
-// texts), the heater_bed row and the verify_heater and pid_calibrate rows. The rows of the fans, output pins, adxl345 and the TMC drivers are added by the tasks that port them.
+// texts), the heater_bed row and the verify_heater and pid_calibrate rows. The rows of the fans, adxl345 and the TMC drivers are added by the tasks that port them.
 #include <ph/kc/module.h>
 #include "adc_temperature.h"
 #include "heater.h"
 #include "heater_checks.h"
 #include "heaters.h"
+#include "output_pin.h"
 #include "sensors.h"
 #include "temperature_sensors.h"
 
@@ -30,6 +31,7 @@ void register_io_factories(FactoryTable& t) {
     t.add(FactoryEntry{"verify_heater", UnitStatus::Implemented, nullptr, &heater_check_load_config_prefix, "HeaterCheck"});
     t.add(FactoryEntry{"heater_bed", UnitStatus::Implemented, &heater_bed_load_config, nullptr, "PrinterHeaterBed"});
     t.add(FactoryEntry{"pid_calibrate", UnitStatus::Stub, &pid_calibrate_load_config, nullptr, "PIDCalibrate"});
+    t.add(FactoryEntry{"output_pin", UnitStatus::Implemented, nullptr, &output_pin_load_config_prefix, "PrinterOutputPin"});
 }
 
 }  // namespace ph::kc
