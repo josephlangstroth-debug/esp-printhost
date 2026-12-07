@@ -2,14 +2,19 @@
 // McuModel (contract 4.12): MCU.__init__ (mcu.py:550-616), the handler registrations, _mcu_identify (mcu.py:656-675, 799-826), the firmware
 // constants and the clock arithmetic of the config API. The body of each handler that a later task fills is a lambda in the constructor, so
 // that the private state it reaches needs no header change.
+#include <ph/cfg/crc32.h>
 #include <ph/cfg/modules.h>
 #include <ph/gcode_rt/py_num.h>
+#include <ph/kc/cmdenc.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_mcu.h>
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/pyval.h>
+#include <cstdint>
+#include <functional>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +41,18 @@ std::vector<std::string> split_commas(const std::string& text) {
     }
     out.push_back(text.substr(from));
     return out;
+}
+
+// "Unknown value '<v>' in enumeration '<e>'" (msgproto's enumeration_error text) into its two fields; false for any other text
+bool split_enum_error(const std::string& text, std::string& enum_name, std::string& enum_value) {
+    static const std::string head = "Unknown value '";
+    static const std::string mid = "' in enumeration '";
+    if (text.compare(0, head.size(), head) != 0 || text.back() != '\'') return false;
+    size_t at = text.rfind(mid);
+    if (at == std::string::npos || at < head.size()) return false;
+    enum_value = text.substr(head.size(), at - head.size());
+    enum_name = text.substr(at + mid.size(), text.size() - 1 - (at + mid.size()));
+    return true;
 }
 
 }  // namespace
@@ -94,7 +111,60 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
             });
         }
     });
-    printer_.register_event_handler("klippy:connect", lbl::MCUConnect, [](const EventArgs&) {});            // U.6
+    printer_.register_event_handler("klippy:connect", lbl::MCUConnect, [this](const EventArgs&) {
+        // MCU._connect in file mode. _send_get_config (mcu.py:717-722) looks up both formats of the query and, in file mode, answers
+        // {is_config 0, move_count 500, crc 0} without sending (a lookup that fails is the first thing that can throw)
+        static const int kFileModeMoveCount = 500;
+        auto send_get_config = [this] {
+            lookup_query_command("get_config", "config is_config=%c crc=%u is_shutdown=%c move_count=%hu");
+            return kFileModeMoveCount;
+        };
+        // one line of config or init: SerialReader.send is create_command then raw_send(cmd, 0, 0, default queue) (serialhdl.py:256-258)
+        auto send_line = [this](const std::string& line) {
+            McuMsg msg;
+            std::string err;
+            if (!CommandEncoder(dict_).create_command(line, msg.bytes, &err)) {
+                std::string enum_name, enum_value;
+                if (split_enum_error(err, enum_name, enum_value)) {   // msgproto.enumeration_error
+                    if (enum_name == "pin") throw ConfigError("Pin '" + enum_value + "' is not a valid pin name on mcu '" + name_ + "'");
+                    throw EnumerationError(err, enum_name, enum_value);
+                }
+                throw ProtocolError("mcu '" + name_ + "': " + err);
+            }
+            sink_->send(msg);   // cq 0, min_clock = req_clock = notify_id = 0, from_python
+        };
+        // MCU._send_config(None)
+        auto send_config = [this, &send_line] {
+            // `for cb in self._config_callbacks` runs over the live list (mcu.py:678-679): by index, the size re-read each pass, and the function
+            // copied first (a callback that registers another one may reallocate the list under the running function)
+            for (size_t i = 0; i < config_callbacks_.size(); i++) {
+                std::function<void()> cb = config_callbacks_[i];
+                cb();
+            }
+            config_cmds_.insert(config_cmds_.begin(), "allocate_oids count=" + std::to_string(oid_count_));
+            // pin names are resolved in the config, restart and init lists, in that order (a reserved or aliased pin throws the library's PinError)
+            translate_errors([this] {
+                ph::cfg::PinResolver& resolver = printer_.pins().get_pin_resolver(name_);
+                for (std::vector<std::string>* list : {&config_cmds_, &restart_cmds_, &init_cmds_})
+                    for (std::string& cmd : *list) cmd = resolver.update_command(cmd);
+            });
+            std::string joined;
+            for (size_t i = 0; i < config_cmds_.size(); i++) {
+                if (i != 0) joined += "\n";
+                joined += config_cmds_[i];
+            }
+            const uint32_t crc = ph::cfg::crc32_update(0, joined.data(), joined.size());
+            add_config_cmd("finalize_config crc=" + std::to_string(crc));   // appended after the rewrite: not resolved, not in the checksum
+            for (const std::string& line : config_cmds_) send_line(line);
+            for (const std::string& line : init_cmds_) send_line(line);
+        };
+        send_get_config();                    // is_config is 0: not configured yet
+        send_config();
+        const int move_count = send_get_config();
+        if (move_count < reserved_move_slots_) throw McuError("Too few moves available on MCU '" + name_ + "'");
+        steppersync_ = std::make_unique<chelper::StepperSync>(sink_queue_->raw(), stepqueues_, move_count - reserved_move_slots_);
+        steppersync_->set_time(0.0, mcu_freq_);
+    });
     printer_.register_event_handler("klippy:shutdown", lbl::MCUShutdown, [](const EventArgs&) {
         throw NotPortedError(lbl::MCUShutdown, 4);
     });
@@ -105,6 +175,21 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
 }
 
 const std::string& McuModel::name() const { return name_; }
+
+// ---- config API (mcu.py:850-860, 960-965) ----
+
+int McuModel::create_oid() { return oid_count_++; }
+
+void McuModel::register_config_callback(std::function<void()> cb) { config_callbacks_.push_back(std::move(cb)); }
+
+// is_init wins over on_restart
+void McuModel::add_config_cmd(std::string cmd, bool is_init, bool on_restart) {
+    if (is_init) init_cmds_.push_back(std::move(cmd));
+    else if (on_restart) restart_cmds_.push_back(std::move(cmd));
+    else config_cmds_.push_back(std::move(cmd));
+}
+
+void McuModel::request_move_queue_slot() { reserved_move_slots_++; }
 
 const Dictionary& McuModel::dictionary() const { return dict_; }
 
