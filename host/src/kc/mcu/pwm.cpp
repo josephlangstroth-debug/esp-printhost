@@ -48,7 +48,7 @@ void McuPwm::build_config() {
         pwm_max_ = mcu_.get_constant_float("PWM_MAX");
         mcu_.request_move_queue_slot();
         oid_ = mcu_.create_oid();
-        // the %d of a float truncates
+        // the %d of a real number truncates
         mcu_.add_config_cmd("config_pwm_out oid=" + std::to_string(oid_) + " pin=" + pin_ + " cycle_ticks=" + std::to_string(cycle_ticks) +
                             " value=" + std::to_string(pynum::py_int(start_value_ * pwm_max_)) +
                             " default_value=" + std::to_string(pynum::py_int(shutdown_value_ * pwm_max_)) + " max_duration=" + std::to_string(mdur_ticks));

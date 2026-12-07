@@ -202,7 +202,7 @@ private:
     int oid_ = -1;                                           // None until _build_config
     std::string pin_;                                        // pin_params['pin']
     int invert_;                                             // pin_params['invert'] (0 or 1)
-    double start_value_;                                     // float(invert); setup_start_value inverts and clamps to [0, 1]
+    double start_value_;                                     // real(invert); setup_start_value inverts and clamps to [0, 1]
     double shutdown_value_;
     int64_t last_clock_ = 0;
     double pwm_max_ = 0.;
