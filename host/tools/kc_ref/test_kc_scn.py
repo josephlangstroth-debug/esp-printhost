@@ -72,6 +72,10 @@ class ValidateTests(ScnCase):
     def test_c00_valid(self):
         self.assertEqual(run(['validate', os.path.join(SCN, 'c', 'c00.json')])[0], 0)
 
+    def test_c01_to_c04_valid(self):
+        for sid in ('c01', 'c02', 'c03', 'c04'):
+            self.assertEqual(run(['validate', os.path.join(SCN, 'c', sid + '.json')])[0], 0, sid)
+
     def test_oversize_chunk(self):
         s = self.scenario(id='big', chunks=[{'at': 0.0, 'gcode': 'G' * 4096 + '\n'}])
         self.assertEqual(len(s['chunks'][0]['gcode'].encode()), 4097)
@@ -99,6 +103,16 @@ class ValidateTests(ScnCase):
         self.assertEqual(self.validate(self.scenario(id='x1', channels=['m', 'q'])), 2)
         self.assertIn('kc_scn: x1: ', self.err)
         self.assertIn("channel 'q'", self.err)
+
+    def test_per_1000_steps_must_be_zero(self):
+        self.assertEqual(self.validate(self.scenario(id='p1', cost={'per_command_ms': 0.0, 'per_1000_steps_ms': 0.5})), 2)
+        self.assertIn('cost.per_1000_steps_ms must be 0: the knob is inert (amendment 90)', self.err)
+        self.assertIn('kc_scn: p1: ', self.err)
+        self.assertEqual(self.validate(self.scenario(id='p2', cost={'per_command_ms': 2.0, 'per_1000_steps_ms': 0})), 0)
+
+    def test_cfg_and_obj_are_channels(self):
+        self.assertEqual(kc_scn.CHANNELS, ('m', 'm2', 'k', 's', 'e', 't', 'cfg', 'obj'))
+        self.assertEqual(self.validate(self.scenario(id='x3', channels=['m', 'e', 'cfg', 'obj'])), 0)
 
     def test_eof_before_last_chunk(self):
         s = self.scenario(id='x2', chunks=[{'at': 0.0, 'gcode': 'G90\n'}, {'at': 1.0, 'gcode': 'G91\n'}], eof_at=0.5)

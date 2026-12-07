@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <set>
+#include <stdexcept>
 
 namespace ph::kc {
 namespace {
@@ -224,5 +225,12 @@ bool Dictionary::config_num(std::string_view name, double& out) const {
     out = it->second;
     return true;
 }
+
+// The five declarations of contract 4.12 (plan 2): throwing stubs in the skeleton, defined by the mcu track (HO-2).
+bool Dictionary::config_str(std::string_view, std::string&) const { throw std::logic_error("Dictionary::config_str: HO-2"); }
+const std::vector<std::pair<std::string, std::string>>& Dictionary::constants() const { throw std::logic_error("Dictionary::constants: HO-2"); }
+bool Dictionary::enum_exists(std::string_view) const { throw std::logic_error("Dictionary::enum_exists: HO-2"); }
+bool Dictionary::enum_key_exact(std::string_view, int64_t, std::string&) const { throw std::logic_error("Dictionary::enum_key_exact: HO-2"); }
+const std::map<std::string, int64_t, std::less<>>* Dictionary::enumeration(std::string_view) const { throw std::logic_error("Dictionary::enumeration: HO-2"); }
 
 }  // namespace ph::kc

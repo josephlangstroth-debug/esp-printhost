@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <map>
+#include <stdexcept>
 
 namespace ph::kc {
 
@@ -15,12 +16,29 @@ struct VirtualPoller::Impl {
     Feed* feed;
     FdId feed_fd;
     bool round_ms = false;
+    bool limited = false;
+    double limit = 0.0;
     std::map<FdId, std::pair<bool, bool>> regs;     // fd -> (in, out)
     std::atomic<bool> woken{false};
     Impl(VirtualClock& c, Feed* f, FdId fd) : clock(c), feed(f), feed_fd(fd) {}
-    bool feed_registered_in() const {
+    // the feed descriptor's registration: 0 = not registered, 1 = registered without the in flag, 2 = registered for reading
+    int feed_registration() const {
         auto it = regs.find(feed_fd);
-        return it != regs.end() && it->second.first;
+        return it == regs.end() ? 0 : it->second.first ? 2 : 1;
+    }
+    // reports the feed fd at time t as poll(2) would: readable data only with the in flag, the hang-up once the end of input is reached (unread data
+    // or not) whatever the flags
+    void report_feed(double t, std::vector<PollEvent>& out) const {
+        int reg = feed_registration();
+        if (!feed || reg == 0) return;
+        bool in = reg == 2 && feed->readable(t);
+        bool hup = feed->eof_reached(t);
+        if (in || hup) out.push_back(PollEvent{feed_fd, in, false, hup});
+    }
+    // moves the clock to t, or throws before it moves when t lies above the limit
+    void advance(double t) {
+        if (limited && t > limit) throw std::runtime_error("virtual time limit");
+        clock.advance_to(t);
     }
 };
 
@@ -28,6 +46,7 @@ VirtualPoller::VirtualPoller(VirtualClock& clock, Feed* feed, FdId feed_fd) : im
 VirtualPoller::~VirtualPoller() = default;
 
 void VirtualPoller::set_feed_rounding_ms(bool on) { impl_->round_ms = on; }
+void VirtualPoller::set_limit(double max_virtual) { impl_->limited = true; impl_->limit = max_virtual; }
 void VirtualPoller::add(FdId fd, bool in, bool out) { impl_->regs[fd] = {in, out}; }
 void VirtualPoller::modify(FdId fd, bool in, bool out) { impl_->regs[fd] = {in, out}; }
 void VirtualPoller::remove(FdId fd) { impl_->regs.erase(fd); }
@@ -39,8 +58,7 @@ void VirtualPoller::wait(int timeout_ms, std::vector<PollEvent>& out) {
     // rule 1: a pending wake or a readable registered feed fd is reported with no time passing
     size_t before = out.size();
     if (s.woken.exchange(false)) out.push_back(PollEvent{kAsyncFd, true, false, false});
-    if (s.feed && s.feed_registered_in() && s.feed->readable(now))
-        out.push_back(PollEvent{s.feed_fd, s.feed->readable(now), false, s.feed->at_eof(now)});
+    s.report_feed(now, out);
     if (out.size() != before) return;
     // rule 2
     if (timeout_ms <= 0) return;
@@ -48,12 +66,11 @@ void VirtualPoller::wait(int timeout_ms, std::vector<PollEvent>& out) {
     double end = now + timeout_ms / 1000.0;
     double a = s.feed ? s.feed->next_arrival(now) : kNever;
     if (now < a && a <= end) {
-        s.clock.advance_to(s.round_ms ? now + std::ceil((a - now) * 1000.) / 1000.0 : a);
-        double t = s.clock.monotonic();
-        if (s.feed_registered_in()) out.push_back(PollEvent{s.feed_fd, s.feed->readable(t), false, s.feed->at_eof(t)});
+        s.advance(s.round_ms ? now + std::ceil((a - now) * 1000.) / 1000.0 : a);
+        s.report_feed(s.clock.monotonic(), out);
         return;
     }
-    s.clock.advance_to(end);
+    s.advance(end);
 }
 
 }  // namespace ph::kc

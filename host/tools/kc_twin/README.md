@@ -10,7 +10,7 @@ It runs in the noble sandbox only (cffi, glibc 2.39, CPython 3.12.3). Never run 
 ## Usage
 
 ```
-host/tools/kc_ref/kc_noble.sh --name s2-p1-twin --cpus 4 --time 25 --fetch out/twin:host/test/kc/tape -- \
+host/tools/kc_ref/kc_noble.sh --name s2-p1-twin --cpus 4 --time 25 --fetch out/twin:$PWD/host/test/kc/tape -- \
   'python3 host/tools/kc_twin/twin_gen.py --kin extruder_pa --flips on --cases 2000 --seed 7 --out $KC_WORK/out/twin'
 ```
 
@@ -79,7 +79,7 @@ The tape proxy, the block splitter (`msgproto.py:243-262`) and the hex-float wri
 * (a) the twin's hex-float writer formats `0.5, -0.0, inf, nan, 6.0` as the five fixed lines of P0.4's `test_hexfloat`;
 * (b) a fixed three-case call sequence (one case per kinematics, no random numbers) logged through the twin's proxy equals the committed
   `golden/proxy3.tape.jsonl` byte for byte. The golden changes only by a reviewed edit; regenerate it with
-  `kc_noble.sh --name s2-p1-t17g --time 5 --fetch golden:host/tools/kc_twin/golden -- 'mkdir -p $KC_WORK/golden && python3 host/tools/kc_twin/twin_gen.py --write-golden $KC_WORK/golden/proxy3.tape.jsonl'`
+  `kc_noble.sh --name s2-p1-t17g --time 5 --fetch golden:$PWD/host/tools/kc_twin/golden -- 'mkdir -p $KC_WORK/golden && python3 host/tools/kc_twin/twin_gen.py --write-golden $KC_WORK/golden/proxy3.tape.jsonl'`
   and read it against contract 4.1.
 
 The self-test also runs 40 cases of seed 1 twice for every `(kin, flips)` and asserts identical files, the five-key header (with the

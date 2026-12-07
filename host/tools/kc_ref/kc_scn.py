@@ -16,6 +16,10 @@ chunk per line of its text; gen_r2f and gen_cost keep the chunks as loaded.
 
 A generated scenario drops `expect.class_sizes` of its base (the variant has its own sizes); `expect.end` is kept.
 
+`config.autosave` (contract 5.8) is optional under any config kind: a list of at most 20 objects with exactly the non-empty string keys
+`section`, `option` and `value` (the first two without `#`, `[`, `]`, `=` or a newline, the value without a newline); a problem is reported as
+`config.autosave[<i>] <what>`. render_autosave(items) is the text of the SAVE_CONFIG block that kc_ref.build_pi appends to the private printer.cfg.
+
 Exit codes: 0 ok; 2 invalid scenario, bad usage or unreadable input (message `kc_scn: <id>: <reason>` on stderr).
 """
 import argparse
@@ -25,9 +29,13 @@ import math
 import os
 import sys
 
-CHANNELS = ('m', 'm2', 'k', 's', 'e', 't')
+CHANNELS = ('m', 'm2', 'k', 's', 'e', 't', 'cfg', 'obj')
 ENDS = ('eof_restart', 'error_exit', 'limit')
 KINDS = ('owner', 'file')
+AUTOSAVE_MAX = 20       # items of config.autosave (contract 5.8)
+AUTOSAVE_KEYS = ('section', 'option', 'value')
+AUTOSAVE_HEADER = ('\n#*# <---------------------- SAVE_CONFIG ---------------------->\n'
+                   '#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n')    # Klipper configfile.py AUTOSAVE_HEADER
 REQUIRED = ('id', 'title', 'config', 'dict', 'ready_to_feed', 'chunks', 'eof_at', 'cost', 'channels', 'expect')
 CHUNK_LIMIT = 4096      # a chunk must be under this many bytes unless the scenario sets "split_test": true (SPEC 5.3.2)
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
@@ -47,6 +55,49 @@ def _num(v):
 def _read_text(path):
     with open(path, encoding='utf-8', newline='') as f:     # exact bytes: a feed must not be re-lined
         return f.read()
+
+
+def _check_autosave(items):
+    """The first problem of a `config.autosave` value (contract 5.8) as a string, or None."""
+    if not isinstance(items, list):
+        return 'config.autosave must be a list'
+    for i, it in enumerate(items):
+        pre = 'config.autosave[%d]' % i
+        if i >= AUTOSAVE_MAX:
+            return '%s is beyond the limit of %d items' % (pre, AUTOSAVE_MAX)
+        if not isinstance(it, dict):
+            return '%s is not an object' % pre
+        for k in AUTOSAVE_KEYS:
+            if k not in it:
+                return '%s is missing key %s' % (pre, k)
+        for k in it:
+            if k not in AUTOSAVE_KEYS:
+                return '%s has an unexpected key %s' % (pre, k)
+        for k in AUTOSAVE_KEYS:
+            v = it[k]
+            if not isinstance(v, str):
+                return '%s %s is not a string' % (pre, k)
+            if not v:
+                return '%s %s is empty' % (pre, k)
+            if k == 'value':
+                if '\n' in v:
+                    return '%s value must not hold a newline' % pre
+            elif any(ch in v for ch in '#[]=\n'):
+                return '%s %s must not hold #, [, ], = or a newline' % (pre, k)
+    return None
+
+
+def render_autosave(items):
+    """The SAVE_CONFIG block of `items` (contract 5.8; Klipper configfile.py:239-243 and 352-362): the header, then the sections in
+    first-appearance order, each as `#*# [section]` and its `#*# option = value` lines in list order; a `#*#` line between two sections
+    and nothing after the last one."""
+    sections = {}
+    for it in items:
+        sections.setdefault(it['section'], []).append(it)
+    parts = []
+    for sec, its in sections.items():
+        parts.append('#*# [%s]\n' % sec + ''.join('#*# %s = %s\n' % (it['option'], it['value']) for it in its))
+    return AUTOSAVE_HEADER + '#*#\n'.join(parts)
 
 
 def _check(d, stem, scn_dir):
@@ -69,6 +120,10 @@ def _check(d, stem, scn_dir):
             return 'config.kind file needs a path'
         if not os.path.isfile(os.path.join(ROOT, p)):
             return 'config path %s does not exist' % p
+    if 'autosave' in cfg:
+        why = _check_autosave(cfg['autosave'])
+        if why:
+            return why
     if not isinstance(d['dict'], str) or not d['dict']:
         return 'dict is not a dictionary id'
     if 'rpi_dict' in d and (not isinstance(d['rpi_dict'], str) or not d['rpi_dict']):
@@ -118,6 +173,8 @@ def _check(d, stem, scn_dir):
     for k in ('per_command_ms', 'per_1000_steps_ms'):
         if not _num(cost.get(k)) or cost[k] < 0:
             return 'cost.%s is not a number >= 0' % k
+        if k == 'per_1000_steps_ms' and cost[k] != 0:        # I5: no run ever got a step count back from the helper (amendment 90)
+            return 'cost.per_1000_steps_ms must be 0: the knob is inert (amendment 90)'
     ch = d['channels']
     if not isinstance(ch, list):
         return 'channels is not a list'

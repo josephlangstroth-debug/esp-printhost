@@ -7,7 +7,8 @@
 #       -- '<command run under sh inside the sandbox>'
 #
 # What it does (run from anywhere; the worktree is the one that holds this script):
-#   1. on the cluster: mkdir -p /shared/home/hpc/ratos-esp/kc/work/<name>/{src,pi,out}
+#   1. on the cluster: mkdir -p /shared/home/hpc/ratos-esp/kc/work/<name>/{src,pi,out} and touch <work>/pi/.kc_noble_home (the marker that
+#      kc_ref.py's build_pi requires before it wipes /home/pi: PH8)
 #   2. rsyncs host/tools/kc_ref host/tools/kc_cmp host/tools/kc_num host/tools/kc_g3 host/tools/kc_twin host/test/kc (excluding out/) and every
 #      --sync PATH (relative to the worktree root) to <work>/src. A path that does not exist in the worktree yet is skipped (its stale copy
 #      on the cluster is removed), so the call works before the other tracks have created their directories.
@@ -16,8 +17,9 @@
 #      from <work>/pi (parallel runs never share save_variables files), PATH=<KC_INPUTS>/venv/bin:/usr/bin:/bin, PYTHONDONTWRITEBYTECODE=1,
 #      cwd = <work>/src. Environment inside: KC_SRC=<work>/src (the copy root: files at $KC_SRC/host/...), KC_WORK=<work>, KC_INPUTS.
 #   4. rsyncs each --fetch pair back: REMOTE_REL is RELATIVE TO $KC_WORK (never to the copy root; a job that generates repo files writes
-#      them below $KC_WORK/<dir> and the caller fetches <dir>:host/...), LOCAL_DIR is the directory (relative to the current directory) that
-#      receives the directory's contents. Files are never deleted in LOCAL_DIR.
+#      them below $KC_WORK/<dir> and the caller fetches <dir>:host/...), LOCAL_DIR is the directory that receives the directory's
+#      contents and must be an ABSOLUTE path (a relative one exits 2: `kc_noble: --fetch LOCAL_DIR must be absolute`; write "$ROOT/<dir>"
+#      or "$PWD/<dir>"). Files are never deleted in LOCAL_DIR.
 # KC_INPUTS defaults to /shared/home/hpc/ratos-esp/kc/inputs (created by kc_ref/setup_inputs.sh); while $KC_INPUTS/venv is absent the R4 kit
 # /shared/home/hpc/ratos-esp/s2u (venv/, klipper/) is used instead, and the script says so on stderr.
 # Exit code = the command's (a failed fetch after a successful command exits 1). Output goes to the terminal.
@@ -54,6 +56,7 @@ for pair in ${FETCH[@]+"${FETCH[@]}"}; do
 	case $pair in *:*) ;; *) echo "kc_noble: --fetch '$pair' is not REMOTE_REL:LOCAL_DIR" >&2; usage ;; esac
 	rel_ok "${pair%%:*}" || { echo "kc_noble: --fetch '$pair': REMOTE_REL is relative to \$KC_WORK, no leading / and no .." >&2; usage; }
 	[ -n "${pair#*:}" ] || { echo "kc_noble: --fetch '$pair': LOCAL_DIR is empty" >&2; usage; }
+	case ${pair#*:} in /*) ;; *) echo "kc_noble: --fetch LOCAL_DIR must be absolute" >&2; usage ;; esac
 done
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -64,7 +67,7 @@ KC_INPUTS=${KC_INPUTS:-$S/kc/inputs}
 SSH="ssh -o BatchMode=yes"
 
 # 1. work directories; the same call tells whether $KC_INPUTS holds the venv
-HAVE=$($SSH $H "mkdir -p $W/src $W/pi $W/out && { [ -d $KC_INPUTS/venv ] && echo yes || echo no; }") || die "cannot reach $H or create $W"
+HAVE=$($SSH $H "mkdir -p $W/src $W/pi $W/out && touch $W/pi/.kc_noble_home && { [ -d $KC_INPUTS/venv ] && echo yes || echo no; }") || die "cannot reach $H or create $W"
 if [ "$HAVE" != yes ]; then
 	echo "kc_noble: $KC_INPUTS/venv is absent (setup_inputs.sh has not run); using the R4 kit $S/s2u as KC_INPUTS" >&2
 	KC_INPUTS=$S/s2u

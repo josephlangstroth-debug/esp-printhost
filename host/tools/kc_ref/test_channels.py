@@ -30,7 +30,7 @@ BARE_CFG = 'host/test/kc/configs/bare1.kcfg'
 SKR2 = os.path.join(KC_INPUTS, 'dict', 'skr2.dict')
 LINUX = os.path.join(KC_INPUTS, 'dict', 'linux.dict')
 ALL_SIX = 'm,m2,k,s,e,t'
-E_KINDS = {'load_object', 'timer', 'event_handler', 'send_event', 'gcode_cmd', 'shutdown'}
+E_KINDS = {'load_object', 'timer', 'event_handler', 'send_event', 'gcode_cmd', 'shutdown', 'load_hit', 'add_object', 'invoke', 'config_end'}
 NOT_REPLAYABLE = ('stepcompress_extract_old', 'trapq_extract_old', 'serialqueue_get_stats')
 PREAMBLE = 'G90\nSET_KINEMATIC_POSITION X=0 Y=0 Z=0\n'
 
@@ -182,7 +182,8 @@ class Channels(unittest.TestCase):
         self.assertEqual(r.returncode, 3, r.stderr[-2000:])
         self.assertIn('unsupported status value type set at gcode.bad', r.stderr)
         d = os.path.join(out, 'm01')
-        for f in ('k.jsonl', 's.jsonl', 'e.jsonl', 'm.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp', 'e.jsonl.tmp'):
+        for f in ('k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl', 'objects.jsonl', 'm.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp', 'e.jsonl.tmp', 'settings.jsonl.tmp',
+                  'objects.jsonl.tmp'):
             self.assertFalse(os.path.exists(os.path.join(d, f)), f)          # a failed run leaves no channel file
 
     def test_e_channel_kinds(self):
@@ -191,11 +192,15 @@ class Channels(unittest.TestCase):
         self.assertEqual([r['i'] for r in e], list(range(len(e))))
         self.assertLessEqual({r['ev'] for r in e}, E_KINDS)
         first_load = next(k for k, r in enumerate(e) if r['ev'] == 'load_object')
-        self.assertEqual({r['ev'] for r in e[:first_load]}, {'timer', 'event_handler', 'gcode_cmd'})   # Printer and GCodeDispatch build first
+        # Printer and GCodeDispatch build first; the early objects are added through add_object, and a load_hit is a call for a section that
+        # is already there
+        self.assertLessEqual({r['ev'] for r in e[:first_load]}, {'timer', 'event_handler', 'gcode_cmd', 'add_object', 'load_hit'})
         self.assertEqual((e[first_load]['name'], e[first_load]['by']), ('error_mcu', 'MCU.__init__'))
         shapes = {'load_object': ['i', 'ev', 'name', 'module', 'by'], 'timer': ['i', 'ev', 'op', 'owner', 'wake'],
                   'event_handler': ['i', 'ev', 'event', 'owner'], 'send_event': ['i', 'ev', 'event', 'handlers'],
-                  'gcode_cmd': ['i', 'ev', 'op', 'cmd', 'owner'], 'shutdown': ['i', 'ev', 'msg']}
+                  'gcode_cmd': ['i', 'ev', 'op', 'cmd', 'owner'], 'shutdown': ['i', 'ev', 'msg'],
+                  'load_hit': ['i', 'ev', 'name', 'by'], 'add_object': ['i', 'ev', 'name', 'by'], 'invoke': ['i', 'ev', 'event', 'owner'],
+                  'config_end': ['i', 'ev', 'k']}
         for r in e:
             self.assertEqual(list(r), shapes[r['ev']], r)
         self.assertNotIn(b'kc_harness', read_bytes(os.path.join(self.d, 'e.jsonl')))
@@ -217,7 +222,8 @@ class Channels(unittest.TestCase):
     def test_channels_do_not_change_m_or_t(self):
         full, full2, mt = (self.runs[n][1] for n in ('full', 'full2', 'mt'))
         self.assertEqual(sorted(os.listdir(mt)), ['m.jsonl', 'meta.json', 'raw.serial', 't.tape.jsonl'])
-        self.assertEqual(sorted(os.listdir(full)), ['e.jsonl', 'k.jsonl', 'm.jsonl', 'meta.json', 'raw.serial', 's.jsonl', 't.tape.jsonl'])
+        self.assertEqual(sorted(os.listdir(full)), ['e.jsonl', 'k.jsonl', 'm.jsonl', 'meta.json', 'objects.jsonl', 'raw.serial', 's.jsonl', 'settings.jsonl',
+                                                    't.tape.jsonl'])
         for f in ('t.tape.jsonl',):
             self.assertEqual(read_bytes(os.path.join(full, f)), read_bytes(os.path.join(mt, f)), f)
             self.assertEqual(read_bytes(os.path.join(full, f)), read_bytes(os.path.join(full2, f)), f)
@@ -225,7 +231,7 @@ class Channels(unittest.TestCase):
         # the files are compared as kc_cmp does, class by class in arrival order; the C classes and S are the same record for record
         for other in (mt, full2):
             self.assertEqual(canon_m(os.path.join(full, 'm.jsonl')), canon_m(os.path.join(other, 'm.jsonl')))
-        for f in ('k.jsonl', 's.jsonl', 'e.jsonl'):                       # and the three channels repeat byte for byte
+        for f in ('k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl', 'objects.jsonl'):      # and the channels repeat byte for byte
             self.assertEqual(read_bytes(os.path.join(full, f)), read_bytes(os.path.join(full2, f)), f)
 
     def test_tape_has_no_nonreplayable_rows(self):
@@ -368,7 +374,8 @@ class Rerun(unittest.TestCase):
         r = run_ref(W1, out, '--channels', ALL_SIX)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         d = os.path.join(out, 'w1')
-        self.assertEqual(sorted(f for f in os.listdir(d) if f.endswith('.jsonl')), ['e.jsonl', 'k.jsonl', 'm.jsonl', 'm2.jsonl', 's.jsonl', 't.tape.jsonl'])
+        self.assertEqual(sorted(f for f in os.listdir(d) if f.endswith('.jsonl')),
+                         ['e.jsonl', 'k.jsonl', 'm.jsonl', 'm2.jsonl', 'objects.jsonl', 's.jsonl', 'settings.jsonl', 't.tape.jsonl'])
         tape = jsonl(os.path.join(d, 't.tape.jsonl'))[1:]
         self.assertEqual({r.get('fn') for r in tape} & set(NOT_REPLAYABLE), set())          # motion_report.get_status ran with the tape muted
         self.assertEqual(sum(1 for r in tape if r.get('ev') == 'GLINE'), 2452)
@@ -376,7 +383,7 @@ class Rerun(unittest.TestCase):
         r = run_ref(W1, out, '--channels', 'm,t')
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         files = sorted(os.listdir(d))
-        for gone in ('k.jsonl', 's.jsonl', 'e.jsonl', 'm2.jsonl'):
+        for gone in ('k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl', 'objects.jsonl', 'm2.jsonl'):
             self.assertNotIn(gone, files)
         self.assertIn('m.jsonl', files)
         self.assertIn('t.tape.jsonl', files)

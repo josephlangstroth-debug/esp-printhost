@@ -86,7 +86,7 @@ some of them only after cluster work has run (and see the run1 rule below: addin
 - `g1.sh`: `stage_G1_recorded` (the lines `kc_ref_all: 28 ok, 0 failed` and `cnt != 28`).
 - `gchip.sh`: `GCH_TAPES=28` (line 16) and the QEMU set `GCH_QEMU_DEFAULT` (`w1 m01 m02 m03 m04 m05`).
 - `g2.sh`: `G2_MIN_M=20` (line 39).
-- `test_gate.sh`: the 42 stage lines of `all --dry-run` and the five stage lists.
+- `test_gate.sh`: the 53 stage lines of `all --dry-run` and the six stage lists.
 - `lib.sh`: `KC_GATES` and `KC_STAGES_G0` to `KC_STAGES_GCH` (lines 24 to 29); `kc_gate.sh`: the `--track` case (line 54) and the default prefixes.
 - `host/tools/kc_ref/test_corpus.py`: `IDS` (28, from `BARE` and `VARIANTS`).
 - `host/test/kc/acceptance.json` and the `refs.sha256` keys (every scenario has ref, tape and scenario keys).

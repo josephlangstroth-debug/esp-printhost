@@ -19,7 +19,7 @@
 # in the job. The decoded scripts are in $LOG/g2/<job>.sh and, under --dry-run, printed.
 #
 # Cluster directories (all below /shared/home/hpc/ratos-esp/kc/work, names carry the job prefix GP so two runs never share them):
-#   ${GP}g2-refs  the 27 scenarios of kc_ref_all.sh (w1 is G0's own, or the hand-off): <id>/{t.tape.jsonl,m.jsonl,meta.json,...}
+#   ${GP}g2-refs  the scenarios of kc_ref_all.sh but w1 (w1 is G0's own, or the hand-off): <id>/{t.tape.jsonl,m.jsonl,meta.json,...}
 #   ${GP}g2-run   the stage 2 replays: <id>/m.jsonl (normalised in place by the compare job), <id>.digest, <id>.err; a64/ for stage 5
 #   ${GP}g2-twin  the twin shards <kin>-<flips>-<seed>.{tape.jsonl,ref.m.jsonl,ref.digest,got.digest,err}, rep/ (replay output), a64/
 #
@@ -191,6 +191,7 @@ EOS
 IFS= read -r -d '' G2_T_SAN <<'EOS'
 cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON > ../san.cfg.log 2>&1 && ninja -C ../san kc_p1_tests kc_replay > ../san.ninja.log 2>&1 || { echo "san-build FAIL"; tail -n 12 ../san.ninja.log; exit 1; }
 cd ../san
+for e in kc_p1_tests kc_replay; do echo "asan-init $e $(nm $e | grep -c __asan_init)"; done
 for p in @UNITS@; do
 	./kc_p1_tests $p > u.$p.out 2>&1; r=$?
 	echo "san $p rc=$r $(tail -n 1 u.$p.out)"
@@ -330,7 +331,7 @@ stage_G2_build() {
 	# 2. the CPython hex-float golden that chanm_hexfloat_matches_cpython needs and nothing else generates (a missing file is a skip, exit 77,
 	# which is a failure here); removed first so that the file that is there afterwards is the job's
 	[ "${DRY:-0}" = 1 ] || rm -f "$hexf"
-	g2_spawn nb 1 hexf g2_nj "${GP}g2-hexf" --time 5 --fetch golden-num:host/test/kc/golden/num -- \
+	g2_spawn nb 1 hexf g2_nj "${GP}g2-hexf" --time 5 --fetch "golden-num:$ROOT/host/test/kc/golden/num" -- \
 		'python3 host/tools/kc_num/gen_streams.py hexfloat --seed 1 --n 100000 --out host/test/kc/golden/num/hexfloat-1.sha && rm -rf $KC_WORK/golden-num && cp -r host/test/kc/golden/num $KC_WORK/golden-num'
 	# 3. the plain build on jogewindows (musl) and the LTO twin on jogelab-vm (glibc; it reads /shared in stage 4)
 	g2_spawn bw 1 build g2_jt jogewindows "${GP}g2-build" "kc_replay kc_digest kc_p1_tests" "$G2_T_BUILD"
@@ -448,7 +449,7 @@ stage_G2_replay() {
 	else
 		g2_spawn nm 1 manifest g2_nj "${GP}g2-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm -- "$G2_T_MANIFEST"
 	fi
-	# 2. the reference runs of every scenario but w1: tapes and normalised reference channels (a fresh Klipper run, the 27 jobs of kc_ref_all.sh)
+	# 2. the reference runs of every scenario but w1: tapes and normalised reference channels (a fresh Klipper run, one job per scenario of kc_ref_all.sh)
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$G2_REFS" --skip w1 --jobs 4 --tag g2
 	elif [ "${KC_GATE_TEST:-}" = 1 ] && [ "${KC_G2_REUSE_REFS:-}" = 1 ]; then
@@ -511,6 +512,13 @@ stage_G2_replay() {
 			else
 				grep "^san-detail $n " "$f" | head -n 4 | sed 's/^/    /'
 				echo "g2 replay sanitizers $n [FAIL: '${line:-no line}']"
+			fi
+		done
+		for e in kc_p1_tests kc_replay; do   # GM12: a build without the ASan runtime would pass with clean output
+			if kc_asan_count_ok "$f" "$e"; then
+				echo "g2 replay sanitizers asan-init $e [ok]"
+			else
+				echo "g2 replay sanitizers $e [FAIL: no __asan_init in $e]"
 			fi
 		done
 		line=$(grep '^san replay w1 ' "$f" | head -n 1)

@@ -16,7 +16,11 @@
 #   e no RatOS   no generated or owner text under host/test/kc, no marker words in the kc paths
 #   f vendored   manifests, licence lines, shim directory
 #   g numerics   no float/pow/exp/log outside pynum; numerics_lint present or stubbed
-#   h blocking   wall-clock, blocking, switch_to, thread_local, unordered_ names confined to their files
+#   h blocking   wall-clock, blocking, switch_to, thread_local, unordered_ names confined to their files; catch (...) (also catch(...))
+#                outside host/src/kc/rt/ only with "kc: rethrows FiberKilled" on the line or in a comment-only line (the FiberKilled
+#                check); ESP-portability: no <iostream>, <fstream>, <filesystem>, std::cout, std::cerr, std::ifstream, std::ofstream
+#                (outside comment-only lines) in host/src/kc/{printer,chan,mcu,motion,io,misc,stubs} and host/include/ph/kc, whose
+#                PC-only headers run.h and fixed_hostenv.h are excluded
 #   i allow.json shape of the allow-list (an absent file passes); live-twin count stubbed
 #   j refs.sha256 shape of the reference manifest when present, else stubbed
 set -u
@@ -153,7 +157,8 @@ out=$(printf '%s\n' "$ALL" | grep -E '^host/test/kc/(ref|golden|tape|out|fuzz)(/
 # shellcheck disable=SC2086
 out=$(git grep -n -F -e 'gcode_macro RatOS' -e 'RATOS_' -e PRIME_BLOB HEAD -- host/include/ph/kc host/src/kc host/third_party/klipper_chelper \
 	host/third_party/klipper_libm host/test/kc host/tools/kc_ref host/tools/kc_cmp host/tools/kc_num host/tools/kc_g3 host/tools/kc_twin \
-	host/tools/kc_gate host/tools/spikes/kc_timing | sed 's/^HEAD://' | cut -d: -f1,2 || true)
+	host/tools/kc_gate host/tools/spikes/kc_timing host/tools/kc_gate.sh host/tools/kc_gen_dict.py host/cmake/kc.cmake host/cmake/kc \
+	| sed 's/^HEAD://' | cut -d: -f1,2 || true)
 [ -z "$out" ] || fail "e: RatOS marker words in $(printf '%s\n' "$out" | first)"
 out=$(printf '%s\n' "$ALL" | grep -E 'printer\.cfg$|RatOS\.cfg$|ratos-variables\.cfg$' || true)
 [ -z "$out" ] || fail "e: owner config files committed: $(printf '%s\n' "$out" | first)"
@@ -223,6 +228,16 @@ out=$(scan '(while|for) *\(.*monotonic\(\)' "^$RT/reactor\.cpp:")
 [ -z "$out" ] || fail "h: monotonic() loop outside reactor.cpp: $(printf '%s\n' "$out" | first)"
 out=$(scan '(^|[^A-Za-z0-9_])thread_local([^A-Za-z0-9_]|$)|std::rand' '^$^')
 [ -z "$out" ] || fail "h: thread_local or std::rand: $(printf '%s\n' "$out" | first)"
+# FiberKilled check: catch (...) swallows the fiber-kill exception unless it rethrows; the form without a space counts too
+COMMENT_ONLY='^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)'
+out=$(scan 'catch[[:space:]]*\(\.\.\.\)' "^$RT/|kc: rethrows FiberKilled|$COMMENT_ONLY")
+[ -z "$out" ] || fail "h: catch (...) without the FiberKilled rethrow marker: $(printf '%s\n' "$out" | first)"
+# ESP-portability: these directories and every kc header except the PC-only two compile for the ESP build of stage 4 (run/, replay/, codec/,
+# shim/ and the test tree are PC code)
+out=$(git grep -n -E '<iostream>|<fstream>|<filesystem>|std::cout|std::cerr|std::ifstream|std::ofstream' HEAD -- \
+	host/src/kc/printer host/src/kc/chan host/src/kc/mcu host/src/kc/motion host/src/kc/io host/src/kc/misc host/src/kc/stubs host/include/ph/kc \
+	':(exclude)host/include/ph/kc/run.h' ':(exclude)host/include/ph/kc/fixed_hostenv.h' | sed 's/^HEAD://' | grep -v -E "$COMMENT_ONLY" || true)
+[ -z "$out" ] || fail "h: ESP-portability: $(printf '%s\n' "$out" | first)"
 out=$(printf '%s\n' "$ALL" | grep -E '^host/(src|include/ph)/kc/(.*/)?chan_m\.cpp$' | while IFS= read -r p; do
 	show "$p" | grep -n 'unordered_' | sed "s|^|$p:|"
 done)

@@ -3,14 +3,14 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
 # shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
-# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (24 checks)
+# Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
 T=$(mktemp -d "${TMPDIR:-/tmp}/kc-gate-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 export TMPDIR=$T   # the dispatcher's log directories land here and vanish with it
-unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM
+unset GATE_PREFIX JOGELAB_NODE JOGELAB_CPUS JOGELAB_MEM GATE_TOOLS GCH_FW_DIR
 for v in $(compgen -e | grep '^KC_'); do unset "$v"; done   # an inherited override would change the runs below
 
 GATE="bash host/tools/kc_gate.sh"
@@ -26,7 +26,10 @@ list() { printf '%s\n' "$OUT" | sed -n 's/^=== stage \([0-9]*\): \(.*\)/\1:\2/p'
 
 # an empty script directory: the dry runs below must not depend on the gate scripts the tracks add later
 mkdir "$T/empty"
-dry() { OUT=$(KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE "$@" --dry-run 2>&1); RC=$?; }
+# SUF is the suffix of a PASS verdict line: a real run (run below) has two test knobs active, a dry run prints no verdict (GM6)
+SUF=
+KSUF=" (test knobs active: KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, not a verdict)"
+dry() { OUT=$(KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE "$@" --dry-run 2>&1); RC=$?; SUF=; }
 
 # fixture gate scripts: g0.sh with stages 1-8 printing "x [ok]" plus the overrides given as arguments (one function definition each)
 fixture() {  # dir overrides...
@@ -38,10 +41,12 @@ fixture() {  # dir overrides...
 	} > "$d/g0.sh"
 }
 # run <scripts dir> <args...>: a real run with the shared stages skipped; sets OUT and RC
-run() { local d=$1; shift; OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$d $GATE "$@" 2>&1); RC=$?; }
-# expect <what> <last line> <exit code>
+run() { local d=$1; shift; OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$d $GATE "$@" 2>&1); RC=$?; SUF=$KSUF; }
+# expect <what> <last line> <exit code>: a wanted "GATE ...: PASS..." line gets the test-knob suffix after run (GM6); FAIL lines never do
 expect() {
-	[ "$(last)" = "$2" ] || { printf '%s\n' "$OUT" >&2; die "$1: last line '$(last)', want '$2'"; }
+	local w=$2
+	case $w in "GATE "*": PASS"*) w=$w$SUF ;; esac
+	[ "$(last)" = "$w" ] || { printf '%s\n' "$OUT" >&2; die "$1: last line '$(last)', want '$w'"; }
 	[ "$RC" -eq "$3" ] || { printf '%s\n' "$OUT" >&2; die "$1: exit $RC, want $3"; }
 	pass
 }
@@ -56,12 +61,18 @@ want_list G0 "1:inputs 2:selftest 3:virtual 4:real 5:roundtrip 6:rounding 7:sens
 want_list G1 "1:build 2:unit 3:vectors 4:sweep 5:recorded 6:aarch64 7:lint 8:paths 9:old"
 want_list G2 "1:build 2:replay 3:twin 4:lto 5:aarch64 6:paths 7:old"
 want_list G3 "1:build 2:unit 3:python 4:cpp 5:sanitizers 6:crosscheck 7:paths 8:old"
+want_list G4 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:labels 8:thermistor 9:sanitizers 10:paths 11:old"
 want_list GCH "1:qemu 2:pc 3:image 4:run 5:identity 6:opcounts 7:paths 8:old"
 
-# 6, 7: all --dry-run prints 42 stage lines and ends with the dry-run line
+# 6, 7: all --dry-run prints one stage line per entry of the tables (53: G0 10, G1 9, G2 7, G3 8, G4 11, GCH 8), one gate line per gate (6), and
+# ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
 dry all
 c=$(printf '%s\n' "$OUT" | grep -c '^=== stage ')
-[ "$c" -eq 42 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want 42"; }
+want_c=$(bash -c '. host/tools/kc_gate/lib.sh; t=0; for g in $KC_GATES; do v=KC_STAGES_$g; t=$((t + $(echo ${!v} | wc -w))); done; echo $t')
+[ "$want_c" -eq 53 ] || die "the tables of lib.sh hold $want_c stages, want 53"
+[ "$c" -eq "$want_c" ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want $want_c"; }
+c=$(printf '%s\n' "$OUT" | grep -c '^=== gate ')
+[ "$c" -eq 6 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 6"; }
 pass
 expect "all --dry-run last line" "gate: dry run, nothing executed" 0
 
@@ -76,6 +87,14 @@ pass
 # 10: an unknown gate exits 2
 OUT=$($GATE G9 --dry-run 2>&1); RC=$?
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G9: exit $RC, want 2"; }
+pass
+
+# 53 (GM5): GATE_TOOLS and GCH_FW_DIR are printed like the KC_ variables, and only when set
+OUT=$(GATE_TOOLS=/x GCH_FW_DIR=/y $GATE G0 --dry-run 2>&1); RC=$?
+printf '%s\n' "$OUT" | grep -qxF 'gate: override GATE_TOOLS=/x' || { printf '%s\n' "$OUT" >&2; die "no 'gate: override GATE_TOOLS=/x' line"; }
+printf '%s\n' "$OUT" | grep -qxF 'gate: override GCH_FW_DIR=/y' || { printf '%s\n' "$OUT" >&2; die "no 'gate: override GCH_FW_DIR=/y' line"; }
+OUT=$($GATE G0 --dry-run 2>&1); RC=$?
+printf '%s\n' "$OUT" | grep -q 'gate: override \(GATE_TOOLS\|GCH_FW_DIR\)=' && { printf '%s\n' "$OUT" >&2; die "an unset GATE_TOOLS or GCH_FW_DIR was printed"; }
 pass
 
 # 11: all eight stages of a fixture G0 print x [ok]: PASS
@@ -198,5 +217,557 @@ OUT=$(EXTRA="foo" g1_check $all7 2>&1)
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded foo n=0 [FAIL: no recorded foo input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: an extra kind without records was not a FAIL"; }
 pass
 
-[ "$n" -eq 24 ] || die "ran $n checks, want 24"
+# 25-37: the run1 probe of G0 stage 3 (g0_run1_state and g0_run1_prepare of g0.sh; contract 9 T0.1 and Changes 5, 38, 50) and kc_ref_all.sh --only. A PATH stub
+# ssh drops its "-o X" pairs and the host word, maps the cluster root to a fixture directory with sed and runs the rest of the command text with
+# bash -c, so the remote snippet of g0_run1_state really runs, over fixture trees below $FIXROOT/work/kc-g0/run1/<id>/. A second ssh stub exits 255
+# (an unreadable cluster), and an mv that exits 1 stands in front of PATH for the failed --force move.
+GW=$(. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_gw)
+D=$(date +%Y%m%d)
+IDS=$(. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_ids)
+NEXP=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; echo $G0_EXPECT')   # $KC_CORPUS_N of lib.sh (g0.sh needs lib.sh sourced first): the checks read it
+NSC=$(find host/test/kc/scenarios -name '*.json' | wc -l)
+mkdir -p "$T/bin" "$T/bin255" "$T/mvfail"
+cat > "$T/bin/ssh" <<'EOF'
+#!/bin/bash
+while [ "${1:-}" = -o ]; do shift 2; done
+shift
+cmd=$(printf '%s ' "$@" | sed "s|/shared/home/hpc/ratos-esp/kc|$FIXROOT|g")
+exec bash -c "$cmd"
+EOF
+printf '#!/bin/sh\nexit 255\n' > "$T/bin255/ssh"
+printf '#!/bin/sh\nexit 1\n' > "$T/mvfail/mv"
+chmod +x "$T/bin/ssh" "$T/bin255/ssh" "$T/mvfail/mv"
+XP=   # extra PATH directories in front of the working ssh stub, each followed by a colon
+FIXROOT=
+state() { FIXROOT=$FIXROOT PATH=$XP$T/bin:$PATH bash -c ". host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_run1_state $GW"; }
+prep() { FIXROOT=$FIXROOT PATH=$XP$T/bin:$PATH FORCE=$1 DRY=0 bash -c ". host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_run1_prepare $GW"; }
+# mkfix <root>: a complete run1 for every id of g0_ids
+mkfix() {
+	local id f
+	for id in $IDS; do
+		mkdir -p "$1/work/kc-g0/run1/$id"
+		for f in m.jsonl meta.json t.tape.jsonl; do : > "$1/work/kc-g0/run1/$id/$f"; done
+	done
+}
+nprev() { find "$FIXROOT/work/kc-g0" -maxdepth 1 -name 'run1.prev.*' | wc -l; }
+# want_prep <what> <rc> <line>: the last prep call (PO, PRC) returned <rc> and printed exactly <line>
+want_prep() {
+	[ "$PRC" -eq "$2" ] || die "$1: prep returned $PRC, want $2 (output: $PO)"
+	[ "$PO" = "$3" ] || die "$1: prep printed '$PO', want '$3'"
+}
+
+# 25: a complete run1: the state is complete and the keep line is printed (return 10)
+FIXROOT=$T/fx1; mkfix "$FIXROOT"
+[ "$(state)" = complete ] || die "complete run1: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "complete run1" 10 "virtual run 1: the $NEXP references of $GW/run1 are kept (--force regenerates them) [ok]"
+pass
+
+# 26: no run1: the state is absent and run 1 is generated (return 0)
+FIXROOT=$T/fx2; mkdir -p "$FIXROOT/work/kc-g0"
+[ "$(state)" = absent ] || die "absent run1: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "absent run1" 0 ""
+pass
+
+# 27: one directory removed (m02, an id before and after T0.4): the state is "missing m02" and the FAIL line names it (return 1)
+FIXROOT=$T/fx3; mkfix "$FIXROOT"; rm -rf "$FIXROOT/work/kc-g0/run1/m02"
+[ "$(state)" = "missing m02" ] || die "run1 without m02: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "run1 without m02" 1 "virtual run 1 [FAIL: run1 is missing m02: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+pass
+
+# 28: a file removed from one directory (m03/meta.json): the state is "incomplete m03" (return 1)
+FIXROOT=$T/fx4; mkfix "$FIXROOT"; rm -f "$FIXROOT/work/kc-g0/run1/m03/meta.json"
+[ "$(state)" = "incomplete m03" ] || die "run1 with m03 incomplete: state '$(state)'"
+PO=$(prep 0); PRC=$?
+want_prep "run1 with m03 incomplete" 1 "virtual run 1 [FAIL: run1 is incomplete m03: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+pass
+
+# 29: an ssh that exits 255: the state is unreadable and nothing is regenerated, with or without --force; --force moves nothing then
+FIXROOT=$T/fx5; mkfix "$FIXROOT"; XP=$T/bin255:
+[ "$(state)" = unreadable ] || die "ssh status 255: state '$(state)'"
+PO=$(prep 0); PRC=$?
+[ "$PRC" -eq 1 ] || die "unreadable run1: prep 0 returned $PRC, want 1"
+PO=$(prep 1); PRC=$?
+XP=
+[ "$PRC" -eq 1 ] || die "unreadable run1: prep 1 returned $PRC, want 1"
+case $PO in "virtual run 1 [FAIL: run1 is unreadable"*) ;; *) die "unreadable run1: prep 1 printed '$PO'" ;; esac
+case $PO in *"pass --force"*) die "unreadable run1: the FAIL line offers --force" ;; esac
+[ "$(nprev)" -eq 0 ] || die "unreadable run1: --force left a run1.prev.* behind"
+[ -d "$FIXROOT/work/kc-g0/run1" ] || die "unreadable run1: run1 is gone"
+pass
+
+# 30: --force on a complete run1: a failed move is a FAIL (return 1, no [ok] line, run1 untouched); the move itself sets run1 aside as run1.prev.<date>
+FIXROOT=$T/fx6; mkfix "$FIXROOT"; XP=$T/mvfail:
+PO=$(prep 1); PRC=$?
+XP=
+want_prep "failed move" 1 "virtual run 1 [FAIL: cannot move run1 to run1.prev.$D]"
+[ -d "$FIXROOT/work/kc-g0/run1" ] || die "failed move: run1 is gone"
+[ ! -e "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "failed move: run1.prev.$D exists"
+PO=$(prep 1); PRC=$?
+want_prep "move" 0 "virtual run 1: previous run1 kept as run1.prev.$D [ok]"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "move: run1.prev.$D does not exist"
+[ ! -e "$FIXROOT/work/kc-g0/run1" ] || die "move: run1 still exists"
+pass
+
+# 31: a second --force the same day on a rebuilt run1 goes to run1.prev.<date>-2 (the first one stays)
+mkfix "$FIXROOT"
+PO=$(prep 1); PRC=$?
+want_prep "second move" 0 "virtual run 1: previous run1 kept as run1.prev.$D-2 [ok]"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D-2" ] || die "second move: run1.prev.$D-2 does not exist"
+[ -d "$FIXROOT/work/kc-g0/run1.prev.$D" ] || die "second move: run1.prev.$D is gone"
+[ ! -e "$FIXROOT/work/kc-g0/run1" ] || die "second move: run1 still exists"
+pass
+
+# 32: --force with an absent run1 moves nothing and returns 0
+FIXROOT=$T/fx8; mkdir -p "$FIXROOT/work/kc-g0"
+PO=$(prep 1); PRC=$?
+want_prep "force on absent run1" 0 ""
+[ "$(nprev)" -eq 0 ] || die "force on absent run1: a run1.prev.* exists"
+pass
+
+# 33, 34: the dry run of stage 3 prints the probe command (with the connect timeout) and, under --force, the run1.prev move
+OUT=$($GATE G0 --only 3 --dry-run 2>&1)
+printf '%s\n' "$OUT" | grep -q 'ConnectTimeout=15' || { printf '%s\n' "$OUT" >&2; die "G0 --only 3 --dry-run prints no probe command with ConnectTimeout=15"; }
+pass
+OUT=$($GATE G0 --only 3 --dry-run --force 2>&1)
+printf '%s\n' "$OUT" | grep -q 'run1\.prev' || { printf '%s\n' "$OUT" >&2; die "G0 --only 3 --dry-run --force prints no run1.prev move"; }
+pass
+
+# 35: kc_ref_all.sh --only m01,m02 --dry-run lists exactly two jobs and counts the selection against the whole corpus
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only m01,m02 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01,m02 --dry-run: exit $RC"; }
+[ "$(printf '%s\n' "$OUT" | grep -c '^kc_ref_all: job ')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01,m02 --dry-run: not two job lines"; }
+printf '%s\n' "$OUT" | grep -q '^kc_ref_all: job .* m01$' || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: no job line for m01"; }
+printf '%s\n' "$OUT" | grep -q '^kc_ref_all: job .* m02$' || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: no job line for m02"; }
+[ "$(printf '%s\n' "$OUT" | tail -n 1)" = "kc_ref_all: dry run, 2 of $NSC scenarios, nothing executed" ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only: wrong last line"; }
+pass
+
+# 36: an unknown id is a usage error (exit 2)
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only zz --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only zz: exit $RC, want 2"; }
+pass
+
+# 37: --only together with --skip is a usage error (exit 2)
+OUT=$(bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios /shared/x --only m01 --skip m02 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_ref_all --only m01 --skip m02: exit $RC, want 2"; }
+pass
+
+# 38: a relative --fetch LOCAL_DIR exits 2 before any ssh (the argument checks come first)
+OUT=$(bash host/tools/kc_ref/kc_noble.sh --name x --fetch out:rel/dir -- true 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_noble --fetch out:rel/dir: exit $RC, want 2"; }
+printf '%s\n' "$OUT" | grep -q 'kc_noble: --fetch LOCAL_DIR must be absolute' || { printf '%s\n' "$OUT" >&2; die "kc_noble --fetch out:rel/dir: no 'must be absolute' text"; }
+pass
+
+# 39: the dry run of G0 stages 4 and 8 prints exactly two --fetch options and both carry an absolute LOCAL_DIR
+OUT=$(bash host/tools/kc_gate.sh G0 --dry-run --only 4,8 2>&1); RC=$?
+[ "$(printf '%s\n' "$OUT" | grep -c -e '--fetch ')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "G0 --dry-run --only 4,8: not two lines with --fetch"; }
+[ "$(printf '%s\n' "$OUT" | grep -c -e '--fetch out:/')" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "G0 --dry-run --only 4,8: a --fetch LOCAL_DIR is not absolute"; }
+pass
+
+# 40: the corpus pins (contract 8.4, D38): lib.sh holds the three literals, g0.sh reads them and holds no literal 28 for G0_EXPECT
+[ "$(grep -c 'G0_EXPECT=28' host/tools/kc_gate/g0.sh)" -eq 0 ] || die "g0.sh still sets G0_EXPECT=28"
+for pin in 'G0_EXPECT=$KC_CORPUS_N' '$KC_REF_TEST_FILES_N' '$KC_NEG_N'; do
+	grep -Fq -e "$pin" host/tools/kc_gate/g0.sh || die "g0.sh does not read $pin"
+done
+for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=12 KC_NEG_N=42; do
+	grep -qx -e "$line" host/tools/kc_gate/lib.sh || die "lib.sh lacks the line $line"
+done
+pass
+
+# 41: the usage line of a bare kc_gate.sh is built from the tables and exits 2; an unknown track is a usage error (exit 2); --track p3 gives the s2-p3- prefix
+OUT=$($GATE 2>&1); RC=$?
+expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
+OUT=$($GATE G0 --track p9 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--track p9: exit $RC, want 2"; }
+printf '%s\n' "$OUT" | grep -q "^kc_gate: unknown track 'p9'" || { printf '%s\n' "$OUT" >&2; die "--track p9: message missing"; }
+pass
+dry G0 --track p3
+printf '%s\n' "$OUT" | grep -q -e '--name s2-p3-old' || { printf '%s\n' "$OUT" >&2; die "--track p3 prints no command with --name s2-p3-old"; }
+pass
+
+# 42: the track table: KC_TRACKS holds the six tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
+for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-; do
+	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_track_prefix ${tp%%:*}")" = "${tp#*:}" ] || die "kc_track_prefix ${tp%%:*} does not print ${tp#*:}"
+done
+OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_track_prefix p9'); RC=$?
+{ [ "$RC" -eq 1 ] && [ -z "$OUT" ]; } || die "kc_track_prefix p9: exit $RC, output '$OUT'"
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; kc_gate_script G4')" = g4.sh ] || die "kc_gate_script G4 is not g4.sh"
+pass
+
+# 43: no gate script holds a corpus literal in code (27 or 28): comment-only lines are exempt, and the two "--time 28" lines are minutes
+out=$(grep -nE '\b(27|28)\b' host/tools/kc_gate/g?.sh host/tools/kc_gate/gchip.sh | grep -vE -e '--time 28' -e ':[0-9]+:[[:space:]]*#')
+[ -z "$out" ] || { printf '%s\n' "$out" >&2; die "a gate script still holds the literal 27 or 28 in code"; }
+pass
+
+# 44-46: kc_corpus_check (a text filter over host/test/kc/refs.sha256 of the current directory) against fixture files
+mkcorpus() {  # dir count [extra line]: a fixture host/test/kc/refs.sha256 with <count> scenario keys c/s<k>.json
+	local d=$1 k h
+	mkdir -p "$d/host/test/kc"
+	: > "$d/host/test/kc/refs.sha256"
+	h=$(printf '%064d' 0 | tr 0 a)
+	for k in $(seq 1 "$2"); do echo "$h  scenarios/c/s$k.json" >> "$d/host/test/kc/refs.sha256"; done
+	[ -z "${3:-}" ] || echo "$3" >> "$d/host/test/kc/refs.sha256"
+}
+cc() { OUT=$(cd "$1" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; kc_corpus_check inputs' "$ROOT" 2>&1); RC=$?; }
+mkcorpus "$T/cc32" 32
+cc "$T/cc32"
+[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 32 keys: exit $RC, '$OUT'"
+pass
+mkcorpus "$T/cc33" 33
+cc "$T/cc33"
+[ "$OUT" = "inputs refs.sha256 [FAIL: 33 scenario keys in refs.sha256, expected 32]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 33 keys: exit $RC, '$OUT'"
+pass
+# a key of another extension does not count (a .gcode key next to 32 scenario keys), and the call is silent about nothing else
+mkcorpus "$T/cc32g" 32 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
+cc "$T/cc32g"
+[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
+pass
+
+# 47: G1 stage 5 reads KC_CORPUS_N: with 33 and a kc_run that reports 32 jobs the stage says "not 33 ok" (the old script printed 28 whatever the table said)
+g1_n() {
+	local R=$T/g1n
+	mkdir -p "$R"
+	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=33
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/g1.sh
+	kc_run() { echo "kc_ref_all: 32 ok, 0 failed, 1 s"; }
+	stage_G1_recorded
+}
+OUT=$(g1_n 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'not 33 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=33 and 32 ok: no 'not 33 ok]' text"; }
+pass
+
+# 48-50: kc_manifest_unchecked: the number of unchecked keys of a "manifest: ok" line, 0 when none, 1 when some, 2 for any other text (a text filter)
+mu() { OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_manifest_unchecked "$1"' _ "$1" 2>&1); RC=$?; }
+mu "manifest: ok (450 keys checked, 0 unchecked)"
+{ [ "$RC" -eq 0 ] && [ "$OUT" = 0 ]; } || die "kc_manifest_unchecked of 0 unchecked: exit $RC, '$OUT'"
+pass
+mu "manifest: ok (449 keys checked, 1 unchecked)"
+{ [ "$RC" -eq 1 ] && [ "$OUT" = 1 ]; } || die "kc_manifest_unchecked of 1 unchecked: exit $RC, '$OUT'"
+pass
+mu "manifest: FAIL (2 problems)"
+{ [ "$RC" -eq 2 ] && [ -z "$OUT" ]; } || die "kc_manifest_unchecked of a FAIL line: exit $RC, '$OUT'"
+pass
+
+# 51: G0 stage 1 accepts the manifest line "ok" only with 0 unchecked keys (kc_manifest_unchecked) and prints the corpus line of kc_corpus_check; the
+# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real
+g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs for a canned job output
+	local R=$T/g0in
+	LOG=$R/log GP=zz- DRY=0
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/lib.sh
+	. host/tools/kc_gate/g0.sh
+	bash() { echo "setup_inputs: ok (1 inputs)"; }
+	g0_nj() { { echo manifest-begin; echo "$MLINE"; echo "manifest rc=0"; echo manifest-end; echo ids-begin; seq 1 "$NIDS"; echo ids-end; } > "$LOG/${GP}g0-inputs.out"; }
+	stage_G0_inputs
+}
+OUT=$(MLINE="manifest: ok (450 keys checked, 0 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'inputs manifest: ok (450 keys checked, 0 unchecked) [ok]' || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: no ok line for 0 unchecked"; }
+printf '%s\n' "$OUT" | grep -qxF "inputs refs.sha256 holds $NEXP scenario keys [ok]" || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: no kc_corpus_check line"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "G0 stage 1: a FAIL with 0 unchecked"; }
+OUT=$(MLINE="manifest: ok (449 keys checked, 1 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'inputs manifest --check [FAIL: manifest: ok (449 keys checked, 1 unchecked)]' || { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked did not fail"; }
+printf '%s\n' "$OUT" | grep -q 'keys checked, 1 unchecked) \[ok\]' && { printf '%s\n' "$OUT" >&2; die "G0 stage 1: 1 unchecked printed an ok line"; }
+pass
+
+# 52 (GM6): GATE all with a fixture script per gate: the PASS line of all carries the same test-knob suffix as the PASS lines of the gates (a dry run has none)
+mkdir "$T/fall"
+for g in G0 G1 G2 G3 G4 GCH; do
+	f=$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script $g")
+	for s in $(bash -c ". host/tools/kc_gate/lib.sh; v=KC_STAGES_$g; echo \${!v}"); do
+		case $s in paths|old) ;; *) echo "stage_${g}_$s() { echo \"x [ok]\"; }" ;; esac
+	done > "$T/fall/$f"
+done
+run "$T/fall" all
+expect "all PASS with test knobs" "GATE all: PASS" 0
+printf '%s\n' "$OUT" | grep -qxF "GATE G4: PASS$KSUF" || { printf '%s\n' "$OUT" >&2; die "all printed no suffixed PASS line for G4"; }
+
+# 54 (GM8): GATE_PREFIX must match ^[A-Za-z0-9][A-Za-z0-9._-]*$; a value with a blank, a slash, a leading dash, or an empty one exits 2 (so does a rejected value with a good --only)
+for gp in "a b" "../x" "-x" ""; do
+	OUT=$(GATE_PREFIX=$gp KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE G0 --dry-run 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX='$gp': exit $RC, want 2"; }
+	printf '%s\n' "$OUT" | grep -qF 'kc_gate: bad GATE_PREFIX' || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX='$gp': message missing"; }
+done
+OUT=$(GATE_PREFIX=a.b_c-1- KC_GATE_TEST=1 KC_GATE_SCRIPTS=$T/empty $GATE G0 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "GATE_PREFIX=a.b_c-1-: exit $RC, want 0"; }
+pass
+
+# 55 (GM10): --only 01 (a leading zero) exits 2, also inside a list; a failing --only stage still ends GATE <id>: FAIL (<stage>) with exit 1
+for o in 01 1,02 00; do
+	OUT=$($GATE G0 --only $o --dry-run 2>&1); RC=$?
+	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--only $o: exit $RC, want 2"; }
+done
+run "$T/f2" G0 --only 2
+expect "failing --only stage" "GATE G0: FAIL (selftest)" 1
+
+# 56-60 (GM7): kc_stage_old of lib.sh against a canned job output (kc_jt prints the file), in a temporary directory that holds host/test/ratos/golden/
+old_chk() {  # <canned file> (in $CANNED): the lines kc_stage_old prints; called only inside $( )
+	local R=$T/oldchk
+	mkdir -p "$R/wd/host/test/ratos/golden" "$R/log"
+	cd "$R/wd" || exit 2
+	LOG=$R/log GP=zz- DRY=0
+	. "$ROOT/host/tools/kc_gate/lib.sh"
+	kc_jt() { cat "$CANNED"; }
+	kc_stage_old
+}
+cat > "$T/old.good" <<'EOC'
+100% tests passed, 0 tests failed out of 9
+ctest skipped: 0
+ctest total: 9
+ph_tests: 35839 passed, 0 failed
+gcode_rt_tests: 8750 passed, 0 failed
+cfg_tests: 34169 passed, 0 failed
+ratos_diff: cases 936  match 936  mismatch 0
+gcode_rt_diff: scenarios 106  match 106  mismatch 0  state-violations 0  leaks 0
+nm ph::kc: 0
+compile-commands: 12 kc commands [ok]
+EOC
+OUT=$(CANNED=$T/old.good old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '\[FAIL' && { printf '%s\n' "$OUT" >&2; die "kc_stage_old: a FAIL for the good canned output"; }
+for l in "old ph_tests passed 35839 >= 35839, failed 0 [ok]" "old gcode_rt_tests passed 8750 >= 8750, failed 0 [ok]" "old cfg_tests passed 34169 >= 34169, failed 0 [ok]" \
+	"old ratos_diff match 936 >= 936, mismatch 0 [ok]" "old gcode_rt_diff match 106 >= 106, mismatch 0 [ok]"; do
+	printf '%s\n' "$OUT" | grep -qxF "$l" || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: no line '$l' for the good canned output"; }
+done
+pass
+sed 's/^ph_tests: 35839 /ph_tests: 20000 /' "$T/old.good" > "$T/old.ph"
+OUT=$(CANNED=$T/old.ph old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old ph_tests \[FAIL' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: ph_tests 20000 is not a FAIL"; }
+pass
+sed 's/^cfg_tests: 34169 /cfg_tests: 100 /' "$T/old.good" > "$T/old.cfg"
+OUT=$(CANNED=$T/old.cfg old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old cfg_tests \[FAIL' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: cfg_tests 100 is not a FAIL"; }
+pass
+sed '/^cfg_tests:/d' "$T/old.good" > "$T/old.nocfg"
+OUT=$(CANNED=$T/old.nocfg old_chk 2>&1)
+printf '%s\n' "$OUT" | grep -q '^old cfg_tests \[FAIL: passed missing' || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: no cfg_tests line is not 'FAIL: passed missing'"; }
+pass
+# every floor is exact: one below it fails, and the line that fails is the one of that suite
+for fl in 's/^ph_tests: 35839 /ph_tests: 35838 /:ph_tests' 's/^gcode_rt_tests: 8750 /gcode_rt_tests: 8749 /:gcode_rt_tests' 's/^cfg_tests: 34169 /cfg_tests: 34168 /:cfg_tests' \
+	's/^ratos_diff: cases 936  match 936 /ratos_diff: cases 936  match 935 /:ratos_diff' 's/^gcode_rt_diff: scenarios 106  match 106 /gcode_rt_diff: scenarios 106  match 105 /:gcode_rt_diff'; do
+	sed "${fl%:*}" "$T/old.good" > "$T/old.floor"
+	OUT=$(CANNED=$T/old.floor old_chk 2>&1)
+	printf '%s\n' "$OUT" | grep -q "^old ${fl##*:} \[FAIL" || { printf '%s\n' "$OUT" >&2; die "kc_stage_old: one below the ${fl##*:} floor is not a FAIL"; }
+done
+pass
+
+# 61 (GM11): g1_missing of g1.sh: an empty first file does not turn the second into the reference set (it prints the number of lines of the second); equal files print 0
+g1m() {  # called only inside $( )
+	local R=$T/g1m
+	LOG=$R/log GP=zz- DRY=0
+	mkdir -p "$LOG"
+	. host/tools/kc_gate/g1.sh
+	: > "$R/empty"; printf 'a\nb\n' > "$R/two"; printf 'a\nb\n' > "$R/two2"
+	echo "$(g1_missing "$R/empty" "$R/two") $(g1_missing "$R/two" "$R/two2") $(g1_missing "$R/two" "$R/empty")"
+}
+OUT=$(g1m 2>&1)
+[ "$OUT" = "2 0 0" ] || die "g1_missing: empty first file, equal files, empty second file print '$OUT', want '2 0 0'"
+pass
+
+# 62 (GM12): kc_asan_count_ok of lib.sh: true only for a line "asan-init <exe> <n>" with n above 0, for that exe
+printf 'noise\nasan-init kc_p2_tests 3\n' > "$T/ai.three"
+printf 'asan-init kc_p2_tests 0\n' > "$T/ai.zero"
+printf '4 passed, 0 failed, 0 skipped\n' > "$T/ai.none"
+printf 'asan-init kc_p1_tests 3\n' > "$T/ai.other"
+aic() { bash -c '. host/tools/kc_gate/lib.sh; kc_asan_count_ok "$1" "$2"' _ "$1" "$2"; }
+aic "$T/ai.three" kc_p2_tests || die "kc_asan_count_ok: 'asan-init kc_p2_tests 3' is not true"
+for f in ai.zero ai.none ai.other; do
+	aic "$T/$f" kc_p2_tests && die "kc_asan_count_ok: $f is true for kc_p2_tests"
+done
+aic "$T/missing-file" kc_p2_tests && die "kc_asan_count_ok: a missing file is true"
+pass
+
+# 63 (GM12): stage_G3_sanitizers of g3.sh against canned job lines (g3_bg and g3_wait do nothing): 0 passed fails the unit summary, a zero __asan_init count fails
+g3san() {  # <lines of the canned job, one per argument>; called only inside $( )
+	local R=$T/g3san node
+	rm -rf "$R"; mkdir -p "$R"
+	LOG=$R GP=zz- DRY=0
+	. host/tools/kc_gate/lib.sh
+	. host/tools/kc_gate/g3.sh
+	g3_bg() { :; }
+	g3_wait() { :; }
+	for node in jogewindows macstudio; do
+		printf '%s\n' "$@" > "$LOG/zz-g3-san-$node.lines"
+		echo 0 > "$LOG/zz-g3-san-$node.rc"
+	done
+	stage_G3_sanitizers 2> /dev/null
+}
+OUT=$(g3san "asan-init kc_p2_tests 3" "0 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: unit summary' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: '0 passed' is not a unit summary FAIL"; }
+OUT=$(g3san "asan-init kc_p2_tests 0" "4 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: no __asan_init' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a zero __asan_init count is not a FAIL"; }
+OUT=$(g3san "4 passed, 0 failed, 0 skipped" 2>&1)
+printf '%s\n' "$OUT" | grep -qF 'san jogewindows [FAIL: no __asan_init' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a missing asan-init line is not a FAIL"; }
+OUT=$(g3san "asan-init kc_p2_tests 3" "4 passed, 0 failed, 0 skipped" "g3 cpp 20 traces equal, 2000 generated equal, 0 differences" 2>&1)
+printf '%s\n' "$OUT" | grep -qxF 'san jogewindows unit 4 passed, 0 failed, 0 skipped [ok]' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: the good canned lines print no unit ok line"; }
+printf '%s\n' "$OUT" | grep -qxF 'san jogewindows no ASan or UBSan report [ok]' || { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: the good canned lines print no final ok line"; }
+printf '%s\n' "$OUT" | grep -q 'san jogewindows \[FAIL' && { printf '%s\n' "$OUT" >&2; die "stage_G3_sanitizers: a FAIL for the good canned lines"; }
+pass
+
+# 64 (GM12): the G3 run string and the G2 job print the asan-init lines (the job line and its parse), and no --fetch has a relative LOCAL_DIR (the lint of T0.3's rule)
+[ "$(grep -c 'asan-init' host/tools/kc_gate/g2.sh)" -ge 2 ] || die "g2.sh has fewer than two lines with asan-init"
+grep -q 'asan-init kc_p2_tests' host/tools/kc_gate/g3.sh || die "g3.sh prints no asan-init line"
+out=$(grep -nE -- '--fetch "?[A-Za-z0-9_-]+:[^/$"]' host/tools/kc_gate/g?.sh)
+[ -z "$out" ] || { printf '%s\n' "$out" >&2; die "a gate script has a --fetch with a relative LOCAL_DIR"; }
+pass
+
+# 65-80 (T0.9, I4): job names carry a hash of the file list. kc_job_suffix of lib.sh in a throwaway repository: 8 hex characters of the names
+# below host/ (never the content); kc_reap_src and the names kc_jt and jt() pass, against a PATH stub ssh and a stub jogelab-test.sh
+sfx() { bash -c '. "$1/host/tools/kc_gate/lib.sh"; kc_job_suffix "${2:-}"' _ "$ROOT" "${1:-}"; }
+S=$T/sfx
+mkdir -p "$S/host"
+printf 'one\n' > "$S/host/a.txt"
+git -C "$S" init -q
+git -C "$S" add host/a.txt
+S0=$(sfx "$S")
+printf '%s\n' "$S0" | grep -Eq '^[0-9a-f]{8}$' || die "kc_job_suffix prints '$S0', want 8 hex characters"
+pass
+[ "$(cd "$S" && sfx)" = "$S0" ] || die "kc_job_suffix without an argument does not use the current directory"
+pass
+printf 'two, longer\n' > "$S/host/a.txt"
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix changed when only the content of a file changed"
+pass
+printf 'x\n' > "$S/host/b.txt"; git -C "$S" add host/b.txt
+S1=$(sfx "$S")
+[ "$S1" != "$S0" ] || die "kc_job_suffix did not change when a tracked file was added"
+pass
+rm -f "$S/host/b.txt"; git -C "$S" rm -q --cached host/b.txt
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix is not S0 again after the added file was removed"
+pass
+mv "$S/host/a.txt" "$S/host/c.txt"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change when a file was renamed"
+mv "$S/host/c.txt" "$S/host/a.txt"
+pass
+printf 'u\n' > "$S/host/u.txt"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for an untracked present file"
+rm -f "$S/host/u.txt"
+pass
+ln -s a.txt "$S/host/l"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for a new link"
+rm -f "$S/host/l"
+pass
+# what the rsync of jogelab-test.sh leaves out, and the scratch output no job reads, is not in the hash; golden/ is
+for f in build/x test/ratos/ref/y q/__pycache__/z test/kc/out/w .venv/v; do
+	mkdir -p "$S/host/$(dirname "$f")"; printf 'z\n' > "$S/host/$f"
+	[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix changed for host/$f, which no job sends or reads"
+	rm -rf "$S/host/${f%%/*}"
+done
+pass
+mkdir -p "$S/host/test/kc/golden"; printf 'g\n' > "$S/host/test/kc/golden/g"
+[ "$(sfx "$S")" != "$S0" ] || die "kc_job_suffix did not change for a file below host/test/kc/golden"
+rm -rf "$S/host/test"
+[ "$(sfx "$S")" = "$S0" ] || die "kc_job_suffix is not S0 after the test directory was removed"
+pass
+
+# kc_reap_src: one ssh to the cluster (a PATH stub records its arguments), nothing under DRY=1
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/ssh.args"\n' "$T" > "$T/bin/ssh"
+chmod +x "$T/bin/ssh"
+reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
+: > "$T/ssh.args"
+reap kc_reap_src
+[ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
+for w in jogelab '-mmin +1440' 'rm -rf' '/src' 'BatchMode=yes'; do
+	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
+done
+pass
+: > "$T/ssh.args"
+DRY=1 reap kc_reap_src
+[ ! -s "$T/ssh.args" ] || die "kc_reap_src ran ssh under DRY=1"
+pass
+
+# the old stage of a dry run prints the suffixed name
+dry G0 --only 10
+printf '%s\n' "$OUT" | grep -Eq -e '--name s2-p0-old-[0-9a-f]{8} ' || { printf '%s\n' "$OUT" >&2; die "dry G0 --only 10 prints no --name s2-p0-old-<8 hex> "; }
+pass
+
+# kc_jt and jt() of kc_p10_cluster.sh against a stub jogelab-test.sh in a temporary root: the stub records its arguments and whether the reap ran first
+stub_jt() {  # <root>
+	mkdir -p "$1/host/tools/kc_gate" "$1/host/tools/spikes/kc_timing"
+	cp host/tools/kc_gate/lib.sh "$1/host/tools/kc_gate/lib.sh"
+	printf '#!/bin/sh\necho "$*" >> "%s/args"\nif [ -s "%s/ssh.args" ]; then echo yes >> "%s/pre"; else echo no >> "%s/pre"; fi\necho "----- run output -----"\necho hi\n' "$T" "$T" "$T" "$T" > "$1/host/tools/jogelab-test.sh"
+	chmod +x "$1/host/tools/jogelab-test.sh"
+}
+R=$T/jtroot
+stub_jt "$R"
+rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
+OUT=$(cd "$R" && PATH=$T/bin:$PATH LOG=$T/jtlog GP=zz- DRY=0 bash -c 'mkdir -p "$LOG"; . host/tools/kc_gate/lib.sh; kc_jt zz-x "" "echo hi" ""' 2>&1); RC=$?
+[ "$RC" -eq 0 ] || { printf '%s\n' "$OUT" >&2; die "kc_jt with the stub exited $RC"; }
+[ -f "$T/jtlog/zz-x.out" ] || die "kc_jt left no \$LOG/zz-x.out"
+[ "$(cat "$T/args")" != "" ] && grep -Eq -e '--name zz-x-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "kc_jt passed no --name zz-x-<8 hex> to jogelab-test.sh"; }
+grep -qF -e "--name zz-x-$(sfx "$R")" "$T/args" || die "the --name suffix of kc_jt is not the kc_job_suffix of its root"
+printf '%s\n' "$OUT" | grep -qx 'hi' || { printf '%s\n' "$OUT" >&2; die "kc_jt did not print the run output"; }
+printf '%s\n' "$OUT" | grep -qF -e '+ JOGELAB_NODE=jogewindows JOGELAB_CPUS=8 JOGELAB_MEM=9000 host/tools/jogelab-test.sh --name zz-x-' || { printf '%s\n' "$OUT" >&2; die "the echoed kc_jt line does not show the suffixed name"; }
+[ "$(cat "$T/pre")" = yes ] || die "kc_jt ran its job before the kc_reap_src ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" || die "kc_jt left no kc_reap_src ssh line"
+pass
+R2=$T/p10root
+stub_jt "$R2"
+cp host/tools/spikes/kc_timing/kc_p10_cluster.sh host/tools/spikes/kc_timing/qemu-env.sh "$R2/host/tools/spikes/kc_timing/"   # the script reads qemu-env.sh when it loads
+rm -f "$T/args" "$T/pre"; : > "$T/ssh.args"
+(cd "$R2" && PATH=$T/bin:$PATH bash host/tools/spikes/kc_timing/kc_p10_cluster.sh ops-selftest > /dev/null 2>&1)   # prints FAIL lines for the stub, which is fine
+grep -Eq -e '--name s2-p10-gch-opstest-jogewindows-[0-9a-f]{8}( |$)' "$T/args" || { cat "$T/args" >&2; die "jt() passed no --name s2-p10-gch-opstest-jogewindows-<8 hex>"; }
+grep -qF -e "--name s2-p10-gch-opstest-jogewindows-$(sfx "$R2")" "$T/args" || die "the --name suffix of jt() is not the kc_job_suffix of its root"
+[ -s "$T/pre" ] && ! grep -qx no "$T/pre" || die "jt() ran a job before the kc_reap_src ssh"
+grep -qF -e '-mmin +1440' "$T/ssh.args" || die "jt() left no kc_reap_src ssh line"
+pass
+
+
+# T0.12: the verdict functions of G0 stage 2 (g0.sh) against canned job outputs, each with its negative
+g0call() { bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; "$@"' g0call "$@"; }
+want_out() {  # <what> <wanted line> <command...>: the one line the command prints
+	local what=$1 w=$2 got; shift 2
+	got=$("$@" 2>&1) || { printf '%s\n' "$got" >&2; die "$what: the command failed: $got"; }
+	[ "$got" = "$w" ] || die "$what: printed '$got', want '$w'"
+	pass
+}
+printf 'noise\nregistry checks: ok (5)\ntest-exes: x\n' > "$T/v.reg"
+printf 'noise\nregistry checks: FAIL: x\n' > "$T/v.noreg"
+want_out "g0_verdict_has ok" "g0 selftest registry checks: ok (5) [ok]" g0call g0_verdict_has registry "$T/v.reg" "registry checks: ok (5)"
+want_out "g0_verdict_has missing line" "g0 selftest registry [FAIL: no line 'registry checks: ok (5)']" g0call g0_verdict_has registry "$T/v.noreg" "registry checks: ok (5)"
+want_out "g0_verdict_has missing file" "g0 selftest registry [FAIL: no line 'registry checks: ok (5)']" g0call g0_verdict_has registry "$T/v.nofile" "registry checks: ok (5)"
+printf 'x\npaths lint tests: ok (7 checks)\n' > "$T/v.pl"
+printf 'Ran 3 tests\n\nOK\n\n' > "$T/v.ok"
+printf 'x\ncc_check tests: ok (4 cases)\n' > "$T/v.cc"
+printf 'Ran 3 tests\n\nFAILED (failures=1)\n' > "$T/v.bad"
+want_out "g0_verdict_last paths lint" "g0 selftest paths lint tests: ok (7 checks) [ok]" g0call g0_verdict_last "paths lint tests" "$T/v.pl" "paths lint tests: ok (7 checks)"
+want_out "g0_verdict_last dict" "g0 selftest test_gen_dict.py: OK [ok]" g0call g0_verdict_last test_gen_dict.py "$T/v.ok" OK
+want_out "g0_verdict_last cc_check" "g0 selftest cc_check tests: ok (4 cases) [ok]" g0call g0_verdict_last "cc_check tests" "$T/v.cc" "cc_check tests: ok (4 cases)"
+want_out "g0_verdict_last failing last line" "g0 selftest test_gen_dict.py [FAIL: last line 'FAILED (failures=1)']" g0call g0_verdict_last test_gen_dict.py "$T/v.bad" OK
+want_out "g0_verdict_last wrong line" "g0 selftest cc_check tests [FAIL: last line 'paths lint tests: ok (7 checks)']" g0call g0_verdict_last "cc_check tests" "$T/v.pl" "cc_check tests: ok (4 cases)"
+printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests \n' > "$T/v.exe"
+printf 'test-exes: kc_t0_tests kc_zz_tests\n' > "$T/v.exe.zz"
+printf 'test-exes: \n' > "$T/v.exe.empty"
+printf 'x\ny\n' > "$T/v.exe.none"
+printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests\n' > "$T/v.exe.nop3"
+want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
+want_out "g0_exes_verdict unknown name" "g0 selftest test executables [FAIL: kc_zz_tests is named by no gate]" g0call g0_exes_verdict "$T/v.exe.zz"
+want_out "g0_exes_verdict no name" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.empty"
+want_out "g0_exes_verdict no line" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.none"
+want_out "g0_exes_verdict not built" "g0 selftest test executables [FAIL: kc_p3_tests is named by a gate but not built]" g0call g0_exes_verdict "$T/v.exe.nop3"
+
+# T0.12: the dry run of G0 stage 2 prints the new jobs and commands
+OUT=$($GATE G0 --only 2 --dry-run 2>&1); RC=$?
+for w in 'g0-t0-[0-9a-f]\{8\}' '--target kc_t0_tests' 'run_registry_checks.sh' 'test_paths_lint.sh' 'test_cc_check.sh' 'g0-self-dict'; do
+	printf '%s\n' "$OUT" | grep -q -e "$w" || { printf '%s\n' "$OUT" >&2; die "G0 --only 2 --dry-run prints nothing for '$w'"; }
+done
+pass
+
+# T0.13: the dry run of G3 stage 4 prints the two jobs of the permanent poller differential, and g3_vp_features reads the counts vp_py.py wrote
+OUT=$($GATE G3 --only 4 --dry-run 2>&1); RC=$?
+for w in 'vp_py.py' 'kc_vp_run' 'g3-vpy ' 'g3-vp-[0-9a-f]\{8\}'; do
+	printf '%s\n' "$OUT" | grep -q -e "$w" || { printf '%s\n' "$OUT" >&2; die "G3 --only 4 --dry-run prints nothing for '$w'"; }
+done
+pass
+g3feat() {  # <feat file>; called only inside $( )
+	bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g3.sh; g3_vp_features "$1"; true' _ "$1"
+}
+printf 'FEAT empty 41\nFEAT modify_after_eof 17\nFEAT null_eof 59\nFEAT hup_without_in 8\n' > "$T/feat.ok"
+printf 'FEAT empty 41\nFEAT modify_after_eof 17\nFEAT null_eof 0\nFEAT hup_without_in 8\n' > "$T/feat.null0"
+: > "$T/feat.empty"
+want_out "g3_vp_features all four counts" "g3 vpoll features: empty 41 modify_after_eof 17 null_eof 59 hup_without_in 8 [ok]" g3feat "$T/feat.ok"
+want_out "g3_vp_features a count of 0" "cpp vpoll [FAIL: feature null_eof never generated]" g3feat "$T/feat.null0"
+want_out "g3_vp_features an empty file" "cpp vpoll [FAIL: no feature counts]" g3feat "$T/feat.empty"
 echo "gate tests: ok ($n checks)"

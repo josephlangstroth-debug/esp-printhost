@@ -16,3 +16,11 @@ KC_TEST(feed_eof_only_and_no_eof) {
   Feed e(1.0, {}, 0.25); KC_CHECK_BITS_EQ(e.next_arrival(1.0), 1.25); CHECK(!e.readable(1.0)); CHECK(e.readable(1.25) && e.at_eof(1.25));   // EOF counts as readable
   Feed n(0.0, {}, kNever); CHECK(!n.readable(1e9) && !n.at_eof(1e9)); KC_CHECK_BITS_EQ(n.next_arrival(0.0), kNever);
 }
+KC_TEST(feed_empty_chunk_is_an_arrival_stop) {
+  Feed f(0.0, {{0.2, ""}, {0.5, "x"}}, kNever); uint8_t b[4];
+  KC_CHECK_BITS_EQ(f.next_arrival(0.0), 0.2); CHECK(!f.readable(0.2)); KC_CHECK_BITS_EQ(f.next_arrival(0.2), 0.5); CHECK(f.readable(0.5)); KC_CHECK_EQ(f.read(0.5, b, 4), (size_t)1);
+}
+KC_TEST(feed_only_empty_chunks_then_eof) {
+  Feed f(1.0, {{0.0, ""}, {0.3, ""}}, 0.3);
+  CHECK(!f.readable(1.0)); KC_CHECK_BITS_EQ(f.next_arrival(1.0), 1.3); CHECK(f.readable(1.3) && f.at_eof(1.3));
+}

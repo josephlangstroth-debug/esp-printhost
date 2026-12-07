@@ -16,8 +16,8 @@
 # Output lines of a stage end in [ok] or [FAIL: <criterion>] (lib.sh protocol); the lines of a job that are not table lines are only used here.
 
 G0_CL=/shared/home/hpc/ratos-esp/kc
-G0_SSH="ssh -o BatchMode=yes"
-G0_EXPECT=28                     # 1 (c00) + 20 (m01-m20) + 1 (w1) + 6 (the W variants)
+G0_SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15"
+G0_EXPECT=$KC_CORPUS_N               # the scenario count: lib.sh (contract 8.4, D38)
 
 g0_gw() { printf '%s/work/kc-g0\n' "$G0_CL"; }
 
@@ -60,7 +60,10 @@ import json, sys
 mode, path = sys.argv[1], sys.argv[2]
 d = json.load(open(path))
 if mode == "channels":
-    print(",".join(d["channels"]))
+    ch = list(d["channels"])
+    if "e" in ch:
+        ch += [c for c in ("cfg", "obj") if c not in ch]
+    print(",".join(ch))
 elif mode == "mchannels":
     print(",".join(c for c in d["channels"] if c in ("m", "m2")))
 elif mode == "dict":
@@ -234,11 +237,13 @@ echo ids-end"
 	[ "$rc" -eq 0 ] || return 0
 	g0_sec "$log" manifest | sed -n '/^manifest rc=/!p' | grep -v '^manifest: ok' | head -n 10 | sed 's/^/    /'
 	last=$(g0_sec "$log" manifest | grep '^manifest: ' | tail -n 1)
-	if g0_sec "$log" manifest | grep -qx 'manifest rc=0' && printf '%s\n' "$last" | grep -q '^manifest: ok'; then
+	# a manifest line "ok" passes only with 0 unchecked keys (kc_manifest_unchecked, contract Changes 26): a key that cannot be checked is not a pass
+	if g0_sec "$log" manifest | grep -qx 'manifest rc=0' && printf '%s\n' "$last" | grep -q '^manifest: ok' && kc_manifest_unchecked "$last" > /dev/null; then
 		echo "inputs $last [ok]"
 	else
 		echo "inputs manifest --check [FAIL: ${last:-no manifest line}]"
 	fi
+	kc_corpus_check inputs
 	n=$(g0_sec "$log" ids | grep -c .)
 	if [ "$n" -eq "$G0_EXPECT" ]; then
 		echo "inputs kc_scn list: $n scenario ids [ok]"
@@ -258,27 +263,110 @@ g0_selftest_one() {
 	printf '%s\n' "$last" > "$LOG/$job.verdict"
 }
 
+# The verdicts of the T0 safety-net runs (T0.12). Pure: they read a file and print one line that ends in [ok] or [FAIL: ...]. The label is the short
+# name of the check; an [ok] line prints the wanted line after "g0 selftest" (prefixed by "<label>: " when the wanted line does not start with the label).
+g0_ok_line() {  # <label> <wanted line>
+	case $2 in
+		"$1"*) echo "g0 selftest $2 [ok]" ;;
+		*) echo "g0 selftest $1: $2 [ok]" ;;
+	esac
+}
+# g0_verdict_last <label> <file> <wanted last line>: [ok] when the last non-blank line of <file> is exactly the wanted line
+g0_verdict_last() {
+	local last
+	last=$(grep -v '^[[:space:]]*$' "$2" 2>/dev/null | tail -n 1)
+	if [ "$last" = "$3" ]; then
+		g0_ok_line "$1" "$3"
+	else
+		echo "g0 selftest $1 [FAIL: last line '$last']"
+	fi
+}
+# g0_verdict_has <label> <file> <wanted line>: [ok] when <file> holds the wanted line exactly (a missing file holds none)
+g0_verdict_has() {
+	if [ -f "$2" ] && grep -Fxq -e "$3" "$2"; then
+		g0_ok_line "$1" "$3"
+	else
+		echo "g0 selftest $1 [FAIL: no line '$3']"
+	fi
+}
+# g0_exes_verdict <file>: the last line "test-exes: <names>" of <file> (the names of the test executables the build wrote to kc_test_exes.txt) must
+# list at least one name (an absent line or an empty list fails), every name must be a key of KC_EXE_GATES (lib.sh), and every key must be listed
+# (contract 9 T0.12 item 5, Changes 51; the checks run in this order).
+g0_exes_verdict() {
+	local line names n e k found list=
+	line=$(grep '^test-exes:' "$1" 2>/dev/null | tail -n 1)
+	names=$(printf '%s\n' "${line#test-exes:}" | tr -s ' \t' '\n' | grep -v '^$')
+	if [ -z "$line" ] || [ -z "$names" ]; then
+		echo "g0 selftest test executables [FAIL: no test-exes line or no names]"
+		return 0
+	fi
+	for n in $names; do
+		found=0
+		for e in $KC_EXE_GATES; do [ "${e%%=*}" = "$n" ] && found=1; done
+		if [ "$found" -eq 0 ]; then
+			echo "g0 selftest test executables [FAIL: $n is named by no gate]"
+			return 0
+		fi
+		list="$list${list:+ }$n"
+	done
+	for e in $KC_EXE_GATES; do
+		k=${e%%=*}
+		found=0
+		for n in $names; do [ "$n" = "$k" ] && found=1; done
+		if [ "$found" -eq 0 ]; then
+			echo "g0 selftest test executables [FAIL: $k is named by a gate but not built]"
+			return 0
+		fi
+	done
+	echo "g0 selftest test executables: $list each named by a gate [ok]"
+}
+# g0_local_test <label> <wanted last line> <command...>: runs a laptop self-test script (bash, compiles nothing) and judges its last line
+g0_local_test() {
+	local label=$1 want=$2 out rc f
+	shift 2
+	f=$LOG/${GP}g0-local-$(printf '%s' "$label" | tr -c 'A-Za-z0-9' '-').out
+	out=$("$@" 2>&1); rc=$?
+	printf '%s\n' "$out" > "$f"
+	if [ "$rc" -ne 0 ]; then
+		printf '%s\n' "$out" | tail -n 8 | sed 's/^/    /'
+		echo "g0 selftest $label [FAIL: exit $rc, last line '$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)']"
+		return 0
+	fi
+	g0_verdict_last "$label" "$f" "$want"
+}
+
 stage_G0_selftest() {
-	local f files nfiles job last out rc
+	local f files nfiles job last out rc skr2 t0pid dictpid
 	files=$(cd host/tools/kc_ref && ls test_*.py | LC_ALL=C sort)
 	nfiles=$(printf '%s\n' "$files" | grep -c .)
+	skr2=$(cd "$ROOT/.." && pwd)/skr2-firmware   # the firmware directory beside the worktrees, as g1.sh computes it
 	if [ "${DRY:-0}" = 1 ]; then
 		echo "+ jogelab-py.sh --name ${GP}g0-self-cmp --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p test_*.py"
 		echo "+ jogelab-py.sh --name ${GP}g0-self-neg --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite"
 		for f in $files; do echo "+ kc_noble.sh --name ${GP}g0-self-$(printf %s "${f%.py}" | sed s/^test_//) --cpus 2 --time 25 -- python -m unittest discover -s host/tools/kc_ref -p $f"; done
 		echo "+ bash host/tools/kc_gate/test_check_paths.sh"
 		echo "+ bash host/tools/kc_gate/test_gate.sh"
+		kc_jt "${GP}g0-t0" kc_t0_tests 'sh $HOSTSRC/test/kc/t0/run_registry_checks.sh ./kc_t0_tests; echo "test-exes: $(tr "\n" " " < kc_test_exes.txt)"' "$LOG/${GP}g0-t0.out"
+		echo "+ bash host/tools/kc_gate/test_paths_lint.sh"
+		echo "+ jogelab-py.sh --name ${GP}g0-self-dict --also $skr2 -- python3 -I -m unittest discover -s host/tools/kc_gate -p test_gen_dict.py"
+		echo "+ bash host/tools/kc_gate/test_cc_check.sh"
 		return 0
 	fi
-	if [ "$nfiles" -ne 10 ]; then
-		echo "selftest kc_ref [FAIL: $nfiles test files in host/tools/kc_ref, expected 10]"
+	if [ "$nfiles" -ne "$KC_REF_TEST_FILES_N" ]; then
+		echo "selftest kc_ref [FAIL: $nfiles test files in host/tools/kc_ref, expected $KC_REF_TEST_FILES_N]"
 		return 0
 	fi
-	# the ten sandbox jobs, four at a time, in the background; the other checks run meanwhile
+	# the kc_ref sandbox jobs, one per test file, four at a time, in the background; the other checks run meanwhile
 	export -f g0_selftest_one
 	export LOG GP
 	( printf '%s\n' "$files" | xargs -P 4 -n 1 bash -c 'g0_selftest_one "$0"' ) &
 	local bgpid=$!
+
+	# T0.12: the registry job (a C++ build and run on the default node) and the dictionary generator test run in the background as well
+	( kc_jt "${GP}g0-t0" kc_t0_tests 'sh $HOSTSRC/test/kc/t0/run_registry_checks.sh ./kc_t0_tests; echo "test-exes: $(tr "\n" " " < kc_test_exes.txt)"' "$LOG/${GP}g0-t0.out" > "$LOG/${GP}g0-t0.run" 2>&1 ) &
+	t0pid=$!
+	( "$TOOLS/jogelab-py.sh" --name "${GP}g0-self-dict" --also "$skr2" -- python3 -I -m unittest discover -s host/tools/kc_gate -p 'test_gen_dict.py' > "$LOG/${GP}g0-self-dict.out" 2> "$LOG/${GP}g0-self-dict.err"; echo $? > "$LOG/${GP}g0-self-dict.rc" ) &
+	dictpid=$!
 
 	job=${GP}g0-self-cmp
 	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I -m unittest discover -s host/tools/kc_cmp -p 'test_*.py' > "$LOG/$job.out" 2> "$LOG/$job.err"
@@ -295,7 +383,7 @@ stage_G0_selftest() {
 	"$TOOLS/jogelab-py.sh" --name "$job" --no-back -- python3 -I host/tools/kc_cmp/kc_cmp.py neg-suite > "$LOG/$job.out" 2> "$LOG/$job.err"
 	rc=$?
 	last=$(grep -v '^[[:space:]]*$' "$LOG/$job.out" | tail -n 1)
-	if [ "$rc" -eq 0 ] && [ "$last" = "neg-suite: ok (36 mutations rejected, self-compare pass)" ]; then
+	if [ "$rc" -eq 0 ] && [ "$last" = "neg-suite: ok ($KC_NEG_N mutations rejected, self-compare pass)" ]; then
 		echo "selftest $last [ok]"
 	else
 		tail -n 12 "$LOG/$job.out" | sed 's/^/    /'
@@ -319,6 +407,21 @@ stage_G0_selftest() {
 		echo "selftest test_gate.sh [FAIL: exit $rc, last line '$last']"
 	fi
 
+	# T0.12: the safety nets of T0 as standing runs (registry checks and the test executables, paths lint, gen_dict, cc_check)
+	g0_local_test "paths lint tests" "paths lint tests: ok (7 checks)" bash host/tools/kc_gate/test_paths_lint.sh
+	g0_local_test "cc_check tests" "cc_check tests: ok (4 cases)" bash host/tools/kc_gate/test_cc_check.sh
+	wait "$t0pid"
+	g0_verdict_has registry "$LOG/${GP}g0-t0.run" "registry checks: ok (5)"
+	g0_exes_verdict "$LOG/${GP}g0-t0.run"
+	wait "$dictpid"
+	rc=$(cat "$LOG/${GP}g0-self-dict.rc" 2>/dev/null || echo "none")
+	if [ "$rc" = 0 ]; then
+		g0_verdict_last test_gen_dict.py "$LOG/${GP}g0-self-dict.out" OK
+	else
+		tail -n 12 "$LOG/${GP}g0-self-dict.out" 2>/dev/null | sed 's/^/    /'
+		echo "g0 selftest test_gen_dict.py [FAIL: job exit $rc]"
+	fi
+
 	wait "$bgpid"
 	for f in $files; do
 		job=${GP}g0-self-$(printf '%s' "${f%.py}" | sed 's/^test_//')
@@ -333,25 +436,101 @@ stage_G0_selftest() {
 }
 
 # ---- stage 3: virtual ---------------------------------------------------------------------------------------------------------------------
-# g0_run1_complete <GW>: every scenario has the channel file m.jsonl, meta.json and t.tape.jsonl below <GW>/run1 (one ssh, text tests only)
-g0_run1_complete() {
-	local ids
+# g0_run1_probe_text <GW>: the remote snippet of g0_run1_state on one line (POSIX sh, text tests only). It prints one of: absent, complete,
+# incomplete <ids>, missing <ids>; a run1 that exists but is not a directory ends with status 3 (unreadable for the caller).
+g0_run1_probe_text() {
+	local ids t
 	ids=$(g0_ids | tr '\n' ' ')
-	$G0_SSH jogelab "for id in $ids; do test -f $1/run1/\$id/m.jsonl && test -f $1/run1/\$id/meta.json && test -f $1/run1/\$id/t.tape.jsonl || exit 1; done" > /dev/null 2>&1
+	t="d=$1/run1; if [ ! -e \"\$d\" ] && [ ! -L \"\$d\" ]; then echo absent; exit 0; fi; [ -d \"\$d\" ] || exit 3; inc=; mis=; "
+	t="${t}for id in $ids; do if [ -d \"\$d/\$id\" ]; then "
+	t="${t}[ -f \"\$d/\$id/m.jsonl\" ] && [ -f \"\$d/\$id/meta.json\" ] && [ -f \"\$d/\$id/t.tape.jsonl\" ] || inc=\"\$inc \$id\"; "
+	t="${t}else mis=\"\$mis \$id\"; fi; done; "
+	t="${t}if [ -n \"\$inc\" ]; then echo \"incomplete\$inc\"; elif [ -n \"\$mis\" ]; then echo \"missing\$mis\"; else echo complete; fi"
+	printf '%s' "$t"
+}
+
+# g0_run1_state <GW>: the state of <GW>/run1 against the scenario ids on the laptop, one ssh, printed as exactly one of
+#   complete | absent | missing <ids> | incomplete <ids> | unreadable
+# complete: every id has m.jsonl, meta.json and t.tape.jsonl below run1; absent: there is no run1; missing: run1 exists, every directory of an id is
+# complete and some ids have no directory; incomplete: an id directory lacks a file; unreadable: the ssh status was not 0 (or the answer is none of
+# the above), so nothing can be said about run1.
+g0_run1_state() {
+	local out rc
+	out=$($G0_SSH jogelab "$(g0_run1_probe_text "$1")" 2> /dev/null < /dev/null)
+	rc=$?
+	if [ "$rc" -ne 0 ]; then echo unreadable; return 0; fi
+	case $out in
+		complete | absent | "missing "* | "incomplete "*) printf '%s\n' "$out" ;;
+		*) echo unreadable ;;
+	esac
+}
+
+# g0_run1_move_text <GW>: the remote snippet that sets run1 aside: it prints the name it chose (the first free run1.prev.<date>, then -2, -3, ...) and
+# then moves run1 to it; its status is that of mv
+g0_run1_move_text() {
+	local t
+	t="cd $1 || exit 1; b=run1.prev.\$(date +%Y%m%d); n=\$b; i=2; "
+	t="${t}while [ -e \"\$n\" ] || [ -L \"\$n\" ]; do n=\$b-\$i; i=\$((i + 1)); done; echo \"\$n\"; mv run1 \"\$n\""
+	printf '%s' "$t"
+}
+
+# g0_run1_prepare <GW>: the run-1 decision of stage 3; prints the stage's run-1 line. Returns 0 = run 1 must now be generated, 10 = the existing run1
+# is kept, 1 = a [FAIL line was printed.
+# run1 is the committed reference (host/test/kc/ref links to it and refs.sha256 hashes its files), and its m.jsonl is not byte-reproducible: the raw
+# arrival position `fo` of a record across the queues is thread timing, so a regenerated run1 can never equal the committed hash and stage 8 would
+# fail. A complete run1 is therefore kept (runs 2 and 3 are compared with it); --force (FORCE=1) sets it aside as run1.prev.<date> first and then
+# regenerates it, after which the controller re-keys. Any state but complete or absent is a FAIL without --force, and an unreadable cluster is a FAIL
+# whatever FORCE is: nothing is moved or regenerated then. Under DRY the probe command (with FORCE=1 also the move command) is printed instead of
+# run, and 0 is returned.
+g0_run1_prepare() {
+	local GW=$1 st mvout n rc
+	if [ "${DRY:-0}" = 1 ]; then
+		echo "+ $G0_SSH jogelab $(g0_run1_probe_text "$GW")"
+		[ "${FORCE:-0}" = 1 ] && echo "+ $G0_SSH jogelab $(g0_run1_move_text "$GW")"
+		return 0
+	fi
+	st=$(g0_run1_state "$GW")
+	case $st in
+		unreadable)
+			echo "virtual run 1 [FAIL: run1 is unreadable: the ssh probe of $GW/run1 failed or gave no usable answer; nothing was moved or regenerated]"
+			return 1 ;;
+		absent) return 0 ;;
+		complete)
+			if [ "${FORCE:-0}" != 1 ]; then
+				echo "virtual run 1: the $G0_EXPECT references of $GW/run1 are kept (--force regenerates them) [ok]"
+				return 10
+			fi ;;
+		*)
+			if [ "${FORCE:-0}" != 1 ]; then
+				echo "virtual run 1 [FAIL: run1 is $st: repair it, add the ids with kc_ref_all.sh --only, or pass --force]"
+				return 1
+			fi ;;
+	esac
+	# --force and a run1 that exists: set it aside on the cluster before anything replaces a directory of it
+	mvout=$($G0_SSH jogelab "$(g0_run1_move_text "$GW")" 2> /dev/null < /dev/null)
+	rc=$?
+	n=$(printf '%s\n' "$mvout" | sed -n '1p')
+	case $n in run1.prev.*) ;; *) n=run1.prev.$(date +%Y%m%d) ;; esac
+	if [ "$rc" -ne 0 ]; then
+		echo "virtual run 1 [FAIL: cannot move run1 to $n]"
+		return 1
+	fi
+	echo "virtual run 1: previous run1 kept as $n [ok]"
+	return 0
 }
 
 stage_G0_virtual() {
-	local GW r log id total=0 s last n bad fl batches=0
+	local GW r log id total=0 s last n bad fl batches=0 rc
 	GW=$(g0_gw)
 	for r in 1 2 3; do
 		log=$LOG/virtual-r$r.out
-		# run1 is the committed reference (host/test/kc/ref links to it and refs.sha256 hashes its files), and its m.jsonl is not byte-reproducible:
-		# the raw arrival position `fo` of a record across the queues is thread timing, so a regenerated run1 can never equal the committed hash and
-		# stage 8 would fail. A complete run1 is therefore kept (runs 2 and 3 are compared with it); --force (FORCE=1) regenerates it, after which
-		# the controller refreshes refs.sha256.
-		if [ "$r" = 1 ] && [ "${FORCE:-0}" != 1 ] && [ "${DRY:-0}" != 1 ] && g0_run1_complete "$GW"; then
-			echo "virtual run 1: the $G0_EXPECT references of $GW/run1 are kept (--force regenerates them) [ok]"
-			continue
+		if [ "$r" = 1 ]; then
+			g0_run1_prepare "$GW"
+			rc=$?
+			case $rc in
+				10) continue ;;
+				1) return 0 ;;
+			esac
 		fi
 		g0_run "$log" bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$GW/run$r" --jobs 4 --tag "r$r"
 		batches=$((batches + 1))
@@ -384,7 +563,7 @@ $G0_VCMP"
 		done
 		[ "$fl" = 0 ] && echo "virtual $id 3 runs identical [ok]"
 	done
-	# the throughput line (Q9): one batch of 28 jobs per run that was made
+	# the throughput line (Q9): one batch of G0_EXPECT jobs per run that was made
 	echo "virtual throughput: $((batches * G0_EXPECT)) runs in $total s at jobs=4 [ok]"
 	# the references stay on the cluster: host/test/kc/ref is a link to run1 (it dangles on the laptop); the tapes come back as real files
 	if [ -d host/test/kc/ref ] && [ ! -L host/test/kc/ref ]; then
@@ -433,7 +612,7 @@ $G0_REAL" || return 0
 	done
 	ACC=host/test/kc/out/${GP}g0-acc
 	if [ "${DRY:-0}" != 1 ]; then rm -rf "$ACC"; fi
-	g0_nj "${GP}g0-acc" --fetch "out:$ACC" -- "GW=$GW
+	g0_nj "${GP}g0-acc" --fetch "out:$ROOT/$ACC" -- "GW=$GW
 rm -rf \$KC_WORK/out/*
 mkdir -p \$KC_WORK/out
 python host/tools/kc_ref/kc_scn.py list host/test/kc/scenarios > \$KC_WORK/out/ids.txt && python host/tools/kc_ref/screen.py summarize --screens \$GW/screen --out \$KC_WORK/out/acceptance.json > \$KC_WORK/out/acc.lines && cat \$KC_WORK/out/acc.lines
@@ -599,7 +778,7 @@ stage_G0_sensitivity() {
 stage_G0_manifest() {
 	local M=host/test/kc/out/${GP}g0-manifest
 	if [ "${DRY:-0}" != 1 ]; then rm -rf "$M"; fi
-	g0_nj "${GP}g0-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --fetch "out:$M" -- "rm -rf \$KC_WORK/out/*
+	g0_nj "${GP}g0-manifest" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --fetch "out:$ROOT/$M" -- "rm -rf \$KC_WORK/out/*
 mkdir -p \$KC_WORK/out
 python host/tools/kc_cmp/kc_cmp.py manifest --update --inputs \$KC_INPUTS && cp host/test/kc/refs.sha256 \$KC_WORK/out/refs.sha256" || return 0
 	[ "${DRY:-0}" = 1 ] && { echo "+ cmp host/test/kc/refs.sha256 $M/refs.sha256"; return 0; }

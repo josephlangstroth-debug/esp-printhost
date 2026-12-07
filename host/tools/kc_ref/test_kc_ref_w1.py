@@ -14,6 +14,9 @@ import unittest
 KC_INPUTS = os.environ.get('KC_INPUTS', '/shared/home/hpc/ratos-esp/kc/inputs')
 KC_WORK = os.environ.get('KC_WORK', tempfile.gettempdir())
 SCENARIO = 'host/test/kc/scenarios/w/w1.json'
+M01 = 'host/test/kc/scenarios/m/m01.json'
+BARE_CFG = 'host/test/kc/configs/bare1.kcfg'
+HERE = os.path.dirname(os.path.abspath(__file__))
 KC_REF = os.path.join('host', 'tools', 'kc_ref', 'kc_ref.py')
 VOLATILE = ('wall_s', 'rss_kb', 'blocks', 'drain_waited_ms')
 W1_CLASS_SIZES = {'C': 45, 'S': 5124, 'T7': 135, 'T10': 10, 'T13': 10, 'D20': 3, 'D21': 2, 'D22': 2, 'D23': 2, 'D24': 2, 'D25': 2, 'D28': 2}
@@ -63,7 +66,8 @@ class W1Case(unittest.TestCase):
     def test_exit_codes_and_files(self):
         for out, d, r in self.runs:
             self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-            self.assertEqual(sorted(os.listdir(d)), sorted(['meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 't.tape.jsonl',
+            self.assertEqual(sorted(os.listdir(d)), sorted(['meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl',
+                                                            'objects.jsonl', 't.tape.jsonl',
                                                             'raw.serial', 'raw.serial-rpi']))
         self.assertNotIn('not built yet', self.r1.stderr)                  # the K, S and E channels are built (Task P0.8)
 
@@ -171,6 +175,68 @@ class UsageCase(unittest.TestCase):
         out = os.path.join(KC_WORK, 'out', 'usage')
         self.assertEqual(run_ref(out, '--variant', 'nonsense').returncode, 2)
         self.assertEqual(run_ref(out, '--feed-rounding', 'sometimes').returncode, 2)
+
+    def test_cost_per_1000_steps_flag_is_refused(self):
+        out = os.path.join(KC_WORK, 'out', 'cost1000')
+        shutil.rmtree(out, ignore_errors=True)
+        r = run_ref(out, '--cost-per-1000-steps-ms', '1')
+        self.assertEqual(r.returncode, 2, r.stderr[-2000:])
+        self.assertIn('kc_ref: --cost-per-1000-steps-ms must be 0 (inert, amendment 90)', r.stderr)
+        self.assertFalse(os.path.exists(out))
+        r = run_ref(out, '--real-time', '--cost-per-1000-steps-ms', '1')            # the inert knob is named before the clock mismatch
+        self.assertEqual(r.returncode, 2, r.stderr[-2000:])
+        self.assertIn('--cost-per-1000-steps-ms must be 0 (inert, amendment 90)', r.stderr)
+        self.assertFalse(os.path.exists(out))
+
+    def test_pi_only(self):
+        cmd = [sys.executable, KC_REF, '--scenario', M01, '--pi-only']
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertEqual(r.stdout, 'kc_ref: private home built for m01\n')
+        self.assertEqual(read_bytes('/home/pi/printer_data/config/printer.cfg'), read_bytes(BARE_CFG))
+        r = subprocess.run(cmd + ['--out', os.path.join(KC_WORK, 'out', 'pionly')], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stderr[-2000:])
+        self.assertIn('kc_ref: --pi-only takes no --out', r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(KC_WORK, 'out', 'pionly')))
+
+    def test_out_is_required_without_pi_only(self):
+        r = subprocess.run([sys.executable, KC_REF, '--scenario', M01], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stderr[-2000:])
+        self.assertIn('kc_ref: --out is required', r.stderr)
+
+    def pi_dir(self, marker, stale):
+        sys.path.insert(0, HERE)
+        import kc_ref
+        import kc_scn
+        pi = os.path.realpath(tempfile.mkdtemp(prefix='pi-', dir=KC_WORK))
+        self.addCleanup(shutil.rmtree, pi, True)
+        with open(os.path.join(pi, 'keep.txt'), 'w') as f:
+            f.write('keep')
+        if marker:
+            open(os.path.join(pi, '.kc_noble_home'), 'w').close()
+        if stale:
+            os.makedirs(os.path.join(pi, 'stale', 'deeper'))
+        saved = kc_ref.PI
+        kc_ref.PI = pi
+        self.addCleanup(setattr, kc_ref, 'PI', saved)
+        return kc_ref, kc_scn.load(M01), pi
+
+    def test_build_pi_refuses_a_home_without_the_marker(self):
+        kc_ref, scn, pi = self.pi_dir(marker=False, stale=False)
+        with self.assertRaises(kc_ref.UsageError) as cm:
+            kc_ref.build_pi(KC_INPUTS, scn)
+        self.assertIn('/home/pi is not the private home of a kc_noble job', str(cm.exception))
+        self.assertTrue(os.path.isfile(os.path.join(pi, 'keep.txt')))
+        self.assertFalse(os.path.exists(os.path.join(pi, 'printer_data')))
+
+    def test_build_pi_keeps_the_marker(self):
+        kc_ref, scn, pi = self.pi_dir(marker=True, stale=True)
+        cfg = kc_ref.build_pi(KC_INPUTS, scn)
+        self.assertTrue(os.path.isfile(os.path.join(pi, '.kc_noble_home')))
+        self.assertFalse(os.path.exists(os.path.join(pi, 'stale')))
+        self.assertFalse(os.path.exists(os.path.join(pi, 'keep.txt')))
+        self.assertEqual(cfg, os.path.join(pi, 'printer_data', 'config', 'printer.cfg'))
+        self.assertTrue(os.path.isfile(cfg))
 
     def test_missing_scenario_exits_2(self):
         r = subprocess.run([sys.executable, KC_REF, '--scenario', 'host/test/kc/scenarios/w/nope.json', '--out', os.path.join(KC_WORK, 'out', 'usage')],

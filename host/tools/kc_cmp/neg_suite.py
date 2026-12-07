@@ -4,8 +4,9 @@
   build_stream(dir) -> dir          write an invented scenario directory (not RatOS-derived) that holds every class the pass rules know:
                                     channel m with C 11, S 8, T7 6, T10 3, D20 3, D22 2, X3 2 (an `allocate_oids count=29`, a
                                     `finalize_config crc=942140474`, two init `queue_digital_out` of phase C), channel m2 with the two
-                                    rpi guard records, a tape, E, K and S records, an empty allow.json, the invented dictionary
-  MUTATIONS                         36 tuples (id, name, mutate_fn, expected); mutate_fn(copy of the stream) mutates that copy and returns it
+                                    rpi guard records, a tape, E, K and S records, a settings file (three lines) and an objects file
+                                    (three lines), an empty allow.json, the invented dictionary
+  MUTATIONS                         42 tuples (id, name, mutate_fn, expected); mutate_fn(copy of the stream) mutates that copy and returns it
   run(out_dir) -> (stdout lines, exit code)
 
 `run` owns <out> only when it is new, empty or holds the marker file `.kc-neg-suite` that an earlier run wrote there: it rewrites ref/,
@@ -15,7 +16,7 @@ got/ and refs.sha256 in it. Any other non-empty directory (host/test/kc, say) is
 rejected when the exit code is 1 (3 for N30, the stale manifest) and, where `expected` is a tag, that tag is in the output. Options that a
 compare needs besides the two directories travel inside the mutated copy: its allow.json (always passed as --allow), a file `gate` (the
 --gate value) and a file `refs.sha256` (passed as --manifest; the reference directory is `ref/neg`, so its keys are `ref/neg/<file>`).
-The output is exactly `neg-suite: ok (36 mutations rejected, self-compare pass)` (exit 0) or one `NOT REJECTED: <id> <name>` line per
+The output is exactly `neg-suite: ok (42 mutations rejected, self-compare pass)` (exit 0) or one `NOT REJECTED: <id> <name>` line per
 mutation that got through (exit 1); the reason of each goes to stderr.
 """
 import contextlib
@@ -34,7 +35,7 @@ import kc_chan  # noqa: E402
 import manifest as manifest_mod  # noqa: E402
 
 REF_ID = 'neg'
-SUMMARY = 'neg-suite: ok (36 mutations rejected, self-compare pass)'
+SUMMARY = 'neg-suite: ok (42 mutations rejected, self-compare pass)'
 
 
 # ---- the invented dictionary and the VLQ encoder ---------------------------------------------------------------------------------
@@ -202,6 +203,20 @@ def _status():
             for i, (cmd, pt) in enumerate((('G28', 1.0), ('G1', 1.75), ('M114', 2.5)))]
 
 
+def _settings():
+    return [_jl(r) for r in (
+        {'i': 0, 'sec': 'mcu', 'opt': 'serial', 'ty': 'str', 'val': '/dev/example', 'acc': 0, 'file': True},
+        {'i': 1, 'sec': 'mcu', 'opt': 'baud', 'ty': 'int', 'val': 250000, 'acc': 1, 'file': False},
+        {'i': 2, 'sec': 'stepper_x', 'opt': 'rotation_distance', 'ty': 'float', 'val': {'f': '0x1.4000000000000p+5'}, 'acc': 2, 'file': True})]
+
+
+def _objects():
+    return [_jl(r) for r in (
+        {'i': 0, 'name': 'gcode', 'cls': 'GCodeDispatch'},
+        {'i': 1, 'name': 'pins', 'cls': 'PrinterPins'},
+        {'i': 2, 'name': 'mcu', 'cls': 'MCU'})]
+
+
 def _write_lines(path, lines):
     with open(path, 'w', encoding='ascii', newline='\n') as f:
         for ln in lines:
@@ -222,6 +237,8 @@ def build_stream(d):
     _write_lines(os.path.join(d, 'e.jsonl'), _events())
     _write_lines(os.path.join(d, 'k.jsonl'), _console())
     _write_lines(os.path.join(d, 's.jsonl'), _status())
+    _write_lines(os.path.join(d, 'settings.jsonl'), _settings())
+    _write_lines(os.path.join(d, 'objects.jsonl'), _objects())
     _write_lines(os.path.join(d, 'allow.json'), ['{"version":1,"entries":[]}'])
     return d
 
@@ -285,7 +302,7 @@ def _tape_edit(d, fn):
     return d
 
 
-# ---- the 36 mutations (contract 5.2) ----------------------------------------------------------------------------------------------
+# ---- the 42 mutations (contract 5.2) ----------------------------------------------------------------------------------------------
 
 def _n01(r): x = r[_pos(r, 'S', 2)]; _set(x, interval=_arg(x, 'interval') + 1)
 def _n02(r): x = r[_pos(r, 'T7', 0)]; _set(x, report_ticks=_arg(x, 'report_ticks') + 1)
@@ -352,7 +369,9 @@ def _n29(d): return _allow(d, [_entry(n=n) for n in range(6)])
 def manifest_text(d, stale=None):
     """A refs.sha256 for the reference directory named `neg` that holds a copy of `d`'s channel files; `stale` names a file whose hash is wrong."""
     entries = {}
-    for f in ('m.jsonl', 'm2.jsonl', 'e.jsonl', 'k.jsonl', 's.jsonl'):
+    for f in ('m.jsonl', 'm2.jsonl'):
+        entries['ref/%s/%s' % (REF_ID, f)] = manifest_mod.mjsonl_hash(os.path.join(d, f))
+    for f in ('e.jsonl', 'k.jsonl', 's.jsonl', 'settings.jsonl', 'objects.jsonl'):
         entries['ref/%s/%s' % (REF_ID, f)] = manifest_mod.file_hash(os.path.join(d, f))
     entries['ref/%s/meta.json' % REF_ID] = manifest_mod.meta_hash(os.path.join(d, 'meta.json'))
     entries['tape/%s.tape.jsonl' % REF_ID] = manifest_mod.file_hash(os.path.join(d, 't.tape.jsonl'))
@@ -413,6 +432,36 @@ def _n35(d):
 def _n36(r): del r[_pos(r, 'S', 7)]
 
 
+def _edit_line(d, fname, k, fn):
+    """Change the k-th line of a JSON-lines file of the stream: fn(row) edits the parsed row in place."""
+    lines = _lines(d, fname)
+    row = json.loads(lines[k])
+    fn(row)
+    lines[k] = _jl(row)
+    _write_lines(os.path.join(d, fname), lines)
+    return d
+
+
+def _n37(d): return _edit_line(d, 'settings.jsonl', 1, lambda row: row.update(val=250001))      # the baud value
+def _n39(d): return _edit_line(d, 'settings.jsonl', 2, lambda row: row.update(acc=row['acc'] + 1))
+def _n40(d): return _edit_line(d, 'settings.jsonl', 0, lambda row: row.update(file=not row['file']))
+def _n42(d): return _edit_line(d, 'objects.jsonl', 2, lambda row: row.update(cls='MCUX'))
+
+
+def _n38(d):
+    lines = _lines(d, 'settings.jsonl')
+    del lines[1]
+    _write_lines(os.path.join(d, 'settings.jsonl'), lines)
+    return d
+
+
+def _n41(d):
+    lines = _lines(d, 'objects.jsonl')
+    lines[1], lines[2] = lines[2], lines[1]
+    _write_lines(os.path.join(d, 'objects.jsonl'), lines)
+    return d
+
+
 MUTATIONS = [
     ('N01', 'changed value in S', _on_m(_n01), 'P1 payload'),
     ('N02', 'changed value in T', _on_m(_n02), 'P1 payload'),
@@ -450,6 +499,12 @@ MUTATIONS = [
     ('N34', 'S status value changed by one ULP', _n34, 'S status'),
     ('N35', 'K text changed', _n35, 'K text'),
     ('N36', 'class count differs by one', _on_m(_n36), 'P2 count'),
+    ('N37', 'settings value changed', _n37, 'CFG settings'),
+    ('N38', 'settings line dropped', _n38, 'CFG settings'),
+    ('N39', 'settings acc changed by one', _n39, 'CFG settings'),
+    ('N40', 'settings file flag flipped', _n40, 'CFG settings'),
+    ('N41', 'two adjacent objects swapped', _n41, 'OBJ objects'),
+    ('N42', 'object class changed', _n42, 'OBJ objects'),
 ]
 
 

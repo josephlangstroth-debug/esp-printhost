@@ -4,7 +4,7 @@
 #   1 build       kc_p2_tests and kc_trace_run on jogewindows (musl), jogelab-vm (glibc x86-64) and macstudio (aarch64)
 #   2 unit        ./kc_p2_tests on the three nodes: N passed, 0 failed, 0 skipped, every test prefix listed
 #   3 python      Klipper's real reactor.py over the 20 traces and 2000 generated seeds (noble), results back to golden/reactor, anti-drift digests
-#   4 cpp         kc_trace_run on the same traces on the three nodes: byte equal to the Python outputs, 0 differences
+#   4 cpp         kc_trace_run on the same traces on the three nodes: byte equal to the Python outputs, 0 differences; then the permanent poller differential (vp_py.py against kc_vp_run, 300 sequences)
 #   5 sanitizers  ASan+UBSan build of stages 2 and 4 on jogewindows and macstudio; TSan once on jogelab-vm (informational)
 #   6 crosscheck  P0's vtime.VirtualReactor runs the 20 traces through g3_trace.py --reactor-class (merged tree; partial note on a branch)
 # Every job is a cluster job (jogelab-test.sh through kc_jt, kc_noble.sh); the laptop only drives them and filters text with grep, sed and sha256sum.
@@ -147,10 +147,10 @@ stage_G3_python() {
 	run="$run"'; (cd $KC_SRC/host/test/kc/reactor && grep -v "^#" traces.sha256 | sha256sum -c - > $KC_WORK/tc.log 2>&1; echo "trace-check rc $?"; sed "s/^/trace-check /" $KC_WORK/tc.log)'
 	run="$run"'; python -m unittest discover -s host/tools/kc_g3 -p test_g3.py > $KC_WORK/ut.log 2>&1; echo "unittest rc $?"; echo "unittest last $(tail -n 1 $KC_WORK/ut.log)"; tail -n 6 $KC_WORK/ut.log | sed "s/^/unittest /"'
 	if [ "${DRY:-0}" = 1 ]; then
-		kc_noble --name "${GP}g3-ref" --time 25 --fetch reactor:$gold -- "$run"
+		kc_noble --name "${GP}g3-ref" --time 25 --fetch "reactor:$ROOT/$gold" -- "$run"
 		return 0
 	fi
-	kc_noble --name "${GP}g3-ref" --time 25 --fetch reactor:$gold -- "$run" > "$o" 2>&1
+	kc_noble --name "${GP}g3-ref" --time 25 --fetch "reactor:$ROOT/$gold" -- "$run" > "$o" 2>&1
 	rc=$?
 	if [ "$rc" -ne 0 ]; then
 		tail -n 12 "$o" | sed 's/^/    /'
@@ -218,6 +218,71 @@ stage_G3_python() {
 # the run string of stage 4: the cpp run bracketed by date +%s inside the job (no single quote inside, contract amendment 54)
 G3_CPP_RUN='t0=$(date +%s); sh $HOSTSRC/tools/kc_g3/run_all.sh cpp ./kc_trace_run $HOSTSRC/test/kc/reactor/traces $HOSTSRC/test/kc/golden/reactor; echo "g3 rc $?"; t1=$(date +%s); echo "elapsed-s $((t1 - t0))"'
 
+# the permanent differential of VirtualPoller and Feed (T0.13): a noble job generates the scripted sequences with vtime.VPoll over real pipes (the
+# corner features all on: empty chunk, modify after EOF, null end time) and writes spec.txt, py.txt and feat.txt; a jogewindows job replays spec.txt
+# through kc_vp_run and compares with py.txt. G3_VP_N sequences; no single quote in either run string (contract amendment 54).
+G3_VP_N=300
+G3_VPY_RUN='mkdir -p $KC_WORK/vpoll && python host/tools/kc_g3/vp_py.py '$G3_VP_N' $KC_WORK/vpoll 1 1 1'
+G3_VP_RUN='./kc_vp_run $HOSTSRC/test/kc/golden/vpoll/spec.txt > vp.cpp.txt; cmp vp.cpp.txt $HOSTSRC/test/kc/golden/vpoll/py.txt && echo "g3 vpoll $(grep -c "^SCN " vp.cpp.txt) sequences equal"'
+
+# g3_vp_features <feat file>: a text filter over the four "FEAT <name> <n>" lines vp_py.py counted while it generated. Prints the stage's line and
+# returns 0 when every count is at least 1; otherwise prints the FAIL line (the first name in the order empty, modify_after_eof, null_eof,
+# hup_without_in whose count is 0, or "no feature counts" for a missing file or a missing line) and returns 1.
+g3_vp_features() {
+	local r
+	r=$(awk '
+		$1 == "FEAT" && NF == 3 && $3 ~ /^[0-9]+$/ { n[$2] = $3 }
+		END {
+			split("empty modify_after_eof null_eof hup_without_in", names, " ")
+			for (i = 1; i <= 4; i++) if (!(names[i] in n)) { print "nocounts"; exit }
+			for (i = 1; i <= 4; i++) if (n[names[i]] < 1) { print "never " names[i]; exit }
+			print "ok " n["empty"] " " n["modify_after_eof"] " " n["null_eof"] " " n["hup_without_in"]
+		}' "$1" 2> /dev/null)
+	case $r in
+		"ok "*) set -- $r; echo "g3 vpoll features: empty $2 modify_after_eof $3 null_eof $4 hup_without_in $5 [ok]"; return 0 ;;
+		"never "*) echo "cpp vpoll [FAIL: feature ${r#never } never generated]"; return 1 ;;
+		*) echo "cpp vpoll [FAIL: no feature counts]"; return 1 ;;
+	esac
+}
+
+# g3_vp_stage: the two jobs of the differential and their verdict lines (stage 4's last part); under --dry-run it only prints the two commands
+g3_vp_stage() {
+	local rc n o=$LOG/${GP}g3-vpy.out l=$LOG/${GP}g3-vp.lines
+	if [ "${DRY:-0}" = 1 ]; then
+		kc_noble --name "${GP}g3-vpy" --cpus 2 --time 10 --fetch "vpoll:$ROOT/host/test/kc/golden/vpoll" -- "$G3_VPY_RUN"
+		g3_job jogewindows "${GP}g3-vp" kc_vp_run "$G3_VP_RUN"
+		return 0
+	fi
+	# a stale spec.txt, py.txt or feat.txt of an earlier run must never be reused: the fetch below refills the directory
+	rm -rf "$ROOT/host/test/kc/golden/vpoll"
+	kc_noble --name "${GP}g3-vpy" --cpus 2 --time 10 --fetch "vpoll:$ROOT/host/test/kc/golden/vpoll" -- "$G3_VPY_RUN" > "$o" 2>&1
+	rc=$?
+	if [ "$rc" -ne 0 ]; then
+		tail -n 12 "$o" | sed 's/^/    /'
+		echo "cpp vpoll [FAIL: job ${GP}g3-vpy exit $rc]"
+		return 0
+	fi
+	g3_job jogewindows "${GP}g3-vp" kc_vp_run "$G3_VP_RUN" > "$l"
+	rc=$?
+	if [ "$rc" -ne 0 ]; then
+		tail -n 6 "$l" | sed 's/^/    /'
+		echo "cpp vpoll [FAIL: job ${GP}g3-vp exit $rc]"
+		return 0
+	fi
+	n=$(sed -n 's/^g3 vpoll \([0-9][0-9]*\) sequences equal$/\1/p' "$l" | tail -n 1)
+	if [ "$n" = "$G3_VP_N" ]; then
+		echo "g3 vpoll $n sequences equal [ok]"
+	elif [ -n "$n" ]; then
+		echo "cpp vpoll [FAIL: $n sequences equal, expected $G3_VP_N]"
+		return 0
+	else
+		echo "cpp vpoll [FAIL: sequences differ or no result line]"
+		return 0
+	fi
+	g3_vp_features host/test/kc/golden/vpoll/feat.txt
+	return 0
+}
+
 # ---- 4 cpp ----
 stage_G3_cpp() {
 	local spec label node f line s t05=host/test/kc/golden/reactor/t05_pause_from_timer_handoff.out d new broke=0
@@ -237,7 +302,7 @@ stage_G3_cpp() {
 	done
 	g3_wait
 	if [ "$broke" = 1 ]; then cp "$LOG/t05.orig" "$t05"; fi
-	[ "${DRY:-0}" = 1 ] && return 0
+	if [ "${DRY:-0}" = 1 ]; then g3_vp_stage; return 0; fi
 	for spec in $G3_NODES; do
 		label=${spec%%:*}; node=${spec#*:}; f=$LOG/${GP}g3-$label.lines
 		g3_jobok cpp "$node" "${GP}g3-$label" || continue
@@ -253,11 +318,12 @@ stage_G3_cpp() {
 		s=$(sed -n 's/^elapsed-s \([0-9][0-9]*\)$/\1/p' "$f" | head -n 1)
 		if [ -n "$s" ]; then echo "elapsed cpp $node $s s [ok]"; else echo "elapsed cpp $node [FAIL: no elapsed-s line]"; fi
 	done
+	g3_vp_stage
 	return 0
 }
 
 # ---- 5 sanitizers ----
-G3_SAN_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p2_tests kc_trace_run && cd ../san && ./kc_p2_tests && sh $HOSTSRC/tools/kc_g3/run_all.sh cpp ./kc_trace_run $HOSTSRC/test/kc/reactor/traces $HOSTSRC/test/kc/golden/reactor'
+G3_SAN_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p2_tests kc_trace_run && cd ../san && echo "asan-init kc_p2_tests $(nm kc_p2_tests | grep -c __asan_init)" && ./kc_p2_tests && sh $HOSTSRC/tools/kc_g3/run_all.sh cpp ./kc_trace_run $HOSTSRC/test/kc/reactor/traces $HOSTSRC/test/kc/golden/reactor'
 G3_TSAN_RUN='cmake -S $HOSTSRC -B ../tsan -G Ninja -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread >/dev/null && ninja -C ../tsan kc_p2_tests && cd ../tsan && ./kc_p2_tests; echo "tsan-rc $?"'
 
 stage_G3_sanitizers() {
@@ -278,10 +344,16 @@ stage_G3_sanitizers() {
 			continue
 		fi
 		n=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped$' "$f" | tail -n 1)
-		case $n in
-			*" passed, 0 failed, 0 skipped") echo "san $node unit $n [ok]" ;;
-			*) echo "san $node [FAIL: unit summary '${n:-missing}']"; continue ;;
-		esac
+		if printf '%s\n' "$n" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then   # n above 0: "0 passed" is not a pass (GM12)
+			echo "san $node unit $n [ok]"
+		else
+			echo "san $node [FAIL: unit summary '${n:-missing}']"; continue
+		fi
+		if kc_asan_count_ok "$f" kc_p2_tests; then
+			echo "san $node asan-init kc_p2_tests [ok]"
+		else
+			echo "san $node [FAIL: no __asan_init in kc_p2_tests]"; continue
+		fi
 		if grep -qx 'g3 cpp 20 traces equal, 2000 generated equal, 0 differences' "$f"; then
 			echo "san $node cpp 20 traces equal, 2000 generated equal, 0 differences [ok]"
 		else

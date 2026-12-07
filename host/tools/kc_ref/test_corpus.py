@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Test of the committed scenario corpus (contract 4.3, amendments 44, 49, 59): the 28 ids, validation, one kc_ref run of every bare scenario
+# Test of the committed scenario corpus (contract 4.3, amendments 44, 49, 59): the 32 ids, validation, one kc_ref run of every bare scenario
 # and of two W variants, the bare config and kc_ref_all.sh (its --dry-run, which needs no cluster). Runs inside the noble sandbox (the cwd is
 # the copy root, $KC_WORK and $KC_INPUTS are set):
 #   KN --name s2-p0-corp -- 'python -m unittest discover -s host/tools/kc_ref -p "test_corpus.py"'
@@ -22,7 +22,7 @@ KC_REF = os.path.join('host', 'tools', 'kc_ref', 'kc_ref.py')
 ALL_SH = os.path.join('host', 'tools', 'kc_ref', 'kc_ref_all.sh')
 BARE = ['m%02d' % n for n in range(1, 21)]
 VARIANTS = ['w1_gap0.02', 'w1_gap0.5', 'w1_gap2.0', 'w1_r2f0.5', 'w1_r2f2.5', 'w1_cost2']
-IDS = sorted(['c00'] + BARE + ['w1'] + VARIANTS)
+IDS = sorted(['c00', 'c01', 'c02', 'c03', 'c04'] + BARE + ['w1'] + VARIANTS)
 SIX = ['m', 'm2', 'k', 's', 'e', 't']
 FIVE = ['m', 'k', 's', 'e', 't']
 
@@ -51,14 +51,14 @@ def run_ref(sid, out, *extra):
 
 
 class CorpusFiles(unittest.TestCase):
-    def test_list_prints_the_28_ids_sorted_bytewise(self):
+    def test_list_prints_the_32_ids_sorted_bytewise(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = kc_scn.main(['list', SCN])
         self.assertEqual(rc, 0)
         ids = out.getvalue().split('\n')
         self.assertEqual(ids.pop(), '')
-        self.assertEqual(len(ids), 28)
+        self.assertEqual(len(ids), 32)
         self.assertEqual(ids, IDS)
         self.assertEqual(ids, sorted(ids, key=lambda s: s.encode()))
 
@@ -69,7 +69,7 @@ class CorpusFiles(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = kc_scn.main(['validate'] + [scenario_path(s) for s in IDS])
-        self.assertEqual((rc, out.getvalue(), err.getvalue()), (0, 'kc_scn: ok (28 scenarios)\n', ''))
+        self.assertEqual((rc, out.getvalue(), err.getvalue()), (0, 'kc_scn: ok (32 scenarios)\n', ''))
 
     def test_chunk_counts(self):
         for sid in ('w1', 'w1_r2f0.5', 'w1_r2f2.5', 'w1_cost2'):
@@ -84,8 +84,23 @@ class CorpusFiles(unittest.TestCase):
             self.assertEqual(s['config'], {'kind': 'file', 'path': 'host/test/kc/configs/bare1.kcfg'}, sid)
             self.assertEqual((s['dict'], s['ready_to_feed'], 'rpi_dict' in s), ('skr2', 5.0, False), sid)
             self.assertEqual(s['expect'], {'end': 'error_exit' if sid == 'm20' else 'eof_restart'}, sid)
-        for sid in ['c00', 'w1'] + VARIANTS:
+        for sid in ['c00', 'c01', 'c02', 'c03', 'c04', 'w1'] + VARIANTS:
             self.assertEqual(read_json(scenario_path(sid))['channels'], SIX, sid)
+
+    def test_autosave_scenarios(self):
+        item = lambda section, option, value: {'section': section, 'option': option, 'value': value}
+        want = {'c01': [item('stepper_x', 'step_pulse_duration', '0.000002')],
+                'c02': [item('heater_bed', 'pwm_cycle_time', '0.05')],
+                'c03': [item('fan', 'hardware_pwm', 'True'), item('fan', 'cycle_time', '0.0001')],
+                'c04': [item('output_pin kc_extra', 'pin', 'PB4')]}
+        for sid, items in want.items():
+            s = read_json(scenario_path(sid))
+            self.assertEqual(s['config'], {'kind': 'owner', 'autosave': items}, sid)
+            self.assertEqual(s['expect'], {'end': 'eof_restart'}, sid)
+            self.assertEqual((s['ready_to_feed'], s['chunks'], s['eof_at'], s['dict'], s['rpi_dict']), (5.0, [], 0.0, 'skr2', 'linux'), sid)
+            self.assertEqual(s['cost'], {'per_command_ms': 0.0, 'per_1000_steps_ms': 0.0}, sid)
+            self.assertEqual(list(s), list(read_json(scenario_path('c00'))), sid)        # the keys of c00.json, in its order
+            self.assertNotIn('gcode_macro', json.dumps(s).lower(), sid)
 
     def test_variants_carry_no_class_sizes(self):
         for sid in VARIANTS:
@@ -148,20 +163,20 @@ class RefAllDryRun(unittest.TestCase):
     def jobs(self, r):
         return [l.split() for l in r.stdout.split('\n') if l.startswith('kc_ref_all: job ')]
 
-    def test_all_28(self):
+    def test_all_32(self):
         r = self.run_all()
         self.assertEqual(r.returncode, 0, r.stderr)
         jobs = self.jobs(r)
         self.assertEqual([j[3] for j in jobs], IDS[:])
-        self.assertEqual(r.stdout.split('\n')[-2], 'kc_ref_all: dry run, 28 of 28 scenarios, nothing executed')
+        self.assertEqual(r.stdout.split('\n')[-2], 'kc_ref_all: dry run, 32 of 32 scenarios, nothing executed')
 
-    def test_skip_leaves_26_of_28(self):
+    def test_skip_leaves_30_of_32(self):
         r = self.run_all('--skip', 'm01,m02')
         self.assertEqual(r.returncode, 0, r.stderr)
         ids = [j[3] for j in self.jobs(r)]
-        self.assertEqual(len(ids), 26)
+        self.assertEqual(len(ids), 30)
         self.assertEqual(ids, [s for s in IDS if s not in ('m01', 'm02')])
-        self.assertEqual(r.stdout.split('\n')[-2], 'kc_ref_all: dry run, 26 of 28 scenarios, nothing executed')
+        self.assertEqual(r.stdout.split('\n')[-2], 'kc_ref_all: dry run, 30 of 32 scenarios, nothing executed')
 
     def test_job_names_follow_prefix_and_tag(self):
         r = self.run_all('--tag', 'r2', '--skip', 'm01')

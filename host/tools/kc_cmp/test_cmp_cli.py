@@ -14,6 +14,7 @@ import unittest
 
 import kc_chan
 import kc_cmp
+import manifest as manifest_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
@@ -187,6 +188,27 @@ class Case(unittest.TestCase):
         def mut(r):
             r[3]['min_clock'] = 5                                     # ref S record has a null clock: not compared (P3)
         rc, out = self.cmp(*self.pair(mut))
+        self.assertEqual(rc, 0, out)
+
+    def test_python_sent_clock_dropped_on_got_fails_p3(self):
+        """PH3: a reference record sent by Python carries clocks; a core that drops them (null on the got side) no longer passes."""
+        for field in ('min_clock', 'req_clock'):
+            ref_m = base_m()
+            ref_m[4]['min_clock'] = 5
+            ref_m[4]['req_clock'] = 6
+            ref, got = self.pair(lambda r, f=field: r[4].__setitem__(f, None), ref_m=ref_m)
+            rc, out = self.cmp(ref, got)
+            self.assertEqual(rc, 1, out)
+            self.assertIn('kc_cmp m T7  FAIL at class index 0:', out)
+            self.assertIn('[FAIL: P3 clock]', out)
+            self.assertIn('%s=None' % field, out)
+            self.assertEqual(out.splitlines()[-1], 'kc_cmp: FAIL (1 failing rules)')
+
+    def test_python_sent_null_clock_in_the_reference_is_not_compared(self):
+        ref_m = base_m()
+        ref_m[4]['min_clock'] = None
+        ref_m[4]['req_clock'] = None
+        rc, out = self.cmp(*self.pair(lambda r: r[4].__setitem__('min_clock', 7), ref_m=ref_m))
         self.assertEqual(rc, 0, out)
 
     def test_class_missing_on_one_side_fails(self):
@@ -378,8 +400,7 @@ class Case(unittest.TestCase):
         ref, got = self.pair()
         ref_x = os.path.join(self.tmp, 'x')
         shutil.copytree(ref, ref_x)
-        with open(os.path.join(ref_x, 'm.jsonl'), 'rb') as f:
-            good = hashlib.sha256(f.read()).hexdigest()
+        good = manifest_mod.mjsonl_hash(os.path.join(ref_x, 'm.jsonl'))
         man = os.path.join(self.tmp, 'refs.sha256')
         with open(man, 'w') as f:
             f.write('# python 3.12.3\n%s  ref/x/m.jsonl\n%s  scenarios/w/other.json\n' % ('0' * 64, '1' * 64))
@@ -437,8 +458,7 @@ class Case(unittest.TestCase):
         default manifest decides "under <manifest dir>/ref/" by the path as the caller wrote it (lexically), so a stale reference reached through
         the link is STALE (exit 3) without --manifest; the same files reached by their real path are scratch, as designed (G0's own run1)."""
         ref, got = self.pair()
-        with open(os.path.join(ref, 'm.jsonl'), 'rb') as f:
-            good = hashlib.sha256(f.read()).hexdigest()
+        good = manifest_mod.mjsonl_hash(os.path.join(ref, 'm.jsonl'))
         mdir = os.path.join(self.tmp, 'kcdir')
         real = os.path.join(self.tmp, 'elsewhere')                                         # the link target, not below the manifest directory
         os.makedirs(mdir)
@@ -501,7 +521,7 @@ class Case(unittest.TestCase):
         rc, out = self.cmp(ref, got, '--channels', 'm,m2')
         self.assertEqual(rc, 0, out)
         self.assertIn('kc_cmp m2 absent on both [ok]', out)
-        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m,m2 classes=C,S,T7')
+        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m classes=C,S,T7')
         with_m2 = self.write_dir('with', m=base_m(), m2=[alloc(0), finalize(3912464276)])
         rc, out = self.cmp(ref, with_m2, '--channels', 'm,m2')
         self.assertEqual(rc, 4)                                                            # m2.jsonl on one side only
@@ -512,16 +532,19 @@ class Case(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn('[FAIL: P6 rpi]', out)
 
-    def test_default_channels_are_all_six(self):
+    def test_default_channels_are_all_eight(self):
+        self.assertEqual(','.join(kc_cmp.CANON), 'm,m2,t,e,k,s,cfg,obj')
         ref, got = self.pair()
-        rc, out = self.cmp(ref, got, '--channels', 'm,m2,t,e,k,s')
+        rc, out = self.cmp(ref, got, '--channels', 'm,m2,t,e,k,s,cfg,obj')
         self.assertEqual(rc, 0, out)
-        for ch in ('m2', 'e', 'k', 's'):
+        for ch in ('m2', 'e', 'k', 's', 'cfg', 'obj'):
             self.assertIn('kc_cmp %s absent on both [ok]' % ch, out)
-        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m,m2,t,e,k,s classes=C,S,T7')
+        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m,t classes=C,S,T7')       # only the compared channels are listed
         rc, out = self.run_cli(['compare', '--ref', ref, '--got', got])
         self.assertEqual(rc, 0, out)
-        self.assertIn('channels=m,m2,t,e,k,s', out)
+        for ch in ('m2', 'e', 'k', 's', 'cfg', 'obj'):
+            self.assertIn('kc_cmp %s absent on both [ok]' % ch, out)
+        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m,t classes=C,S,T7')
 
     def test_e_k_s_channels_are_exact(self):
         rows = {'e': [{'i': 0, 'ev': 'load_object', 'name': 'mcu', 'module': 'mcu', 'by': None}],
@@ -645,11 +668,38 @@ class Case(unittest.TestCase):
         empty_a, empty_b = os.path.join(self.tmp, 'ea'), os.path.join(self.tmp, 'eb')
         os.makedirs(empty_a)
         os.makedirs(empty_b)
-        rc, out = self.cmp(empty_a, empty_b, '--channels', 'm', '--classes', 'S')          # a missing channel m selects nothing: fail
-        self.assertEqual(rc, 1)
-        self.assertIn('[FAIL: P2 count]', out)
+        rc, out = self.cmp(empty_a, empty_b, '--channels', 'm', '--classes', 'S')          # PH4: a missing channel m is malformed input ...
+        self.assertEqual(rc, 4, out)
+        self.assertIn('malformed input', self.err)
         rc, out = self.cmp(empty_a, empty_b, '--channels', 'm')
-        self.assertEqual(rc, 0, out)                                                       # without a filter it is absent on both
+        self.assertEqual(rc, 4, out)                                                       # ... with the filter and without it
+
+    def test_channel_m_absent_or_empty_on_both_sides_is_malformed(self):
+        """PH4: a compare that names channel m must have it; the verdict line used to say PASS for two directories without m.jsonl."""
+        a, b = os.path.join(self.tmp, 'na'), os.path.join(self.tmp, 'nb')
+        os.makedirs(a)
+        os.makedirs(b)
+        for extra in ((), ('--classes', 'S')):
+            rc, out = self.cmp(a, b, '--channels', 'm', *extra)
+            self.assertEqual(rc, 4, extra)
+            self.assertIn('malformed input: channel m is absent or empty on both sides', self.err)
+            self.assertEqual(out, '')
+        for d in (a, b):
+            open(os.path.join(d, 'm.jsonl'), 'w').close()                                    # present, but empty on both sides
+        for extra in ((), ('--classes', 'S')):
+            rc, out = self.cmp(a, b, '--channels', 'm', *extra)
+            self.assertEqual(rc, 4, extra)
+            self.assertIn('malformed input', self.err)
+        rc, out = self.cmp(a, b, '--channels', 'm,m2,t')                                      # the default pair still names m
+        self.assertEqual(rc, 4)
+
+    def test_channels_absent_on_both_sides_are_left_out_of_the_verdict(self):
+        ref, got = self.pair()
+        rc, out = self.cmp(ref, got, '--channels', 'm,m2,e')                                  # m2 and e are absent on both sides
+        self.assertEqual(rc, 0, out)
+        self.assertIn('kc_cmp m2 absent on both [ok]', out)
+        self.assertIn('kc_cmp e absent on both [ok]', out)
+        self.assertEqual(out.splitlines()[-1], 'kc_cmp: PASS channels=m classes=C,S,T7')
 
     # ---- self -------------------------------------------------------------------------------------------------------------------
 

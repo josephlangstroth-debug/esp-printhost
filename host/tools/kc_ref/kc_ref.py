@@ -4,14 +4,22 @@
 
 Runs inside the noble sandbox (host/tools/kc_ref/kc_noble.sh), cwd = the worktree copy root:
 
-  kc_ref.py --scenario <scenario.json> --out <dir> [--inputs <KC_INPUTS dir>] [--channels m,m2,k,s,e,t]
+  kc_ref.py --scenario <scenario.json> --out <dir> [--inputs <KC_INPUTS dir>] [--channels m,m2,k,s,e,t,cfg,obj]
             [--variant base|fma|pow2mul|sumnaive|all|record] [--cost-ms F] [--cost-per-1000-steps-ms F] [--ready-to-feed F]
             [--feed-rounding exact|ms] [--real-time] [--jitter-ms F] [--jitter-seed N] [--max-virtual-s F] [--keep-log]
+  kc_ref.py --scenario <scenario.json> --pi-only [--inputs <KC_INPUTS dir>]
 
 Config kind `file` copies the scenario's .kcfg (a path relative to the copy root) to the private printer.cfg; kind `owner` lays out the owner files.
+A scenario `config.autosave` list (contract 5.8) is appended to that printer.cfg as the SAVE_CONFIG block kc_scn.render_autosave builds (after a newline
+when the file lacks one), for both kinds.
 Output <out>/<id>/: meta.json, m.jsonl and m2.jsonl (raw M records, not canonical), t.tape.jsonl, raw.serial, raw.serial-rpi (klippy.log only
 with --keep-log: it holds the config text), and k.jsonl, s.jsonl, e.jsonl for the channels asked for (a channel file exists only for a run that
-wrote its M records). `--variant V` (variants.py, P0.10) runs a private patched copy of Klipper, $KC_VARIANTS/V/klipper (default $KC_WORK/variants),
+wrote its M records). The channels cfg and obj (settings.jsonl, objects.jsonl, contract 5.2) are implied by e: they are written whenever e is
+recorded and cannot be requested without it (exit 2). `--pi-only` validates the scenario, builds the private home (build_pi)
+and prints `kc_ref: private home built for <id>`: no Klipper runs, no --out is taken and no input is hashed. build_pi needs the marker
+file /home/pi/.kc_noble_home that kc_noble.sh creates (it keeps the file when it wipes the home and refuses a home without it). A non-zero
+--cost-per-1000-steps-ms is exit 2 (the knob is inert, amendment 90).
+`--variant V` (variants.py, P0.10) runs a private patched copy of Klipper, $KC_VARIANTS/V/klipper (default $KC_WORK/variants),
 made on first use; meta.json then also carries `variant_hits` (calls through each replaced site) and, for fma and all, `vfmadd`; the `record`
 variant writes recorded.jsonl (contract 4.7 V3). The base variant is the unpatched $KC_INPUTS/klipper.
 
@@ -46,8 +54,9 @@ if CMP not in sys.path:
 import kc_chan  # noqa: E402  (standard library only; the one class rule of both sides)
 
 PI = '/home/pi'                                     # the private home bound by kc_noble.sh; wiped and rebuilt on every run
+MARKER = '.kc_noble_home'                              # kc_noble.sh creates it in the private home; build_pi keeps it and refuses a home without it
 OWNER_FILES = ('printer.cfg', 'RatOS.cfg', 'ratos-variables.cfg')
-CHANNELS = ('m', 'm2', 'k', 's', 'e', 't')
+CHANNELS = ('m', 'm2', 'k', 's', 'e', 't', 'cfg', 'obj')
 VARIANTS = ('base', 'fma', 'pow2mul', 'sumnaive', 'all', 'record')
 KLIPPER = '2817b348e23c779b68ae5f27f2b9b9af8cfcf0da'
 STALE_EXIT, LIMIT_EXIT = 5, 4
@@ -67,7 +76,8 @@ class _Parser(argparse.ArgumentParser):
 def _parser():
     p = _Parser(prog='kc_ref.py', description=__doc__.split('\n')[0])
     p.add_argument('--scenario', required=True)
-    p.add_argument('--out', required=True)
+    p.add_argument('--out')
+    p.add_argument('--pi-only', action='store_true')
     p.add_argument('--inputs')
     p.add_argument('--channels')
     p.add_argument('--variant', default='base', choices=VARIANTS)
@@ -157,11 +167,16 @@ def check_inputs(inputs, refs):
 
 
 def build_pi(inputs, scn):
-    """Wipe the private home and lay out the config tree (contract 5.1: owner files and the RatOS symlink, or the scenario's bare config)."""
+    """Wipe the private home (all but the marker file) and lay out the config tree (contract 5.1: owner files and the RatOS symlink, or the
+    scenario's bare config), then append the scenario's `config.autosave` block to printer.cfg (kc_scn.render_autosave). A home without the
+    marker file is refused before anything is wiped."""
     if os.path.realpath(PI) != PI:
         raise UsageError('%s is not the private home directory of the sandbox' % PI)
-    os.makedirs(PI, exist_ok=True)
+    if not os.path.isfile(os.path.join(PI, MARKER)):         # PH8: nothing is wiped in a directory that kc_noble.sh did not make
+        raise UsageError('/home/pi is not the private home of a kc_noble job')
     for name in os.listdir(PI):
+        if name == MARKER:
+            continue
         p = os.path.join(PI, name)
         if os.path.islink(p) or not os.path.isdir(p):
             os.unlink(p)
@@ -178,7 +193,15 @@ def build_pi(inputs, scn):
         os.symlink(os.path.join(inputs, 'ratos-configuration'), os.path.join(cfg, 'RatOS'))
     else:
         shutil.copyfile(os.path.join(kc_scn.ROOT, c['path']), os.path.join(cfg, 'printer.cfg'))
-    return os.path.join(cfg, 'printer.cfg')
+    printer_cfg = os.path.join(cfg, 'printer.cfg')
+    if c.get('autosave'):                                   # contract 5.8: the block goes after the copied text, for both kinds
+        with open(printer_cfg, 'rb') as f:
+            text = f.read()
+        with open(printer_cfg, 'ab') as f:
+            if text and not text.endswith(b'\n'):
+                f.write(b'\n')
+            f.write(kc_scn.render_autosave(c['autosave']).encode('utf-8'))
+    return printer_cfg
 
 
 def write_meta(path, meta):
@@ -306,6 +329,16 @@ def main(argv=None):
         a = _parser().parse_args(argv)
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else 2
+    if a.cost_per_1000_steps_ms is not None and a.cost_per_1000_steps_ms != 0:      # I5: the knob is inert (amendment 90)
+        stderr('--cost-per-1000-steps-ms must be 0 (inert, amendment 90)')
+        return 2
+    if a.pi_only:
+        if a.out is not None:
+            stderr('--pi-only takes no --out')
+            return 2
+    elif a.out is None:
+        stderr('--out is required (unless --pi-only is given)')
+        return 2
     real = a.real_time
     if real:
         used = [f for f, v in (('--cost-ms', a.cost_ms), ('--cost-per-1000-steps-ms', a.cost_per_1000_steps_ms), ('--feed-rounding', a.feed_rounding))
@@ -328,10 +361,21 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     inputs = a.inputs or os.environ.get('KC_INPUTS', '/shared/home/hpc/ratos-esp/kc/inputs')
+    if a.pi_only:                                   # no Klipper, no stale-input hashing: only the private home
+        try:
+            build_pi(inputs, scn)
+        except (UsageError, OSError) as e:
+            stderr('cannot build the private home %s: %s' % (PI, e))
+            return 2
+        print('kc_ref: private home built for %s' % scn['id'])
+        return 0
     channels = scn['channels'] if a.channels is None else [c for c in a.channels.split(',') if c]
     bad = [c for c in channels if c not in CHANNELS]
     if bad or not channels:
         stderr('--channels must be a list of %s (got %r)' % (','.join(CHANNELS), a.channels))
+        return 2
+    if ('cfg' in channels or 'obj' in channels) and 'e' not in channels:        # D27: settings and objects are implied by E
+        stderr('channels cfg and obj need channel e')
         return 2
     skr2 = os.path.join(inputs, 'dict', '%s.dict' % scn['dict'])
     rpi = os.path.join(inputs, 'dict', '%s.dict' % scn['rpi_dict']) if scn.get('rpi_dict') else None
@@ -374,7 +418,8 @@ def main(argv=None):
     sid = scn['id']
     d = os.path.join(a.out, sid)
     os.makedirs(d, exist_ok=True)
-    for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp', 'e.jsonl.tmp', 'm.jsonl.tmp', 'm2.jsonl.tmp',
+    for f in ('meta.json', 'm.jsonl', 'm2.jsonl', 'k.jsonl', 's.jsonl', 'e.jsonl', 'settings.jsonl', 'objects.jsonl', 'k.jsonl.tmp', 's.jsonl.tmp',
+              'e.jsonl.tmp', 'settings.jsonl.tmp', 'objects.jsonl.tmp', 'm.jsonl.tmp', 'm2.jsonl.tmp',
               't.tape.jsonl', 'raw.serial', 'raw.serial-rpi', 'klippy.log', 'recorded.jsonl', 'recorded.jsonl.tmp'):
         if os.path.lexists(os.path.join(d, f)):
             os.unlink(os.path.join(d, f))

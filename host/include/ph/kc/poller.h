@@ -29,13 +29,15 @@ public:
 //  1. a pending wake, or a readable registered feed fd, is reported at once and no time passes;
 //  2. otherwise a timeout of zero or less returns nothing;
 //  3. otherwise the clock moves to the feed's next arrival if it falls inside the timeout, else by the whole timeout.
-// Registrations behave like those of poll(2): the feed fd is reported only while it is registered for reading, but the clock still
-// jumps to the arrival when it is not.
+// Registrations behave like those of poll(2): a readable feed fd is reported (in set) only while it is registered for reading, and the
+// hang-up at end-of-input is reported for a registered feed fd whatever its flags (in clear then); the clock still jumps to the arrival
+// when the fd is not registered.
 class VirtualPoller : public Poller {
 public:
     VirtualPoller(VirtualClock& clock, Feed* feed, FdId feed_fd);
     ~VirtualPoller() override;
     void set_feed_rounding_ms(bool on);      // default false = the clock lands exactly on the arrival; true = now + ceil((a - now) * 1000.) / 1000.0
+    void set_limit(double max_virtual);      // default: no limit. A wait whose clock target lies above max_virtual throws std::runtime_error("virtual time limit") before the clock moves; a target equal to it is allowed
     void add(FdId fd, bool in, bool out) override;
     void modify(FdId fd, bool in, bool out) override;
     void remove(FdId fd) override;

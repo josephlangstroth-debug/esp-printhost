@@ -14,6 +14,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -63,6 +64,14 @@ public:
     // exactly the number of keys of the file's `commands` and `responses` objects (identify and identify_response are already keys)
     size_t command_count() const { return command_count_; }
     size_t response_count() const { return response_count_; }
+
+    // Amendment of plan 2 (contract 4.12, C8): the declarations land with throwing stubs in the skeleton and get their bodies in the mcu track.
+    bool config_str(std::string_view name, std::string& out) const;      // a constant as text: a JSON string as it is, a JSON number as its integer decimal text (Python str(int)); false when absent
+    const std::vector<std::pair<std::string, std::string>>& constants() const;   // every `config` entry (name, text), sorted-key order (json_mini order = file order for skr2 and linux)
+    bool enum_exists(std::string_view enum_name) const;
+    // false when the value has NO key (enum_key answers "?<value>" there): bus.py resolve_bus_name needs the difference (`0 not in rev_enums` raises "Must specify %s on mcu '%s'")
+    bool enum_key_exact(std::string_view enum_name, int64_t value, std::string& out) const;
+    const std::map<std::string, int64_t, std::less<>>* enumeration(std::string_view enum_name) const;   // nullptr if there is no such enumeration (bus.py:10)
 
 private:
     struct Enum {
