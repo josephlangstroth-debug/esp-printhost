@@ -3,8 +3,10 @@
 // the output pin pulls in (PrinterDisplayTemplate, lookup_display_templates): contract 6.3, D31 and F2b 3.10. Display templates are not compiled: the two display
 // objects hold names only, but the constructors make every load_object and add_object call of the Python, in its order, so that E and objects.jsonl match.
 #pragma once
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <ph/kc/chips.h>
 #include <ph/kc/config.h>
@@ -22,7 +24,10 @@ public:
     GCodeRequestQueue(const GCodeRequestQueue&) = delete;     // the registered callbacks capture this object
     GCodeRequestQueue& operator=(const GCodeRequestQueue&) = delete;
     void handle_connect();                                    // output_pin.py:27-28: lookup_object('toolhead')
-    [[noreturn]] void flush_notification();                   // NotPortedError("GCodeRequestQueue._flush_notification", 4)
+    // output_pin.py:29-31 (`rqueue = self.rqueue; while rqueue:`): the MCU flush callback, run by every flush (the toolhead flushes the MCU while klippy:connect runs).
+    // Only _queue_request fills the queue, and it is reached from queue_gcode_request and send_async_request (shells of plan 4), so the queue is empty in the cut and
+    // the call returns at once, as the Python loop does. A request in the queue is the loop body of plan 4: NotPortedError("GCodeRequestQueue._flush_notification", 4).
+    void flush_notification(double print_time, uint64_t clock);
     [[noreturn]] void send_async_request();                   // NotPortedError("GCodeRequestQueue.send_async_request", 4)
     [[noreturn]] void queue_gcode_request();                  // NotPortedError("GCodeRequestQueue.queue_gcode_request", 4)
 
@@ -30,6 +35,8 @@ private:
     Printer& printer_;
     McuModel& mcu_;
     std::shared_ptr<ToolHead> toolhead_;
+    std::vector<std::pair<double, double>> rqueue_;           // output_pin.py:21: rqueue = [] of (print_time, value)
+    double next_min_flush_time_ = 0.0;                        // output_pin.py:22: next_min_flush_time = 0. (read by the loop body of plan 4)
 };
 
 // display.py:90-166 (PrinterDisplayTemplate): registry name `display_template`; holds the names of the default display.cfg sections (D31)

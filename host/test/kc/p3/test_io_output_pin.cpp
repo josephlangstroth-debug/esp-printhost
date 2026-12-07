@@ -48,7 +48,17 @@ KC_TEST(io_output_pin_queue_connect) { IoRig r(kPin); r.p().load_object(*r.root,
   auto q = std::static_pointer_cast<PrinterOutputPin>(r.p().registry().get("output_pin Motor_Power"));
   try { q->queue().handle_connect(); CHECK(false); } catch (const ph::kc::ConfigError& e) { KC_CHECK_EQ(std::string(e.what()), "Unknown config object 'toolhead'"); }
   r.p().registry().set("toolhead", std::make_shared<FakeToolHead>()); q->queue().handle_connect();
-  try { q->queue().send_async_request(); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "GCodeRequestQueue.send_async_request: plan 4"); } }
+  try { q->queue().send_async_request(); CHECK(false); } catch (const ph::kc::NotPortedError& e) { KC_CHECK_EQ(std::string(e.what()), "GCodeRequestQueue.send_async_request: plan 4"); }
+  // output_pin.py:29-31: a flush while klippy:connect runs (the toolhead flushes the MCU, which calls every flush callback) finds the request queue empty and does nothing:
+  // two pins are two callbacks, then a probe callback registered after them (it runs only when neither threw); no E row is written by the flush
+  IoRig f(kPin, std::string(ph::kc::testdata::kSkr2DictJson));
+  f.p().load_object(*f.root, "output_pin Motor_Power", Printer::OnMissing::Raise, ph::kc::lbl::Anon); f.p().load_object(*f.root, "output_pin Second", Printer::OnMissing::Raise, ph::kc::lbl::Anon);
+  f.p().registry().set("toolhead", std::make_shared<FakeToolHead>()); f.identify(); f.connect();
+  McuModel& fmcu = *f.p().lookup_as<McuModel>("mcu"); int probe_calls = 0;
+  fmcu.register_flush_callback([&probe_calls](double, uint64_t) { probe_calls++; });
+  size_t fm = f.mark(); std::string thrown;
+  try { fmcu.flush_moves(1.0, 0.5); } catch (const std::exception& e) { thrown = e.what(); }
+  KC_CHECK_EQ(thrown, std::string()); KC_CHECK_EQ(probe_calls, 1); KC_CHECK_EQ(f.since(fm).size(), 0u); }
 KC_TEST(io_output_pin_error_texts) {
   struct B { const char* body; const char* msg; };
   for (B b : {B{"pin: PC13\nvalue: 2\n", "Option 'value' in section 'output_pin e' must have maximum of 1.0"}, B{"pin: PC13\nshutdown_value: -1\n", "Option 'shutdown_value' in section 'output_pin e' must have minimum of 0.0"},
