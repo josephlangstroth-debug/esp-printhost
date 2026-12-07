@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <ph/gcode_rt/macro.h>
+#include <ph/kc/reactor.h>
 #include <ph/kc/units/gcode_macro.h>
 
 namespace ph::kc {
@@ -36,4 +37,16 @@ public:
 
 // gcode_macro.load_config_prefix (gcode_macro.cpp)
 ModulePtr make_gcode_macro(Printer& printer, Config& config);
+
+// One [delayed_gcode NAME] section (K/extras/delayed_gcode.py:10-24; F2c 3.5, 7.3): the template and the duration live in the MacroStore, the object
+// keeps the Reactor timer that its ready handler registers.
+class DelayedGcodeObj : public Module {
+public:
+    static constexpr const char* kLabel = "DelayedGcode";
+    const char* class_label() const override { return kLabel; }
+    TimerPtr timer_handler;   // set by the klippy:ready handler
+};
+
+// delayed_gcode.load_config_prefix (delayed_gcode.cpp)
+ModulePtr make_delayed_gcode(Printer& printer, Config& config);
 }  // namespace ph::kc
