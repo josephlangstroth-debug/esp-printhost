@@ -77,6 +77,18 @@ inline constexpr const char* FirmwareRetractionCmdSETRETRACTION = "FirmwareRetra
 inline constexpr const char* FirmwareRetractionCmdGETRETRACTION = "FirmwareRetraction.cmd_GET_RETRACTION";
 inline constexpr const char* FirmwareRetractionCmdG10 = "FirmwareRetraction.cmd_G10";
 inline constexpr const char* FirmwareRetractionCmdG11 = "FirmwareRetraction.cmd_G11";
+inline constexpr const char* PrinterSkewHandleConnect = "PrinterSkew._handle_connect";
+inline constexpr const char* PrinterSkewCmdGETCURRENTSKEW = "PrinterSkew.cmd_GET_CURRENT_SKEW";
+inline constexpr const char* PrinterSkewCmdCALCMEASUREDSKEW = "PrinterSkew.cmd_CALC_MEASURED_SKEW";
+inline constexpr const char* PrinterSkewCmdSETSKEW = "PrinterSkew.cmd_SET_SKEW";
+inline constexpr const char* PrinterSkewCmdSKEWPROFILE = "PrinterSkew.cmd_SKEW_PROFILE";
+inline constexpr const char* ExcludeObjectInit = "ExcludeObject.__init__";
+inline constexpr const char* ExcludeObjectHandleConnect = "ExcludeObject._handle_connect";
+inline constexpr const char* ExcludeObjectResetFile = "ExcludeObject._reset_file";
+inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTSTART = "ExcludeObject.cmd_EXCLUDE_OBJECT_START";
+inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTEND = "ExcludeObject.cmd_EXCLUDE_OBJECT_END";
+inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECT = "ExcludeObject.cmd_EXCLUDE_OBJECT";
+inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTDEFINE = "ExcludeObject.cmd_EXCLUDE_OBJECT_DEFINE";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
@@ -91,5 +103,7 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff,
     PrinterExtruderInit, ExtruderStepperHandleConnect, PrinterExtruderCmdM104, PrinterExtruderCmdM109,
     InputShaperConnect, InputShaperCmdSETINPUTSHAPER, FirmwareRetractionCmdSETRETRACTION, FirmwareRetractionCmdGETRETRACTION, FirmwareRetractionCmdG10,
-    FirmwareRetractionCmdG11 };
+    FirmwareRetractionCmdG11, PrinterSkewHandleConnect, PrinterSkewCmdGETCURRENTSKEW, PrinterSkewCmdCALCMEASUREDSKEW, PrinterSkewCmdSETSKEW,
+    PrinterSkewCmdSKEWPROFILE, ExcludeObjectInit, ExcludeObjectHandleConnect, ExcludeObjectResetFile, ExcludeObjectCmdEXCLUDEOBJECTSTART,
+    ExcludeObjectCmdEXCLUDEOBJECTEND, ExcludeObjectCmdEXCLUDEOBJECT, ExcludeObjectCmdEXCLUDEOBJECTDEFINE };
 }  // namespace ph::kc::lbl

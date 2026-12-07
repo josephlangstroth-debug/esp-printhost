@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The motion track's rows and hooks of the factory table (contract 4.3, D3). The skeleton lands the empty body; the motion track fills it.
+#include "exclude_object_impl.h"
 #include "extruder_impl.h"
 #include "firmware_retraction_impl.h"
 #include "force_move_impl.h"
@@ -11,6 +12,7 @@
 #include "motion_report_impl.h"
 #include "probe_impl.h"
 #include "query_endstops_impl.h"
+#include "skew_impl.h"
 #include "stepper_enable_impl.h"
 #include "toolhead_impl.h"
 #include <ph/kc/module.h>
@@ -29,6 +31,8 @@ void register_motion_factories(FactoryTable& t) {
     t.add({"idle_timeout", UnitStatus::Implemented, idle_timeout_load_config, nullptr, "IdleTimeout"});
     t.add({"input_shaper", UnitStatus::Implemented, input_shaper_load_config, nullptr, "InputShaper"});
     t.add({"firmware_retraction", UnitStatus::Implemented, firmware_retraction_load_config, nullptr, "FirmwareRetraction"});
+    t.add({"skew_correction", UnitStatus::Implemented, skew_correction_load_config, nullptr, "PrinterSkew"});
+    t.add({"exclude_object", UnitStatus::Implemented, exclude_object_load_config, nullptr, "ExcludeObject"});
     // the kinds Klipper has no module for: load_object answers None (D33); ToolHead and the kinematics read their sections
     for (const char* kind : {"printer", "stepper_x", "stepper_y", "stepper_z", "extruder"}) t.add({kind, UnitStatus::Implemented, nullptr, nullptr, "ToolHead"});
     t.add_late_hook("toolhead", 10, toolhead_add_printer_objects);
