@@ -677,7 +677,7 @@ reap() { ( PATH=$T/bin:$PATH; . host/tools/kc_gate/lib.sh; "$@" ); }
 : > "$T/ssh.args"
 reap kc_reap_src
 [ "$(wc -l < "$T/ssh.args")" -eq 1 ] || die "kc_reap_src left $(wc -l < "$T/ssh.args") ssh lines, want 1"
-for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes'; do
+for w in jogelab '-mmin +1440' '-mmin -60' 'rm -rf' '/src' 'BatchMode=yes' 'ConnectTimeout=20'; do
 	grep -qF -e "$w" "$T/ssh.args" || { cat "$T/ssh.args" >&2; die "the kc_reap_src ssh line holds no '$w'"; }
 done
 pass
@@ -1125,6 +1125,16 @@ g4 san [FAIL: san run m01 exit unknown: no run line]" g4_judge_san_run "$T/sr.no
 printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsan m01 0\nsame c00 0\n' "$G4D1" "$G4D2" > "$T/sr.nosame"
 g4w "san run a missing same line" "g4 san run c00 [ok]
 g4 san [FAIL: san run m01 has no same line]" g4_judge_san_run "$T/sr.nosame"
+# a missing san line is a FAIL, not a 0 (G.5 review carry-over): judged after the exit status and before the same line
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsame c00 0\nsame m01 0\n' "$G4D1" "$G4D2" > "$T/sr.nosan"
+g4w "san run a missing san line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no san line]" g4_judge_san_run "$T/sr.nosan"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=0 %s\nsan c00 0\nsame c00 0\n' "$G4D1" "$G4D2" > "$T/sr.nosan2"
+g4w "san run a missing san line before a missing same line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 has no san line]" g4_judge_san_run "$T/sr.nosan2"
+printf 'asan-init kc_run 5\nrun c00 rc=0 %s\nrun m01 rc=3 kc_run: m01 FAIL: x\nsan c00 0\nsame c00 0\n' "$G4D1" > "$T/sr.nosan3"
+g4w "san run the exit status before a missing san line" "g4 san run c00 [ok]
+g4 san [FAIL: san run m01 exit 3: kc_run: m01 FAIL: x]" g4_judge_san_run "$T/sr.nosan3"
 
 # g4_run.sh over a stub kc_run (a shell script that writes channel files; no compiler, no cluster): the printed lines, the clearing of the out dir,
 # the ordering of "all", and the three values of "same" (equal, differing or one-sided files, no plain directory)
@@ -1313,8 +1323,8 @@ G4CM_C00L='m=45 m2=2'
 G4CM_M01B=$'kc_cmp m C   21/21 [ok]\nkc_cmp m2 absent on both [ok]\nkc_cmp e cut 400/400 [ok]\nkc_cmp k cut 1/1 [ok]\nkc_cmp cfg     98/98 [ok]\nkc_cmp obj     36/36 [ok]\n'"$G4CM_V1"
 G4CM_M01M='m=21 m2=0 e=400 k=1 cfg=98 obj=36'
 G4CM_M01L='m=21 m2=-'
-# g4cmblk <id> <kc_cmp lines> <rc> <meta fields> <lines fields>: one scenario block of the job output
-g4cmblk() { printf 'cmp-begin %s\n%s\ncmp rc=%s\ncmp-end %s\nmeta %s %s\nlines %s %s\n' "$1" "$2" "$3" "$1" "$1" "$4" "$1" "$5"; }
+# g4cmblk <id> <kc_cmp lines> <rc> <meta fields> <lines fields> [<normalise rc, default 0>]: one scenario block of the job output
+g4cmblk() { printf 'cmp-begin %s\n%s\ncmp rc=%s\ncmp-end %s\nnorm %s rc=%s\nmeta %s %s\nlines %s %s\n' "$1" "$2" "$3" "$1" "$1" "${6:-0}" "$1" "$4" "$1" "$5"; }
 G4CM_C00=$(g4cmblk c00 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")
 G4CM_M01=$(g4cmblk m01 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")
 # g4cmw <what> <wanted output> <canary lines> <blocks...>: writes the job output file and checks g4_judge_compare over it (two scenarios)
@@ -1332,7 +1342,7 @@ g4cmc() {
 		"[ok]") fin="g4 compare: 2 of 2 scenarios equal [ok]" ;;
 		*) fin="g4 compare [FAIL: 1 of 2 scenarios equal]" ;;
 	esac
-	g4cmw "$what" "$want"$'\n'"$fin" "$G4CM_CAN" "$(g4cmblk c00 "$body" "$4" "$5" "$6")" "$G4CM_M01"
+	g4cmw "$what" "$want"$'\n'"$fin" "$G4CM_CAN" "$(g4cmblk c00 "$body" "$4" "$5" "$6" "${7:-0}")" "$G4CM_M01"
 }
 G4CM_GOODC00="$G4CM_C00B"
 g4cmw "ok" "$G4CM_PASS
@@ -1393,6 +1403,17 @@ g4cmc "exit 1 without a tag" "[FAIL: kc_cmp exit 1]" "kc_cmp: FAIL" 1 "$G4CM_C00
 g4cmc "exit 4 before the tag" "[FAIL: kc_cmp exit 4]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 4 "$G4CM_C00M" "$G4CM_C00L"
 g4cmc "no exit status" "[FAIL: kc_cmp exit unknown]" "$G4CM_C00B" "" "$G4CM_C00M" "$G4CM_C00L"
 g4cmc "exit 0 with a failing line" "[FAIL: OBJ objects]" "$G4CM_C00B"$'\nkc_cmp obj FAIL at line 7: ref `x` got `y` [FAIL: OBJ objects]' 0 "$G4CM_C00M" "$G4CM_C00L"
+# the exit status of kc_cmp normalise (G.5 review carry-over): judged right after the kc_cmp lines, before the compare exit status and tag, and a
+# missing norm line is an unknown exit
+g4cmc "normalise exit 2" "[FAIL: c00 normalise exit 2]" "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L" 2
+g4cmc "normalise exit 1 before the compare tag" "[FAIL: c00 normalise exit 1]" $'kc_cmp e cut FAIL at line 3: ref `a` got `b` [FAIL: E events]' 1 "$G4CM_C00M" "$G4CM_C00L" 1
+g4cmc "normalise exit 7 before the compare exit" "[FAIL: c00 normalise exit 7]" "kc_cmp: malformed input: got e.jsonl has no config_end row" 4 "$G4CM_C00M" "$G4CM_C00L" 7
+g4cmw "normalise no norm line" "$G4CM_PASS
+$G4CM_C00B
+g4 compare c00 [FAIL: c00 normalise exit unknown: no norm line]
+$G4CM_M01B
+g4 compare m01 [ok]
+g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$(g4cmblk c00 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L" | grep -v '^norm ')" "$G4CM_M01"
 # a scenario with no kc_run output, a scenario missing from the job output, an id that is neither one-MCU nor two-MCU
 g4cmw "no kc_run output" "$G4CM_PASS
 g4 compare c00 [FAIL: no kc_run output for c00]
@@ -1472,6 +1493,7 @@ case $script in
 			normalise)
 				while [ $# -gt 0 ]; do case $1 in --dir) d=$2 ;; esac; shift; done
 				echo normalised >> "$d/norm.count"
+				exit ${STUB_NORM_RC:-0}
 				;;
 			compare)
 				while [ $# -gt 0 ]; do case $1 in --ref) r=$2 ;; --got) g=$2 ;; esac; shift; done
@@ -1520,6 +1542,7 @@ stub compare host/test/kc/ref/c00 $T/cs/kcw/out/got/c00
 kc_cmp: PASS
 cmp rc=0
 cmp-end c00
+norm c00 rc=0
 meta c00 m=45 m2=2 e=701 k=1 cfg=233 obj=278
 lines c00 m=2 m2=3
 cmp-begin m01
@@ -1527,6 +1550,7 @@ stub compare host/test/kc/ref/m01 $T/cs/kcw/out/got/m01
 kc_cmp: PASS
 cmp rc=0
 cmp-end m01
+norm m01 rc=0
 meta m01 m=21 m2=0 e=400 k=1 cfg=98 obj=36
 lines m01 m=1 m2=-
 cmp-missing m02"
@@ -1546,6 +1570,11 @@ cs_run STUB_X=1 > /dev/null 2>&1
 pass
 got=$(cs_run STUB_CMP_RC=4 2>&1 | grep -c '^cmp rc=4$')
 [ "$got" = 2 ] || die "g4_compare.sh: the exit status of kc_cmp compare is not reported"
+pass
+# the exit status of kc_cmp normalise is reported per scenario (G.5 review carry-over), and the compare still runs after a failed normalise
+got=$(cs_run STUB_NORM_RC=3 2>&1)
+[ "$(printf '%s\n' "$got" | grep -c '^norm .* rc=3$')" = 2 ] && [ "$(printf '%s\n' "$got" | grep -c '^cmp rc=0$')" = 2 ] || { printf '%s\n' "$got" >&2; die "g4_compare.sh: the exit status of kc_cmp normalise is not reported"; }
+[ "$(printf '%s\n' "$got" | grep '^norm ' | paste -sd' ')" = "norm c00 rc=3 norm m01 rc=3" ] || die "g4_compare.sh: the norm lines are not one per scenario with output"
 pass
 # a mutation that does not change anything is reported as tag=no (the canary is not vacuous)
 printf '{"i":0,"ev":3}\n{"i":1,"ev":"config_end","k":1}\n' > "$T/cs/w/host/test/kc/ref/m01/e.jsonl"
@@ -1572,10 +1601,21 @@ g4w "labels an absent table file" "g4 labels [FAIL: 3 reference labels not in th
 printf 'label z.b\nlabel Z.a\nlabel a.c\nlabel Z.a\nlabels: 3 distinct\n' > "$T/lb.case.ref"
 printf 'noise\nlabel a.c\nlabel z.b\nlabel Z.a\nlabels: 3 distinct\nlabelx y\n' > "$T/lb.case.tab"
 g4w "labels bytewise order, duplicates, noise" "g4 labels: 3 reference labels, all in the table [ok]" g4_judge_labels "$T/lb.case.ref" "$T/lb.case.tab"
-printf 'label A.b c\nlabel A.b\n' > "$T/lb.sp.ref"; printf 'label A.b\n' > "$T/lb.sp.tab"
+printf 'label A.b c\nlabel A.b\nlabels: 2 distinct\n' > "$T/lb.sp.ref"; printf 'label A.b\n' > "$T/lb.sp.tab"
 g4w "labels a label with a space" "g4 labels [FAIL: 1 reference labels not in the table: label A.b c]" g4_judge_labels "$T/lb.sp.ref" "$T/lb.sp.tab"
-printf 'label A.bc\n' > "$T/lb.pf.ref"
+printf 'label A.bc\nlabels: 1 distinct\n' > "$T/lb.pf.ref"
 g4w "labels a prefix is not the label" "g4 labels [FAIL: 1 reference labels not in the table: label A.bc]" g4_judge_labels "$T/lb.pf.ref" "$T/lb.sp.tab"
+# the "labels: <n> distinct" summary of kc_cmp labels against the label lines read (G.5 review carry-over): a mismatch either way or a missing
+# summary is a FAIL, judged after the empty check and before the table comparison
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 4 distinct\n' > "$T/lb.sum4"
+g4w "labels the summary says more" "g4 labels [FAIL: labels summary says 4 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum4" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: 2 distinct\n' > "$T/lb.sum2"
+g4w "labels the summary says fewer" "g4 labels [FAIL: labels summary says 2 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum2" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\n' > "$T/lb.nosum"
+g4w "labels no summary line" "g4 labels [FAIL: labels summary line missing, 3 label lines read]" g4_judge_labels "$T/lb.nosum" "$T/lb.all"
+printf 'label <anon>\nlabel GCodeMove.cmd_G1\nlabel MCU._connect\nlabels: x distinct\n' > "$T/lb.sumx"
+g4w "labels a non-numeric summary" "g4 labels [FAIL: labels summary line missing, 3 label lines read]" g4_judge_labels "$T/lb.sumx" "$T/lb.all"
+g4w "labels the summary is judged before the table" "g4 labels [FAIL: labels summary says 4 distinct, 3 label lines read]" g4_judge_labels "$T/lb.sum4" "$T/lb.two"
 
 printf 'therm heater_bed got=1 ref=1\ntherm extruder got=1 ref=1\ntherm bare1 got=1 ref=1\n' > "$T/tm.ok"
 G4TM_OK="g4 thermistor heater_bed min_value=12005 max_value=32303 [ok]

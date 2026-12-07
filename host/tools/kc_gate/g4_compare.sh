@@ -9,6 +9,7 @@
 #   canary <id> smut rc=<n> tag=<yes|no>     the same copy with one settings line changed ([FAIL: CFG settings])
 # and per scenario id of kc_scn.py list, in that order, either "cmp-missing <id>" (no kc_run output) or
 #   cmp-begin <id> / the output of kc_cmp compare / cmp rc=<n> / cmp-end <id>
+#   norm <id> rc=<n>                                       the exit status of kc_cmp normalise of the copy (its log stays in $KC_WORK/g4c-<id>.norm.log)
 #   meta <id> m=<n> m2=<n> e=<n> k=<n> cfg=<n> obj=<n>     the "n" object of the meta.json of the kc_run directory (empty when it has none)
 #   lines <id> m=<n|-> m2=<n|->                            the lines of the normalised copy's m.jsonl and m2.jsonl, - when absent
 # The kc_run directory is never touched: a copy goes to $KC_WORK/out/got/<id> (cleared first, so a rerun never normalises twice) and is normalised
@@ -61,10 +62,12 @@ for id in $(cat "$ids"); do
 	rm -rf "$got"
 	cp -a "$OUT/$id" "$got"
 	python host/tools/kc_cmp/kc_cmp.py normalise --dir "$got" --dict "$KC_INPUTS/dict/skr2.dict" > "$KC_WORK/g4c-$id.norm.log" 2>&1
+	nrc=$?
 	echo "cmp-begin $id"
 	$CMP compare --ref "$REF/$id" --got "$got" --channels $CH --cut config 2>&1
 	echo "cmp rc=$?"
 	echo "cmp-end $id"
+	echo "norm $id rc=$nrc"
 	echo "meta $id $n"
 	echo "lines $id m=$(lc "$got/m.jsonl") m2=$(lc "$got/m2.jsonl")"
 done

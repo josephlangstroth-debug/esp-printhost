@@ -118,10 +118,11 @@ kc_job_suffix() {
 # a job that another worktree's gate starts at the same moment.
 # Call it ONCE per run, serially, before any job of the run starts (kc_gate.sh before its first stage, kc_p10_cluster.sh at its start), never from
 # kc_jt or jt(): the gates start kc_jt jobs side by side, and a per-job reap could remove the src of a sibling that is still in its rsync phase.
-# Does nothing under DRY=1; a failed ssh only prints a note (the jobs that follow do not depend on it). Always returns 0.
+# Does nothing under DRY=1; a failed ssh only prints a note (the jobs that follow do not depend on it). Always returns 0. The ssh has a 20 second
+# connect timeout (contract Changes 64): the reap now starts every real gate run, so a half-up cluster must not hang it.
 kc_reap_src() {
 	[ "${DRY:-0}" = 1 ] && return 0
-	ssh -o BatchMode=yes jogelab 'cd /shared/home/hpc/ratos-esp && for d in s2-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]; do [ -d "$d/src" ] && [ -n "$(find "$d/lastnode" -mmin +1440 2>/dev/null)" ] && [ -z "$(find "$d/src" -mmin -60 -print -quit 2>/dev/null)" ] && rm -rf "$d/src"; done; true' > /dev/null || echo "kc_reap_src: ssh to jogelab failed (old job copies were not removed)" >&2
+	ssh -o BatchMode=yes -o ConnectTimeout=20 jogelab 'cd /shared/home/hpc/ratos-esp && for d in s2-*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]; do [ -d "$d/src" ] && [ -n "$(find "$d/lastnode" -mmin +1440 2>/dev/null)" ] && [ -z "$(find "$d/src" -mmin -60 -print -quit 2>/dev/null)" ] && rm -rf "$d/src"; done; true' > /dev/null || echo "kc_reap_src: ssh to jogelab failed (old job copies were not removed)" >&2
 	return 0
 }
 

@@ -363,8 +363,9 @@ g4_judge_san_unit() {
 g4_lab() { awk -v l="$2" -v id="$3" '$1 == l && $2 == id { s = $3; for (i = 4; i <= NF; i++) s = s " " $i; v = s; found = 1 } END { if (found) print v }' "$1"; }
 
 # g4_judge_san_run <lines file of the g4-sanrun job>: the asan-init check first (its FAIL line alone, returns 1); then per id of G4_SAN_IDS one line,
-# the first of the four outcomes that applies: the exit status of kc_run (a missing run line is exit unknown), the sanitizer lines of its log, the
-# comparison with the stage 5 output (-1: there is none; n > 0: n files differ), else the pass line. Returns 1 when any line is a FAIL.
+# the first of the four outcomes that applies: the exit status of kc_run (a missing run line is exit unknown), the sanitizer lines of its log (a
+# missing san line is a FAIL, not a 0), the comparison with the stage 5 output (-1: there is none; n > 0: n files differ; a missing same line is a
+# FAIL), else the pass line. Returns 1 when any line is a FAIL.
 g4_judge_san_run() {
 	local f=$1 id rc text n bad=0
 	if ! kc_asan_count_ok "$f" kc_run; then
@@ -385,7 +386,12 @@ g4_judge_san_run() {
 			continue
 		fi
 		n=$(g4_lab "$f" san "$id")
-		if [ "${n:-0}" != 0 ]; then
+		if [ -z "$n" ]; then
+			echo "g4 san [FAIL: san run $id has no san line]"
+			bad=1
+			continue
+		fi
+		if [ "$n" != 0 ]; then
 			echo "g4 san [FAIL: san run $id sanitizer report ($n lines)]"
 			bad=1
 			continue
@@ -606,8 +612,9 @@ g4_cmp_count() {
 }
 
 # g4_judge_cmp_id <lines file> <id>: the kc_cmp lines of the id's block, then "g4 compare <id> [ok]" or the first FAIL of contract 8.2 row 6 in the
-# order exit status, failing tag, verdict text, n > 0 per channel, the four counts against meta.json of the kc_run directory, the two line counts
-# against the class C counts (returns 1 for a FAIL)
+# order exit status of kc_cmp normalise (the "norm <id> rc=<n>" line of g4_compare.sh; a missing line is unknown), exit status of kc_cmp compare,
+# failing tag, verdict text, n > 0 per channel, the four counts against meta.json of the kc_run directory, the two line counts against the class C
+# counts (returns 1 for a FAIL)
 g4_judge_cmp_id() {
 	local f=$1 id=$2 block rc tag two=0 verdict want ch a b lines
 	if grep -qxF "cmp-missing $id" "$f"; then
@@ -616,6 +623,15 @@ g4_judge_cmp_id() {
 	fi
 	block=$(awk -v id="$id" '$1 == "cmp-begin" && $2 == id { on = 1; next } $1 == "cmp-end" && $2 == id { on = 0 } on' "$f")
 	printf '%s\n' "$block" | grep -E '^kc_cmp[ :]'
+	rc=$(g4_kv "$f" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		if [ -n "$rc" ]; then
+			echo "g4 compare $id [FAIL: $id normalise exit $rc]"
+		else
+			echo "g4 compare $id [FAIL: $id normalise exit unknown: no norm line]"
+		fi
+		return 1
+	fi
 	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
 	tag=$(printf '%s\n' "$block" | grep -E '^kc_cmp .*\[FAIL: [^]]*\]$' | head -n 1 | sed 's/.*\[FAIL: \([^]]*\)\]$/\1/')
 	if [ "${rc:-x}" != 0 ]; then
@@ -709,12 +725,23 @@ stage_G4_compare() {
 # ---- (h) stage 7: labels ----
 # g4_judge_labels <reference file> <table file>: the "label <text>" lines of each file, sorted bytewise and made unique; the reference minus the table
 # (comm -13) is what the table lacks. Prints the pass line, or the FAIL of contract 8.2 row 7 (no reference labels at all; or the count of the missing
-# ones and the first five, each as its "label <text>" line, joined by "; "), and returns 1 for a FAIL. The files may hold any other lines.
+# ones and the first five, each as its "label <text>" line, joined by "; "), and returns 1 for a FAIL. The files may hold any other lines. Between
+# the two FAILs the "labels: <n> distinct" summary line of kc_cmp labels in the reference file must be there and equal the number of distinct label
+# lines read ("labels summary line missing, <n> label lines read" or "labels summary says <s> distinct, <n> label lines read").
 g4_judge_labels() {
-	local n miss k first
+	local n s miss k first
 	n=$(grep '^label ' "$1" 2> /dev/null | LC_ALL=C sort -u | grep -c .)
 	if [ "$n" -eq 0 ]; then
 		echo "g4 labels [FAIL: no reference labels]"
+		return 1
+	fi
+	s=$(awk '$1 == "labels:" && $2 ~ /^[0-9]+$/ && $3 == "distinct" && NF == 3 { v = $2 } END { print v }' "$1")
+	if [ -z "$s" ]; then
+		echo "g4 labels [FAIL: labels summary line missing, $n label lines read]"
+		return 1
+	fi
+	if [ "$s" != "$n" ]; then
+		echo "g4 labels [FAIL: labels summary says $s distinct, $n label lines read]"
 		return 1
 	fi
 	miss=$(LC_ALL=C comm -13 <(grep '^label ' "$2" 2> /dev/null | LC_ALL=C sort -u) <(grep '^label ' "$1" | LC_ALL=C sort -u))
