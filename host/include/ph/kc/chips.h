@@ -38,5 +38,9 @@ public:
     void reset_pin_sharing(const KcPinParams& params);
     void allow_multi_use_pin(const std::string& desc);
     ph::cfg::PinResolver& get_pin_resolver(const std::string& chip_name);   // PinError "Unknown chip name '%s'"
+private:
+    ph::cfg::PinSpace& space_;
+    std::map<std::string, PinChip*> chips_;        // by stripped name; [mcu] chips are attached after the space registered them
+    std::map<std::string, KcPinParams> pins_;      // "<chip_name>:<pin>" -> the shared record (node-based: references stay valid)
 };
 }

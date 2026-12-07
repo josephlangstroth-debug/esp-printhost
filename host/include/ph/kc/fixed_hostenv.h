@@ -4,6 +4,7 @@
 // with an empty text; read_host_temperature returns false.
 #pragma once
 #include <string>
+#include "ph/cfg/dir_backend.h"
 #include <ph/kc/hostenv.h>
 namespace ph::kc {
 class FixedHostEnv : public HostEnv {
@@ -14,6 +15,9 @@ public:
     bool read_proc_meminfo(std::string& out) override;
     bool read_host_temperature(const std::string& path, std::string& out) override;
 private:
+    FixedHostEnv(const FixedHostEnv&) = delete;             // vfs_ holds a mount that points at backend_: a copy would point into the original
+    FixedHostEnv& operator=(const FixedHostEnv&) = delete;
+    ph::cfg::DirBackend backend_;                           // declared before vfs_: the mount points at it
     ph::cfg::Vfs vfs_;
 };
 }  // namespace ph::kc
