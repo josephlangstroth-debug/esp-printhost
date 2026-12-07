@@ -89,6 +89,14 @@ inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTSTART = "ExcludeObject
 inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTEND = "ExcludeObject.cmd_EXCLUDE_OBJECT_END";
 inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECT = "ExcludeObject.cmd_EXCLUDE_OBJECT";
 inline constexpr const char* ExcludeObjectCmdEXCLUDEOBJECTDEFINE = "ExcludeObject.cmd_EXCLUDE_OBJECT_DEFINE";
+inline constexpr const char* BedMeshInit = "BedMesh.__init__";
+inline constexpr const char* BedMeshHandleConnect = "BedMesh.handle_connect";
+inline constexpr const char* BedMeshCalibrateCmdBEDMESHCALIBRATE = "BedMeshCalibrate.cmd_BED_MESH_CALIBRATE";
+inline constexpr const char* ProfileManagerCmdBEDMESHPROFILE = "ProfileManager.cmd_BED_MESH_PROFILE";
+inline constexpr const char* BedMeshCmdBEDMESHOUTPUT = "BedMesh.cmd_BED_MESH_OUTPUT";
+inline constexpr const char* BedMeshCmdBEDMESHMAP = "BedMesh.cmd_BED_MESH_MAP";
+inline constexpr const char* BedMeshCmdBEDMESHCLEAR = "BedMesh.cmd_BED_MESH_CLEAR";
+inline constexpr const char* BedMeshCmdBEDMESHOFFSET = "BedMesh.cmd_BED_MESH_OFFSET";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
@@ -105,5 +113,7 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     InputShaperConnect, InputShaperCmdSETINPUTSHAPER, FirmwareRetractionCmdSETRETRACTION, FirmwareRetractionCmdGETRETRACTION, FirmwareRetractionCmdG10,
     FirmwareRetractionCmdG11, PrinterSkewHandleConnect, PrinterSkewCmdGETCURRENTSKEW, PrinterSkewCmdCALCMEASUREDSKEW, PrinterSkewCmdSETSKEW,
     PrinterSkewCmdSKEWPROFILE, ExcludeObjectInit, ExcludeObjectHandleConnect, ExcludeObjectResetFile, ExcludeObjectCmdEXCLUDEOBJECTSTART,
-    ExcludeObjectCmdEXCLUDEOBJECTEND, ExcludeObjectCmdEXCLUDEOBJECT, ExcludeObjectCmdEXCLUDEOBJECTDEFINE };
+    ExcludeObjectCmdEXCLUDEOBJECTEND, ExcludeObjectCmdEXCLUDEOBJECT, ExcludeObjectCmdEXCLUDEOBJECTDEFINE, BedMeshInit, BedMeshHandleConnect,
+    BedMeshCalibrateCmdBEDMESHCALIBRATE, ProfileManagerCmdBEDMESHPROFILE, BedMeshCmdBEDMESHOUTPUT, BedMeshCmdBEDMESHMAP, BedMeshCmdBEDMESHCLEAR,
+    BedMeshCmdBEDMESHOFFSET };
 }  // namespace ph::kc::lbl

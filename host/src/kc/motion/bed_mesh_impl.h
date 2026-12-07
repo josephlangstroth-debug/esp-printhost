@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:30-60, 93-142, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
+// The constructors of BedMesh, BedMeshCalibrate, ProbeManager, RapidScanHelper, MoveSplitter and ProfileManager, the point generation of the constructor (the
+// rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
+// get_position for a bed without a mesh run in the config phase and are real. move, the six command bodies, the dump endpoint, the rapid-scan path and the mesh
+// itself (ZMesh, set_mesh, the splitter, the interpolation) run after the cut and are plan 3's: shells or absent (D2). z_mesh is therefore always null here.
+// Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+#pragma once
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+#include <ph/kc/config.h>
+#include <ph/kc/errors.h>
+#include <ph/kc/module.h>
+#include <ph/kc/printer.h>
+#include <ph/kc/units/gcode_move.h>
+#include "probe_points_impl.h"
+
+namespace ph::kc {
+
+// K/extras/bed_mesh.py:17-18: raised by the point generation; BedMeshCalibrate turns it into a ConfigError in the constructor
+struct BedMeshError : KcError { using KcError::KcError; };
+
+// K/extras/bed_mesh.py:42-60: "<option>" holds one integer or a pair. Python hard-codes the section name bed_mesh in its texts.
+// ConfigError "bed_mesh: malformed '<option>' value: <text>", "Option '<option>' in section bed_mesh must have a minimum of <n>" and "... a maximum of <n>".
+std::pair<int, int> parse_config_pair(Config& config, const char* option, int def, std::optional<int> minval, std::optional<int> maxval);
+
+// K/extras/bed_mesh.py:342-418: Python's mesh_config dict (the entries x_count y_count mesh_x_pps mesh_y_pps algo tension) and orig_config (the same plus radius,
+// origin, mesh_min, mesh_max)
+struct MeshParams {
+    int x_count = 0;
+    int y_count = 0;
+    int mesh_x_pps = 0;
+    int mesh_y_pps = 0;
+    std::string algo;
+    double tension = 0.;
+};
+struct OrigParams : MeshParams {
+    std::optional<double> radius;
+    std::optional<Point2> origin;
+    Point2 mesh_min{0., 0.};
+    Point2 mesh_max{0., 0.};
+};
+
+// K/extras/bed_mesh.py:335-337
+enum class ZrefMode { Disabled = 0, InMesh = 1, Probe = 2 };
+
+// K/extras/bed_mesh.py:1214-1221: the two reads (speed above 0., horizontal_move_z); the scan itself is plan 3's
+struct RapidScanHelper {
+    explicit RapidScanHelper(Config& config);
+    double speed;
+    double scan_height;
+};
+
+// K/extras/bed_mesh.py:846-1057: the probe points of the bed. The constructor reads scan_overshoot, zero_reference_position, builds the ProbePointsHelper
+// (use_xy_offsets(True)) and the RapidScanHelper, then the faulty regions. iter_rapid_path and its generators are plan 3's.
+class ProbeManager {
+public:
+    ProbeManager(Config& config, const OrigParams& orig_config);
+    // :924-984 for probe_method "automatic": the base points (serpentine), the zero reference mode, the overshoot, the substitutes of the faulty regions, then
+    // probe_helper.update_probe_points(get_std_path(), 3). BedMeshError for the texts of the Python.
+    void generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin);
+    const std::vector<Point2>& get_base_points() const { return base_points_; }                   // :1043-1044
+    std::vector<Point2> get_std_path() const;                                                     // :1046-1057: substitutes in place, the zero reference last in PROBE mode
+    const std::optional<Point2>& get_zero_ref_pos() const { return zero_ref_pos_; }               // :915-916
+    ZrefMode get_zero_ref_mode() const { return zref_mode_; }                                     // :918-919
+    const std::map<int, std::vector<Point2>>& get_substitutes() const { return substitutes_; }    // :921-922: index -> points, ascending like Python's insertion order
+    const std::vector<std::pair<Point2, Point2>>& faulty_regions() const { return faulty_regions_; }   // (c1, c3) of each region
+    double cfg_overshoot() const { return cfg_overshoot_; }
+    double overshoot() const { return overshoot_; }
+    bool is_round() const { return is_round_; }
+    const ProbePointsHelper& probe_helper() const { return probe_helper_; }
+    const RapidScanHelper& rapid_scan_helper() const { return rapid_scan_helper_; }
+
+private:
+    void init_faulty_regions(Config& config);                                                     // :865-913
+    void process_faulty_regions(Point2 min_pt, Point2 max_pt, std::optional<double> radius);      // :989-1041
+
+    double cfg_overshoot_;
+    const OrigParams& orig_config_;
+    std::vector<std::pair<Point2, Point2>> faulty_regions_;
+    double overshoot_;
+    std::optional<Point2> zero_ref_pos_;
+    ZrefMode zref_mode_ = ZrefMode::Disabled;
+    std::vector<Point2> base_points_;
+    std::map<int, std::vector<Point2>> substitutes_;
+    bool is_round_;
+    ProbePointsHelper probe_helper_;
+    RapidScanHelper rapid_scan_helper_;
+};
+
+// K/extras/bed_mesh.py:339-363, 402-478: the mesh configuration and the BED_MESH_CALIBRATE command (a shell)
+class BedMeshCalibrate {
+public:
+    explicit BedMeshCalibrate(Config& config);
+    BedMeshCalibrate(const BedMeshCalibrate&) = delete;                      // the probe manager keeps a reference to orig_config_
+    BedMeshCalibrate& operator=(const BedMeshCalibrate&) = delete;
+    double adaptive_margin() const { return adaptive_margin_; }
+    const MeshParams& mesh_config() const { return mesh_config_; }
+    const OrigParams& orig_config() const { return orig_config_; }
+    Point2 mesh_min() const { return mesh_min_; }
+    Point2 mesh_max() const { return mesh_max_; }
+    const std::optional<double>& radius() const { return radius_; }
+    const std::optional<Point2>& origin() const { return origin_; }
+    const std::string& profile_name() const { return profile_name_; }
+    const ProbeManager& probe_mgr() const { return *probe_mgr_; }
+
+private:
+    void init_mesh_config(Config& config);                                   // :402-438
+    void verify_algorithm();                                                 // :439-478
+
+    double adaptive_margin_;
+    OrigParams orig_config_;
+    std::optional<double> radius_;
+    std::optional<Point2> origin_;
+    Point2 mesh_min_{0., 0.};
+    Point2 mesh_max_{0., 0.};
+    MeshParams mesh_config_;
+    std::optional<ProbeManager> probe_mgr_;
+    std::string profile_name_ = "default";
+};
+
+// K/extras/bed_mesh.py:1294-1302: the two reads; the splitting of a move is plan 3's
+struct MoveSplitter {
+    explicit MoveSplitter(Config& config);
+    double split_delta_z;
+    double move_check_distance;
+    double fade_offset = 0.;                                                 // MoveSplitter.initialize sets it (plan 3)
+};
+
+// K/extras/bed_mesh.py:9-12, 1676-1713: the stored profiles and the BED_MESH_PROFILE command (a shell)
+class ProfileManager {
+public:
+    struct Profile {
+        std::vector<std::vector<double>> points;                             // the rows of the `points` list
+        std::vector<std::pair<std::string, PyVal>> mesh_params;              // PROFILE_OPTIONS in that order: an int, a real or a text each
+    };
+    explicit ProfileManager(Config& config);
+    const std::vector<std::pair<std::string, Profile>>& get_profiles() const { return profiles_; }               // :1715-1716
+    const std::vector<std::string>& incompatible_profiles() const { return incompatible_profiles_; }
+
+private:
+    std::vector<std::pair<std::string, Profile>> profiles_;   // in the order of the sections (Python's dict keeps insertion order)
+    std::vector<std::string> incompatible_profiles_;
+};
+
+// K/extras/bed_mesh.py:241-262 (update_status): the dictionary of a printer without a mesh; the profiles of the dictionary are get_profiles() of the manager
+struct BedMeshStatus {
+    std::string profile_name;
+    Point2 mesh_min{0., 0.};
+    Point2 mesh_max{0., 0.};
+    std::vector<std::vector<double>> probed_matrix{std::vector<double>()};   // [[]]
+    std::vector<std::vector<double>> mesh_matrix{std::vector<double>()};     // [[]]
+};
+
+class BedMesh : public Module, public MoveTransform {
+public:
+    static constexpr const char* kLabel = "BedMesh";
+    // :93-142 in order: the connect handler, log_points, log_points_truncate, BedMeshCalibrate, the fade reads, MoveSplitter, ProfileManager, OUTPUT MAP CLEAR OFFSET,
+    // the dump endpoint, the gcode_move load, set_move_transform(this) (force false: ConfigError "G-Code move transform already specified"), the status
+    explicit BedMesh(Config& config);
+    BedMesh(const BedMesh&) = delete;                                        // the connect handler holds `this`, and gcode_move holds it as a transform
+    BedMesh& operator=(const BedMesh&) = delete;
+    const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }
+
+    // :143-145: the klippy:connect handler. lookup_object('toolhead') (a ConfigError when there is none); the log of the generated points is not kept.
+    void handle_connect();
+    std::vector<double> get_position() override;                             // :192-216, the branch without a mesh: the toolhead position, z minus fade_target
+    void move(const std::vector<double>& newpos, double speed) override;     // :218-239: a shell (plan 3)
+
+    const std::vector<Point2>& base_points() const { return bmc_->probe_mgr().get_base_points(); }
+    size_t std_path_len() const { return bmc_->probe_mgr().get_std_path().size(); }
+    const BedMeshCalibrate& bmc() const { return *bmc_; }
+    const MoveSplitter& splitter() const { return *splitter_; }
+    const ProfileManager& pmgr() const { return *pmgr_; }
+    const BedMeshStatus& status() const { return status_; }
+    ModulePtr toolhead() const { return toolhead_; }                         // null until the connect handler has run
+    bool log_points() const { return log_points_; }
+    int log_points_truncate() const { return log_points_truncate_; }
+    double horizontal_move_z() const { return horizontal_move_z_; }
+    double fade_start() const { return fade_start_; }
+    double fade_end() const { return fade_end_; }
+    double fade_dist() const { return fade_dist_; }
+    const std::optional<double>& base_fade_target() const { return base_fade_target_; }
+    double fade_target() const { return fade_target_; }
+    double tool_offset() const { return tool_offset_; }
+
+private:
+    static constexpr double kFadeDisable = 2147483647.;                      // 0x7FFFFFFF
+
+    Printer& printer_;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);             // the connect handler outlives an object whose constructor threw
+    std::vector<double> last_position_{0., 0., 0., 0.};
+    bool log_points_ = true;
+    int log_points_truncate_ = 250;
+    std::optional<BedMeshCalibrate> bmc_;
+    ModulePtr toolhead_;
+    double horizontal_move_z_ = 5.;
+    double fade_start_ = 1.;
+    double fade_end_ = 0.;
+    double fade_dist_ = 0.;
+    std::optional<double> base_fade_target_;
+    double fade_target_ = 0.;
+    double tool_offset_ = 0.;
+    std::optional<MoveSplitter> splitter_;
+    std::optional<ProfileManager> pmgr_;
+    BedMeshStatus status_;
+};
+
+// the table row's load_config (K/extras/bed_mesh.py:1819-1820)
+ModulePtr bed_mesh_load_config(Printer& printer, Config& config);
+
+}  // namespace ph::kc

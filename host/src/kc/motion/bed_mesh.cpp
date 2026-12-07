@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:30-60, 93-142, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+#include "bed_mesh_impl.h"
+#include "motion_shell.h"
+#include <ph/kc/errors.h>
+#include <ph/kc/events.h>
+#include <ph/kc/gcode_object.h>
+#include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
+#include <ph/kc/units/webhooks.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ph::kc {
+
+namespace {
+
+constexpr const char* kCalibrateHelp = "Perform Mesh Bed Leveling";                            // K/extras/bed_mesh.py:667
+constexpr const char* kProfileHelp = "Bed Mesh Persistent Storage management";                 // :1795
+constexpr const char* kOutputHelp = "Retrieve interpolated grid of probed z-points";           // :266
+constexpr const char* kMapHelp = "Serialize mesh and output to terminal";                      // :276
+constexpr const char* kClearHelp = "Clear the Mesh so no z-adjustment is made";                // :287
+constexpr const char* kOffsetHelp = "Add X/Y offsets to the mesh lookup";                      // :290
+
+constexpr int kProfileVersion = 1;                                                             // :8
+
+// the kind of each read of a stored profile (PROFILE_OPTIONS, :9-13)
+enum class OptKind { Real, Int, Text };
+struct ProfileOption {
+    const char* key;
+    OptKind kind;
+};
+constexpr ProfileOption kProfileOptions[] = {{"min_x", OptKind::Real}, {"max_x", OptKind::Real}, {"min_y", OptKind::Real}, {"max_y", OptKind::Real},
+                                             {"x_count", OptKind::Int}, {"y_count", OptKind::Int}, {"mesh_x_pps", OptKind::Int}, {"mesh_y_pps", OptKind::Int},
+                                             {"algo", OptKind::Text}, {"tension", OptKind::Real}};
+
+// :26-28 PEP 485 isclose()
+bool isclose(double a, double b, double rel_tol = 1e-09, double abs_tol = 0.0) {
+    return std::fabs(a - b) <= pynum::py_max(rel_tol * pynum::py_max(std::fabs(a), std::fabs(b)), abs_tol);
+}
+
+// :30-34: a coordinate within the region of min_c and max_c (the chained comparisons of Python)
+bool within(const Point2& coord, const Point2& min_c, const Point2& max_c, double tol = 0.0) {
+    return (max_c.first + tol) >= coord.first && coord.first >= (min_c.first - tol) && (max_c.second + tol) >= coord.second && coord.second >= (min_c.second - tol);
+}
+
+// the text of Python's "%.2f"
+std::string fmt2(double v) {
+    char buf[400];
+    std::snprintf(buf, sizeof buf, "%.2f", v);
+    return buf;
+}
+
+// Python's repr of [x, y] and of [[x, y], [x, y]]
+std::string repr_point(const Point2& p) { return "[" + PyVal::real(p.first).repr() + ", " + PyVal::real(p.second).repr() + "]"; }
+std::string repr_region(const Point2& c1, const Point2& c3) { return "[" + repr_point(c1) + ", " + repr_point(c3) + "]"; }
+
+// the two numbers of a getfloatlist(count=2) result
+Point2 to_point(const PyVal& v) {
+    const std::vector<PyVal>& l = as_list(v);
+    return Point2(as_real(l.at(0)), as_real(l.at(1)));
+}
+
+// str.strip() then str.lower() for the ASCII text of an option
+std::string strip_lower(const std::string& s) {
+    const char* ws = " \t\n\r\f\v";
+    const std::string::size_type b = s.find_first_not_of(ws);
+    if (b == std::string::npos) return std::string();
+    const std::string::size_type e = s.find_last_not_of(ws);
+    std::string out = s.substr(b, e - b + 1);
+    for (char& c : out)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return out;
+}
+
+// the first reads of ProbeManager.__init__ (:849 and :853)
+double read_scan_overshoot(Config& config) { return as_real(config.getfloat("scan_overshoot", Dflt(PyVal::integer(0)), PyNum::real(1.))); }
+
+std::optional<Point2> read_zero_ref_pos(Config& config) {
+    const PyVal v = config.getfloatlist("zero_reference_position", Dflt(PyVal::none()), ",", 2);
+    if (is_none(v)) return std::nullopt;
+    return to_point(v);
+}
+
+// :1686-1700: the rows of a `points` list
+std::vector<std::vector<double>> to_rows(const PyVal& v) {
+    std::vector<std::vector<double>> rows;
+    for (const PyVal& row : as_list(v)) {
+        std::vector<double> r;
+        for (const PyVal& x : as_list(row)) r.push_back(as_real(x));
+        rows.push_back(std::move(r));
+    }
+    return rows;
+}
+
+}  // namespace
+
+// K/extras/bed_mesh.py:42-60
+std::pair<int, int> parse_config_pair(Config& config, const char* option, int def, std::optional<int> minval, std::optional<int> maxval) {
+    const PyVal v = config.getintlist(option, Dflt(PyVal::tuple({PyVal::integer(def), PyVal::integer(def)})));
+    const std::vector<PyVal>& l = as_list(v);
+    std::pair<int, int> pair;
+    if (l.size() == 2) {
+        pair = {static_cast<int>(as_int(l[0])), static_cast<int>(as_int(l[1]))};
+    } else {
+        if (l.size() != 1) throw ConfigError(std::string("bed_mesh: malformed '") + option + "' value: " + as_str(config.get(option)));
+        pair = {static_cast<int>(as_int(l[0])), static_cast<int>(as_int(l[0]))};
+    }
+    if (minval && (pair.first < *minval || pair.second < *minval))
+        throw ConfigError(std::string("Option '") + option + "' in section bed_mesh must have a minimum of " + std::to_string(*minval));
+    if (maxval && (pair.first > *maxval || pair.second > *maxval))
+        throw ConfigError(std::string("Option '") + option + "' in section bed_mesh must have a maximum of " + std::to_string(*maxval));
+    return pair;
+}
+
+// K/extras/bed_mesh.py:1217-1221
+RapidScanHelper::RapidScanHelper(Config& config)
+    : speed(as_real(config.getfloat("speed", Dflt(PyVal::real(50.)), {}, {}, PyNum::real(0.)))),
+      scan_height(as_real(config.getfloat("horizontal_move_z", Dflt(PyVal::real(5.))))) {}
+
+// K/extras/bed_mesh.py:846-864: cfg_overshoot and zero_ref_pos are read before the helpers, in the Python order of the member declarations
+ProbeManager::ProbeManager(Config& config, const OrigParams& orig_config)
+    : cfg_overshoot_(read_scan_overshoot(config)),
+      orig_config_(orig_config),
+      overshoot_(cfg_overshoot_),
+      zero_ref_pos_(read_zero_ref_pos(config)),
+      is_round_(orig_config.radius.has_value()),
+      probe_helper_(config, std::vector<Point2>{}),
+      rapid_scan_helper_(config) {
+    probe_helper_.use_xy_offsets(true);
+    init_faulty_regions(config);
+}
+
+// K/extras/bed_mesh.py:865-913: faulty_region_<n>_min until the first absent one, each with its required _max
+void ProbeManager::init_faulty_regions(Config& config) {
+    for (int i = 1; i < 100; i++) {
+        const PyVal start_v = config.getfloatlist("faulty_region_" + std::to_string(i) + "_min", Dflt(PyVal::none()), ",", 2);
+        if (is_none(start_v)) break;
+        const PyVal end_v = config.getfloatlist("faulty_region_" + std::to_string(i) + "_max", std::nullopt, ",", 2);
+        const Point2 start = to_point(start_v);
+        const Point2 end = to_point(end_v);
+        // Validate the corners. If necessary reorganize them: c1 = min point, c3 = max point
+        const Point2 c1(pynum::py_min(start.first, end.first), pynum::py_min(start.second, end.second));
+        const Point2 c3(pynum::py_max(start.first, end.first), pynum::py_max(start.second, end.second));
+        const Point2 c2(c1.first, c3.second);
+        const Point2 c4(c3.first, c1.second);
+        // Check for overlapping regions
+        for (size_t j = 0; j < faulty_regions_.size(); j++) {
+            const Point2& prev_c1 = faulty_regions_[j].first;
+            const Point2& prev_c3 = faulty_regions_[j].second;
+            const Point2 prev_c2(prev_c1.first, prev_c3.second);
+            const Point2 prev_c4(prev_c3.first, prev_c1.second);
+            // Validate that no existing corner is within the new region
+            for (const Point2& coord : {prev_c1, prev_c2, prev_c3, prev_c4}) {
+                if (within(coord, c1, c3))
+                    throw ConfigError("bed_mesh: Existing faulty_region_" + std::to_string(j + 1) + " " + repr_region(prev_c1, prev_c3) +
+                                      " overlaps added faulty_region_" + std::to_string(i) + " " + repr_region(c1, c3));
+            }
+            // Validate that no new corner is within an existing region
+            for (const Point2& coord : {c1, c2, c3, c4}) {
+                if (within(coord, prev_c1, prev_c3))
+                    throw ConfigError("bed_mesh: Added faulty_region_" + std::to_string(i) + " " + repr_region(c1, c3) + " overlaps existing faulty_region_" +
+                                      std::to_string(j + 1) + " " + repr_region(prev_c1, prev_c3));
+            }
+        }
+        faulty_regions_.emplace_back(c1, c3);
+    }
+}
+
+// K/extras/bed_mesh.py:924-987 (probe_method "automatic")
+void ProbeManager::generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin) {
+    const int x_cnt = mesh_config.x_count;
+    const int y_cnt = mesh_config.y_count;
+    double min_x = mesh_min.first;
+    double min_y = mesh_min.second;
+    double max_x = mesh_max.first;
+    double max_y = mesh_max.second;
+    double x_dist = (max_x - min_x) / (x_cnt - 1);
+    double y_dist = (max_y - min_y) / (y_cnt - 1);
+    // floor distances down to next hundredth
+    x_dist = std::floor(x_dist * 100) / 100;
+    y_dist = std::floor(y_dist * 100) / 100;
+    if (x_dist < 1. || y_dist < 1.) throw BedMeshError("bed_mesh: min/max points too close together");
+
+    if (radius) {
+        // round bed, min/max needs to be recalculated
+        y_dist = x_dist;
+        const double new_r = static_cast<double>(x_cnt / 2) * x_dist;
+        min_x = min_y = -new_r;
+        max_x = max_y = new_r;
+    } else {
+        // rectangular bed, only re-calc max_x
+        max_x = min_x + x_dist * (x_cnt - 1);
+    }
+    double pos_y = min_y;
+    std::vector<Point2> points;
+    for (int i = 0; i < y_cnt; i++) {
+        for (int j = 0; j < x_cnt; j++) {
+            double pos_x;
+            if (i % 2 == 0) pos_x = min_x + j * x_dist;   // move in positive directon
+            else pos_x = max_x - j * x_dist;              // move in negative direction
+            if (!radius) {
+                // rectangular bed, append
+                points.emplace_back(pos_x, pos_y);
+            } else {
+                // round bed, check distance from origin
+                const double dist_from_origin = pynum::py_sqrt(pos_x * pos_x + pos_y * pos_y);
+                if (dist_from_origin <= *radius) points.emplace_back(origin.value().first + pos_x, origin.value().second + pos_y);
+            }
+        }
+        pos_y += y_dist;
+    }
+    if (!zero_ref_pos_) zref_mode_ = ZrefMode::Disabled;                           // Zero Reference Disabled
+    else if (within(*zero_ref_pos_, mesh_min, mesh_max)) zref_mode_ = ZrefMode::InMesh;   // Zero Reference position within mesh
+    else zref_mode_ = ZrefMode::Probe;                                             // Zero Reference position outside of mesh
+    base_points_ = std::move(points);
+    substitutes_.clear();
+    // adjust overshoot
+    const double og_min_x = orig_config_.mesh_min.first;
+    const double og_max_x = orig_config_.mesh_max.first;
+    const double add_ovs = pynum::py_min(pynum::py_max(0., min_x - og_min_x), pynum::py_max(0., og_max_x - max_x));
+    overshoot_ = cfg_overshoot_ + std::floor(add_ovs);
+    process_faulty_regions(Point2(min_x, min_y), Point2(max_x, max_y), radius);
+    probe_helper_.update_probe_points(get_std_path(), 3);
+}
+
+// K/extras/bed_mesh.py:989-1041
+void ProbeManager::process_faulty_regions(Point2 min_pt, Point2 max_pt, std::optional<double> radius) {
+    if (faulty_regions_.empty()) return;
+    // Cannot probe a reference within a faulty region
+    if (zref_mode_ == ZrefMode::Probe) {
+        for (const auto& region : faulty_regions_) {
+            if (within(*zero_ref_pos_, region.first, region.second))
+                throw BedMeshError("bed_mesh: Cannot probe zero reference position at (" + fmt2(zero_ref_pos_->first) + ", " + fmt2(zero_ref_pos_->second) +
+                                   ") as it is located within a faulty region. Check the value for option 'zero_reference_position'");
+        }
+    }
+    // Check to see if any points fall within faulty regions
+    if (base_points_.empty()) throw std::out_of_range("list index out of range");   // Python: base_points[0]
+    double last_y = base_points_[0].second;
+    bool is_reversed = false;
+    for (size_t i = 0; i < base_points_.size(); i++) {
+        const Point2 coord = base_points_[i];
+        if (!isclose(coord.second, last_y)) is_reversed = !is_reversed;
+        last_y = coord.second;
+        std::vector<Point2> adj_coords;
+        for (const auto& region : faulty_regions_) {
+            const Point2& min_c = region.first;
+            const Point2& max_c = region.second;
+            if (within(coord, min_c, max_c, .00001)) {
+                // Point lies within a faulty region
+                adj_coords = {Point2(min_c.first, coord.second), Point2(coord.first, min_c.second), Point2(coord.first, max_c.second),
+                              Point2(max_c.first, coord.second)};
+                if (is_reversed) std::swap(adj_coords[0], adj_coords[3]);   // Swap first and last points for zig-zag pattern
+                break;
+            }
+        }
+        if (adj_coords.empty()) continue;   // coord is not located within a faulty region
+        std::vector<Point2> valid_coords;
+        for (const Point2& ac : adj_coords) {
+            // make sure that coordinates are within the mesh boundary
+            if (!radius) {
+                if (within(ac, min_pt, max_pt, .000001)) valid_coords.push_back(ac);
+            } else {
+                const double dist_from_origin = pynum::py_sqrt(ac.first * ac.first + ac.second * ac.second);
+                if (dist_from_origin <= *radius) valid_coords.push_back(ac);
+            }
+        }
+        if (valid_coords.empty()) throw BedMeshError("bed_mesh: Unable to generate coordinates for faulty region at index: " + std::to_string(i));
+        substitutes_[static_cast<int>(i)] = std::move(valid_coords);
+    }
+}
+
+// K/extras/bed_mesh.py:1046-1057
+std::vector<Point2> ProbeManager::get_std_path() const {
+    std::vector<Point2> path;
+    for (size_t idx = 0; idx < base_points_.size(); idx++) {
+        auto sub = substitutes_.find(static_cast<int>(idx));
+        if (sub != substitutes_.end()) path.insert(path.end(), sub->second.begin(), sub->second.end());
+        else path.push_back(base_points_[idx]);
+    }
+    if (zref_mode_ == ZrefMode::Probe) path.push_back(*zero_ref_pos_);
+    return path;
+}
+
+// K/extras/bed_mesh.py:339-363
+BedMeshCalibrate::BedMeshCalibrate(Config& config) : adaptive_margin_(as_real(config.getfloat("adaptive_margin", Dflt(PyVal::real(0.0))))) {
+    init_mesh_config(config);
+    probe_mgr_.emplace(config, orig_config_);
+    try {
+        probe_mgr_->generate_points(mesh_config_, mesh_min_, mesh_max_, radius_, origin_);
+    } catch (const BedMeshError& e) {
+        throw ConfigError(e.what());
+    }
+    config.get_printer().gcode().register_command("BED_MESH_CALIBRATE", lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE,
+                                                  motion_shell_handler(lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE, 3), false, std::string(kCalibrateHelp));
+}
+
+// K/extras/bed_mesh.py:402-438
+void BedMeshCalibrate::init_mesh_config(Config& config) {
+    int x_cnt;
+    int y_cnt;
+    double min_x;
+    double min_y;
+    double max_x;
+    double max_y;
+    const PyVal radius_v = config.getfloat("mesh_radius", Dflt(PyVal::none()), {}, {}, PyNum::real(0.));
+    if (!is_none(radius_v)) {
+        radius_ = as_real(radius_v);
+        origin_ = to_point(config.getfloatlist("mesh_origin", Dflt(PyVal::tuple({PyVal::real(0.), PyVal::real(0.)})), ",", 2));
+        x_cnt = y_cnt = static_cast<int>(as_int(config.getint("round_probe_count", Dflt(PyVal::integer(5)), PyNum::integer(3))));
+        // round beds must have an odd number of points along each axis
+        if (!(x_cnt & 1)) throw ConfigError("bed_mesh: probe_count must be odd for round beds");
+        // radius may have precision to .1mm
+        radius_ = std::floor(*radius_ * 10) / 10;
+        orig_config_.radius = radius_;
+        orig_config_.origin = origin_;
+        min_x = min_y = -*radius_;
+        max_x = max_y = *radius_;
+    } else {
+        // rectangular
+        const std::pair<int, int> cnt = parse_config_pair(config, "probe_count", 3, 3, std::nullopt);
+        x_cnt = cnt.first;
+        y_cnt = cnt.second;
+        const Point2 pmin = to_point(config.getfloatlist("mesh_min", std::nullopt, ",", 2));
+        const Point2 pmax = to_point(config.getfloatlist("mesh_max", std::nullopt, ",", 2));
+        min_x = pmin.first;
+        min_y = pmin.second;
+        max_x = pmax.first;
+        max_y = pmax.second;
+        if (max_x <= min_x || max_y <= min_y) throw ConfigError("bed_mesh: invalid min/max points");
+    }
+    orig_config_.x_count = mesh_config_.x_count = x_cnt;
+    orig_config_.y_count = mesh_config_.y_count = y_cnt;
+    orig_config_.mesh_min = mesh_min_ = Point2(min_x, min_y);
+    orig_config_.mesh_max = mesh_max_ = Point2(max_x, max_y);
+
+    const std::pair<int, int> pps = parse_config_pair(config, "mesh_pps", 2, 0, std::nullopt);
+    orig_config_.mesh_x_pps = mesh_config_.mesh_x_pps = pps.first;
+    orig_config_.mesh_y_pps = mesh_config_.mesh_y_pps = pps.second;
+    orig_config_.algo = mesh_config_.algo = strip_lower(as_str(config.get("algorithm", Dflt(PyVal::str("lagrange")))));
+    orig_config_.tension = mesh_config_.tension =
+        as_real(config.getfloat("bicubic_tension", Dflt(PyVal::real(.2)), PyNum::real(0.), PyNum::real(2.)));
+    verify_algorithm();
+}
+
+// K/extras/bed_mesh.py:439-478
+void BedMeshCalibrate::verify_algorithm() {
+    MeshParams& params = mesh_config_;
+    const int x_pps = params.mesh_x_pps;
+    const int y_pps = params.mesh_y_pps;
+    if (params.algo != "lagrange" && params.algo != "bicubic") throw ConfigError("bed_mesh: Unknown algorithm <" + params.algo + ">");
+    // Check the algorithm against the current configuration
+    const int max_probe_cnt = std::max(params.x_count, params.y_count);
+    const int min_probe_cnt = std::min(params.x_count, params.y_count);
+    const std::string counts = std::to_string(params.x_count) + ", " + std::to_string(params.y_count);
+    if (std::max(x_pps, y_pps) == 0) {
+        // Interpolation disabled
+        params.algo = "direct";
+    } else if (params.algo == "lagrange" && max_probe_cnt > 6) {
+        // Lagrange interpolation tends to oscillate when using more than 6 samples
+        throw ConfigError("bed_mesh: cannot exceed a probe_count of 6 when using lagrange interpolation. Configured Probe Count: " + counts);
+    } else if (params.algo == "bicubic" && min_probe_cnt < 4) {
+        if (max_probe_cnt > 6) {
+            throw ConfigError(
+                "bed_mesh: invalid probe_count option when using bicubic interpolation.  Combination of 3 points on one axis with more than 6 on another is "
+                "not permitted. Configured Probe Count: " +
+                counts);
+        }
+        // bicubic interpolation with a probe_count of less than 4 points is logged and forces lagrange
+        params.algo = "lagrange";
+    }
+}
+
+// K/extras/bed_mesh.py:1294-1302
+MoveSplitter::MoveSplitter(Config& config)
+    : split_delta_z(as_real(config.getfloat("split_delta_z", Dflt(PyVal::real(.025)), PyNum::real(0.001)))),
+      move_check_distance(as_real(config.getfloat("move_check_distance", Dflt(PyVal::real(5.)), PyNum::real(3.)))) {}
+
+// K/extras/bed_mesh.py:1676-1713
+ProfileManager::ProfileManager(Config& config) {
+    const std::string name = config.get_name();
+    // Fetch stored profiles from Config: the primary section is not a profile
+    for (Config& profile : config.get_prefix_sections(name)) {
+        if (profile.get_name() == name) continue;
+        const std::string::size_type space = profile.get_name().find(' ');
+        if (space == std::string::npos) throw std::out_of_range("list index out of range");   // Python: split(' ', 1)[1] of a name without a space
+        const std::string pname = profile.get_name().substr(space + 1);
+        const int64_t version = as_int(profile.getint("version", Dflt(PyVal::integer(0))));
+        if (version != kProfileVersion) {
+            // the Python logs the incompatibility
+            incompatible_profiles_.push_back(pname);
+            continue;
+        }
+        Profile p;
+        p.points = to_rows(profile.getlists("points", std::nullopt, {",", "\n"}, std::nullopt, ElemKind::Float));
+        for (const ProfileOption& opt : kProfileOptions) {
+            if (opt.kind == OptKind::Int) p.mesh_params.emplace_back(opt.key, profile.getint(opt.key));
+            else if (opt.kind == OptKind::Real) p.mesh_params.emplace_back(opt.key, profile.getfloat(opt.key));
+            else p.mesh_params.emplace_back(opt.key, profile.get(opt.key));
+        }
+        profiles_.emplace_back(pname, std::move(p));   // a repeated name cannot occur: section names are unique
+    }
+    // Register GCode
+    config.get_printer().gcode().register_command("BED_MESH_PROFILE", lbl::ProfileManagerCmdBEDMESHPROFILE,
+                                                  motion_shell_handler(lbl::ProfileManagerCmdBEDMESHPROFILE, 3), false, std::string(kProfileHelp));
+}
+
+// K/extras/bed_mesh.py:93-142
+BedMesh::BedMesh(Config& config) : printer_(config.get_printer()) {
+    std::weak_ptr<bool> alive = alive_;
+    printer_.register_event_handler("klippy:connect", lbl::BedMeshHandleConnect, [this, alive](const EventArgs&) {
+        if (alive.lock()) handle_connect();
+    });
+    log_points_ = as_bool(config.getboolean("log_points", Dflt(PyVal::boolean(true))));
+    // Truncate the number of points logged. Zero is no truncation.
+    log_points_truncate_ = static_cast<int>(as_int(config.getint("log_points_truncate", Dflt(PyVal::integer(250)), PyNum::integer(0))));
+    bmc_.emplace(config);
+    horizontal_move_z_ = as_real(config.getfloat("horizontal_move_z", Dflt(PyVal::real(5.))));
+    fade_start_ = as_real(config.getfloat("fade_start", Dflt(PyVal::real(1.))));
+    fade_end_ = as_real(config.getfloat("fade_end", Dflt(PyVal::real(0.))));
+    fade_dist_ = fade_end_ - fade_start_;
+    if (fade_dist_ <= 0.) fade_start_ = fade_end_ = kFadeDisable;
+    const PyVal fade_target_v = config.getfloat("fade_target", Dflt(PyVal::none()));
+    if (!is_none(fade_target_v)) base_fade_target_ = as_real(fade_target_v);
+    GCodeDispatch& gcode = printer_.gcode();
+    splitter_.emplace(config);
+    // setup persistent storage
+    pmgr_.emplace(config);
+    // register gcodes
+    gcode.register_command("BED_MESH_OUTPUT", lbl::BedMeshCmdBEDMESHOUTPUT, motion_shell_handler(lbl::BedMeshCmdBEDMESHOUTPUT, 3), false,
+                           std::string(kOutputHelp));
+    gcode.register_command("BED_MESH_MAP", lbl::BedMeshCmdBEDMESHMAP, motion_shell_handler(lbl::BedMeshCmdBEDMESHMAP, 3), false, std::string(kMapHelp));
+    gcode.register_command("BED_MESH_CLEAR", lbl::BedMeshCmdBEDMESHCLEAR, motion_shell_handler(lbl::BedMeshCmdBEDMESHCLEAR, 3), false,
+                           std::string(kClearHelp));
+    gcode.register_command("BED_MESH_OFFSET", lbl::BedMeshCmdBEDMESHOFFSET, motion_shell_handler(lbl::BedMeshCmdBEDMESHOFFSET, 3), false,
+                           std::string(kOffsetHelp));
+    // Register dump webhooks
+    std::shared_ptr<WebHooks> webhooks = printer_.lookup_as<WebHooks>("webhooks");
+    webhooks->register_endpoint("bed_mesh/dump_mesh", motion_empty_endpoint());
+    // Register transform
+    std::shared_ptr<GCodeMove> gcode_move = printer_.load_as<GCodeMove>(config, "gcode_move", lbl::BedMeshInit);
+    gcode_move->set_move_transform(this);
+    // initialize status dict: without a mesh it holds the defaults of BedMeshStatus
+    status_ = BedMeshStatus();
+}
+
+// K/extras/bed_mesh.py:143-145
+void BedMesh::handle_connect() { toolhead_ = printer_.lookup_object("toolhead"); }
+
+// K/extras/bed_mesh.py:192-199: Return last, non-transformed position (no mesh calibrated, so send toolhead position)
+std::vector<double> BedMesh::get_position() {
+    MoveTransform* toolhead = toolhead_ ? dynamic_cast<MoveTransform*>(toolhead_.get()) : nullptr;
+    if (toolhead == nullptr) throw KcError("BedMesh.get_position: no toolhead position (klippy:connect has not run, or the toolhead is not a move transform)");
+    last_position_ = toolhead->get_position();
+    last_position_.at(2) -= fade_target_;
+    return last_position_;
+}
+
+// K/extras/bed_mesh.py:218-239
+void BedMesh::move(const std::vector<double>&, double) { throw NotPortedError("BedMesh.move", 3); }
+
+// K/extras/bed_mesh.py:1819-1820
+ModulePtr bed_mesh_load_config(Printer&, Config& config) { return std::make_shared<BedMesh>(config); }
+
+}  // namespace ph::kc
