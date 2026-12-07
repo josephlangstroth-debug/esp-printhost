@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// GCodeDispatch and GCodeIo (contract 4.10, 4.16, gcode.py:91-113, 370-390): the three bus handlers, the library runtime with its private RuntimeHost, the A7
+// listener that turns registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration.
+#include <ph/kc/gcode_object.h>
+#include <ph/kc/errors.h>
+#include <ph/kc/labels_core.h>
+#include <ph/kc/printer.h>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ph::kc {
+
+// What the library asks of the machine: the K channel for console output, the Reactor clock and the printer state text. Waiting for a job and restarting
+// run after the cut (plan 4).
+class GCodeDispatch::Host : public ph::gc::RuntimeHost {
+public:
+    explicit Host(Printer& p) : p_(p) {}
+    ph::gc::WaitState wait_done(const ph::gc::Wait&, double, std::string*) override { throw NotPortedError("GCodeDispatch.wait_done", 4); }
+    void respond_raw(const std::string& text) override { p_.recorders().k.write(text, -1); }
+    double now() override { return p_.reactor().monotonic(); }
+    std::string state_message(bool, const std::string&) override { return p_.get_state_message().first; }
+    void request_restart(const std::string&) override { throw NotPortedError("GCodeDispatch.request_restart", 4); }
+private:
+    Printer& p_;
+};
+
+struct GCodeDispatch::Mute {
+    explicit Mute(GCodeDispatch& g) : g_(g) { if (g_.mute_++ == 0) g_.muted_registers_ = 0; }
+    ~Mute() { --g_.mute_; }
+    Mute(const Mute&) = delete;
+    Mute& operator=(const Mute&) = delete;
+    GCodeDispatch& g_;
+};
+
+namespace {
+struct Builtin { const char* cmd; const char* owner; };
+// gcode.py:108-113 order
+constexpr Builtin kBuiltins[] = {
+    {"M110", lbl::GCodeDispatchCmdM110}, {"M112", lbl::GCodeDispatchCmdM112}, {"M115", lbl::GCodeDispatchCmdM115}, {"RESTART", lbl::GCodeDispatchCmdRESTART},
+    {"FIRMWARE_RESTART", lbl::GCodeDispatchCmdFIRMWARERESTART}, {"ECHO", lbl::GCodeDispatchCmdECHO}, {"STATUS", lbl::GCodeDispatchCmdSTATUS}, {"HELP", lbl::GCodeDispatchCmdHELP},
+};
+}  // namespace
+
+GCodeDispatch::GCodeDispatch(Printer& printer) : printer_(printer) {
+    printer.register_event_handler("klippy:ready", lbl::GCodeDispatchHandleReady, [this](const EventArgs&) { handle_ready(); });
+    printer.register_event_handler("klippy:shutdown", lbl::GCodeDispatchHandleShutdown, [this](const EventArgs&) { handle_shutdown(); });
+    printer.register_event_handler("klippy:disconnect", lbl::GCodeDispatchHandleDisconnect, [this](const EventArgs&) { handle_disconnect(); });
+    host_ = std::make_unique<Host>(printer);
+    runtime_ = std::make_unique<ph::gc::GCodeRuntime>(*host_);
+    // The runtime registered its eight builtins without a row. Take them out before the listener exists and register them again through the wrapper:
+    // same handlers, same help texts, when_not_ready as gcode.py:108-113, in the same order, and now each one writes its row.
+    std::vector<std::pair<std::string, ph::gc::Entry>> builtins;
+    for (const Builtin& b : kBuiltins) {
+        std::optional<ph::gc::Entry> e = runtime_->registry().take_command(b.cmd);
+        if (!e) throw KcError(std::string("the runtime has no builtin ") + b.cmd);
+        builtins.emplace_back(b.cmd, std::move(*e));
+    }
+    runtime_->registry().set_listener([this](const char* op, const std::string& name) { on_listener(op, name); });
+    size_t i = 0;
+    for (auto& b : builtins) { register_command(b.first, kBuiltins[i].owner, std::move(b.second.fn), true, std::move(b.second.help)); ++i; }
+}
+
+ph::gc::GCodeRuntime& GCodeDispatch::runtime() { return *runtime_; }
+ph::gc::CommandRegistry& GCodeDispatch::registry() { return runtime_->registry(); }
+ph::gc::StatusRegistry& GCodeDispatch::status() { return status_; }
+
+void GCodeDispatch::handle_ready() { runtime_->set_ready(); }
+void GCodeDispatch::handle_shutdown() { runtime_->shutdown(printer_.get_state_message().first); }
+void GCodeDispatch::handle_disconnect() { throw NotPortedError("GCodeDispatch._handle_disconnect", 4); }
+
+// ---- the rows ----
+
+void GCodeDispatch::row_register(const std::string& cmd, const char* owner) {
+    labels_[cmd] = owner;
+    printer_.event_log().gcode_cmd("register", cmd, owner);
+}
+
+void GCodeDispatch::row_take(const std::string& cmd) {
+    const char* owner = nullptr;
+    auto it = labels_.find(cmd);
+    if (it != labels_.end()) { owner = it->second; labels_.erase(it); }
+    if (owner) taken_[cmd] = owner; else taken_.erase(cmd);
+    printer_.event_log().gcode_cmd("unregister", cmd, owner);
+}
+
+void GCodeDispatch::row_put(const std::string& cmd) {
+    const char* owner = lbl::Anon;                  // an entry that was never taken through this object: the Python's lambda
+    auto it = taken_.find(cmd);
+    if (it != taken_.end()) { owner = it->second; taken_.erase(it); }
+    row_register(cmd, owner);
+}
+
+void GCodeDispatch::on_listener(const char* op, const std::string& name) {
+    if (mute_ > 0) { if (std::string(op) == "register") ++muted_registers_; return; }   // a wrapper writes its own row
+    const std::string o(op);
+    if (o == "register") {
+        const char* owner = lbl::Anon;
+        auto f = fixed_.find(name);
+        if (f != fixed_.end()) owner = f->second;
+        else if (scope_label_) owner = scope_label_;
+        row_register(name, owner);
+    } else if (o == "take") {
+        row_take(name);
+    } else if (o == "put") {
+        row_put(name);
+    }
+}
+
+// ---- the wrappers ----
+
+void GCodeDispatch::register_command(const std::string& cmd, const char* owner, ph::gc::Handler fn, bool when_not_ready, std::optional<std::string> desc) {
+    {
+        Mute m(*this);
+        translate_errors([&] { runtime_->registry().register_command(cmd, std::move(fn), when_not_ready, std::move(desc)); });
+    }
+    row_register(cmd, owner);
+}
+
+std::optional<ph::gc::Entry> GCodeDispatch::take_command(const std::string& cmd) {
+    std::optional<ph::gc::Entry> e;
+    {
+        Mute m(*this);
+        e = translate_errors([&] { return runtime_->registry().take_command(cmd); });
+    }
+    row_take(cmd);
+    return e;
+}
+
+void GCodeDispatch::put_command(const std::string& cmd, ph::gc::Entry e) {
+    {
+        Mute m(*this);
+        translate_errors([&] { runtime_->registry().put_command(cmd, std::move(e)); });
+    }
+    row_put(cmd);
+}
+
+void GCodeDispatch::register_mux_command(const std::string& cmd, const std::string& key, std::optional<std::string> value, ph::gc::Handler fn,
+                                         std::optional<std::string> desc) {
+    bool first = false;
+    {
+        Mute m(*this);
+        translate_errors([&] { runtime_->registry().register_mux_command(cmd, key, std::move(value), std::move(fn), std::move(desc)); });
+        first = muted_registers_ > 0;               // only the first value of a command reaches register_command
+    }
+    if (first) row_register(cmd, lbl::Anon);        // the Python registers a lambda
+}
+
+void GCodeDispatch::respond_raw(const std::string& text) { runtime_->respond_raw(text); }
+void GCodeDispatch::respond_info(const std::string& msg, bool log) { runtime_->respond_info(msg, log); }
+
+GCodeDispatch::OwnerScope::OwnerScope(GCodeDispatch& g, const char* label) : g_(g), prev_(g.scope_label_) { g.scope_label_ = label; }
+GCodeDispatch::OwnerScope::~OwnerScope() { g_.scope_label_ = prev_; }
+
+void GCodeDispatch::set_name_label(const std::string& cmd, const char* label) { fixed_[cmd] = label; }
+
+GCodeIo::GCodeIo(Printer& printer) {
+    printer.register_event_handler("klippy:ready", lbl::GCodeIOHandleReady, [](const EventArgs&) {});
+    printer.register_event_handler("klippy:shutdown", lbl::GCodeIOHandleShutdown, [](const EventArgs&) {});
+}
+
+}  // namespace ph::kc
