@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -20,5 +22,8 @@ public:
     std::vector<ObjectEntry> with_module_prefix(std::string_view module) const;
     std::set<std::string> names() const;                      // the exact registered names (check_unused, C17)
     static const char* class_of(const ObjectEntry& e);        // e.obj->class_label(), "NoneType" for nullptr
+private:
+    std::vector<ObjectEntry> entries_;
+    std::map<std::string, size_t, std::less<>> index_;        // name -> position in entries_
 };
 }

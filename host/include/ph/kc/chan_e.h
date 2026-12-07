@@ -22,5 +22,7 @@ public:
     size_t size() const;
     std::vector<std::string> lines() const;                   // the rows as write_jsonl writes them (with `i`, without the line end): for the unit tests (TestPrinter::e_rows)
     void write_jsonl(std::FILE* f) const;
+private:
+    std::vector<std::string> rows_;                           // each row rendered without its `"i":N,` prefix (the index is prepended on read and write)
 };
 }  // namespace ph::kc::chan
