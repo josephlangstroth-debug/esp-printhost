@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The motion track's rows and hooks of the factory table (contract 4.3, D3). The skeleton lands the empty body; the motion track fills it.
+#include "extruder_impl.h"
 #include "force_move_impl.h"
 #include "gcode_move_impl.h"
 #include "homing_impl.h"
@@ -27,6 +28,7 @@ void register_motion_factories(FactoryTable& t) {
     // the kinds Klipper has no module for: load_object answers None (D33); ToolHead and the kinematics read their sections
     for (const char* kind : {"printer", "stepper_x", "stepper_y", "stepper_z", "extruder"}) t.add({kind, UnitStatus::Implemented, nullptr, nullptr, "ToolHead"});
     t.add_late_hook("toolhead", 10, toolhead_add_printer_objects);
+    t.add_late_hook("extruder", 20, extruder_add_printer_objects);
 }
 
 }  // namespace ph::kc

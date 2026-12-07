@@ -67,6 +67,10 @@ inline constexpr const char* ToolHeadCmdSETVELOCITYLIMIT = "ToolHead.cmd_SET_VEL
 inline constexpr const char* ToolHeadCmdM204 = "ToolHead.cmd_M204";
 inline constexpr const char* ToolHeadHandleShutdown = "ToolHead._handle_shutdown";
 inline constexpr const char* CartKinematicsMotorOff = "CartKinematics._motor_off";
+inline constexpr const char* PrinterExtruderInit = "PrinterExtruder.__init__";
+inline constexpr const char* ExtruderStepperHandleConnect = "ExtruderStepper._handle_connect";
+inline constexpr const char* PrinterExtruderCmdM104 = "PrinterExtruder.cmd_M104";
+inline constexpr const char* PrinterExtruderCmdM109 = "PrinterExtruder.cmd_M109";
 inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQueryMcuPosition, PrinterStepperEnableHandleRequestRestart, PrinterStepperEnableCmdM18,
     PrinterStepperEnableCmdSETSTEPPERENABLE, ForceMoveCmdSTEPPERBUZZ, ForceMoveCmdFORCEMOVE, ForceMoveCmdSETKINEMATICPOSITION, PrinterMotionReportConnect,
     PrinterMotionReportShutdown, QueryEndstopsCmdQUERYENDSTOPS, PrinterHomingCmdG28, PrinterStepper, PrinterRailAddExtraStepper, ProbeEndstopWrapperInit,
@@ -78,5 +82,6 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     GCodeMoveCmdSETGCODEOFFSET, GCodeMoveCmdSAVEGCODESTATE, GCodeMoveCmdRESTOREGCODESTATE, GCodeMoveCmdM114, GCodeMoveCmdGETPOSITION, ManualProbeInit,
     ManualProbeCmdMANUALPROBE, ManualProbeCmdZENDSTOPCALIBRATE, ManualProbeCmdZOFFSETAPPLYENDSTOP, ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, IdleTimeoutInit,
     IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime, ToolHeadFlushHandler, ToolHeadCmdG4,
-    ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff };
+    ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff,
+    PrinterExtruderInit, ExtruderStepperHandleConnect, PrinterExtruderCmdM104, PrinterExtruderCmdM109 };
 }  // namespace ph::kc::lbl
