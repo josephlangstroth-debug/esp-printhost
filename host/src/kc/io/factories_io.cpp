@@ -5,6 +5,7 @@
 #include "adc_temperature.h"
 #include "heaters.h"
 #include "sensors.h"
+#include "temperature_sensors.h"
 
 namespace ph::kc {
 
@@ -23,6 +24,7 @@ void register_io_factories(FactoryTable& t) {
     t.add(FactoryEntry{"spi_temperature", UnitStatus::Stub, &spi_temperature_load_config, nullptr, "SensorFactoryStub"});
     t.add(FactoryEntry{"temperature_combined", UnitStatus::Stub, &temperature_combined_load_config, nullptr, "SensorFactoryStub"});
     t.add(FactoryEntry{"thermistor", UnitStatus::Implemented, nullptr, &thermistor_load_config_prefix, "CustomThermistor"});
+    t.add(FactoryEntry{"temperature_sensor", UnitStatus::Implemented, nullptr, &temperature_sensor_load_config_prefix, "PrinterSensorGeneric"});
 }
 
 }  // namespace ph::kc

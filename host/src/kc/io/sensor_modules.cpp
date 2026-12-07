@@ -15,6 +15,7 @@
 #include "adc_temperature.h"
 #include "heaters.h"
 #include "sensors.h"
+#include "temperature_sensors.h"
 #include "thermistor.h"
 
 namespace ph::kc {
@@ -52,8 +53,14 @@ ModulePtr spi_temperature_load_config(Printer& printer, Config& config) {       
     add_shells(*load_heaters(printer, config), {"MAX6675", "MAX31855", "MAX31856", "MAX31865"});
     return nullptr;
 }
-ModulePtr temperature_host_load_config(Printer& printer, Config& config) { add_shells(*load_heaters(printer, config), {"temperature_host"}); return nullptr; }         // temperature_host.py:77-80
-ModulePtr temperature_mcu_load_config(Printer& printer, Config& config) { add_shells(*load_heaters(printer, config), {"temperature_mcu"}); return nullptr; }         // temperature_mcu.py:174-176
+ModulePtr temperature_host_load_config(Printer& printer, Config& config) {   // temperature_host.py:77-80
+    load_heaters(printer, config)->add_sensor_factory("temperature_host", [](Config& c) -> std::shared_ptr<TempSensor> { return TemperatureHost::create(c); });
+    return nullptr;
+}
+ModulePtr temperature_mcu_load_config(Printer& printer, Config& config) {   // temperature_mcu.py:174-176
+    load_heaters(printer, config)->add_sensor_factory("temperature_mcu", [](Config& c) -> std::shared_ptr<TempSensor> { return std::make_shared<PrinterTemperatureMCU>(c); });
+    return nullptr;
+}
 ModulePtr temperature_combined_load_config(Printer& printer, Config& config) { add_shells(*load_heaters(printer, config), {"temperature_combined"}); return nullptr; }   // temperature_combined.py:126-128
 
 // thermistor.py:87-108: CustomThermistor.__init__ reads on the section it is given (the private tracker for the 8 default sections, the main one for a
