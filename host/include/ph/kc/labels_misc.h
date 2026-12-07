@@ -86,6 +86,8 @@ inline constexpr const char* RatOSCmdBEACONCHECKDIRECTIONALREPEATABILITY = "RatO
 inline constexpr const char* RatOSCmdCAMERASNAPSHOT = "RatOS.cmd_CAMERA_SNAPSHOT";
 inline constexpr const char* RatOSCmdBEACONPROBECLEAN = "RatOS.cmd_BEACON_PROBE_CLEAN";
 inline constexpr const char* RatOSCmdSETZEROREFERENCEPOSITION = "RatOS.cmd_SET_ZERO_REFERENCE_POSITION";
+// save_variables (K/extras/save_variables.py:10-22, 36)
+inline constexpr const char* SaveVariablesCmdSAVEVARIABLE = "SaveVariables.cmd_SAVE_VARIABLE";
 inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroInit, GCodeMacroHandleConnect,
                                                      DelayedGcodeInit, DelayedGcodeHandleReady, DelayedGcodeGcodeTimerEvent, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
                                                      PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady,
@@ -103,5 +105,5 @@ inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, GCodeMacroIn
                                                      RatOSCmdRATOSLOG, RatOSCmdPROCESSGCODEFILE, RatOSCmdALLOWUNKNOWNGCODEGENERATOR, RatOSCmdBYPASSGCODEPROCESSING,
                                                      RatOSCmdSYNCGCODEPOSITION, RatOSCmdCHECKBEDMESHPROFILEEXISTS, RatOSCmdRAISEERROR, RatOSCmdTRY, RatOSCmdDEBUGECHOSTACKTRACE,
                                                      RatOSCmdMOVETOSAFEZHOME, RatOSCmdBEACONCHECKDIRECTIONALREPEATABILITY, RatOSCmdCAMERASNAPSHOT, RatOSCmdBEACONPROBECLEAN,
-                                                     RatOSCmdSETZEROREFERENCEPOSITION };
+                                                     RatOSCmdSETZEROREFERENCEPOSITION, SaveVariablesCmdSAVEVARIABLE };
 }  // namespace ph::kc::lbl

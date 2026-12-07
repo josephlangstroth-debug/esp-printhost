@@ -3,6 +3,7 @@
 #include <ph/kc/module.h>
 #include "error_mcu.h"
 #include "gcode_macro_obj.h"
+#include "save_variables.h"
 #include "virtual_sdcard.h"
 #include "webhooks_obj.h"
 
@@ -23,6 +24,7 @@ void register_misc_factories(FactoryTable& t) {
     t.add_construction_hook("webhooks", 20, &webhooks_add_early);
     t.add({"gcode_macro", UnitStatus::Implemented, &make_gcode_macro_module, &make_gcode_macro, "PrinterGCodeMacro"});
     t.add({"delayed_gcode", UnitStatus::Implemented, nullptr, &make_delayed_gcode, "DelayedGcodeObj"});
+    t.add({"save_variables", UnitStatus::Implemented, &make_save_variables, nullptr, "SaveVariables"});
     t.add({"virtual_sdcard", UnitStatus::Implemented, &make_virtual_sdcard, nullptr, "VirtualSd"});
     t.add({"print_stats", UnitStatus::Implemented, &make_print_stats, nullptr, "PrintStats"});
     t.add({"pause_resume", UnitStatus::Implemented, &make_pause_resume, nullptr, "PauseResume"});
