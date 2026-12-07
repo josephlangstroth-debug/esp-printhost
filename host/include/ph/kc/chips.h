@@ -35,12 +35,12 @@ public:
     KcPinParams& lookup_pin(const std::string& desc, bool can_invert = false, bool can_pullup = false, std::optional<std::string> share_type = std::nullopt);
     KcPinParams parse_pin(const std::string& desc, bool can_invert = false, bool can_pullup = false) const;   // pins.py:67-95; no side effect (the rail calls it before setup_pin)
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, const std::string& desc);   // pins.py:114-118: can_invert for endstop/digital_out/pwm, can_pullup for endstop; then chip->setup_pin
-    void reset_pin_sharing(const KcPinParams& params);
+    void reset_pin_sharing(const KcPinParams& params);   // erases the record of the pin: a caller must not read `params` (a reference into pins_) afterwards
     void allow_multi_use_pin(const std::string& desc);
     ph::cfg::PinResolver& get_pin_resolver(const std::string& chip_name);   // PinError "Unknown chip name '%s'"
 private:
     ph::cfg::PinSpace& space_;
     std::map<std::string, PinChip*> chips_;        // by stripped name; [mcu] chips are attached after the space registered them
-    std::map<std::string, KcPinParams> pins_;      // "<chip_name>:<pin>" -> the shared record (node-based: references stay valid)
+    std::map<std::string, KcPinParams> pins_;      // "<chip_name>:<pin>" -> the shared record (node-based: references stay valid, except that reset_pin_sharing erases the node it is given)
 };
 }

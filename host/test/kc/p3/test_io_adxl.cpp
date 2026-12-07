@@ -6,6 +6,7 @@
 #include "test_io_util.h"
 #include "../../../src/kc/io/adxl345.h"
 #include "../../../src/kc/io/spi_bus.h"
+#include <ph/kc/cmdenc.h>
 #include <ph/kc/dictionary.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
@@ -50,7 +51,13 @@ KC_TEST(io_adxl_axes_map_and_rate) {
   IoRig s(std::string(kMcu) + "[mcu rpi]\nserial: /tmp/klipper_host_mcu\n[adxl345 d]\ncs_pin: PB12\nspi_software_miso_pin: rpi:gpio5\nspi_software_mosi_pin: PB14\nspi_software_sclk_pin: PB13\n[adxl345 e]\ncs_pin: PB11\nspi_software_sclk_pin: PB13\n");
   s.p().registry().set("webhooks", std::make_shared<FakeWebHooks>());   // the software-SPI branch (bus.py:121-134): the three pins are read in the order miso, mosi, sclk
   try { s.p().load_object(*s.root, "adxl345 d", Printer::OnMissing::Raise, ph::kc::lbl::Anon); CHECK(false); } catch (const ph::kc::PinError& x) { KC_CHECK_EQ(std::string(x.what()), "adxl345 d: spi pins must be on same mcu"); }
-  try { s.p().load_object(*s.root, "adxl345 e", Printer::OnMissing::Raise, ph::kc::lbl::Anon); CHECK(false); } catch (const ph::kc::ConfigError& x) { KC_CHECK_EQ(std::string(x.what()), "Option 'spi_software_miso_pin' in section 'adxl345 e' must be specified"); } }
+  try { s.p().load_object(*s.root, "adxl345 e", Printer::OnMissing::Raise, ph::kc::lbl::Anon); CHECK(false); } catch (const ph::kc::ConfigError& x) { KC_CHECK_EQ(std::string(x.what()), "Option 'spi_software_miso_pin' in section 'adxl345 e' must be specified"); }
+  // cs_pin None (bus.py:113-119, early review EF1): reset_pin_sharing erases the record that the lookup returned and the chip is still read from it, so the sanitized unit run covers the branch; no pin: config_spi_without_cs
+  IoRig n(std::string(kMcu) + "[adxl345 n]\ncs_pin: None\nspi_bus: spi2\n", std::string(ph::kc::testdata::kSkr2DictJson)); n.p().registry().set("webhooks", std::make_shared<FakeWebHooks>());
+  n.p().load_object(*n.root, "adxl345 n", Printer::OnMissing::Raise, ph::kc::lbl::Anon); n.identify(); n.connect();
+  McuModel& nm = *n.p().lookup_as<McuModel>("mcu"); std::vector<uint8_t> want; std::string err; CHECK(CommandEncoder(nm.dictionary()).create_command("config_spi_without_cs oid=0", want, &err)); bool seen = false;
+  for (const auto& rec : nm.sink().records()) { if (rec.msg.bytes == want) seen = true; }
+  CHECK(seen); }
 KC_TEST(io_adxl_bus_resolution) {   // skr2: spi_bus = {spi1:1, spi1a:2, spi2:0, spi2a:3, spi3:4, spi3a:5, spi4:6}, BUS_PINS_spi2 = "PB14,PB15,PB13" (F2b 3.12)
   Dictionary d; std::string err; CHECK(d.load_json(ph::kc::testdata::kSkr2DictJson, &err)); ph::cfg::PinResolver pr;
   KC_CHECK_EQ(resolve_bus_name(d, "mcu", pr, "spi_bus", std::string("spi2")), "spi2");

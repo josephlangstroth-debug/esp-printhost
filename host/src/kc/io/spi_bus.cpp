@@ -101,11 +101,13 @@ SpiUnit SpiUnit::from_config(Config& config, int mode, int default_speed) {
     std::string cs_pin = as_str(config.get("cs_pin"));
     KcPinParams& cs_pin_params = ppins.lookup_pin(cs_pin, false, false, std::nullopt);
     std::optional<std::string> pin = cs_pin_params.p.pin;
+    // everything the record holds is read before the reset: reset_pin_sharing erases the very map node that cs_pin_params refers to, while Klipper's dict
+    // (bus.py:113-119) stays alive (early review EF1)
+    PinChip* chip = cs_pin_params.chip;
     if (cs_pin_params.p.pin == "None") {
         ppins.reset_pin_sharing(cs_pin_params);
         pin = std::nullopt;
     }
-    PinChip* chip = cs_pin_params.chip;
     McuModel* mcu = dynamic_cast<McuModel*>(chip);
     if (!mcu) throw KcError("spi pin " + cs_pin + " is not on an mcu");
     int speed = static_cast<int>(as_int(config.getint("spi_speed", PyVal::integer(default_speed), PyNum::integer(100000))));
