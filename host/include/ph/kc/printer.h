@@ -83,6 +83,34 @@ public:
 private:                                             // core-private, not interface (the other private members are the implementer's); their bodies are HO-3
     void connect();                                  // the start sequence below: the body of the callback that the constructor registers
     void read_config();                              // step 2 of the start sequence (klippy.py:114-127)
+    static void check_label(const ModulePtr& obj, const char* want, const std::string& name);   // lookup_as and load_as: a null object passes, a wrong class label is a KcError
+    void mark_sinks_ready();
+    Reactor& reactor_;
+    HostEnv& env_;
+    const FactoryTable& factories_;
+    Recorders& rec_;
+    StartArgs args_;
+    std::shared_ptr<const ph::cfg::Loaded> loaded_;
+    ph::cfg::PinSpace space_;
+    ModuleRegistry registry_;
+    EventBus bus_;
+    std::map<const Timer*, const char*> timer_owners_;   // the owner label each timer was registered with (rows of update and unregister)
+    std::string state_message_;
+    bool in_shutdown_ = false;
+    std::string run_result_;
+    bool have_result_ = false;
     bool config_done_ = false;
 };
+
+template <class T> std::shared_ptr<T> Printer::lookup_as(const std::string& name) {
+    ModulePtr obj = lookup_object(name);
+    check_label(obj, T::kLabel, name);
+    return std::static_pointer_cast<T>(obj);
+}
+
+template <class T> std::shared_ptr<T> Printer::load_as(Config& config, const std::string& section, const char* by) {
+    ModulePtr obj = load_object(config, section, OnMissing::Raise, by);
+    check_label(obj, T::kLabel, section);
+    return std::static_pointer_cast<T>(obj);
+}
 }

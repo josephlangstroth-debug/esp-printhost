@@ -33,5 +33,8 @@ public:
     std::vector<std::string> get_prefix_options(std::string_view prefix) const;
     void deprecate(std::string_view option, std::optional<std::string> value = {});
     ph::cfg::ConfigWrapper& raw();                          // for ph_cfg functions that take a ConfigWrapper (load_mcu, load_board_pins, read_macro_spec)
+private:
+    Printer* printer_;
+    ph::cfg::ConfigWrapper wrapper_;
 };
 }
