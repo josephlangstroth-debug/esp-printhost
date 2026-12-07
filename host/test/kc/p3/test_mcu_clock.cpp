@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // U.2 (contract 4.12): ClockFile and the two clock labels, unit prefix mcu_clockfile_. Values: clocksync.py:19, 167, F1 5.4 item 3, F1 6 and [p2].
 #include "../kctest.h"
+#include "mcu_testenv.h"
 #include "p3_testenv.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_mcu.h>
@@ -14,17 +15,9 @@ using namespace ph::kc;
 
 namespace {
 
-// removes the `"i":N,` prefix of an E row (U.3 replaces this by the strip_i of mcu_testenv.h)
-std::string strip_row_index(const std::string& row) {
-    size_t at = row.find("\"i\":");
-    if (at == std::string::npos) return row;
-    size_t end = row.find(',', at);
-    return end == std::string::npos ? row : row.substr(0, at) + row.substr(end + 1);
-}
-
 std::vector<std::string> rows_since(const TestPrinter& tp, size_t n0) {
     std::vector<std::string> all = tp.e_rows(), out;
-    for (size_t i = n0; i < all.size(); i++) out.push_back(strip_row_index(all[i]));
+    for (size_t i = n0; i < all.size(); i++) out.push_back(strip_i(all[i]));
     return out;
 }
 

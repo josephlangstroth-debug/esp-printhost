@@ -97,9 +97,35 @@ public:
     RecordingSink& sink();  chelper::SinkQueue& sink_queue();
     // PinChip (mcu.py:844-849): endstop -> McuEndstop, digital_out -> McuDigitalOut, pwm -> McuPwm, adc -> McuAdc; else PinError("pin type <t> not supported on mcu")
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
+private:
+    friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
+    // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
+    // backwards: everything that references the SinkQueue (the reaper, the StepperSync, the pin objects and the trsync dispatchers they own) is declared
+    // after it and dies first.
+    Printer& printer_;
+    std::string name_;
+    std::shared_ptr<ClockFile> sync_;                        // the owned clock (the main one, or a secondary that points at it)
+    double max_stepper_error_ = 0.000025;                    // the value read as max_stepper_error
+    RecordingSink* sink_ = nullptr;                          // owned by Printer's Recorders
+    Dictionary dict_;                                        // empty until _mcu_identify (U.4)
+    double mcu_freq_ = 0.0;                                  // MCU._mcu_freq: 0. until _mcu_identify (mcu.py:592)
+    double stats_base_ = 0.0;                                // STATS_SUMSQ_BASE (U.4)
+    std::optional<CommandWrapper> emergency_stop_, reset_, config_reset_;
+    int oid_count_ = 0;
+    std::vector<std::function<void()>> config_callbacks_;    // run over the live list by index (U.6)
+    std::vector<std::string> config_cmds_, restart_cmds_, init_cmds_;
+    int reserved_move_slots_ = 0;
+    std::vector<chelper::StepCompress*> stepqueues_;         // not owned: McuStepper owns its StepCompress (U.10)
+    std::vector<std::function<void(double, uint64_t)>> flush_callbacks_;
+    std::vector<::command_queue*> raw_queues_;               // the shim queue of each ordinal, ordinal 0 = the default queue
+    std::unique_ptr<chelper::SinkQueue> sink_queue_;
+    struct QueueReaper { McuModel* m; ~QueueReaper(); };     // frees raw_queues_ through sink_queue_ once everything that uses them is gone
+    QueueReaper queue_reaper_{this};
+    std::unique_ptr<chelper::StepperSync> steppersync_;      // built by _connect (U.6)
+    std::vector<std::shared_ptr<PinObject>> pins_;           // objects built through setup_pin, kept alive here (U.11)
 };
 
-class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry
+class McuTrsync {         // mcu.MCU_trsync (mcu.py:105-171); not in the registry
 public:
     McuTrsync(McuModel& mcu, chelper::TrDispatch& dispatch);   // create_oid, alloc_command_queue, register_config_callback, klippy:shutdown handler "MCU_trsync._shutdown" (shell, plan 4); the callback does config_trsync, the restart trsync_start, five lookups on its own queue (the fourth a query lookup), three unqueued tag lookups and trdispatch_mcu_alloc (F1 5.3)
     McuModel& get_mcu();
