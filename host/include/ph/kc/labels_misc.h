@@ -4,5 +4,12 @@
 #pragma once
 namespace ph::kc::lbl {
 inline constexpr const char* GCodeMacroCmd = "GCodeMacro.cmd";
-inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd };
+// error_mcu (K/extras/error_mcu.py:61-68) and statistics (K/extras/statistics.py:9-74)
+inline constexpr const char* PrinterMCUErrorHandleNotifyMcuShutdown = "PrinterMCUError._handle_notify_mcu_shutdown";
+inline constexpr const char* PrinterMCUErrorHandleNotifyMcuError = "PrinterMCUError._handle_notify_mcu_error";
+inline constexpr const char* PrinterSysStatsDisconnect = "PrinterSysStats._disconnect";
+inline constexpr const char* PrinterStatsGenerateStats = "PrinterStats.generate_stats";
+inline constexpr const char* PrinterStatsHandleReady = "PrinterStats.handle_ready";
+inline constexpr const char* const kLabelsMisc[] = { GCodeMacroCmd, PrinterMCUErrorHandleNotifyMcuShutdown, PrinterMCUErrorHandleNotifyMcuError,
+                                                     PrinterSysStatsDisconnect, PrinterStatsGenerateStats, PrinterStatsHandleReady };
 }  // namespace ph::kc::lbl
