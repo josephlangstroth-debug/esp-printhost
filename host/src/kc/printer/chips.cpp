@@ -35,7 +35,8 @@ PinChip* ChipRegistry::chip(const std::string& name) const {
 KcPinParams& ChipRegistry::lookup_pin(const std::string& desc, bool can_invert, bool can_pullup, std::optional<std::string> share_type) {
     ph::cfg::PinParams p = translate_errors([&] { return space_.lookup_pin(desc, can_invert, can_pullup, std::move(share_type)); });
     auto ins = pins_.try_emplace(pin_key(p));   // a shared pin finds the record of its first user; the node stays where it is
-    if (ins.second) { ins.first->second.p = std::move(p); ins.first->second.chip = chip(ins.first->second.p.chip_name); }
+    if (ins.second) ins.first->second.p = std::move(p);
+    if (ins.first->second.chip == nullptr) ins.first->second.chip = chip(ins.first->second.p.chip_name);   // a chip attached after the first lookup (attach_chip) is picked up by the next one
     return ins.first->second;
 }
 
