@@ -110,6 +110,8 @@ public:
     void set_fd_wake(const FdHandlePtr& h, bool readable, bool writeable);
     void run();  void end();  void finalize();                       // run() returns when the current dispatch fiber ends; end() only clears the process flag
 
+    bool loop_running() const;                                       // true while a live dispatch fiber exists (Mutex::lock asks it before it queues)
+
     // debug accessors used by the G3 trace (STATE and ORDER lines)
     size_t timer_count() const;  double next_timer() const;  size_t free_fiber_count() const;  size_t fiber_count() const;
     void for_each_timer(const std::function<void(const TimerPtr&, bool is_pause_timer)>& f) const;

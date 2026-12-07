@@ -63,6 +63,7 @@ void Mutex::lock() {
         locked_ = true;
         return;
     }
+    if (!r_.loop_running()) throw std::logic_error("Mutex::lock outside a loop");      // nothing could ever wake the waiter
     Fiber* me = Fiber::current();
     queue_.push_back(me);
     WaiterGuard guard{queue_, me};          // also drops the entry when finalize kills this fiber while it waits
@@ -214,6 +215,7 @@ void Reactor::async_complete(std::shared_ptr<Completion> c, Value result) {
 }
 
 double Reactor::sys_pause(double waketime) {
+    if (waketime >= kNever) throw std::logic_error("pause(NEVER) outside a loop");     // Python: OverflowError from the clock advance
     double delay = waketime - monotonic();
     if (delay > 0.) clock_.advance(delay);
     return monotonic();
@@ -229,6 +231,7 @@ double Reactor::pause(double waketime) {
     Fiber* g = Fiber::current();
     if (g != g_dispatch_) {
         if (g_dispatch_ == nullptr) return sys_pause(waketime);
+        if (g_dispatch_->dead()) return waketime;     // an exception ended run(): Python's switch into a dead greenlet returns the value at once
         // switch to check_timers (through the return of g.timer's callback)
         return g_dispatch_->switch_to(waketime);
     }
@@ -371,6 +374,7 @@ void Reactor::finalize() {
     }
 }
 
+bool Reactor::loop_running() const { return g_dispatch_ != nullptr && !g_dispatch_->dead(); }
 size_t Reactor::timer_count() const { return timers_->size(); }
 double Reactor::next_timer() const { return next_timer_; }
 size_t Reactor::free_fiber_count() const { return free_.size(); }
