@@ -84,6 +84,7 @@ KC_TEST(mcu_model_chip_and_registry) {
     KC_CHECK_EQ(f.mcu().name(), std::string("mcu"));
     KC_CHECK_EQ(f.mcu("mcu rpi").name(), std::string("rpi"));
     KC_CHECK_EQ(std::string(f.mcu().class_label()), std::string("MCU"));
+    CHECK(f.mcu().has_get_status());                            // mcu.py:1001 defines get_status
     std::vector<std::string> order;
     for (const ObjectEntry& e : f.printer->registry().entries())
         if (e.name == "pins" || e.name == "error_mcu" || e.name == "mcu" || e.name == "mcu rpi") order.push_back(e.name);

@@ -74,6 +74,7 @@ public:
     // `sync` is the ClockFile that the early hook `mcu` built for this MCU (the main one, or a secondary one that points at the main one); the McuModel OWNS it.
     McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> sync);
     const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }               // mcu.py:1001 (the body is plan 4's)
     ClockFile& clock();                                                  // the owned ClockFile
     // ---- config API (mcu.py:850-903, 960-965) ----
     // Section name without the "mcu " prefix: "mcu" for the main section (mcu.py:554-556). Recorders::Mcu::name and new_sink use it as it is; StartArgs::dictionary_json
