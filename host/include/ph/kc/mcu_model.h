@@ -174,6 +174,16 @@ public:
     void setup_start_value(double start_value, double shutdown_value);   // mcu.py:370
     // _build_config: texts and order of F1 5.3: pins.error "Pin with max duration must have start value equal to shutdown value" / "Digital pin max duration too large", request_move_queue_slot, create_oid, config_digital_out, update_digital_out (on_restart), alloc_command_queue, lookup_command("queue_digital_out oid=%c clock=%u on_ticks=%u")
     [[noreturn]] void set_digital(double print_time, int value);   // NotPortedError plan 4
+private:
+    void build_config();                                     // the registered config callback (mcu.py:372-388)
+    McuModel& mcu_;
+    std::string pin_;                                        // pin_params['pin']
+    int invert_;                                             // pin_params['invert'] (0 or 1)
+    int start_value_;                                        // (not not start_value) ^ invert; both default to invert
+    int shutdown_value_;
+    double max_duration_ = 2.;
+    int oid_ = -1;                                           // None until _build_config
+    std::optional<CommandWrapper> set_cmd_;                  // queue_digital_out on this pin's own command queue
 };
 class McuPwm : public PinObject {                // mcu.MCU_pwm (mcu.py:398-483)
 public:
