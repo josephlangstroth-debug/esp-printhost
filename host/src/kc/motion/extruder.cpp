@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. See extruder_impl.h.
+#include "extruder_impl.h"
+#include "calc.h"
+#include "motion_shell.h"
+#include "rail_impl.h"
+#include <ph/kc/errors.h>
+#include <ph/kc/gcode_object.h>
+#include <ph/kc/labels_core.h>
+#include <ph/kc/labels_motion.h>
+#include <ph/kc/units/toolhead.h>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace ph::kc {
+
+namespace {
+
+constexpr const char* kSetPressureAdvanceHelp = "Set pressure advance parameters";        // K/kinematics/extruder.py:84 (cmd_SET_PRESSURE_ADVANCE_help)
+constexpr const char* kSetERotationDistanceHelp = "Set extruder rotation distance";       // :105
+constexpr const char* kSyncExtruderMotionHelp = "Set extruder stepper motion queue";      // :127
+constexpr const char* kActivateExtruderHelp = "Change the active extruder";               // :275
+
+// the sites of the shells (the Python method each body stands for)
+constexpr const char* kCmdDefaultSetPressureAdvance = "ExtruderStepper.cmd_default_SET_PRESSURE_ADVANCE";
+constexpr const char* kCmdSetPressureAdvance = "ExtruderStepper.cmd_SET_PRESSURE_ADVANCE";
+constexpr const char* kCmdSetERotationDistance = "ExtruderStepper.cmd_SET_E_ROTATION_DISTANCE";
+constexpr const char* kCmdSyncExtruderMotion = "ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION";
+constexpr const char* kCmdActivateExtruder = "PrinterExtruder.cmd_ACTIVATE_EXTRUDER";
+
+// `config.getfloat(option, default, ...)` as a double
+double read_float(Config& config, const char* option, double dflt, std::optional<PyNum> minval = {}, std::optional<PyNum> maxval = {},
+                  std::optional<PyNum> above = {}) {
+    return as_real(config.getfloat(option, Dflt(PyVal::real(dflt)), minval, maxval, above));
+}
+
+// the last word of the section name (config.get_name().split()[-1])
+std::string last_word(const std::string& name) {
+    const size_t at = name.rfind(' ');
+    return at == std::string::npos ? name : name.substr(at + 1);
+}
+
+}  // namespace
+
+// K/kinematics/extruder.py:10-40
+ExtruderStepper::ExtruderStepper(Printer& printer, Config& config) : printer_(printer), name_(last_word(config.get_name())) {
+    config_pa_ = read_float(config, "pressure_advance", 0., PyNum::real(0.));
+    config_smooth_time_ = read_float(config, "pressure_advance_smooth_time", 0.040, {}, PyNum::real(.200), PyNum::real(0.));
+    // setup stepper
+    stepper_ = load_stepper(printer, config);
+    stepper_->setup_itersolve_extruder();
+    sk_extruder_ = stepper_->get_stepper_kinematics();
+    // register commands
+    printer.register_event_handler("klippy:connect", lbl::ExtruderStepperHandleConnect, [this](const EventArgs&) { handle_connect(); });
+    GCodeDispatch& gcode = printer.gcode();
+    if (name_ == "extruder")
+        gcode.register_mux_command("SET_PRESSURE_ADVANCE", "EXTRUDER", std::nullopt, motion_shell_handler(kCmdDefaultSetPressureAdvance, 3),
+                                   std::string(kSetPressureAdvanceHelp));
+    gcode.register_mux_command("SET_PRESSURE_ADVANCE", "EXTRUDER", name_, motion_shell_handler(kCmdSetPressureAdvance, 3), std::string(kSetPressureAdvanceHelp));
+    gcode.register_mux_command("SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", name_, motion_shell_handler(kCmdSetERotationDistance, 3),
+                               std::string(kSetERotationDistanceHelp));
+    gcode.register_mux_command("SYNC_EXTRUDER_MOTION", "EXTRUDER", name_, motion_shell_handler(kCmdSyncExtruderMotion, 3), std::string(kSyncExtruderMotionHelp));
+}
+
+// K/kinematics/extruder.py:41-44
+void ExtruderStepper::handle_connect() {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    McuStepperImpl* raw = stepper_.get();   // the stepper lives as long as this object, which the registry keeps for as long as the toolhead
+    toolhead->register_step_generator([raw](double flush_time) { raw->generate_steps(flush_time); });
+    set_pressure_advance(config_pa_, config_smooth_time_);
+}
+
+// K/kinematics/extruder.py:66-83
+void ExtruderStepper::set_pressure_advance(double pressure_advance, double smooth_time) {
+    double old_smooth_time = pressure_advance_smooth_time_;
+    if (pressure_advance_ == 0.) old_smooth_time = 0.;
+    double new_smooth_time = smooth_time;
+    if (pressure_advance == 0.) new_smooth_time = 0.;
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    if (new_smooth_time != old_smooth_time) toolhead->note_step_generation_scan_time(new_smooth_time * .5, old_smooth_time * .5);
+    chelper::StepperKinematics* sk = sk_extruder_;
+    toolhead->register_lookahead_callback([sk, pressure_advance, new_smooth_time](double print_time) { sk->set_pressure_advance(print_time, pressure_advance, new_smooth_time); });
+    pressure_advance_ = pressure_advance;
+    pressure_advance_smooth_time_ = smooth_time;
+}
+
+// K/kinematics/extruder.py:136-186
+PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_num) : name_(config.get_name()) {
+    // setup hotend heater
+    std::shared_ptr<PrinterHeaters> pheaters = printer.load_as<PrinterHeaters>(config, "heaters", lbl::PrinterExtruderInit);
+    heater_ = pheaters->setup_heater(config, "T" + std::to_string(extruder_num));
+    // setup kinematic checks
+    nozzle_diameter_ = as_real(config.getfloat("nozzle_diameter", std::nullopt, {}, {}, PyNum::real(0.)));
+    const double filament_diameter = as_real(config.getfloat("filament_diameter", std::nullopt, PyNum::real(nozzle_diameter_)));
+    const mcalc::ExtruderBase base = mcalc::extruder_base(nozzle_diameter_, filament_diameter);
+    filament_area_ = base.filament_area;
+    const double max_cross_section = read_float(config, "max_extrude_cross_section", base.def_cross_section, {}, {}, PyNum::real(0.));
+    max_extrude_ratio_ = max_cross_section / filament_area_;
+    std::shared_ptr<ToolHeadImpl> toolhead = printer.lookup_as<ToolHeadImpl>("toolhead");
+    const std::pair<double, double> limits = toolhead->get_max_velocity();
+    max_e_velocity_ = read_float(config, "max_extrude_only_velocity", limits.first * base.def_extrude_ratio, {}, {}, PyNum::real(0.));
+    max_e_accel_ = read_float(config, "max_extrude_only_accel", limits.second * base.def_extrude_ratio, {}, {}, PyNum::real(0.));
+    max_e_dist_ = read_float(config, "max_extrude_only_distance", 50., PyNum::real(0.));
+    instant_corner_v_ = read_float(config, "instantaneous_corner_velocity", 1., PyNum::real(0.));
+    // setup extruder stepper: the three reads short-circuit as the Python `or` does
+    if (!is_none(config.get("step_pin", Dflt(PyVal::none()))) || !is_none(config.get("dir_pin", Dflt(PyVal::none()))) ||
+        !is_none(config.get("rotation_distance", Dflt(PyVal::none())))) {
+        extruder_stepper_ = std::make_unique<ExtruderStepper>(printer, config);
+        extruder_stepper_->stepper().set_trapq(&trapq_);
+    }
+    // register commands
+    GCodeDispatch& gcode = printer.gcode();
+    if (name_ == "extruder") {
+        toolhead->set_extruder(*this, 0.);
+        gcode.register_command("M104", lbl::PrinterExtruderCmdM104, motion_shell_handler(lbl::PrinterExtruderCmdM104, 4));
+        gcode.register_command("M109", lbl::PrinterExtruderCmdM109, motion_shell_handler(lbl::PrinterExtruderCmdM109, 4));
+    }
+    gcode.register_mux_command("ACTIVATE_EXTRUDER", "EXTRUDER", name_, motion_shell_handler(kCmdActivateExtruder, 3), std::string(kActivateExtruderHelp));
+}
+
+// K/kinematics/extruder.py:188-189
+void PrinterExtruder::update_move_time(double flush_time, double clear_history_time) { trapq_.finalize_moves(flush_time, clear_history_time); }
+
+void PrinterExtruder::check_move(Move&) { throw NotPortedError("PrinterExtruder.check_move", 3); }
+
+void PrinterExtruder::move(double, Move&) { throw NotPortedError("PrinterExtruder.move", 3); }
+
+// K/kinematics/extruder.py:305-314
+void extruder_add_printer_objects(Printer& printer, Config& config) {
+    for (int i = 0; i < 99; i++) {
+        std::string section = "extruder";
+        if (i) section += std::to_string(i);
+        if (!config.has_section(section)) break;
+        Config extruder_config = config.getsection(section);
+        printer.add_object(section, std::make_shared<PrinterExtruder>(printer, extruder_config, i), lbl::AddPrinterObjects);
+    }
+}
+
+}  // namespace ph::kc

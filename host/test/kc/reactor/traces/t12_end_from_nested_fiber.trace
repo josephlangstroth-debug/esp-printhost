@@ -1,0 +1,15 @@
+# T12: reactor.end() called from a resumed (non-dispatch) greenlet: run() still returns; finalize unwinds suspended fibers
+clock 0.0
+timer A @0.010 BA
+timer B @0.011 BB
+body BA
+pause @0.050
+log a-resumed-calls-end
+end
+return never
+end_body
+body BB
+pause never
+log b-never-resumes
+return never
+end_body

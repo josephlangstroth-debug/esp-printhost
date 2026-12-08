@@ -1,0 +1,22 @@
+# T13: exception escaping a callback: run() raises in its caller; klippy.py:176-186 registers a NOW callback and re-runs.
+clock 0.0
+timer A @0.010 BA
+timer B @0.012 BB
+timer C @0.020 BC
+timer STOP @0.100 BSTOP
+body BA
+log a-raises
+raise boom
+end_body
+body BB
+log b-after-recovery
+return never
+end_body
+body BC
+log c-after-recovery
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

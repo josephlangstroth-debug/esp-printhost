@@ -1,0 +1,29 @@
+# T01: equal wake times fire in registration order; a timer returning never is disarmed; a timer returning +x re-arms
+clock 0.0
+timer A @0.010 BA
+timer B @0.010 BB
+timer C @0.010 BC
+timer D @0.0125 BD
+timer STOP @0.050 BSTOP
+body BA
+log a
+return +0.020
+end_body
+body BB
+log b
+return never
+end_body
+body BC
+log c
+state
+return +0.021
+end_body
+body BD
+log d
+order
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

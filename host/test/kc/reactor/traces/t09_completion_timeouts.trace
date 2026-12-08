@@ -1,0 +1,42 @@
+# T09: completions: timeout before complete (default result), complete before timeout, two waiters, wait on a complete
+# completion (no pause), complete twice
+clock 0.0
+comp C1
+comp C2
+comp C3
+timer W1 @0.010 BW1
+timer W2 @0.011 BW2
+timer W3 @0.012 BW3
+timer S1 @0.060 BS1
+timer S2 @0.070 BS2
+timer STOP @0.300 BSTOP
+body BW1
+wait C1 @0.040 TIMEOUT
+log w1-done
+return never
+end_body
+body BW2
+wait C2 @0.500 nope
+log w2-done
+return never
+end_body
+body BW3
+wait C2 never nope
+log w3-done
+wait C2 never nope
+log w3-second-wait-no-pause
+return never
+end_body
+body BS1
+complete C2 7
+complete C2 8
+return never
+end_body
+body BS2
+complete C1 99
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

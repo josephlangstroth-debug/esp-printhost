@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
+// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and the four
+// mux commands run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+#pragma once
+#include <memory>
+#include <string>
+#include <ph/kc/chelper.h>
+#include <ph/kc/config.h>
+#include <ph/kc/module.h>
+#include <ph/kc/printer.h>
+#include <ph/kc/units/heaters.h>
+#include "stepper_impl.h"
+#include "toolhead_impl.h"
+
+namespace ph::kc {
+
+// K/kinematics/extruder.py:9-133: the stepper of an extruder section (or of an extruder_stepper section: plan 2 builds the first kind only)
+class ExtruderStepper {
+public:
+    // :10-40 in order: the name, pressure_advance and pressure_advance_smooth_time, PrinterStepper, the extruder stepper kinematics, the connect handler, then the
+    // mux commands SET_PRESSURE_ADVANCE (first with the value None when the name is "extruder"), SET_EXTRUDER_ROTATION_DISTANCE and SYNC_EXTRUDER_MOTION
+    ExtruderStepper(Printer& printer, Config& config);
+    ExtruderStepper(const ExtruderStepper&) = delete;                 // the connect handler holds `this`
+    ExtruderStepper& operator=(const ExtruderStepper&) = delete;
+
+    const std::string& name() const { return name_; }
+    McuStepperImpl& stepper() { return *stepper_; }
+    double pressure_advance() const { return pressure_advance_; }
+    double smooth_time() const { return pressure_advance_smooth_time_; }
+    double config_pa() const { return config_pa_; }
+    double config_smooth_time() const { return config_smooth_time_; }
+    void handle_connect();                                            // :41-44: register_step_generator(stepper.generate_steps), then _set_pressure_advance
+
+private:
+    void set_pressure_advance(double pressure_advance, double smooth_time);   // :66-83
+
+    Printer& printer_;
+    std::string name_;
+    double pressure_advance_ = 0.;
+    double pressure_advance_smooth_time_ = 0.;
+    double config_pa_ = 0.;
+    double config_smooth_time_ = 0.;
+    std::shared_ptr<McuStepperImpl> stepper_;
+    chelper::StepperKinematics* sk_extruder_ = nullptr;               // owned by the stepper for good (set_stepper_kinematics keeps what it replaces)
+};
+
+// K/kinematics/extruder.py:135-285: the hotend heater, the extrusion limits, the extruder trapq and the stepper
+class PrinterExtruder : public Module, public MotionExtruder {
+public:
+    static constexpr const char* kLabel = "PrinterExtruder";
+    // :136-186 in order: the heater (load_object heaters, setup_heater "T<n>"), the kinematic reads, the trapq, the stepper when step_pin, dir_pin or rotation_distance
+    // is present, then (for the section named "extruder") set_extruder on the toolhead, M104 and M109, then the mux command ACTIVATE_EXTRUDER
+    PrinterExtruder(Printer& printer, Config& config, int extruder_num);
+    PrinterExtruder(const PrinterExtruder&) = delete;
+    PrinterExtruder& operator=(const PrinterExtruder&) = delete;
+
+    const char* class_label() const override { return kLabel; }
+    bool has_get_status() const override { return true; }
+
+    // :188-189 (and the MotionExtruder of N.8): trapq_finalize_moves on the extruder's own queue
+    void update_move_time(double flush_time, double clear_history_time) override;
+    chelper::Trapq* get_trapq() { return &trapq_; }                   // :200-201
+    double last_position() const { return last_position_; }
+    const std::string& get_name() const { return name_; }             // :196-197
+    std::shared_ptr<Heater> get_heater() const { return heater_; }    // :198-199
+    ExtruderStepper* extruder_stepper() const { return extruder_stepper_.get(); }
+
+    double nozzle_diameter() const { return nozzle_diameter_; }
+    double filament_area() const { return filament_area_; }
+    double max_extrude_ratio() const { return max_extrude_ratio_; }
+    double max_e_velocity() const { return max_e_velocity_; }
+    double max_e_accel() const { return max_e_accel_; }
+    double max_e_dist() const { return max_e_dist_; }
+    double instant_corner_v() const { return instant_corner_v_; }
+
+    // shells (plan 3): K/kinematics/extruder.py:204-273. Move is the look-ahead queue's move, which plan 3 defines
+    void check_move(Move& move);
+    void move(double print_time, Move& move);
+
+private:
+    std::string name_;
+    double last_position_ = 0.;
+    std::shared_ptr<Heater> heater_;
+    double nozzle_diameter_ = 0.;
+    double filament_area_ = 0.;
+    double max_extrude_ratio_ = 0.;
+    double max_e_velocity_ = 0.;
+    double max_e_accel_ = 0.;
+    double max_e_dist_ = 0.;
+    double instant_corner_v_ = 0.;
+    chelper::Trapq trapq_;                                            // declared before the stepper: the stepper's kinematics reference it and die first
+    std::unique_ptr<ExtruderStepper> extruder_stepper_;
+};
+
+// the late hook `extruder` (extruder.py:305-314; klippy.py:124-125): PrinterExtruder(config.getsection(section), i) and add_object, for extruder, extruder1, ...
+void extruder_add_printer_objects(Printer& printer, Config& config);
+
+}  // namespace ph::kc
