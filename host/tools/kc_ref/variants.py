@@ -21,7 +21,8 @@ The replaced sites come from SITES by (file, line, old_text), never by a regular
 line exactly once (an identifier character or a dot in front of it counts as another token) is exit 3 `variants: site <file>:<line> not found`.
 `kc_record.py`, written into the copy, counts the calls through each replaced site (`kc_record.hits()`, kc_ref.py puts it into meta.json as
 `variant_hits`) and, when the environment variable KC_RECORD_OUT names a file, appends one JSON line per call: {"site","fn","x"|"xs"[,"n"]}
-with doubles as hex floats (`float.hex()`), integers as JSON integers, `fn` one of pow2 pow3 sum round log exp mathpow.
+with doubles as hex floats (`float.hex()`), integers as JSON integers, `fn` one of the 13 kinds pow2 pow3 sum round log exp mathpow int
+sqrt tan acos degrees radians (KINDS; the last six since plan 3 T0.6, contract 9 T0.6 and D7).
 
 Exit codes: 0 done; 2 usage or input error; 3 a site is missing or the chelper build failed.
 """
@@ -45,10 +46,16 @@ FMA_SITE = ('chelper/__init__.py', 18)
 SUM_FILES = ('toolhead.py', 'extras/homing.py', 'extras/bed_mesh.py', 'extras/probe.py')
 POW2MUL_FILES = ('toolhead.py', 'kinematics/extruder.py')
 
-# (file below klippy/, 1-based line of the pinned Klipper 2817b348, kind, text of the site on that line). Kinds: pow2 pow3 sum round log exp
-# mathpow. SPEC 5.7: x**2 (toolhead 46 52 60 616, extruder 148 149 234, the bed_mesh sqrt terms), sum (toolhead 25, homing 58 205, bed_mesh
-# 721 1315 1493, probe 21), round (bed_mesh 680 1404 1409 1498, heaters 144), the thermistor x**3 / y**2 (26 54 64) and math.log, math.exp,
+# (file below klippy/, 1-based line of the pinned Klipper 2817b348, kind, text of the site on that line). Kinds: KINDS (pow2 pow3 sum
+# round log exp mathpow, then int sqrt tan acos degrees radians). SPEC 5.7: x**2 (toolhead 46 52 60 616, extruder 148 149 234, the
+# bed_mesh sqrt terms), sum (toolhead 25, homing 58 205, bed_mesh 721 1315 1493, probe 21), round (bed_mesh 680 1404 1409 1498, heaters 144), the thermistor x**3 / y**2 (26 54 64) and math.log, math.exp,
 # math.pow (23-25 45 53 65 68). bed_mesh 1493 holds two float sums (the outer one adds the row sums); the integer sum of line 1494 is no site.
+# Plan 3 T0.6 (contract 9 T0.6, D7) adds the last 11 rows: the int and sqrt sites that plan 2 ported with py_int and py_sqrt (mcu 523-524,
+# tmc2130 142 149, toolhead 617) and the sites that plan 3 ports through the D7 functions (skew_correction 16 86 95, force_move 11); the text
+# is the call prefix, the arguments follow on the line or the next, and two sites of one line are replaced in table order. Not recorded:
+# the rapid-scan sites of bed_mesh 1177 to 1208 (atan, degrees, radians, sin, cos: unreachable in plan 3, D34), mcu 525 (math.ceil is exact)
+# and named_offsets (RatOS Python outside the Klipper tree: isclose has vector families only). RECORDER_EXEMPT lists the table rows that
+# test_sites_follow_the_table would otherwise require.
 SITES = (
     ('toolhead.py', 25, 'sum', 'sum([d*d for d in axes_d[:3]])'),
     ('toolhead.py', 46, 'pow2', 'velocity**2'),
@@ -89,9 +96,40 @@ SITES = (
     ('extras/thermistor.py', 65, 'mathpow', 'math.pow(x - y, 1./3.)'),
     ('extras/thermistor.py', 65, 'mathpow', 'math.pow(x + y, 1./3.)'),
     ('extras/thermistor.py', 68, 'exp', 'math.exp(ln_r)'),
+    ('mcu.py', 523, 'int', 'int('),
+    ('mcu.py', 524, 'int', 'int('),
+    ('extras/tmc2130.py', 142, 'int', 'int('),
+    ('extras/tmc2130.py', 142, 'sqrt', 'math.sqrt('),
+    ('extras/tmc2130.py', 149, 'sqrt', 'math.sqrt('),
+    ('toolhead.py', 617, 'sqrt', 'math.sqrt('),
+    ('extras/skew_correction.py', 16, 'tan', 'math.tan('),
+    ('extras/skew_correction.py', 16, 'acos', 'math.acos('),
+    ('extras/skew_correction.py', 86, 'degrees', 'math.degrees('),
+    ('extras/skew_correction.py', 95, 'degrees', 'math.degrees('),
+    ('extras/force_move.py', 11, 'radians', 'math.radians('),
 )
-KINDS = ('pow2', 'pow3', 'sum', 'round', 'log', 'exp', 'mathpow')
-CALL_PREFIX = {'sum': 'sum(', 'round': 'round(', 'log': 'math.log(', 'exp': 'math.exp(', 'mathpow': 'math.pow('}
+KINDS = ('pow2', 'pow3', 'sum', 'round', 'log', 'exp', 'mathpow', 'int', 'sqrt', 'tan', 'acos', 'degrees', 'radians')
+CALL_PREFIX = {'sum': 'sum(', 'round': 'round(', 'log': 'math.log(', 'exp': 'math.exp(', 'mathpow': 'math.pow(', 'int': 'int(',
+               'sqrt': 'math.sqrt(', 'tan': 'math.tan(', 'acos': 'math.acos(', 'degrees': 'math.degrees(', 'radians': 'math.radians('}
+# rows of numerics_sites.txt that test_sites_follow_the_table would require and that are not recorded: (file, line, reason)
+RAPID_SCAN = 'rapid scan, unreachable in plan 3 (D34)'
+EXACT = 'exact operation'
+RECORDER_EXEMPT = (
+    ('extras/bed_mesh.py', 414, EXACT),
+    ('extras/bed_mesh.py', 535, EXACT),
+    ('extras/bed_mesh.py', 537, EXACT),
+    ('extras/bed_mesh.py', 599, EXACT),
+    ('extras/bed_mesh.py', 935, EXACT),
+    ('extras/bed_mesh.py', 936, EXACT),
+    ('extras/bed_mesh.py', 984, EXACT),
+    ('extras/bed_mesh.py', 1177, RAPID_SCAN),
+    ('extras/bed_mesh.py', 1206, RAPID_SCAN),
+    ('extras/bed_mesh.py', 1207, RAPID_SCAN),
+    ('extras/bed_mesh.py', 1208, RAPID_SCAN),
+    ('extras/bed_mesh.py', 1494, 'integer sum, no float input'),
+    ('extras/bed_mesh.py', 1515, EXACT),
+    ('extras/force_move.py', 24, 'pow2 site not in the 11 rows of contract 9 T0.6'),
+)
 
 RECORD_PY = '''# Written by host/tools/kc_ref/variants.py into the variant's klippy directory; not part of Klipper.
 # Counts the calls through each replaced numeric site and, when KC_RECORD_OUT names a file, appends one JSON line per call.
@@ -191,6 +229,42 @@ def rec_mathpow(site, x, y):
     else:
         _rec(site, 'mathpow', x=_enc(x), y=_enc(y))
     return math.pow(x, y)
+
+
+def rec_int(site, x):
+    hit(site)
+    _rec(site, 'int', x=_enc(x))
+    return int(x)
+
+
+def rec_sqrt(site, x):
+    hit(site)
+    _rec(site, 'sqrt', x=_enc(x))
+    return math.sqrt(x)
+
+
+def rec_tan(site, x):
+    hit(site)
+    _rec(site, 'tan', x=_enc(x))
+    return math.tan(x)
+
+
+def rec_acos(site, x):
+    hit(site)
+    _rec(site, 'acos', x=_enc(x))
+    return math.acos(x)
+
+
+def rec_degrees(site, x):
+    hit(site)
+    _rec(site, 'degrees', x=_enc(x))
+    return math.degrees(x)
+
+
+def rec_radians(site, x):
+    hit(site)
+    _rec(site, 'radians', x=_enc(x))
+    return math.radians(x)
 '''
 
 SUM_BLOCK = '''import kc_record as _kcr

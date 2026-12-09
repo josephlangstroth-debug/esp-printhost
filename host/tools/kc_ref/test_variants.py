@@ -28,7 +28,17 @@ OTHERS = ('fma', 'pow2mul', 'sumnaive', 'all', 'record')
 HEX = re.compile(r'^-?0x[01]\.[0-9a-f]{13}p[+-]\d+$')
 KEYS = {'pow2': {'site', 'fn', 'x'}, 'pow3': {'site', 'fn', 'x'}, 'log': {'site', 'fn', 'x'}, 'exp': {'site', 'fn', 'x'},
         'mathpow': {'site', 'fn', 'x'}, 'sum': {'site', 'fn', 'xs'}, 'round': {'site', 'fn', 'x', 'n'}}
-OLD_TEXT_TOKENS = ('**2', '**3', 'sum(', 'round(', 'math.log(', 'math.exp(', 'math.pow(')
+KEYS.update({k: {'site', 'fn', 'x'} for k in ('int', 'sqrt', 'tan', 'acos', 'degrees', 'radians')})
+OLD_TEXT_TOKENS = ('**2', '**3', 'sum(', 'round(', 'math.log(', 'math.exp(', 'math.pow(', 'int(', 'math.sqrt(', 'math.tan(', 'math.acos(',
+                   'math.degrees(', 'math.radians(')
+# the numerics lint table (format v2, contract 9 T0.6); kc_noble.sh syncs host/tools/kc_num by default
+SITES_TABLE = os.path.join(HERE, '..', 'kc_num', 'numerics_sites.txt')
+# the files whose recordable table rows must be recorded or exempt, and the table kinds that make a row recordable (the trig kinds of
+# the recorder are `mathfn` rows in the table: contract Changes 2)
+TABLE_FILES = ('toolhead.py', 'kinematics/extruder.py', 'extras/homing.py', 'extras/probe.py', 'extras/bed_mesh.py',
+               'extras/skew_correction.py', 'extras/force_move.py')
+TABLE_RECORDABLE = ('pow2', 'pow3', 'sum', 'round', 'log', 'exp', 'mathpow', 'mathfn')
+TRIG_KINDS = ('tan', 'acos', 'degrees', 'radians')
 
 
 def run(*cmd):
@@ -101,7 +111,41 @@ class Sites(unittest.TestCase):
         want += [('toolhead.py', n, 'pow2') for n in (46, 52, 60, 616)] + [('kinematics/extruder.py', n, 'pow2') for n in (148, 149, 234)]
         for w in want:
             self.assertIn(w, have)
-        self.assertEqual({k for _, _, k, _ in variants.SITES}, set(variants.KINDS))     # all seven kinds of contract 4.7 V3
+        self.assertEqual({k for _, _, k, _ in variants.SITES}, set(variants.KINDS))     # every kind: contract 4.7 V3 and 9 T0.6
+
+    def test_new_kinds_have_helper_and_prefix(self):
+        for kind in variants.KINDS:
+            with self.subTest(kind=kind):
+                self.assertIn('\ndef rec_%s(site, ' % kind, variants.RECORD_PY)
+                if kind not in ('pow2', 'pow3'):                    # the `**` form has no call prefix
+                    self.assertIn(kind, variants.CALL_PREFIX)
+                    self.assertTrue(variants.CALL_PREFIX[kind].endswith('('), kind)
+
+    def test_sites_follow_the_table(self):
+        table = {}
+        for line in read_lines(SITES_TABLE):
+            if line and not line.startswith('#'):
+                f = line.split('\t')
+                self.assertEqual(len(f), 6, line)
+                table[tuple(f[0].split(':'))] = f[5].split(',')
+        # (i) every recorded site is a table row whose kinds hold the recorder kind (a trig kind is a `mathfn` row there)
+        for path, line, kind, _ in variants.SITES:
+            kinds = table.get((path, str(line)))
+            self.assertIsNotNone(kinds, '%s:%d is not a row of numerics_sites.txt' % (path, line))
+            self.assertIn('mathfn' if kind in TRIG_KINDS else kind, kinds, '%s:%d' % (path, line))
+        # (ii) every recordable row of TABLE_FILES is recorded or exempt (each exemption with its reason)
+        recorded = {(p, l) for p, l, _, _ in variants.SITES}
+        exempt = {(p, l) for p, l, _ in variants.RECORDER_EXEMPT}
+        for p, l, reason in variants.RECORDER_EXEMPT:
+            self.assertTrue(reason, '%s:%d' % (p, l))
+            self.assertNotIn((p, l), recorded, '%s:%d is recorded and exempt' % (p, l))
+            self.assertIn((p, str(l)), table, '%s:%d is exempt but no row of numerics_sites.txt' % (p, l))
+        missed = []
+        for (path, line), kinds in sorted(table.items(), key=lambda kv: (kv[0][0], int(kv[0][1]))):
+            if path in TABLE_FILES and any(k in TABLE_RECORDABLE for k in kinds):
+                if (path, int(line)) not in recorded and (path, int(line)) not in exempt:
+                    missed.append('%s:%s %s' % (path, line, ','.join(kinds)))
+        self.assertEqual(missed, [], 'table rows neither recorded nor exempt:\n  ' + '\n  '.join(missed))
 
     def test_make_pow2mul_has_no_pow2(self):
         dest = os.path.join(KC_WORK, 'vt', 'pow2mul', 'klipper')
@@ -210,7 +254,10 @@ class Runs(unittest.TestCase):
             self.assertIn(r['site'], sites)
             for v in (r['xs'] if 'xs' in r else [r['x']]):
                 self.assertTrue(isinstance(v, int) or HEX.match(v) or v in ('0x0.0p+0', '-0x0.0p+0'), r)
-        self.assertEqual({r['fn'] for r in rec}, set(variants.KINDS), 'W1 reaches every kind')
+        got = {r['fn'] for r in rec}
+        print('record kinds reached by W1: %s' % ' '.join(k for k in variants.KINDS if k in got), file=sys.stderr)
+        # W1 reaches the first nine kinds; tan acos degrees radians sit behind SET_SKEW, CALC_MEASURED_SKEW and a module constant
+        self.assertTrue(set(variants.KINDS[:9]) <= got <= set(variants.KINDS), got)
         counts = {}
         for r in rec:
             counts[r['site']] = counts.get(r['site'], 0) + 1
