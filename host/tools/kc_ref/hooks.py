@@ -25,7 +25,9 @@
 #   objects_records(items)           the records of objects.jsonl (contract 5.2), a pure function
 #   label(callback)                  the E-channel owner label of a callback (contract 4.2)
 #   encode_status(value)             value encoding V of contract 4.2 (HarnessError "unsupported status value type" for anything else)
-#   HookedLib(hooks, lib)            the second proxy layer over the tape proxy
+#   HookedLib(hooks, lib, ffi=None)  the second proxy layer over the tape proxy; with ffi it also guards every trapq (link_trapq_guard)
+#   link_trapq_guard(ffi, tq, guards) / unlink_trapq_guard(ffi, tq, guards)   the zero guard move before a trapq's head sentinel and its
+#                                    removal before trapq_free (contract amendment 85, plan 3 T0.9: see the comment at TRAPQ_GUARD)
 #   build_m_records(cmds, send_rows, enc_rows, streams)   raw M records of contract 4.2 for the streams of a finished run
 #   HarnessError                     the run cannot be described faithfully (kc_ref exit 3)
 import collections
@@ -51,6 +53,22 @@ _HASHED_STATUS = ('configfile', 'fastconfig')
 _REACTOR_NEVER = 9999999999999999.            # reactor.py _NEVER
 CHANNEL_FILES = {'k': 'k.jsonl', 's': 's.jsonl', 'e': 'e.jsonl', 'cfg': 'settings.jsonl', 'obj': 'objects.jsonl'}
 _INVOKE_EVENTS = ('klippy:mcu_identify', 'klippy:connect', 'klippy:ready')      # the events the config phase dispatches (contract 5.3, invoke rows)
+
+# TRAPQ_GUARD (contract amendment 85; plan 3 T0.9, fm0010). kin_extruder.c pa_range_integrate (lines 101-107) and kin_shaper.c
+# get_axis_position_across_moves (lines 80-83) step back with list_prev_entry while the smoothing window starts before the move. In the
+# batch mode kc_ref runs, the MCU's estimated print time is 0 (mcu.py _connect_file), so a trapq's first move has a print time below 1.0 and
+# trapq_add_move puts its null move at [0, t1]; itersolve then generates the extruder over [last_flush_time, 0 + hst] (itersolve.c 157 and
+# 193-199) and the walk passes the head sentinel (move_t 0). Upstream the head's predecessor is the list root inside struct trapq, read as a fake
+# struct move whose fields are the 80 heap bytes in front of the trapq allocation: another allocation's memory, different from run to run
+# (pointers, so ASLR alone changes them). Usually they are denormals that add exactly 0; once in about 200 fm0010 runs they turned the
+# integral into a NaN and the extruder made a spurious out-and-back (glibc MALLOC_PERTURB_=255 reproduces that reference exactly; 0xf0
+# bytes even make the walk circle the list for ever).
+# HookedLib therefore links a zeroed struct move as the head sentinel's predecessor of every trapq it allocates, with node.next = the head and
+# node.prev = the tail sentinel (the root's own links), so the walk reads zeros and stops at the tail sentinel exactly as on the stage-2 core,
+# whose Trapq has a zeroed kTrapqPad in front of the struct (host/src/kc/chelper/chelper.cpp). trapq_free gets the root back as the head's
+# predecessor first (its list_del of the head needs it). No C call is added: the tape is unchanged. Layout of the pinned C on LP64:
+_MOVE_SIZE = 96                 # sizeof(struct move): print_time, move_t, start_v, half_accel, start_pos, axes_r (ten doubles), node
+_MOVE_NODE = 80                 # offsetof(struct move, node); a list_node is (next, prev), struct trapq starts with moves.root
 
 
 def _dumps(obj, **kw):
@@ -176,14 +194,45 @@ def _value(v):
     return v
 
 
+def link_trapq_guard(ffi, tq, guards):
+    """TRAPQ_GUARD: link a zeroed struct move as the predecessor of the head sentinel of the fresh trapq `tq` (root -> head -> tail, as
+    trapq_alloc leaves it), with the root's links: node.next = the head, node.prev = the tail sentinel. The guard is kept alive in `guards`
+    under the trapq's address. A NULL trapq is left alone; sentinels that are not linked to the root are a HarnessError."""
+    addr = int(ffi.cast('uintptr_t', tq))
+    if not addr:
+        return
+    root = ffi.cast('uintptr_t *', tq)
+    head, tail = int(root[0]), int(root[1])
+    head_node = ffi.cast('uintptr_t *', head)
+    if int(head_node[1]) != addr or int(ffi.cast('uintptr_t *', tail)[0]) != addr:
+        raise HarnessError('trapq at 0x%x: its sentinels are not linked to its list root' % addr)
+    g = ffi.new('uintptr_t[]', _MOVE_SIZE // 8)                 # zero-filled
+    g[_MOVE_NODE // 8] = head
+    g[_MOVE_NODE // 8 + 1] = tail
+    head_node[1] = int(ffi.cast('uintptr_t', g)) + _MOVE_NODE
+    guards[addr] = g
+
+
+def unlink_trapq_guard(ffi, tq, guards):
+    """Give the head sentinel of `tq` its list root back as predecessor and drop the guard (before trapq_free, whose list_del of the head
+    needs the root there). A trapq without a guard is left alone."""
+    addr = int(ffi.cast('uintptr_t', tq))
+    if guards.pop(addr, None) is None:
+        return
+    ffi.cast('uintptr_t *', int(ffi.cast('uintptr_t *', tq)[0]))[1] = addr
+
+
 class HookedLib:
     """Second layer over tapeproxy.LibProxy (or any object with the lib's functions): charges cost_per_1000_steps_ms for the steps that
     itersolve_generate_steps returns (VTB 6), remembers the file behind each serialqueue_alloc, and keeps the first HarnessError that a
-    proxied call raised (Klipper's own except clauses would otherwise swallow it)."""
+    proxied call raised (Klipper's own except clauses would otherwise swallow it). Given the ffi, it also links the zero guard move before
+    the head sentinel of every trapq that trapq_alloc returns, and trapq_free unlinks it before the C free (TRAPQ_GUARD)."""
 
-    def __init__(self, hooks, lib):
+    def __init__(self, hooks, lib, ffi=None):
         self._hooks = hooks
         self._lib = lib
+        self._ffi = ffi
+        self._guards = {}               # trapq address -> its guard move (alive until trapq_free)
         self._wrapped = {}
 
     def __getattr__(self, name):
@@ -192,12 +241,32 @@ class HookedLib:
         w = self._wrapped.get(name)
         if w is None:
             f = getattr(self._lib, name)
-            if not callable(f) or name in _RAW or name.endswith('_free'):
+            if self._ffi is not None and name in ('trapq_alloc', 'trapq_free'):
+                w = self._guarded(name, f)
+            elif not callable(f) or name in _RAW or name.endswith('_free'):
                 w = f
             else:
                 w = self._wrap(name, f)
             self._wrapped[name] = w
         return w
+
+    def _guarded(self, name, f):
+        ffi, guards = self._ffi, self._guards
+        if name == 'trapq_alloc':
+            alloc = self._wrap(name, f)
+
+            def trapq_alloc():
+                tq = alloc()
+                link_trapq_guard(ffi, tq, guards)
+                return tq
+            trapq_alloc.__name__ = name
+            return trapq_alloc
+
+        def trapq_free(tq):
+            unlink_trapq_guard(ffi, tq, guards)
+            return f(tq)
+        trapq_free.__name__ = name
+        return trapq_free
 
     def _wrap(self, name, f):
         hooks = self._hooks
@@ -531,7 +600,7 @@ class Hooks:
             ffi, lib = logging_get_ffi()
             hl = cache.get('lib')
             if hl is None or hl._lib is not lib:
-                hl = cache['lib'] = HookedLib(self, lib)
+                hl = cache['lib'] = HookedLib(self, lib, ffi)
             return ffi, hl
 
         chelper.get_ffi = get_ffi
