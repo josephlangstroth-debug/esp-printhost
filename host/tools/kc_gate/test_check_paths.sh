@@ -4,7 +4,7 @@
 # Every case works in a throwaway clone (git clone -s) that receives the working-tree guard, base-commit file and protected manifest;
 # a mutation is committed in the clone and must make the guard exit 1 with "FAIL (<letter>:" in its output. The clone holds committed
 # HEAD, so the test also passes on the merged tree (gate G0 stage 2 runs it there).
-# Run: bash host/tools/kc_gate/test_check_paths.sh        last line: check_paths tests: ok (31 mutations rejected, ...)
+# Run: bash host/tools/kc_gate/test_check_paths.sh        last line: check_paths tests: ok (34 mutations rejected, ...)
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -81,7 +81,7 @@ sed '/^#/d;/^[[:space:]]*$/d' host/tools/kc_path_exceptions.txt | LC_ALL=C sort 
 	host/include/ph/cfg/specs.h host/src/cfg/specs.cpp host/include/ph/gcode_rt/runtime.h host/src/gcode_rt/runtime.cpp \
 	host/include/ph/gcode_rt/registry.h host/src/gcode_rt/registry.cpp | LC_ALL=C sort) || die "kc_path_exceptions.txt is not exactly the six paths of contract 4.16"
 
-# ---- the 31 mutations
+# ---- the 34 mutations
 newclone; put host/src/not_kc.cpp 'int x;'; mutation M1 a
 newclone; printf '# x\n' >> "$CL/host/CMakeLists.txt"; mutation M2 b
 newclone; printf '// x\n' >> "$CL/host/src/toolhead.cpp"; mutation M3 c
@@ -125,10 +125,21 @@ newclone; printf '# %s\n' "$m1" >> "$CL/host/tools/kc_gate.sh"; mutation M28 e
 newclone; put host/src/kc/printer/x.cpp 'try { f(); } catch (...) { g(); }'; mutation M29 h
 newclone; put host/src/kc/printer/x.cpp '#include <iostream>'; mutation M30 h
 newclone; put host/src/kc/mcu/y.cpp 'void f() { std::cerr << 1; }'; mutation M31 h
-[ "$nmut" -eq 31 ] || die "ran $nmut mutations, want 31"
+# M32 to M34: plan 3 T0.2 (D18), the plan file prefix of check a and the RTTI ratchet of check h
+newclone; put docs/superpowers/plans/2026-12-09-stage2-plan3-x.md 'x'; mutation M32 a          # outside the 2026-12-0[28] prefix
+lim() { sed -n 's/.*"\$RTTI" -le \([0-9][0-9]*\).*/\1/p' "$CL/host/tools/kc_check_paths.sh"; }   # the literal of the script under test: a later track lowers it
+rtti_fill() {   # <spelling>: append code lines to a header of the clone until the count is limit + 1
+	local have want
+	have=$(cd "$CL" && git grep -n -E 'dynamic_(pointer_)?cast' HEAD -- host/src/kc host/include/ph/kc | sed 's/^HEAD://' | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)' | wc -l)
+	want=$(( $(lim) + 1 - have )); [ "$want" -ge 1 ] || die "rtti_fill: $have lines already, limit $(lim)"
+	for i in $(seq "$want"); do printf 'auto* rtti_%s = %s<int*>(q);\n' "$i" "$1" >> "$CL/host/include/ph/kc/events.h"; done
+}
+newclone; rtti_fill dynamic_cast; mutation M33 h; printf '%s\n' "$OUT" | grep -qF 'RTTI ratchet' || die "M33: no RTTI ratchet text"
+newclone; rtti_fill dynamic_pointer_cast; mutation M34 h; printf '%s\n' "$OUT" | grep -qF 'RTTI ratchet' || die "M34: no RTTI ratchet text"
+[ "$nmut" -eq 34 ] || die "ran $nmut mutations, want 34"
 
 # ---- regression (fix round 1): check h matches a blocking name by substring after a leading boundary, as the contract's pattern does, so
-# longer identifiers that start with a listed name are still caught. Not part of the 31; the counter is restored after each.
+# longer identifiers that start with a listed name are still caught. Not part of the 34; the counter is restored after each.
 for pair in 'vTaskDelayUntil(5);' 'xSemaphoreTakeFromISR(s);' 'std::condition_variable_any cv;'; do
 	newclone; put host/src/kc/bl.cpp "$pair"; mutation R-block h; nmut=$((nmut - 1))
 done
@@ -136,7 +147,7 @@ done
 newclone; put host/src/kc/printer/r.cpp 'try { f(); } catch(...) { g(); }'; mutation R-catch h; nmut=$((nmut - 1))
 newclone; put host/include/ph/kc/r.h '#include <iostream>'; mutation R-header h; nmut=$((nmut - 1))
 
-# ---- the eleven fixtures (each committed in a fresh clone; the guard exits 0 and prints an ok line)
+# ---- the thirteen fixtures (each committed in a fresh clone; the guard exits 0 and prints an ok line)
 # (1) check h: set_time( and fill_time( are not the wall-clock name time(
 newclone; put host/src/kc/st.cpp 'void set_time(double); void fill_time(double);'; fixture 1
 # (2) check h: std::chrono is allowed in poller_real.cpp (a duration, no clock read)
@@ -179,5 +190,7 @@ newclone; put host/src/kc/run/run.cpp '#include <fstream>'; put host/include/ph/
 put host/include/ph/kc/fixed_hostenv.h '#include <fstream>'; fixture 10
 # (11) check h: a comment-only line that names <iostream>
 newclone; put host/src/kc/printer/z.cpp '// no <iostream> here'; fixture 11
+newclone; put docs/superpowers/plans/2026-12-08-stage2-plan3-contract.md 'x'; fixture 12                      # F12: a plan 3 file passes check a
+newclone; printf '// dynamic_cast is not used here\n' >> "$CL/host/include/ph/kc/events.h"; fixture 13        # F13: a comment-only line is not counted
 
-echo "check_paths tests: ok ($nmut mutations rejected, clean tree and the eleven fixtures pass)"
+echo "check_paths tests: ok ($nmut mutations rejected, clean tree and the thirteen fixtures pass)"
