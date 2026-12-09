@@ -4,6 +4,8 @@
   check_m(ref, got, p1_only=False, classes=None, ch='m') -> [Failure]    rules of channel m (or m2) over canonical records
   class_table(ref, got, classes=None) -> [(cls, n_ref, n_got)]            the classes that were compared, canonical order
   compare_lines(ch, ref_lines, got_lines, allow=None) -> (n, Failure|None, only_numbering)
+  project_s(lines, objects) -> [line]                                     channel s projected on the --s-objects list (contract 5.3)
+  s_unknown(ref_lines, got_lines, objects) -> name|None                   a listed object that no S record of either side holds
   diff_count(ref, got, classes=None) -> int                               the F2 metric of --diff-count (informational)
   format_failure(f) / ok_line(ch, cls, n)                                 the stdout lines
 
@@ -234,6 +236,43 @@ def compare_lines(ch, ref, got, allow=None):
         k = min(len(ref), len(got))
         return len(ref), Failure(ch, tag, 'line', '', k, ref[k] if k < len(ref) else NONE, got[k] if k < len(got) else NONE, None), False
     return len(ref), None, False
+
+
+S_FRAMING = ('i', 'cmd', 'status', 'pt', 'cpos')         # the fields of an S record that every projection keeps (contract 5.3)
+S_CFG = 'cfg'                                            # the token of --s-objects that keeps the cfg hash; never an object name
+
+
+def _s_record(line):
+    """The parsed S line; ChanError when it is not an object or its `status` is not one."""
+    o = json.loads(line)
+    if not isinstance(o, dict) or not isinstance(o.get('status', {}), dict):
+        raise kc_chan.ChanError('malformed input: an S line is not an object with an object status: %s' % line)
+    return o
+
+
+def project_s(lines, objects):
+    """The S lines projected on `objects` (contract 5.3): each record keeps `i`, `cmd`, `pt`, `cpos` and a `status` of only the listed
+    objects, all in the record's own order, and `cfg` only when the token `cfg` is listed; re-serialised with _canon."""
+    keep = set(S_FRAMING) | ({S_CFG} if S_CFG in objects else set())
+    out = []
+    for ln in lines:
+        o = _s_record(ln)
+        p = {}
+        for key, val in o.items():
+            if key == 'status':
+                p[key] = {name: v for name, v in val.items() if name in objects}
+            elif key in keep:
+                p[key] = val
+        out.append(_canon(p))
+    return out
+
+
+def s_unknown(ref_lines, got_lines, objects):
+    """The first listed name other than the token `cfg` that no S record of either side holds in its status, or None."""
+    held = set()
+    for ln in list(ref_lines) + list(got_lines):
+        held.update(_s_record(ln).get('status', {}))
+    return next((name for name in objects if name != S_CFG and name not in held), None)
 
 
 def _numbering_only(ch, ref, got):

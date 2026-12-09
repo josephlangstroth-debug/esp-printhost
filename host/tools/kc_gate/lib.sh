@@ -39,7 +39,7 @@ KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
 # later gate scripts read these three, nothing else spells the numbers.
 KC_CORPUS_N=32
 KC_REF_TEST_FILES_N=15
-KC_NEG_N=42
+KC_NEG_N=45
 # the test executables of the kc build and the gates that run them (T0.12: g0_exes_verdict compares kc_test_exes.txt of the build with this list)
 KC_EXE_GATES="kc_t0_tests=G0 kc_p1_tests=G1,G2 kc_p2_tests=G3 kc_p3_tests=G4"
 

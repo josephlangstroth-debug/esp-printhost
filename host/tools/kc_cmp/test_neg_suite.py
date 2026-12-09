@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Self-test of neg_suite.py and `kc_cmp.py neg-suite` (contract 5.2 and 5.5: 42 mutations of an invented stream). Stdlib only; runs natively:
+# Self-test of neg_suite.py and `kc_cmp.py neg-suite` (contract 5.2 and 5.5: 45 mutations of an invented stream). Stdlib only; runs natively:
 #   JP --name s2-p0-neg -- python3 -I -m unittest discover -s host/tools/kc_cmp -p 'test_neg_suite.py'
 import contextlib
 import io
@@ -62,18 +62,19 @@ class Case(unittest.TestCase):
     # ---- the table ---------------------------------------------------------------------------------------------------------------
 
     def test_ids_and_names_follow_contract(self):
-        self.assertEqual([m[0] for m in neg_suite.MUTATIONS], ['N%02d' % i for i in range(1, 43)])
+        self.assertEqual([m[0] for m in neg_suite.MUTATIONS], ['N%02d' % i for i in range(1, 46)])
         self.assertEqual(neg_suite.MUTATIONS[19][1], 'a 64-bit clock re-encoded with a 32-bit VLQ')
         self.assertEqual(neg_suite.MUTATIONS[29][1], 'stale manifest item')
         self.assertEqual(neg_suite.MUTATIONS[0][1], 'changed value in S')
-        self.assertEqual(len(set(m[1] for m in neg_suite.MUTATIONS)), 42)
+        self.assertEqual(len(set(m[1] for m in neg_suite.MUTATIONS)), 45)
         self.assertTrue(all(callable(m[2]) for m in neg_suite.MUTATIONS))
 
     def test_expected_tags(self):
         want = {'N12': 'P3 clock', 'N13': 'P3 clock', 'N20': 'P1 payload', 'N23': 'P5 derived', 'N24': 'P5 derived', 'N25': 'P6 rpi',
                 'N26': 'P6 rpi', 'N27': 'P4 allow', 'N28': 'P4 allow', 'N29': 'P4 allow', 'N30': 'STALE', 'N31': 'T tape',
                 'N32': 'T tape', 'N33': 'E events', 'N34': 'S status', 'N35': 'K text', 'N37': 'CFG settings', 'N38': 'CFG settings',
-                'N39': 'CFG settings', 'N40': 'CFG settings', 'N41': 'OBJ objects', 'N42': 'OBJ objects'}
+                'N39': 'CFG settings', 'N40': 'CFG settings', 'N41': 'OBJ objects', 'N42': 'OBJ objects', 'N43': 'S status',
+                'N44': 'S status', 'N45': 'S status'}
         for mid, tag in want.items():
             self.assertEqual(expected_of(mid), tag, mid)
 
@@ -81,7 +82,7 @@ class Case(unittest.TestCase):
 
     def test_suite_passes_and_prints_line(self):
         rc, out = run(['neg-suite'])
-        self.assertEqual((rc, out.strip()), (0, 'neg-suite: ok (42 mutations rejected, self-compare pass)'))
+        self.assertEqual((rc, out.strip()), (0, 'neg-suite: ok (45 mutations rejected, self-compare pass)'))
 
     def test_out_dir_keeps_the_reference_and_every_mutation(self):
         out_dir = os.path.join(self.tmp, 'keep')

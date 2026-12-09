@@ -7,11 +7,11 @@
 
 The manifest is `# python 3.12.3` first, more `# <label>: <value>` header lines, then `<64 hex>  <key>` entries sorted bytewise by key.
 Layout: the manifest file lives in `<host>/test/kc/`; a repo key is a path below that directory (`ref/<id>/m.jsonl`, `tape/<id>.tape.jsonl`,
-`scenarios/<class>/<id>.json`, `vectors/...`); `third_party/klipper_chelper/<f>` and `third_party/klipper_libm/<f>` resolve against
-`<host>/`; `input:harness/<f>` is `<host>/tools/kc_ref/<f>`. The other `input:` keys need `--inputs <dir>` ($KC_INPUTS) and are
-`UNCHECKED` without it: `input:owner/<f>`, `input:dict/<f>`, `input:klipper/<path>`, `input:baseline/<f>` (files below the inputs
-directory), `input:ratos-tree` (tree hash of <inputs>/ratos-configuration), `input:klipper-tree` (tree hash of <inputs>/klipper/klippy),
-`input:dict/<f>#cmds` (below).
+`scenarios/<class>/<id>.json`, `configs/<name>.kcfg`, `vectors/...`); `third_party/klipper_chelper/<f>` and
+`third_party/klipper_libm/<f>` resolve against `<host>/`; `input:harness/<f>` is `<host>/tools/kc_ref/<f>`. The other `input:` keys need
+`--inputs <dir>` ($KC_INPUTS) and are `UNCHECKED` without it: `input:owner/<f>`, `input:dict/<f>`, `input:klipper/<path>`,
+`input:baseline/<f>` (files below the inputs directory), `input:ratos-tree` (tree hash of <inputs>/ratos-configuration),
+`input:klipper-tree` (tree hash of <inputs>/klipper/klippy), `input:dict/<f>#cmds` (below).
 
 Hash definitions
   file             sha256 of the bytes.
@@ -207,6 +207,9 @@ def scan_keys(lay):
         for f in listdir(os.path.join(lay.kcdir, 'scenarios', c)):
             if f.endswith(('.json', '.gcode')) and os.path.isfile(os.path.join(lay.kcdir, 'scenarios', c, f)):
                 out.append('scenarios/%s/%s' % (c, f))
+    for f in listdir(os.path.join(lay.kcdir, 'configs')):                   # the scenario configs (contract 5.3, 5.5: D24)
+        if f.endswith('.kcfg') and os.path.isfile(os.path.join(lay.kcdir, 'configs', f)):
+            out.append('configs/' + f)
     for f in listdir(os.path.join(lay.host, 'tools', 'kc_ref')):
         if f.endswith('.py') and os.path.isfile(os.path.join(lay.host, 'tools', 'kc_ref', f)):
             out.append('input:harness/' + f)

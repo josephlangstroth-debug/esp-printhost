@@ -176,6 +176,24 @@ class ManifestCase(unittest.TestCase):
         self.assertEqual(self.mf('--update')[0], 0)                                         # --update never adds a key
         self.assertEqual(len(self.text().splitlines()), 10)
 
+    def test_manifest_configs_kcfg_class(self):
+        data = b'[printer]\nkinematics: cartesian\n'
+        self.put('configs/bare1.kcfg', data)
+        self.put('configs/notes.txt', 'x\n')                                                  # only *.kcfg is a key
+        lay = manifest.Layout(self.man)
+        self.assertEqual([k for k in manifest.scan_keys(lay) if k.startswith('configs/')], ['configs/bare1.kcfg'])
+        self.assertEqual(manifest.compute('configs/bare1.kcfg', lay), sha(data))
+        self.set_manifest('')
+        rc, out = self.mf('--check')
+        self.assertEqual(rc, 3)
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith('UNKEYED')], ['UNKEYED configs/bare1.kcfg'])
+        self.assertEqual(self.mf('--add', 'configs/bare1.kcfg')[0], 0)
+        self.assertEqual(self.mf('--check')[0], 0)
+        self.put('configs/bare1.kcfg', data + b'max_velocity: 300\n')
+        rc, out = self.mf('--check')
+        self.assertEqual(rc, 3)
+        self.assertIn('STALE configs/bare1.kcfg', out.splitlines())
+
     def test_mjsonl_hash_ignores_fo_and_formatting(self):
         a = self.put('ref/a/m.jsonl', '{"i":0,"fo":5,"name":"a"}\n{"i":1,"fo":9,"name":"b"}\n')
         b = self.put('ref/b/m.jsonl', '{"i":0,"fo":50,"name":"a"}\n{"i":1,"fo":0,"name":"b"}\n')

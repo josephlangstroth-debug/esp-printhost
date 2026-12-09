@@ -3,17 +3,19 @@
 """kc_cmp: the comparator of the kc reference harness (contract 5.2, 5.4, 5.5, SPEC 5.1). Standard library only; siblings rules, allow, manifest, kc_chan.
 
   kc_cmp.py compare   --ref <dir> --got <dir> [--channels m,m2,t,e,k,s,cfg,obj] [--classes S,C,...] [--cut config] [--p1-only] [--diff-count]
-                      [--allow <allow.json>] [--gate Gn] [--manifest <refs.sha256>] [--context 20]
+                      [--allow <allow.json>] [--gate Gn] [--manifest <refs.sha256>] [--context 20] [--s-objects <list>]
   kc_cmp.py self      --ref <dir>
   kc_cmp.py manifest  (--check | --update | --add <key>...) [--manifest <file>] [--inputs <dir>]
   kc_cmp.py normalise --dir <dir> --dict <dictionary file>
-  kc_cmp.py neg-suite [--out <dir>]      the 42 mutations of neg_suite.py: each must make compare fail; prints `neg-suite: ok (42 mutations rejected, self-compare pass)`
+  kc_cmp.py neg-suite [--out <dir>]      the 45 mutations of neg_suite.py: each must make compare fail; prints `neg-suite: ok (45 mutations rejected, self-compare pass)`
   kc_cmp.py labels    [--cut config] --ref <dir>...      the distinct labels of the e.jsonl of each directory: `label <text>` lines in bytewise order,
                       then `labels: <n> distinct`; with --cut config only the rows up to the first config_end row (a file without one: exit 4)
-  kc_cmp.py rekey-check --old <dir> --new <dir> [--ids a,b,...]      a pre-re-key reference directory against the regenerated one, per id:
-                      channels m, m2, k, s, t as `compare` does; e after dropping the rows load_hit, add_object, invoke, config_end of the
-                      new side and the `i` key of both; meta.json without its volatile keys; one line `kc_cmp rekey <id> [ok]` or
-                      `[FAIL: <tag>]` per id, then `kc_cmp: rekey PASS ids=<n>` or `kc_cmp: rekey FAIL (<n> ids)`
+  kc_cmp.py rekey-check --old <dir> --new <dir> [--ids a,b,...] [--strict]      a pre-re-key reference directory against the regenerated
+                      one, per id: channels m, m2, k, s, t as `compare` does; e after dropping the rows load_hit, add_object, invoke,
+                      config_end of the new side and the `i` key of both; meta.json without its volatile keys; one line
+                      `kc_cmp rekey <id> [ok]` or `[FAIL: <tag>]` per id, then `kc_cmp: rekey PASS ids=<n>` or `kc_cmp: rekey FAIL (<n> ids)`.
+                      --strict (both sides current references, contract 5.3): channels cfg and obj too (on both sides or neither, else
+                      exit 4), and the whole e rows of both sides with only the `i` key removed
 
 `compare` reads only the channel files named by --channels (m.jsonl, m2.jsonl, t.tape.jsonl, e.jsonl, k.jsonl, s.jsonl, settings.jsonl for cfg,
 objects.jsonl for obj) from directories that are already normalised (`normalise` first); meta.json is optional. Default channels: all eight.
@@ -23,8 +25,15 @@ Output: the tape first, then m, m2, e, k, s, cfg, obj;
 `kc_cmp <ch> <cls> <n>/<n> [ok]` or `... FAIL at class index <k>: ref `..` got `..` [FAIL: <tag>]` per class (a failing class is followed by
 indented context lines: the role of the oid, the position, the tape row and G-code line behind a Python-sent record, `--context` records of
 both sides), whole-channel rule lines, informational `[info]` lines (never decide), `diff-lines <n>` with --diff-count, and the verdict
-`kc_cmp: PASS channels=<the compared channels> [classes=<..> when m was compared] [cut=config]` or `kc_cmp: FAIL (<n> failing rules)`.
-The failure tags of the line channels are `T tape`, `E events`, `K text`, `S status`, `CFG settings`, `OBJ objects`.
+`kc_cmp: PASS channels=<the compared channels> [classes=<..> when m was compared] [s-objects=<list> with --s-objects] [cut=config]` or
+`kc_cmp: FAIL (<n> failing rules)`.
+The failure tags of the line channels are `T tape`, `E events`, `K text`, `S status`, `CFG settings`, `OBJ objects`. A failing `t` line is
+followed by `  gline: <i>` (PH9: the `i` of the last GLINE row of the reference tape before the failing row, `-` before the first).
+
+--s-objects <list> (contract 5.3; needs channel s, else exit 2): each S line of both sides is projected before the line compare: it keeps
+`i`, `cmd`, `pt`, `cpos` and a `status` of only the listed objects (the record's own order), and `cfg` only when the token `cfg` is listed;
+`''` is the empty list (framing fields only, verdict `s-objects=-`). A listed name that no S record of either side holds is exit 4
+(`malformed input: object <name> is in no S record`). The failing line prints the projected texts.
 
 --p1-only: payload bytes and counts per class only (a side that comes from a raw serial file has no Python ints, clocks or queue ids).
 --classes: channels m and m2 are restricted to the named classes (per-class rules and lines only; P5, P6 and the partition check need every
@@ -40,7 +49,8 @@ link resolved, so host/test/kc/ref/<id> is checked although `ref` is a link to t
 prints `STALE <key>`, an absent file `MISSING <key>`, exit 3.
 
 Exit codes: 0 pass; 1 differences; 2 usage; 3 stale reference or manifest; 4 malformed input (unparsable JSON, a channel file on one side
-only, an unknown class, a malformed manifest or allow file, channel m absent or empty, a cut without its config_end row, an id on one side only).
+only, an unknown class, a malformed manifest or allow file, channel m absent or empty, a cut without its config_end row, an id on one side only,
+an --s-objects name in no S record).
 """
 import os
 import sys
@@ -294,10 +304,23 @@ def apply_cut(data, channels):
         data['k'] = (kref[:kr], kgot[:kg])
 
 
+def _gline_before(tape, row):
+    """PH9: the `i` of the last GLINE row of the reference tape whose `n` is below `row`, as text; `-` when there is none."""
+    gl = '-'
+    for gn, gi in tape.glines:
+        if gn >= row:
+            break
+        gl = str(gi)
+    return gl
+
+
 def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_path=None, gate=None, manifest=None, context=20,
-            canonical=False, strict_manifest=False, cut=None):
-    """Returns (stdout lines, exit code). Raises Usage, Stale, kc_chan.ChanError, allow.AllowError, manifest.ManifestError."""
+            canonical=False, strict_manifest=False, cut=None, s_objects=None):
+    """Returns (stdout lines, exit code). Raises Usage, Stale, kc_chan.ChanError, allow.AllowError, manifest.ManifestError.
+    `s_objects` (a list, possibly empty, or None) projects channel s on those objects first (contract 5.3)."""
     out, nfail = [], 0
+    if s_objects is not None and 's' not in channels:
+        raise Usage('--s-objects needs channel s')
     if cut is not None:
         classes = _check_cut(cut, channels, classes)
     if manifest is not None:
@@ -355,10 +378,19 @@ def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_p
                 if classes is None and not p1_only and _timed_order(r) != _timed_order(g):
                     out.append('kc_cmp m info cross-queue timed order differs [info]')
         else:
+            if ch == 's' and s_objects is not None:
+                unknown = rules.s_unknown(r, g, s_objects)
+                if unknown is not None:
+                    raise kc_chan.ChanError('malformed input: object %s is in no S record' % unknown)
+                r, g = rules.project_s(r, s_objects), rules.project_s(g, s_objects)
             n, f, only_numbering = rules.compare_lines(ch, r, g, patterns if ch == 'k' else None)
             column = CUT_LABEL if cut is not None and ch in ('e', 'k') else ''
             if f:
                 out.append(rules.format_failure(f._replace(label=column)))
+                if ch == 't':                                                   # PH9: line 0 is the header, so line k is row k - 1
+                    if tape_box[0] is None:
+                        tape_box[0] = Tape(os.path.join(ref, TAPE))
+                    out.append('  gline: %s' % _gline_before(tape_box[0], f.index - 1))
                 if only_numbering:
                     out.append('kc_cmp %s %-3s differs only by numbering [info]' % (ch, column))
                 nfail += 1
@@ -376,8 +408,9 @@ def compare(ref, got, channels, classes=None, p1_only=False, diff=False, allow_p
         out.append('kc_cmp: FAIL (%d failing rules)' % nfail)
         return out, 1
     shown = ','.join(c for c in CANON if data.get(c) is not None)           # PH4: only the channels that were compared
-    out.append('kc_cmp: PASS channels=%s%s%s' % (shown, '' if sizes is None else ' classes=' + ','.join(sizes),
-                                                   '' if cut is None else ' cut=' + cut))
+    out.append('kc_cmp: PASS channels=%s%s%s%s' % (shown, '' if sizes is None else ' classes=' + ','.join(sizes),
+                                                     '' if s_objects is None else ' s-objects=' + (','.join(s_objects) or '-'),
+                                                     '' if cut is None else ' cut=' + cut))
     return out, 0
 
 
@@ -455,14 +488,15 @@ def _first_tag(lines):
     return 'compare'
 
 
-def rekey_id(old, new):
-    """The failure tag of one id (None when the new reference is the old one plus the allowed differences)."""
-    lines, rc = compare(old, new, ['m', 'm2', 'k', 's', 't'])
+def rekey_id(old, new, strict=False):
+    """The failure tag of one id (None when the new reference is the old one plus the allowed differences). `strict` (contract 5.3:
+    both sides are current references) also compares cfg and obj and the whole e rows, dropping only `i` on both sides."""
+    lines, rc = compare(old, new, ['m', 'm2', 'k', 's', 't'] + (['cfg', 'obj'] if strict else []))
     if rc != 0:
         return _first_tag(lines)
     if _both_or_neither(old, new, FILES['e']):
         a = _e_without(read_lines(os.path.join(old, FILES['e'])), False)
-        b = _e_without(read_lines(os.path.join(new, FILES['e'])), True)
+        b = _e_without(read_lines(os.path.join(new, FILES['e'])), not strict)
         if a != b:
             return 'E events'
     if _both_or_neither(old, new, 'meta.json'):
@@ -474,8 +508,8 @@ def rekey_id(old, new):
     return None
 
 
-def rekey_check(old, new, ids):
-    """(stdout lines, exit code) of `kc_cmp.py rekey-check`; ids None means every directory of `old`, bytewise."""
+def rekey_check(old, new, ids, strict=False):
+    """(stdout lines, exit code) of `kc_cmp.py rekey-check`; ids None means every directory of `old`, bytewise; `strict` as rekey_id."""
     for d in (old, new):
         if not os.path.isdir(d):
             raise Usage('%s is not a directory' % d)
@@ -487,7 +521,7 @@ def rekey_check(old, new, ids):
                 raise kc_chan.ChanError('malformed input: id %s is not a directory of --%s' % (i, side))
     out, failed = [], 0
     for i in ids:
-        tag = rekey_id(os.path.join(old, i), os.path.join(new, i))
+        tag = rekey_id(os.path.join(old, i), os.path.join(new, i), strict)
         if tag is None:
             out.append('kc_cmp rekey %s [ok]' % i)
         else:
@@ -522,6 +556,8 @@ def build_parser():
     c.add_argument('--gate')
     c.add_argument('--manifest')
     c.add_argument('--context', type=int, default=20)
+    c.add_argument('--s-objects', help="channel s keeps the framing fields and only these status objects (comma list; '' keeps none; "
+                                       "the token cfg keeps the cfg hash); needs channel s")
     s = sub.add_parser('self', help='compare a directory with itself and check cls/i consistency')
     s.add_argument('--ref', required=True)
     m = sub.add_parser('manifest', help='check, update or add entries of refs.sha256')
@@ -534,7 +570,7 @@ def build_parser():
     n = sub.add_parser('normalise', help='canonical order, class and text for m.jsonl and m2.jsonl of a directory')
     n.add_argument('--dir', required=True)
     n.add_argument('--dict', required=True)
-    z = sub.add_parser('neg-suite', help='apply the 42 mutations of neg_suite.py to an invented stream; each must make compare fail')
+    z = sub.add_parser('neg-suite', help='apply the 45 mutations of neg_suite.py to an invented stream; each must make compare fail')
     z.add_argument('--out', help='keep the generated reference and mutated directories here; must be new, empty or a directory an earlier neg-suite run created (default: a temporary directory)')
     lb = sub.add_parser('labels', help='the distinct labels of the e.jsonl of each directory')
     lb.add_argument('--cut', choices=['config'], help='only the rows up to the first config_end row of each file')
@@ -543,6 +579,7 @@ def build_parser():
     rk.add_argument('--old', required=True)
     rk.add_argument('--new', required=True)
     rk.add_argument('--ids', help='comma-separated scenario ids (default: every directory of --old)')
+    rk.add_argument('--strict', action='store_true', help='both sides are current: whole e rows (only i dropped), also cfg and obj')
     return p
 
 
@@ -573,7 +610,7 @@ def main(argv=None):
             _emit(lines)
             return rc
         if a.cmd == 'rekey-check':
-            lines, rc = rekey_check(a.old, a.new, None if a.ids is None else _csv(a.ids, '--ids'))
+            lines, rc = rekey_check(a.old, a.new, None if a.ids is None else _csv(a.ids, '--ids'), a.strict)
             _emit(lines)
             return rc
         if a.cmd == 'manifest':
@@ -611,9 +648,10 @@ def main(argv=None):
             raise Usage('cannot read %s' % a.allow)
         if a.manifest is not None and not os.path.isfile(a.manifest):
             raise Usage('cannot read %s' % a.manifest)
+        s_objects = None if a.s_objects is None else ([] if a.s_objects == '' else _csv(a.s_objects, '--s-objects'))
         manifest = a.manifest if a.manifest is not None else (DEFAULT_MANIFEST if os.path.isfile(DEFAULT_MANIFEST) else None)
         lines, rc = compare(a.ref, a.got, channels, classes, a.p1_only, a.diff_count, a.allow, a.gate, manifest, a.context,
-                             strict_manifest=a.manifest is not None, cut=a.cut)
+                             strict_manifest=a.manifest is not None, cut=a.cut, s_objects=s_objects)
         _emit(lines)
         return rc
     except Usage as e:

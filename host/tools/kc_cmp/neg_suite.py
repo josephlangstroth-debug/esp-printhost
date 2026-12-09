@@ -6,7 +6,7 @@
                                     `finalize_config crc=942140474`, two init `queue_digital_out` of phase C), channel m2 with the two
                                     rpi guard records, a tape, E, K and S records, a settings file (three lines) and an objects file
                                     (three lines), an empty allow.json, the invented dictionary
-  MUTATIONS                         42 tuples (id, name, mutate_fn, expected); mutate_fn(copy of the stream) mutates that copy and returns it
+  MUTATIONS                         45 tuples (id, name, mutate_fn, expected); mutate_fn(copy of the stream) mutates that copy and returns it
   run(out_dir) -> (stdout lines, exit code)
 
 `run` owns <out> only when it is new, empty or holds the marker file `.kc-neg-suite` that an earlier run wrote there: it rewrites ref/,
@@ -15,8 +15,9 @@ got/ and refs.sha256 in it. Any other non-empty directory (host/test/kc, say) is
 <out>/got/<id> for each mutation, applies the mutation and runs the real `kc_cmp.py compare` CLI (kc_cmp.main) on the pair. A mutation is
 rejected when the exit code is 1 (3 for N30, the stale manifest) and, where `expected` is a tag, that tag is in the output. Options that a
 compare needs besides the two directories travel inside the mutated copy: its allow.json (always passed as --allow), a file `gate` (the
---gate value) and a file `refs.sha256` (passed as --manifest; the reference directory is `ref/neg`, so its keys are `ref/neg/<file>`).
-The output is exactly `neg-suite: ok (42 mutations rejected, self-compare pass)` (exit 0) or one `NOT REJECTED: <id> <name>` line per
+--gate value), a file `s-objects` (its first line is the --s-objects value: N43-N45) and a file `refs.sha256` (passed as --manifest; the
+reference directory is `ref/neg`, so its keys are `ref/neg/<file>`).
+The output is exactly `neg-suite: ok (45 mutations rejected, self-compare pass)` (exit 0) or one `NOT REJECTED: <id> <name>` line per
 mutation that got through (exit 1); the reason of each goes to stderr.
 """
 import contextlib
@@ -35,7 +36,7 @@ import kc_chan  # noqa: E402
 import manifest as manifest_mod  # noqa: E402
 
 REF_ID = 'neg'
-SUMMARY = 'neg-suite: ok (42 mutations rejected, self-compare pass)'
+SUMMARY = 'neg-suite: ok (45 mutations rejected, self-compare pass)'
 
 
 # ---- the invented dictionary and the VLQ encoder ---------------------------------------------------------------------------------
@@ -302,7 +303,7 @@ def _tape_edit(d, fn):
     return d
 
 
-# ---- the 42 mutations (contract 5.2) ----------------------------------------------------------------------------------------------
+# ---- the 45 mutations (contract 5.2, 5.3) -----------------------------------------------------------------------------------------
 
 def _n01(r): x = r[_pos(r, 'S', 2)]; _set(x, interval=_arg(x, 'interval') + 1)
 def _n02(r): x = r[_pos(r, 'T7', 0)]; _set(x, report_ticks=_arg(x, 'report_ticks') + 1)
@@ -462,6 +463,25 @@ def _n41(d):
     return d
 
 
+def _s_objects(d, objects):
+    """The --s-objects value of the compare of this copy (contract 5.3): the first line of its file `s-objects`."""
+    _write_lines(os.path.join(d, 's-objects'), [objects])
+    return d
+
+
+def _n43(d):
+    _edit_line(d, 's.jsonl', 0, lambda row: row['status']['toolhead'].update(homed_axes='xy'))
+    return _s_objects(d, 'toolhead')
+
+
+def _n44(d): return _s_objects(_n34(d), 'toolhead')
+
+
+def _n45(d):
+    _edit_line(d, 's.jsonl', 0, lambda row: row.update(cfg='0' * 63 + '1'))
+    return _s_objects(d, 'toolhead,cfg')
+
+
 MUTATIONS = [
     ('N01', 'changed value in S', _on_m(_n01), 'P1 payload'),
     ('N02', 'changed value in T', _on_m(_n02), 'P1 payload'),
@@ -505,6 +525,9 @@ MUTATIONS = [
     ('N40', 'settings file flag flipped', _n40, 'CFG settings'),
     ('N41', 'two adjacent objects swapped', _n41, 'OBJ objects'),
     ('N42', 'object class changed', _n42, 'OBJ objects'),
+    ('N43', 'changed value of a listed object', _n43, 'S status'),
+    ('N44', 'framing field pt changed under the projection', _n44, 'S status'),
+    ('N45', 'cfg hash changed with cfg listed', _n45, 'S status'),
 ]
 
 
@@ -517,6 +540,8 @@ def compare_dirs(ref, got, manifest=None):
     gate = os.path.join(got, 'gate')
     if os.path.isfile(gate):
         argv += ['--gate', _lines(got, 'gate')[0]]
+    if os.path.isfile(os.path.join(got, 's-objects')):
+        argv += ['--s-objects', _lines(got, 's-objects')[0]]
     if manifest is None and os.path.isfile(os.path.join(got, 'refs.sha256')):
         manifest = os.path.join(got, 'refs.sha256')
     if manifest is not None:
