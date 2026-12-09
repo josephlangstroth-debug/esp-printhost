@@ -125,3 +125,22 @@ What only the owner can decide and Task 0 found:
 Left for the owner, not a question: the NAS tars `kc-g0-run1-20261203.tar.gz`, `-20261206`, `-20261208` and `-20261209`, and the cluster scratch directories `kc/work/kc-g0/rekey-p4` (T0.13's safety run) and `kc/work/s2-p4-base-g0-self-variants/variants.stale-t07` (T0.7), are kept until the owner decides.
 
 ## Base check
+
+The base check of contract 2.1 (row "base") and 8.4 (T0.14 Step 4), run one command at a time with `GATE_PREFIX=s2-p4-base-` on the clean committed tree `a19aaf606574aa68bc10c139d1375a9542b148e2` (this note's first commit on top of `bea2b2b`). No run printed a `[FAIL` line.
+
+| | Command | Result |
+|---|---|---|
+| (a) | `bash host/tools/kc_gate/test_gate.sh` | `gate tests: ok (391 checks)` |
+| (b) | `bash host/tools/kc_gate/test_check_paths.sh` | `check_paths tests: ok (36 mutations rejected, clean tree and the fourteen fixtures pass)` |
+| (c) | `bash host/tools/kc_check_paths.sh` | `kc_check_paths: ok (10 checks, 1 stubs)` |
+| (d) | `JW JT --name s2-p4-base-ut --target kc_p4_tests --run './kc_p4_tests --list; ./kc_p4_tests p4t0_'` (`jogewindows`, Slurm job 9204) | the list holds exactly two names, `p4t0_skeleton_links` and `p4t0_status_val_kinds`; the filtered run ends `2 passed, 0 failed, 0 skipped` (run exit 0) |
+| (e) | `KG G0 --track p4 --only 2` | `g0 selftest test executables: kc_p1_tests kc_p2_tests kc_p3_tests kc_p4_tests kc_t0_tests each named by a gate [ok]`, `selftest neg-suite: ok (45 mutations rejected, self-compare pass) [ok]`, `selftest kc_cmp unit tests: Ran 174 tests ... OK [ok]`, `selftest gate tests: ok (391 checks) [ok]`, 24 `[ok]` lines; last line `gate: stages 2 done (partial run, no verdict)` |
+| (f) | `bash host/tools/kc_gate.sh all --dry-run` (the real scripts directory) | `grep -c '^=== stage '` 83, `grep -c '^=== gate '` 9, `grep -c '^GATE .*: FAIL'` 0; last line `gate: dry run, nothing executed` |
+| (g) | `KG G5 --track p4 --branch` | `GATE G5: PASS (partial: inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers)` (11 stages, 9 stub lines `partial (needs the gate track) [ok]`) |
+| (g) | `KG G6 --track p4 --branch` | `GATE G6: PASS (partial: inputs, build, unit, pi, run, compare, sanitizers)` (9 stages, 7 stub lines) |
+| (g) | `KG G7 --track p4 --branch` | `GATE G7: PASS (partial: inputs, build, unit, pi, run, compare, fuzz, sanitizers)` (10 stages, 8 stub lines) |
+| (h) | T0.13's verdicts on `bea2b2b` (`KG G0`, `KG G4`, all stages; not rerun) | `GATE G0: PASS` with `inputs manifest: ok (882 keys checked, 0 unchecked) [ok]`; `GATE G4: PASS` with `g4 compare: 74 of 74 scenarios equal [ok]` |
+
+In (g) the shared stages ran for real and printed the same 14 lines in all three gates: `paths kc_check_paths: ok (10 checks, 1 stubs) [ok]`, `paths clean tree [ok]`, `paths head a19aaf606574aa68bc10c139d1375a9542b148e2 [ok]`, `paths numerics_lint [ok]`, and the `old` lines at their floors (ctest 100% passed, skipped 0, total 9; `ph_tests` 35839, `gcode_rt_tests` 8750, `ratos_diff` 936, `gcode_rt_diff` 106, `cfg_tests` 34169, each with 0 failures; `old nm ph::kc none`; `old compile-commands: 270 kc commands`). Every other stage is the T0.12 stub until the gate track fills it; on the merged tree (`--track m`) these gates FAIL until then.
+
+Verdict: the base check passes. The controller merges `s4-base` into `stage2-core` as `kc: hand-off HO-0`, creates the worktrees of 2.1 and rsyncs the gitignored tapes. The commit that records this section is docs-only, so after it only the shared stage `paths` is run again (`KG G5 --track p4 --branch --only 10`).
