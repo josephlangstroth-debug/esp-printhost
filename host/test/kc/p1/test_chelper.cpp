@@ -7,6 +7,7 @@
 #include <ph/kc/chelper.h>
 #include <ph/kc/mcu_msg.h>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <cstdlib>
@@ -123,14 +124,30 @@ Stepper mk(StepperKinematics sk, double step_dist, uint32_t oid) {
     return s;
 }
 
-// harness.c trap(): a trapezoid start_v -> cruise_v -> end_v over dist; returns the end time
-double trap(Trapq& tq, double t, double sx, double sy, double sz, double rx, double ry, double rz, double dist, double sv, double cv, double ev,
-            double accel) {
+// harness.c trap(): a trapezoid start_v -> cruise_v -> end_v over dist, as the 13 trapq_append arguments after the trapq (print_time, accel_t,
+// cruise_t, decel_t, start x y z, axes_r x y z, start_v, cruise_v, accel); the end time is g[0] + g[1] + g[2] + g[3], left to right
+std::array<double, 13> trap_args(double t, double sx, double sy, double sz, double rx, double ry, double rz, double dist, double sv, double cv,
+                                 double ev, double accel) {
     double ad = (cv * cv - sv * sv) / (2 * accel), dd = (cv * cv - ev * ev) / (2 * accel);
     double cd = dist - ad - dd;
     double at = (cv - sv) / accel, ct = cd / cv, dt = (cv - ev) / accel;
-    tq.append(t, at, ct, dt, sx, sy, sz, rx, ry, rz, sv, cv, accel);
-    return t + at + ct + dt;
+    return {t, at, ct, dt, sx, sy, sz, rx, ry, rz, sv, cv, accel};
+}
+
+void append_to(Trapq& tq, const std::array<double, 13>& g) {
+    tq.append(g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12]);
+}
+
+void append_to(::trapq* tq, const std::array<double, 13>& g) {
+    ::trapq_append(tq, g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12]);
+}
+
+// harness.c trap() on a Trapq; returns the end time
+double trap(Trapq& tq, double t, double sx, double sy, double sz, double rx, double ry, double rz, double dist, double sv, double cv, double ev,
+            double accel) {
+    const std::array<double, 13> g = trap_args(t, sx, sy, sz, rx, ry, rz, dist, sv, cv, ev, accel);
+    append_to(tq, g);
+    return g[0] + g[1] + g[2] + g[3];
 }
 
 struct D2Result {
@@ -258,6 +275,37 @@ KC_TEST(chelper_trapq_extract_roundtrip) {
     KC_CHECK_BITS_EQ(p[i + 2].move_t, 0.1);
     KC_CHECK_BITS_EQ(p[i + 2].start_v, 10.0);
     KC_CHECK_BITS_EQ(p[i + 2].accel, -100.0);
+}
+
+// PR9 (plan 3 T0.3): the facade's padded allocation (chelper.cpp padded_trapq_alloc) builds the same trapq as the vendored trapq_alloc: the
+// same two sentinels and an empty history, a zero pad in front, and the same moves out of the same appends
+KC_TEST(chelper_trapq_matches_raw_alloc) {
+    Trapq a; ::trapq* f = a.raw(); ::trapq* raw = ::trapq_alloc();
+    for (::trapq* q : {f, raw}) {                                    // (2) two nodes, a zero head sentinel, a NEVER_TIME tail, an empty history
+        int n = 0; for (::list_node* p = q->moves.root.next; p != &q->moves.root; p = p->next) n++;
+        KC_CHECK_EQ(n, 2);
+        const ::move* head = reinterpret_cast<const ::move*>(reinterpret_cast<const char*>(q->moves.root.next) - offsetof(::move, node));
+        const ::move* tail = reinterpret_cast<const ::move*>(reinterpret_cast<const char*>(q->moves.root.prev) - offsetof(::move, node));
+        const char zero[offsetof(::move, node)] = {};
+        KC_CHECK_EQ(std::memcmp(head, zero, sizeof zero), 0);
+        KC_CHECK_BITS_EQ(tail->print_time, 9999999999999999.9); KC_CHECK_BITS_EQ(tail->move_t, 9999999999999999.9);
+        KC_CHECK_EQ(std::memcmp(&tail->start_v, zero, offsetof(::move, node) - offsetof(::move, start_v)), 0);   // every other field zero
+        KC_CHECK_EQ(list_empty(&q->history) != 0, true);
+    }
+    const unsigned char* base = reinterpret_cast<const unsigned char*>(f);                 // (3) the kTrapqPad bytes in front of the facade's trapq are zero
+    const size_t pad = (sizeof(::move) + 15) & ~static_cast<size_t>(15);
+    for (size_t i = 1; i <= pad; i++) KC_CHECK_EQ(static_cast<int>(base[-static_cast<std::ptrdiff_t>(i)]), 0);
+    const double acc = 3000;                                                                 // (4) three trapezoids of the helper's formula on both
+    auto a1 = trap_args(1.0, 0, 0, 0, 1, 0, 0, 40, 0, 60, 5, acc);
+    auto a2 = trap_args(a1[0] + a1[1] + a1[2] + a1[3], 40, 0, 0, 0, 1, 0, 20, 5, 60, 5, acc);
+    auto a3 = trap_args(a2[0] + a2[1] + a2[2] + a2[3], 40, 20, 0, -1, 0, 0, 40, 5, 60, 0, acc);
+    for (const auto& g : {a1, a2, a3}) { append_to(a, g); append_to(raw, g); }
+    a.finalize_moves(10.0, -1.0); ::trapq_finalize_moves(raw, 10.0, -1.0);
+    PullMove pa[16]; ::pull_move pr[16];
+    int na = a.extract_old(pa, 16, 0.0, 100.0), nr = ::trapq_extract_old(raw, pr, 16, 0.0, 100.0);
+    KC_CHECK_EQ(na, nr); KC_CHECK_EQ(na > 0, true); KC_CHECK_EQ(sizeof(PullMove), sizeof(::pull_move));
+    KC_CHECK_EQ(std::memcmp(pa, pr, sizeof(::pull_move) * static_cast<size_t>(na)), 0);
+    ::trapq_free(raw);                                                                       // (5)
 }
 
 KC_TEST(chelper_x_move_reaches_sink) {
