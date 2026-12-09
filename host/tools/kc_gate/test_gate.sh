@@ -2018,4 +2018,73 @@ OUT=$(acc_chk excluded; echo "rc=$?")
 [ "$OUT" = "real acceptance [FAIL: acceptance verdict differs: p05]
 rc=1" ] || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: a differing verdict word of p05"; }
 pass
+
+# (d) g2_judge_cmp <job output> <min> <m ids...>, the G2 stage 2 comparison table (contract Changes 147), over canned compare-job output for W1,
+# m01 (class S in its reference: path (a), as before) and m21 (no class S in its reference: path (b) accepts it only when the replay holds none
+# either and then judges the non-S classes; path (c) fails it when the replay holds some). The counts are invented; the line shapes are the job's.
+G2JC_W1=$'rpi w1 m2_lines=2 m_lines=9000 ref_m2=yes\nnorm w1 rc=0\nmeta w1 C=40 S=5124 T7=135 T10=10 T13=10\nscount w1 ref=5124 got=5124
+cmpS w1 rc=0\ncmpS-line w1 kc_cmp m S  5124/5124 [ok]\ncmpS-line w1 kc_cmp: PASS channels=m classes=S\ncmpN w1 rc=0 classes=C,T7,T10,T13
+cmpN-line w1 kc_cmp m C  40/40 [ok]\ncmpN-line w1 kc_cmp m T7  135/135 [ok]\ncmpN-line w1 kc_cmp m T10  10/10 [ok]\ncmpN-line w1 kc_cmp m T13  10/10 [ok]
+cmpN-line w1 kc_cmp: PASS channels=m classes=C,T7,T10,T13\ncmpM2 w1 rc=0\ncmpM2-line w1 kc_cmp m2 C  2/2 [ok]\ncmpM2-line w1 kc_cmp: PASS channels=m2'
+G2JC_W1OK="g2 replay w1 kc_cmp m S 5124/5124, kc_cmp: PASS [ok]
+g2 replay w1 non-S records compared=195
+g2 replay w1 kc_cmp m T7 135/135, T10 10/10, T13 10/10 (pass-through of Python-sent T messages) [ok]
+g2 replay w1 classes C,T7,T10,T13 --p1-only: 4 class lines, kc_cmp: PASS [ok]
+g2 replay w1 rpi guard records: 2 moved from the replay's m.jsonl to m2.jsonl, kc_cmp m2 2/2 and rule P6 [ok]"
+G2JC_M01=$'norm m01 rc=0\nmeta m01 C=21 S=180\nscount m01 ref=180 got=180\ncmpS m01 rc=0\ncmpS-line m01 kc_cmp m S  180/180 [ok]
+cmpS-line m01 kc_cmp: PASS channels=m classes=S\ncmpN m01 rc=0 classes=C\ncmpN-line m01 kc_cmp m C  21/21 [ok]\ncmpN-line m01 kc_cmp: PASS channels=m classes=C'
+G2JC_M01OK="g2 replay m01 kc_cmp m S 180/180, kc_cmp: PASS [ok]
+g2 replay m01 non-S records compared=21
+g2 replay m01 classes C --p1-only: 1 class lines, kc_cmp: PASS [ok]"
+# m21 with the scount line given as the argument (the job runs no class-S compare when the reference holds none)
+g2jc_m21() { printf 'norm m21 rc=0\nmeta m21 C=21\n%s\ncmpN m21 rc=%s classes=C\ncmpN-line m21 kc_cmp m C  21/21 [ok]\ncmpN-line m21 kc_cmp: PASS channels=m classes=C\n' "$1" "${2:-0}"; }
+# g2jc <what> <wanted output> <m21 block> [<W1 block>]: the judge over W1, m01 and the given m21 block, minimum 2
+g2jc() {
+	local got
+	printf '%s\n%s\n%s\n' "${4:-$G2JC_W1}" "$G2JC_M01" "$3" > "$T/g2jc.out"
+	got=$( (BRANCH=0; . host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g2.sh; g2_judge_cmp "$T/g2jc.out" 2 m01 m21) 2>&1)
+	[ "$got" = "$2" ] || { printf '%s\n' "$got" >&2; die "g2_judge_cmp $1"; }
+	pass
+}
+G2JC_M21NS="g2 replay m21 non-S records compared=21
+g2 replay m21 classes C --p1-only: 1 class lines, kc_cmp: PASS [ok]"
+# (b): no class S on either side, then the non-S classes as today; m21 counts toward the M-class tapes compared
+g2jc "(b) no class S on either side" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+$G2JC_M21NS
+g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')"
+# (b) still judges the non-S classes: a failing class-C compare fails the id, which then does not count
+g2jc "(b) then a failing non-S compare" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+    cmpN-line m21 kc_cmp m C  21/21 [ok]
+    cmpN-line m21 kc_cmp: PASS channels=m classes=C
+g2 replay m21 non-S [FAIL: kc_cmp --classes C --p1-only: 'cmpN m21 rc=1 classes=C']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=0' 1)"
+# (c): the reference holds no class S, the replay holds 3 records of it
+g2jc "(c) class S in the replay alone" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: the replay has 3 class-S records, the reference none]
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=3')"
+# a reference without class S but no readable replay count is not (b)
+g2jc "no replay count" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: no class-S count of the replay: 'scount m21 ref=0 got=']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=')"
+# (a) as before: a reference with class S needs the class-S compare, so a missing one fails (no scount line at all takes this path too)
+g2jc "(a) class S in the reference and no class-S compare" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: kc_cmp --classes S: 'no line']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=7 got=0')"
+g2jc "(a) without an scount line" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: kc_cmp --classes S: 'no line']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'meta-only m21')"
+# W1 always takes path (a): its reference holds 5124 class-S records and its judge checks that number
+g2jc "W1 without class S is not (b)" "g2 replay w1 S [FAIL: kc_cmp --classes S: 'no line']
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+$G2JC_M21NS
+g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')" "$(printf '%s\n' "$G2JC_W1" | grep -v '^cmpS' | sed 's/^scount w1 .*/scount w1 ref=0 got=0/')"
 echo "gate tests: ok ($n checks)"

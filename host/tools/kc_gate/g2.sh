@@ -229,11 +229,18 @@ for id in @IDS@; do
 	if [ -f "$REF/meta.json" ]; then
 		echo "meta $id $(python -c "import json,sys; print(' '.join('%s=%s' % kv for kv in json.load(open(sys.argv[1]))['class_sizes'].items()))" $REF/meta.json)"
 		NS=$(python -c "import json,sys; print(','.join(k for k in json.load(open(sys.argv[1]))['class_sizes'] if k != 'S'))" $REF/meta.json)
+		RS=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['class_sizes'].get('S', 0))" $REF/meta.json)
 	else
-		echo "meta $id none"; NS=""
+		echo "meta $id none"; NS=""; RS=none
 	fi
-	python host/tools/kc_cmp/kc_cmp.py compare --ref $REF --got $RUN/$id --channels m --classes S > $O/s.$id 2>&1; echo "cmpS $id rc=$?"
-	sed "s/^/cmpS-line $id /" $O/s.$id | head -n 40
+	# the class-S records of the reference (meta.json, 0 when it names no S) and of the normalised replay (Changes 147); class S is compared
+	# when the reference holds some (always for W1), and the shell side judges an id whose reference holds none from these two counts alone
+	GS=$(python -c "import json,sys; print(sum(1 for l in open(sys.argv[1]) if l.strip() and json.loads(l).get('cls') == 'S'))" $RUN/$id/m.jsonl)
+	echo "scount $id ref=$RS got=$GS"
+	if [ "$RS" != 0 ] || [ "$id" = w1 ]; then
+		python host/tools/kc_cmp/kc_cmp.py compare --ref $REF --got $RUN/$id --channels m --classes S > $O/s.$id 2>&1; echo "cmpS $id rc=$?"
+		sed "s/^/cmpS-line $id /" $O/s.$id | head -n 40
+	fi
 	python host/tools/kc_cmp/kc_cmp.py compare --ref $REF --got $RUN/$id --channels m --classes $NS --p1-only > $O/c.$id 2>&1; echo "cmpN $id rc=$? classes=$NS"
 	sed "s/^/cmpN-line $id /" $O/c.$id | head -n 40
 	if [ -f "$REF/m2.jsonl" ]; then
@@ -550,26 +557,47 @@ stage_G2_replay() {
 		echo "g2 replay compare job ${GP}g2-cmp [FAIL: kc_noble exit $rc]"
 		return 0
 	fi
-	local nm=0 sn tot cl a b k bad
+	g2_judge_cmp "$G2D/cmp.stdout" "$min" $mids
+	return 0
+}
+
+# g2_judge_cmp <compare job output> <minimum M-class tapes> <m ids...>: the table lines of the comparison (W1 first, then each m id) and
+# the M-class count line, from the output of the compare job G2_T_CMP.
+g2_judge_cmp() {
+	local f=$1 min=$2
+	shift 2
+	local mids="$*" id line
+	local nm=0 sn tot cl a b k bad gs
 	for id in w1 $mids; do
-		f=$G2D/cmp.stdout
 		if ! grep -q "^norm $id rc=0$" "$f"; then
 			echo "g2 replay $id [FAIL: normalising the replay directory: $(grep "^norm-line $id " "$f" | tail -n 1)]"
 			continue
 		fi
-		line=$(grep "^cmpS $id rc=" "$f" | head -n 1)
-		sn=$(sed -n "s/^cmpS-line $id kc_cmp m S  *\([0-9][0-9]*\)\/\([0-9][0-9]*\) \[ok\]$/\1 \2/p" "$f" | head -n 1)
-		a=${sn% *}; b=${sn#* }
-		if [ "$line" = "cmpS $id rc=0" ] && [ -n "$sn" ] && [ "$a" = "$b" ] && grep -q "^cmpS-line $id kc_cmp: PASS" "$f"; then
-			if [ "$id" = w1 ] && [ "$a" != 5124 ]; then
-				echo "g2 replay w1 S [FAIL: kc_cmp m S $a/$b, W1 has 5124]"
+		# class S (Changes 147): an m id whose reference holds no class-S record passes only when the replay holds none either (b) and fails
+		# when the replay holds some (c); every other id, W1 always, needs the class-S compare (a)
+		line=$(grep "^scount $id " "$f" | head -n 1)
+		if [ "$id" != w1 ] && [ -n "$line" ] && [ "$(g2_field "$line" ref)" = 0 ]; then
+			gs=$(g2_field "$line" got)
+			case $gs in
+				0) echo "g2 replay $id S: none in the reference or the replay [ok]" ;;
+				'' | *[!0-9]* | 0*) echo "g2 replay $id S [FAIL: no class-S count of the replay: '$line']"; continue ;;
+				*) echo "g2 replay $id S [FAIL: the replay has $gs class-S records, the reference none]"; continue ;;
+			esac
+		else
+			line=$(grep "^cmpS $id rc=" "$f" | head -n 1)
+			sn=$(sed -n "s/^cmpS-line $id kc_cmp m S  *\([0-9][0-9]*\)\/\([0-9][0-9]*\) \[ok\]$/\1 \2/p" "$f" | head -n 1)
+			a=${sn% *}; b=${sn#* }
+			if [ "$line" = "cmpS $id rc=0" ] && [ -n "$sn" ] && [ "$a" = "$b" ] && grep -q "^cmpS-line $id kc_cmp: PASS" "$f"; then
+				if [ "$id" = w1 ] && [ "$a" != 5124 ]; then
+					echo "g2 replay w1 S [FAIL: kc_cmp m S $a/$b, W1 has 5124]"
+					continue
+				fi
+				echo "g2 replay $id kc_cmp m S $a/$b, kc_cmp: PASS [ok]"
+			else
+				grep "^cmpS-line $id " "$f" | head -n 6 | sed 's/^/    /'
+				echo "g2 replay $id S [FAIL: kc_cmp --classes S: '${line:-no line}']"
 				continue
 			fi
-			echo "g2 replay $id kc_cmp m S $a/$b, kc_cmp: PASS [ok]"
-		else
-			grep "^cmpS-line $id " "$f" | head -n 6 | sed 's/^/    /'
-			echo "g2 replay $id S [FAIL: kc_cmp --classes S: '${line:-no line}']"
-			continue
 		fi
 		# the non-S classes, payload bytes and counts only (a pass-through check of Python-sent messages in file mode)
 		line=$(grep "^cmpN $id rc=" "$f" | head -n 1)
