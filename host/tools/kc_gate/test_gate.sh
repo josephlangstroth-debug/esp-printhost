@@ -1929,4 +1929,93 @@ for fam in moves surf; do
 	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with one seed more: exit $RC, '$OUT'"
 	pass
 done
+
+# plan 3 T0.10 (contract 8.5 g0.sh row, 5.5, Changes 13): the two g0.sh edits. (a) The dry run of G0 stage 4 plans three screening jobs m, hp, cw
+# (names, selectors, --cpus 4 --time 25 each, RESET='1' in the first only).
+OUT=$(LOG=$T/g0real GP=zz- DRY=1 bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; mkdir -p "$LOG"; stage_G0_real' 2>&1)
+got=$(printf '%s\n' "$OUT" | sed -n 's/^+ .* --name \(zz-g0-real-[a-z]*\) .*/\1/p' | paste -sd' ')
+[ "$got" = "zz-g0-real-m zz-g0-real-hp zz-g0-real-cw" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: screening jobs '$got'"; }
+[ "$(printf '%s\n' "$OUT" | grep -c -e '^+ .* --name zz-g0-real-[a-z]* --cpus 4 --time 25 -- ')" -eq 3 ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: a screening job without --cpus 4 --time 25"; }
+pass
+got=$(printf '%s\n' "$OUT" | grep '^SEL=' | paste -sd' ')
+[ "$got" = "SEL='^m[0-9]' SEL='^[hp][0-9]' SEL='-v ^[mhp][0-9]'" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: selectors '$got'"; }
+got=$(printf '%s\n' "$OUT" | grep '^RESET=' | paste -sd' ')
+[ "$got" = "RESET='1' RESET='' RESET=''" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: RESET lines '$got'"; }
+pass
+
+# (b) g0_sens_judge <variant> <log>, the stage 7 verdict loop, over a canned job log; and the sandbox text of stage 7 (the script g0_sens_one hands
+# to kc_noble.sh, with bash replaced by a stub that prints its arguments) holds the numexcl call of g0h.py
+sj() { bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_sens_judge "$@"' _ "$@" 2>&1; }
+mkdir -p "$T/sj"
+printf '%s\n' sens-begin 'sens fma w1 run=0 cmp=1 excluded' 'sens fma m05 run=0 cmp=1 accepted' 'sensdetail fma m05 last line of the m05 log' \
+	'sens fma m01 run=0 cmp=0 accepted' 'sens fma w1_cost2 run=0 cmp=0 excluded' 'sens pow2mul m02 run=0 cmp=1 accepted' sens-end > "$T/sj/fma.out"
+got=$(sj fma "$T/sj/fma.out")
+[ "$got" = "sensitivity w1 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]
+    m05 last line of the m05 log
+sensitivity m05 fma [FAIL: fma differs (run=0 cmp=1) from base on m05 (accepted)]
+sensitivity m01 fma equals base [ok]
+sensitivity w1_cost2 fma equals base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "g0_sens_judge: the verdict lines of a canned fma log"; }
+pass
+OUT=$(LOG=$T/sj GP=zz- bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; bash() { printf "%s\n" "$@"; }; g0_sens_one fma; cat "$LOG/zz-g0-sens-fma.out"' 2>&1)
+printf '%s\n' "$OUT" | grep -q -e '^--name$' || { printf '%s\n' "$OUT" >&2; die "g0_sens_one: the bash stub saw no kc_noble.sh call"; }
+printf '%s\n' "$OUT" | grep -qF -e 'python $KC_WORK/g0h.py numexcl host/test/kc/acceptance.json' || { printf '%s\n' "$OUT" >&2; die "g0_sens_one: the sandbox script has no numexcl call"; }
+pass
+# the verdict part of the stage 7 sandbox text (from the committed summary on) runs under sh with canned stand-ins for its two Python calls and ids:
+# an id that numexcl lists is excluded although its committed word is accepted, and g0_sens_judge then prints it as informational; without the
+# listing the same difference fails. Nothing before that line runs (no reference, no job).
+SENS_TAIL=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; printf "%s" "$G0_SENS"' | sed -n '/screen.py summarize --committed/,$p')
+[ -n "$SENS_TAIL" ] || die "G0_SENS: no committed summary line"
+sens_tail() {  # <ids numexcl lists>: the verdict lines of the canned stage 7 tail for variant fma
+	local K=$T/sj/kw
+	rm -rf "$K" && mkdir -p "$K/out"
+	printf 'm01 run=0 cmp=0\n' > "$K/out/sens-m01.res"
+	printf 'p05 run=0 cmp=1\n' > "$K/out/sens-p05.res"
+	printf 'w1_cost2 run=0 cmp=1\n' > "$K/out/sens-w1_cost2.res"
+	printf 'p05 differs\n' > "$K/out/sens-p05.txt"
+	NE=$1 KC_WORK=$K V=fma sh -c 'python() { case $1 in host/tools/kc_ref/screen.py) printf "committed m01 accepted\ncommitted p05 accepted\ncommitted w1_cost2 excluded\n" ;;
+		$KC_WORK/g0h.py) [ "$2" = numexcl ] && [ "$3" = host/test/kc/acceptance.json ] && printf "%s" "$NE" ;; *) echo "unexpected python $*" >&2; return 9 ;; esac; }
+		ids() { printf "m01\np05\nw1_cost2\n"; }
+		'"$SENS_TAIL" > "$K/fma.out" 2>&1
+	sj fma "$K/fma.out"
+}
+got=$(sens_tail 'p05
+')
+[ "$got" = "sensitivity m01 fma equals base [ok]
+sensitivity p05 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]
+sensitivity w1_cost2 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "stage 7 tail: an id with numeric_exclusion is not informational"; }
+pass
+got=$(sens_tail '')
+[ "$got" = "sensitivity m01 fma equals base [ok]
+    p05 p05 differs
+sensitivity p05 fma [FAIL: fma differs (run=0 cmp=1) from base on p05 (accepted)]
+sensitivity w1_cost2 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "stage 7 tail: an id without numeric_exclusion that differs does not fail"; }
+pass
+
+# (c) g0_acc_compare <acc dir>, the stage 4 acceptance comparison, over canned acc-job output for the corpus ids (cwd: a root whose
+# host/test/kc/acceptance.json exists, so the compare path runs). The committed lines come from "accepted" only, so p05 (which may carry a
+# numeric_exclusion note) is accepted on both sides: equal words pass; one differing word fails and names the id.
+acc_chk() {  # <committed word of p05>: the lines and the status of g0_acc_compare
+	local R=$T/acc id w
+	rm -rf "$R" && mkdir -p "$R/a" "$R/root/host/test/kc"
+	echo '{}' > "$R/root/host/test/kc/acceptance.json"
+	printf '%s\n' "$IDS" > "$R/a/ids.txt"
+	for id in $IDS; do
+		w=accepted; [ "$id" = w1_cost2 ] && w=excluded
+		echo "acceptance $id $w [ok]" >> "$R/a/acc.lines"
+		[ "$id" = p05 ] && w=$1
+		echo "committed $id $w" >> "$R/a/committed.lines"
+	done
+	(cd "$R/root" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; . "$0/host/tools/kc_gate/g0.sh"; g0_acc_compare "$1"' "$ROOT" "$R/a" 2>&1)
+}
+OUT=$(acc_chk accepted)
+printf '%s\n' "$OUT" | grep -qxF "real committed acceptance.json verdicts equal this run's [ok]" || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: equal verdict words do not pass"; }
+[ "$(printf '%s\n' "$OUT" | grep -c '^acceptance .* \[ok\]$')" -eq "$NEXP" ] || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: not $NEXP acceptance lines"; }
+printf '%s\n' "$OUT" | grep -qxF 'acceptance p05 accepted [ok]' || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: no p05 line"; }
+printf '%s\n' "$OUT" | grep -qxF 'real w1 accepted [ok]' || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: no w1 line"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: a FAIL with equal verdict words"; }
+pass
+OUT=$(acc_chk excluded; echo "rc=$?")
+[ "$OUT" = "real acceptance [FAIL: acceptance verdict differs: p05]
+rc=1" ] || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: a differing verdict word of p05"; }
+pass
 echo "gate tests: ok ($n checks)"
