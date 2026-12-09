@@ -1,0 +1,15 @@
+{
+  "id": "p11",
+  "title": "zero_reference_position inside the mesh, then a sub-area without it",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg", "autosave": [
+    {"section": "bed_mesh", "option": "zero_reference_position", "value": "100, 100"}
+  ]},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "p11.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"},
+  "probe_surface": {"family": "plane", "a": "0x1.4000000000000p+0", "b": "0x1.0000000000000p-10", "c": "-0x1.0000000000000p-11"}
+}

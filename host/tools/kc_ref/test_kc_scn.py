@@ -16,6 +16,15 @@ SCN = os.path.normpath(os.path.join(HERE, '..', '..', 'test', 'kc', 'scenarios')
 W1 = os.path.join(SCN, 'w', 'w1.json')
 W1GCODE = os.path.join(SCN, 'w', 'w1.gcode')
 load = kc_scn.load
+# probe_surface values (contract 5.4): canonical hex-float strings, the text float.hex prints
+A15 = '0x1.8000000000000p+0'
+B = '0x1.0000000000000p-10'
+C = '-0x1.0000000000000p-11'
+CXY = '0x1.9000000000000p+6'
+GOOD = {'flat': {'family': 'flat', 'a': A15},
+        'plane': {'family': 'plane', 'a': A15, 'b': B, 'c': C},
+        'bowl': {'family': 'bowl', 'a': A15, 'b': B, 'cx': CXY, 'cy': CXY},
+        'noise': {'family': 'noise', 'a': A15, 'b': B, 'c': C, 'amp': B, 'seed': 12345}}
 
 
 def slurp(path):
@@ -182,6 +191,46 @@ class ValidateTests(ScnCase):
         self.assertEqual(rc, 2)
         self.assertIn('kc_scn: bad: ', err)
         self.assertEqual(run(['validate'])[0], 2)
+
+    def test_unknown_top_level_key(self):
+        self.assertEqual(self.validate(self.scenario(probe_surfce=GOOD['flat'])), 2)
+        self.assertIn('kc_scn: w1: unknown key probe_surfce', self.err)
+
+    def test_probe_surface_families_valid(self):
+        for fam, spec in GOOD.items():
+            self.assertEqual(self.validate(self.scenario(probe_surface=spec)), 0, (fam, self.err))
+        for seed in (0, 2**63 - 1):
+            spec = dict(GOOD['noise'], seed=seed)
+            self.assertEqual(self.validate(self.scenario(probe_surface=spec)), 0, (seed, self.err))
+
+    def rejected(self, spec, start):
+        """probe_surface `spec` is invalid and stderr starts with `start`."""
+        self.assertEqual(self.validate(self.scenario(probe_surface=spec)), 2, (spec, self.out))
+        self.assertTrue(self.err.startswith(start), (spec, self.err))
+
+    def test_probe_surface_rejects(self):
+        for fam, good in GOOD.items():
+            for name in kc_scn.PROBE_FAMILIES[fam]:
+                spec = dict(good)
+                del spec[name]
+                self.rejected(spec, 'kc_scn: w1: probe_surface.%s ' % name)
+            self.rejected(dict(good, zz=A15), 'kc_scn: w1: probe_surface.zz ')
+            spec = dict(good)
+            del spec['family']
+            self.rejected(spec, 'kc_scn: w1: probe_surface.family ')
+            self.rejected(dict(good, family='cube'), 'kc_scn: w1: probe_surface.family ')
+            for bad in ('1.5', '0x1.8', '0X1.8000000000000P+0', 'inf'):
+                self.rejected(dict(good, a=bad), 'kc_scn: w1: probe_surface.a ')
+                self.assertEqual(self.err, 'kc_scn: w1: probe_surface.a is not a canonical hex float\n', bad)
+        self.rejected('flat', 'kc_scn: w1: probe_surface ')
+        for bad in (True, -1, 2**63, 1.0, '7'):
+            self.rejected(dict(GOOD['noise'], seed=bad), 'kc_scn: w1: probe_surface.seed ')
+
+    def test_existing_scenarios_have_no_unknown_keys(self):
+        files = sorted(os.path.join(dp, f) for dp, _, fs in os.walk(SCN) for f in fs if f.endswith('.json'))
+        self.assertGreaterEqual(len(files), 32)
+        rc, out, err = run(['validate'] + files)
+        self.assertEqual((rc, err), (0, ''))
 
 
 class LoadAndGenerateTests(ScnCase):

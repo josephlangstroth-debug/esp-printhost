@@ -2,6 +2,7 @@
 // ManualProbe (contract 6.2, N.7): extras/manual_probe.py:9-62, 261-262, constructor only. See manual_probe_impl.h.
 #include "manual_probe_impl.h"
 #include "motion_shell.h"
+#include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/units/gcode_move.h>
@@ -53,5 +54,8 @@ ManualProbe::ManualProbe(Config& config) {
 
 // K/extras/manual_probe.py:261-262
 ModulePtr manual_probe_load_config(Printer&, Config& config) { return std::make_shared<ManualProbe>(config); }
+
+// plan 3 (contract 4.17, hom): K/extras/manual_probe.py:117-124; a NotPortedError stub of T0.7
+void verify_no_manual_probe(Printer&) { throw NotPortedError("manual_probe.verify_no_manual_probe", 3); }
 
 }  // namespace ph::kc

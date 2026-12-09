@@ -20,7 +20,10 @@
 #                outside host/src/kc/rt/ only with "kc: rethrows FiberKilled" on the line or in a comment-only line (the FiberKilled
 #                check); ESP-portability: no <iostream>, <fstream>, <filesystem>, std::cout, std::cerr, std::ifstream, std::ofstream
 #                (outside comment-only lines) in host/src/kc/{printer,chan,mcu,motion,io,misc,stubs} and host/include/ph/kc, whose
-#                PC-only headers run.h and fixed_hostenv.h are excluded
+#                PC-only headers run.h and fixed_hostenv.h are excluded; RTTI ratchet (plan 3 D18): dynamic_cast and dynamic_pointer_cast
+#                code lines in host/src/kc and host/include/ph/kc stay at or below the literal of the check, because the firmware build
+#                has RTTI off; the literal only goes down, and a track that removes casts lowers it in the same commit; PC10 (plan 3
+#                T0.3): no trapq_alloc( code line in those two trees outside host/src/kc/chelper/ (the zero-padded Trapq facade)
 #   i allow.json shape of the allow-list (an absent file passes); live-twin count stubbed
 #   j refs.sha256 shape of the reference manifest when present, else stubbed
 set -u
@@ -65,7 +68,7 @@ fi
 # a. every path changed since the base lies in the kc paths
 ALLOWED_RE='^(host/include/ph/kc/|host/src/kc/|host/third_party/klipper_chelper/|host/third_party/klipper_libm/|host/test/kc/|host/tools/kc_(ref|cmp|num|g3|twin|gate)/|host/tools/spikes/kc_timing/|host/cmake/kc/)'
 ALLOWED_RE="$ALLOWED_RE"'|^(host/tools/(kc_gate\.sh|kc_gen_dict\.py|kc_check_paths\.sh|kc_base_commit|kc_path_exceptions\.txt)|host/cmake/kc\.cmake|host/CMakeLists\.txt)$'
-ALLOWED_RE="$ALLOWED_RE"'|^docs/dev/kc-[^/]*\.md$|^docs/superpowers/specs/[^/]*(kc|klippy-core)[^/]*$|^docs/superpowers/plans/2026-12-02-stage2-'
+ALLOWED_RE="$ALLOWED_RE"'|^docs/dev/kc-[^/]*\.md$|^docs/superpowers/specs/[^/]*(kc|klippy-core)[^/]*$|^docs/superpowers/plans/2026-12-0[28]-stage2-'
 if [ -n "$BASE" ]; then
 	EXC=$(show host/tools/kc_path_exceptions.txt | grep -v -E '^[[:space:]]*(#|$)' || true)
 	out=$(git diff --name-only --no-renames "$BASE..HEAD" | grep -v -E "$ALLOWED_RE" | while IFS= read -r p; do
@@ -238,6 +241,11 @@ out=$(git grep -n -E '<iostream>|<fstream>|<filesystem>|std::cout|std::cerr|std:
 	host/src/kc/printer host/src/kc/chan host/src/kc/mcu host/src/kc/motion host/src/kc/io host/src/kc/misc host/src/kc/stubs host/include/ph/kc \
 	':(exclude)host/include/ph/kc/run.h' ':(exclude)host/include/ph/kc/fixed_hostenv.h' | sed 's/^HEAD://' | grep -v -E "$COMMENT_ONLY" || true)
 [ -z "$out" ] || fail "h: ESP-portability: $(printf '%s\n' "$out" | first)"
+RTTI=$(scan 'dynamic_(pointer_)?cast' "$COMMENT_ONLY" | wc -l)
+[ "$RTTI" -le 14 ] || fail "h: RTTI ratchet: $RTTI dynamic_cast or dynamic_pointer_cast code lines, limit 14: $(scan 'dynamic_(pointer_)?cast' "$COMMENT_ONLY" | first)"
+# PC10 (plan 3 T0.3): the zero pad in front of every trapq lives only in the chelper::Trapq facade, so no kc code allocates a trapq itself
+out=$(scan '(^|[^A-Za-z0-9_])trapq_alloc[[:space:]]*\(' "^host/src/kc/chelper/|$COMMENT_ONLY")
+[ -z "$out" ] || fail "h: trapq_alloc( outside host/src/kc/chelper/: $(printf '%s\n' "$out" | first)"
 out=$(printf '%s\n' "$ALL" | grep -E '^host/(src|include/ph)/kc/(.*/)?chan_m\.cpp$' | while IFS= read -r p; do
 	show "$p" | grep -n 'unordered_' | sed "s|^|$p:|"
 done)

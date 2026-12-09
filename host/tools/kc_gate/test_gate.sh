@@ -70,17 +70,20 @@ want_list G1 "1:build 2:unit 3:vectors 4:sweep 5:recorded 6:aarch64 7:lint 8:pat
 want_list G2 "1:build 2:replay 3:twin 4:lto 5:aarch64 6:paths 7:old"
 want_list G3 "1:build 2:unit 3:python 4:cpp 5:sanitizers 6:crosscheck 7:paths 8:old"
 want_list G4 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:labels 8:thermistor 9:sanitizers 10:paths 11:old"
+want_list G5 "1:inputs 2:build 3:unit 4:pi 5:ckpt 6:run 7:compare 8:fuzz 9:sanitizers 10:paths 11:old"
+want_list G6 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:sanitizers 8:paths 9:old"
+want_list G7 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:fuzz 8:sanitizers 9:paths 10:old"
 want_list GCH "1:qemu 2:pc 3:image 4:run 5:identity 6:opcounts 7:paths 8:old"
 
-# 6, 7: all --dry-run prints one stage line per entry of the tables (53: G0 10, G1 9, G2 7, G3 8, G4 11, GCH 8), one gate line per gate (6), and
-# ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
+# 6, 7: all --dry-run prints one stage line per entry of the tables (83: G0 10, G1 9, G2 7, G3 8, G4 11, G5 11, G6 9, G7 10, GCH 8), one gate line
+# per gate (9), and ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
 dry all
 c=$(printf '%s\n' "$OUT" | grep -c '^=== stage ')
 want_c=$(bash -c '. host/tools/kc_gate/lib.sh; t=0; for g in $KC_GATES; do v=KC_STAGES_$g; t=$((t + $(echo ${!v} | wc -w))); done; echo $t')
-[ "$want_c" -eq 53 ] || die "the tables of lib.sh hold $want_c stages, want 53"
+[ "$want_c" -eq 83 ] || die "the tables of lib.sh hold $want_c stages, want 83"
 [ "$c" -eq "$want_c" ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want $want_c"; }
 c=$(printf '%s\n' "$OUT" | grep -c '^=== gate ')
-[ "$c" -eq 6 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 6"; }
+[ "$c" -eq 9 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 9"; }
 pass
 expect "all --dry-run last line" "gate: dry run, nothing executed" 0
 
@@ -93,8 +96,8 @@ printf '%s\n' "$OUT" | grep -q -e '--name s2-p1-old' || { printf '%s\n' "$OUT" >
 pass
 
 # 10: an unknown gate exits 2
-OUT=$($GATE G9 --dry-run 2>&1); RC=$?
-[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G9: exit $RC, want 2"; }
+OUT=$($GATE G99 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G99: exit $RC, want 2"; }
 pass
 
 # 53 (GM5): GATE_TOOLS and GCH_FW_DIR are printed like the KC_ variables, and only when set
@@ -206,11 +209,12 @@ g1_check() {  # called only inside $( ), so that g1.sh's variables and functions
 	cp "$R/can/rec-cpp.stdout" "$R/can/rec-ref.stdout"
 	g1_recorded_compare "$REC" "$LIBM" "$EXTRA"
 }
-all7="pow2 pow3 sum round log exp mathpow"
-OUT=$(EXTRA="" g1_check $all7 2>&1)                                   # a positive control: all seven kinds
-[ "$(printf '%s\n' "$OUT" | grep -c ' n=2 \[ok\]$')" -eq 7 ] || { printf '%s\n' "$OUT" >&2; die "g1 recorded: all seven kinds present did not print seven 'n=2 [ok]' lines"; }
-printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=6 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: no sse2 'n=6 [ok]' line for all seven kinds"; }
-printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g1 recorded: a FAIL with all seven kinds present"; }
+# all7 is the live kind list of g1.sh (plan 3 T0.12: num extends G1_REC_KINDS after HO-0, so no pin here spells its length); the name stays
+all7=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g1.sh; echo $G1_REC_KINDS')
+OUT=$(EXTRA="" g1_check $all7 2>&1)                                   # a positive control: every kind of G1_REC_KINDS
+[ "$(printf '%s\n' "$OUT" | grep -c ' n=2 \[ok\]$')" -eq $(echo $all7 | wc -w) ] || { printf '%s\n' "$OUT" >&2; die "g1 recorded: all $(echo $all7 | wc -w) kinds present did not print $(echo $all7 | wc -w) 'n=2 [ok]' lines"; }
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=6 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: no sse2 'n=6 [ok]' line for all $(echo $all7 | wc -w) kinds"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g1 recorded: a FAIL with all $(echo $all7 | wc -w) kinds present"; }
 OUT=$(EXTRA="pow2 sum round" g1_check pow2 pow3 sum round log mathpow 2>&1)   # no exp record, and the caller names only the weak kinds
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded exp n=0 [FAIL: no recorded exp input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: a missing exp kind was not a FAIL"; }
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=4 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: the sse2 line of the log and mathpow records is not 'n=4 [ok]'"; }
@@ -379,14 +383,14 @@ pass
 for pin in 'G0_EXPECT=$KC_CORPUS_N' '$KC_REF_TEST_FILES_N' '$KC_NEG_N'; do
 	grep -Fq -e "$pin" host/tools/kc_gate/g0.sh || die "g0.sh does not read $pin"
 done
-for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=12 KC_NEG_N=42; do
+for line in KC_CORPUS_N=74 KC_REF_TEST_FILES_N=15 KC_NEG_N=45; do
 	grep -qx -e "$line" host/tools/kc_gate/lib.sh || die "lib.sh lacks the line $line"
 done
 pass
 
 # 41: the usage line of a bare kc_gate.sh is built from the tables and exits 2; an unknown track is a usage error (exit 2); --track p3 gives the s2-p3- prefix
 OUT=$($GATE 2>&1); RC=$?
-expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
+expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|G5|G6|G7|GCH|all [--track p0|p1|p2|p3|p4|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
 OUT=$($GATE G0 --track p9 --dry-run 2>&1); RC=$?
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--track p9: exit $RC, want 2"; }
 printf '%s\n' "$OUT" | grep -q "^kc_gate: unknown track 'p9'" || { printf '%s\n' "$OUT" >&2; die "--track p9: message missing"; }
@@ -395,15 +399,54 @@ dry G0 --track p3
 printf '%s\n' "$OUT" | grep -q -e '--name s2-p3-old' || { printf '%s\n' "$OUT" >&2; die "--track p3 prints no command with --name s2-p3-old"; }
 pass
 
-# 42: the track table: KC_TRACKS holds the six tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
-[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
-for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-; do
+# 42: the track table: KC_TRACKS holds the seven tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p4:s2-p4- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
+for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p4:s2-p4- p10:s2-p10- m:s2-m-; do
 	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_track_prefix ${tp%%:*}")" = "${tp#*:}" ] || die "kc_track_prefix ${tp%%:*} does not print ${tp#*:}"
 done
 OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_track_prefix p9'); RC=$?
 { [ "$RC" -eq 1 ] && [ -z "$OUT" ]; } || die "kc_track_prefix p9: exit $RC, output '$OUT'"
 [ "$(bash -c '. host/tools/kc_gate/lib.sh; kc_gate_script G4')" = g4.sh ] || die "kc_gate_script G4 is not g4.sh"
+for g in 5 6 7; do
+	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script G$g")" = "g$g.sh" ] || die "kc_gate_script G$g is not g$g.sh"
+done
 pass
+
+# plan 3 T0.12 (contract 8.4, Changes 79, 118): kc_hand_off_present: a fixture repository with and without the commit, and the whole-line rule
+HO=$T/ho; git init -q "$HO"; git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m x
+hop() { (cd "$HO" && bash -c "set -uo pipefail; . $ROOT/host/tools/kc_gate/lib.sh; kc_hand_off_present $1"); }   # pipefail as kc_gate.sh runs it
+hop HO-A && die "HO-A present in an empty history"
+git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m 'kc: hand-off HO-A'
+hop HO-A || die "HO-A not found"; hop HO-B && die "HO-B found"
+git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m 'Merge of kc: hand-off HO-B'
+hop HO-B && die "a subject that only contains the line matched"; pass
+# the SIGPIPE case (a `grep -q` at the first match kills git, and under pipefail the pipeline returns 141): a long history, the subject on top and at the bottom
+HL=$T/hol; git init -q "$HL"; gc() { git -C "$HL" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty "$@"; }
+PAD=$(printf '%0220d' 0)   # a 220-character filler: 600 subjects are about 140 KB of `git log --format=%s`, over twice the 64 KiB pipe buffer, so git is still writing when `grep -q` exits
+gc -m 'kc: hand-off HO-A'; for i in $(seq 600); do gc -m "filler commit $i $PAD"; done   # HO-A at the bottom
+HO=$HL; hop HO-A || die "HO-A at the bottom of 601 commits not found"; pass
+gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported absent (SIGPIPE under pipefail)"; hop HO-B || die "second run"; hop HO-A || die "HO-A below 601 commits not found"; pass
+
+# plan 3 T0.12 (contract 8.1, 8.4, 9 T0.12, Changes 7, 80): the stub scripts g5.sh, g6.sh and g7.sh of the REAL scripts directory. On a branch every
+# stage but paths and old is a partial note ("g<n> <stage> partial (needs the gate track) [ok]"), so the verdict is PASS (partial: <those stages>);
+# the merged tree accepts no partial, so stage 1 fails; a --dry-run off a branch passes every stage (the DRY line of each stub, F01).
+g5678_stubs() {  # gate partial-list
+	local g=$1 p=$2 s
+	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 $GATE "$g" --track p4 --branch 2>&1); RC=$?
+	SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"
+	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
+	for s in ${p//,/}; do
+		printf '%s\n' "$OUT" | grep -qxF "g${g#G} $s partial (needs the gate track) [ok]" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no stub line for $s"; }
+	done
+	OUT=$($GATE "$g" --track m --only 1 2>&1); RC=$?; SUF=
+	expect "$g --track m --only 1 over the stubs" "GATE $g: FAIL (inputs)" 1
+	OUT=$($GATE "$g" --dry-run 2>&1); RC=$?
+	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
+	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
+}
+g5678_stubs G5 "inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers"
+g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
+g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
 # 43: no gate script holds a corpus literal in code (27 or 28): comment-only lines are exempt, and the two "--time 28" lines are minutes
 out=$(grep -nE '\b(27|28)\b' host/tools/kc_gate/g?.sh host/tools/kc_gate/gchip.sh | grep -vE -e '--time 28' -e ':[0-9]+:[[:space:]]*#')
@@ -420,32 +463,32 @@ mkcorpus() {  # dir count [extra line]: a fixture host/test/kc/refs.sha256 with 
 	[ -z "${3:-}" ] || echo "$3" >> "$d/host/test/kc/refs.sha256"
 }
 cc() { OUT=$(cd "$1" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; kc_corpus_check inputs' "$ROOT" 2>&1); RC=$?; }
-mkcorpus "$T/cc32" 32
-cc "$T/cc32"
-[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 32 keys: exit $RC, '$OUT'"
+mkcorpus "$T/cc74" 74
+cc "$T/cc74"
+[ "$OUT" = "inputs refs.sha256 holds 74 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 74 keys: exit $RC, '$OUT'"
 pass
-mkcorpus "$T/cc33" 33
-cc "$T/cc33"
-[ "$OUT" = "inputs refs.sha256 [FAIL: 33 scenario keys in refs.sha256, expected 32]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 33 keys: exit $RC, '$OUT'"
+mkcorpus "$T/cc75" 75
+cc "$T/cc75"
+[ "$OUT" = "inputs refs.sha256 [FAIL: 75 scenario keys in refs.sha256, expected 74]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 75 keys: exit $RC, '$OUT'"
 pass
-# a key of another extension does not count (a .gcode key next to 32 scenario keys), and the call is silent about nothing else
-mkcorpus "$T/cc32g" 32 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
-cc "$T/cc32g"
-[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
+# a key of another extension does not count (a .gcode key next to 74 scenario keys), and the call is silent about nothing else
+mkcorpus "$T/cc74g" 74 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
+cc "$T/cc74g"
+[ "$OUT" = "inputs refs.sha256 holds 74 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
 pass
 
-# 47: G1 stage 5 reads KC_CORPUS_N: with 33 and a kc_run that reports 32 jobs the stage says "not 33 ok" (the old script printed 28 whatever the table said)
+# 47: G1 stage 5 reads KC_CORPUS_N: with 75 and a kc_run that reports 74 jobs the stage says "not 75 ok" (the old script printed 28 whatever the table said)
 g1_n() {
 	local R=$T/g1n
 	mkdir -p "$R"
-	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=33
+	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=75
 	mkdir -p "$LOG"
 	. host/tools/kc_gate/g1.sh
-	kc_run() { echo "kc_ref_all: 32 ok, 0 failed, 1 s"; }
+	kc_run() { echo "kc_ref_all: 74 ok, 0 failed, 1 s"; }
 	stage_G1_recorded
 }
 OUT=$(g1_n 2>&1)
-printf '%s\n' "$OUT" | grep -qF 'not 33 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=33 and 32 ok: no 'not 33 ok]' text"; }
+printf '%s\n' "$OUT" | grep -qF 'not 75 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=75 and 74 ok: no 'not 75 ok]' text"; }
 pass
 
 # 48-50: kc_manifest_unchecked: the number of unchecked keys of a "manifest: ok" line, 0 when none, 1 when some, 2 for any other text (a text filter)
@@ -461,7 +504,8 @@ mu "manifest: FAIL (2 problems)"
 pass
 
 # 51: G0 stage 1 accepts the manifest line "ok" only with 0 unchecked keys (kc_manifest_unchecked) and prints the corpus line of kc_corpus_check; the
-# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real
+# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real; kc_corpus_check reads
+# a fixture refs.sha256 with <id count> scenario keys (mkcorpus), not the committed one, whose keys follow the corpus only after the re-key (T0.13)
 g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs for a canned job output
 	local R=$T/g0in
 	LOG=$R/log GP=zz- DRY=0
@@ -470,6 +514,9 @@ g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs fo
 	. host/tools/kc_gate/g0.sh
 	bash() { echo "setup_inputs: ok (1 inputs)"; }
 	g0_nj() { { echo manifest-begin; echo "$MLINE"; echo "manifest rc=0"; echo manifest-end; echo ids-begin; seq 1 "$NIDS"; echo ids-end; } > "$LOG/${GP}g0-inputs.out"; }
+	rm -rf "$R/root"
+	mkcorpus "$R/root" "$NIDS"
+	cd "$R/root" || return 1
 	stage_G0_inputs
 }
 OUT=$(MLINE="manifest: ok (450 keys checked, 0 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
@@ -483,7 +530,7 @@ pass
 
 # 52 (GM6): GATE all with a fixture script per gate: the PASS line of all carries the same test-knob suffix as the PASS lines of the gates (a dry run has none)
 mkdir "$T/fall"
-for g in G0 G1 G2 G3 G4 GCH; do
+for g in $(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_GATES'); do   # every gate of the table (plan 3 T0.12: nine)
 	f=$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script $g")
 	for s in $(bash -c ". host/tools/kc_gate/lib.sh; v=KC_STAGES_$g; echo \${!v}"); do
 		case $s in paths|old) ;; *) echo "stage_${g}_$s() { echo \"x [ok]\"; }" ;; esac
@@ -834,7 +881,7 @@ printf '%s\n' "$OUT" | grep -qx "GATE G0: PASS$KSUF" && printf '%s\n' "$OUT" | g
 pass
 # a usage or argument error exits before the reap
 : > "$GL"
-for a in "G9" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
+for a in "G99" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
 	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$FR $GATE $a 2>&1); RC=$?
 	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh $a: exit $RC, want 2"; }
 done
@@ -872,12 +919,12 @@ want_out "g0_verdict_last dict" "g0 selftest test_gen_dict.py: OK [ok]" g0call g
 want_out "g0_verdict_last cc_check" "g0 selftest cc_check tests: ok (4 cases) [ok]" g0call g0_verdict_last "cc_check tests" "$T/v.cc" "cc_check tests: ok (4 cases)"
 want_out "g0_verdict_last failing last line" "g0 selftest test_gen_dict.py [FAIL: last line 'FAILED (failures=1)']" g0call g0_verdict_last test_gen_dict.py "$T/v.bad" OK
 want_out "g0_verdict_last wrong line" "g0 selftest cc_check tests [FAIL: last line 'paths lint tests: ok (7 checks)']" g0call g0_verdict_last "cc_check tests" "$T/v.pl" "cc_check tests: ok (4 cases)"
-printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests \n' > "$T/v.exe"
+printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests kc_p4_tests \n' > "$T/v.exe"
 printf 'test-exes: kc_t0_tests kc_zz_tests\n' > "$T/v.exe.zz"
 printf 'test-exes: \n' > "$T/v.exe.empty"
 printf 'x\ny\n' > "$T/v.exe.none"
-printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests\n' > "$T/v.exe.nop3"
-want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
+printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p4_tests\n' > "$T/v.exe.nop3"
+want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests kc_p4_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
 want_out "g0_exes_verdict unknown name" "g0 selftest test executables [FAIL: kc_zz_tests is named by no gate]" g0call g0_exes_verdict "$T/v.exe.zz"
 want_out "g0_exes_verdict no name" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.empty"
 want_out "g0_exes_verdict no line" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.none"
@@ -912,6 +959,7 @@ want_out "g3_vp_features an empty file" "cpp vpoll [FAIL: no feature counts]" g3
 g4_t() {
 	mkdir -p "$T/g4log"
 	(
+		set -uo pipefail
 		LOG=$T/g4log GP=zz- DRY=0 BRANCH=0
 		. host/tools/kc_gate/lib.sh
 		. host/tools/kc_gate/g4.sh
@@ -936,6 +984,7 @@ g4b() {
 	shift
 	mkdir -p "$T/g4log"
 	(
+		set -uo pipefail
 		LOG=$T/g4log GP=zz- DRY=0 BRANCH=1
 		. host/tools/kc_gate/lib.sh
 		. host/tools/kc_gate/g4.sh
@@ -1215,6 +1264,7 @@ cp "$T/sr.ok" "$G4CAN/sanrun.lines"
 } > "$G4CAN/unit.lines"
 g4k() {
 	(
+		set -uo pipefail
 		LOG=$T/g4klog GP=zz- DRY=0 BRANCH=0
 		rm -rf "$LOG"; mkdir -p "$LOG"
 		. host/tools/kc_gate/lib.sh
@@ -1432,8 +1482,16 @@ g4cmw "an id that is neither" "$G4CM_PASS
 $G4CM_C00B
 g4 compare c00 [ok]
 ${G4CM_M01B}
-g4 compare x99 [FAIL: x99 is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]
+g4 compare x99 [FAIL: x99 is neither a one-MCU (m, h or p ids) nor a two-MCU (c00-c04, w1*) scenario]
 g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk x99 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# an h and a p id are one-MCU scenarios (plan 3 T0.8): they pass with the one-MCU verdict
+for i in h01 p01; do
+	printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk "$i" "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")" > "$T/cm.$i"
+	G4T_N=1 g4w "compare $i" "$G4CM_PASS
+$G4CM_M01B
+g4 compare $i [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.$i"
+done
 # an id with a dot, and the variants of w1 (two MCUs)
 printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1_gap0.02 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.dot"
 G4T_N=1 g4w "compare an id with a dot" "$G4CM_PASS
@@ -1445,15 +1503,18 @@ G4T_N=1 g4w "compare w1" "$G4CM_PASS
 $G4CM_C00B
 g4 compare w1 [ok]
 g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.w1"
-# the one-MCU and two-MCU classes of contract 8.2 row 6: 12 and 20 of the 32 ids
+# the one-MCU and two-MCU classes of contract 8.2 row 6 (plan 3 8.5): 12 and 62 of the 74 ids
 mc=0; tc=0; oc=0
-for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20; do
+for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 \
+	m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20 \
+	m21 m22 m23 m24 m25 m26 m27 m28 m29 m30 m31 m32 m33 m34 m35 m36 m37 m38 m39 m40 \
+	h01 h02 h03 h04 h05 h06 h07 h08 h09 h10 p01 p02 p03 p04 p05 p06 p07 p08 p09 p10 p11 p12; do
 	g4_t g4_cmp_two "$i"; r=$?
 	case $r in 0) tc=$((tc + 1)) ;; 1) oc=$((oc + 1)) ;; *) mc=$((mc + 1)) ;; esac
 done
-[ "$tc $oc $mc" = "12 20 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 20 0'"
+[ "$tc $oc $mc" = "12 62 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 62 0'"
 pass
-for i in c05 m1 m001 x w2 w; do
+for i in c05 m1 m001 x w2 w h1 p001 h00x; do
 	g4_t g4_cmp_two "$i"; [ $? -eq 2 ] || die "g4 compare: id $i is neither one-MCU nor two-MCU"
 done
 pass
@@ -1893,4 +1954,183 @@ case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_t
 pass
 sh -n host/tools/kc_gate/g4_therm.sh || die "g4_therm.sh: sh -n"
 pass
+
+# plan 3 T0.9 (contract 5.6, Changes 11): kc_fuzz_dropped_check <family> <n> <sha256> of lib.sh against the drop pins of the screen. The pinned
+# n and sha (T0.9: both families dropped no seed, so --list-dropped prints nothing: 0 lines, the sha256 of the empty input) pass; n plus one or
+# another sha fails with the contract line and return 1, per family.
+fdc() { OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_fuzz_dropped_check "$@"' _ "$@" 2>&1); RC=$?; }
+FD_SHA0=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+FD_SHA1=$(printf '1\n' | sha256sum | cut -d' ' -f1)   # a --list-dropped output of the one seed 1
+for fam in moves surf; do
+	fdc "$fam" 0 "$FD_SHA0"
+	{ [ "$OUT" = "fuzz $fam dropped seeds equal the pin [ok]" ] && [ "$RC" -eq 0 ]; } || die "kc_fuzz_dropped_check $fam with the pin: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 1 "$FD_SHA0"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with n plus one: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 0 "$FD_SHA1"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with another sha: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 1 "$FD_SHA1"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with one seed more: exit $RC, '$OUT'"
+	pass
+done
+
+# plan 3 T0.10 (contract 8.5 g0.sh row, 5.5, Changes 13): the two g0.sh edits. (a) The dry run of G0 stage 4 plans three screening jobs m, hp, cw
+# (names, selectors, --cpus 4 --time 25 each, RESET='1' in the first only).
+OUT=$(LOG=$T/g0real GP=zz- DRY=1 bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; mkdir -p "$LOG"; stage_G0_real' 2>&1)
+got=$(printf '%s\n' "$OUT" | sed -n 's/^+ .* --name \(zz-g0-real-[a-z]*\) .*/\1/p' | paste -sd' ')
+[ "$got" = "zz-g0-real-m zz-g0-real-hp zz-g0-real-cw" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: screening jobs '$got'"; }
+[ "$(printf '%s\n' "$OUT" | grep -c -e '^+ .* --name zz-g0-real-[a-z]* --cpus 4 --time 25 -- ')" -eq 3 ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: a screening job without --cpus 4 --time 25"; }
+pass
+got=$(printf '%s\n' "$OUT" | grep '^SEL=' | paste -sd' ')
+[ "$got" = "SEL='^m[0-9]' SEL='^[hp][0-9]' SEL='-v ^[mhp][0-9]'" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: selectors '$got'"; }
+got=$(printf '%s\n' "$OUT" | grep '^RESET=' | paste -sd' ')
+[ "$got" = "RESET='1' RESET='' RESET=''" ] || { printf '%s\n' "$OUT" >&2; die "G0 stage 4 dry run: RESET lines '$got'"; }
+pass
+
+# (b) g0_sens_judge <variant> <log>, the stage 7 verdict loop, over a canned job log; and the sandbox text of stage 7 (the script g0_sens_one hands
+# to kc_noble.sh, with bash replaced by a stub that prints its arguments) holds the numexcl call of g0h.py
+sj() { bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; g0_sens_judge "$@"' _ "$@" 2>&1; }
+mkdir -p "$T/sj"
+printf '%s\n' sens-begin 'sens fma w1 run=0 cmp=1 excluded' 'sens fma m05 run=0 cmp=1 accepted' 'sensdetail fma m05 last line of the m05 log' \
+	'sens fma m01 run=0 cmp=0 accepted' 'sens fma w1_cost2 run=0 cmp=0 excluded' 'sens pow2mul m02 run=0 cmp=1 accepted' sens-end > "$T/sj/fma.out"
+got=$(sj fma "$T/sj/fma.out")
+[ "$got" = "sensitivity w1 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]
+    m05 last line of the m05 log
+sensitivity m05 fma [FAIL: fma differs (run=0 cmp=1) from base on m05 (accepted)]
+sensitivity m01 fma equals base [ok]
+sensitivity w1_cost2 fma equals base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "g0_sens_judge: the verdict lines of a canned fma log"; }
+pass
+OUT=$(LOG=$T/sj GP=zz- bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; bash() { printf "%s\n" "$@"; }; g0_sens_one fma; cat "$LOG/zz-g0-sens-fma.out"' 2>&1)
+printf '%s\n' "$OUT" | grep -q -e '^--name$' || { printf '%s\n' "$OUT" >&2; die "g0_sens_one: the bash stub saw no kc_noble.sh call"; }
+printf '%s\n' "$OUT" | grep -qF -e 'python $KC_WORK/g0h.py numexcl host/test/kc/acceptance.json' || { printf '%s\n' "$OUT" >&2; die "g0_sens_one: the sandbox script has no numexcl call"; }
+pass
+# the verdict part of the stage 7 sandbox text (from the committed summary on) runs under sh with canned stand-ins for its two Python calls and ids:
+# an id that numexcl lists is excluded although its committed word is accepted, and g0_sens_judge then prints it as informational; without the
+# listing the same difference fails. Nothing before that line runs (no reference, no job).
+SENS_TAIL=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g0.sh; printf "%s" "$G0_SENS"' | sed -n '/screen.py summarize --committed/,$p')
+[ -n "$SENS_TAIL" ] || die "G0_SENS: no committed summary line"
+sens_tail() {  # <ids numexcl lists>: the verdict lines of the canned stage 7 tail for variant fma
+	local K=$T/sj/kw
+	rm -rf "$K" && mkdir -p "$K/out"
+	printf 'm01 run=0 cmp=0\n' > "$K/out/sens-m01.res"
+	printf 'p05 run=0 cmp=1\n' > "$K/out/sens-p05.res"
+	printf 'w1_cost2 run=0 cmp=1\n' > "$K/out/sens-w1_cost2.res"
+	printf 'p05 differs\n' > "$K/out/sens-p05.txt"
+	NE=$1 KC_WORK=$K V=fma sh -c 'python() { case $1 in host/tools/kc_ref/screen.py) printf "committed m01 accepted\ncommitted p05 accepted\ncommitted w1_cost2 excluded\n" ;;
+		$KC_WORK/g0h.py) [ "$2" = numexcl ] && [ "$3" = host/test/kc/acceptance.json ] && printf "%s" "$NE" ;; *) echo "unexpected python $*" >&2; return 9 ;; esac; }
+		ids() { printf "m01\np05\nw1_cost2\n"; }
+		'"$SENS_TAIL" > "$K/fma.out" 2>&1
+	sj fma "$K/fma.out"
+}
+got=$(sens_tail 'p05
+')
+[ "$got" = "sensitivity m01 fma equals base [ok]
+sensitivity p05 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]
+sensitivity w1_cost2 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "stage 7 tail: an id with numeric_exclusion is not informational"; }
+pass
+got=$(sens_tail '')
+[ "$got" = "sensitivity m01 fma equals base [ok]
+    p05 p05 differs
+sensitivity p05 fma [FAIL: fma differs (run=0 cmp=1) from base on p05 (accepted)]
+sensitivity w1_cost2 fma differs (run=0 cmp=1) from base (excluded, informational) [ok]" ] || { printf '%s\n' "$got" >&2; die "stage 7 tail: an id without numeric_exclusion that differs does not fail"; }
+pass
+
+# (c) g0_acc_compare <acc dir>, the stage 4 acceptance comparison, over canned acc-job output for the corpus ids (cwd: a root whose
+# host/test/kc/acceptance.json exists, so the compare path runs). The committed lines come from "accepted" only, so p05 (which may carry a
+# numeric_exclusion note) is accepted on both sides: equal words pass; one differing word fails and names the id.
+acc_chk() {  # <committed word of p05>: the lines and the status of g0_acc_compare
+	local R=$T/acc id w
+	rm -rf "$R" && mkdir -p "$R/a" "$R/root/host/test/kc"
+	echo '{}' > "$R/root/host/test/kc/acceptance.json"
+	printf '%s\n' "$IDS" > "$R/a/ids.txt"
+	for id in $IDS; do
+		w=accepted; [ "$id" = w1_cost2 ] && w=excluded
+		echo "acceptance $id $w [ok]" >> "$R/a/acc.lines"
+		[ "$id" = p05 ] && w=$1
+		echo "committed $id $w" >> "$R/a/committed.lines"
+	done
+	(cd "$R/root" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; . "$0/host/tools/kc_gate/g0.sh"; g0_acc_compare "$1"' "$ROOT" "$R/a" 2>&1)
+}
+OUT=$(acc_chk accepted)
+printf '%s\n' "$OUT" | grep -qxF "real committed acceptance.json verdicts equal this run's [ok]" || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: equal verdict words do not pass"; }
+[ "$(printf '%s\n' "$OUT" | grep -c '^acceptance .* \[ok\]$')" -eq "$NEXP" ] || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: not $NEXP acceptance lines"; }
+printf '%s\n' "$OUT" | grep -qxF 'acceptance p05 accepted [ok]' || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: no p05 line"; }
+printf '%s\n' "$OUT" | grep -qxF 'real w1 accepted [ok]' || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: no w1 line"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: a FAIL with equal verdict words"; }
+pass
+OUT=$(acc_chk excluded; echo "rc=$?")
+[ "$OUT" = "real acceptance [FAIL: acceptance verdict differs: p05]
+rc=1" ] || { printf '%s\n' "$OUT" >&2; die "g0_acc_compare: a differing verdict word of p05"; }
+pass
+
+# (d) g2_judge_cmp <job output> <min> <m ids...>, the G2 stage 2 comparison table (contract Changes 147), over canned compare-job output for W1,
+# m01 (class S in its reference: path (a), as before) and m21 (no class S in its reference: path (b) accepts it only when the replay holds none
+# either and then judges the non-S classes; path (c) fails it when the replay holds some). The counts are invented; the line shapes are the job's.
+G2JC_W1=$'rpi w1 m2_lines=2 m_lines=9000 ref_m2=yes\nnorm w1 rc=0\nmeta w1 C=40 S=5124 T7=135 T10=10 T13=10\nscount w1 ref=5124 got=5124
+cmpS w1 rc=0\ncmpS-line w1 kc_cmp m S  5124/5124 [ok]\ncmpS-line w1 kc_cmp: PASS channels=m classes=S\ncmpN w1 rc=0 classes=C,T7,T10,T13
+cmpN-line w1 kc_cmp m C  40/40 [ok]\ncmpN-line w1 kc_cmp m T7  135/135 [ok]\ncmpN-line w1 kc_cmp m T10  10/10 [ok]\ncmpN-line w1 kc_cmp m T13  10/10 [ok]
+cmpN-line w1 kc_cmp: PASS channels=m classes=C,T7,T10,T13\ncmpM2 w1 rc=0\ncmpM2-line w1 kc_cmp m2 C  2/2 [ok]\ncmpM2-line w1 kc_cmp: PASS channels=m2'
+G2JC_W1OK="g2 replay w1 kc_cmp m S 5124/5124, kc_cmp: PASS [ok]
+g2 replay w1 non-S records compared=195
+g2 replay w1 kc_cmp m T7 135/135, T10 10/10, T13 10/10 (pass-through of Python-sent T messages) [ok]
+g2 replay w1 classes C,T7,T10,T13 --p1-only: 4 class lines, kc_cmp: PASS [ok]
+g2 replay w1 rpi guard records: 2 moved from the replay's m.jsonl to m2.jsonl, kc_cmp m2 2/2 and rule P6 [ok]"
+G2JC_M01=$'norm m01 rc=0\nmeta m01 C=21 S=180\nscount m01 ref=180 got=180\ncmpS m01 rc=0\ncmpS-line m01 kc_cmp m S  180/180 [ok]
+cmpS-line m01 kc_cmp: PASS channels=m classes=S\ncmpN m01 rc=0 classes=C\ncmpN-line m01 kc_cmp m C  21/21 [ok]\ncmpN-line m01 kc_cmp: PASS channels=m classes=C'
+G2JC_M01OK="g2 replay m01 kc_cmp m S 180/180, kc_cmp: PASS [ok]
+g2 replay m01 non-S records compared=21
+g2 replay m01 classes C --p1-only: 1 class lines, kc_cmp: PASS [ok]"
+# m21 with the scount line given as the argument (the job runs no class-S compare when the reference holds none)
+g2jc_m21() { printf 'norm m21 rc=0\nmeta m21 C=21\n%s\ncmpN m21 rc=%s classes=C\ncmpN-line m21 kc_cmp m C  21/21 [ok]\ncmpN-line m21 kc_cmp: PASS channels=m classes=C\n' "$1" "${2:-0}"; }
+# g2jc <what> <wanted output> <m21 block> [<W1 block>]: the judge over W1, m01 and the given m21 block, minimum 2
+g2jc() {
+	local got
+	printf '%s\n%s\n%s\n' "${4:-$G2JC_W1}" "$G2JC_M01" "$3" > "$T/g2jc.out"
+	got=$( (BRANCH=0; . host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g2.sh; g2_judge_cmp "$T/g2jc.out" 2 m01 m21) 2>&1)
+	[ "$got" = "$2" ] || { printf '%s\n' "$got" >&2; die "g2_judge_cmp $1"; }
+	pass
+}
+G2JC_M21NS="g2 replay m21 non-S records compared=21
+g2 replay m21 classes C --p1-only: 1 class lines, kc_cmp: PASS [ok]"
+# (b): no class S on either side, then the non-S classes as today; m21 counts toward the M-class tapes compared
+g2jc "(b) no class S on either side" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+$G2JC_M21NS
+g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')"
+# (b) still judges the non-S classes: a failing class-C compare fails the id, which then does not count
+g2jc "(b) then a failing non-S compare" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+    cmpN-line m21 kc_cmp m C  21/21 [ok]
+    cmpN-line m21 kc_cmp: PASS channels=m classes=C
+g2 replay m21 non-S [FAIL: kc_cmp --classes C --p1-only: 'cmpN m21 rc=1 classes=C']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=0' 1)"
+# (c): the reference holds no class S, the replay holds 3 records of it
+g2jc "(c) class S in the replay alone" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: the replay has 3 class-S records, the reference none]
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=3')"
+# a reference without class S but no readable replay count is not (b)
+g2jc "no replay count" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: no class-S count of the replay: 'scount m21 ref=0 got=']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=0 got=')"
+# (a) as before: a reference with class S needs the class-S compare, so a missing one fails (no scount line at all takes this path too)
+g2jc "(a) class S in the reference and no class-S compare" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: kc_cmp --classes S: 'no line']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'scount m21 ref=7 got=0')"
+g2jc "(a) without an scount line" "$G2JC_W1OK
+$G2JC_M01OK
+g2 replay m21 S [FAIL: kc_cmp --classes S: 'no line']
+g2 replay M-class tapes compared 1 of 2 [FAIL: a tape above did not compare]" "$(g2jc_m21 'meta-only m21')"
+# W1 always takes path (a): its reference holds 5124 class-S records and its judge checks that number
+g2jc "W1 without class S is not (b)" "g2 replay w1 S [FAIL: kc_cmp --classes S: 'no line']
+$G2JC_M01OK
+g2 replay m21 S: none in the reference or the replay [ok]
+$G2JC_M21NS
+g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')" "$(printf '%s\n' "$G2JC_W1" | grep -v '^cmpS' | sed 's/^scount w1 .*/scount w1 ref=0 got=0/')"
 echo "gate tests: ok ($n checks)"

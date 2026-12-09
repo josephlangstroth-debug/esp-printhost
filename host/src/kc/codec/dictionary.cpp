@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <stdexcept>
 
 namespace ph::kc {
 namespace {
@@ -264,5 +265,14 @@ const std::map<std::string, int64_t, std::less<>>* Dictionary::enumeration(std::
     auto e = enums_.find(enum_name);
     return e == enums_.end() ? nullptr : &e->second.by_key;
 }
+
+// ---- plan 3 (contract 4.13; mcu): stubs of T0.7. ph_kc_codec does not link ph_kc_core (kc_p1_tests, kc_replay and kc_digest link the codec alone), so
+// they throw std::logic_error with the site text, not NotPortedError ----
+
+// msgproto.get_constants()
+const std::vector<DictConstant>& Dictionary::typed_constants() const { throw std::logic_error("MessageParser.get_constants: plan 3"); }
+
+// msgproto.get_version_info()[1]
+const std::string& Dictionary::build_versions() const { throw std::logic_error("MessageParser.get_version_info: plan 3"); }
 
 }  // namespace ph::kc

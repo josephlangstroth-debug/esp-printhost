@@ -3,6 +3,7 @@
 // object of a double, and the value encoding V of hooks._v.
 #include <ph/kc/chan_json.h>
 #include <ph/kc/chan_m.h>
+#include <ph/kc/errors.h>
 #include <cstdint>
 
 namespace ph::kc::chan {
@@ -78,5 +79,8 @@ void json_pyval(std::string& out, const PyVal& v) {
             break;
     }
 }
+
+// plan 3 (contract 4.8; wrt): the status encoder; a NotPortedError stub of T0.7
+void json_status(std::string&, const StatusVal&, bool) { throw NotPortedError("chan.json_status", 3); }
 
 }  // namespace ph::kc::chan

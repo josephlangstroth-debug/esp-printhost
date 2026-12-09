@@ -3,15 +3,19 @@
 // accessors, get_position, set_extruder, the flush chain and the step-generator and look-ahead registrations run in the config phase and are real; move,
 // _flush_handler, _handle_shutdown and the four command bodies run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
 // through this header, so every accessor a test names is public here.
+// Plan 3 (contract 4.17, mva): the run-phase declarations; every new function is a NotPortedError stub of T0.7 until its owner implements it (the DummyExtruder
+// overrides are defined in extruder.cpp, mve's file; the LookAheadQueue additions in lookahead.cpp).
 #pragma once
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 #include <ph/kc/chelper.h>
 #include <ph/kc/config.h>
+#include <ph/kc/errors.h>
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
@@ -30,6 +34,7 @@ inline constexpr double MIN_KIN_TIME = 0.100;
 inline constexpr double STEPCOMPRESS_FLUSH_TIME = 0.050;
 inline constexpr double SDS_CHECK_TIME = 0.001;   // step+dir+step filter in stepcompress.c
 inline constexpr double MOVE_HISTORY_EXPIRE = 30.;
+inline constexpr double BUFFER_TIME_LOW = 1.0, BGFLUSH_LOW_TIME = 0.200, BGFLUSH_BATCH_TIME = 0.200, BGFLUSH_EXTRA_TIME = 0.250, MOVE_BATCH_TIME = 0.500, DRIP_SEGMENT_TIME = 0.050, DRIP_TIME = 0.100;   // toolhead.py:193-206 (plan 3)
 
 // K/toolhead.py:14: the move of the look-ahead queue; plan 3 defines it. Only the pointer type exists here: the queue stays empty and the deleter never runs.
 struct Move;
@@ -47,8 +52,12 @@ public:
     LookAheadQueue& operator=(const LookAheadQueue&) = delete;
     void set_flush_time(double flush_time);       // toolhead.py:123-124
     Move* get_last() const;                       // :126-130: the last move, null when the queue is empty
-    void flush(bool lazy = false);                // :131-179: an empty queue only; a non-empty one is NotPortedError("LookAheadQueue.flush: plan 3")
+    void flush(bool lazy = false);                // :131-182: replaces the shell for a non-empty queue (plan 3); _process_moves of the flushed prefix
     double junction_flush() const { return junction_flush_; }
+    // ---- plan 3 (contract 4.17, mva; lookahead.cpp) ----
+    void reset();                                              // :122-124
+    void add_move(std::unique_ptr<Move, MoveDelete> move);     // :183-191
+    bool empty() const;
 
 private:
     ToolHeadImpl& toolhead_;
@@ -61,12 +70,21 @@ class MotionExtruder {
 public:
     virtual ~MotionExtruder() = default;
     virtual void update_move_time(double flush_time, double clear_history_time) = 0;   // extruder.py:290-291 and :99-100
+    // plan 3 (contract 4.17): the four below are NON-pure with a throwing default (the declaration rule of 4.11); `PrinterExtruder` and `DummyExtruder` override all four
+    virtual void check_move(Move&) { throw NotPortedError("MotionExtruder.check_move", 3); }                           // extruder.py:204-230 / DummyExtruder :290-291 (raises move.move_error("Extrude when no extruder present"))
+    virtual double calc_junction(const Move&, const Move&) { throw NotPortedError("MotionExtruder.calc_junction", 3); }   // :231-235 / dummy :296-297 (move.max_cruise_v2)
+    virtual void move(double, Move&) { throw NotPortedError("MotionExtruder.move", 3); }                              // :236-250 / dummy: not reachable (the dummy's check_move raises first), a KcError
+    virtual const std::string& get_name() const { throw NotPortedError("MotionExtruder.get_name", 3); }                // :196-197 / dummy "" (a reference to a function-local static empty string)
 };
 
-// K/kinematics/extruder.py:287-291: the extruder of a toolhead that has none (check_move, calc_junction and the getters belong to plan 3)
+// K/kinematics/extruder.py:287-303: the extruder of a toolhead that has none. Plan 3 (contract 4.17): the four overrides are DEFINED in extruder.cpp (mve's file)
 class DummyExtruder : public MotionExtruder {
 public:
     void update_move_time(double, double) override {}
+    void check_move(Move& move) override;
+    double calc_junction(const Move& prev_move, const Move& move) override;
+    void move(double print_time, Move& move) override;
+    const std::string& get_name() const override;
 };
 
 class ToolHeadImpl : public ToolHead, public MoveTransform {
@@ -86,10 +104,23 @@ public:
     double get_last_move_time() override;                                               // :378-384
     void register_lookahead_callback(std::function<void(double print_time)> cb) override;   // :600-605
     void register_step_generator(std::function<void(double flush_time)> sg) override;   // :590-591: real (CartKinematics calls it at construction)
+    // ---- ToolHead, plan 3 (contract 4.11, 4.17; mva): NotPortedError("ToolHead.<fn>", 3) stubs of T0.7 until mva ----
+    void dwell(double delay) override;                                                  // :491-494
+    void wait_moves() override;                                                         // :495-502
+    void set_position(const std::vector<double>& newpos, const std::vector<int>& homing_axes = {}) override;   // :460-467
+    void manual_move(const std::vector<std::optional<double>>& coord, double speed) override;                  // :484-490
+    void drip_move(const std::vector<double>& newpos, double speed, std::shared_ptr<Completion> drip_completion) override;   // :525-551
+    void note_mcu_movequeue_activity(double mq_time, bool set_step_gen_time = false) override;                 // :606-612
+    BusyInfo check_busy(double eventtime) override;                                     // :565-568
+    double get_print_time() const override;                                             // the attribute toolhead.print_time
+    std::vector<double> get_commanded_pos() const override;                             // the attribute toolhead.commanded_pos
+    std::string get_extruder_name() override;                                           // toolhead.get_extruder().get_name()
+    void limit_next_junction_speed(double speed);                                       // :468-471
+    StatusVal get_status(double eventtime) override;                                    // :569-582
 
-    // ---- MoveTransform ----
+    // ---- MoveTransform (and ToolHead::get_position: one override serves both) ----
     std::vector<double> get_position() override;                                        // toolhead.py:458-459: the commanded position
-    void move(const std::vector<double>& newpos, double speed) override;                // a shell: NotPortedError("ToolHead.move", 3)
+    void move(const std::vector<double>& newpos, double speed) override;                // :472-483; a shell until mva: NotPortedError("ToolHead.move", 3)
 
     // ---- accessors ----
     double max_velocity() const { return max_velocity_; }
@@ -148,6 +179,13 @@ private:
     void advance_flush_time(double flush_time);       // _advance_flush_time
     void calc_print_time();                           // _calc_print_time
     void flush_lookahead();                           // _flush_lookahead
+    // the private chain of the run phase (plan 3, contract 4.17; mva): NotPortedError("ToolHead.<_fn>", 3) stubs of T0.7
+    void advance_move_time(double next_print_time);   // _advance_move_time (:317-326)
+    void process_moves(const std::vector<Move*>& moves);   // _process_moves (:337-366)
+    void check_pause();                               // _check_pause (:385-416)
+    double priming_handler(double eventtime);         // _priming_handler (:417-427)
+    double flush_handler(double eventtime);           // _flush_handler (:428-456)
+    void update_drip_move_time(double next_print_time);   // _update_drip_move_time (:509-523)
 };
 
 // the late hook `toolhead` (toolhead.py:676-678; klippy.py:124-125): ToolHead(config.getsection("printer")), add_object("toolhead", ...)

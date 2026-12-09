@@ -62,6 +62,15 @@ public:
     void set_position(const std::vector<double>& coord);
     int64_t get_past_mcu_position(double print_time);
     double mcu_to_commanded_position(int64_t mcu_pos);
+    // ---- plan 3 (contract 4.17, mvk; stepper.py lines): NotPortedError("MCU_stepper.<fn>", 3) stubs of T0.7 ----
+    double calc_position_from_coord(const std::vector<double>& coord);           // :128-131 (itersolve_calc_position_from_coord)
+    bool is_active_axis(char axis);                                              // :231-234
+    bool units_in_radians() const;                                               // :61-63
+    void set_rotation_distance(double rotation_dist);                            // :112-117 (rows of 5.2 for the tape)
+    std::pair<double, int64_t> get_rotation_distance() const;                    // :110-111: (rotation_dist, steps_per_rotation); K/kinematics/extruder.py:121 reads both and ignores the second
+    void set_dir_inverted(bool invert_dir);                                      // :120-127: stepcompress_set_invert_sdir, then send_event("stepper:set_dir_inverted")
+    std::pair<bool, bool> get_dir_inverted() const;                              // :118-119: (invert_dir, orig_invert_dir)
+    chelper::StepperKinematics* set_stepper_kinematics_borrowed(chelper::StepperKinematics& sk);   // F2 0.10: installs a kinematics the stepper does not own (ForceMove's shared one) and returns the replaced one; the previous (owned) one is put back with the existing set_stepper_kinematics(already_owned)
 
 private:
     struct Alive { McuStepperImpl* self; };                        // what the config callback holds: it must not outlive a stepper that failed to construct or was destroyed

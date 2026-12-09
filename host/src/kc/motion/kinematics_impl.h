@@ -4,15 +4,20 @@
 // one is a NotPortedError). _motor_off, check_move and home run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this
 // header, so every accessor a test names is public here.
 #pragma once
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 #include <ph/kc/config.h>
+#include <ph/kc/status.h>
 #include "rail_impl.h"
 #include "stepper_impl.h"
 
 namespace ph::kc {
 
 class ToolHeadImpl;
+class Homing;
+struct Move;
 
 class CartKinematics {
 public:
@@ -28,6 +33,15 @@ public:
     const std::vector<double>& axes_max() const { return axes_max_; }
     double max_z_velocity() const { return max_z_velocity_; }
     double max_z_accel() const { return max_z_accel_; }
+
+    // ---- plan 3 (contract 4.17; mvk, the two home functions hom in kinematics_home.cpp): NotPortedError("CartKinematics.<fn>", 3) stubs of T0.7 ----
+    std::vector<double> calc_position(const std::map<std::string, double>& stepper_positions) const;   // cartesian.py:54-60, three elements
+    void set_position(const std::vector<double>& newpos, const std::vector<int>& homing_axes);          // :67-75 (mvk)
+    void note_z_not_homed();                                                                            // :76-78 (mvk)
+    void check_move(Move& move);                                                                        // :101-123 (mvk): _check_endstops then the z limit
+    StatusVal get_status(double eventtime) const;                                                       // :124-130: {homed_axes, axis_minimum, axis_maximum} (the toolhead adds the rest)
+    void home_axis(Homing& homing_state, int axis, PrinterRail& rail);                                  // :79-91 (hom, kinematics_home.cpp)
+    void home(Homing& homing_state);                                                                    // :92-98 (hom)
 
 private:
     std::vector<std::shared_ptr<PrinterRail>> rails_;

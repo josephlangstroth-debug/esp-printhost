@@ -71,6 +71,10 @@ elif mode == "dict":
 elif mode == "strip":
     d.get("expect", {}).pop("class_sizes", None)
     json.dump(d, open(sys.argv[3], "w"))
+elif mode == "numexcl":
+    for k, v in d.items():
+        if isinstance(v, dict) and isinstance(v.get("numeric_exclusion"), str) and v["numeric_exclusion"]:
+            print(k)
 PYEOF
 cat > $KC_WORK/fn.sh <<'FNEOF'
 scn() { find host/test/kc/scenarios -type f -name "$1.json"; }
@@ -98,7 +102,7 @@ for f in $KC_WORK/out/vc/*.rc; do b=${f##*/}; b=${b%.rc}; rc=$(cat $f); echo "vc
 echo vcmp-end
 EOS
 
-# stage 4, one screening job: $1 is the grep that selects the ids (the M scenarios, or the others)
+# stage 4, one screening job: $SEL is the grep that selects the ids (the M scenarios, the H and P scenarios, or the others)
 IFS= read -r -d '' G0_REAL <<'EOS'
 [ -n "${RESET:-}" ] && rm -rf $GW/screen
 mkdir -p $GW/screen
@@ -200,10 +204,13 @@ sh $KC_WORK/w.sh w1
 # one at a time: kc_ref rebuilds the private /home/pi of the job on every run, so two runs in one job would delete each other's files
 ids | grep -vx w1 | xargs -P 1 -n 1 sh $KC_WORK/w.sh
 python host/tools/kc_ref/screen.py summarize --committed host/test/kc/acceptance.json > $KC_WORK/out/status.txt
+# the ids whose acceptance.json entry carries a numeric_exclusion note (contract 5.5, D33): their variant differences are informational
+python $KC_WORK/g0h.py numexcl host/test/kc/acceptance.json > $KC_WORK/out/numexcl.txt
 echo sens-begin
 for id in $(ids); do
   r=$(cat $KC_WORK/out/sens-$id.res 2>/dev/null || echo "$id run=missing cmp=-")
   s=$(sed -n "s/^committed $id //p" $KC_WORK/out/status.txt)
+  grep -qxF "$id" $KC_WORK/out/numexcl.txt && s=excluded
   echo "sens $V $r ${s:-unknown}"
   case $r in *run=0\ cmp=0) ;; *) tail -n 3 $KC_WORK/out/sens-$id.txt 2>/dev/null | sed "s/^/sensdetail $V $id /" ;; esac
 done
@@ -589,12 +596,47 @@ $G0_VCMP"
 }
 
 # ---- stage 4: real ------------------------------------------------------------------------------------------------------------------------
+# g0_acc_compare <acc dir>: the acceptance comparison of stage 4 over the fetched output of the acc job (<acc dir>/ids.txt, acc.lines,
+# committed.lines, acceptance.json); returns 1 after a FAIL line that ends the stage (contract Changes 13)
+g0_acc_compare() {
+	local ACC=$1 pairs n ids_sorted bad id w1
+	# the acceptance summary must cover exactly the ids of kc_scn.py list (first-run and compare path alike)
+	pairs=$(sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/\1 \2/p' "$ACC/acc.lines" 2>/dev/null | LC_ALL=C sort)
+	n=$(printf '%s\n' "$pairs" | grep -c .)
+	ids_sorted=$(LC_ALL=C sort "$ACC/ids.txt" 2>/dev/null)
+	if [ "$n" -ne "$G0_EXPECT" ] || [ "$(printf '%s\n' "$pairs" | cut -d' ' -f1)" != "$ids_sorted" ]; then
+		echo "real acceptance [FAIL: $n of $G0_EXPECT scenarios screened]"
+		return 1
+	fi
+	if [ ! -f host/test/kc/acceptance.json ]; then
+		cp "$ACC/acceptance.json" host/test/kc/acceptance.json
+		echo "real host/test/kc/acceptance.json written from this run (first run) [ok]"
+	else
+		bad=$(diff <(sed -n 's/^committed \(.*\)$/\1/p' "$ACC/committed.lines" | LC_ALL=C sort) <(printf '%s\n' "$pairs") | sed -n 's/^[<>] \([^ ]*\) .*/\1/p' | LC_ALL=C sort -u)
+		if [ -n "$bad" ]; then
+			for id in $bad; do echo "real acceptance [FAIL: acceptance verdict differs: $id]"; done
+			return 1
+		fi
+		echo "real committed acceptance.json verdicts equal this run's [ok]"
+	fi
+	sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/acceptance \1 \2 [ok]/p' "$ACC/acc.lines"
+	w1=$(printf '%s\n' "$pairs" | sed -n 's/^w1 //p')
+	if [ "$w1" = accepted ]; then
+		echo "real w1 accepted [ok]"
+	else
+		echo "real w1 [FAIL: w1 not accepted]"
+	fi
+	return 0
+}
+
 stage_G0_real() {
-	local GW job log id k bad ACC pairs ids_sorted n w1 d
+	local GW job log id k ACC d
 	GW=$(g0_gw)
-	for job in m cw; do
+	# three screening jobs (contract 8.5): m (40 ids), hp (22 ids) and cw (the 12 others), so that no job comes near its 25 minutes
+	for job in m hp cw; do
 		local sel='^m[0-9]' reset=1    # the first job clears the screens of an earlier run: a stale screen.json must never stand in for a dead job
-		[ "$job" = cw ] && { sel='-v ^m[0-9]'; reset=; }
+		[ "$job" = hp ] && { sel='^[hp][0-9]'; reset=; }
+		[ "$job" = cw ] && { sel='-v ^[mhp][0-9]'; reset=; }
 		g0_nj "${GP}g0-real-$job" --cpus 4 --time 25 -- "GW=$GW
 SEL='$sel'
 RESET='$reset'
@@ -624,32 +666,7 @@ $G0_PRE
 $G0_R4" || return 0
 	[ "${DRY:-0}" = 1 ] && return 0
 
-	# the acceptance summary must cover exactly the ids of kc_scn.py list (first-run and compare path alike)
-	pairs=$(sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/\1 \2/p' "$ACC/acc.lines" 2>/dev/null | LC_ALL=C sort)
-	n=$(printf '%s\n' "$pairs" | grep -c .)
-	ids_sorted=$(LC_ALL=C sort "$ACC/ids.txt" 2>/dev/null)
-	if [ "$n" -ne "$G0_EXPECT" ] || [ "$(printf '%s\n' "$pairs" | cut -d' ' -f1)" != "$ids_sorted" ]; then
-		echo "real acceptance [FAIL: $n of $G0_EXPECT scenarios screened]"
-		return 0
-	fi
-	if [ ! -f host/test/kc/acceptance.json ]; then
-		cp "$ACC/acceptance.json" host/test/kc/acceptance.json
-		echo "real host/test/kc/acceptance.json written from this run (first run) [ok]"
-	else
-		bad=$(diff <(sed -n 's/^committed \(.*\)$/\1/p' "$ACC/committed.lines" | LC_ALL=C sort) <(printf '%s\n' "$pairs") | sed -n 's/^[<>] \([^ ]*\) .*/\1/p' | LC_ALL=C sort -u)
-		if [ -n "$bad" ]; then
-			for id in $bad; do echo "real acceptance [FAIL: acceptance verdict differs: $id]"; done
-			return 0
-		fi
-		echo "real committed acceptance.json verdicts equal this run's [ok]"
-	fi
-	sed -n 's/^acceptance \([^ ]*\) \(accepted\|excluded\) \[ok\]$/acceptance \1 \2 [ok]/p' "$ACC/acc.lines"
-	w1=$(printf '%s\n' "$pairs" | sed -n 's/^w1 //p')
-	if [ "$w1" = accepted ]; then
-		echo "real w1 accepted [ok]"
-	else
-		echo "real w1 [FAIL: w1 not accepted]"
-	fi
+	g0_acc_compare "$ACC" || return 0
 	log=$LOG/${GP}g0-r4.out
 	if g0_sec "$log" r4 | grep -q '^kc_cmp: PASS' && grep -q '^r4 rc=0$' "$log"; then
 		echo "real w1 vs R4 t4.serial class-equal [ok]"
@@ -727,8 +744,28 @@ $G0_SENS" > "$LOG/${GP}g0-sens-$v.out" 2>&1
 	echo $? > "$LOG/${GP}g0-sens-$v.rc"
 }
 
+# g0_sens_judge <variant> <log>: the verdict lines of one variant from the sens section of its job log; an id whose word is "excluded" (accepted
+# false, or a numeric_exclusion note: G0_SENS) is informational (contract Changes 13)
+g0_sens_judge() {
+	local v=$1 log=$2 id r1 r2 s kind
+	g0_sec "$log" sens | grep "^sens $v " | while read -r _ _ id r1 r2 s; do
+		case "$r1 $r2" in
+			"run=0 cmp=0") kind=equals ;;
+			*) kind="differs ($r1 $r2)" ;;
+		esac
+		if [ "$kind" = equals ]; then
+			if [ "$s" = excluded ]; then echo "sensitivity $id $v equals base (excluded, informational) [ok]"; else echo "sensitivity $id $v equals base [ok]"; fi
+		elif [ "$s" = excluded ]; then
+			echo "sensitivity $id $v $kind from base (excluded, informational) [ok]"
+		else
+			g0_sec "$log" sens | grep "^sensdetail $v $id " | sed 's/^sensdetail [^ ]* /    /'
+			echo "sensitivity $id $v [FAIL: $v $kind from base on $id ($s)]"
+		fi
+	done
+}
+
 stage_G0_sensitivity() {
-	local v log id n r s kind
+	local v log n
 	local variants="fma pow2mul sumnaive all record"
 	if [ "${DRY:-0}" = 1 ]; then
 		for v in $variants; do echo "+ kc_noble.sh --name ${GP}g0-sens-$v --cpus 4 --time 25 -- <variant $v, every scenario, compare m and m2 against run1>"; done
@@ -754,20 +791,7 @@ stage_G0_sensitivity() {
 			echo "sensitivity $v [FAIL: $n of $G0_EXPECT scenarios ran]"
 			continue
 		fi
-		g0_sec "$log" sens | grep "^sens $v " | while read -r _ _ id r1 r2 s; do
-			case "$r1 $r2" in
-				"run=0 cmp=0") kind=equals ;;
-				*) kind="differs ($r1 $r2)" ;;
-			esac
-			if [ "$kind" = equals ]; then
-				if [ "$s" = excluded ]; then echo "sensitivity $id $v equals base (excluded, informational) [ok]"; else echo "sensitivity $id $v equals base [ok]"; fi
-			elif [ "$s" = excluded ]; then
-				echo "sensitivity $id $v $kind from base (excluded, informational) [ok]"
-			else
-				g0_sec "$log" sens | grep "^sensdetail $v $id " | sed 's/^sensdetail [^ ]* /    /'
-				echo "sensitivity $id $v [FAIL: $v $kind from base on $id ($s)]"
-			fi
-		done
+		g0_sens_judge "$v" "$log"
 	done
 }
 

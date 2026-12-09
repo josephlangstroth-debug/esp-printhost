@@ -3,19 +3,24 @@
 """Guard 5.11-7: every numeric site of the owner-path Klipper modules is listed in numerics_sites.txt.
 
     numerics_lint.py [--klipper DIR] [--sites FILE]            check (the default): last line `numerics_lint: ok (<n> sites)`, exit 0;
-                                                               `numerics_lint: UNLISTED <file>:<line> <expr>` or `... STALE <file>:<line>`, exit 1
-    numerics_lint.py --list [--klipper DIR] [--sites FILE]     print the header of FILE and one candidate row per site of its modules
+                                                               `numerics_lint: UNLISTED <file>:<line> <expr>`, `... STALE <file>:<line>` or
+                                                               `... STALE <file>:<line> kinds`, exit 1
+    numerics_lint.py --list [--klipper DIR] [--sites FILE]     print the header of FILE and one candidate row (six columns) per site line of its modules
     numerics_lint.py --modules --owner-cfg DIR [--klipper DIR] print the one header line `# modules: <tokens>` (owner path, see modules())
     numerics_lint.py --self-test [--klipper DIR]               checks of the committed table, the scanner and the header rule
 
 It runs on the cluster only (gate stage `paths`, contract amendment 45; `jogelab-py.sh` or `kc_noble.sh`), never on the 2-core laptop.
 Needs Python >= 3.12 (f-string tokens).
 
-Table `numerics_sites.txt`: a header line `# modules: <tokens>` and one tab-separated row per source line that holds a site:
-    <file>:<line> TAB <kind> TAB <source text> TAB <rule> TAB <owner>
-kind is one of KINDS (when a line holds several, the first of KINDS), rule the pynum function that ports it or `none`, owner `yes|no`
-(the site runs on the owner's path). The source text is the line with its comment cut off and its indentation stripped.
-A row whose line no longer has that text is STALE; a line that holds a site and has no row is UNLISTED. A module name that resolves
+Table `numerics_sites.txt` (format v2, contract 9 T0.6): a header line `# modules: <tokens>` and one tab-separated row per source line
+that holds a site:
+    <file>:<line> TAB <kind> TAB <source text> TAB <rule> TAB <owner> TAB <kinds>
+kinds is every kind of the line, comma-joined in KINDS + ('mathfn',) order; kind (column 2) is its first element. rule is the
+comma-joined rules of the kinds in the same order (the pynum function that ports each, or `none`); a one-kind row has one rule, and a
+`mathfn` row whose call sites are ported names the ported functions (`py_tan,py_acos`). owner is `yes|no` (the site runs on the owner's
+path). The source text is the line with its comment cut off and its indentation stripped.
+A row whose line no longer has that text is STALE; a row whose text is unchanged but whose line now holds another kind set is
+`STALE <file>:<line> kinds`; a line that holds a site and has no row is UNLISTED. A module name that resolves
 to a symlink leaving the Klipper tree (a RatOS extension) is the token `external:<name>`: neither scanned nor listed, no source text
 of it is ever read into this file (Global Constraints, contract rule 4).
 """
@@ -53,10 +58,11 @@ def read_source(path):
 
 
 def scan_source(src, name='<src>'):
-    """-> (texts, sites, imports, extra): texts[i] is line i+1 without its comment, stripped; sites[lineno] = kind; imports = module names
-    named by import statements and by load_object/load_config calls with a string literal second argument; extra = {"dynamic": a load
-    call has a second argument that is not a string literal, "displays": the strings of list/tuple displays that hold two or more plain
-    string literals and nothing else, "cfgs": the plain string literals that end in .cfg}."""
+    """-> (texts, sites, imports, extra): texts[i] is line i+1 without its comment, stripped; sites[lineno] = kind (the first of the
+    line's kinds); imports = module names named by import statements and by load_object/load_config calls with a string literal second
+    argument; extra = {"dynamic": a load call has a second argument that is not a string literal, "displays": the strings of list/tuple
+    displays that hold two or more plain string literals and nothing else, "cfgs": the plain string literals that end in .cfg,
+    "kinds": {lineno: [every kind of the line, in KINDS + ('mathfn',) order]}}."""
     lines = src.split('\n')
     texts = [ln.rstrip('\r') for ln in lines]
     toks = []
@@ -76,7 +82,7 @@ def scan_source(src, name='<src>'):
     texts = [t.replace('\t', '    ').strip() for t in texts]
     found = {}
     imports = []
-    extra = {'dynamic': False, 'displays': [], 'cfgs': []}
+    extra = {'dynamic': False, 'displays': [], 'cfgs': [], 'kinds': {}}
     n = len(toks)
 
     def at(i):
@@ -157,7 +163,8 @@ def scan_source(src, name='<src>'):
                         imports.extend(import_names(toks, j + 1))
     sites = {}
     for lineno, kinds in found.items():
-        sites[lineno] = [k for k in KINDS + ('mathfn',) if k in kinds][0]
+        extra['kinds'][lineno] = [k for k in KINDS + ('mathfn',) if k in kinds]
+        sites[lineno] = extra['kinds'][lineno][0]
     return texts, sites, imports, extra
 
 
@@ -350,8 +357,11 @@ def load_table(path):
             continue
         else:
             f = line.split('\t')
-            if len(f) != 5 or f[1] not in KINDS + ('mathfn',) or f[4] not in ('yes', 'no') or f[0].count(':') != 1 or not f[0].split(':')[1].isdigit():
+            if len(f) != 6 or f[1] not in KINDS + ('mathfn',) or f[4] not in ('yes', 'no') or f[0].count(':') != 1 or not f[0].split(':')[1].isdigit():
                 raise Fatal('%s:%d: bad row' % (path, no))
+            kinds = f[5].split(',')
+            if kinds[0] != f[1] or any(k not in KINDS + ('mathfn',) for k in kinds):
+                raise Fatal('%s:%d: bad kinds column' % (path, no))
             rows.append(f)
     if tokens is None:
         raise Fatal('%s: no "# modules:" header' % path)
@@ -363,12 +373,20 @@ def path_tokens(tokens):
 
 
 def scan_modules(tree, tokens):
-    """-> {relpath: (texts, sites)} for the path tokens; a missing file is None"""
+    """-> {relpath: (texts, sites, kinds)} for the path tokens (kinds = scan_source's extra['kinds']); a missing file is None"""
     out = {}
     for rel in path_tokens(tokens):
         p = os.path.join(tree, rel)
-        out[rel] = scan_source(read_source(p), rel)[:2] if os.path.isfile(p) else None
+        if os.path.isfile(p):
+            texts, sites, _, extra = scan_source(read_source(p), rel)
+            out[rel] = (texts, sites, extra['kinds'])
+        else:
+            out[rel] = None
     return out
+
+
+# kinds whose candidate rule is `none` (the committed rows of these kinds carry the rule a port chose)
+NO_DEFAULT_RULE = ('mod', 'floordiv', 'int', 'sorted', 'random', 'mathfn')
 
 
 def candidate_rows(tree, tokens):
@@ -376,10 +394,10 @@ def candidate_rows(tree, tokens):
     for rel, sc in scan_modules(tree, tokens).items():
         if sc is None:
             continue
-        texts, sites = sc
+        texts, sites, kinds = sc
         for lineno in sorted(sites):
-            kind = sites[lineno]
-            rows.append('%s:%d\t%s\t%s\t%s\t%s' % (rel, lineno, kind, texts[lineno - 1], RULES.get(kind, 'none'), 'yes'))
+            rule = ','.join('none' if k in NO_DEFAULT_RULE else RULES[k] for k in kinds[lineno])
+            rows.append('%s:%d\t%s\t%s\t%s\t%s\t%s' % (rel, lineno, sites[lineno], texts[lineno - 1], rule, 'yes', ','.join(kinds[lineno])))
     return rows
 
 
@@ -394,7 +412,7 @@ def check(tree, tokens, rows):
         if sc is None:
             bad.append('numerics_lint: MISSING %s' % rel)
             continue
-        texts, sites = sc
+        texts, sites, _ = sc
         for lineno in sorted(sites):
             if '%s:%d' % (rel, lineno) not in listed:
                 bad.append('numerics_lint: UNLISTED %s:%d %s' % (rel, lineno, texts[lineno - 1]))
@@ -403,6 +421,8 @@ def check(tree, tokens, rows):
         sc = mods.get(rel)
         if sc is None or int(lineno) > len(sc[0]) or int(lineno) < 1 or sc[0][int(lineno) - 1] != f[2]:
             bad.append('numerics_lint: STALE %s' % f[0])
+        elif ','.join(sc[2].get(int(lineno), [])) != f[5]:
+            bad.append('numerics_lint: STALE %s kinds' % f[0])
     return bad, len(rows)
 
 
@@ -412,6 +432,13 @@ def check(tree, tokens, rows):
 REQUIRED = ('toolhead.py:25 46 52 60 616 617', 'kinematics/extruder.py:148 149 234', 'extras/homing.py:58 205',
             'extras/bed_mesh.py:680 721 1315 1404 1409 1493 1498', 'extras/heaters.py:144', 'extras/probe.py:21',
             'extras/thermistor.py:23 24 25 26 53 54 64 65 68')
+# one injected expression per kind of KINDS + ('mathfn',) (the line is `inj_<kind> = <expr>`)
+INJECT = (('pow2', 'x**2'), ('pow3', 'x**3'), ('pow', 'x**y'), ('sum', 'sum(x)'), ('round', 'round(x, 2)'), ('log', 'math.log(x)'), ('exp', 'math.exp(x)'),
+          ('mathpow', 'math.pow(x, y)'), ('sqrt', 'math.sqrt(x)'), ('floordiv', 'x // y'), ('mod', 'x % y'), ('int', 'int(x)'), ('sorted', 'sorted(x)'),
+          ('random', 'random.random()'), ('mathfn', 'math.sin(x)'))
+# the sites that plan 3 ports through the D7 functions: (file:line, kinds, rule)
+D7_ROWS = (('extras/skew_correction.py:16', 'mathfn', 'py_tan,py_acos'), ('extras/skew_correction.py:86', 'mathfn', 'py_degrees'),
+           ('extras/skew_correction.py:95', 'mod,mathfn', 'none,py_degrees'), ('extras/force_move.py:11', 'mathfn', 'py_radians'))
 
 
 def run_cli(args):
@@ -434,10 +461,20 @@ def self_test(tree):
         f, nums = grp.split(':', 1)
         want.extend('%s:%s' % (f, n) for n in nums.split())
     need(len(want) == 29, 'internal: the required list holds %d entries, not 29' % len(want))
+    need(tuple(k for k, _ in INJECT) == KINDS + ('mathfn',), 'internal: INJECT does not name every kind in order')
     for k in want:
         need(k in keys, 'the table has no row for %s' % k)
     for m in ('extras/homing.py', 'extras/heaters.py', 'extras/thermistor.py'):
         need(m in tokens, 'the header lacks %s' % m)
+    # table v2: six columns on every row, and the four D7 rows with the rules of their ported functions (contract 9 T0.6)
+    with open(TABLE, encoding='utf-8', errors='replace') as f:
+        raw = [ln.rstrip('\n').split('\t') for ln in f if ln.strip() and not ln.startswith('#')]
+    need(raw and all(len(f) == 6 for f in raw), 'the table has %d rows that do not have six columns' % sum(1 for f in raw if len(f) != 6))
+    by_loc = {f[0]: f for f in raw}
+    for loc, kinds, rule in D7_ROWS:
+        f = by_loc.get(loc)
+        need(f is not None and len(f) == 6 and f[3] == rule and f[5] == kinds,
+             'the D7 row %s is %r, not kinds %s rule %s' % (loc, f, kinds, rule))
     # no marker word in the committed table (built by concatenation, never written whole)
     marks = ('gcode_macro ' + 'Rat' + 'OS', 'RAT' + 'OS_', 'PRIME' + '_BLOB')
     with open(TABLE, encoding='utf-8', errors='replace') as f:
@@ -460,16 +497,34 @@ def self_test(tree):
         if not text.endswith('\n'):
             text += '\n'
         n = text.count('\n')
+        # then one line per kind of KINDS + ('mathfn',), each holding that kind alone
+        inj = ['inj_%s = %s' % (k, e) for k, e in INJECT]
         with open(mod, 'w', encoding='utf-8') as o:
-            o.write(text + 'injected_a = int(injected_x)\ninjected_b = injected_y // injected_z\n')
+            o.write(text + 'injected_a = int(injected_x)\ninjected_b = injected_y // injected_z\n' + ''.join(ln + '\n' for ln in inj))
         rc, out, _ = run_cli(['--klipper', scratch, '--sites', TABLE])
+        got = out.split('\n')
         need(rc == 1, 'injected sites: exit %d, not 1' % rc)
-        need('numerics_lint: UNLISTED toolhead.py:%d injected_a = int(injected_x)' % (n + 1) in out.split('\n'), 'injected int( not UNLISTED')
-        need('numerics_lint: UNLISTED toolhead.py:%d injected_b = injected_y // injected_z' % (n + 2) in out.split('\n'),
-             'injected // not UNLISTED')
-        # a stale row: the text of a listed line changes
-        need('numerics_lint: STALE ' + rows[0][0] in check(scratch, tokens, [[rows[0][0], rows[0][1], rows[0][2] + ' x', rows[0][3], rows[0][4]]])[0],
-             'a changed row text is not STALE')
+        need('numerics_lint: UNLISTED toolhead.py:%d injected_a = int(injected_x)' % (n + 1) in got, 'injected int( not UNLISTED')
+        need('numerics_lint: UNLISTED toolhead.py:%d injected_b = injected_y // injected_z' % (n + 2) in got, 'injected // not UNLISTED')
+        for j, (k, _) in enumerate(INJECT):
+            need('numerics_lint: UNLISTED toolhead.py:%d %s' % (n + 3 + j, inj[j]) in got, 'injected %s line not UNLISTED' % k)
+        # the same tree with a row per injected line (rule none, kinds = the kind) checks clean
+        extra = [['toolhead.py:%d' % (n + 1), 'int', 'injected_a = int(injected_x)', 'none', 'yes', 'int'],
+                 ['toolhead.py:%d' % (n + 2), 'floordiv', 'injected_b = injected_y // injected_z', 'none', 'yes', 'floordiv']]
+        extra += [['toolhead.py:%d' % (n + 3 + j), k, inj[j], 'none', 'yes', k] for j, (k, _) in enumerate(INJECT)]
+        bad = check(scratch, tokens, rows + extra)[0]
+        need(not bad, 'the injected tree with a row per injected line has problems: %r' % bad[:3])
+        # the reverse checks: a changed kinds column is `STALE <loc> kinds`, a changed text is `STALE <loc>` (no suffix)
+        multi = [f for f in rows if len(f) == 6 and ',' in f[5]]
+        need(multi, 'the table has no row with two kinds')
+        if multi:
+            f = multi[0]
+            bad = check(scratch, tokens, [f[:5] + [f[1]]])[0]
+            need('numerics_lint: STALE %s kinds' % f[0] in bad and 'numerics_lint: STALE %s' % f[0] not in bad,
+                 'a changed kinds column is not STALE ... kinds: %r' % bad[:3])
+            bad = check(scratch, tokens, [f[:2] + [f[2] + ' x'] + f[3:]])[0]
+            need('numerics_lint: STALE %s' % f[0] in bad and 'numerics_lint: STALE %s kinds' % f[0] not in bad,
+                 'a changed row text is not STALE: %r' % bad[:3])
         # fixture tree: a load_object chain, an import, a // site and an external symlink
         fx = os.path.join(tmp, 'fx', 'klippy')
         outside = os.path.join(tmp, 'fx', 'outside')

@@ -11,6 +11,7 @@ namespace chan { class EventLog; }
 struct EventArgs {                   // the *params of send_event: numbers and strings in `values`, an object by address in `object` (non-owning)
     std::vector<Value> values;       // e.g. toolhead:sync_print_time -> {curtime, est_print_time, print_time} as doubles
     void* object = nullptr;          // stepper:sync_mcu_position(stepper) and the like (per-event table in each plan that sends one)
+    void* object2 = nullptr;         // plan 3 (contract 4.10): homing:home_rails_begin and _end send two objects (homing_state, rails)
 };
 using EventFn = std::function<void(const EventArgs&)>;
 class EventBus {

@@ -35,6 +35,9 @@ struct MsgDef {
     std::vector<uint8_t> id_bytes;   // msgid encoded with PyVlq (msgid_parser = PT_int32)
 };
 
+// plan 3 (contract 4.13, mcu): one `config` entry, typed as msgproto.get_constants() gives it (a JSON number is Int, a JSON string is Str)
+struct DictConstant { std::string name; bool is_int; int64_t int_value; std::string str_value; };
+
 class Dictionary {
 public:
     Dictionary() = default;
@@ -72,6 +75,10 @@ public:
     // false when the value has NO key (enum_key answers "?<value>" there): bus.py resolve_bus_name needs the difference (`0 not in rev_enums` raises "Must specify %s on mcu '%s'")
     bool enum_key_exact(std::string_view enum_name, int64_t value, std::string& out) const;
     const std::map<std::string, int64_t, std::less<>>* enumeration(std::string_view enum_name) const;   // nullptr if there is no such enumeration (bus.py:10)
+
+    // Plan 3 (contract 4.13, mcu): two additions
+    const std::vector<DictConstant>& typed_constants() const;   // every `config` entry typed, in dictionary file order: msgproto.get_constants() (a JSON number is Int, a JSON string is Str; a real number is a KcError, none occurs)
+    const std::string& build_versions() const;                  // msgproto.get_version_info()[1]: the dictionary's build_versions text, "" when the key is absent
 
 private:
     struct Enum {

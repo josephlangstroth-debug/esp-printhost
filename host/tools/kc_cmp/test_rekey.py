@@ -200,6 +200,35 @@ class Case(unittest.TestCase):
         rc, out = self.rekey()
         self.assertEqual((rc, out), (0, ['kc_cmp rekey x1 [ok]', 'kc_cmp: rekey PASS ids=1']))
 
+    # ---- --strict (contract 5.3: both sides current, so nothing is dropped; cfg and obj compared) ---------------------------------
+
+    def strict_pair(self, e_new=None):
+        """Old and new both hold the four row kinds and the two artifact files (`settings=True`, `e=with_new_rows(OLD_E)` on both)."""
+        self.write_ref(self.old, 'x1', e=with_new_rows(OLD_E), settings=True)
+        return self.write_ref(self.new, 'x1', e=with_new_rows(OLD_E) if e_new is None else e_new, settings=True)
+
+    def test_rekey_strict_identical_pair_with_all_four_row_kinds_passes(self):
+        self.strict_pair()
+        rc, out = self.rekey('--strict')
+        self.assertEqual((rc, out), (0, ['kc_cmp rekey x1 [ok]', 'kc_cmp: rekey PASS ids=1']))
+        rc, out = self.rekey()                                              # the default drops the four kinds from the new side only
+        self.assertEqual((rc, out), (1, ['kc_cmp rekey x1 [FAIL: E events]', 'kc_cmp: rekey FAIL (1 ids)']))
+
+    def test_rekey_strict_one_load_hit_row_differs_fails_e_events(self):
+        e = with_new_rows(OLD_E)
+        k = next(n for n, r in enumerate(e) if r['ev'] == 'load_hit')
+        e[k] = dict(e[k], by='other_caller')
+        self.strict_pair(e)
+        rc, out = self.rekey('--strict')
+        self.assertEqual((rc, out), (1, ['kc_cmp rekey x1 [FAIL: E events]', 'kc_cmp: rekey FAIL (1 ids)']))
+
+    def test_rekey_strict_one_settings_line_differs_fails_cfg_settings(self):
+        d = self.strict_pair()
+        with open(os.path.join(d, 'settings.jsonl'), 'w') as f:
+            f.write('{"i":0,"sec":"mcu","opt":"baud","ty":"int","val":250001,"acc":0,"file":false}\n')
+        rc, out = self.rekey('--strict')
+        self.assertEqual((rc, out), (1, ['kc_cmp rekey x1 [FAIL: CFG settings]', 'kc_cmp: rekey FAIL (1 ids)']))
+
     def test_rekey_usage(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(kc_cmp.main(['rekey-check', '--old', self.old]), 2)

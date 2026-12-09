@@ -240,4 +240,32 @@ std::shared_ptr<McuStepperImpl> load_stepper(Printer& printer, Config& config, b
     return mcu_stepper;
 }
 
+// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+
+// K/stepper.py:128-131
+double McuStepperImpl::calc_position_from_coord(const std::vector<double>&) { throw NotPortedError("MCU_stepper.calc_position_from_coord", 3); }
+
+// K/stepper.py:231-234
+bool McuStepperImpl::is_active_axis(char) { throw NotPortedError("MCU_stepper.is_active_axis", 3); }
+
+// K/stepper.py:61-63
+bool McuStepperImpl::units_in_radians() const { throw NotPortedError("MCU_stepper.units_in_radians", 3); }
+
+// K/stepper.py:112-117
+void McuStepperImpl::set_rotation_distance(double) { throw NotPortedError("MCU_stepper.set_rotation_distance", 3); }
+
+// K/stepper.py:110-111
+std::pair<double, int64_t> McuStepperImpl::get_rotation_distance() const { throw NotPortedError("MCU_stepper.get_rotation_distance", 3); }
+
+// K/stepper.py:120-127
+void McuStepperImpl::set_dir_inverted(bool) { throw NotPortedError("MCU_stepper.set_dir_inverted", 3); }
+
+// K/stepper.py:118-119
+std::pair<bool, bool> McuStepperImpl::get_dir_inverted() const { throw NotPortedError("MCU_stepper.get_dir_inverted", 3); }
+
+// F2 0.10: a kinematics the stepper does not own (K/stepper.py:167-176 with ForceMove's shared one)
+chelper::StepperKinematics* McuStepperImpl::set_stepper_kinematics_borrowed(chelper::StepperKinematics&) {
+    throw NotPortedError("MCU_stepper.set_stepper_kinematics_borrowed", 3);
+}
+
 }  // namespace ph::kc

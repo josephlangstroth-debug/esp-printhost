@@ -17,8 +17,15 @@ chunk per line of its text; gen_r2f and gen_cost keep the chunks as loaded.
 A generated scenario drops `expect.class_sizes` of its base (the variant has its own sizes); `expect.end` is kept.
 
 `config.autosave` (contract 5.8) is optional under any config kind: a list of at most 20 objects with exactly the non-empty string keys
-`section`, `option` and `value` (the first two without `#`, `[`, `]`, `=` or a newline, the value without a newline); a problem is reported as
+`section`, `option` and `value` (the first two without `#`, `[`, `]`, `=` or a newline; the value may hold newlines, contract 5.4, and the
+20-item limit counts options, not lines); a problem is reported as
 `config.autosave[<i>] <what>`. render_autosave(items) is the text of the SAVE_CONFIG block that kc_ref.build_pi appends to the private printer.cfg.
+
+The top-level keys are strict (contract 5.4): a key outside TOP_KEYS is `unknown key <name>` (the first in bytewise order when several), so
+a mistyped seam key cannot run as a seamless scenario. The optional key `probe_surface` names the closed-form surface that surface.py puts
+behind Klipper's probe (seam S1): an object with `family` (a key of PROBE_FAMILIES) and exactly the parameters of that family; every real
+parameter is the canonical hex-float text of a finite double (float.hex(float.fromhex(s)) == s, so Python and the C++ strtod read the same
+characters) and `seed` is an integer from 0 to 2**63 - 1, not a bool; a problem is reported as `probe_surface.<name> <what>`.
 
 Exit codes: 0 ok; 2 invalid scenario, bad usage or unreadable input (message `kc_scn: <id>: <reason>` on stderr).
 """
@@ -37,6 +44,9 @@ AUTOSAVE_KEYS = ('section', 'option', 'value')
 AUTOSAVE_HEADER = ('\n#*# <---------------------- SAVE_CONFIG ---------------------->\n'
                    '#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n')    # Klipper configfile.py AUTOSAVE_HEADER
 REQUIRED = ('id', 'title', 'config', 'dict', 'ready_to_feed', 'chunks', 'eof_at', 'cost', 'channels', 'expect')
+TOP_KEYS = REQUIRED + ('rpi_dict', 'split_test', 'probe_surface')       # contract 5.4: any other top-level key is invalid
+PROBE_FAMILIES = {'flat': ('a',), 'plane': ('a', 'b', 'c'), 'bowl': ('a', 'b', 'cx', 'cy'), 'noise': ('a', 'b', 'c', 'amp', 'seed')}
+SEED_MAX = 2**63 - 1
 CHUNK_LIMIT = 4096      # a chunk must be under this many bytes unless the scenario sets "split_test": true (SPEC 5.3.2)
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 
@@ -79,10 +89,7 @@ def _check_autosave(items):
                 return '%s %s is not a string' % (pre, k)
             if not v:
                 return '%s %s is empty' % (pre, k)
-            if k == 'value':
-                if '\n' in v:
-                    return '%s value must not hold a newline' % pre
-            elif any(ch in v for ch in '#[]=\n'):
+            if k != 'value' and any(ch in v for ch in '#[]=\n'):     # a value may hold a newline (K9, contract 5.4)
                 return '%s %s must not hold #, [, ], = or a newline' % (pre, k)
     return None
 
@@ -90,20 +97,73 @@ def _check_autosave(items):
 def render_autosave(items):
     """The SAVE_CONFIG block of `items` (contract 5.8; Klipper configfile.py:239-243 and 352-362): the header, then the sections in
     first-appearance order, each as `#*# [section]` and its `#*# option = value` lines in list order; a `#*#` line between two sections
-    and nothing after the last one."""
+    and nothing after the last one. A value that holds a newline is written as SAVE_CONFIG writes it (contract 5.4): RawConfigParser puts
+    `\\n\\t` between its lines and each physical line is then ('#*# ' + line).strip(), so `#*# option = <first line>` (`#*# option =` for a
+    value that starts with a newline) and one `#*# \\t<line>` per further line; a single-line value is written as it is (no strip)."""
     sections = {}
     for it in items:
         sections.setdefault(it['section'], []).append(it)
     parts = []
     for sec, its in sections.items():
-        parts.append('#*# [%s]\n' % sec + ''.join('#*# %s = %s\n' % (it['option'], it['value']) for it in its))
+        parts.append('#*# [%s]\n' % sec + ''.join(_render_option(it['option'], it['value']) for it in its))
     return AUTOSAVE_HEADER + '#*#\n'.join(parts)
+
+
+def _render_option(option, value):
+    if '\n' not in value:
+        return '#*# %s = %s\n' % (option, value)
+    text = '%s = %s' % (option, value.replace('\n', '\n\t'))         # configparser.RawConfigParser._write_section
+    return ''.join(('#*# ' + line).strip() + '\n' for line in text.split('\n'))
+
+
+def _bytewise(s):
+    return s.encode('utf-8', 'surrogateescape')
+
+
+def _canonical_hex(s):
+    """True when `s` is the float.hex text of a finite double."""
+    if not isinstance(s, str):
+        return False
+    try:
+        v = float.fromhex(s)
+    except (ValueError, OverflowError):
+        return False
+    return math.isfinite(v) and float.hex(v) == s
+
+
+def _check_surface(spec):
+    """The first problem of a `probe_surface` value (contract 5.4) as a string, or None."""
+    if not isinstance(spec, dict):
+        return 'probe_surface is not an object'
+    if 'family' not in spec:
+        return 'probe_surface.family is missing'
+    fam = spec['family']
+    if not isinstance(fam, str) or fam not in PROBE_FAMILIES:
+        return 'probe_surface.family must be one of %s' % '|'.join(PROBE_FAMILIES)
+    names = PROBE_FAMILIES[fam]
+    for n in names:
+        if n not in spec:
+            return 'probe_surface.%s is missing (family %s)' % (n, fam)
+    for k in sorted(spec, key=_bytewise):
+        if k != 'family' and k not in names:
+            return 'probe_surface.%s is not a parameter of family %s' % (k, fam)
+    for n in names:
+        v = spec[n]
+        if n == 'seed':
+            if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= SEED_MAX:
+                return 'probe_surface.seed must be an integer from 0 to 2**63 - 1'
+        elif not _canonical_hex(v):
+            return 'probe_surface.%s is not a canonical hex float' % n
+    return None
 
 
 def _check(d, stem, scn_dir):
     """Return the first problem of scenario dict `d` (file stem `stem`, directory `scn_dir`) as a string, or None."""
     if not isinstance(d, dict):
         return 'the top level is not a JSON object'
+    for k in sorted(d, key=_bytewise):                     # strict keys first (contract 5.4)
+        if k not in TOP_KEYS:
+            return 'unknown key %s' % k
     for k in REQUIRED:
         if k not in d:
             return 'missing key %s' % k
@@ -188,6 +248,10 @@ def _check(d, stem, scn_dir):
     if cs is not None and (not isinstance(cs, dict) or not all(isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
                                                               for k, v in cs.items())):
         return 'expect.class_sizes is not an object of integers'
+    if 'probe_surface' in d:
+        why = _check_surface(d['probe_surface'])
+        if why:
+            return why
     return None
 
 

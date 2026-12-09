@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Gate dispatcher of stage 2 "kc" (Klipper-shaped core): lists and runs the stages of G0, G1, G2, G3, G4 and GCH. One command from the laptop;
+# Gate dispatcher of stage 2 "kc" (Klipper-shaped core): lists and runs the stages of G0 to G7 and GCH. One command from the laptop;
 # every compile, test, reference run and Python job is a cluster job (host/tools/jogelab-test.sh, tools/jogelab-py.sh, host/tools/kc_ref/
-# kc_noble.sh); the laptop only drives ssh and reads git. Contract: docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md section 5.4.
+# kc_noble.sh); the laptop only drives ssh and reads git. Contract: docs/superpowers/plans/2026-12-02-stage2-plan1-contract.md section 5.4;
+# G5, G6 and G7: docs/superpowers/plans/2026-12-08-stage2-plan3-contract.md section 8.
 #
-#   host/tools/kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]
+#   host/tools/kc_gate.sh G0|G1|G2|G3|G4|G5|G6|G7|GCH|all [--track p0|p1|p2|p3|p4|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]
 #
-#   --track     selects the default job prefix from KC_TRACKS of lib.sh: s2-p0- (the default), s2-p1-, s2-p2-, s2-p3- (G4 on a track branch), s2-p10-,
-#               s2-m- (merged tree)
+#   --track     selects the default job prefix from KC_TRACKS of lib.sh: s2-p0- (the default), s2-p1-, s2-p2-, s2-p3- (G4 on a track branch),
+#               s2-p4- (G5, G6, G7 on a track branch), s2-p10-, s2-m- (merged tree)
 #   --branch    pre-merge run on a track branch: kc_partial notes are accepted and printed as "GATE <id>: PASS (partial: ...)"; rejected with
 #               --track m and with all (a merged-tree run never accepts a partial)
 #   --dry-run   print every stage and every command without running anything

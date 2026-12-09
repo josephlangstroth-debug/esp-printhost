@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <ph/kc/status.h>
 namespace ph::kc {
 class Printer; class Config;
 
@@ -15,6 +16,10 @@ public:
     virtual ~Module() = default;
     virtual const char* class_label() const = 0;            // type(obj).__name__; written to objects.jsonl ("cls"); a null registry entry is "NoneType"
     virtual bool has_get_status() const { return false; }   // Klipper's object has get_status (the S channel, plans 3 and 4)
+    // klippy get_status(eventtime) of the object (D13). Called only when has_get_status() is true. Keys in Klipper's dict order; the value is a Dict. The default
+    // throws NotPortedError("<class_label>.get_status", 3), a shell like every other (the dispatch loop does not turn it into a Klipper error, 4.4), so a class that
+    // returns true from has_get_status() and has no body fails loudly at its first S record (the S writer is off unless channel `s` is listed, 4.3).
+    virtual StatusVal get_status(double eventtime);
 };
 using ModulePtr = std::shared_ptr<Module>;                  // nullptr = Python None
 

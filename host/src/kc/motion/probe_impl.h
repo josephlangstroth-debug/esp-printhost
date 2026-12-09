@@ -4,10 +4,12 @@
 // cut and is a shell (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <ph/kc/chips.h>
 #include <ph/kc/config.h>
+#include <ph/kc/endstop.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/units/stepper.h>
@@ -18,13 +20,19 @@ namespace ph::kc {
 class McuEndstop;
 
 // K/extras/probe.py:501-523: the endstop of the probe pin, wrapped. Its calls reach the McuEndstop it owns; its position is the z_offset.
-class ProbeEndstopWrapper : public PinObject {
+// Plan 3 (contract 4.12, T0.7): it is an EndstopObject; get_mcu, add_stepper and get_steppers forward to the inner endstop, home_start, home_wait and
+// query_endstop are NotPortedError("ProbeEndstopWrapper.<fn>", 3) until hom.
+class ProbeEndstopWrapper : public EndstopObject {
 public:
     // z_offset, deactivate_on_each_sample, the gcode_macro object (a load_object by ProbeEndstopWrapper.__init__), the two templates, then the endstop of the pin
     explicit ProbeEndstopWrapper(Config& config);
-    void add_stepper(McuStepper& stepper);                 // probe.py:517: the inner endstop's add_stepper
-    std::vector<McuStepper*> get_steppers() const;         // probe.py:518
-    double get_position_endstop() const;                   // probe.py:578-579: z_offset
+    McuModel& get_mcu() override;                          // probe.py:516: the inner endstop's get_mcu
+    void add_stepper(McuStepper& stepper) override;        // probe.py:517: the inner endstop's add_stepper
+    std::vector<McuStepper*> get_steppers() const override;   // probe.py:518
+    std::optional<double> get_position_endstop() const override;   // probe.py:558-559: z_offset
+    std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;
+    double home_wait(double home_end_time) override;
+    int query_endstop(double print_time) override;
     McuEndstop& mcu_endstop();                             // the object the pin made (probe.py:513-514)
     bool stow_on_each_sample() const { return stow_on_each_sample_; }
     const std::string& activate_gcode() const { return activate_gcode_; }       // the template text of the option

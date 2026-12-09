@@ -8,6 +8,7 @@
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/mcu_model.h>
 #include <string>
+#include <vector>
 
 namespace ph::kc {
 
@@ -136,5 +137,16 @@ std::shared_ptr<PrinterRail> lookup_multi_rail(Config& config, bool need_positio
     }
     return rail;
 }
+
+// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+
+// K/stepper.py:419-421
+void PrinterRail::set_position(const std::vector<double>&) { throw NotPortedError("PrinterRail.set_position", 3); }
+
+// K/stepper.py:309-311: the alias of steppers[0].get_commanded_position
+double PrinterRail::get_commanded_position() const { throw NotPortedError("PrinterRail.get_commanded_position", 3); }
+
+// K/stepper.py:309-311: the alias of steppers[0].calc_position_from_coord
+double PrinterRail::calc_position_from_coord(const std::vector<double>&) { throw NotPortedError("PrinterRail.calc_position_from_coord", 3); }
 
 }  // namespace ph::kc

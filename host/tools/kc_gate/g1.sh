@@ -548,8 +548,9 @@ stage_G1_aarch64() {
 
 stage_G1_lint() {
 	g1_init
-	# the lint of the numeric sites, self-test first, in one noble job (CPython 3.12.3: the lint needs f-string tokens)
-	g1_spawn lint 1 lint kc_noble --name "${GP}g1-lint" --time 10 -- 'python3 -I host/tools/kc_num/numerics_lint.py --self-test && python3 -I host/tools/kc_num/numerics_lint.py'
+	# the lint of the numeric sites, self-test first, in one noble job (CPython 3.12.3: the lint needs f-string tokens), then the header
+	# of the owner path scan against line 1 of the table (contract 9 T0.6; $KC_INPUTS/owner holds the owner's printer.cfg)
+	g1_spawn lint 1 lint kc_noble --name "${GP}g1-lint" --time 10 -- 'python3 -I host/tools/kc_num/numerics_lint.py --self-test && python3 -I host/tools/kc_num/numerics_lint.py && echo "modules-header $([ "$(python3 -I host/tools/kc_num/numerics_lint.py --modules --owner-cfg $KC_INPUTS/owner)" = "$(head -n 1 host/tools/kc_num/numerics_sites.txt)" ] && echo equal || echo differ)"'
 	g1_wait_all
 	[ "${DRY:-0}" = 1 ] && return 0
 	local st ok
@@ -560,6 +561,11 @@ stage_G1_lint() {
 		echo "lint ${ok#numerics_lint: } [ok]"
 	else
 		echo "lint [FAIL: numerics_lint.py --self-test or the check did not end ok (see the job output in $G1D/lint.stdout)]"
+	fi
+	if grep -q '^modules-header equal$' "$G1D/lint.stdout"; then
+		echo "g1 lint modules header equals the owner path scan [ok]"
+	else
+		echo "g1 lint modules header differs [FAIL: modules header differs from the table]"
 	fi
 	return 0
 }

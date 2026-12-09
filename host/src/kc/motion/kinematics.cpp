@@ -5,6 +5,7 @@
 #include "toolhead_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_motion.h>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,5 +47,22 @@ std::vector<std::shared_ptr<McuStepperImpl>> CartKinematics::get_steppers() cons
         for (const auto& s : rail->get_steppers()) out.push_back(s);
     return out;
 }
+
+// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+
+// K/kinematics/cartesian.py:54-60
+std::vector<double> CartKinematics::calc_position(const std::map<std::string, double>&) const { throw NotPortedError("CartKinematics.calc_position", 3); }
+
+// K/kinematics/cartesian.py:67-75
+void CartKinematics::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("CartKinematics.set_position", 3); }
+
+// K/kinematics/cartesian.py:76-78
+void CartKinematics::note_z_not_homed() { throw NotPortedError("CartKinematics.note_z_not_homed", 3); }
+
+// K/kinematics/cartesian.py:101-123
+void CartKinematics::check_move(Move&) { throw NotPortedError("CartKinematics.check_move", 3); }
+
+// K/kinematics/cartesian.py:124-130
+StatusVal CartKinematics::get_status(double) const { throw NotPortedError("CartKinematics.get_status", 3); }
 
 }  // namespace ph::kc

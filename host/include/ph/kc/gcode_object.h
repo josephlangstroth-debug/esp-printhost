@@ -4,10 +4,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
+#include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/registry.h"
 #include "ph/gcode_rt/runtime.h"
 #include "ph/gcode_rt/status.h"
 #include <ph/kc/module.h>
+#include <ph/kc/reactor.h>
 namespace ph::kc {
 class GCodeDispatch : public Module {      // registry name "gcode"; wraps ph::gc::GCodeRuntime and its RuntimeHost (K channel, Reactor clock, Printer state text)
 public:
@@ -18,7 +21,7 @@ public:
     // _handle_ready body: runtime().set_ready() (the K row "// Klipper state: Ready"); _handle_shutdown: runtime().shutdown(msg); _handle_disconnect: NotPortedError plan 4.
     explicit GCodeDispatch(Printer& printer);
     const char* class_label() const override { return kLabel; }
-    bool has_get_status() const override { return true; }                 // gcode.py:165 (the body is plan 4's)
+    bool has_get_status() const override { return true; }                 // gcode.py:165 (the body is the run track's, 4.4)
     ph::gc::GCodeRuntime& runtime();
     ph::gc::CommandRegistry& registry();
     ph::gc::StatusRegistry& status();
@@ -48,6 +51,20 @@ public:
         GCodeDispatch& g_; const char* prev_;
     };
     void set_name_label(const std::string& cmd, const char* label);
+    // ---- plan 3 (contract 4.4): the kc-owned dispatch loop (D1, D9, D20, D21) ----
+    StatusVal get_status(double eventtime) override;        // gcode.py:165-172: {"commands": {name: {"help": text} or {}}} in registry().names_in_order() order of the ACTIVE table (ready table; base table after a shutdown), help from Entry::help.
+                                                             // Computed at the call: it equals Python's stored snapshot because `register_command` rebuilds that at every registration and unregistration (gcode.py:129, 146) as `_handle_ready` and `_handle_shutdown` do (:180, :187)
+    bool is_printer_ready() const;                           // GCodeDispatch.is_printer_ready: set by _handle_ready, cleared by _handle_shutdown
+    Mutex& get_mutex();                                      // gcode.py:231: the Reactor mutex made in the constructor (reactor.mutex())
+    // gcode.py:191-225: the one dispatch site. Lines are the elements of script.split('\n') (a trailing empty element is a line).
+    void process_commands(const std::vector<std::string>& lines, bool need_ack = true);
+    void run_script_from_command(const std::string& script); // gcode.py:226-227: process_commands(split(script), false), no mutex (the caller is a handler)
+    void run_script(const std::string& script);              // gcode.py:228-230: the same under Mutex::Guard
+    // gcode.py:233-234: need_ack false, respond_raw into this dispatcher; NOT a counted line (probe.py:128, 237, 478; bed_mesh.py:319)
+    ph::gc::GCodeCommand create_gcode_command(const std::string& command, const std::string& commandline, ph::gc::ParamMap params);
+    void request_restart(const std::string& result);         // gcode.py:331-340
+    // gcode.py:182-183: the K row "// Klipper state: Disconnect" (respond_info, log false); a handler of klippy:disconnect, no longer a shell
+    // (private) handle_disconnect()
 private:                                   // private members only: the interface above is frozen
     class Host;                            // the private RuntimeHost (cpp)
     struct Mute;                           // depth counter that silences the listener while a wrapper calls the registry (cpp)
@@ -67,10 +84,13 @@ private:                                   // private members only: the interfac
     std::map<std::string, const char*> fixed_;    // set_name_label
     const char* taken_label_ = nullptr;    // the label the most recent take remembered (null: none), used up by the next put whatever its name
 };
-class GCodeIo : public Module {            // registry name "gcode_io"; a shell in plan 2 (the fd, chunking and the EOF restart are plan 4)
+class GCodeIo : public Module {            // registry name "gcode_io"; the fd, chunking and the EOF restart are the run track's (contract 4.4)
 public:
     static constexpr const char* kLabel = "GCodeIO";
     explicit GCodeIo(Printer& printer);    // registers klippy:ready and klippy:shutdown with owners GCodeIO._handle_ready, GCodeIO._handle_shutdown (old rows 12-13); both bodies empty
     const char* class_label() const override { return kLabel; }
+    void process_data(double eventtime);                     // GCodeIO._process_data: the fd callback; public so a unit test drives it
+    bool is_processing_data() const;
+    size_t pending_count() const;                            // len(pending_commands) of the current list
 };
 }

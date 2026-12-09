@@ -20,4 +20,8 @@ public:
 // the table row's load_config (K/extras/manual_probe.py:261-262)
 ModulePtr manual_probe_load_config(Printer& printer, Config& config);
 
+// plan 3 (contract 4.17, hom): manual_probe.py:117-124: register_command("ACCEPT", dummy), register_command("ACCEPT", None): two gcode_cmd rows with owner <anon>
+// (F3 0.13). A NotPortedError("manual_probe.verify_no_manual_probe", 3) stub of T0.7 in manual_probe.cpp
+void verify_no_manual_probe(Printer& printer);
+
 }  // namespace ph::kc

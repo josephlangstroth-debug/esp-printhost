@@ -54,6 +54,10 @@ public:
     void setup_itersolve_cartesian(char axis);
     void generate_steps(double flush_time);
     void set_trapq(chelper::Trapq* trapq);
+    // ---- plan 3 (contract 4.17, mvk): the aliases of steppers[0] bound at stepper.py:309-311, and set_position (:419-421); NotPortedError("PrinterRail.<fn>", 3) stubs of T0.7 ----
+    void set_position(const std::vector<double>& coord);
+    double get_commanded_position() const;
+    double calc_position_from_coord(const std::vector<double>& coord);
 
 private:
     struct EndstopEntry {                                                        // stepper.py:394-396: endstop_map[pin_name]

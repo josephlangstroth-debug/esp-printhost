@@ -160,4 +160,21 @@ GCodeIo::GCodeIo(Printer& printer) {
     printer.register_event_handler("klippy:shutdown", lbl::GCodeIOHandleShutdown, [](const EventArgs&) {});
 }
 
+// ---- plan 3 (contract 4.4; run): NotPortedError stubs of T0.7. The loop (process_commands, run_script_from_command, run_script, request_restart) is in
+// gcode_loop.cpp, the GCodeIo members in gcode_io.cpp ----
+
+// K/gcode.py:165-172
+StatusVal GCodeDispatch::get_status(double) { throw NotPortedError("GCodeDispatch.get_status", 3); }
+
+// the attribute GCodeDispatch.is_printer_ready (set by _handle_ready, cleared by _handle_shutdown)
+bool GCodeDispatch::is_printer_ready() const { throw NotPortedError("GCodeDispatch.is_printer_ready", 3); }
+
+// K/gcode.py:231
+Mutex& GCodeDispatch::get_mutex() { throw NotPortedError("GCodeDispatch.get_mutex", 3); }
+
+// K/gcode.py:233-234
+ph::gc::GCodeCommand GCodeDispatch::create_gcode_command(const std::string&, const std::string&, ph::gc::ParamMap) {
+    throw NotPortedError("GCodeDispatch.create_gcode_command", 3);
+}
+
 }  // namespace ph::kc

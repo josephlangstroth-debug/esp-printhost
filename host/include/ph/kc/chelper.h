@@ -169,3 +169,8 @@ private:
 };
 
 }  // namespace ph::kc::chelper
+
+// The tape seam (contract 4.5, plan 3; wrt): the process-global slot of the TapeLog that the facade rows go to, like the shim's hook slots (single-threaded,
+// P1C amendment 66). A facade call with no installed log writes nothing, so G2 and every plan 1 test run unchanged. Defined in chelper.cpp (Changes 23).
+namespace ph::kc::chan { class TapeLog; }
+namespace ph::kc::chelper { void set_tape_log(chan::TapeLog* log); chan::TapeLog* tape_log(); }

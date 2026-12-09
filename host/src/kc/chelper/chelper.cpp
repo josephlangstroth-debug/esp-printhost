@@ -290,3 +290,16 @@ void TrDispatch::start(uint32_t dispatch_reason) { trdispatch_start(p_, dispatch
 void TrDispatch::stop() { trdispatch_stop(p_); }
 
 }  // namespace ph::kc::chelper
+
+// The tape seam (contract 4.5, Changes 23): one pointer, null until a Printer with an enabled tape (or a seam test) installs its log
+namespace ph::kc::chelper {
+
+namespace {
+chan::TapeLog* g_tape_log = nullptr;
+}  // namespace
+
+void set_tape_log(chan::TapeLog* log) { g_tape_log = log; }
+
+chan::TapeLog* tape_log() { return g_tape_log; }
+
+}  // namespace ph::kc::chelper

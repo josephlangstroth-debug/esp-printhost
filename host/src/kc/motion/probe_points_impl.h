@@ -3,16 +3,20 @@
 // state of the helper and its four small methods. start_probe, finalize and the probing loop run after the cut and belong to plan 3. Private to host/src/kc/motion;
 // tests reach it through bed_mesh_impl.h, so every accessor a test names is public here.
 #pragma once
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 #include <ph/kc/config.h>
 #include <ph/kc/errors.h>
+#include "ph/gcode_rt/command.h"
 
 namespace ph::kc {
 
 using Point2 = std::pair<double, double>;   // a probe point: Python's [x, y]
+// plan 3 (contract 4.17, hom): the finalize callback msh's ProbeManager binds; true = the Python's "retry"
+using FinalizeFn = std::function<bool(const std::vector<double>& offsets, const std::vector<std::vector<double>>& positions)>;
 
 class ProbePointsHelper {
 public:
@@ -46,6 +50,9 @@ public:
     }
     void use_xy_offsets(bool use_offsets) { use_offsets_ = use_offsets; }   // :402-403
     double get_lift_speed() const { return lift_speed_; }                   // :404-405
+    // ---- plan 3 (contract 4.17, hom; probe_points.cpp): NotPortedError("ProbePointsHelper.<fn>", 3) stubs of T0.7 ----
+    void set_finalize_callback(FinalizeFn fn);                                    // probe.py:377 takes it in the constructor; plan 2's constructor stays and msh binds this
+    void start_probe(const ph::gc::GCodeCommand& gcmd);                           // probe.py:433-468 (const: Changes 75; the body only reads gcmd)
 
     const std::vector<Point2>& probe_points() const { return probe_points_; }
     double default_horizontal_move_z() const { return default_horizontal_move_z_; }

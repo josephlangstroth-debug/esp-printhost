@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -11,6 +12,8 @@
 #include "ph/cfg/pins.h"
 #include <ph/kc/chan_e.h>
 #include <ph/kc/chan_k.h>
+#include <ph/kc/chan_s.h>
+#include <ph/kc/chan_t.h>
 #include <ph/kc/chips.h>
 #include <ph/kc/configfile.h>
 #include <ph/kc/events.h>
@@ -24,10 +27,22 @@ namespace ph::kc {
 struct StartArgs {                         // start_args (klippy.py:284-302)
     bool debuginput = true;                // file input: every non-ready state requests error_exit (klippy.py:60-62)
     std::map<std::string, std::string, std::less<>> dictionary_json;   // the dictionary file bytes by MCU name: "" = main (`-d path`), "rpi" = `-d rpi=path`
+    // ---- plan 3 (D1, D11, D17): the post-ready run ----
+    bool run_after_ready = false;       // true: Printer::connect does NOT request_exit("config_done") after the config_end row; GCodeIo registers the feed at klippy:ready; Printer::run() runs the epilogue
+    int gcode_fd = -1;                  // the descriptor id GCodeIo registers (the id the VirtualPoller was built with for the Feed); -1 when there is no feed
+    // os.read(fd, cap) on the feed (K/gcode.py:413): all unread bytes that have arrived, up to cap, like a pipe; 0 at EOF. `now` = Reactor::monotonic() at the call
+    std::function<size_t(double now, uint8_t* buf, size_t cap)> read_gcode;
+    double cost_per_command_ms = 0.0;   // VTB 6: once per counted line, before its handler, charge_clock(cost_per_command_ms / 1000.0)
+    std::function<void(double seconds)> charge_clock;   // VirtualClock::advance; empty = no charge (cost 0)
+    std::string software_version = "?"; // D11: GCodeDispatch's M115 text; the reference prints "?"
+    const class ProbeModel* probe_model = nullptr;      // PC only (4.14): when set, ProbeSessionHelper::run_probe takes z from it (seam S1, D5)
 };
 struct Recorders {                         // what a run records; owned by the caller of Printer, outlives it
     chan::EventLog events;                 // channel E
     chan::KLog k;                          // channel K
+    chan::SLog s;                          // channel S (4.5); disabled until run_scenario enables it (only when channel `s` is listed)
+    chan::TapeLog tape;                    // tape T (4.5); disabled until begin()
+    int64_t gline = 0;                     // the counted-line counter (hooks.py gline): the next GLINE index; K rows carry gline - 1 as g
     struct Mcu { std::string name; std::unique_ptr<RecordingSink> sink; };
     std::vector<Mcu> mcus;                 // creation order: main, then each `mcu <name>` section in file order
     RecordingSink& new_sink(const std::string& mcu_name);   // one sink per MCU (SPEC 5.4.3); command-queue ordinals are per sink (D30)
@@ -78,8 +93,17 @@ public:
     void invoke_shutdown(const std::string& msg);    // no-op when already shut down; E `shutdown` row; klippy:shutdown handlers each in try (a std::exception is swallowed); then send_event klippy:notify_mcu_shutdown
     const std::string& run_result() const;
     // ---- the config phase (klippy.py:114-170) ----
-    int run();                                       // reactor().run(); 0 when the config_end row was written, 4 otherwise
+    // run(): config mode (run_after_ready false) exactly as plan 2: reactor().run() once, 0 when config_end was written, else 4.
+    //        run mode: reactor().run() once, then the epilogue of K/klippy.py:175-197, then the same return value: if run_result() is "firmware_restart" send_event("klippy:firmware_restart");
+    //        send_event("klippy:disconnect"); both inside one try that swallows a std::exception (a shell that throws stops the remaining handlers, as Python's list comprehension does).
+    //        The epilogue runs whenever reactor().run() returns, whatever the end (also after a failed connect); an exception out of reactor().run() propagates without it (Changes 20). FiberKilled is not caught (kc: rethrows FiberKilled).
+    int run();
     bool config_done() const;
+    // set_state(msg): the first call with kMessageReady writes the tape event READY (t = the virtual time now) BEFORE it marks the sinks (hooks.py install_ready)
+    // the end of the run as meta.json writes it (hooks.py install_run): "eof_restart" for run_result "exit", else run_result ("error_exit"); "limit" is set by the caller
+    std::string end_kind() const;
+    // the S record, the one place that builds it (4.5): called by GCodeDispatch at the end of every counted line. Defined in chan/chan_s.cpp (wrt, Changes 22)
+    void write_s_record(int64_t i, const std::string& cmd);
 private:                                             // core-private, not interface (the other private members are the implementer's); the connect and read_config bodies are in printer.cpp
     void connect();                                  // the start sequence below: the body of the callback that the constructor registers
     void read_config();                              // step 2 of the start sequence (klippy.py:114-127)

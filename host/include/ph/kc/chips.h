@@ -7,7 +7,10 @@
 #include "ph/cfg/pins.h"
 #include <ph/kc/module.h>
 namespace ph::kc {
-class PinObject { public: virtual ~PinObject() = default; };     // what chip.setup_pin returns (McuEndstop, McuDigitalOut, McuPwm, McuAdc, the probe's endstop wrapper)
+// what chip.setup_pin returns (McuEndstop, McuDigitalOut, McuPwm, McuAdc, the probe's endstop wrapper). Plan 3 (contract 4.12, rule 6): the virtual accessor
+// as_endstop() reaches the endstop protocol of endstop.h without a cast
+class EndstopObject;
+class PinObject { public: virtual ~PinObject() = default; virtual EndstopObject* as_endstop() { return nullptr; } virtual const EndstopObject* as_endstop() const { return nullptr; } };
 class PinChip;
 struct KcPinParams {                  // the params dict of pins.py: chip, chip_name, pin, invert, pullup, share_type, and a free slot
     ph::cfg::PinParams p;             // chip_name, pin, invert (0/1), pullup (0, 1 or -1), share_type

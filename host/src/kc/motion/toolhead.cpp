@@ -11,6 +11,7 @@
 #include <ph/kc/pynum.h>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -207,5 +208,61 @@ void toolhead_add_printer_objects(Printer& printer, Config& config) {
     Config section = config.getsection("printer");
     printer.add_object("toolhead", std::make_shared<ToolHeadImpl>(printer, section), lbl::AddPrinterObjects);
 }
+
+// ---- plan 3 (contract 4.11, 4.17; mva): NotPortedError stubs of T0.7 ----
+
+// K/toolhead.py:491-494
+void ToolHeadImpl::dwell(double) { throw NotPortedError("ToolHead.dwell", 3); }
+
+// K/toolhead.py:495-502
+void ToolHeadImpl::wait_moves() { throw NotPortedError("ToolHead.wait_moves", 3); }
+
+// K/toolhead.py:460-467
+void ToolHeadImpl::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("ToolHead.set_position", 3); }
+
+// K/toolhead.py:484-490
+void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>&, double) { throw NotPortedError("ToolHead.manual_move", 3); }
+
+// K/toolhead.py:525-551
+void ToolHeadImpl::drip_move(const std::vector<double>&, double, std::shared_ptr<Completion>) { throw NotPortedError("ToolHead.drip_move", 3); }
+
+// K/toolhead.py:606-612
+void ToolHeadImpl::note_mcu_movequeue_activity(double, bool) { throw NotPortedError("ToolHead.note_mcu_movequeue_activity", 3); }
+
+// K/toolhead.py:565-568
+ToolHead::BusyInfo ToolHeadImpl::check_busy(double) { throw NotPortedError("ToolHead.check_busy", 3); }
+
+// the attribute toolhead.print_time
+double ToolHeadImpl::get_print_time() const { throw NotPortedError("ToolHead.get_print_time", 3); }
+
+// the attribute toolhead.commanded_pos
+std::vector<double> ToolHeadImpl::get_commanded_pos() const { throw NotPortedError("ToolHead.get_commanded_pos", 3); }
+
+// toolhead.get_extruder().get_name()
+std::string ToolHeadImpl::get_extruder_name() { throw NotPortedError("ToolHead.get_extruder_name", 3); }
+
+// K/toolhead.py:468-471
+void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("ToolHead.limit_next_junction_speed", 3); }
+
+// K/toolhead.py:569-582
+StatusVal ToolHeadImpl::get_status(double) { throw NotPortedError("ToolHead.get_status", 3); }
+
+// K/toolhead.py:317-326
+void ToolHeadImpl::advance_move_time(double) { throw NotPortedError("ToolHead._advance_move_time", 3); }
+
+// K/toolhead.py:337-366
+void ToolHeadImpl::process_moves(const std::vector<Move*>&) { throw NotPortedError("ToolHead._process_moves", 3); }
+
+// K/toolhead.py:385-416
+void ToolHeadImpl::check_pause() { throw NotPortedError("ToolHead._check_pause", 3); }
+
+// K/toolhead.py:417-427
+double ToolHeadImpl::priming_handler(double) { throw NotPortedError("ToolHead._priming_handler", 3); }
+
+// K/toolhead.py:428-456
+double ToolHeadImpl::flush_handler(double) { throw NotPortedError("ToolHead._flush_handler", 3); }
+
+// K/toolhead.py:509-523
+void ToolHeadImpl::update_drip_move_time(double) { throw NotPortedError("ToolHead._update_drip_move_time", 3); }
 
 }  // namespace ph::kc

@@ -54,6 +54,16 @@ class Render(unittest.TestCase):
     def test_the_header_constant_is_the_one_of_klipper(self):
         self.assertEqual(kc_scn.AUTOSAVE_HEADER, H)
 
+    def test_multi_line_points_value(self):
+        # configfile.py:356-362: RawConfigParser joins the value lines with "\n\t", then each line is ('#*# ' + l).strip()
+        got = kc_scn.render_autosave([item('bed_mesh preload', 'points', '\n  0.100000, 0.200000\n  0.300000, 0.400000'),
+                                      item('bed_mesh preload', 'x_count', '2')])
+        self.assertEqual(got, H + '#*# [bed_mesh preload]\n#*# points =\n#*# \t  0.100000, 0.200000\n#*# \t  0.300000, 0.400000\n'
+                                  '#*# x_count = 2\n')
+
+    def test_value_with_a_first_line(self):
+        self.assertEqual(kc_scn.render_autosave([item('s', 'o', 'a\nb')]), H + '#*# [s]\n#*# o = a\n#*# \tb\n')
+
 
 class Check(unittest.TestCase):
     def setUp(self):
@@ -84,7 +94,7 @@ class Check(unittest.TestCase):
     def test_each_problem_names_its_item(self):
         good = item('s', 'o', 'v')
         bad = [item('', 'o', 'v'), item('a[b', 'o', 'v'), item('a]b', 'o', 'v'), item('s', 'a=b', 'v'), item('s', 'a#b', 'v'),
-               item('s', 'o', 'a\nb'), item('s', 'o', ''), {'section': 's', 'option': 'o'}, dict(good, extra='x'),
+               item('s', 'a\nb', 'v'), item('s', 'o', ''), {'section': 's', 'option': 'o'}, dict(good, extra='x'),
                item('s', '', 'v'), item('a\nb', 'o', 'v'), item('s', 'o', 5), 'text', None]
         for b in bad:
             why = self.check([b])
@@ -94,6 +104,15 @@ class Check(unittest.TestCase):
 
     def test_a_value_may_hold_the_characters_a_section_may_not(self):
         self.assertIsNone(self.check([item('s', 'o', 'a=b#c[d]')]))
+
+    def test_newline_in_a_value_is_valid(self):
+        self.assertIsNone(self.check([item('s', 'o', 'a\nb')]))
+
+    def test_twenty_items_count_options_not_lines(self):
+        rows = '\n  0.1, 0.2\n  0.3, 0.4\n  0.5, 0.6'                  # a three-row value is one item
+        self.assertIsNone(self.check([item('s%d' % i, 'o', rows) for i in range(20)]))
+        why = self.check([item('s%d' % i, 'o', rows) for i in range(21)])
+        self.assertTrue(why and why.startswith('config.autosave[20]'), why)
 
     def test_twenty_one_items(self):
         why = self.check([item('s%d' % i, 'o', 'v') for i in range(21)])
@@ -166,13 +185,13 @@ class BuildPi(unittest.TestCase):
 
 
 class Corpus(unittest.TestCase):
-    def test_list_prints_32_ids_and_c01_to_c04(self):
+    def test_list_prints_74_ids_and_c01_to_c04(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = kc_scn.main(['list', SCN])
         ids = out.getvalue().split('\n')
         self.assertEqual((rc, ids.pop()), (0, ''))
-        self.assertEqual(len(ids), 32)
+        self.assertEqual(len(ids), 74)
         self.assertTrue({'c01', 'c02', 'c03', 'c04'} <= set(ids))
 
 

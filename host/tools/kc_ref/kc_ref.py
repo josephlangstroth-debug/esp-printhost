@@ -22,6 +22,9 @@ file /home/pi/.kc_noble_home that kc_noble.sh creates (it keeps the file when it
 `--variant V` (variants.py, P0.10) runs a private patched copy of Klipper, $KC_VARIANTS/V/klipper (default $KC_WORK/variants),
 made on first use; meta.json then also carries `variant_hits` (calls through each replaced site) and, for fma and all, `vfmadd`; the `record`
 variant writes recorded.jsonl (contract 4.7 V3). The base variant is the unpatched $KC_INPUTS/klipper.
+A scenario with `probe_surface` (contract 5.4) runs with seam S1: wire_surface wraps klippy.Printer.run (on top of the hooks, which put the
+original back) so that surface.install replaces ProbeSessionHelper.run_probe when the printer starts running, in both modes; a scenario
+without the key is run exactly as before and meta.json carries no new key.
 
 --real-time (contract 5.1, P0.9): the unmodified reactor on the real clock; the tape clock is time.monotonic(); a feeder thread that starts at
 the ready marker writes chunk k at ready_wall + feed_schedule()[k], that is ready_wall + ready_to_feed + at_k + jitter_k, with jitter_k =
@@ -52,6 +55,7 @@ CMP = os.path.normpath(os.path.join(HERE, '..', 'kc_cmp'))
 if CMP not in sys.path:
     sys.path.insert(0, CMP)
 import kc_chan  # noqa: E402  (standard library only; the one class rule of both sides)
+import surface  # noqa: E402  (standard library only; imports extras.probe only when the printer runs)
 
 PI = '/home/pi'                                     # the private home bound by kc_noble.sh; wiped and rebuilt on every run
 MARKER = '.kc_noble_home'                              # kc_noble.sh creates it in the private home; build_pi keeps it and refuses a home without it
@@ -202,6 +206,23 @@ def build_pi(inputs, scn):
                 f.write(b'\n')
             f.write(kc_scn.render_autosave(c['autosave']).encode('utf-8'))
     return printer_cfg
+
+
+def wire_surface(klippy, scn):
+    """Seam S1 (contract 5.4 and Changes 14): when the scenario has `probe_surface`, wrap klippy.Printer.run so that surface.install runs
+    with the printer before the original run ([probe] loads lazily during _connect, after run starts). The wrapper is set like the one of
+    --real-time, on top of the hooks' own, so hooks.uninstall puts the original back. Returns whether it wrapped."""
+    spec = scn.get('probe_surface')
+    if spec is None:
+        return False
+    orig_run = klippy.Printer.run
+
+    def run(printer):
+        surface.install(printer, spec)
+        return orig_run(printer)
+
+    klippy.Printer.run = run
+    return True
 
 
 def write_meta(path, meta):
@@ -496,6 +517,7 @@ def main(argv=None):
     argv_klippy += ['-v', '-l', log_path]
 
     h.install()
+    wire_surface(klippy, scn)                       # seam S1 for a scenario with probe_surface, both modes
     if real:                                        # the reactor stays klippy's own; only the printer is noted, for the wall-clock limit
         orig_run = klippy.Printer.run
 
