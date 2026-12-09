@@ -35,7 +35,7 @@ CONFIGS = os.path.join('host', 'test', 'kc', 'configs')
 CONFIG_OF = dict([('m22', 'bare_pa0.kcfg'), ('m38', 'bare_shaper.kcfg'), ('h05', 'bare_hmax.kcfg')]
                  + [(s, 'bare_probe.kcfg') for s in ('h07', 'h08', 'h09', 'h10')] + [(s, 'bare_mesh.kcfg') for s in NEW_P])
 ERROR_IDS = ('m24', 'm25', 'm26', 'm27', 'h06', 'h10')            # expect.end error_exit; the other 36 new ids end eof_restart
-AUTOSAVE_IDS = ('h04', 'p07', 'p08', 'p09', 'p11', 'p12')          # the new ids that carry config.autosave
+AUTOSAVE_IDS = ('h04', 'p07', 'p08', 'p09', 'p11')                 # the new ids that carry config.autosave (p12 none: Q1 with-trig)
 # the never-list of contract 5.6 as T0.8 applies it to the corpus (the H commands G28, QUERY_ENDSTOPS, M119 and m38's SET_INPUT_SHAPER are
 # the corpus's own: contract 9 T0.8 item 3)
 NEVER = ('M104', 'M109', 'M105', 'M112', 'RESTART', 'FIRMWARE_RESTART', 'SAVE_CONFIG', 'TURN_OFF_HEATERS', 'TEMPERATURE_WAIT', 'QUERY_ADC',
@@ -260,6 +260,20 @@ class NewScenarios(unittest.TestCase):
         self.assertEqual(gcode_of('m23'), b'G90\nM83\nG1 E5 F300\nG1 E-2 F1200\n')
         for sid in NEW_H:
             self.assertEqual(b'SET_KINEMATIC_POSITION' in gcode_of(sid), sid == 'h03', sid)
+
+    def test_p12_is_the_with_trig_form(self):
+        # Q1 is with-trig (plan 3 contract entry 146): the three trig lines follow the mesh calibration, no autosave skew profile is loaded
+        lines = gcode_of('p12').split(b'\n')
+        want = [b'BED_MESH_CALIBRATE PROFILE=cal ALGORITHM=bicubic',
+                b'SET_SKEW XY=141.4,141.5,100.1 XZ=141.3,141.4,100 YZ=141.5,141.3,100',
+                b'GET_CURRENT_SKEW',
+                b'CALC_MEASURED_SKEW AC=141.4 BD=141.5 AD=100.1']
+        at = [lines.index(w) if w in lines else -1 for w in want]
+        self.assertNotIn(-1, at, at)
+        self.assertTrue(all(a < b for a, b in zip(at, at[1:])), at)
+        self.assertNotIn(b'SKEW_PROFILE LOAD=sk0', lines)
+        autosave = read_json(scenario_path('p12'))['config'].get('autosave', [])
+        self.assertEqual([i for i in autosave if i['section'].startswith('skew_correction')], [])
 
     def test_configs_differ_by_the_table(self):
         bare = parse_kcfg('bare1.kcfg')

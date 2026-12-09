@@ -1,11 +1,7 @@
 {
   "id": "p12",
   "title": "skew profile and exclude_object on top of the mesh",
-  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg", "autosave": [
-    {"section": "skew_correction sk0", "option": "xy_skew", "value": "0.001"},
-    {"section": "skew_correction sk0", "option": "xz_skew", "value": "-0.0005"},
-    {"section": "skew_correction sk0", "option": "yz_skew", "value": "0.0002"}
-  ]},
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg"},
   "dict": "skr2",
   "ready_to_feed": 5.0,
   "chunks": [{"at": 0.0, "file": "p12.gcode"}],
