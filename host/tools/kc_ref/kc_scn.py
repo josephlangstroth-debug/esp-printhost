@@ -17,7 +17,8 @@ chunk per line of its text; gen_r2f and gen_cost keep the chunks as loaded.
 A generated scenario drops `expect.class_sizes` of its base (the variant has its own sizes); `expect.end` is kept.
 
 `config.autosave` (contract 5.8) is optional under any config kind: a list of at most 20 objects with exactly the non-empty string keys
-`section`, `option` and `value` (the first two without `#`, `[`, `]`, `=` or a newline, the value without a newline); a problem is reported as
+`section`, `option` and `value` (the first two without `#`, `[`, `]`, `=` or a newline; the value may hold newlines, contract 5.4, and the
+20-item limit counts options, not lines); a problem is reported as
 `config.autosave[<i>] <what>`. render_autosave(items) is the text of the SAVE_CONFIG block that kc_ref.build_pi appends to the private printer.cfg.
 
 The top-level keys are strict (contract 5.4): a key outside TOP_KEYS is `unknown key <name>` (the first in bytewise order when several), so
@@ -88,10 +89,7 @@ def _check_autosave(items):
                 return '%s %s is not a string' % (pre, k)
             if not v:
                 return '%s %s is empty' % (pre, k)
-            if k == 'value':
-                if '\n' in v:
-                    return '%s value must not hold a newline' % pre
-            elif any(ch in v for ch in '#[]=\n'):
+            if k != 'value' and any(ch in v for ch in '#[]=\n'):     # a value may hold a newline (K9, contract 5.4)
                 return '%s %s must not hold #, [, ], = or a newline' % (pre, k)
     return None
 
@@ -99,14 +97,23 @@ def _check_autosave(items):
 def render_autosave(items):
     """The SAVE_CONFIG block of `items` (contract 5.8; Klipper configfile.py:239-243 and 352-362): the header, then the sections in
     first-appearance order, each as `#*# [section]` and its `#*# option = value` lines in list order; a `#*#` line between two sections
-    and nothing after the last one."""
+    and nothing after the last one. A value that holds a newline is written as SAVE_CONFIG writes it (contract 5.4): RawConfigParser puts
+    `\\n\\t` between its lines and each physical line is then ('#*# ' + line).strip(), so `#*# option = <first line>` (`#*# option =` for a
+    value that starts with a newline) and one `#*# \\t<line>` per further line; a single-line value is written as it is (no strip)."""
     sections = {}
     for it in items:
         sections.setdefault(it['section'], []).append(it)
     parts = []
     for sec, its in sections.items():
-        parts.append('#*# [%s]\n' % sec + ''.join('#*# %s = %s\n' % (it['option'], it['value']) for it in its))
+        parts.append('#*# [%s]\n' % sec + ''.join(_render_option(it['option'], it['value']) for it in its))
     return AUTOSAVE_HEADER + '#*#\n'.join(parts)
+
+
+def _render_option(option, value):
+    if '\n' not in value:
+        return '#*# %s = %s\n' % (option, value)
+    text = '%s = %s' % (option, value.replace('\n', '\n\t'))         # configparser.RawConfigParser._write_section
+    return ''.join(('#*# ' + line).strip() + '\n' for line in text.split('\n'))
 
 
 def _bytewise(s):
