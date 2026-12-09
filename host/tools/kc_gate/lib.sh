@@ -40,6 +40,13 @@ KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
 KC_CORPUS_N=74
 KC_REF_TEST_FILES_N=15
 KC_NEG_N=45
+# Fuzz drop pins (contract 5.6, Changes 11; plan 3 T0.9's screen of the raw seeds 1-1100 through real Klipper): the line count and the sha256 of
+# `kc_fuzz_<moves|surf>.py --list-dropped` (DROPPED_SEEDS ascending, one seed per line). DROPPED_SEEDS is final after Task 0; the screen dropped
+# no seed of either family, so both lists are empty (0 lines, the sha256 of the empty input). Only kc_fuzz_dropped_check reads these four.
+KC_FUZZ_DROPPED_MOVES_N=0
+KC_FUZZ_DROPPED_MOVES_SHA=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+KC_FUZZ_DROPPED_SURF_N=0
+KC_FUZZ_DROPPED_SURF_SHA=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 # the test executables of the kc build and the gates that run them (T0.12: g0_exes_verdict compares kc_test_exes.txt of the build with this list)
 KC_EXE_GATES="kc_t0_tests=G0 kc_p1_tests=G1,G2 kc_p2_tests=G3 kc_p3_tests=G4 kc_p4_tests=G5,G6,G7"
 
@@ -77,6 +84,25 @@ kc_corpus_check() {
 		return 0
 	fi
 	echo "$1 refs.sha256 [FAIL: $n scenario keys in refs.sha256, expected $KC_CORPUS_N]"
+	return 1
+}
+
+# kc_fuzz_dropped_check <moves|surf> <n> <sha256> (contract 5.6, Changes 11): <n> and <sha256> are the line count and the sha256 of a
+# `kc_fuzz_<family>.py --list-dropped` output; both must equal the pins KC_FUZZ_DROPPED_<FAMILY>_N and _SHA. Prints "fuzz <family> dropped seeds
+# equal the pin [ok]" and returns 0, or "fuzz <family> [FAIL: dropped seeds changed after Task 0]" and returns 1 (an unknown family fails the same
+# way). A text comparison; the inputs judges of the gates (G5 and G7 stage 1) call it, so the pins are compared in this one place.
+kc_fuzz_dropped_check() {
+	local pn ps
+	case ${1:-} in
+		moves) pn=$KC_FUZZ_DROPPED_MOVES_N; ps=$KC_FUZZ_DROPPED_MOVES_SHA ;;
+		surf) pn=$KC_FUZZ_DROPPED_SURF_N; ps=$KC_FUZZ_DROPPED_SURF_SHA ;;
+		*) echo "fuzz ${1:-} [FAIL: dropped seeds changed after Task 0]"; return 1 ;;
+	esac
+	if [ "${2:-}" = "$pn" ] && [ "${3:-}" = "$ps" ]; then
+		echo "fuzz $1 dropped seeds equal the pin [ok]"
+		return 0
+	fi
+	echo "fuzz $1 [FAIL: dropped seeds changed after Task 0]"
 	return 1
 }
 

@@ -1908,4 +1908,25 @@ case $got in *"malformed spec"*"rc=2") ;; *) printf '%s\n' "$got" >&2; die "g4_t
 pass
 sh -n host/tools/kc_gate/g4_therm.sh || die "g4_therm.sh: sh -n"
 pass
+
+# plan 3 T0.9 (contract 5.6, Changes 11): kc_fuzz_dropped_check <family> <n> <sha256> of lib.sh against the drop pins of the screen. The pinned
+# n and sha (T0.9: both families dropped no seed, so --list-dropped prints nothing: 0 lines, the sha256 of the empty input) pass; n plus one or
+# another sha fails with the contract line and return 1, per family.
+fdc() { OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_fuzz_dropped_check "$@"' _ "$@" 2>&1); RC=$?; }
+FD_SHA0=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+FD_SHA1=$(printf '1\n' | sha256sum | cut -d' ' -f1)   # a --list-dropped output of the one seed 1
+for fam in moves surf; do
+	fdc "$fam" 0 "$FD_SHA0"
+	{ [ "$OUT" = "fuzz $fam dropped seeds equal the pin [ok]" ] && [ "$RC" -eq 0 ]; } || die "kc_fuzz_dropped_check $fam with the pin: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 1 "$FD_SHA0"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with n plus one: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 0 "$FD_SHA1"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with another sha: exit $RC, '$OUT'"
+	pass
+	fdc "$fam" 1 "$FD_SHA1"
+	{ [ "$OUT" = "fuzz $fam [FAIL: dropped seeds changed after Task 0]" ] && [ "$RC" -eq 1 ]; } || die "kc_fuzz_dropped_check $fam with one seed more: exit $RC, '$OUT'"
+	pass
+done
 echo "gate tests: ok ($n checks)"
