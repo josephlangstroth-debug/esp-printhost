@@ -70,17 +70,20 @@ want_list G1 "1:build 2:unit 3:vectors 4:sweep 5:recorded 6:aarch64 7:lint 8:pat
 want_list G2 "1:build 2:replay 3:twin 4:lto 5:aarch64 6:paths 7:old"
 want_list G3 "1:build 2:unit 3:python 4:cpp 5:sanitizers 6:crosscheck 7:paths 8:old"
 want_list G4 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:labels 8:thermistor 9:sanitizers 10:paths 11:old"
+want_list G5 "1:inputs 2:build 3:unit 4:pi 5:ckpt 6:run 7:compare 8:fuzz 9:sanitizers 10:paths 11:old"
+want_list G6 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:sanitizers 8:paths 9:old"
+want_list G7 "1:inputs 2:build 3:unit 4:pi 5:run 6:compare 7:fuzz 8:sanitizers 9:paths 10:old"
 want_list GCH "1:qemu 2:pc 3:image 4:run 5:identity 6:opcounts 7:paths 8:old"
 
-# 6, 7: all --dry-run prints one stage line per entry of the tables (53: G0 10, G1 9, G2 7, G3 8, G4 11, GCH 8), one gate line per gate (6), and
-# ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
+# 6, 7: all --dry-run prints one stage line per entry of the tables (83: G0 10, G1 9, G2 7, G3 8, G4 11, G5 11, G6 9, G7 10, GCH 8), one gate line
+# per gate (9), and ends with the dry-run line. The total is computed from KC_STAGES_<gate> of lib.sh, so a new stage or gate changes one place only.
 dry all
 c=$(printf '%s\n' "$OUT" | grep -c '^=== stage ')
 want_c=$(bash -c '. host/tools/kc_gate/lib.sh; t=0; for g in $KC_GATES; do v=KC_STAGES_$g; t=$((t + $(echo ${!v} | wc -w))); done; echo $t')
-[ "$want_c" -eq 53 ] || die "the tables of lib.sh hold $want_c stages, want 53"
+[ "$want_c" -eq 83 ] || die "the tables of lib.sh hold $want_c stages, want 83"
 [ "$c" -eq "$want_c" ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c stage lines, want $want_c"; }
 c=$(printf '%s\n' "$OUT" | grep -c '^=== gate ')
-[ "$c" -eq 6 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 6"; }
+[ "$c" -eq 9 ] || { printf '%s\n' "$OUT" >&2; die "all --dry-run printed $c gate lines, want 9"; }
 pass
 expect "all --dry-run last line" "gate: dry run, nothing executed" 0
 
@@ -93,8 +96,8 @@ printf '%s\n' "$OUT" | grep -q -e '--name s2-p1-old' || { printf '%s\n' "$OUT" >
 pass
 
 # 10: an unknown gate exits 2
-OUT=$($GATE G9 --dry-run 2>&1); RC=$?
-[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G9: exit $RC, want 2"; }
+OUT=$($GATE G99 --dry-run 2>&1); RC=$?
+[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "unknown gate G99: exit $RC, want 2"; }
 pass
 
 # 53 (GM5): GATE_TOOLS and GCH_FW_DIR are printed like the KC_ variables, and only when set
@@ -206,11 +209,12 @@ g1_check() {  # called only inside $( ), so that g1.sh's variables and functions
 	cp "$R/can/rec-cpp.stdout" "$R/can/rec-ref.stdout"
 	g1_recorded_compare "$REC" "$LIBM" "$EXTRA"
 }
-all7="pow2 pow3 sum round log exp mathpow"
-OUT=$(EXTRA="" g1_check $all7 2>&1)                                   # a positive control: all seven kinds
-[ "$(printf '%s\n' "$OUT" | grep -c ' n=2 \[ok\]$')" -eq 7 ] || { printf '%s\n' "$OUT" >&2; die "g1 recorded: all seven kinds present did not print seven 'n=2 [ok]' lines"; }
-printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=6 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: no sse2 'n=6 [ok]' line for all seven kinds"; }
-printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g1 recorded: a FAIL with all seven kinds present"; }
+# all7 is the live kind list of g1.sh (plan 3 T0.12: num extends G1_REC_KINDS after HO-0, so no pin here spells its length); the name stays
+all7=$(bash -c '. host/tools/kc_gate/lib.sh; . host/tools/kc_gate/g1.sh; echo $G1_REC_KINDS')
+OUT=$(EXTRA="" g1_check $all7 2>&1)                                   # a positive control: every kind of G1_REC_KINDS
+[ "$(printf '%s\n' "$OUT" | grep -c ' n=2 \[ok\]$')" -eq $(echo $all7 | wc -w) ] || { printf '%s\n' "$OUT" >&2; die "g1 recorded: all $(echo $all7 | wc -w) kinds present did not print $(echo $all7 | wc -w) 'n=2 [ok]' lines"; }
+printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=6 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: no sse2 'n=6 [ok]' line for all $(echo $all7 | wc -w) kinds"; }
+printf '%s\n' "$OUT" | grep -q 'FAIL' && { printf '%s\n' "$OUT" >&2; die "g1 recorded: a FAIL with all $(echo $all7 | wc -w) kinds present"; }
 OUT=$(EXTRA="pow2 sum round" g1_check pow2 pow3 sum round log mathpow 2>&1)   # no exp record, and the caller names only the weak kinds
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded exp n=0 [FAIL: no recorded exp input]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: a missing exp kind was not a FAIL"; }
 printf '%s\n' "$OUT" | grep -qxF 'g1 recorded sse2 log exp mathpow n=4 [ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded: the sse2 line of the log and mathpow records is not 'n=4 [ok]'"; }
@@ -386,7 +390,7 @@ pass
 
 # 41: the usage line of a bare kc_gate.sh is built from the tables and exits 2; an unknown track is a usage error (exit 2); --track p3 gives the s2-p3- prefix
 OUT=$($GATE 2>&1); RC=$?
-expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p4|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
+expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|G5|G6|G7|GCH|all [--track p0|p1|p2|p3|p4|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
 OUT=$($GATE G0 --track p9 --dry-run 2>&1); RC=$?
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--track p9: exit $RC, want 2"; }
 printf '%s\n' "$OUT" | grep -q "^kc_gate: unknown track 'p9'" || { printf '%s\n' "$OUT" >&2; die "--track p9: message missing"; }
@@ -403,7 +407,46 @@ done
 OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_track_prefix p9'); RC=$?
 { [ "$RC" -eq 1 ] && [ -z "$OUT" ]; } || die "kc_track_prefix p9: exit $RC, output '$OUT'"
 [ "$(bash -c '. host/tools/kc_gate/lib.sh; kc_gate_script G4')" = g4.sh ] || die "kc_gate_script G4 is not g4.sh"
+for g in 5 6 7; do
+	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script G$g")" = "g$g.sh" ] || die "kc_gate_script G$g is not g$g.sh"
+done
 pass
+
+# plan 3 T0.12 (contract 8.4, Changes 79, 118): kc_hand_off_present: a fixture repository with and without the commit, and the whole-line rule
+HO=$T/ho; git init -q "$HO"; git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m x
+hop() { (cd "$HO" && bash -c "set -uo pipefail; . $ROOT/host/tools/kc_gate/lib.sh; kc_hand_off_present $1"); }   # pipefail as kc_gate.sh runs it
+hop HO-A && die "HO-A present in an empty history"
+git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m 'kc: hand-off HO-A'
+hop HO-A || die "HO-A not found"; hop HO-B && die "HO-B found"
+git -C "$HO" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty -m 'Merge of kc: hand-off HO-B'
+hop HO-B && die "a subject that only contains the line matched"; pass
+# the SIGPIPE case (a `grep -q` at the first match kills git, and under pipefail the pipeline returns 141): a long history, the subject on top and at the bottom
+HL=$T/hol; git init -q "$HL"; gc() { git -C "$HL" -c user.name=kc-test -c user.email=kc-test@example.invalid commit -q --allow-empty "$@"; }
+PAD=$(printf '%0220d' 0)   # a 220-character filler: 600 subjects are about 140 KB of `git log --format=%s`, over twice the 64 KiB pipe buffer, so git is still writing when `grep -q` exits
+gc -m 'kc: hand-off HO-A'; for i in $(seq 600); do gc -m "filler commit $i $PAD"; done   # HO-A at the bottom
+HO=$HL; hop HO-A || die "HO-A at the bottom of 601 commits not found"; pass
+gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported absent (SIGPIPE under pipefail)"; hop HO-B || die "second run"; hop HO-A || die "HO-A below 601 commits not found"; pass
+
+# plan 3 T0.12 (contract 8.1, 8.4, 9 T0.12, Changes 7, 80): the stub scripts g5.sh, g6.sh and g7.sh of the REAL scripts directory. On a branch every
+# stage but paths and old is a partial note ("g<n> <stage> partial (needs the gate track) [ok]"), so the verdict is PASS (partial: <those stages>);
+# the merged tree accepts no partial, so stage 1 fails; a --dry-run off a branch passes every stage (the DRY line of each stub, F01).
+g5678_stubs() {  # gate partial-list
+	local g=$1 p=$2 s
+	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 $GATE "$g" --track p4 --branch 2>&1); RC=$?
+	SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"
+	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
+	for s in ${p//,/}; do
+		printf '%s\n' "$OUT" | grep -qxF "g${g#G} $s partial (needs the gate track) [ok]" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no stub line for $s"; }
+	done
+	OUT=$($GATE "$g" --track m --only 1 2>&1); RC=$?; SUF=
+	expect "$g --track m --only 1 over the stubs" "GATE $g: FAIL (inputs)" 1
+	OUT=$($GATE "$g" --dry-run 2>&1); RC=$?
+	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
+	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
+}
+g5678_stubs G5 "inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers"
+g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
+g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
 # 43: no gate script holds a corpus literal in code (27 or 28): comment-only lines are exempt, and the two "--time 28" lines are minutes
 out=$(grep -nE '\b(27|28)\b' host/tools/kc_gate/g?.sh host/tools/kc_gate/gchip.sh | grep -vE -e '--time 28' -e ':[0-9]+:[[:space:]]*#')
@@ -487,7 +530,7 @@ pass
 
 # 52 (GM6): GATE all with a fixture script per gate: the PASS line of all carries the same test-knob suffix as the PASS lines of the gates (a dry run has none)
 mkdir "$T/fall"
-for g in G0 G1 G2 G3 G4 GCH; do
+for g in $(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_GATES'); do   # every gate of the table (plan 3 T0.12: nine)
 	f=$(bash -c ". host/tools/kc_gate/lib.sh; kc_gate_script $g")
 	for s in $(bash -c ". host/tools/kc_gate/lib.sh; v=KC_STAGES_$g; echo \${!v}"); do
 		case $s in paths|old) ;; *) echo "stage_${g}_$s() { echo \"x [ok]\"; }" ;; esac
@@ -838,7 +881,7 @@ printf '%s\n' "$OUT" | grep -qx "GATE G0: PASS$KSUF" && printf '%s\n' "$OUT" | g
 pass
 # a usage or argument error exits before the reap
 : > "$GL"
-for a in "G9" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
+for a in "G99" "G0 --only 99" "all --branch" "G0 --track nosuch" "--only 1"; do
 	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 KC_GATE_SCRIPTS=$FR $GATE $a 2>&1); RC=$?
 	[ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "kc_gate.sh $a: exit $RC, want 2"; }
 done
@@ -916,6 +959,7 @@ want_out "g3_vp_features an empty file" "cpp vpoll [FAIL: no feature counts]" g3
 g4_t() {
 	mkdir -p "$T/g4log"
 	(
+		set -uo pipefail
 		LOG=$T/g4log GP=zz- DRY=0 BRANCH=0
 		. host/tools/kc_gate/lib.sh
 		. host/tools/kc_gate/g4.sh
@@ -940,6 +984,7 @@ g4b() {
 	shift
 	mkdir -p "$T/g4log"
 	(
+		set -uo pipefail
 		LOG=$T/g4log GP=zz- DRY=0 BRANCH=1
 		. host/tools/kc_gate/lib.sh
 		. host/tools/kc_gate/g4.sh
@@ -1219,6 +1264,7 @@ cp "$T/sr.ok" "$G4CAN/sanrun.lines"
 } > "$G4CAN/unit.lines"
 g4k() {
 	(
+		set -uo pipefail
 		LOG=$T/g4klog GP=zz- DRY=0 BRANCH=0
 		rm -rf "$LOG"; mkdir -p "$LOG"
 		. host/tools/kc_gate/lib.sh

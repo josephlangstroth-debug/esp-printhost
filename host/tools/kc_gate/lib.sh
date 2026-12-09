@@ -2,7 +2,7 @@
 # Stage tables and helpers of the kc gate dispatcher (host/tools/kc_gate.sh). Sourced, never run. Contract 5.4 and amendments 3, 45, 50, 54, 56.
 #
 # Stage protocol. KC_STAGES_<G> below lists the stage names of gate <G> in the order of contract 5.4. A gate script
-# host/tools/kc_gate/<g0|g1|g2|g3|gchip>.sh defines one function stage_<G>_<name> per stage that is not shared (stage_G0_inputs, stage_GCH_qemu).
+# host/tools/kc_gate/<g0|g1|g2|g3|g4|g5|g6|g7|gchip>.sh defines one function stage_<G>_<name> per stage that is not shared (stage_G0_inputs, stage_GCH_qemu).
 # It prints table lines that end in [ok] or [FAIL: <criterion>]. The stages `paths` and `old` are shared and implemented here
 # (kc_stage_paths, kc_stage_old). A stage passes iff its function returns 0, prints at least one line ending [ok] (a kc_partial note counts)
 # and prints no [FAIL; a missing function prints [FAIL: stage not implemented]. A job that is killed (non-zero status) or silent (no line)
@@ -24,15 +24,19 @@
 #                                            serial call per run: kc_gate.sh before its first stage, kc_p10_cluster.sh at its start; never per job)
 #   kc_noble <args...>                       host/tools/kc_ref/kc_noble.sh with the CLI of contract 5.3, through kc_run
 #   kc_partial "<what>"                      under --branch: record a partial note and succeed; otherwise fail (a merged-tree run accepts none)
+#   kc_hand_off_present <HO-x>               true when a commit subject of the history of HEAD is exactly "kc: hand-off <HO-x>" (plan 3 contract 8.4)
 #   kc_asan_count_ok <file> <exe>            true when the job lines in <file> hold "asan-init <exe> <n>" with n above 0 (GM12: the build really is sanitized)
 # Test knobs (KC_GATE_SCRIPTS, KC_GATE_SKIP_SHARED, ...) are filtered by the dispatcher, which honours them only with KC_GATE_TEST=1.
 
-KC_GATES="G0 G1 G2 G3 G4 GCH"
+KC_GATES="G0 G1 G2 G3 G4 G5 G6 G7 GCH"
 KC_STAGES_G0="inputs selftest virtual real roundtrip rounding sensitivity manifest paths old"
 KC_STAGES_G1="build unit vectors sweep recorded aarch64 lint paths old"
 KC_STAGES_G2="build replay twin lto aarch64 paths old"
 KC_STAGES_G3="build unit python cpp sanitizers crosscheck paths old"
 KC_STAGES_G4="inputs build unit pi run compare labels thermistor sanitizers paths old"
+KC_STAGES_G5="inputs build unit pi ckpt run compare fuzz sanitizers paths old"
+KC_STAGES_G6="inputs build unit pi run compare sanitizers paths old"
+KC_STAGES_G7="inputs build unit pi run compare fuzz sanitizers paths old"
 KC_STAGES_GCH="qemu pc image run identity opcounts paths old"
 
 # Corpus pins (contract 8.4, D38): the scenario count, the number of kc_ref test files and the neg-suite mutation count; g0.sh and the
@@ -65,7 +69,8 @@ kc_track_prefix() {
 # gate id -> gate script file name
 kc_gate_script() {
 	case $1 in
-		G0) echo g0.sh ;; G1) echo g1.sh ;; G2) echo g2.sh ;; G3) echo g3.sh ;; G4) echo g4.sh ;; GCH) echo gchip.sh ;;
+		G0) echo g0.sh ;; G1) echo g1.sh ;; G2) echo g2.sh ;; G3) echo g3.sh ;; G4) echo g4.sh ;;
+		G5) echo g5.sh ;; G6) echo g6.sh ;; G7) echo g7.sh ;; GCH) echo gchip.sh ;;
 	esac
 }
 
@@ -199,6 +204,11 @@ kc_partial() {
 	echo "partial: $1 [FAIL: a partial result is not accepted on the merged tree]"
 	return 1
 }
+
+# kc_hand_off_present <HO-x> (plan 3 contract 8.4, Changes 79): true when the history of HEAD holds a commit whose subject is exactly the line
+# "kc: hand-off <HO-x>". A count, never grep -q: under the set -uo pipefail of kc_gate.sh an early grep -q exit kills git log by SIGPIPE (status 141),
+# and a hand-off near the top of a long history would read as absent; grep -c reads the whole pipe.
+kc_hand_off_present() { local n; n=$(git log --format=%s HEAD | grep -cxF "kc: hand-off $1"); [ "${n:-0}" -gt 0 ]; }
 
 # kc_asan_count_ok <file> <exe>: true when <file> (the lines of a sanitizer job) holds an "asan-init <exe> <n>" line with n above 0, the last such line
 # deciding. The jobs print it from `nm <exe> | grep -c __asan_init` (G3_SAN_RUN, G2_T_SAN): a "sanitizer" build that links no ASan runtime would
