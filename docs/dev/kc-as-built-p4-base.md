@@ -92,7 +92,7 @@ What goes to every track with the merge `kc: hand-off HO-0` (contract 2.2, row H
 
 - the skeleton of contract 3.1 (T0.7): every header and stub, `kc_p4_tests` with its two `p4t0_` tests, `p4_testenv.h`, `p4.cmake`, `p4_num.cmake`;
 - the re-keyed references of the 42 new scenarios (and the 32 old ones, unchanged), `refs.sha256` with 882 keys and `acceptance.json` with 74 entries; the gitignored tapes `host/test/kc/tape/` (74) are rsynced by the controller into every new worktree from `wt-s4-base`;
-- the amended headers (contract 4.1 to 4.18 at their HO-0 text; `status.h`, `status.cpp`, `module.h`, `events.h`, `labels_motion.h` and `gcode_args.h` are frozen);
+- the amended headers (contract 4.1 to 4.18 at their HO-0 text; the files contract 3.1 marks frozen are `status.h` and `status.cpp` (4.1), `module.h` (4.2), `gcode_args.h` (4.7), `events.h`, `chips.h` and `endstop.h` (4.10, 4.12) and `labels_motion.h` (4.16), with `p4.cmake` and `p3_core.cmake` frozen as Task 0's; no track edits them after HO-0 except by a contract amendment);
 - the gate tables (`KC_GATES`, `KC_STAGES_G5` to `G7`, `kc_hand_off_present`, the stub `g5.sh` to `g7.sh`);
 - the guard and harness edits (check a's prefix, the RTTI ratchet at 14, PC10, the comparator's `--s-objects` and `--strict`, the generators with their empty drop pins, the probe seam, the trapq guard of `kc_ref`);
 - the label constant `ToolHead._priming_handler`.
