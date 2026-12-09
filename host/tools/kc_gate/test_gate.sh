@@ -379,7 +379,7 @@ pass
 for pin in 'G0_EXPECT=$KC_CORPUS_N' '$KC_REF_TEST_FILES_N' '$KC_NEG_N'; do
 	grep -Fq -e "$pin" host/tools/kc_gate/g0.sh || die "g0.sh does not read $pin"
 done
-for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=12 KC_NEG_N=42; do
+for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=15 KC_NEG_N=42; do
 	grep -qx -e "$line" host/tools/kc_gate/lib.sh || die "lib.sh lacks the line $line"
 done
 pass
