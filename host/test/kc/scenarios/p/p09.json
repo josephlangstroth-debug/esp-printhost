@@ -1,0 +1,26 @@
+{
+  "id": "p09",
+  "title": "a preloaded profile and the BED_MESH_PROFILE forms",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg", "autosave": [
+    {"section": "bed_mesh preload", "option": "version", "value": "1"},
+    {"section": "bed_mesh preload", "option": "points", "value": "\n  0.010000, 0.020000, 0.030000, 0.020000, 0.010000\n  0.020000, 0.030000, 0.040000, 0.030000, 0.020000\n  0.030000, 0.040000, 0.050000, 0.040000, 0.030000\n  0.020000, 0.030000, 0.040000, 0.030000, 0.020000\n  0.010000, 0.020000, 0.030000, 0.020000, 0.010000"},
+    {"section": "bed_mesh preload", "option": "x_count", "value": "5"},
+    {"section": "bed_mesh preload", "option": "y_count", "value": "5"},
+    {"section": "bed_mesh preload", "option": "mesh_x_pps", "value": "2"},
+    {"section": "bed_mesh preload", "option": "mesh_y_pps", "value": "2"},
+    {"section": "bed_mesh preload", "option": "algo", "value": "bicubic"},
+    {"section": "bed_mesh preload", "option": "tension", "value": "0.2"},
+    {"section": "bed_mesh preload", "option": "min_x", "value": "20.0"},
+    {"section": "bed_mesh preload", "option": "max_x", "value": "180.0"},
+    {"section": "bed_mesh preload", "option": "min_y", "value": "20.0"},
+    {"section": "bed_mesh preload", "option": "max_y", "value": "180.0"}
+  ]},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "p09.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"},
+  "probe_surface": {"family": "plane", "a": "0x1.4000000000000p+0", "b": "0x1.0000000000000p-10", "c": "-0x1.0000000000000p-11"}
+}

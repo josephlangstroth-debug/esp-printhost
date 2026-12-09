@@ -1,0 +1,15 @@
+{
+  "id": "h04",
+  "title": "homing without retract and with a second speed",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare1.kcfg", "autosave": [
+    {"section": "stepper_x", "option": "homing_retract_dist", "value": "0"},
+    {"section": "stepper_y", "option": "second_homing_speed", "value": "10"}
+  ]},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "h04.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}

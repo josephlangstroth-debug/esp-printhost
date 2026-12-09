@@ -379,7 +379,7 @@ pass
 for pin in 'G0_EXPECT=$KC_CORPUS_N' '$KC_REF_TEST_FILES_N' '$KC_NEG_N'; do
 	grep -Fq -e "$pin" host/tools/kc_gate/g0.sh || die "g0.sh does not read $pin"
 done
-for line in KC_CORPUS_N=32 KC_REF_TEST_FILES_N=15 KC_NEG_N=45; do
+for line in KC_CORPUS_N=74 KC_REF_TEST_FILES_N=15 KC_NEG_N=45; do
 	grep -qx -e "$line" host/tools/kc_gate/lib.sh || die "lib.sh lacks the line $line"
 done
 pass
@@ -420,32 +420,32 @@ mkcorpus() {  # dir count [extra line]: a fixture host/test/kc/refs.sha256 with 
 	[ -z "${3:-}" ] || echo "$3" >> "$d/host/test/kc/refs.sha256"
 }
 cc() { OUT=$(cd "$1" && bash -c '. "$0/host/tools/kc_gate/lib.sh"; kc_corpus_check inputs' "$ROOT" 2>&1); RC=$?; }
-mkcorpus "$T/cc32" 32
-cc "$T/cc32"
-[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 32 keys: exit $RC, '$OUT'"
+mkcorpus "$T/cc74" 74
+cc "$T/cc74"
+[ "$OUT" = "inputs refs.sha256 holds 74 scenario keys [ok]" ] && [ "$RC" -eq 0 ] || die "kc_corpus_check with 74 keys: exit $RC, '$OUT'"
 pass
-mkcorpus "$T/cc33" 33
-cc "$T/cc33"
-[ "$OUT" = "inputs refs.sha256 [FAIL: 33 scenario keys in refs.sha256, expected 32]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 33 keys: exit $RC, '$OUT'"
+mkcorpus "$T/cc75" 75
+cc "$T/cc75"
+[ "$OUT" = "inputs refs.sha256 [FAIL: 75 scenario keys in refs.sha256, expected 74]" ] && [ "$RC" -ne 0 ] || die "kc_corpus_check with 75 keys: exit $RC, '$OUT'"
 pass
-# a key of another extension does not count (a .gcode key next to 32 scenario keys), and the call is silent about nothing else
-mkcorpus "$T/cc32g" 32 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
-cc "$T/cc32g"
-[ "$OUT" = "inputs refs.sha256 holds 32 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
+# a key of another extension does not count (a .gcode key next to 74 scenario keys), and the call is silent about nothing else
+mkcorpus "$T/cc74g" 74 "$(printf '%064d' 0 | tr 0 b)  scenarios/c/s1.gcode"
+cc "$T/cc74g"
+[ "$OUT" = "inputs refs.sha256 holds 74 scenario keys [ok]" ] || die "kc_corpus_check: a .gcode key was counted ('$OUT')"
 pass
 
-# 47: G1 stage 5 reads KC_CORPUS_N: with 33 and a kc_run that reports 32 jobs the stage says "not 33 ok" (the old script printed 28 whatever the table said)
+# 47: G1 stage 5 reads KC_CORPUS_N: with 75 and a kc_run that reports 74 jobs the stage says "not 75 ok" (the old script printed 28 whatever the table said)
 g1_n() {
 	local R=$T/g1n
 	mkdir -p "$R"
-	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=33
+	LOG=$R/log GP=zz- DRY=0 KC_CORPUS_N=75
 	mkdir -p "$LOG"
 	. host/tools/kc_gate/g1.sh
-	kc_run() { echo "kc_ref_all: 32 ok, 0 failed, 1 s"; }
+	kc_run() { echo "kc_ref_all: 74 ok, 0 failed, 1 s"; }
 	stage_G1_recorded
 }
 OUT=$(g1_n 2>&1)
-printf '%s\n' "$OUT" | grep -qF 'not 33 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=33 and 32 ok: no 'not 33 ok]' text"; }
+printf '%s\n' "$OUT" | grep -qF 'not 75 ok]' || { printf '%s\n' "$OUT" >&2; die "g1 recorded with KC_CORPUS_N=75 and 74 ok: no 'not 75 ok]' text"; }
 pass
 
 # 48-50: kc_manifest_unchecked: the number of unchecked keys of a "manifest: ok" line, 0 when none, 1 when some, 2 for any other text (a text filter)
@@ -461,7 +461,8 @@ mu "manifest: FAIL (2 problems)"
 pass
 
 # 51: G0 stage 1 accepts the manifest line "ok" only with 0 unchecked keys (kc_manifest_unchecked) and prints the corpus line of kc_corpus_check; the
-# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real
+# setup_inputs.sh call (bash) and the noble job (g0_nj) are replaced by canned output, the filters of the stage run for real; kc_corpus_check reads
+# a fixture refs.sha256 with <id count> scenario keys (mkcorpus), not the committed one, whose keys follow the corpus only after the re-key (T0.13)
 g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs for a canned job output
 	local R=$T/g0in
 	LOG=$R/log GP=zz- DRY=0
@@ -470,6 +471,9 @@ g0_inputs_chk() {  # <manifest line> <id count>: the lines of stage_G0_inputs fo
 	. host/tools/kc_gate/g0.sh
 	bash() { echo "setup_inputs: ok (1 inputs)"; }
 	g0_nj() { { echo manifest-begin; echo "$MLINE"; echo "manifest rc=0"; echo manifest-end; echo ids-begin; seq 1 "$NIDS"; echo ids-end; } > "$LOG/${GP}g0-inputs.out"; }
+	rm -rf "$R/root"
+	mkcorpus "$R/root" "$NIDS"
+	cd "$R/root" || return 1
 	stage_G0_inputs
 }
 OUT=$(MLINE="manifest: ok (450 keys checked, 0 unchecked)" NIDS=$NEXP g0_inputs_chk 2>&1)
@@ -1432,8 +1436,16 @@ g4cmw "an id that is neither" "$G4CM_PASS
 $G4CM_C00B
 g4 compare c00 [ok]
 ${G4CM_M01B}
-g4 compare x99 [FAIL: x99 is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]
+g4 compare x99 [FAIL: x99 is neither a one-MCU (m, h or p ids) nor a two-MCU (c00-c04, w1*) scenario]
 g4 compare [FAIL: 1 of 2 scenarios equal]" "$G4CM_CAN" "$G4CM_C00" "$(g4cmblk x99 "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")"
+# an h and a p id are one-MCU scenarios (plan 3 T0.8): they pass with the one-MCU verdict
+for i in h01 p01; do
+	printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk "$i" "$G4CM_M01B" 0 "$G4CM_M01M" "$G4CM_M01L")" > "$T/cm.$i"
+	G4T_N=1 g4w "compare $i" "$G4CM_PASS
+$G4CM_M01B
+g4 compare $i [ok]
+g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.$i"
+done
 # an id with a dot, and the variants of w1 (two MCUs)
 printf '%s\n%s\n' "$G4CM_CAN" "$(g4cmblk w1_gap0.02 "$G4CM_C00B" 0 "$G4CM_C00M" "$G4CM_C00L")" > "$T/cm.dot"
 G4T_N=1 g4w "compare an id with a dot" "$G4CM_PASS
@@ -1445,15 +1457,18 @@ G4T_N=1 g4w "compare w1" "$G4CM_PASS
 $G4CM_C00B
 g4 compare w1 [ok]
 g4 compare: 1 of 1 scenarios equal [ok]" g4_judge_compare "$T/cm.w1"
-# the one-MCU and two-MCU classes of contract 8.2 row 6: 12 and 20 of the 32 ids
+# the one-MCU and two-MCU classes of contract 8.2 row 6 (plan 3 8.5): 12 and 62 of the 74 ids
 mc=0; tc=0; oc=0
-for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20; do
+for i in c00 c01 c02 c03 c04 w1 w1_cost2 w1_gap0.02 w1_gap0.5 w1_gap2.0 w1_r2f0.5 w1_r2f2.5 \
+	m01 m02 m03 m04 m05 m06 m07 m08 m09 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20 \
+	m21 m22 m23 m24 m25 m26 m27 m28 m29 m30 m31 m32 m33 m34 m35 m36 m37 m38 m39 m40 \
+	h01 h02 h03 h04 h05 h06 h07 h08 h09 h10 p01 p02 p03 p04 p05 p06 p07 p08 p09 p10 p11 p12; do
 	g4_t g4_cmp_two "$i"; r=$?
 	case $r in 0) tc=$((tc + 1)) ;; 1) oc=$((oc + 1)) ;; *) mc=$((mc + 1)) ;; esac
 done
-[ "$tc $oc $mc" = "12 20 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 20 0'"
+[ "$tc $oc $mc" = "12 62 0" ] || die "g4 compare: ids with two MCUs, one MCU and neither are '$tc $oc $mc', want '12 62 0'"
 pass
-for i in c05 m1 m001 x w2 w; do
+for i in c05 m1 m001 x w2 w h1 p001 h00x; do
 	g4_t g4_cmp_two "$i"; [ $? -eq 2 ] || die "g4 compare: id $i is neither one-MCU nor two-MCU"
 done
 pass

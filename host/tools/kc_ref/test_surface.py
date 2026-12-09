@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Test of surface.py, the probe seam S1 (contract 5.4, D5, D27): the closed-form families, splitmix64, the --vectors output and the committed
-# host/test/kc/vectors/surface.vec, install() on a fake extras.probe, and kc_ref.wire_surface. No Klipper runs. Runs inside the noble sandbox
-# (the cwd is the copy root):
+# host/test/kc/vectors/surface.vec, install() on a fake extras.probe, kc_ref.wire_surface, and one real kc_ref run over bare_mesh.kcfg (RealRun,
+# T0.8: the only case that runs Klipper, in-process). Runs inside the noble sandbox
+# (the cwd is the copy root, $KC_INPUTS and $KC_WORK are set):
 #   KN --name s2-p4-base-t04-surface --cpus 2 --time 25 -- 'python -m unittest discover -s host/tools/kc_ref -p "test_surface.py"'
 import contextlib
+import gc
 import hashlib
 import io
+import json
 import os
+import shutil
 import struct
 import sys
+import tempfile
 import types
 import unittest
+import warnings
 from fractions import Fraction
 from unittest import mock
 
@@ -240,6 +246,38 @@ class Wire(unittest.TestCase):
             helper = mod.ProbeSessionHelper()
             helper.run_probe(None)
             self.assertEqual(helper.results, [[12.5, 7.25, surface.evaluate(PLANE, 12.5, 7.25)]])
+
+
+class RealRun(unittest.TestCase):
+    """kc_ref.main in-process on a scratch scenario over bare_mesh.kcfg (T0.8): one PROBE reaches the replaced run_probe exactly once and
+    reports the flat surface's height, so the seam takes effect on a real run ([probe] loads extras.probe lazily)."""
+
+    def test_probe_reports_the_surface(self):
+        root = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
+        with open(os.path.join(root, 'host', 'test', 'kc', 'scenarios', 'm', 'm01.json'), encoding='utf-8') as f:
+            scn = json.load(f)
+        scn.update(id='kcsurf', title='surface seam, one PROBE', config={'kind': 'file', 'path': 'host/test/kc/configs/bare_mesh.kcfg'},
+                   chunks=[{'at': 0.0, 'gcode': 'G90\nSET_KINEMATIC_POSITION X=100 Y=100 Z=10\nPROBE\n'}], expect={'end': 'eof_restart'},
+                   probe_surface={'family': 'flat', 'a': A15})
+        tmp = tempfile.mkdtemp(prefix='surface-real-', dir=os.environ.get('KC_WORK'))
+        try:
+            path = os.path.join(tmp, 'kcsurf.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(scn, f)
+            out = os.path.join(tmp, 'out')
+            surface.CALLS = 0
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said), warnings.catch_warnings():
+                warnings.simplefilter('ignore', ResourceWarning)     # klippy leaves its -i input file to the garbage collector
+                rc = kc_ref.main(['--scenario', path, '--out', out, '--inputs', os.environ['KC_INPUTS']])
+                gc.collect()
+            self.assertEqual(rc, 0, said.getvalue())
+            self.assertEqual(surface.CALLS, 1)
+            with open(os.path.join(out, 'kcsurf', 'k.jsonl'), 'rb') as f:
+                texts = [json.loads(ln).get('text') for ln in f.read().decode('ascii').split('\n') if ln]
+            self.assertIn('// Result is z=1.500000', texts)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == '__main__':

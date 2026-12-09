@@ -568,11 +568,12 @@ stage_G4_run() {
 # ---- (g) stage 6: compare ----
 G4_CANARY_IDS="c00 m01"   # the references whose copies the canary compares and mutates (contract 8.2 row 6)
 
-# g4_cmp_two <id>: 0 for a scenario with two MCUs (c00-c04, w1 and its variants), 1 for one MCU (m01-m20), 2 for any other id (contract 8.2 row 6)
+# g4_cmp_two <id>: 0 for a scenario with two MCUs (c00-c04, w1 and its variants), 1 for one MCU (m01-m40, h01-h10, p01-p12: any two-digit m, h
+# or p id), 2 for any other id (contract 8.2 row 6; plan 3 contract 8.5)
 g4_cmp_two() {
 	case $1 in
 		c0[0-4] | w1*) return 0 ;;
-		m[0-9][0-9]) return 1 ;;
+		m[0-9][0-9] | h[0-9][0-9] | p[0-9][0-9]) return 1 ;;
 		*) return 2 ;;
 	esac
 }
@@ -651,7 +652,7 @@ g4_judge_cmp_id() {
 		0) verdict="kc_cmp: PASS channels=m,m2,e,k,cfg,obj classes=C cut=config" ;;
 		1) verdict="kc_cmp: PASS channels=m,e,k,cfg,obj classes=C cut=config" ;;
 		*)
-			echo "g4 compare $id [FAIL: $id is neither a one-MCU (m01-m20) nor a two-MCU (c00-c04, w1*) scenario]"
+			echo "g4 compare $id [FAIL: $id is neither a one-MCU (m, h or p ids) nor a two-MCU (c00-c04, w1*) scenario]"
 			return 1
 			;;
 	esac

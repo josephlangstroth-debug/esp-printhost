@@ -1,0 +1,13 @@
+{
+  "id": "p06",
+  "title": "lagrange 5x5 on a bowl, then a 3x3 sub-area",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg"},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "p06.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"},
+  "probe_surface": {"family": "bowl", "a": "0x1.8000000000000p+0", "b": "0x1.0000000000000p-14", "cx": "0x1.9000000000000p+6", "cy": "0x1.9000000000000p+6"}
+}

@@ -185,13 +185,13 @@ class BuildPi(unittest.TestCase):
 
 
 class Corpus(unittest.TestCase):
-    def test_list_prints_32_ids_and_c01_to_c04(self):
+    def test_list_prints_74_ids_and_c01_to_c04(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = kc_scn.main(['list', SCN])
         ids = out.getvalue().split('\n')
         self.assertEqual((rc, ids.pop()), (0, ''))
-        self.assertEqual(len(ids), 32)
+        self.assertEqual(len(ids), 74)
         self.assertTrue({'c01', 'c02', 'c03', 'c04'} <= set(ids))
 
 
