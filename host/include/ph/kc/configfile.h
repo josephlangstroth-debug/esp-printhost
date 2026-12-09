@@ -33,6 +33,20 @@ public:
     const std::vector<SettingLine>& settings() const;       // empty until check_unused_options succeeded
     void runtime_warning(std::string msg);                  // configfile.py:499-503
     void deprecate(std::string section, std::string option, std::optional<std::string> value, std::string msg);   // :504-519
+    // ---- plan 3 (contract 4.9, D12; wrt) ----
+    // configfile.py:525-536 key order: config, warnings, save_config_pending, save_config_pending_items, settings.
+    //   config   = Dict {section: Dict {option: Str}} of the MERGED config (regular text, includes, autosave block), sections and options in the stored order, each value the raw text
+    //              section.get(option, note_valid=False) returns (:521-526), built once at read_main_config;
+    //   warnings = List of Dicts in runtime_warning/deprecate order (:499-519), key order as the Python builds them: {type, message} for a runtime warning, {type, message, section, option}
+    //              for a deprecated option, {type, value, message, section, option} for a deprecated value (`value` is set first: :507-514);
+    //   save_config_pending = Bool; save_config_pending_items = Dict {section: Dict {option: Str} or None};
+    //   settings = Dict {section: Dict {option: typed value}} from settings() (a PyVal Tuple is a List).
+    StatusVal get_status(double eventtime) override;
+    // :317-330: ensures the section, svalue = str(value) (Int: decimal; Float: ph::gc::py_float_repr; Str as is; Bool "True"/"False"; None "None"), copy-on-write pending[section][option] = svalue
+    // (a pending None for that section becomes a new Dict), save_config_pending = true
+    void set(const std::string& section, const std::string& option, const PyVal& value);
+    void remove_section(const std::string& section);          // :331-343: acts on the AUTOSAVE BLOCK alone (ConfigAutoSave.fileconfig, built at :310), never on the merged config or the regular text (Changes 26): a section of the autosave block or set this session becomes None in the pending items; a pending-only section is dropped
+    bool save_config_pending() const;
 private:                                                    // private members only: the interface above is frozen
     Printer& printer_;
     std::shared_ptr<const ph::cfg::Loaded> loaded_;

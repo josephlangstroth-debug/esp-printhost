@@ -34,10 +34,10 @@ void McuEndstop::build_config() {
     query_cmd_ = mcu_.lookup_query_command("endstop_query_state oid=%c", "endstop_state oid=%c homing=%c next_clock=%u pin_value=%c", oid_, cmd_queue);
 }
 
-void McuEndstop::home_start(double, double, int, double, bool) { throw NotPortedError("MCU_endstop.home_start", 3); }
+std::shared_ptr<Completion> McuEndstop::home_start(double, double, int, double, bool) { throw NotPortedError("MCU_endstop.home_start", 3); }
 
-void McuEndstop::home_wait(double) { throw NotPortedError("MCU_endstop.home_wait", 3); }
+double McuEndstop::home_wait(double) { throw NotPortedError("MCU_endstop.home_wait", 3); }
 
-void McuEndstop::query_endstop(double) { throw NotPortedError("MCU_endstop.query_endstop", 3); }
+int McuEndstop::query_endstop(double) { throw NotPortedError("MCU_endstop.query_endstop", 3); }
 
 }  // namespace ph::kc

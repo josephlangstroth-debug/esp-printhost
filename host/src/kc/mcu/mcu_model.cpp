@@ -286,4 +286,15 @@ std::shared_ptr<PinObject> McuModel::setup_pin(const std::string& pin_type, KcPi
     return obj;
 }
 
+// ---- plan 3 (contract 4.12; mcu): NotPortedError stubs of T0.7 ----
+
+// mcu.py:1001-1002
+StatusVal McuModel::get_status(double) { throw NotPortedError("MCU.get_status", 3); }
+
+// serialhdl.SerialReader.send
+void McuModel::raw_send(McuMsg&) { throw NotPortedError("SerialReader.send", 3); }
+
+// mcu.py:905-907 (private; the klippy:disconnect handler once mcu registers it)
+void McuModel::handle_disconnect() { throw NotPortedError("MCU._disconnect", 3); }
+
 }  // namespace ph::kc

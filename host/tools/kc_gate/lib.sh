@@ -41,10 +41,10 @@ KC_CORPUS_N=32
 KC_REF_TEST_FILES_N=15
 KC_NEG_N=45
 # the test executables of the kc build and the gates that run them (T0.12: g0_exes_verdict compares kc_test_exes.txt of the build with this list)
-KC_EXE_GATES="kc_t0_tests=G0 kc_p1_tests=G1,G2 kc_p2_tests=G3 kc_p3_tests=G4"
+KC_EXE_GATES="kc_t0_tests=G0 kc_p1_tests=G1,G2 kc_p2_tests=G3 kc_p3_tests=G4 kc_p4_tests=G5,G6,G7"
 
 # Track table (contract 8.1): track name -> default job prefix; kc_gate.sh reads it for --track and for its usage text.
-KC_TRACKS="p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-"
+KC_TRACKS="p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p4:s2-p4- p10:s2-p10- m:s2-m-"
 
 # kc_track_prefix <track>: print the job prefix of a track; return 1 and print nothing for a name that is not in KC_TRACKS
 kc_track_prefix() {

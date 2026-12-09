@@ -386,7 +386,7 @@ pass
 
 # 41: the usage line of a bare kc_gate.sh is built from the tables and exits 2; an unknown track is a usage error (exit 2); --track p3 gives the s2-p3- prefix
 OUT=$($GATE 2>&1); RC=$?
-expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
+expect "usage line" "usage: kc_gate.sh G0|G1|G2|G3|G4|GCH|all [--track p0|p1|p2|p3|p4|p10|m] [--branch] [--dry-run] [--force] [--only N[,N...]]" 2
 OUT=$($GATE G0 --track p9 --dry-run 2>&1); RC=$?
 [ "$RC" -eq 2 ] || { printf '%s\n' "$OUT" >&2; die "--track p9: exit $RC, want 2"; }
 printf '%s\n' "$OUT" | grep -q "^kc_gate: unknown track 'p9'" || { printf '%s\n' "$OUT" >&2; die "--track p9: message missing"; }
@@ -395,9 +395,9 @@ dry G0 --track p3
 printf '%s\n' "$OUT" | grep -q -e '--name s2-p3-old' || { printf '%s\n' "$OUT" >&2; die "--track p3 prints no command with --name s2-p3-old"; }
 pass
 
-# 42: the track table: KC_TRACKS holds the six tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
-[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
-for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p10:s2-p10- m:s2-m-; do
+# 42: the track table: KC_TRACKS holds the seven tracks in order and kc_track_prefix reads it (an unknown track returns 1 and prints nothing)
+[ "$(bash -c '. host/tools/kc_gate/lib.sh; echo $KC_TRACKS')" = "p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p4:s2-p4- p10:s2-p10- m:s2-m-" ] || die "KC_TRACKS is not the table of contract 8.1"
+for tp in p0:s2-p0- p1:s2-p1- p2:s2-p2- p3:s2-p3- p4:s2-p4- p10:s2-p10- m:s2-m-; do
 	[ "$(bash -c ". host/tools/kc_gate/lib.sh; kc_track_prefix ${tp%%:*}")" = "${tp#*:}" ] || die "kc_track_prefix ${tp%%:*} does not print ${tp#*:}"
 done
 OUT=$(bash -c '. host/tools/kc_gate/lib.sh; kc_track_prefix p9'); RC=$?
@@ -872,12 +872,12 @@ want_out "g0_verdict_last dict" "g0 selftest test_gen_dict.py: OK [ok]" g0call g
 want_out "g0_verdict_last cc_check" "g0 selftest cc_check tests: ok (4 cases) [ok]" g0call g0_verdict_last "cc_check tests" "$T/v.cc" "cc_check tests: ok (4 cases)"
 want_out "g0_verdict_last failing last line" "g0 selftest test_gen_dict.py [FAIL: last line 'FAILED (failures=1)']" g0call g0_verdict_last test_gen_dict.py "$T/v.bad" OK
 want_out "g0_verdict_last wrong line" "g0 selftest cc_check tests [FAIL: last line 'paths lint tests: ok (7 checks)']" g0call g0_verdict_last "cc_check tests" "$T/v.pl" "cc_check tests: ok (4 cases)"
-printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests \n' > "$T/v.exe"
+printf 'x\ntest-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests kc_p4_tests \n' > "$T/v.exe"
 printf 'test-exes: kc_t0_tests kc_zz_tests\n' > "$T/v.exe.zz"
 printf 'test-exes: \n' > "$T/v.exe.empty"
 printf 'x\ny\n' > "$T/v.exe.none"
-printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests\n' > "$T/v.exe.nop3"
-want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
+printf 'test-exes: kc_t0_tests kc_p1_tests kc_p2_tests kc_p4_tests\n' > "$T/v.exe.nop3"
+want_out "g0_exes_verdict ok" "g0 selftest test executables: kc_t0_tests kc_p1_tests kc_p2_tests kc_p3_tests kc_p4_tests each named by a gate [ok]" g0call g0_exes_verdict "$T/v.exe"
 want_out "g0_exes_verdict unknown name" "g0 selftest test executables [FAIL: kc_zz_tests is named by no gate]" g0call g0_exes_verdict "$T/v.exe.zz"
 want_out "g0_exes_verdict no name" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.empty"
 want_out "g0_exes_verdict no line" "g0 selftest test executables [FAIL: no test-exes line or no names]" g0call g0_exes_verdict "$T/v.exe.none"

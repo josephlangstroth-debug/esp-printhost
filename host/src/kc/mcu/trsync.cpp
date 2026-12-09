@@ -56,7 +56,7 @@ void McuTrsync::start(double, double, std::shared_ptr<Completion>, double) { thr
 
 void McuTrsync::set_home_end_time(double) { throw NotPortedError("MCU_trsync.set_home_end_time", 3); }
 
-void McuTrsync::stop() { throw NotPortedError("MCU_trsync.stop", 3); }
+int McuTrsync::stop() { throw NotPortedError("MCU_trsync.stop", 3); }
 
 TriggerDispatch::TriggerDispatch(McuModel& mcu) { trsyncs_.push_back(std::make_unique<McuTrsync>(mcu, trdispatch_)); }
 
@@ -100,10 +100,10 @@ std::vector<McuStepper*> TriggerDispatch::get_steppers() const {
     return out;
 }
 
-void TriggerDispatch::start(double) { throw NotPortedError("TriggerDispatch.start", 3); }
+std::shared_ptr<Completion> TriggerDispatch::start(double) { throw NotPortedError("TriggerDispatch.start", 3); }
 
 void TriggerDispatch::wait_end(double) { throw NotPortedError("TriggerDispatch.wait_end", 3); }
 
-void TriggerDispatch::stop() { throw NotPortedError("TriggerDispatch.stop", 3); }
+int TriggerDispatch::stop() { throw NotPortedError("TriggerDispatch.stop", 3); }
 
 }  // namespace ph::kc

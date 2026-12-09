@@ -2,6 +2,7 @@
 // PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243. The constructor runs in the config phase and is real; G28 and the helper methods (manual_home,
 // probing_move, cmd_G28) run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header.
 #pragma once
+#include <vector>
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
@@ -16,6 +17,14 @@ public:
     const char* class_label() const override { return kLabel; }
     // has_get_status stays false: PrinterHoming has no get_status
 };
+
+// Plan 3 (contract 4.17, hom): the public part of Homing that other tracks see (homing.py:161-236). gcm's _handle_home_rails_end reads get_axes through the
+// object pointer of the event (4.10); the rest (set_axes, home_rails, trigger_mcu_pos, adjust_pos) is hom-private. Stubs of T0.7 in homing_move.cpp.
+class Homing {
+public:
+    const std::vector<int>& get_axes() const;                                 // :170-171
+};
+class HomingMove;                                                             // :44-152 (homing_move, probing_move), hom-private
 
 // the table row's load_config (K/extras/homing.py:289-290)
 ModulePtr homing_load_config(Printer& printer, Config& config);

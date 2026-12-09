@@ -61,6 +61,7 @@ inline constexpr const char* IdleTimeoutCmdSETIDLETIMEOUT = "IdleTimeout.cmd_SET
 inline constexpr const char* IdleTimeoutTimeoutHandler = "IdleTimeout.timeout_handler";
 inline constexpr const char* IdleTimeoutHandleSyncPrintTime = "IdleTimeout.handle_sync_print_time";
 inline constexpr const char* ToolHeadFlushHandler = "ToolHead._flush_handler";
+inline constexpr const char* ToolHeadPrimingHandler = "ToolHead._priming_handler";   // plan 3 (contract 4.16): toolhead.py:399-400, a runtime registration
 inline constexpr const char* ToolHeadCmdG4 = "ToolHead.cmd_G4";
 inline constexpr const char* ToolHeadCmdM400 = "ToolHead.cmd_M400";
 inline constexpr const char* ToolHeadCmdSETVELOCITYLIMIT = "ToolHead.cmd_SET_VELOCITY_LIMIT";
@@ -107,7 +108,7 @@ inline constexpr const char* const kLabelsMotion[] = { ToolHeadInit, MCUStepperQ
     GCodeMoveCmdG20, GCodeMoveCmdG21, GCodeMoveCmdM82, GCodeMoveCmdM83, GCodeMoveCmdG90, GCodeMoveCmdG91, GCodeMoveCmdG92, GCodeMoveCmdM220, GCodeMoveCmdM221,
     GCodeMoveCmdSETGCODEOFFSET, GCodeMoveCmdSAVEGCODESTATE, GCodeMoveCmdRESTOREGCODESTATE, GCodeMoveCmdM114, GCodeMoveCmdGETPOSITION, ManualProbeInit,
     ManualProbeCmdMANUALPROBE, ManualProbeCmdZENDSTOPCALIBRATE, ManualProbeCmdZOFFSETAPPLYENDSTOP, ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, IdleTimeoutInit,
-    IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime, ToolHeadFlushHandler, ToolHeadCmdG4,
+    IdleTimeoutHandleReady, IdleTimeoutCmdSETIDLETIMEOUT, IdleTimeoutTimeoutHandler, IdleTimeoutHandleSyncPrintTime, ToolHeadFlushHandler, ToolHeadPrimingHandler, ToolHeadCmdG4,
     ToolHeadCmdM400, ToolHeadCmdSETVELOCITYLIMIT, ToolHeadCmdM204, ToolHeadHandleShutdown, CartKinematicsMotorOff,
     PrinterExtruderInit, ExtruderStepperHandleConnect, PrinterExtruderCmdM104, PrinterExtruderCmdM109,
     InputShaperConnect, InputShaperCmdSETINPUTSHAPER, FirmwareRetractionCmdSETRETRACTION, FirmwareRetractionCmdGETRETRACTION, FirmwareRetractionCmdG10,

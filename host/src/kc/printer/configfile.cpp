@@ -58,4 +58,18 @@ void ConfigFileObject::deprecate(std::string section, std::string option, std::o
     deprecations_.deprecate(std::move(section), std::move(option), std::move(value), std::move(msg));
 }
 
+// ---- plan 3 (contract 4.9, D12; wrt): NotPortedError stubs of T0.7 ----
+
+// configfile.py:525-536
+StatusVal ConfigFileObject::get_status(double) { throw NotPortedError("ConfigFileObject.get_status", 3); }
+
+// configfile.py:317-330
+void ConfigFileObject::set(const std::string&, const std::string&, const PyVal&) { throw NotPortedError("ConfigFileObject.set", 3); }
+
+// configfile.py:331-343
+void ConfigFileObject::remove_section(const std::string&) { throw NotPortedError("ConfigFileObject.remove_section", 3); }
+
+// the attribute ConfigAutoSave.save_config_pending (configfile.py:250, 329, 337)
+bool ConfigFileObject::save_config_pending() const { throw NotPortedError("ConfigFileObject.save_config_pending", 3); }
+
 }  // namespace ph::kc

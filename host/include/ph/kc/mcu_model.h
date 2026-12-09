@@ -8,6 +8,7 @@
 #include <ph/kc/chips.h>
 #include <ph/kc/cmdenc.h>
 #include <ph/kc/dictionary.h>
+#include <ph/kc/endstop.h>
 #include <ph/kc/config.h>
 #include <ph/kc/chelper.h>
 #include <ph/kc/mcu_msg.h>
@@ -74,7 +75,9 @@ public:
     // `sync` is the ClockFile that the early hook `mcu` built for this MCU (the main one, or a secondary one that points at the main one); the McuModel OWNS it.
     McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> sync);
     const char* class_label() const override { return kLabel; }
-    bool has_get_status() const override { return true; }               // mcu.py:1001 (the body is plan 4's)
+    bool has_get_status() const override { return true; }               // mcu.py:1001 (the body is the mcu track's, contract 4.12)
+    StatusVal get_status(double eventtime) override;         // mcu.py:1001-1002: {mcu_version, mcu_build_versions, mcu_constants}: version and build_versions of the dictionary, constants typed (Int or Str) in dictionary order
+    void raw_send(McuMsg& msg);                              // serialhdl.SerialReader.send: the tape row serialqueue_send, then sink().send(msg); the ONLY caller of sink().send (4.5)
     ClockFile& clock();                                                  // the owned ClockFile
     // ---- config API (mcu.py:850-903, 960-965) ----
     // Section name without the "mcu " prefix: "mcu" for the main section (mcu.py:554-556). Recorders::Mcu::name and new_sink use it as it is; StartArgs::dictionary_json
@@ -108,6 +111,7 @@ public:
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
+    void handle_disconnect();                                // mcu.py:905-907: tape event DRAIN, then the row serialqueue_exit, then steppersync_.reset(); the klippy:disconnect handler (contract 4.12)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
     // backwards: what this class owns and that references the SinkQueue (the reaper, the StepperSync, the trsync dispatchers) is declared after it and dies first.
     // The pin objects in pins_ are shared with the units that asked for them (heater, fan, output_pin, adc_temperature, the rails): they may outlive the McuModel, so
@@ -138,6 +142,7 @@ private:
 
 class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry
 public:
+    static constexpr int kReasonEndstopHit = 1, kReasonHostRequest = 2, kReasonPastEndTime = 3, kReasonCommsTimeout = 4;   // mcu.py:106-109
     McuTrsync(McuModel& mcu, chelper::TrDispatch& dispatch);   // create_oid, alloc_command_queue, register_config_callback, klippy:shutdown handler "MCU_trsync._shutdown" (shell, plan 4); the callback does config_trsync, the restart trsync_start, five lookups on its own queue (the fourth a query lookup), three unqueued tag lookups and trdispatch_mcu_alloc (F1 5.3)
     McuTrsync(const McuTrsync&) = delete;                     // the registered callbacks capture `this`
     McuTrsync(McuTrsync&&) = delete;
@@ -148,9 +153,10 @@ public:
     uint32_t get_command_queue() const;
     void add_stepper(McuStepper& stepper);                     // skips a stepper already in the list (mcu.py:132-135)
     std::vector<McuStepper*> get_steppers() const;
-    [[noreturn]] void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // mcu.py:191; NotPortedError("MCU_trsync.start: plan 3"); set_home_end_time and stop likewise
-    [[noreturn]] void set_home_end_time(double home_end_time);   // NotPortedError("MCU_trsync.set_home_end_time: plan 3")
-    [[noreturn]] void stop();                                    // NotPortedError("MCU_trsync.stop: plan 3")
+    // contract 4.12: the [[noreturn]] shells of plan 2 become bodies (mcu track); until then NotPortedError("MCU_trsync.<fn>: plan 3")
+    void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // :191-212
+    void set_home_end_time(double home_end_time);            // :213-214
+    int stop();                                              // :215-224: in file mode returns kReasonEndstopHit before any query
 private:
     void build_config();                                       // the registered config callback (mcu.py:156-189)
     McuModel& mcu_;
@@ -175,25 +181,27 @@ public:
     // `stepper_*` name has a same-axis stepper (the first 9 characters of the name) in another trsync's list
     void add_stepper(McuStepper& stepper);
     std::vector<McuStepper*> get_steppers() const;
-    [[noreturn]] void start(double print_time);   // NotPortedError("TriggerDispatch.start: plan 3"); wait_end, stop likewise
-    [[noreturn]] void wait_end(double home_end_time);   // NotPortedError("TriggerDispatch.wait_end: plan 3")
-    [[noreturn]] void stop();                           // NotPortedError("TriggerDispatch.stop: plan 3")
+    // contract 4.12: bodies of the mcu track; until then NotPortedError("TriggerDispatch.<fn>: plan 3")
+    std::shared_ptr<Completion> start(double print_time);    // :258-271
+    void wait_end(double home_end_time);                     // :272-277: set_home_end_time, completes the trigger with true in file mode, waits
+    int stop();                                              // :278-285
 private:
     chelper::TrDispatch trdispatch_;                    // declared BEFORE the trsyncs: they reference it and die first
     std::vector<std::unique_ptr<McuTrsync>> trsyncs_;
 };
-class McuEndstop : public PinObject {            // mcu.MCU_endstop (mcu.py:287-353)
+class McuEndstop : public EndstopObject {        // mcu.MCU_endstop (mcu.py:287-353); the endstop protocol of endstop.h (contract 4.12)
 public:
     McuEndstop(McuModel& mcu, KcPinParams& params);   // create_oid FIRST, register_config_callback, THEN TriggerDispatch (oid N endstop, N + 1 trsync)
     McuEndstop(const McuEndstop&) = delete;                    // the registered callback captures `this`
     McuEndstop(McuEndstop&&) = delete;
     McuEndstop& operator=(const McuEndstop&) = delete;
     McuEndstop& operator=(McuEndstop&&) = delete;
-    McuModel& get_mcu(); void add_stepper(McuStepper& stepper); std::vector<McuStepper*> get_steppers() const;
+    McuModel& get_mcu() override; void add_stepper(McuStepper& stepper) override; std::vector<McuStepper*> get_steppers() const override;
     // _build_config (callback): config_endstop oid=%d pin=%s pull_up=%d; add_config_cmd("endstop_home oid=%d clock=%d ... trsync_oid=0 trigger_reason=0", on_restart=True); two lookups on the trsync queue
-    [[noreturn]] void home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true);   // NotPortedError plan 3; home_wait, query_endstop likewise
-    [[noreturn]] void home_wait(double home_end_time);   // NotPortedError("MCU_endstop.home_wait: plan 3")
-    [[noreturn]] void query_endstop(double print_time);   // NotPortedError("MCU_endstop.query_endstop: plan 3")
+    // contract 4.12: bodies of the mcu track; until then NotPortedError("MCU_endstop.<fn>: plan 3")
+    std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;   // mcu.py:322-333
+    double home_wait(double home_end_time) override;         // :334-347
+    int query_endstop(double print_time) override;           // :348-353
 private:
     void build_config();                                     // the registered config callback (mcu.py:306-322)
     McuModel& mcu_;
@@ -214,7 +222,7 @@ public:
     McuModel& get_mcu(); void setup_max_duration(double max_duration);
     void setup_start_value(double start_value, double shutdown_value);   // mcu.py:370
     // _build_config: texts and order of F1 5.3: pins.error "Pin with max duration must have start value equal to shutdown value" / "Digital pin max duration too large", request_move_queue_slot, create_oid, config_digital_out, update_digital_out (on_restart), alloc_command_queue, lookup_command("queue_digital_out oid=%c clock=%u on_ticks=%u")
-    [[noreturn]] void set_digital(double print_time, int value);   // NotPortedError plan 4
+    void set_digital(double print_time, int value);              // mcu.py:392-396 (contract 4.12); NotPortedError plan 4 until the mcu track (U.3)
 private:
     void build_config();                                     // the registered config callback (mcu.py:372-388)
     McuModel& mcu_;

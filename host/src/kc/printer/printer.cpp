@@ -267,4 +267,7 @@ void Printer::connect() {
     request_exit("config_done");
 }
 
+// plan 3 (contract 4.3; run): hooks.py install_run; a NotPortedError stub of T0.7 (write_s_record is stubbed in chan/chan_s.cpp, Changes 22)
+std::string Printer::end_kind() const { throw NotPortedError("Printer.end_kind", 3); }
+
 }  // namespace ph::kc

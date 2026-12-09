@@ -10,6 +10,7 @@
 #include <ph/kc/units/gcode_macro.h>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,7 +54,16 @@ void ProbeEndstopWrapper::add_stepper(McuStepper& stepper) { mcu_endstop().add_s
 
 std::vector<McuStepper*> ProbeEndstopWrapper::get_steppers() const { return static_cast<McuEndstop&>(*mcu_endstop_).get_steppers(); }
 
-double ProbeEndstopWrapper::get_position_endstop() const { return position_endstop_; }
+std::optional<double> ProbeEndstopWrapper::get_position_endstop() const { return position_endstop_; }
+
+McuModel& ProbeEndstopWrapper::get_mcu() { return mcu_endstop().get_mcu(); }
+
+// contract 4.12: the homing side of the wrapper is hom's (probe.py:524-557)
+std::shared_ptr<Completion> ProbeEndstopWrapper::home_start(double, double, int, double, bool) { throw NotPortedError("ProbeEndstopWrapper.home_start", 3); }
+
+double ProbeEndstopWrapper::home_wait(double) { throw NotPortedError("ProbeEndstopWrapper.home_wait", 3); }
+
+int ProbeEndstopWrapper::query_endstop(double) { throw NotPortedError("ProbeEndstopWrapper.query_endstop", 3); }
 
 McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
 

@@ -49,7 +49,7 @@ public:
     [[noreturn]] void cmd_TURN_OFF_HEATERS();
     [[noreturn]] void cmd_M105();
     [[noreturn]] void cmd_TEMPERATURE_WAIT();
-    [[noreturn]] void turn_off_all_heaters();
+    void turn_off_all_heaters(double print_time = 0.) override;   // contract 4.11: the override of PrinterHeaters; still a plan 4 shell until sta
     [[noreturn]] void wait_for_temperature(const std::shared_ptr<Heater>& heater);   // heaters.py:336 _wait_for_temperature (contract 6.3 row heaters)
 
 private:

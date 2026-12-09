@@ -59,4 +59,13 @@ int64_t py_int(double x);                 // int(x): truncation; OverflowError f
 int64_t py_floordiv_i(int64_t a, int64_t b);   // Python integer // and %, floor semantics, ZeroDivision; INT64_MIN // -1 throws Overflow
 int64_t py_mod_i(int64_t a, int64_t b);
 
+// ---- plan 3 (contract 4.15, D7, D34; the num track): the trig, angle and isclose functions. Until num fills them they are std::logic_error stubs
+// (src/kc/pynum/trig.cpp, isclose.cpp: "<function>: plan 3 track num").
+inline constexpr double kPyPi = 3.141592653589793;           // math.pi (0x1.921fb54442d18p+1)
+double py_tan(double x); double py_acos(double x);          // D34: only these two; py_sin, py_cos, py_atan are NOT declared (deferred until a reachable call site exists: the only ones are the rapid scan of bed_mesh.py 1177, 1206-1208)
+// math.tan, math.acos with the libm of config().libm (Fma is the reference: glibc 2.39's FMA variants); ValueError("math domain error") for acos outside [-1, 1] and for tan of an infinity; nan passes
+double py_degrees(double x);   // x * (180.0 / kPyPi): CPython's radToDeg multiplication (one rounding of the constant, one of the product)
+double py_radians(double x);   // x * (kPyPi / 180.0)
+bool py_isclose(double a, double b, double rel_tol = 1e-09, double abs_tol = 0.0);   // math.isclose: a == b, then infinities, then diff <= abs(rel_tol * b) or diff <= abs(rel_tol * a) or diff <= abs_tol; ValueError("tolerances must be non-negative")
+
 }  // namespace ph::kc::pynum

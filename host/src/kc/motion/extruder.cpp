@@ -138,4 +138,18 @@ void extruder_add_printer_objects(Printer& printer, Config& config) {
     }
 }
 
+// ---- plan 3 (contract 4.17, mve): NotPortedError stubs of T0.7 ----
+
+// K/kinematics/extruder.py:231-235
+double PrinterExtruder::calc_junction(const Move&, const Move&) { throw NotPortedError("PrinterExtruder.calc_junction", 3); }
+
+// K/kinematics/extruder.py:287-303: DummyExtruder (declared in toolhead_impl.h, its behaviour is mve's)
+void DummyExtruder::check_move(Move&) { throw NotPortedError("DummyExtruder.check_move", 3); }
+
+double DummyExtruder::calc_junction(const Move&, const Move&) { throw NotPortedError("DummyExtruder.calc_junction", 3); }
+
+void DummyExtruder::move(double, Move&) { throw NotPortedError("DummyExtruder.move", 3); }
+
+const std::string& DummyExtruder::get_name() const { throw NotPortedError("DummyExtruder.get_name", 3); }
+
 }  // namespace ph::kc

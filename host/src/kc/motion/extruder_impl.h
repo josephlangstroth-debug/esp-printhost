@@ -62,7 +62,7 @@ public:
     void update_move_time(double flush_time, double clear_history_time) override;
     chelper::Trapq* get_trapq() { return &trapq_; }                   // :200-201
     double last_position() const { return last_position_; }
-    const std::string& get_name() const { return name_; }             // :196-197
+    const std::string& get_name() const override { return name_; }    // :196-197 (contract 4.17: the override of MotionExtruder::get_name)
     std::shared_ptr<Heater> get_heater() const { return heater_; }    // :198-199
     ExtruderStepper* extruder_stepper() const { return extruder_stepper_.get(); }
 
@@ -74,9 +74,10 @@ public:
     double max_e_dist() const { return max_e_dist_; }
     double instant_corner_v() const { return instant_corner_v_; }
 
-    // shells (plan 3): K/kinematics/extruder.py:204-273. Move is the look-ahead queue's move, which plan 3 defines
-    void check_move(Move& move);
-    void move(double print_time, Move& move);
+    // shells (plan 3): K/kinematics/extruder.py:204-273. Move is the look-ahead queue's move (move.h); the overrides of MotionExtruder (contract 4.17, mve)
+    void check_move(Move& move) override;                                     // :204-230
+    double calc_junction(const Move& prev_move, const Move& move) override;   // :231-235
+    void move(double print_time, Move& move) override;                        // :236-250
 
 private:
     std::string name_;
