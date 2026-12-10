@@ -24,7 +24,7 @@ public:
         if (pin_type != "endstop" || params.p.pin != "virtual_endstop") throw PinError("tmc virtual endstop only useful as endstop");
         if (params.p.invert || params.p.pullup) throw PinError("Can not pullup/invert tmc virtual pin");
         if (!diag_pin_) throw PinError("tmc virtual endstop requires diag pin config");
-        throw NotPortedError("TMCVirtualPinHelper.setup_pin", 3);
+        throw NotPortedError("TMCVirtualPinHelper.setup_pin", 4);
     }
 private:
     std::optional<std::string> diag_pin_;

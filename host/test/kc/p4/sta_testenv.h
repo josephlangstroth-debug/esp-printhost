@@ -38,6 +38,12 @@ const std::string kStaExtruder = kStaMcu +
     "[extruder]\nheater_pin: PD7\nsensor_type: EPCOS 100K B57560G104F\nsensor_pin: PA1\ncontrol: pid\npid_Kp: 22.2\npid_Ki: 1.08\npid_Kd: 114\nmin_temp: 0\nmax_temp: 270\n";
 const std::string kStaBed = kStaExtruder +
     "[heater_bed]\nheater_pin: PD8\nsensor_type: EPCOS 100K B57560G104F\nsensor_pin: PA2\ncontrol: pid\npid_Kp: 22.2\npid_Ki: 1.08\npid_Kd: 114\nmin_temp: 0\nmax_temp: 130\n";
+// kTmc of plan 2's test_io_tmc.cpp with `diag_pin: PA0` added to its [tmc2209 stepper_x] section (the virtual endstop checks of tmc.py:489-495 then pass)
+const std::string kStaTmc = kStaMcu + "[stepper_x]\nmicrosteps: 64\n[stepper_y]\nmicrosteps: 64\n" +
+    "[tmc2209 stepper_x]\nuart_pin: PE0\ndiag_pin: PA0\n" +
+    "run_current: 0.8\ninterpolate: False\nstealthchop_threshold: 0\ndriver_TOFF: 3\ndriver_HSTRT: 0\ndriver_HEND: 3\ndriver_TBL: 1\nsense_resistor: 0.11\n" +
+    "[tmc2209 stepper_y]\nuart_pin: PD3\n" +
+    "run_current: 0.8\ninterpolate: False\nstealthchop_threshold: 0\ndriver_TOFF: 3\ndriver_HSTRT: 0\ndriver_HEND: 3\ndriver_TBL: 1\nsense_resistor: 0.11\n";
 
 // ---- test doubles (test_io_util.h): each answers class_label() with the kLabel of the class it stands for ----
 
