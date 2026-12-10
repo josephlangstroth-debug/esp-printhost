@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // McuTrsync and TriggerDispatch (contract 4.12): mcu.MCU_trsync (mcu.py:105-223) and mcu.TriggerDispatch (mcu.py:226-285). The constructors, the config
-// callback and the stepper bookkeeping are real; every method that runs after the cut is a shell (contract D2).
+// callback, the stepper bookkeeping and McuTrsync::start, set_home_end_time and stop (plan 3 U.8) are real; every other method that runs after the cut is a
+// shell (contract D2).
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_mcu.h>
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/pynum.h>
 #include <ph/kc/units/stepper.h>
 #include <algorithm>
 #include <cstdint>
@@ -52,11 +54,33 @@ void McuTrsync::build_config() {
     dispatch_mcu_ = dispatch_.mcu_alloc(mcu_.sink_queue().raw(), mcu_.raw_queues_.at(cmd_queue_), static_cast<uint32_t>(oid_), set_timeout_tag, trigger_tag, state_tag);
 }
 
-void McuTrsync::start(double, double, std::shared_ptr<Completion>, double) { throw NotPortedError("MCU_trsync.start", 3); }
+// mcu.py:191-212. register_response has no counterpart: it writes no row and no tape.
+void McuTrsync::start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout) {
+    trigger_completion_ = std::move(trigger_completion);
+    home_end_clock_.reset();
+    const int64_t clock = mcu_.print_time_to_clock(print_time);
+    const int64_t expire_ticks = mcu_.seconds_to_clock(expire_timeout);
+    const int64_t expire_clock = clock + expire_ticks;
+    const int64_t report_ticks = mcu_.seconds_to_clock(expire_timeout * .3);
+    const int64_t report_clock = clock + pynum::py_int(static_cast<double>(report_ticks) * report_offset + .5);
+    const int64_t min_extend_ticks = pynum::py_int(static_cast<double>(report_ticks) * .8 + .5);
+    dispatch_.mcu_setup(dispatch_mcu_, static_cast<uint64_t>(clock), static_cast<uint64_t>(expire_clock), static_cast<uint64_t>(expire_ticks),
+                        static_cast<uint64_t>(min_extend_ticks));
+    start_cmd_->send({CmdValue::Int(oid_), CmdValue::Int(report_clock), CmdValue::Int(report_ticks), CmdValue::Int(kReasonCommsTimeout)}, 0,
+                     static_cast<uint64_t>(report_clock));
+    for (McuStepper* s : steppers_) stepper_stop_cmd_->send({CmdValue::Int(s->get_oid()), CmdValue::Int(oid_)});
+    set_timeout_cmd_->send({CmdValue::Int(oid_), CmdValue::Int(expire_clock)}, 0, static_cast<uint64_t>(expire_clock));
+}
 
-void McuTrsync::set_home_end_time(double) { throw NotPortedError("MCU_trsync.set_home_end_time", 3); }
+// mcu.py:213-214
+void McuTrsync::set_home_end_time(double home_end_time) { home_end_clock_ = mcu_.print_time_to_clock(home_end_time); }
 
-int McuTrsync::stop() { throw NotPortedError("MCU_trsync.stop", 3); }
+// mcu.py:215-224: in file mode REASON_ENDSTOP_HIT before any query; the live branch (the query and note_homing_end) is a plan 5 shell
+int McuTrsync::stop() {
+    trigger_completion_.reset();
+    if (mcu_.is_fileoutput()) return kReasonEndstopHit;
+    throw NotPortedError("MCU_trsync.stop live branch", 5);
+}
 
 TriggerDispatch::TriggerDispatch(McuModel& mcu) { trsyncs_.push_back(std::make_unique<McuTrsync>(mcu, trdispatch_)); }
 

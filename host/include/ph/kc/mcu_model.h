@@ -156,7 +156,7 @@ public:
     uint32_t get_command_queue() const;
     void add_stepper(McuStepper& stepper);                     // skips a stepper already in the list (mcu.py:132-135)
     std::vector<McuStepper*> get_steppers() const;
-    // contract 4.12: the [[noreturn]] shells of plan 2 become bodies (mcu track); until then NotPortedError("MCU_trsync.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.8); the live branch of stop (is_fileoutput() false) is NotPortedError("MCU_trsync.stop live branch", 5)
     void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // :191-212
     void set_home_end_time(double home_end_time);            // :213-214
     int stop();                                              // :215-224: in file mode returns kReasonEndstopHit before any query
@@ -170,6 +170,8 @@ private:
     std::optional<CommandWrapper> start_cmd_, set_timeout_cmd_, trigger_cmd_, stepper_stop_cmd_;
     std::optional<QueryCommand> query_cmd_;
     chelper::TrDispatch::Mcu dispatch_mcu_{nullptr};           // owned by `dispatch_`; set by build_config
+    std::shared_ptr<Completion> trigger_completion_;           // MCU_trsync._trigger_completion: set by start, reset by stop
+    std::optional<int64_t> home_end_clock_;                    // MCU_trsync._home_end_clock: None until set_home_end_time, reset by start
 };
 class TriggerDispatch {      // mcu.py:226-285
 public:
