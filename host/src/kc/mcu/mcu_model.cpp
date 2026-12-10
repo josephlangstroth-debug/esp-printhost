@@ -333,8 +333,15 @@ void McuModel::raw_send(McuMsg& msg) {
 }
 
 // mcu.py:905-907 (private; the klippy:disconnect handler): _serial.disconnect() acts only while the serialqueue exists (serialhdl.py:208-216) and leaves it
-// None, then _steppersync = None, so flush_moves returns at once (mcu.py:966-967). The tape rows DRAIN and serialqueue_exit come in U.7.
+// None, then _steppersync = None, so flush_moves returns at once (mcu.py:966-967). While the serialqueue exists the tape gets the event DRAIN and then the
+// row serialqueue_exit (hooks.py install_drain; TAPE/m01 rows 180-181), before the reset, as SerialReader.disconnect runs before _steppersync = None.
 void McuModel::handle_disconnect() {
+    chan::TapeLog& tape = printer_.recorders().tape;
+    if (sq_live_ && tape.enabled()) {
+        using Arg = chan::TapeLog::Arg;
+        tape.event("DRAIN");
+        tape.call("serialqueue_exit", {Arg::h("serialqueue", sink_queue_->raw())});
+    }
     sq_live_ = false;
     steppersync_.reset();
 }
