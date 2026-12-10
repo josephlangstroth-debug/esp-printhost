@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // K/extras/heaters.py PrinterHeaters (contract 4.17, 6.3; F2b 3.1): registry name "heaters". The constructor, the lazy load of the 19 default sensor sections
 // (load_config), the sensor factories, setup_sensor, register_sensor, setup_heater, lookup_heater, the ready handler and turn_off_all_heaters (plan 3,
-// sta: the gcode:request_restart handler) are real (the Heater is heater.h), and the command bodies are shells of plan 4 (D2).
+// sta: the gcode:request_restart handler) and get_status (plan 3, sta) are real (the Heater is heater.h), and the command bodies are shells of plan 4 (D2).
 #pragma once
 #include <cstddef>
 #include <memory>
@@ -12,6 +12,7 @@
 #include <vector>
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/heaters.h>
 #include "sensors.h"
 
@@ -25,6 +26,8 @@ public:
     HeatersUnit& operator=(const HeatersUnit&) = delete;
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }   // heaters.py:306
+    // heaters.py:306-309: {available_heaters, available_sensors, available_monitors}, each a List of the section names (Str) in registration order
+    StatusVal get_status(double eventtime) override;
 
     // heaters.py:253-265: the 19 sections of the embedded default-sensor table are read through a private config (nothing reaches settings) and each is load_object'ed
     void load_config(Config& config);
