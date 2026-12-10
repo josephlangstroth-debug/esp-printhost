@@ -3,6 +3,7 @@
 #include "heaters.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include "ph/cfg/modules.h"
@@ -11,6 +12,7 @@
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_io.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/status.h>
 #include "heater.h"
 #include "sensors_default.h"
 
@@ -68,6 +70,20 @@ void HeatersUnit::register_monitor(Config& config) { available_monitors_.push_ba
 
 void HeatersUnit::handle_ready() { has_started_ = true; }
 
+// heaters.py:306-309: the three lists in that key order; an empty list stays a List (REF/m01 s.jsonl line 1)
+StatusVal HeatersUnit::get_status(double) {
+    auto names = [](const std::vector<std::string>& from) {
+        StatusVal list = StatusVal::list();
+        for (const std::string& name : from) list.push(StatusVal::str(name));
+        return list;
+    };
+    StatusVal status = StatusVal::dict();
+    status.set("available_heaters", names(available_heaters_));
+    status.set("available_sensors", names(available_sensors_));
+    status.set("available_monitors", names(available_monitors_));
+    return status;
+}
+
 std::vector<std::string> HeatersUnit::sensor_factory_names() const {
     std::vector<std::string> names;
     for (const auto& f : factories_) names.push_back(f.first);
@@ -96,7 +112,10 @@ std::shared_ptr<Heater> HeatersUnit::lookup_heater(const std::string& name) {
 void HeatersUnit::cmd_TURN_OFF_HEATERS() { throw NotPortedError("PrinterHeaters.cmd_TURN_OFF_HEATERS", 4); }
 void HeatersUnit::cmd_M105() { throw NotPortedError("PrinterHeaters.cmd_M105", 4); }
 void HeatersUnit::cmd_TEMPERATURE_WAIT() { throw NotPortedError("PrinterHeaters.cmd_TEMPERATURE_WAIT", 4); }
-void HeatersUnit::turn_off_all_heaters(double) { throw NotPortedError("PrinterHeaters.turn_off_all_heaters", 4); }
+// heaters.py:310-312: set_temp(0.) of every heater in insertion order; print_time is unused
+void HeatersUnit::turn_off_all_heaters(double) {
+    for (const auto& h : heaters_) h.second->set_temp(0.);
+}
 void HeatersUnit::wait_for_temperature(const std::shared_ptr<Heater>&) { throw NotPortedError("PrinterHeaters._wait_for_temperature", 4); }
 
 ModulePtr heaters_load_config(Printer& printer, Config&) { return std::make_shared<HeatersUnit>(printer); }

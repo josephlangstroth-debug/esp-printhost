@@ -2,12 +2,12 @@
 // Dictionary: the message tables of msgproto.py built from the dictionary JSON text (contract section 3.2).
 #include <ph/kc/dictionary.h>
 #include <ph/json_mini.h>
+#include <ph/kc/errors.h>   // KcError is header-only: the codec gains no link dependency
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
-#include <stdexcept>
 
 namespace ph::kc {
 namespace {
@@ -114,11 +114,11 @@ bool Dictionary::add_message(const std::string& format, int id, MsgDef::Kind kin
 
 bool Dictionary::load_json(std::string_view json, std::string* err) {
     defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear(); constants_.clear();
-    version_.clear(); command_count_ = response_count_ = 0;
+    version_.clear(); typed_.clear(); build_versions_.clear(); bad_real_.clear(); command_count_ = response_count_ = 0;
     auto fail = [&](const std::string& why) {
         if (err) *err = why;
         defs_.clear(); by_id_.clear(); by_name_.clear(); by_format_.clear(); enums_.clear(); config_.clear(); constants_.clear();
-        version_.clear(); command_count_ = response_count_ = 0;
+        version_.clear(); typed_.clear(); build_versions_.clear(); bad_real_.clear(); command_count_ = response_count_ = 0;
         return false;
     };
 
@@ -190,9 +190,17 @@ bool Dictionary::load_json(std::string_view json, std::string* err) {
             if (kv.second.type == JVal::Num) {
                 config_[kv.first] = kv.second.num;
                 constants_.emplace_back(kv.first, number_text(kv.second.num));
+                // msgproto.get_constants(): a JSON integer is an Int; json_mini keeps every number as a real, so an integral value is
+                // taken as an Int (a written 4095.0 would read as one: none occurs) and any other is remembered for typed_constants
+                const double n = kv.second.num;
+                if (std::floor(n) == n && std::fabs(n) < 9.0e18) typed_.push_back({kv.first, true, static_cast<int64_t>(n), std::string()});
+                else if (bad_real_.empty()) bad_real_ = kv.first;
                 continue;
             }
-            if (kv.second.type == JVal::Str) constants_.emplace_back(kv.first, kv.second.str);   // the text as it is
+            if (kv.second.type == JVal::Str) {   // the text as it is
+                constants_.emplace_back(kv.first, kv.second.str);
+                typed_.push_back({kv.first, false, 0, kv.second.str});
+            }
             if (kv.second.type == JVal::Str && !kv.second.str.empty()) {   // Python converts a numeric string constant here
                 char* end = nullptr;
                 double v = std::strtod(kv.second.str.c_str(), &end);
@@ -201,6 +209,7 @@ bool Dictionary::load_json(std::string_view json, std::string* err) {
         }
     }
     if (const JVal* v = root.get("version")) if (v->type == JVal::Str) version_ = v->str;
+    if (const JVal* b = root.get("build_versions")) if (b->type == JVal::Str) build_versions_ = b->str;   // msgproto.py:409 get('build_versions', '')
     return true;
 }
 
@@ -266,13 +275,16 @@ const std::map<std::string, int64_t, std::less<>>* Dictionary::enumeration(std::
     return e == enums_.end() ? nullptr : &e->second.by_key;
 }
 
-// ---- plan 3 (contract 4.13; mcu): stubs of T0.7. ph_kc_codec does not link ph_kc_core (kc_p1_tests, kc_replay and kc_digest link the codec alone), so
-// they throw std::logic_error with the site text, not NotPortedError ----
+// ---- plan 3 (contract 4.13; mcu) ----
 
-// msgproto.get_constants()
-const std::vector<DictConstant>& Dictionary::typed_constants() const { throw std::logic_error("MessageParser.get_constants: plan 3"); }
+// msgproto.get_constants() (msgproto.py:423-424): the `config` entries typed, in the order of constants(); a real number is a KcError here, while
+// load_json and constants() accept it as before
+const std::vector<DictConstant>& Dictionary::typed_constants() const {
+    if (!bad_real_.empty()) throw KcError("Dictionary.typed_constants: constant " + bad_real_ + " is a real number");
+    return typed_;
+}
 
-// msgproto.get_version_info()[1]
-const std::string& Dictionary::build_versions() const { throw std::logic_error("MessageParser.get_version_info: plan 3"); }
+// msgproto.get_version_info()[1]: the build_versions text read at msgproto.py:409
+const std::string& Dictionary::build_versions() const { return build_versions_; }
 
 }  // namespace ph::kc

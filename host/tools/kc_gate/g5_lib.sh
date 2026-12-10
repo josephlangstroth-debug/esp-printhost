@@ -1,0 +1,635 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The shared library of gates G5, G6 and G7 (plan 3 contract docs/superpowers/plans/2026-12-08-stage2-plan3-contract.md sections 8.1-8.4,
+# Changes 57, 59, 62, 80): the job helpers, the branch table of 2.1, the hand-off rule and the KC_IDS knob of 8.4. Sourced by g5.sh, g6.sh and
+# g7.sh (after lib.sh), never run. One parametrised library: gx_set <5|6|7> selects the gate, and the table function g<n>_tab of the gate script
+# sets the gate's variables:
+#   GX_IDS       the scenario ids of the run and compare stages            GX_SOBJ     the default --s-objects list
+#   GX_OVR       "<id>:<object>" words, the object an id adds to GX_SOBJ   GX_GROUPS   the unit groups of stage 3 (tokens of contract 3.7)
+#   GX_CANARY    "<id>:<listed object>:<unlisted object>" of the canary     GX_SAN_IDS  the scenarios of the sanitized kc_run
+#   GX_FUZZ      the fuzz family (moves, surf or -)                         GX_NEED     the hand-off the run stages need on a branch
+#   GX_TCLASS    1 when the compare checks the T<n> class lines (G6)        GX_HOMES    the extra private homes of stage pi (G5: the fuzz home)
+#
+# Every job writes its lines to $LOG/<name>.lines and its exit status to $LOG/<name>.rc (gx_jt, gx_nj; the pattern of g4.sh). A stage that runs a
+# job calls gx_ran for it first: a job that printed every expected line and was then killed never passes. The judges are pure functions of a lines
+# file and print table lines only; they never call a job, so test_gate.sh feeds them canned text.
+#
+# DRY rule of the gate track (Changes 80): run_stage of kc_gate.sh returns a stage function's status under --dry-run too, and all --dry-run stops at
+# the first stage that returns non-zero. So EVERY stage function of g5.sh, g6.sh and g7.sh returns 0 under DRY=1 after printing the commands it
+# would run: a stage that is still a stub keeps its first line [ "${DRY:-0}" = 1 ] && return 0, and a stage that replaces a stub never calls
+# kc_partial or a judge under DRY (gx_need prints an [info] line there instead of a partial note, and gx_ids records none).
+
+GX_CL=/shared/home/hpc/ratos-esp/kc
+GX_PROGRAMS=1000   # the fuzz program count of contract 5.6
+GX_TOKENS="p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom p4msh"   # the twelve test-name tokens of contract 3.7 (without "_")
+
+# gx_set <n>: GX_N, GX_TAG (g<n>), then the table of the gate (g<n>_tab of g<n>.sh)
+gx_set() {
+	GX_N=$1
+	GX_TAG=g$1
+	"g$1_tab"
+}
+
+# gx_paths: the cluster paths of the stages (each stage calls it, so that --only <n> needs no earlier stage): GX_PI the private homes of stage pi,
+# GX_OUT the kc_run output of stage run, GX_GOT the normalised copies of stage compare, GX_SANOUT the sanitized run, GX_CKOUT the checkpoint run
+# (G5 stage ckpt), GX_FZOUT the fuzz runs, GX_INPUTS the inputs directory (the default that kc_noble.sh gives the noble stages)
+gx_paths() {
+	GX_PI=$GX_CL/work/${GP}${GX_TAG}-pi/out/pi
+	GX_OUT=$GX_CL/work/${GP}${GX_TAG}-out
+	GX_GOT=$GX_CL/work/${GP}${GX_TAG}-compare/out/got
+	GX_SANOUT=$GX_CL/work/${GP}${GX_TAG}-sanout
+	GX_CKOUT=$GX_CL/work/${GP}${GX_TAG}-ckout
+	GX_FZOUT=$GX_CL/work/${GP}${GX_TAG}-fzout
+	GX_INPUTS=${KC_INPUTS:-$GX_CL/inputs}
+}
+
+# ---- (a) job helpers (g4.sh's, with the gate tag) ----
+# gx_jt <node> <name> "<targets>" "<cmd>": one jogelab-test.sh job (kc_jt) on <node>; its lines go to $LOG/<name>.lines, its status to
+# $LOG/<name>.rc. Under DRY it only prints the command.
+gx_jt() {
+	local node=$1 name=$2 targets=$3 cmd=$4 rc
+	if [ "${DRY:-0}" = 1 ]; then
+		JOGELAB_NODE=$node kc_jt "$name" "$targets" "$cmd" "$LOG/$name.out"
+		return 0
+	fi
+	JOGELAB_NODE=$node kc_jt "$name" "$targets" "$cmd" "$LOG/$name.out" > "$LOG/$name.lines" 2>&1
+	rc=$?
+	echo "$rc" > "$LOG/$name.rc"
+}
+
+# gx_nj <name> <kc_noble.sh arguments after --name>: one noble job; all its output goes to $LOG/<name>.lines, its status to $LOG/<name>.rc.
+# Under DRY it only prints the command.
+gx_nj() {
+	local name=$1 rc
+	shift
+	if [ "${DRY:-0}" = 1 ]; then
+		kc_noble --name "$name" "$@"
+		return 0
+	fi
+	bash host/tools/kc_ref/kc_noble.sh --name "$name" "$@" > "$LOG/$name.lines" 2>&1
+	rc=$?
+	echo "$rc" > "$LOG/$name.rc"
+}
+
+# gx_bg <gx_jt arguments>: gx_jt in the background (under DRY in the foreground, which only prints); the caller waits
+gx_bg() {
+	if [ "${DRY:-0}" = 1 ]; then gx_jt "$@"; return 0; fi
+	gx_jt "$@" &
+}
+
+# gx_nbg <gx_nj arguments>: gx_nj in the background (under DRY in the foreground, which only prints); the caller waits
+gx_nbg() {
+	if [ "${DRY:-0}" = 1 ]; then gx_nj "$@"; return 0; fi
+	gx_nj "$@" &
+}
+
+# gx_ran <stage> <name>: 0 when the job <name> finished with status 0. Otherwise it prints up to three [FAIL lines of the job and
+# "<tag> <stage> [FAIL: job <name> exit <rc>]" and returns 1; the caller then does not judge the job's lines.
+gx_ran() {
+	local rc
+	rc=$(cat "$LOG/$2.rc" 2> /dev/null)
+	[ "$rc" = 0 ] && return 0
+	grep '\[FAIL' "$LOG/$2.lines" 2> /dev/null | head -n 3
+	echo "${GX_TAG} $1 [FAIL: job $2 exit ${rc:-unknown}]"
+	return 1
+}
+
+# gx_sec <file> <marker>: the lines between <marker>-begin and <marker>-end
+gx_sec() { sed -n "/^$2-begin\$/,/^$2-end\$/p" "$1" 2> /dev/null | sed '1d;$d'; }
+
+# gx_kv <file> <label> <id> <key>: the value of <key>=<value> on the last "<label> <id> ..." line of the file (empty when there is none)
+gx_kv() {
+	awk -v l="$2" -v id="$3" -v k="$4" '$1 == l && $2 == id { for (i = 3; i <= NF; i++) if (index($i, k "=") == 1) { v = substr($i, length(k) + 2); found = 1 } } END { if (found) print v }' "$1"
+}
+
+# gx_lab <file> <label> <id>: the last "<label> <id> <value>" line of the file with its fields after the id joined by single spaces (empty when
+# there is no such line). Exact field comparison, so an id with a dot is not a pattern.
+gx_lab() { awk -v l="$2" -v id="$3" '$1 == l && $2 == id { s = $3; for (i = 4; i <= NF; i++) s = s " " $i; v = s; found = 1 } END { if (found) print v }' "$1"; }
+
+# ---- (b) the branch table of contract 2.1 and 8.4 ----
+gx_branch_name() { git symbolic-ref --short HEAD 2> /dev/null || echo "(detached)"; }
+
+# gx_branch_group <branch>: the unit tokens that stage unit judges in full on the branch: p4t0 plus the track's own token (s4-base, s4-num and
+# s4-gate have none of their own); returns 1 and prints nothing for a name that is not one of the fourteen track branches of 2.1
+gx_branch_group() {
+	case $1 in
+		s4-base | s4-num | s4-gate) echo "p4t0" ;;
+		s4-run | s4-wrt | s4-mva | s4-mvk | s4-mve | s4-gcm | s4-mod | s4-mcu | s4-sta | s4-hom | s4-msh) echo "p4t0 p4${1#s4-}" ;;
+		*) return 1 ;;
+	esac
+}
+
+# gx_plan: nothing without --branch. Under --branch it sets GX_BR (the branch name) and GX_OWN (its gx_branch_group tokens); for a name that is not
+# a track branch it prints the FAIL line of 8.4 and returns 1 (a stage then returns 0, so the dispatcher sees the [FAIL).
+gx_plan() {
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	GX_BR=$(gx_branch_name)
+	if ! GX_OWN=$(gx_branch_group "$GX_BR"); then
+		echo "${GX_TAG} branch [FAIL: --branch on $GX_BR: not a track branch of 2.1]"
+		return 1
+	fi
+}
+
+# gx_need <HO-x> <label>: 0 off a branch or when the hand-off is in the history of HEAD (kc_hand_off_present). On a branch without it: under DRY an
+# [info] line "<tag> <label> would be partial: needs <HO-x>" and 0 (no partial note, so that a dry run prints the commands the stage would run with
+# the hand-off present); otherwise the partial note "<tag> <label> needs <HO-x>" and 1 (the stage returns after it).
+gx_need() {
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	kc_hand_off_present "$1" && return 0
+	if [ "${DRY:-0}" = 1 ]; then
+		echo "${GX_TAG} $2 would be partial: needs $1 [info]"
+		return 0
+	fi
+	kc_partial "${GX_TAG} $2 needs $1"
+	return 1
+}
+
+# gx_ids <label>: sets GX_RUN_IDS, the ids that the stage <label> runs. GX_IDS unless KC_IDS (a comma list, 8.4) is set: off a branch it is ignored
+# (an [info] line); on a branch every id must be one of GX_IDS (else one FAIL line per foreign id, and 1), GX_RUN_IDS becomes those ids in the order
+# of GX_IDS, and the restriction line and its partial note follow (no note under DRY: the DRY rule above).
+gx_ids() {
+	local want id bad=0 run=""
+	GX_RUN_IDS=$GX_IDS
+	[ -n "${KC_IDS:-}" ] || return 0
+	if [ "${BRANCH:-0}" != 1 ]; then
+		echo "${GX_TAG} $1: KC_IDS=$KC_IDS ignored (not a branch run) [info]"
+		return 0
+	fi
+	want=$(printf '%s\n' "$KC_IDS" | tr ',' ' ')
+	for id in $want; do
+		case " $GX_IDS " in
+			*" $id "*) ;;
+			*) echo "${GX_TAG} $1 [FAIL: KC_IDS names $id, not a scenario of this gate]"; bad=1 ;;
+		esac
+	done
+	[ "$bad" = 0 ] || return 1
+	for id in $GX_IDS; do
+		case " $want " in *" $id "*) run="$run${run:+ }$id" ;; esac
+	done
+	GX_RUN_IDS=$run
+	echo "${GX_TAG} $1: ids restricted to $KC_IDS (branch run, not a verdict) [ok]"
+	[ "${DRY:-0}" = 1 ] && return 0
+	kc_partial "${GX_TAG} $1: ids restricted to $KC_IDS"
+}
+
+# gx_sobj <id>: the --s-objects list of the id: GX_SOBJ, plus ",<object>" when GX_OVR holds "<id>:<object>"
+gx_sobj() {
+	local w
+	for w in $GX_OVR; do
+		if [ "${w%%:*}" = "$1" ]; then
+			echo "$GX_SOBJ,${w#*:}"
+			return 0
+		fi
+	done
+	echo "$GX_SOBJ"
+}
+
+# ---- (c) stage 3: unit (contract 8.2 row 3, 3.7, 8.4; Changes 58) ----
+# gx_check_names <listfile>: one name per line. A name starts with exactly one "<token>_" of GX_TOKENS and holds none of them anywhere else (the
+# registry filter is a substring match, contract 3.7; the inside check reads the name minus its first character). One FAIL line per bad name (the
+# first inside token in the order of GX_TOKENS); returns 1 then.
+gx_check_names() {
+	local name t start bad=0
+	while IFS= read -r name; do
+		[ -n "$name" ] || continue
+		start=
+		for t in $GX_TOKENS; do
+			case $name in "${t}_"*) start=$t; break ;; esac
+		done
+		if [ -z "$start" ]; then
+			echo "${GX_TAG} unit names [FAIL: test $name: no track token at the start]"
+			bad=1
+			continue
+		fi
+		for t in $GX_TOKENS; do
+			case ${name#?} in
+				*"${t}_"*) echo "${GX_TAG} unit names [FAIL: test $name: ${t}_ inside the name]"; bad=1; break ;;
+			esac
+		done
+	done < "$1"
+	return $bad
+}
+
+# gx_group_n <group line>: the number of passed tests of "group <t> rc=<n> <p> passed, ..."; prints nothing for a line without one
+gx_group_n() { printf '%s\n' "$1" | sed -n 's/^group [^ ]* rc=[0-9]* \([0-9][0-9]*\) passed,.*$/\1/p' | head -n 1; }
+
+# gx_judge_group <token> <group line> <number of listed names of the token>: the pass line, or the FAIL of contract 8.2 row 3 (returns 1). A group
+# passes only with exit 0 and the last line "<n> passed, 0 failed, 0 skipped", n > 0 and equal to the listed names (exit 77 is a failure).
+gx_judge_group() {
+	local t=$1 gl=$2 want=$3 rest rc last p
+	case $gl in
+		*" rc="*) ;;
+		*) echo "${GX_TAG} unit $t [FAIL: unit $t: no group line]"; return 1 ;;
+	esac
+	rest=${gl#*rc=}
+	rc=${rest%% *}
+	last=${rest#"$rc"}
+	last=${last# }
+	if printf '%s\n' "$last" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then
+		if [ "$rc" != 0 ]; then
+			echo "${GX_TAG} unit $t [FAIL: unit $t: exit $rc: $last]"
+			return 1
+		fi
+		p=$(gx_group_n "$gl")
+		if [ "$p" != "$want" ]; then
+			echo "${GX_TAG} unit $t [FAIL: unit $t: $p passed but --list names $want]"
+			return 1
+		fi
+		echo "${GX_TAG} unit $t: $last [ok]"
+		return 0
+	fi
+	echo "${GX_TAG} unit $t [FAIL: unit $t: $last]"
+	return 1
+}
+
+# gx_judge_unit <lines file> "<tokens judged>" <full 0|1>: the list between list-begin and list-end (distinct names, sort -u) is name-checked first
+# (every name, against all twelve tokens; a bad name stops the judge), then one gx_judge_group per judged token. With <full> 1 (the merged tree) the
+# total line follows when every group passed: T counts only the listed names that start with a token of GX_GROUPS (Changes 58: the executable also
+# holds the tests of the later gates, which are name-checked and not counted here). Returns 1 after any FAIL line.
+gx_judge_unit() {
+	local f=$1 toks=$2 full=$3 names t gl n p sum=0 total=0 k=0 fails=0
+	if ! grep -qx 'list-begin' "$f" 2> /dev/null || ! grep -qx 'list-end' "$f" 2> /dev/null; then
+		echo "${GX_TAG} unit [FAIL: no test list]"
+		return 1
+	fi
+	names=$(gx_sec "$f" list | sed '/^$/d' | LC_ALL=C sort -u)
+	printf '%s\n' "$names" | gx_check_names /dev/stdin || return 1
+	for t in $GX_GROUPS; do
+		n=$(printf '%s\n' "$names" | grep -c "^${t}_")
+		total=$((total + n))
+	done
+	for t in $toks; do
+		k=$((k + 1))
+		gl=$(grep "^group $t rc=" "$f" | tail -n 1)
+		n=$(printf '%s\n' "$names" | grep -c "^${t}_")
+		if gx_judge_group "$t" "$gl" "$n"; then
+			p=$(gx_group_n "$gl")
+			sum=$((sum + p))
+		else
+			fails=1
+		fi
+	done
+	[ "$fails" = 0 ] || return 1
+	[ "$full" = 1 ] || return 0   # a branch judges its own groups only: no total
+	if [ "$sum" -eq "$total" ]; then
+		echo "${GX_TAG} unit total: $total tests in $k groups [ok]"
+		return 0
+	fi
+	echo "${GX_TAG} unit [FAIL: unit total: $sum of $total]"
+	return 1
+}
+
+# gx_unit_partial: nothing (and 0) unless BRANCH is 1. On a branch the partial note "<tag> unit needs <tokens>" for the tokens of GX_GROUPS that are
+# not in the branch's gx_branch_group (8.4: other groups are partial on a branch whatever the history holds); nothing when there are none.
+gx_unit_partial() {
+	local own t miss=""
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	own=$(gx_branch_group "$(gx_branch_name)") || return 0
+	for t in $GX_GROUPS; do
+		case " $own " in *" $t "*) ;; *) miss="$miss${miss:+ }$t" ;; esac
+	done
+	[ -n "$miss" ] || return 0
+	kc_partial "${GX_TAG} unit needs $miss"
+}
+
+# gx_unit: the body of stage 3 of G5, G6 and G7. One job ${GP}<tag>-unit on jogewindows (target kc_p4_tests): the --list between list-begin and
+# list-end, then one "group <t> rc=<exit> <last line>" per token. Off a branch the tokens are every token of GX_GROUPS and the total is judged; on a
+# branch only the tokens of GX_GROUPS that are also in gx_branch_group run, in the order of GX_GROUPS (8.2 row 3: per token of the gate's group
+# list; a token of a later gate is never judged here; every listed name is still checked) and gx_unit_partial follows. Under DRY it only prints the
+# command.
+gx_unit() {
+	local name=${GP}${GX_TAG}-unit toks full run t
+	gx_plan || return 0
+	if [ "${BRANCH:-0}" = 1 ]; then
+		toks=""
+		for t in $GX_GROUPS; do
+			case " $GX_OWN " in *" $t "*) toks="$toks${toks:+ }$t" ;; esac
+		done
+		full=0
+	else
+		toks=$GX_GROUPS
+		full=1
+	fi
+	run="./kc_p4_tests --list > $GX_TAG.list; echo list-begin; cat $GX_TAG.list; echo list-end; for t in $toks; do ./kc_p4_tests \${t}_ > $GX_TAG.\$t.out 2>&1; echo \"group \$t rc=\$? \$(tail -n 1 $GX_TAG.\$t.out)\"; done"
+	gx_jt jogewindows "$name" "kc_p4_tests" "$run"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran unit "$name" || return 0
+	gx_judge_unit "$LOG/$name.lines" "$toks" "$full" || return 0
+	gx_unit_partial
+	return 0
+}
+
+# ---- (d) stage 1 inputs, stage 2 build, stage 4 pi (contract 8.2 rows 1, 2, 4; 8.3; 5.6; Changes 11) ----
+# gx_judge_inputs <lines file of g5_inputs.sh> <family|->: the pass lines, or the first FAIL in the order scenario count (distinct ids against
+# KC_CORPUS_N), manifest, references, fuzz generator check, dropped seeds. The family-less form (G6) has no fuzz lines. The check line must be
+# "check rc=0 kc_fuzz_<family>: ok (<GX_PROGRAMS> seeds)"; the dropped seeds are one call of kc_fuzz_dropped_check (lib.sh, Changes 11) with the
+# n and sha of the last "dropped" line, its own line discarded (it is no table line): the judge never re-implements the pin test. The line
+# "refs.sha256 holds <N> scenario keys" is not the judge's: the stage prints it second (kc_corpus_check on the laptop).
+gx_judge_inputs() {
+	local f=$1 fam=$2 N=$KC_CORPUS_N n man rc last line u fz chk crc dn ds
+	n=$(gx_sec "$f" ids | sed '/^$/d' | LC_ALL=C sort -u | grep -c .)
+	if [ "$n" -ne "$N" ]; then
+		echo "${GX_TAG} inputs [FAIL: $n scenario ids, expected $N]"
+		return 1
+	fi
+	man=$(gx_sec "$f" manifest)
+	line=$(printf '%s\n' "$man" | awk '/^(STALE|UNKEYED|MISSING) / { print; exit }')
+	if [ -n "$line" ]; then
+		echo "${GX_TAG} inputs [FAIL: manifest $line]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$man" | sed -n 's/^manifest rc=\([0-9]*\)$/\1/p' | tail -n 1)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "${GX_TAG} inputs [FAIL: manifest exit ${rc:-unknown}]"
+		return 1
+	fi
+	last=$(printf '%s\n' "$man" | sed '/^manifest rc=/d' | tail -n 1)
+	if ! u=$(kc_manifest_unchecked "$last"); then   # a key that cannot be checked is not a pass
+		if [ -n "$u" ]; then
+			echo "${GX_TAG} inputs [FAIL: manifest $u unchecked]"
+		else
+			echo "${GX_TAG} inputs [FAIL: manifest: ${last:-no manifest line}]"
+		fi
+		return 1
+	fi
+	if ! grep -qx 'refs-end' "$f"; then
+		echo "${GX_TAG} inputs [FAIL: no references section]"
+		return 1
+	fi
+	line=$(gx_sec "$f" refs | sed -n 's/^missing \([^ ][^ ]*\) \([^ ][^ ]*\)$/\1 lacks \2/p' | head -n 1)
+	if [ -n "$line" ]; then
+		echo "${GX_TAG} inputs [FAIL: $line]"
+		return 1
+	fi
+	if [ "$fam" != - ]; then
+		fz=$(gx_sec "$f" fuzz)
+		chk=$(printf '%s\n' "$fz" | awk '$1 == "check" { l = $0 } END { print l }')
+		crc=$(printf '%s\n' "$chk" | sed -n 's/^check rc=\([0-9]*\).*$/\1/p')
+		last=$(printf '%s\n' "$chk" | sed -n 's/^check rc=[0-9]* *//p')
+		if [ -z "$chk" ]; then
+			echo "${GX_TAG} inputs [FAIL: fuzz generator check: no check line]"
+			return 1
+		fi
+		if [ "${crc:-x}" != 0 ] || [ "$last" != "kc_fuzz_$fam: ok ($GX_PROGRAMS seeds)" ]; then
+			echo "${GX_TAG} inputs [FAIL: fuzz generator check: ${last:-exit ${crc:-unknown}}]"
+			return 1
+		fi
+		dn=$(printf '%s\n' "$fz" | awk '$1 == "dropped" { v = ""; for (i = 2; i <= NF; i++) if (index($i, "n=") == 1) v = substr($i, 3) } END { print v }')
+		ds=$(printf '%s\n' "$fz" | awk '$1 == "dropped" { v = ""; for (i = 2; i <= NF; i++) if (index($i, "sha=") == 1) v = substr($i, 5) } END { print v }')
+		if ! kc_fuzz_dropped_check "$fam" "$dn" "$ds" > /dev/null; then
+			echo "${GX_TAG} inputs [FAIL: dropped seeds changed after Task 0]"
+			return 1
+		fi
+	fi
+	echo "${GX_TAG} inputs: $n scenarios [ok]"
+	echo "${GX_TAG} inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]"
+	echo "${GX_TAG} inputs: $N references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]"
+	[ "$fam" != - ] || return 0
+	echo "${GX_TAG} inputs: fuzz $fam: $GX_PROGRAMS seeds, generator deterministic [ok]"
+	echo "${GX_TAG} inputs: fuzz $fam: $dn dropped seeds match the pin [ok]"
+	return 0
+}
+
+# gx_inputs: the body of stage 1. Noble job ${GP}<tag>-inputs (g5_inputs.sh with the gate's family GX_FUZZ), then the judge; the order of contract
+# 8.2 row 1: the scenario count, the refs.sha256 count (kc_corpus_check, a text filter on the laptop), then the judge's other lines. Under DRY it only
+# prints the command.
+gx_inputs() {
+	local name=${GP}${GX_TAG}-inputs out rc
+	gx_plan || return 0
+	gx_nj "$name" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_inputs.sh $GX_FUZZ"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran inputs "$name" || return 0
+	out=$(gx_judge_inputs "$LOG/$name.lines" "$GX_FUZZ"); rc=$?
+	printf '%s\n' "$out" | sed -n 1p
+	[ "$rc" -eq 0 ] || return 0
+	kc_corpus_check "${GX_TAG} inputs:"
+	printf '%s\n' "$out" | sed 1d
+	return 0
+}
+
+# gx_build: the body of stage 2: ${GP}<tag>-build (kc_p4_tests, musl, jogewindows) and ${GP}<tag>-runbuild (kc_run, glibc, jogelab-vm) side by side
+gx_build() {
+	gx_plan || return 0
+	gx_bg jogewindows "${GP}${GX_TAG}-build" "kc_p4_tests" "ls kc_p4_tests"
+	gx_bg jogelab-vm "${GP}${GX_TAG}-runbuild" "kc_run" "ls kc_run"
+	wait
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran build "${GP}${GX_TAG}-build" && echo "${GX_TAG} build musl: kc_p4_tests [ok]"
+	gx_ran build "${GP}${GX_TAG}-runbuild" && echo "${GX_TAG} build glibc: kc_run [ok]"
+	return 0
+}
+
+# gx_judge_pi <lines file of g5_pi.sh> <expected homes>: "pi <id> rc=<n>" per home. One FAIL line per distinct failing (id, rc), else the DISTINCT
+# ids with an rc=0 line must number <expected homes> (a missing line counts as not built, a repeated line never counts twice).
+gx_judge_pi() {
+	local f=$1 want=$2 bad k
+	bad=$(sed -n 's/^pi \([^ ][^ ]*\) rc=\([0-9][0-9]*\)$/\1 \2/p' "$f" 2> /dev/null | awk -v t="$GX_TAG" '$2 != 0 && !seen[$0]++ { print t " pi " $1 " [FAIL: kc_ref exit " $2 "]" }')
+	if [ -n "$bad" ]; then
+		printf '%s\n' "$bad"
+		return 1
+	fi
+	k=$(sed -n 's/^pi \([^ ][^ ]*\) rc=0$/\1/p' "$f" 2> /dev/null | LC_ALL=C sort -u | grep -c .)
+	if [ "$k" -ne "$want" ]; then
+		echo "${GX_TAG} pi [FAIL: $k of $want private homes built]"
+		return 1
+	fi
+	echo "${GX_TAG} pi: $want private homes built [ok]"
+	return 0
+}
+
+# gx_pi: the body of stage 4. Noble job ${GP}<tag>-pi (--cpus 4 --time 20): g5_pi.sh <family> <GX_IDS>, the family GX_FUZZ when GX_HOMES is not 0
+# (G5: the home "fuzz" of the moves family) and "-" otherwise; the pass line counts the ids plus GX_HOMES. Under DRY it only prints the command.
+gx_pi() {
+	local name=${GP}${GX_TAG}-pi fam=- id want=$GX_HOMES
+	gx_plan || return 0
+	[ "$GX_HOMES" = 0 ] || fam=$GX_FUZZ
+	for id in $GX_IDS; do want=$((want + 1)); done
+	gx_nj "$name" --cpus 4 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_pi.sh $fam $GX_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran pi "$name" || return 0
+	gx_judge_pi "$LOG/$name.lines" "$want"
+	return 0
+}
+
+# ---- (e) the compare block of g5_cmp.sh, its judge, and stage 5 ckpt (contract 8.2 rows 5, 7, 8; 8.1, 5.3, 4.6; D29; Changes 59) ----
+# gx_block <lines file> <id>: the lines between "cmp-begin <id>" and "cmp-end <id>" (exact field comparison, so an id is never a pattern)
+gx_block() { awk -v id="$2" '$1 == "cmp-end" && $2 == id { on = 0 } on { print } $1 == "cmp-begin" && $2 == id { on = 1 }' "$1" 2> /dev/null; }
+
+# gx_cmp_fail <block text>: the tag of the first failing kc_cmp line of the block ("kc_cmp ... [FAIL: <tag>]"), empty when there is none
+gx_cmp_fail() { printf '%s\n' "$1" | grep -E '^kc_cmp .*\[FAIL: [^]]*\]$' | head -n 1 | sed 's/.*\[FAIL: \([^]]*\)\]$/\1/'; }
+
+# gx_num_eq <a> <b>: true when the two numbers are equal for awk == (5 equals 5.0: the %.17g of kc_run against the repr of the reference); two
+# texts that are not both numbers must be equal as strings
+gx_num_eq() {
+	awk -v a="$1" -v b="$2" 'BEGIN { num = "^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$"; if (a ~ num && b ~ num) exit (a + 0 == b + 0) ? 0 : 1; exit (a == b) ? 0 : 1 }'
+}
+
+# gx_judge_cmp_id <lines file of g5_cmp.sh> <id> <scn|fz>: one id of a compare block. Mode scn (stage compare) prints the id's kc_cmp lines and the
+# "  gline:" line of PH9 (block order), then "<tag> compare <id> [ok]" or one "<tag> compare <id> [FAIL: ...]" with the texts of contract 8.2 row 7
+# (the id repeated inside the brackets); mode fz (stage fuzz) prints only the failing kc_cmp lines and the "  gline:" line, then one
+# "<tag> fuzz <id> [FAIL: ...]" with the texts of row 8 (no id inside the brackets), and nothing at all for a pass. The first failure decides, in the
+# order: no kc_run output (cmp-missing), the exit status of kc_cmp normalise, the exit status of kc_cmp compare (1 with a failing line is the tag of
+# the first failing line, any other non-zero status "kc_cmp exit <n>"), a failing line under exit 0, the verdict line (exactly "kc_cmp: PASS
+# channels=m,t,s classes=<refcls> s-objects=<gx_sobj id>", refcls from the "refcls <id>" line), n > 0 on every m, t and s line (a channel without
+# a line counts as n=0), meta.json "end" equal to the reference's, "virtual_end" equal to it numerically (awk ==). Returns 1 after a FAIL.
+gx_judge_cmp_id() {
+	local f=$1 id=$2 mode=$3 p q block rc tag cls verdict want ch bad a b
+	if [ "$mode" = fz ]; then p="${GX_TAG} fuzz $id"; q=""; else p="${GX_TAG} compare $id"; q="$id "; fi
+	if grep -qxF "cmp-missing $id" "$f" 2> /dev/null; then
+		echo "$p [FAIL: ${q}no kc_run output]"
+		return 1
+	fi
+	block=$(gx_block "$f" "$id")
+	if [ "$mode" = fz ]; then
+		printf '%s\n' "$block" | grep -E '^(kc_cmp .*\[FAIL|  gline: )'
+	else
+		printf '%s\n' "$block" | grep -E '^(kc_cmp[ :]|  gline: )'
+	fi
+	rc=$(gx_kv "$f" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "$p [FAIL: ${q}normalise exit ${rc:-unknown}]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
+	tag=$(gx_cmp_fail "$block")
+	if [ "${rc:-x}" != 0 ]; then
+		if [ "${rc:-x}" = 1 ] && [ -n "$tag" ]; then
+			echo "$p [FAIL: $tag]"
+		else
+			echo "$p [FAIL: kc_cmp exit ${rc:-unknown}]"
+		fi
+		return 1
+	fi
+	if [ -n "$tag" ]; then
+		echo "$p [FAIL: $tag]"
+		return 1
+	fi
+	cls=$(gx_lab "$f" refcls "$id")
+	verdict="kc_cmp: PASS channels=m,t,s classes=$cls s-objects=$(gx_sobj "$id")"
+	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
+		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
+		echo "$p [FAIL: ${q}pass line is ${want:-(none)}]"
+		return 1
+	fi
+	for ch in m t s; do
+		bad=$(printf '%s\n' "$block" | awk -v ch="$ch" '$1 == "kc_cmp" && $2 == ch && $NF == "[ok]" { n = ""; for (i = 3; i < NF; i++) if ($i ~ /^[0-9]+\/[0-9]+$/) { split($i, x, "/"); n = x[1] } k++; if (n == "" || n + 0 == 0) z = 1 } END { print (k == 0 || z) ? 1 : 0 }')
+		if [ "$bad" = 1 ]; then
+			echo "$p [FAIL: ${q}$ch n=0]"
+			return 1
+		fi
+	done
+	a=$(gx_kv "$f" meta "$id" end)
+	b=$(gx_kv "$f" refmeta "$id" end)
+	if [ -z "$a" ] || [ "$a" != "$b" ]; then
+		echo "$p [FAIL: ${q}end ${a:-(none)}, reference ${b:-(none)}]"
+		return 1
+	fi
+	a=$(gx_kv "$f" meta "$id" virtual_end)
+	b=$(gx_kv "$f" refmeta "$id" virtual_end)
+	if [ -z "$a" ] || [ -z "$b" ] || ! gx_num_eq "$a" "$b"; then
+		echo "$p [FAIL: ${q}virtual_end ${a:-(none)}, reference ${b:-(none)}]"
+		return 1
+	fi
+	[ "$mode" = fz ] || echo "$p [ok]"
+	return 0
+}
+
+# gx_run_fields <last stdout line of kc_run>: "<end> <lines> <s> <t>" for a line "kc_run: <id> run done: end=<end> virtual_end=<v> lines=<n> m=<n>
+# m2=<n> s=<n> t=<n> k=<n> e=<n>" (contract 4.6) that holds all four fields; nothing for any other line (a FAIL line among them)
+gx_run_fields() {
+	printf '%s\n' "$1" | awk 'NR == 1 && $1 == "kc_run:" && $3 == "run" && $4 == "done:" {
+		for (i = 5; i <= NF; i++) { j = index($i, "="); if (j > 1) v[substr($i, 1, j - 1)] = substr($i, j + 1) }
+		if (("end" in v) && ("lines" in v) && ("s" in v) && ("t" in v)) print v["end"], v["lines"], v["s"], v["t"]
+	}'
+}
+
+# gx_judge_ckpt <lines of job ckpt> <lines of job ckptcmp>: the checkpoint m21 of milestone A (contract 8.2 row 5, D29). The first line comes from the
+# "run m21 rc=<n> <last stdout line of kc_run>" line of the run job: "<tag> ckpt: m21 ran, end=eof_restart, t=<t> rows [ok]" (gx_run_fields), else
+# "<tag> ckpt [FAIL: kc_run exit <n>: <first line>]" (the text after "kc_run: m21 FAIL: ") or, kc_run having exited 0 with another end (error_exit),
+# "<tag> ckpt [FAIL: m21 ended <end>, expected eof_restart]", and nothing more. The second comes from the compare
+# block of g5_cmp.sh (--no-k, channels m,t, no --s-objects): "<tag> ckpt: m21 tape and M classes equal [ok]" only when the verdict line is exactly
+# "kc_cmp: PASS channels=m,t classes=<L>", L the "refcls m21" classes (the reference's self-compare); else, in this order, the FAIL of a missing
+# kc_run output, of the normalise exit, "<tag> ckpt [FAIL: <tag of the first failing kc_cmp line>]" with the "  gline:" line of PH9 under it,
+# "kc_cmp exit <n>", or "<tag> ckpt [FAIL: ckpt pass line is <text>]". Returns 1 after a FAIL.
+gx_judge_ckpt() {
+	local rf=$1 cf=$2 id=m21 p="${GX_TAG} ckpt" line rc text fields block tag cls want
+	line=$(grep -E "^run $id rc=[0-9]+( |\$)" "$rf" 2> /dev/null | tail -n 1)
+	if [ -z "$line" ]; then
+		echo "$p [FAIL: no kc_run line for $id]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$line" | sed -n 's/^run [^ ]* rc=\([0-9][0-9]*\).*$/\1/p')
+	text=${line#"run $id rc=$rc"}
+	text=${text# }
+	if [ "$rc" != 0 ]; then
+		echo "$p [FAIL: kc_run exit $rc: ${text#"kc_run: $id FAIL: "}]"
+		return 1
+	fi
+	fields=$(gx_run_fields "$text")
+	if [ -z "$fields" ]; then
+		echo "$p [FAIL: kc_run exit 0 without a run done line: ${text:-(none)}]"
+		return 1
+	fi
+	set -- $fields
+	if [ "$1" != eof_restart ]; then   # kc_run exits 0 on error_exit too, and the m,t compare reads no meta.json end: row 5 pins eof_restart
+		echo "$p [FAIL: $id ended $1, expected eof_restart]"
+		return 1
+	fi
+	echo "$p: $id ran, end=$1, t=$4 rows [ok]"
+	if grep -qxF "cmp-missing $id" "$cf" 2> /dev/null; then
+		echo "$p [FAIL: $id no kc_run output]"
+		return 1
+	fi
+	rc=$(gx_kv "$cf" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "$p [FAIL: $id normalise exit ${rc:-unknown}]"
+		return 1
+	fi
+	block=$(gx_block "$cf" "$id")
+	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
+	tag=$(gx_cmp_fail "$block")
+	case ${rc:-x}:${tag:+tag} in
+		1:tag | 0:tag)   # exit 1 with a failing line, or a failing line under exit 0: the tag, with the gline line of PH9 under it
+			echo "$p [FAIL: $tag]"
+			printf '%s\n' "$block" | grep -E '^  gline: '
+			return 1
+			;;
+		0:) ;;
+		*)
+			echo "$p [FAIL: kc_cmp exit ${rc:-unknown}]"
+			return 1
+			;;
+	esac
+	cls=$(gx_lab "$cf" refcls "$id")
+	if ! printf '%s\n' "$block" | grep -qxF "kc_cmp: PASS channels=m,t classes=$cls"; then
+		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
+		echo "$p [FAIL: ckpt pass line is ${want:-(none)}]"
+		return 1
+	fi
+	echo "$p: $id tape and M classes equal [ok]"
+	return 0
+}
+
+# gx_ckpt: the body of stage 5 of G5 (8.4: needs HO-A on a branch). Job ${GP}<tag>-ckpt on jogelab-vm (target kc_run): kc_run --mode run
+# --channels m,t on m21 with the private home that stage pi built under the same prefix (so the checkpoint is run as --only 4,5); when kc_run
+# exited 0, the noble job ${GP}<tag>-ckptcmp: g5_cmp.sh --no-k over the run's output against ref/m21; then gx_judge_ckpt. Under DRY it only prints
+# the two commands.
+gx_ckpt() {
+	local run=${GP}${GX_TAG}-ckpt cmp=${GP}${GX_TAG}-ckptcmp rc
+	gx_plan || return 0
+	gx_need HO-A ckpt || return 0
+	gx_paths
+	gx_jt jogelab-vm "$run" kc_run "./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs $GX_INPUTS --pi $GX_PI/m21 --out $GX_CKOUT/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\""
+	if [ "${DRY:-0}" != 1 ]; then
+		gx_ran ckpt "$run" || return 0
+		rc=$(sed -n 's/^run m21 rc=\([0-9][0-9]*\).*$/\1/p' "$LOG/$run.lines" | tail -n 1)
+		if [ "${rc:-x}" != 0 ]; then   # kc_run failed (or printed no run line): the judge prints its FAIL, no compare runs
+			gx_judge_ckpt "$LOG/$run.lines" /dev/null
+			return 0
+		fi
+	fi
+	gx_nj "$cmp" --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_cmp.sh --no-k --got-root $GX_CKOUT --channels m,t --gate G5 m21"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran ckpt "$cmp" || return 0
+	gx_judge_ckpt "$LOG/$run.lines" "$LOG/$cmp.lines"
+	return 0
+}

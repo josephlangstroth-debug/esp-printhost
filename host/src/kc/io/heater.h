@@ -8,6 +8,7 @@
 #include <ph/kc/config.h>
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/module.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/heaters.h>
 #include "sensors.h"
 
@@ -70,13 +71,22 @@ public:
     double max_temp() const { return max_temp_; }
     double get_pwm_delay() const { return pwm_delay_; }
     double min_extrude_temp() const { return min_extrude_temp_; }
-    bool can_extrude() const { return can_extrude_; }
+    bool can_extrude() const override { return can_extrude_; }
+    // heaters.py:104-110 (contract 4.11): a non-zero value outside [min_temp, max_temp] is CommandError("Requested temperature (%.1f) out of range (%.1f:%.1f)"),
+    // else target_temp = degrees (0 skips the check)
+    void set_temp(double degrees) override;
     double get_max_power() const { return max_power_; }
     double get_smooth_time() const { return smooth_time_; }
     const std::string& control_key() const { return control_key_; }                  // "watermark" or "pid"
     const ControlBangBang* bang_bang() const { return bang_bang_.get(); }            // nullptr unless the control is watermark
     const ControlPID* pid() const { return pid_.get(); }                             // nullptr unless the control is pid
     McuPwm& mcu_pwm() { return *mcu_pwm_; }
+
+    // heaters.py:139-145 (contract 4.11, 7.3): {temperature: round(smoothed_temp, 2), target: target_temp, power: last_pwm_value}, three reals in this order;
+    // the round is computed at the call and reads only this heater's state
+    StatusVal get_status(double eventtime) override;
+    // the two fields that plan 4's temperature_callback and set_pwm assign under the lock
+    void set_smoothed_and_pwm(double smoothed_temp, double last_pwm_value);
 
     // shells of plan 4
     [[noreturn]] void set_pwm();                            // NotPortedError("Heater.set_pwm", 4)
@@ -91,6 +101,7 @@ private:
     double min_temp_ = 0.0, max_temp_ = 0.0, pwm_delay_ = 0.0, min_extrude_temp_ = 0.0;
     bool can_extrude_ = false;
     double max_power_ = 0.0, smooth_time_ = 0.0;
+    double target_temp_ = 0., smoothed_temp_ = 0., last_pwm_value_ = 0.;   // heaters.py:42 and :45, all 0.
     std::string control_key_;
     std::unique_ptr<ControlBangBang> bang_bang_;
     std::unique_ptr<ControlPID> pid_;
