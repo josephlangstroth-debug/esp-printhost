@@ -51,4 +51,8 @@ ModulePtr make_gcode_macro(Printer& printer, Config& config) {
     return std::make_shared<GCodeMacroObj>();
 }
 
+StatusVal GCodeMacroObj::get_status(double) {
+    throw NotPortedError("GCodeMacro.get_status", 4);
+}
+
 }  // namespace ph::kc

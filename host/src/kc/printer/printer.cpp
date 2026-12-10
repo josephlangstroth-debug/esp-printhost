@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Printer (contract 4.11, klippy.py:28-227): construction, the object registry, load_object, events, timers and callbacks with their E rows, the
-// state text and shutdown, and the start sequence (read_config, connect with its failure branches).
+// state text and shutdown, the start sequence (read_config, connect with its failure branches) and the run mode of plan 3 (contract 4.3: the epilogue,
+// end_kind, the READY event and the tape slot).
 #include <ph/kc/printer.h>
 #include "ph/cfg/modules.h"
+#include <ph/kc/chelper.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <exception>
@@ -43,6 +45,11 @@ template <class T> T& required(Printer& p, const char* name) {
 
 Printer::Printer(Reactor& reactor, HostEnv& env, const FactoryTable& factories, Recorders& rec, StartArgs args, std::shared_ptr<const ph::cfg::Loaded> loaded)
     : reactor_(reactor), env_(env), factories_(factories), rec_(rec), args_(std::move(args)), loaded_(std::move(loaded)), bus_(rec.events) {
+    // contract 4.5 and Changes 125: the facade rows of this run go to its tape; the slot is left alone when the tape is off (a seam test may hold it)
+    if (rec_.tape.enabled()) {
+        chelper::set_tape_log(&rec_.tape);
+        tape_installed_ = true;
+    }
     register_callback([this](double) -> Value { connect(); return Value{}; });   // klippy.py:32
     state_message_ = kMessageStartup;
     for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
@@ -50,7 +57,11 @@ Printer::Printer(Reactor& reactor, HostEnv& env, const FactoryTable& factories, 
 
 // The registry dies first and from the back: a later-built unit shares objects of the units built before it (the pin objects of the McuModel, the runtime and status
 // registry of GCodeDispatch that the MacroStore needs), and a std::vector would destroy its elements from the first to the last (early review EF4).
-Printer::~Printer() { registry_.destroy_back_to_front(); }
+// The tape slot is cleared first, and only when this constructor installed it (Changes 125): Klipper writes no row at teardown.
+Printer::~Printer() {
+    if (tape_installed_) chelper::set_tape_log(nullptr);
+    registry_.destroy_back_to_front();
+}
 
 Reactor& Printer::reactor() { return reactor_; }
 HostEnv& Printer::env() { return env_; }
@@ -175,6 +186,12 @@ void Printer::mark_sinks_ready() {
 }
 
 void Printer::set_state(const std::string& msg) {
+    // hooks.py install_ready (632-637): the first call with kMessageReady writes READY before the original _set_state runs, whatever the state (contract 4.3);
+    // connect calls set_state(kMessageReady) even when a klippy:connect handler has shut the printer down, and Klipper's tape then holds READY too
+    if (msg == kMessageReady && !ready_seen_) {
+        ready_seen_ = true;
+        if (rec_.tape.enabled()) rec_.tape.event("READY");
+    }
     const bool open = state_message_ == kMessageReady || state_message_ == kMessageStartup;
     if (open) state_message_ = msg;
     if (open && msg == kMessageReady) mark_sinks_ready();
@@ -203,9 +220,22 @@ void Printer::invoke_shutdown(const std::string& msg) {
 
 // ---- the config phase ----
 
+// Config mode: one reactor run (plan 2). Run mode (contract 4.3): the same run, then the epilogue whatever the end, also after a failed connect; an
+// exception out of reactor_.run() propagates without it (Changes 20, 101: the second reactor.run() of klippy.py:177-186 is not modelled, 7.1).
 int Printer::run() {
     reactor_.run();
+    if (args_.run_after_ready) epilogue();
     return config_done_ ? 0 : 4;
+}
+
+// klippy.py:188-196: one try around both events, so a handler that throws stops the remaining handlers of its event and the disconnect after a throwing
+// firmware_restart, as the list comprehension of send_event does. A FiberKilled is not a std::exception and passes.
+void Printer::epilogue() {
+    try {
+        if (run_result_ == "firmware_restart") send_event("klippy:firmware_restart");
+        send_event("klippy:disconnect");
+    } catch (const std::exception&) {
+    }
 }
 
 bool Printer::config_done() const { return config_done_; }
@@ -264,10 +294,10 @@ void Printer::connect() {
     if (state_message_ != kMessageReady) return;
     rec_.events.config_end(rec_.k.size());
     config_done_ = true;
-    request_exit("config_done");
+    if (!args_.run_after_ready) request_exit("config_done");   // run mode: the reactor keeps running for the feed (contract 4.3)
 }
 
-// plan 3 (contract 4.3; run): hooks.py install_run; a NotPortedError stub of T0.7 (write_s_record is stubbed in chan/chan_s.cpp, Changes 22)
-std::string Printer::end_kind() const { throw NotPortedError("Printer.end_kind", 3); }
+// hooks.py install_run: meta.json's end
+std::string Printer::end_kind() const { return run_result_ == "exit" ? std::string("eof_restart") : run_result_; }
 
 }  // namespace ph::kc
