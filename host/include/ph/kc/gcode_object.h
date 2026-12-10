@@ -99,5 +99,15 @@ public:
     void process_data(double eventtime);                     // GCodeIO._process_data: the fd callback; public so a unit test drives it
     bool is_processing_data() const;
     size_t pending_count() const;                            // len(pending_commands) of the current list
+private:                                   // private members only: the interface above is frozen
+    void handle_ready();                   // gcode.py:391-395: ready_ = true; register the feed when StartArgs::read_gcode is set and none is registered
+    void handle_shutdown();                // gcode.py:402-408: only while ready_: clear it, request_exit("error_exit") (is_fileinput is always true in kc)
+    void register_feed();                  // reactor.register_fd(StartArgs::gcode_fd, process_data)
+    Printer& printer_;
+    Reactor::FdHandlePtr fd_handle_;       // null while the feed is not registered
+    std::string partial_input_;            // the unterminated tail of the reads so far
+    std::vector<std::string> pending_commands_;
+    bool is_processing_data_ = false;
+    bool ready_ = false;                   // GCodeIO.is_printer_ready (its own flag, not the dispatcher's)
 };
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GCodeDispatch and GCodeIo (contract 4.10, 4.16, gcode.py:91-113, 370-390): the three bus handlers, the library runtime with its private RuntimeHost, the A7
-// listener that turns registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration.
+// GCodeDispatch (contract 4.10, 4.16, gcode.py:91-113): the three bus handlers, the library runtime with its private RuntimeHost, the A7 listener that turns
+// registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration. GCodeIo is in gcode_io.cpp.
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
@@ -157,11 +157,6 @@ GCodeDispatch::OwnerScope::OwnerScope(GCodeDispatch& g, const char* label) : g_(
 GCodeDispatch::OwnerScope::~OwnerScope() { g_.scope_label_ = prev_; }
 
 void GCodeDispatch::set_name_label(const std::string& cmd, const char* label) { fixed_[cmd] = label; }
-
-GCodeIo::GCodeIo(Printer& printer) {
-    printer.register_event_handler("klippy:ready", lbl::GCodeIOHandleReady, [](const EventArgs&) {});
-    printer.register_event_handler("klippy:shutdown", lbl::GCodeIOHandleShutdown, [](const EventArgs&) {});
-}
 
 // ---- plan 3 (contract 4.4; run): the small members. The loop (process_commands, run_script_from_command, run_script, request_restart) is in
 // gcode_loop.cpp, the GCodeIo members in gcode_io.cpp ----
