@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // msh: ZMesh of K/extras/bed_mesh.py:1358-1673: the construction, the three samplers (bicubic, lagrange, direct) and the accessors (B.4), the lookup, the
-// ranges, the zero reference and the mesh offsets (B.5), against the results of the real pinned module (RES/unit).
+// ranges, the zero reference and the mesh offsets (B.5), against the results of the real pinned module (RES/unit); the texts and the yield counts (B.6).
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <cstddef>
@@ -48,4 +48,17 @@ KC_TEST(p4msh_zmesh_zero_reference_direct_twice) {   // RES/unit:unit_direct_zer
 KC_TEST(p4msh_zmesh_mesh_offsets_shift_lookup) {   // :1465-1483: the offset shifts the lookup only; nullopt keeps the stored value (25.5 + 8.0 = 33.5 is exact)
   ZMesh b(kMsParams4, std::string("b")); b.build_mesh(kMsM4); const double ref = b.calc_z(33.5, 41.0);
   b.set_mesh_offsets({8.0, std::nullopt}); KC_CHECK_BITS_EQ(b.calc_z(25.5, 41.0), ref); b.set_mesh_offsets({std::nullopt, 0.0}); KC_CHECK_BITS_EQ(b.calc_z(25.5, 41.0), ref);
+}
+KC_TEST(p4msh_zmesh_texts_probed_and_mesh) {   // :1416-1449 on RES/unit:unit_lagrange3x3 (average 0.02, range 0.005..0.04)
+  ZMesh l(kMsParamsL3, std::string("l")); l.build_mesh(kMsM3); std::string got; l.print_probed_matrix([&](const std::string& s) { got = s; });
+  KC_CHECK_EQ(got, std::string("Mesh Leveling Probed Z positions:\n 0.010000 0.020000 0.035000\n 0.015000 0.022000 0.040000\n 0.005000 0.018000 0.033000\n")); l.print_mesh([&](const std::string& s) { got = s; }, 5.0);
+  const std::string head = "Mesh X,Y: 7,7\nSearch Height: 5\nMesh Offsets: X=0.0000, Y=0.0000\nMesh Average: 0.02\nMesh Range: min=0.0050 max=0.0400\nInterpolation Algorithm: lagrange\nMeasured points:\n";
+  CHECK(got.rfind(head + "  0.005000  0.009111  0.013444  0.018000  0.022778  0.027778  0.033000\n", 0) == 0);   // the LAST y row prints first
+  CHECK(got.size() == head.size() + 7 * 71); CHECK(got.compare(got.size() - 71, 71, "  0.010000  0.012778  0.016111  0.020000  0.024444  0.029444  0.035000\n") == 0);
+}
+KC_TEST(p4msh_zmesh_yield_counts) {   // F4 3.10: build_mesh = sample + print_mesh (my + 2 + my) + 1; sample = bicubic 1 + yc + mx, else 0
+  auto run = [](const MeshParamList& p, const Matrix& m, int* probed, int* mesh, int* print) { MsYields y; ZMesh z(p, std::string("z"), y.fn()); z.build_mesh(m); const int b = y.n; y.n = 0; z.get_probed_matrix(); *probed = y.n; y.n = 0; z.get_mesh_matrix(); *mesh = y.n; y.n = 0; z.print_mesh([](const std::string&) {}); *print = y.n; return b; };
+  int p = 0, m = 0, r = 0; KC_CHECK_EQ(run(ms_params(5, 5, 2, "bicubic", 20., 180., 20., 180.), ms_ramp(5, 5), &p, &m, &r), 48); KC_CHECK_EQ(p, 5); KC_CHECK_EQ(m, 13); KC_CHECK_EQ(r, 28);
+  KC_CHECK_EQ(run(ms_params(5, 5, 0, "direct", 20., 180., 20., 180.), ms_ramp(5, 5), &p, &m, &r), 13); KC_CHECK_EQ(run(ms_params(5, 5, 0, "bicubic", 20., 180., 20., 180.), ms_ramp(5, 5), &p, &m, &r), 24); KC_CHECK_EQ(run(kMsParamsL3, kMsM3, &p, &m, &r), 17);
+  ZMesh quiet(kMsParams4, std::string("q")); quiet.build_mesh(kMsM4); KC_CHECK_EQ(quiet.mesh_x_count(), 10);   // no yield function: nothing is counted and nothing throws, the mesh is still built
 }

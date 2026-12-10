@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ZMesh of K/extras/bed_mesh.py:1358-1673, the run phase (contract 3.1, msh): the construction, build_mesh, the three samplers and the accessors (B.4); the
-// zero reference, the mesh offsets, calc_z, the z range and average and _get_linear_index (B.5).
+// zero reference, the mesh offsets, calc_z, the z range and average and _get_linear_index (B.5); the rounded matrices, the two texts and their yields (B.6).
 // Every expression keeps Python's left-to-right order (the core builds with -ffp-contract=off); the integer % and // are py_mod_i and py_floordiv_i.
 // See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
@@ -50,6 +50,27 @@ double list_max(const std::vector<double>& v) {
     double m = v[0];
     for (size_t k = 1; k < v.size(); k++) m = pynum::py_max(m, v[k]);
     return m;
+}
+
+// "<fmt>" % (x,) of one real ("%f", "%.4f", "%.2f"): C formats a finite real as Python does
+std::string fmt_real(const char* fmt, double x) {
+    const int n = std::snprintf(nullptr, 0, fmt, x);
+    std::string s(static_cast<size_t>(n), '\0');
+    std::snprintf(&s[0], s.size() + 1, fmt, x);
+    return s;
+}
+
+// [self._reactor_yield([round(z, 6) for z in line]) for line in m] of :1403-1405 and :1408-1410: one yield after each row
+template <class YieldRow>
+Matrix rounded_rows(const Matrix& m, YieldRow yield_row) {
+    Matrix out;
+    for (const std::vector<double>& line : m) {
+        std::vector<double> row;
+        for (double z : line) row.push_back(pynum::py_round(z, 6));
+        yield_row();
+        out.push_back(std::move(row));
+    }
+    return out;
 }
 
 }  // namespace
@@ -113,7 +134,58 @@ void ZMesh::build_mesh(const Matrix& z_matrix) {
         case Algo::Direct: sample_direct(*probed_matrix_); break;
         case Algo::None: throw KcError("'NoneType' object is not callable");   // self._sample is None
     }
+    print_mesh([](const std::string&) {});   // self.print_mesh(logging.debug): the debug text is dropped, its yields stay
     reactor_yield();
+}
+
+Matrix ZMesh::get_mesh_matrix() {
+    if (aliased_ || mesh_matrix_) return rounded_rows(mesh_matrix(), [this] { reactor_yield(); });
+    return Matrix{std::vector<double>()};
+}
+
+Matrix ZMesh::get_probed_matrix() {
+    if (probed_matrix_) return rounded_rows(*probed_matrix_, [this] { reactor_yield(); });
+    return Matrix{std::vector<double>()};
+}
+
+void ZMesh::print_probed_matrix(const PrintFn& print_func) const {
+    if (probed_matrix_) {
+        std::string msg = "Mesh Leveling Probed Z positions:\n";
+        for (const std::vector<double>& line : *probed_matrix_) {
+            for (double x : line) msg += fmt_real(" %f", x);
+            msg += "\n";
+        }
+        print_func(msg);
+    } else {
+        print_func("bed_mesh: bed has not been probed");
+    }
+}
+
+void ZMesh::print_mesh(const PrintFn& print_func, std::optional<double> move_z) {
+    const Matrix matrix = get_mesh_matrix();
+    reactor_yield();
+    // matrix is not None: get_mesh_matrix never returns None
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "Mesh X,Y: %d,%d\n", mesh_x_count_, mesh_y_count_);
+    std::string msg = buf;
+    if (move_z) {
+        // "%d" % (move_z) of a real truncates toward zero
+        std::snprintf(buf, sizeof buf, "Search Height: %d\n", static_cast<int>(*move_z));
+        msg += buf;
+    }
+    msg += "Mesh Offsets: X=" + fmt_real("%.4f", mesh_offsets_[0]) + ", Y=" + fmt_real("%.4f", mesh_offsets_[1]) + "\n";
+    msg += "Mesh Average: " + fmt_real("%.2f", get_z_average()) + "\n";
+    const std::pair<double, double> rng = get_z_range();
+    msg += "Mesh Range: min=" + fmt_real("%.4f", rng.first) + " max=" + fmt_real("%.4f", rng.second) + "\n";
+    msg += "Interpolation Algorithm: " + as_str(param(mesh_params_, "algo")) + "\n";
+    msg += "Measured points:\n";
+    reactor_yield();
+    for (int y_line = mesh_y_count_ - 1; y_line > -1; y_line--) {
+        for (double z : matrix.at(static_cast<size_t>(y_line))) msg += fmt_real("  %f", z);
+        msg += "\n";
+        reactor_yield();
+    }
+    print_func(msg);
 }
 
 void ZMesh::set_zero_reference(double xpos, double ypos) {

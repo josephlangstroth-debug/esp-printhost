@@ -44,14 +44,18 @@ public:
     // :1359-1397: a nullopt or empty name becomes "adaptive-%X" of this (Python's id(self)); a key missing from params is Python's KeyError (std::out_of_range)
     ZMesh(const MeshParamList& params, std::optional<std::string> name, Yield yield = {});
     void set_yield(Yield yield);
-    // :1450-1454: the probed matrix, the sampling of the algorithm, one yield (the print_mesh into the debug log joins in B.6)
+    // :1450-1454: the probed matrix, the sampling of the algorithm, print_mesh into a print that does nothing (Python's logging.debug), one yield
     void build_mesh(const Matrix& z_matrix);
-    Matrix get_mesh_matrix() { throw NotPortedError("ZMesh.get_mesh_matrix", 3); }                                 // :1401-1405 (B.6)
-    Matrix get_probed_matrix() { throw NotPortedError("ZMesh.get_probed_matrix", 3); }                             // :1406-1410 (B.6)
+    // :1401-1410: a copy rounded by py_round(z, 6), one yield per row; [[]] while the matrix is None (the mesh matrix of direct is the probed one)
+    Matrix get_mesh_matrix();
+    Matrix get_probed_matrix();
     const MeshParamList& get_mesh_params() const { return mesh_params_; }                                          // :1411-1412
     const std::string& get_profile_name() const { return profile_name_; }                                          // :1413-1414
-    void print_probed_matrix(const PrintFn&) const { throw NotPortedError("ZMesh.print_probed_matrix", 3); }       // :1415-1424 (B.6)
-    void print_mesh(const PrintFn&, std::optional<double> = std::nullopt) { throw NotPortedError("ZMesh.print_mesh", 3); }   // :1425-1449 (B.6)
+    // :1415-1424: " %f" per value of the probed matrix; "bed_mesh: bed has not been probed" while it is None
+    void print_probed_matrix(const PrintFn& print_func) const;
+    // :1425-1449: get_mesh_matrix(), one yield, the header, one yield, then the rows from the last y index down ("  %f"), one yield each; the
+    // matrix is never None, so the "Z Mesh not generated" branch is dead: an unbuilt mesh indexes [[]] at y mesh_y_count - 1 (std::out_of_range, IndexError)
+    void print_mesh(const PrintFn& print_func, std::optional<double> move_z = std::nullopt);
     // :1455-1464: offset = calc_z once, then [probed, mesh] in turn (an aliased matrix loses it twice); a None matrix is the TypeError of len(None)
     void set_zero_reference(double xpos, double ypos);
     void set_mesh_offsets(const std::array<std::optional<double>, 2>& offsets);  // :1465-1468: a nullopt keeps the stored value
