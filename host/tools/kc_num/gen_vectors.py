@@ -20,21 +20,32 @@ reference CPU, "sse2" the same binary with the FMA and AVX2 variants disabled. P
 subnormals, 2^+-1022, 1, values near 1, integer and half-integer exponents or arguments, the overflow and underflow thresholds) and
 xorshift64* draws of the distributions D1 and D2 (contract 4.7: 1,500 each; for pow the exponent is 0.5 + u2 * 3.0). exp also gets 1,000
 draws spread over its whole finite range, because D1 and D2 are mostly beyond the overflow threshold. Every input appears once per variant.
+Plan 3 task NU.7 adds libm_tan.jsonl and libm_acos.jsonl (glibc 2.39's tan and acos, both variants). tan: an edge set (signed zeros, inf,
+nan, subnormals, +-2^-27, k*pi/4 for k in -16..16 with their neighbours, the range limits 0.125, 0.787, 25.0, 1e8 and 105414350.0 with the
+neighbours of the last, 1e9, 1e15, 1e300, DBLMAX, each with both signs), then 1,500 draws each of D1 and D2 and 1,000 of D3 (seeds 109, 110,
+111). acos: an edge set (signed zeros, +-1 with their neighbours inside and outside [-1, 1], +-2, +-inf, nan, +-2^-57, +-2^-58, 0.125, 0.5,
+0.75 and 0.96875 with their neighbours, 1 - 2^-k for k in 2..52, the last two groups with both signs), then 1,500 draws each of D1 and D2 and
+1,500 of D0 (seeds 112, 113, 114), every draw put through the acos input rule (acos_rule below; it is the V2 stream's rule of kc_libm_ref.c
+and numstream.h, under which D0 is only signed).
 
 Discriminators (task P1.3): glibc's FMA and SSE2 variants differ on only about one input in a thousand, so each function also gets a scan:
 SCAN_DRAWS (2e7) xorshift64* draws of D1 and of D2 (pow: x, then y = 0.5 + u2 * 3.0), for log also 2e7 draws of 1 + (u - 0.5) * 0.12 (the
 near-1 branch, tried first: it carries the count, F3 measured about 4 differences per 2e6 log results elsewhere), run in both variants through
 run_ref.sh in chunks of SCAN_CHUNK. The scan of a function stops as soon as SCAN_WANT (300) differing inputs are kept (or its draws are used
 up); it keeps those and the first SCAN_EQUAL (500) inputs with a finite nonzero equal result, and they join the function's inputs. The
-generator exits 3 when pow or exp keeps fewer than 300 or log fewer than 40 differing inputs. The three functions are scanned in parallel
-processes (the result does not depend on that).
+generator exits 3 when pow or exp keeps fewer than 300 or log fewer than 40 differing inputs. tan scans D1 and D2 (seeds 208, 209), acos
+D0 and D2 under the acos input rule (seeds 210, 211); each must keep SCAN_MIN differing inputs (tan 40, acos 40). The five functions are
+scanned in parallel processes (the result does not depend on that; G1 stage 3 gives the job five CPUs).
 
 Section pynum (task P1.4): the CPython 3.12.3 results of the pynum core functions, no reference binary needed: py_pow, py_pow2,
 py_pow2_feed_differs (every F in 1..60000 with (F/60)**2 != x*x, the line carries "F"), py_math_pow, py_exp, py_log, py_sqrt, py_div,
 py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(s*freq), contract 4.7), py_int_round (int(x+.5)), py_floordiv_i,
 py_mod_i. Plan 3 task NU.1 adds py_degrees and py_radians (math.degrees and math.radians over the edge set plus pi, -pi, pi/2, 90, 180, 360, 1e308
 and -1e308, then the random set). Task NU.2 adds py_isclose (math.isclose as 0 or 1 over pairs of the edge set, twelve tolerance pairs including
-NaN and negative ones, and near-equal random pairs). The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
+NaN and negative ones, and near-equal random pairs). Task NU.7 adds py_tan (math.tan over the edge set of libm tan, then the random set) and
+py_acos (math.acos over the edge set of libm acos, which holds values outside [-1, 1], then the random set with every draw outside [-1, 1]
+replaced by its frexp mantissa except on every fifth draw); math.tan of an infinity and math.acos outside [-1, 1] are the error lines
+"Value", "math domain error". The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
 contract 4.7) and recorded_fixture_ext.jsonl (plan 3 task NU.3, the kinds int, sqrt, degrees, radians) in the manifest: --update hashes the files as they are, --check verifies the hashes; they are never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
@@ -91,7 +102,7 @@ SCAN_DRAWS = 20_000_000   # per distribution and function: the discriminator sca
 SCAN_CHUNK = 500_000
 SCAN_WANT = 300           # differing inputs kept per function
 SCAN_EQUAL = 500          # equal inputs kept per function
-SCAN_MIN = {"pow": 300, "exp": 300, "log": 40}   # the generator fails (exit 3) below this
+SCAN_MIN = {"pow": 300, "exp": 300, "log": 40, "tan": 40, "acos": 40}   # the generator fails (exit 3) below this
 
 
 class XorShift:
@@ -189,6 +200,41 @@ def edge_log():
     return uniq(xs)
 
 
+def neighbours(v):
+    """v and the doubles next to it on both sides."""
+    return [v, math.nextafter(v, -INF), math.nextafter(v, INF)]
+
+
+def edge_tan():
+    """The edge set of tan (plan 3 NU.7): the multiples k*pi/4 (k in -16..16) with their neighbours, then the range limits of glibc's s_tan.c
+    and the huge arguments with both signs."""
+    kq = [x for k in range(-16, 17) for x in neighbours(k * math.pi / 4)]
+    big = 105414350.0
+    base = [SUBMIN, 3 * SUBMIN, b2f(0x000FFFFFFFFFFFFF), 2.0 ** -27, 0.125, 0.787, 25.0, 1e8] + neighbours(big) + [1e9, 1e15, 1e300, DBLMAX]
+    return uniq([0.0, -0.0, INF, -INF, NAN] + kq + signed(base))
+
+
+def edge_acos():
+    """The edge set of acos (plan 3 NU.7): both ends of [-1, 1] with the doubles inside and outside, values outside, the tiny arguments, the
+    range limits of glibc's e_asin.c with their neighbours and 1 - 2^-k, all with both signs."""
+    ends = neighbours(1.0) + [2.0, INF, 2.0 ** -57, 2.0 ** -58]
+    mid = [x for v in (0.125, 0.5, 0.75, 0.96875) for x in neighbours(v)] + [1.0 - 2.0 ** -k for k in range(2, 53)]
+    return uniq([0.0, -0.0, NAN] + signed(ends) + signed(mid))
+
+
+def acos_rule(draw):
+    """The acos input rule of plan 3 NU.7 (written identically in kc_libm_ref.c and numstream.h) around a draw function: x = draw; an x with
+    |x| > 1 becomes its frexp mantissa (same sign, magnitude in [0.5, 1)); then one more next() whose low bit 1 negates x."""
+    def folded(rng):
+        x = draw(rng)
+        if abs(x) > 1.0:
+            x = math.frexp(x)[0]
+        if rng.next() & 1:
+            x = -x
+        return x
+    return folded
+
+
 def hexs(x):
     return x.hex()
 
@@ -243,6 +289,19 @@ def libm_inputs(fn):
         rng = XorShift(108)
         for _ in range(500):
             ins.append((1.0 + (rng.u() - 0.5) * 0.12,))   # the near-1 branch of log.c
+    elif fn == "tan":
+        ins = [(x,) for x in edge_tan()]
+        for seed, draw, n in ((109, draw_d1, DRAWS), (110, draw_d2, DRAWS), (111, draw_d3, 1000)):
+            rng = XorShift(seed)
+            for _ in range(n):
+                ins.append((draw(rng),))
+    elif fn == "acos":
+        ins = [(x,) for x in edge_acos()]
+        for seed, draw in ((112, draw_d1), (113, draw_d2), (114, draw_d0)):
+            rng = XorShift(seed)
+            folded = acos_rule(draw)
+            for _ in range(DRAWS):
+                ins.append((folded(rng),))
     else:
         raise ValueError(fn)
     out, seen = [], set()
@@ -264,6 +323,10 @@ def scan_streams(fn):
         return [(201, draw_d1), (202, draw_d2)]
     if fn == "exp":
         return [(203, draw_d1), (204, draw_d2)]
+    if fn == "tan":
+        return [(208, draw_d1), (209, draw_d2)]
+    if fn == "acos":
+        return [(210, acos_rule(draw_d0)), (211, acos_rule(draw_d2))]
     return [(205, draw_near1), (206, draw_d1), (207, draw_d2)]
 
 
@@ -320,9 +383,9 @@ def libm_function(fn):
 
 
 def section_libm():
-    """Return {relative file name: bytes}. The three functions run in parallel processes."""
+    """Return {relative file name: bytes}. The five functions run in parallel processes."""
     files = {}
-    fns = ("pow", "exp", "log")
+    fns = ("pow", "exp", "log", "tan", "acos")
     with concurrent.futures.ProcessPoolExecutor(max_workers=len(fns)) as pool:
         results = list(pool.map(libm_function, fns))
     for fn, (data, msg, err) in zip(fns, results):
@@ -620,6 +683,15 @@ def file_angle(fn, f):
     return lines_unary(fn, f, uniq(edge_values() + [math.pi, -math.pi, math.pi / 2, 90.0, 180.0, 360.0, 1e308, -1e308]), draw_x)
 
 
+def draw_acos_domain(rng, i):
+    """Draw i of the random set of py_acos (plan 3 NU.7): draw_x, and an x outside [-1, 1] becomes its frexp mantissa except on every fifth
+    draw, so that most draws reach acos and some raise."""
+    x = draw_x(rng, i)
+    if abs(x) > 1.0 and i % 5 != 4:
+        x = math.frexp(x)[0]
+    return x
+
+
 ISCLOSE_TOLS = [(0.0, 0.0), (1e-09, 1e-09), (1e-3, 0.0), (0.5, 0.0), (0.0, 1e-3), (INF, 0.0), (0.0, INF), (NAN, 0.0), (1e-09, NAN),
                 (-1.0, 0.0), (1e-09, -1.0), (-0.0, 0.0)]
 
@@ -649,6 +721,8 @@ def section_pynum():
         "py_floordiv_i": file_int2("py_floordiv_i", lambda a, b: a // b), "py_mod_i": file_int2("py_mod_i", lambda a, b: a % b),
         "py_degrees": file_angle("py_degrees", math.degrees), "py_radians": file_angle("py_radians", math.radians),
         "py_isclose": file_isclose(),
+        "py_tan": lines_unary("py_tan", math.tan, edge_tan(), draw_x),
+        "py_acos": lines_unary("py_acos", math.acos, edge_acos(), draw_acos_domain),
     }
     out = {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
     # the hand-written recorded-input fixtures (task P1.6; plan 3 NU.3 for the kinds int, sqrt, degrees, radians) are never regenerated: they

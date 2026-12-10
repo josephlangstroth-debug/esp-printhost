@@ -250,9 +250,10 @@ stage_G1_unit() {
 stage_G1_vectors() {
 	g1_init
 	local s cmd
-	# the libm section regenerates a discriminator scan (2e7 draws per function): its own long job, started first; the others at most 4 at a time
+	# the libm section regenerates a discriminator scan (2e7 draws per function, five functions in parallel: five CPUs): its own long job, started
+	# first; the others at most 4 at a time
 	cmd='sh host/tools/kc_num/run_ref.sh build && python3 host/tools/kc_num/gen_vectors.py --section libm --check'
-	g1_spawn vec 4 vec-libm kc_noble --name "${GP}g1-vec-libm" --cpus 4 --time 28 -- "$cmd"
+	g1_spawn vec 4 vec-libm kc_noble --name "${GP}g1-vec-libm" --cpus 5 --time 28 -- "$cmd"
 	for s in $G1_VEC_SECTIONS; do
 		[ "$s" = libm ] && continue
 		g1_spawn vec 4 "vec-$s" kc_noble --name "${GP}g1-vec-$s" --cpus 2 --time 15 -- "python3 host/tools/kc_num/gen_vectors.py --section $s --check"

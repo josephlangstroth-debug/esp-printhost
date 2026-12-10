@@ -29,11 +29,13 @@ hash-stdin reads raw 8-byte little-endian results on stdin (kc_libm_ref stream t
 recorded prints one line per V3 line of the file: the 16 lowercase hex digits of the result's bit pattern (NaN as 7ff8000000000000, an
 OverflowError of pow2 or pow3 as ffffffffffffffff), CPython for pow2 pow3 sum round, kc_libm_ref (fma variant, through run_ref.sh vec) for log exp
 mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK. --variant sse2
-runs the three libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
+runs the libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
 CPython's own pow, sum and round cannot be switched to another libm variant; the default is fma (contract 4.7 V3 checks log, exp and mathpow in
 both variants). Plan 3 (num, NU.3) adds the kinds int, sqrt, degrees and radians, whose x is a hex-float string or a JSON integer (variants.py
 _enc): int prints the two's-complement int64 of int(x), and a result outside int64, a NaN or an infinity exits 3; sqrt prints math.sqrt(x) and,
-where it raises ValueError, the canonical NaN; degrees and radians print math.degrees(x) and math.radians(x).
+where it raises ValueError, the canonical NaN; degrees and radians print math.degrees(x) and math.radians(x). Plan 3 (num, NU.7) adds tan and
+acos (x as for int): kc_libm_ref's tan(x) and acos(x) through run_ref.sh vec, the path of log and exp (the raw libm value also where CPython
+raises), and --variant sse2 takes them too (the five libm kinds log, exp, mathpow, tan, acos).
 
 hexfloat writes the SHA-256 (64 lowercase hex digits and a newline) of the text "<x.hex()>\\n" of N consecutive D3 draws (xorshift64* from SEED, the
 distribution of kc_num_stream: the bits of the next output, skipped when nan or inf) to FILE, creating its directory. It is the CPython side of the
@@ -282,16 +284,16 @@ def cmd_recorded(a):
         return 3
     third = 1 / 3
     out = []                       # one 16-digit string per line, or None while it waits for kc_libm_ref
-    ref_in = {"log": [], "exp": [], "pow": []}
-    ref_at = {"log": [], "exp": [], "pow": []}
+    ref_in = {"log": [], "exp": [], "pow": [], "tan": [], "acos": []}
+    ref_at = {"log": [], "exp": [], "pow": [], "tan": [], "acos": []}
     for lineno, text in enumerate(Path(a.inp).read_text().splitlines(), 1):
         if not text.strip() or text.lstrip().startswith("#"):
             continue
         try:
             j = json.loads(text)
             fn = j["fn"]
-            if a.variant != "fma" and fn not in ("log", "exp", "mathpow"):
-                raise ValueError(f"--variant {a.variant} takes only log, exp and mathpow lines, not {fn!r}")
+            if a.variant != "fma" and fn not in ("log", "exp", "mathpow", "tan", "acos"):
+                raise ValueError(f"--variant {a.variant} takes only log, exp, mathpow, tan and acos lines, not {fn!r}")
             if fn in ("pow2", "pow3"):
                 x = float.fromhex(j["x"])
                 try:
@@ -313,6 +315,10 @@ def cmd_recorded(a):
                 ref_in["pow"].append(j["x"] + " " + third.hex())
                 ref_at["pow"].append(len(out))
                 out.append(None)
+            elif fn in ("tan", "acos"):                          # x as for int (variants.py _enc), given to kc_libm_ref as a hex float
+                ref_in[fn].append(float(rec_x(j["x"])).hex())
+                ref_at[fn].append(len(out))
+                out.append(None)
             elif fn == "int":
                 v = int(rec_x(j["x"]))
                 if not -(1 << 63) <= v < (1 << 63):
@@ -332,7 +338,7 @@ def cmd_recorded(a):
         except (KeyError, ValueError, TypeError, OverflowError, json.JSONDecodeError) as e:
             sys.stderr.write(f"gen_streams: recorded line {lineno}: {type(e).__name__}: {e}\n")
             return 3
-    for fn in ("log", "exp", "pow"):
+    for fn in ("log", "exp", "pow", "tan", "acos"):
         if ref_in[fn]:
             for pos, bits in zip(ref_at[fn], run_ref(fn, ref_in[fn], a.variant)):
                 out[pos] = canon16(bits)
