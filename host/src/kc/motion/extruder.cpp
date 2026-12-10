@@ -10,6 +10,7 @@
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/toolhead.h>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,8 +26,6 @@ constexpr const char* kSyncExtruderMotionHelp = "Set extruder stepper motion que
 constexpr const char* kActivateExtruderHelp = "Change the active extruder";               // :275
 
 // the sites of the shells (the Python method each body stands for)
-constexpr const char* kCmdDefaultSetPressureAdvance = "ExtruderStepper.cmd_default_SET_PRESSURE_ADVANCE";
-constexpr const char* kCmdSetPressureAdvance = "ExtruderStepper.cmd_SET_PRESSURE_ADVANCE";
 constexpr const char* kCmdSetERotationDistance = "ExtruderStepper.cmd_SET_E_ROTATION_DISTANCE";
 constexpr const char* kCmdSyncExtruderMotion = "ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION";
 constexpr const char* kCmdActivateExtruder = "PrinterExtruder.cmd_ACTIVATE_EXTRUDER";
@@ -57,9 +56,12 @@ ExtruderStepper::ExtruderStepper(Printer& printer, Config& config) : printer_(pr
     printer.register_event_handler("klippy:connect", lbl::ExtruderStepperHandleConnect, [this](const EventArgs&) { handle_connect(); });
     GCodeDispatch& gcode = printer.gcode();
     if (name_ == "extruder")
-        gcode.register_mux_command("SET_PRESSURE_ADVANCE", "EXTRUDER", std::nullopt, motion_shell_handler(kCmdDefaultSetPressureAdvance, 3),
-                                   std::string(kSetPressureAdvanceHelp));
-    gcode.register_mux_command("SET_PRESSURE_ADVANCE", "EXTRUDER", name_, motion_shell_handler(kCmdSetPressureAdvance, 3), std::string(kSetPressureAdvanceHelp));
+        gcode.register_mux_command(
+            "SET_PRESSURE_ADVANCE", "EXTRUDER", std::nullopt,
+            [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_default_set_pressure_advance(g); return ph::gc::Step::done(); }, std::string(kSetPressureAdvanceHelp));
+    gcode.register_mux_command(
+        "SET_PRESSURE_ADVANCE", "EXTRUDER", name_,
+        [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_set_pressure_advance(g); return ph::gc::Step::done(); }, std::string(kSetPressureAdvanceHelp));
     gcode.register_mux_command("SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", name_, motion_shell_handler(kCmdSetERotationDistance, 3),
                                std::string(kSetERotationDistanceHelp));
     gcode.register_mux_command("SYNC_EXTRUDER_MOTION", "EXTRUDER", name_, motion_shell_handler(kCmdSyncExtruderMotion, 3), std::string(kSyncExtruderMotionHelp));
@@ -94,6 +96,27 @@ void ExtruderStepper::set_pressure_advance(double pressure_advance, double smoot
     toolhead->register_lookahead_callback([sk, pressure_advance, new_smooth_time](double print_time) { sk->set_pressure_advance(print_time, pressure_advance, new_smooth_time); });
     pressure_advance_ = pressure_advance;
     pressure_advance_smooth_time_ = smooth_time;
+}
+
+// K/kinematics/extruder.py:85-92
+void ExtruderStepper::cmd_default_set_pressure_advance(ph::gc::GCodeCommand& gcmd) {
+    std::shared_ptr<ToolHeadImpl> toolhead = printer_.lookup_as<ToolHeadImpl>("toolhead");
+    std::shared_ptr<PrinterExtruder> extruder = printer_.lookup_as<PrinterExtruder>(toolhead->get_extruder().get_name());
+    ExtruderStepper* es = extruder->extruder_stepper();
+    if (!es) throw ph::gc::CommandError("Active extruder does not have a stepper");
+    chelper::Trapq* strapq = es->stepper().get_trapq();
+    if (strapq != extruder->get_trapq()) throw ph::gc::CommandError("Unable to infer active extruder stepper");
+    es->cmd_set_pressure_advance(gcmd);
+}
+
+// K/kinematics/extruder.py:93-104: the rollover info (set_rollover_info) is a log only and has no counterpart here
+void ExtruderStepper::cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd) {
+    const double pressure_advance = gcmd.get_float_or("ADVANCE", pressure_advance_, 0.0);
+    const double smooth_time = gcmd.get_float_or("SMOOTH_TIME", pressure_advance_smooth_time_, 0.0, 0.200);
+    set_pressure_advance(pressure_advance, smooth_time);
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "pressure_advance: %.6f\npressure_advance_smooth_time: %.6f", pressure_advance, smooth_time);
+    gcmd.respond_info(buf);
 }
 
 // K/kinematics/extruder.py:136-186

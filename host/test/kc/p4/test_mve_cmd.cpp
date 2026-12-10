@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// mve ME.2 (contract D9, D21; K/kinematics/extruder.py:66-104): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
+// active extruder's stepper), the two texts it answers, the scan-time notes of _set_pressure_advance and the parameter errors with real bounds (scenarios m22, m27, m36).
+#include "../kctest.h"
+#include "mve_testenv.h"
+#include "../../../src/kc/motion/extruder_impl.h"
+#include "../../../src/kc/motion/toolhead_impl.h"
+#include <string>
+#include <vector>
+
+using namespace ph::kc;
+
+KC_TEST(p4mve_cmd_pa_named_values_and_text) {   // connect state: advance 0.03, smooth 0.02, kin_flush_times {0.01}
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=0.04 SMOOTH_TIME=0.03", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// pressure_advance: 0.040000\n// pressure_advance_smooth_time: 0.030000"));
+  KC_CHECK_BITS_EQ(es->pressure_advance(), 0.04); KC_CHECK_BITS_EQ(es->smooth_time(), 0.03); CHECK(th->kin_flush_times() == (std::vector<double>{0.015})); KC_CHECK_BITS_EQ(th->kin_flush_delay(), 0.015); }   // note_step_generation_scan_time(0.03 * .5, old_delay=0.02 * .5)
+KC_TEST(p4mve_cmd_pa_zero_advance_quirk) {   // :66-83: a zero advance forces both smooth times to 0 for the scan time, but the stored smooth_time is the one read
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=0", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// pressure_advance: 0.000000\n// pressure_advance_smooth_time: 0.020000")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.0); KC_CHECK_BITS_EQ(es->smooth_time(), 0.02);
+  CHECK(th->kin_flush_times().empty()); KC_CHECK_BITS_EQ(th->kin_flush_delay(), 0.001);   // SDS_CHECK_TIME
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=0.05"), std::string()); CHECK(th->kin_flush_times() == (std::vector<double>{0.01})); }   // old smooth time forced to 0 because the advance was 0
+KC_TEST(p4mve_cmd_pa_unchanged_smooth_time_adds_no_scan_note) {   // the defaults are the current values
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=0.07", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// pressure_advance: 0.070000\n// pressure_advance_smooth_time: 0.020000")); CHECK(th->kin_flush_times() == (std::vector<double>{0.01}));
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=0.02"), std::string()); CHECK(th->kin_flush_times() == (std::vector<double>{0.01})); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.07); }
+KC_TEST(p4mve_cmd_pa_parameter_errors) {   // gcode.py:67-72 with real bounds (minval=0., maxval=.200): "0.0" and "0.2"; m27 sends the default form
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=-1"), std::string("Error on 'SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=-1': ADVANCE must have minimum of 0.0"));
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=0.3"), std::string("Error on 'SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=0.3': SMOOTH_TIME must have maximum of 0.2"));
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=-0.1"), std::string("Error on 'SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=-0.1': SMOOTH_TIME must have minimum of 0.0"));
+  KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=-1"), std::string("Error on 'SET_PRESSURE_ADVANCE ADVANCE=-1': ADVANCE must have minimum of 0.0")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.03); }   // nothing changed
+KC_TEST(p4mve_cmd_pa_default_form_forwards) {   // :85-92: no EXTRUDER value, the active extruder's stepper
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05", &out), std::string()); KC_CHECK_EQ(out, std::string("// pressure_advance: 0.050000\n// pressure_advance_smooth_time: 0.020000")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.05); }

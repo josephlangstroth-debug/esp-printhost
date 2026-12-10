@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
-// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and the four
-// mux commands run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and three of the
+// mux commands run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms) is real (plan 3). Private to host/src/kc/motion; tests reach it through this
+// header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
 #include <optional>
 #include <string>
+#include "ph/gcode_rt/command.h"
 #include <ph/kc/chelper.h>
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
@@ -35,6 +37,11 @@ public:
     void handle_connect();                                            // :41-44: register_step_generator(stepper.generate_steps), then _set_pressure_advance
     StatusVal get_status(double eventtime) const;                     // :45-48: {pressure_advance, smooth_time (two reals), motion_queue (None or Str)}
     const std::optional<std::string>& motion_queue() const { return motion_queue_; }
+    // :85-92: the PrinterExtruder of the active extruder; no stepper is "Active extruder does not have a stepper", a stepper on another trapq is "Unable to infer
+    // active extruder stepper" (both gcmd.error); then the named body of that extruder's stepper
+    void cmd_default_set_pressure_advance(ph::gc::GCodeCommand& gcmd);
+    // :93-104: ADVANCE (minval 0.) and SMOOTH_TIME (minval 0., maxval .200), each defaulting to the current value, _set_pressure_advance, then the two %.6f lines
+    void cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd);
 
 private:
     void set_pressure_advance(double pressure_advance, double smooth_time);   // :66-83
