@@ -35,6 +35,7 @@ public:
     McuModel& get_mcu() const override;
     void setup_default_pulse_duration(double pulse_duration, bool step_both_edge) override;
     std::pair<double, bool> get_pulse_duration() const override;   // a None duration is 0.0 (none is read before the TMC sets it)
+    int get_oid() const override;                                  // K/stepper.py:106-107 (contract 4.11): mcu's endstop and trsync read it through McuStepper&
 
     double step_dist() const;
     int oid() const;
@@ -93,6 +94,7 @@ private:
     int invert_step_;
     std::string dir_pin_;
     int invert_dir_;
+    int orig_invert_dir_;
     bool step_both_edge_ = false;
     bool req_step_both_edge_ = false;
     double mcu_position_offset_ = 0.;
