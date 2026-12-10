@@ -205,7 +205,7 @@ public:
     McuEndstop& operator=(McuEndstop&&) = delete;
     McuModel& get_mcu() override; void add_stepper(McuStepper& stepper) override; std::vector<McuStepper*> get_steppers() const override;
     // _build_config (callback): config_endstop oid=%d pin=%s pull_up=%d; add_config_cmd("endstop_home oid=%d clock=%d ... trsync_oid=0 trigger_reason=0", on_restart=True); two lookups on the trsync queue
-    // contract 4.12: bodies of the mcu track; until then NotPortedError("MCU_endstop.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.10); the live branches of home_wait and query_endstop (is_fileoutput() false) are NotPortedError("MCU_endstop.<fn> live branch", 5)
     std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;   // mcu.py:322-333
     double home_wait(double home_end_time) override;         // :334-347
     int query_endstop(double print_time) override;           // :348-353
@@ -214,7 +214,9 @@ private:
     McuModel& mcu_;
     std::string pin_;                                        // pin_params['pin']
     int pullup_;                                             // pin_params['pullup'] (0, 1 or -1)
+    int invert_;                                             // pin_params['invert'] (0 or 1)
     int oid_;                                                // the endstop's own oid, taken FIRST (mcu.py:292)
+    int64_t rest_ticks_ = 0;                                 // MCU_endstop._rest_ticks: set by home_start, read by the live branch of home_wait
     std::unique_ptr<TriggerDispatch> dispatch_;              // built after the callback is registered: its trsync takes oid + 1
     std::optional<CommandWrapper> home_cmd_;                 // endstop_home on the trsync's command queue
     std::optional<QueryCommand> query_cmd_;                  // endstop_query_state / endstop_state on the same queue
