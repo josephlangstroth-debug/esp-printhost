@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// mve ME.2 and ME.3 (contract D9, D21; K/kinematics/extruder.py:66-104, 276-284): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
+// mve ME.2, ME.3 and ME.5 (contract D9, D21; K/kinematics/extruder.py:66-104, 106-126, 276-284): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
 // active extruder's stepper), the two texts it answers, the scan-time notes of _set_pressure_advance and the parameter errors with real bounds (scenarios m22, m27, m36);
-// then ACTIVATE_EXTRUDER (already active, as m37 sends it; the switch with its flush and event) and the default form on an extruder without a stepper.
+// then ACTIVATE_EXTRUDER (already active, as m37 sends it; the switch with its flush and event) and the default form on an extruder without a stepper; then SET_EXTRUDER_ROTATION_DISTANCE (report,
+// set, a negative distance flipping the direction, zero and an unparsable value; m37).
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
@@ -55,3 +56,20 @@ KC_TEST(p4mve_cmd_activate_switch) {   // :280-284: text, flush, set_extruder, e
 KC_TEST(p4mve_cmd_pa_default_no_stepper) {   // :86-87: extruder1 has no stepper
   MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
   me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1"); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05"), std::string("Active extruder does not have a stepper")); }
+KC_TEST(p4mve_cmd_rotation_report) {   // :121-126: no DISTANCE reports without a flush
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
+  auto spy = me_spy(*f.th()); std::string out; KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to 5.570000")); KC_CHECK_EQ(spy->size(), (size_t)0); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 5.57); }
+KC_TEST(p4mve_cmd_rotation_set) {   // :113-117: flush, set_rotation_distance, set_dir_inverted(orig)
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
+  auto spy = me_spy(*f.th()); std::string out; KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=22.5", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to 22.500000")); KC_CHECK_EQ(spy->size(), (size_t)1); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 22.5); }
+KC_TEST(p4mve_cmd_rotation_negative_flips_direction) {   // :111-116, 122-124
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
+  const auto init = st.get_dir_inverted(); std::string out; KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=-22.5", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to -22.500000")); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 22.5); const auto now = st.get_dir_inverted(); CHECK(now.first == !init.second && now.second == init.second);
+  out.clear(); me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=22.5", &out); KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to 22.500000")); CHECK(st.get_dir_inverted() == init); }
+KC_TEST(p4mve_cmd_rotation_zero_and_unparsable) {   // :108-109 and gcode.py:62-66
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
+  KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=0"), std::string("Rotation distance can not be zero"));
+  KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=abc"), std::string("Error on 'SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=abc': unable to parse abc")); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 5.57); }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
-// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and two of the
-// mux commands run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms) and ACTIVATE_EXTRUDER are real (plan 3). Private to host/src/kc/motion;
-// tests reach it through this header, so every accessor a test names is public here.
+// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and one of the
+// mux commands (SYNC_EXTRUDER_MOTION) run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms), SET_EXTRUDER_ROTATION_DISTANCE and ACTIVATE_EXTRUDER are
+// real (plan 3). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
 #include <optional>
@@ -42,6 +42,9 @@ public:
     void cmd_default_set_pressure_advance(ph::gc::GCodeCommand& gcmd);
     // :93-104: ADVANCE (minval 0.) and SMOOTH_TIME (minval 0., maxval .200), each defaulting to the current value, _set_pressure_advance, then the two %.6f lines
     void cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd);
+    // :106-126: DISTANCE (None when absent): zero is "Rotation distance can not be zero" (gcmd.error); a negative value inverts the original direction; then
+    // flush_step_generation, set_rotation_distance and set_dir_inverted. Without it the current distance; the answer is negated when the direction is inverted
+    void cmd_set_e_rotation_distance(ph::gc::GCodeCommand& gcmd);
 
 private:
     void set_pressure_advance(double pressure_advance, double smooth_time);   // :66-83

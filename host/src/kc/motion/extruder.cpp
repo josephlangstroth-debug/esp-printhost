@@ -5,6 +5,7 @@
 #include "motion_shell.h"
 #include "rail_impl.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_motion.h>
@@ -25,8 +26,7 @@ constexpr const char* kSetERotationDistanceHelp = "Set extruder rotation distanc
 constexpr const char* kSyncExtruderMotionHelp = "Set extruder stepper motion queue";      // :127
 constexpr const char* kActivateExtruderHelp = "Change the active extruder";               // :275
 
-// the sites of the shells (the Python method each body stands for)
-constexpr const char* kCmdSetERotationDistance = "ExtruderStepper.cmd_SET_E_ROTATION_DISTANCE";
+// the site of the shell (the Python method its body stands for)
 constexpr const char* kCmdSyncExtruderMotion = "ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION";
 
 // `config.getfloat(option, default, ...)` as a double
@@ -61,8 +61,9 @@ ExtruderStepper::ExtruderStepper(Printer& printer, Config& config) : printer_(pr
     gcode.register_mux_command(
         "SET_PRESSURE_ADVANCE", "EXTRUDER", name_,
         [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_set_pressure_advance(g); return ph::gc::Step::done(); }, std::string(kSetPressureAdvanceHelp));
-    gcode.register_mux_command("SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", name_, motion_shell_handler(kCmdSetERotationDistance, 3),
-                               std::string(kSetERotationDistanceHelp));
+    gcode.register_mux_command(
+        "SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", name_,
+        [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_set_e_rotation_distance(g); return ph::gc::Step::done(); }, std::string(kSetERotationDistanceHelp));
     gcode.register_mux_command("SYNC_EXTRUDER_MOTION", "EXTRUDER", name_, motion_shell_handler(kCmdSyncExtruderMotion, 3), std::string(kSyncExtruderMotionHelp));
 }
 
@@ -115,6 +116,33 @@ void ExtruderStepper::cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd) {
     set_pressure_advance(pressure_advance, smooth_time);
     char buf[256];
     std::snprintf(buf, sizeof buf, "pressure_advance: %.6f\npressure_advance_smooth_time: %.6f", pressure_advance, smooth_time);
+    gcmd.respond_info(buf);
+}
+
+// K/kinematics/extruder.py:106-126
+void ExtruderStepper::cmd_set_e_rotation_distance(ph::gc::GCodeCommand& gcmd) {
+    const std::optional<double> opt_dist = get_float_opt(gcmd, "DISTANCE");
+    double rotation_dist;
+    if (opt_dist) {
+        rotation_dist = *opt_dist;
+        if (rotation_dist == 0.) throw ph::gc::CommandError("Rotation distance can not be zero");
+        const std::pair<bool, bool> inverted = stepper_->get_dir_inverted();
+        bool next_invert_dir = inverted.second;
+        if (rotation_dist < 0.) {
+            next_invert_dir = !inverted.second;
+            rotation_dist = -rotation_dist;
+        }
+        std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+        toolhead->flush_step_generation();
+        stepper_->set_rotation_distance(rotation_dist);
+        stepper_->set_dir_inverted(next_invert_dir);
+    } else {
+        rotation_dist = stepper_->get_rotation_distance().first;
+    }
+    const std::pair<bool, bool> inverted = stepper_->get_dir_inverted();
+    if (inverted.first != inverted.second) rotation_dist = -rotation_dist;
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "Extruder '%s' rotation distance set to %0.6f", name_.c_str(), rotation_dist);
     gcmd.respond_info(buf);
 }
 

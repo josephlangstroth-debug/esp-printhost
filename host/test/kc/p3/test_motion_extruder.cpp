@@ -112,7 +112,6 @@ KC_TEST(motion_extruder_rows) {   // F2a 4.10 listing T#3833-3904, 4.20; contrac
   KC_CHECK_BITS_EQ(e->last_position(), 0.0);
   // the bodies of the other commands are shells of plan 3
   f.printer->gcode().registry().set_ready(true);
-  KC_CHECK_EQ(run_command(f, "SET_EXTRUDER_ROTATION_DISTANCE", {{"EXTRUDER", "extruder"}}), std::string("ExtruderStepper.cmd_SET_E_ROTATION_DISTANCE: plan 3"));
   KC_CHECK_EQ(run_command(f, "SYNC_EXTRUDER_MOTION", {{"EXTRUDER", "extruder"}}), std::string("ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION: plan 3"));
   KC_CHECK_EQ(run_command(f, "M104", {}), std::string("PrinterExtruder.cmd_M104: plan 4"));
   KC_CHECK_EQ(run_command(f, "M109", {}), std::string("PrinterExtruder.cmd_M109: plan 4"));
