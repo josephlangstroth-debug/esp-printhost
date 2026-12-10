@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GCodeDispatch and GCodeIo (contract 4.10, 4.16, gcode.py:91-113, 370-390): the three bus handlers, the library runtime with its private RuntimeHost, the A7
-// listener that turns registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration.
+// GCodeDispatch (contract 4.10, 4.16, gcode.py:91-113): the three bus handlers, the library runtime with its private RuntimeHost, the A7 listener that turns
+// registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration. GCodeIo is in gcode_io.cpp.
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
@@ -17,9 +17,11 @@ class GCodeDispatch::Host : public ph::gc::RuntimeHost {
 public:
     explicit Host(Printer& p) : p_(p) {}
     ph::gc::WaitState wait_done(const ph::gc::Wait&, double, std::string*) override { throw NotPortedError("GCodeDispatch.wait_done", 4); }
-    void respond_raw(const std::string& text) override { p_.recorders().k.write(text, -1); }
+    // hooks.py:347-349: a K row carries g = gline - 1, the index of the counted line now running (-1 before the first)
+    void respond_raw(const std::string& text) override { p_.recorders().k.write(text, p_.recorders().gline - 1); }
     double now() override { return p_.reactor().monotonic(); }
     std::string state_message(bool, const std::string&) override { return p_.get_state_message().first; }
+    std::string software_version() override { return p_.start_args().software_version; }   // D11: the M115 text ("?" in the reference)
     void request_restart(const std::string&) override { throw NotPortedError("GCodeDispatch.request_restart", 4); }
 private:
     Printer& p_;
@@ -46,6 +48,7 @@ GCodeDispatch::GCodeDispatch(Printer& printer) : printer_(printer) {
     printer.register_event_handler("klippy:ready", lbl::GCodeDispatchHandleReady, [this](const EventArgs&) { handle_ready(); });
     printer.register_event_handler("klippy:shutdown", lbl::GCodeDispatchHandleShutdown, [this](const EventArgs&) { handle_shutdown(); });
     printer.register_event_handler("klippy:disconnect", lbl::GCodeDispatchHandleDisconnect, [this](const EventArgs&) { handle_disconnect(); });
+    mutex_ = printer.reactor().mutex();                 // gcode.py:100
     host_ = std::make_unique<Host>(printer);
     runtime_ = std::make_unique<ph::gc::GCodeRuntime>(*host_);
     // The runtime registered its eight builtins without a row. Take them out before the listener exists and register them again through the wrapper:
@@ -67,7 +70,7 @@ ph::gc::StatusRegistry& GCodeDispatch::status() { return status_; }
 
 void GCodeDispatch::handle_ready() { runtime_->set_ready(); }
 void GCodeDispatch::handle_shutdown() { runtime_->shutdown(printer_.get_state_message().first); }
-void GCodeDispatch::handle_disconnect() { throw NotPortedError("GCodeDispatch._handle_disconnect", 4); }
+void GCodeDispatch::handle_disconnect() { runtime_->respond_info("Klipper state: Disconnect", false); }   // gcode.py:182-183 (_respond_state)
 
 // ---- the rows ----
 
@@ -155,26 +158,34 @@ GCodeDispatch::OwnerScope::~OwnerScope() { g_.scope_label_ = prev_; }
 
 void GCodeDispatch::set_name_label(const std::string& cmd, const char* label) { fixed_[cmd] = label; }
 
-GCodeIo::GCodeIo(Printer& printer) {
-    printer.register_event_handler("klippy:ready", lbl::GCodeIOHandleReady, [](const EventArgs&) {});
-    printer.register_event_handler("klippy:shutdown", lbl::GCodeIOHandleShutdown, [](const EventArgs&) {});
-}
-
-// ---- plan 3 (contract 4.4; run): NotPortedError stubs of T0.7. The loop (process_commands, run_script_from_command, run_script, request_restart) is in
+// ---- plan 3 (contract 4.4; run): the small members. The loop (process_commands, run_script_from_command, run_script, request_restart) is in
 // gcode_loop.cpp, the GCodeIo members in gcode_io.cpp ----
 
-// K/gcode.py:165-172
-StatusVal GCodeDispatch::get_status(double) { throw NotPortedError("GCodeDispatch.get_status", 3); }
+// K/gcode.py:165-172: {"commands": {name: {} or {"help": text}}} over the ACTIVE table in dict order. Python stores a snapshot that register_command,
+// _handle_ready and _handle_shutdown rebuild at every change; computing it at the call gives the same value.
+StatusVal GCodeDispatch::get_status(double) {
+    const ph::gc::CommandRegistry& reg = runtime_->registry();
+    StatusVal commands = StatusVal::dict();
+    for (const std::string& name : reg.names_in_order()) {
+        StatusVal v = StatusVal::dict();
+        const ph::gc::Entry* e = reg.find(name);
+        if (e && e->help) v.set("help", StatusVal::str(*e->help));
+        commands.set(name, std::move(v));
+    }
+    StatusVal out = StatusVal::dict();
+    out.set("commands", std::move(commands));
+    return out;
+}
 
-// the attribute GCodeDispatch.is_printer_ready (set by _handle_ready, cleared by _handle_shutdown)
-bool GCodeDispatch::is_printer_ready() const { throw NotPortedError("GCodeDispatch.is_printer_ready", 3); }
+// the attribute GCodeDispatch.is_printer_ready (set by _handle_ready, cleared by _handle_shutdown): the runtime's ready flag, which set_ready and shutdown keep
+bool GCodeDispatch::is_printer_ready() const { return runtime_->is_ready(); }
 
-// K/gcode.py:231
-Mutex& GCodeDispatch::get_mutex() { throw NotPortedError("GCodeDispatch.get_mutex", 3); }
+// K/gcode.py:231-232
+Mutex& GCodeDispatch::get_mutex() { return *mutex_; }
 
-// K/gcode.py:233-234
-ph::gc::GCodeCommand GCodeDispatch::create_gcode_command(const std::string&, const std::string&, ph::gc::ParamMap) {
-    throw NotPortedError("GCodeDispatch.create_gcode_command", 3);
+// K/gcode.py:233-234: need_ack false, the respond callback into this dispatcher's K channel; no counter is touched (not a counted line)
+ph::gc::GCodeCommand GCodeDispatch::create_gcode_command(const std::string& command, const std::string& commandline, ph::gc::ParamMap params) {
+    return ph::gc::GCodeCommand(command, commandline, std::move(params), false, [this](const std::string& text) { host_->respond_raw(text); });
 }
 
 }  // namespace ph::kc

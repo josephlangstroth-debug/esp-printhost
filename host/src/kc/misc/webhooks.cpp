@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// WebHooksObj and webhooks_add_early (K/webhooks.py:303-334, 417-431, 459-470; F2c 3.12).
+// WebHooksObj and webhooks_add_early (K/webhooks.py:303-334, 392-394, 417-431, 459-470; F2c 3.12).
 #include "webhooks_obj.h"
 #include "shell.h"
 #include <ph/kc/errors.h>
@@ -9,7 +9,7 @@
 
 namespace ph::kc {
 
-WebHooksObj::WebHooksObj() {
+WebHooksObj::WebHooksObj(Printer& printer) : printer_(printer) {
     paths_.push_back("list_endpoints");
     endpoints_["list_endpoints"] = shell_endpoint("WebHooks._handle_list_endpoints", 4);
     register_endpoint("info", shell_endpoint("WebHooks._handle_info_request", 4));
@@ -47,8 +47,17 @@ void WebHooksObj::register_mux_endpoint(const std::string& path, const std::stri
     m.values.emplace_back(std::move(value), std::move(cb));
 }
 
+StatusVal WebHooksObj::get_status(double) {
+    // get_state_message() is (text, category): the category is `state`, the text `state_message`, in that key order
+    auto sm = printer_.get_state_message();
+    StatusVal d = StatusVal::dict();
+    d.set("state", StatusVal::str(sm.second));
+    d.set("state_message", StatusVal::str(sm.first));
+    return d;
+}
+
 void webhooks_add_early(Printer& printer) {
-    auto wh = std::make_shared<WebHooksObj>();
+    auto wh = std::make_shared<WebHooksObj>(printer);
     printer.add_object("webhooks", wh, lbl::AddEarlyPrinterObjects);
     // GCodeHelper.__init__ (webhooks.py:417-431)
     printer.lookup_object("gcode");

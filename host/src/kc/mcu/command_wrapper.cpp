@@ -42,7 +42,7 @@ void CommandWrapper::send(const std::vector<CmdValue>& data, uint64_t minclock, 
     msg.req_clock = reqclock;
     std::string err;
     if (!CommandEncoder(mcu_->dictionary()).encode(*def_, data, msg.bytes, &err)) throw mcu_error(*mcu_, err);
-    mcu_->sink().send(msg);
+    mcu_->raw_send(msg);
 }
 
 void CommandWrapper::send_wait_ack(const std::vector<CmdValue>&, uint64_t, uint64_t) {

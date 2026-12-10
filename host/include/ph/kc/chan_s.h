@@ -19,5 +19,8 @@ public:
     size_t size() const;
     std::vector<std::string> lines() const;
     void write_jsonl(std::FILE* f) const;
+private:
+    std::vector<std::string> rows_;                  // the rendered lines, in record order (without the line end)
+    bool on_ = false;
 };
 }  // namespace ph::kc::chan
