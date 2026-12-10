@@ -282,7 +282,7 @@ KC_TEST(numstream_angle_reference_hashes) {
     }
 }
 
-KC_TEST(numstream_trig_stream_rules) {
+KC_TEST(pynum_trig_stream_rules) {
     // plan 3 NU.9: tan and acos take fma and sse2, never none; the acos input rule (NU.7) keeps every draw inside [-1, 1] and gives both signs
     CHECK(variant_allowed("tan", "fma") && variant_allowed("tan", "sse2") && variant_allowed("acos", "fma") && variant_allowed("acos", "sse2"));
     CHECK(!variant_allowed("tan", "none") && !variant_allowed("acos", "none"));
@@ -300,7 +300,7 @@ KC_TEST(numstream_trig_stream_rules) {
     }
 }
 
-KC_TEST(numstream_trig_reference_hashes) {
+KC_TEST(pynum_trig_stream_reference_hashes) {
     // Block hashes of 3 blocks of 1000 results made by kc_libm_ref under glibc 2.39 with the SSE2 variant selected (run_ref.sh stream --fn tan
     // --dist D3 and --fn acos --dist D2, --variant sse2 --seed 1 --n 3000 --block 1000 in noble); the fma rows come with NU.10 and NU.11
     struct { const char* fn; const char* variant; int dist; uint64_t seed; const char* h[3]; } t[] = {
