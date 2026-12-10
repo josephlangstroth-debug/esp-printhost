@@ -41,7 +41,26 @@ std::shared_ptr<StepperEnablePin> setup_enable_pin(Printer& printer, const std::
     return enable;
 }
 
+// K/extras/stepper_enable.py:16-19
+void StepperEnablePin::set_enable(double print_time) {
+    if (enable_count == 0) send_digital(print_time, 1);
+    enable_count += 1;
+}
+
+// K/extras/stepper_enable.py:20-23
+void StepperEnablePin::set_disable(double print_time) {
+    enable_count -= 1;
+    if (enable_count == 0) send_digital(print_time, 0);
+}
+
+void StepperEnablePin::send_digital(double print_time, int value) { mcu_enable->set_digital(print_time, value); }
+
+// K/extras/stepper_enable.py:46-51
 EnableTrackingImpl::EnableTrackingImpl(McuStepperImpl& stepper, std::shared_ptr<StepperEnablePin> enable) : stepper_(stepper), enable_(std::move(enable)) {
+    arm();
+}
+
+void EnableTrackingImpl::arm() {
     std::weak_ptr<bool> alive = alive_;
     stepper_.add_active_callback([this, alive](double print_time) {
         if (alive.lock()) motor_enable(print_time);
@@ -56,9 +75,25 @@ bool EnableTrackingImpl::has_dedicated_enable() const { return enable_->is_dedic
 
 void EnableTrackingImpl::register_state_callback(std::function<void(double, bool)> cb) { callbacks_.push_back(std::move(cb)); }
 
-void EnableTrackingImpl::motor_enable(double) { throw NotPortedError("EnableTracking.motor_enable", 3); }
+// K/extras/stepper_enable.py:54-59
+void EnableTrackingImpl::motor_enable(double print_time) {
+    if (!is_enabled_) {
+        for (const auto& cb : callbacks_) cb(print_time, true);
+        enable_->set_enable(print_time);
+        is_enabled_ = true;
+    }
+}
 
-void EnableTrackingImpl::motor_disable(double) { throw NotPortedError("EnableTracking.motor_disable", 3); }
+// K/extras/stepper_enable.py:60-67
+void EnableTrackingImpl::motor_disable(double print_time) {
+    if (is_enabled_) {
+        // enable the stepper on future stepper movement
+        for (const auto& cb : callbacks_) cb(print_time, false);
+        enable_->set_disable(print_time);
+        is_enabled_ = false;
+        arm();
+    }
+}
 
 // K/extras/stepper_enable.py:79-90
 StepperEnableImpl::StepperEnableImpl(Printer& printer) : printer_(printer) {

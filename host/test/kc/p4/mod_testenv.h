@@ -22,6 +22,7 @@
 #include "p4_testenv.h"
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/registry.h"
+#include "../../../src/kc/motion/stepper_enable_impl.h"
 #include "../../../src/kc/motion/stepper_impl.h"
 #include <ph/kc/chips.h>
 #include <ph/kc/clock.h>
@@ -357,6 +358,14 @@ inline std::unique_ptr<ph::kc::McuStepperImpl> md_stepper_radians(MdFixture& f, 
     ph::kc::KcPinParams& dp = f.printer->pins().lookup_pin(dir, true);
     return std::make_unique<ph::kc::McuStepperImpl>(*f.printer, name, sp, dp, rotation_distance, 12800.0, std::nullopt, true);
 }
+
+// an enable line with no McuDigitalOut (MD.2, contract Changes 41): send_digital records (print_time, value) instead of calling set_digital, so the
+// A-set tests need no McuDigitalOut::set_digital (mcu U.3, HO-A)
+struct MdPin : ph::kc::StepperEnablePin {
+    MdPin() : ph::kc::StepperEnablePin(nullptr, 0) {}
+    std::vector<std::pair<double, int>> writes;
+    void send_digital(double print_time, int value) override { writes.emplace_back(print_time, value); }
+};
 
 // the unit of one section, loaded as the section loop of Printer._read_config does, cast to T (no RTTI: the caller names the class of the row)
 template <class T> std::shared_ptr<T> md_load(MdFixture& f, const std::string& name) {
