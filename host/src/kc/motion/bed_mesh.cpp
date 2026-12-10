@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-480, 585-652, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-480, 585-677, 846-990, 1215-1223, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
 #include "probe_impl.h"
 #include "py_json.h"
+#include "ph/cfg/pyrules.h"
 #include "ph/gcode_rt/py_num.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
@@ -213,9 +214,13 @@ RapidScanHelper::RapidScanHelper(Config& config)
     : speed(as_real(config.getfloat("speed", Dflt(PyVal::real(50.)), {}, {}, PyNum::real(0.)))),
       scan_height(as_real(config.getfloat("horizontal_move_z", Dflt(PyVal::real(5.))))) {}
 
+// K/extras/bed_mesh.py:1223-1262 (D34: needs atan, sin and cos; no plan 3 scenario reaches it)
+void RapidScanHelper::perform_rapid_scan(const ph::gc::GCodeCommand&) { throw NotPortedError("RapidScanHelper.perform_rapid_scan", 4); }
+
 // K/extras/bed_mesh.py:846-864: cfg_overshoot and zero_ref_pos are read before the helpers, in the Python order of the member declarations
 ProbeManager::ProbeManager(Config& config, const OrigParams& orig_config)
-    : cfg_overshoot_(read_scan_overshoot(config)),
+    : printer_(config.get_printer()),
+      cfg_overshoot_(read_scan_overshoot(config)),
       orig_config_(orig_config),
       overshoot_(cfg_overshoot_),
       zero_ref_pos_(read_zero_ref_pos(config)),
@@ -259,6 +264,28 @@ void ProbeManager::init_faulty_regions(Config& config) {
             }
         }
         faulty_regions_.emplace_back(c1, c3);
+    }
+}
+
+// K/extras/bed_mesh.py:903-913. Python binds the helper's finalize in the constructor; it is bound here, at the call (contract 4.17: plan 2's constructor stays).
+void ProbeManager::start_probe(const ph::gc::GCodeCommand& gcmd) {
+    const std::string method = ph::cfg::ascii_lower(gcmd.get_opt("METHOD").value_or("automatic"));
+    bool can_scan = false;
+    if (printer_.lookup_object("probe", nullptr)) {
+        const StatusVal st = printer_.lookup_as<PrinterProbe>("probe")->get_status(0.);
+        const StatusVal* name = st.find("name");
+        const std::string probe_name = name ? name->as_str() : std::string();
+        can_scan = probe_name.rfind("probe_eddy_current", 0) == 0;   // str.startswith
+    }
+    if (method == "rapid_scan" && can_scan) {
+        rapid_scan_helper_.perform_rapid_scan(gcmd);
+    } else {
+        if (!finalize_) throw KcError("ProbeManager.start_probe: no finalize callback");
+        probe_helper_.set_finalize_callback([this](const std::vector<double>& offsets, const std::vector<std::vector<double>>& positions) {
+            finalize_(offsets, positions);
+            return false;
+        });
+        probe_helper_.start_probe(gcmd);
     }
 }
 
@@ -390,8 +417,19 @@ BedMeshCalibrate::BedMeshCalibrate(Config& config, BedMesh& bedmesh)
     } catch (const BedMeshError& e) {
         throw ConfigError(e.what());
     }
-    config.get_printer().gcode().register_command("BED_MESH_CALIBRATE", lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE,
-                                                  motion_shell_handler(lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE, 3), false, std::string(kCalibrateHelp));
+    // :668-677: the name check comes before set_mesh(None); a BedMeshError of update_config is gcmd.error(str(e))
+    config.get_printer().gcode().register_command("BED_MESH_CALIBRATE", lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        profile_name_ = gcmd.get_opt("PROFILE").value_or("default");
+        if (ph::gc::py_strip(*profile_name_).empty()) throw CommandError("Value for parameter 'PROFILE' must be specified");
+        bedmesh_.set_mesh(nullptr);
+        try {
+            update_config(gcmd);
+        } catch (const BedMeshError& e) {
+            throw CommandError(e.what());
+        }
+        probe_mgr_->start_probe(gcmd);
+        return ph::gc::Step::done();
+    }, false, std::string(kCalibrateHelp));
 }
 
 // K/extras/bed_mesh.py:372-401

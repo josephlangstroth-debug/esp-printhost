@@ -5,8 +5,8 @@
 // get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
 // with the profiles, get_status: B.9), the commands OUTPUT, MAP, CLEAR and OFFSET (B.10) and the configuration path of BedMeshCalibrate (parse_gcmd_pair,
-// parse_gcmd_coord, update_config, print_generated_points: B.11); BED_MESH_CALIBRATE, probe_finalize, BED_MESH_PROFILE, the dump endpoint and the rapid-scan
-// path are still shells (D2).
+// parse_gcmd_coord, update_config, print_generated_points: B.11) and BED_MESH_CALIBRATE with ProbeManager::start_probe (B.12); probe_finalize, BED_MESH_PROFILE, the
+// dump endpoint and the rapid scan (a plan 4 shell: D34) are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -142,11 +142,13 @@ struct OrigParams : MeshParams {
 // K/extras/bed_mesh.py:335-337
 enum class ZrefMode { Disabled = 0, InMesh = 1, Probe = 2 };
 
-// K/extras/bed_mesh.py:1214-1221: the two reads (speed above 0., horizontal_move_z); the scan itself is plan 3's
+// K/extras/bed_mesh.py:1214-1221: the two reads (speed above 0., horizontal_move_z); the scan itself is not ported in plan 3 (D34, Changes 56)
 struct RapidScanHelper {
     explicit RapidScanHelper(Config& config);
     double speed;
     double scan_height;
+    // :1223-1262: NotPortedError("RapidScanHelper.perform_rapid_scan", 4) (it needs atan, sin and cos, deferred by D34; no scenario reaches it)
+    void perform_rapid_scan(const ph::gc::GCodeCommand& gcmd);
 };
 
 // K/extras/bed_mesh.py:846-1057: the probe points of the bed. The constructor reads scan_overshoot, zero_reference_position, builds the ProbePointsHelper
@@ -158,6 +160,10 @@ public:
     ProbeManager(Config& config, const OrigParams& orig_config);
     // Python passes finalize_cb to the constructor (:352-357); the plan 2 constructor takes none, so BedMeshCalibrate binds it right after constructing this
     void set_finalize(FinalizeFn fn) { finalize_ = std::move(fn); }
+    // :903-913: METHOD lower-cased (default automatic); the `probe` object's get_status(0.) name starting probe_eddy_current with method rapid_scan is the
+    // rapid scan (a plan 4 shell); otherwise an empty finalize_ is KcError "ProbeManager.start_probe: no finalize callback", else the helper's finalize
+    // callback is bound to finalize_ (never a retry) at this call, not in the constructor, and probe_helper.start_probe(gcmd) runs
+    void start_probe(const ph::gc::GCodeCommand& gcmd);
     // :924-987: the base points (serpentine), the zero reference mode (Disabled for probe_method "manual", a case-sensitive compare: :969), the overshoot,
     // the substitutes of the faulty regions, then probe_helper.update_probe_points(get_std_path(), 3). BedMeshError for the texts of the Python.
     void generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin,
@@ -178,6 +184,7 @@ private:
     void init_faulty_regions(Config& config);                                                     // :865-913
     void process_faulty_regions(Point2 min_pt, Point2 max_pt, std::optional<double> radius);      // :989-1041
 
+    Printer& printer_;
     double cfg_overshoot_;
     const OrigParams& orig_config_;
     std::vector<std::pair<Point2, Point2>> faulty_regions_;
@@ -194,7 +201,7 @@ private:
 
 class BedMesh;
 
-// K/extras/bed_mesh.py:339-401, 402-478, 585-652: the mesh configuration, update_config and the BED_MESH_CALIBRATE command (a shell)
+// K/extras/bed_mesh.py:339-401, 402-478, 585-652, 667-677: the mesh configuration, update_config and the BED_MESH_CALIBRATE command
 class BedMeshCalibrate {
 public:
     // :339-363: bedmesh is the owning BedMesh (it passes *this); the probe manager's finalize is bound to probe_finalize right after its construction
@@ -208,7 +215,8 @@ public:
     Point2 mesh_max() const { return mesh_max_; }
     const std::optional<double>& radius() const { return radius_; }
     const std::optional<Point2>& origin() const { return origin_; }
-    const std::string& profile_name() const { return profile_name_; }
+    std::string profile_name() const { return profile_name_.value_or(std::string()); }   // "" while Python's _profile_name is None
+    bool profile_name_is_none() const { return !profile_name_.has_value(); }
     const ProbeManager& probe_mgr() const { return *probe_mgr_; }
     ProbeManager& probe_mgr() { return *probe_mgr_; }
     // :372-401: the generated points through print (BED_MESH_OUTPUT PGP=1 passes force true): the offsets of the `probe` object (0. without one), the header
@@ -235,7 +243,7 @@ private:
     Point2 mesh_max_{0., 0.};
     MeshParams mesh_config_;
     std::optional<ProbeManager> probe_mgr_;
-    std::string profile_name_ = "default";
+    std::optional<std::string> profile_name_ = std::string("default");      // nullopt is Python's None (set_adaptive_mesh, :583)
 };
 
 // K/extras/bed_mesh.py:1294-1355: the two reads of the constructor (bed_mesh.cpp, config phase); initialize, build_move and split (splitter.cpp, run phase).

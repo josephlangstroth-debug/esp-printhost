@@ -2,8 +2,8 @@
 // msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8), its status of :239-263 (B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET of :266-303
 // (B.10): set_mesh with its two fade errors, get_z_factor, get_position with a mesh and the fade, move without a mesh, at factor 0 and through the splitter,
 // get_status with and without a mesh and with a stored profile, the texts and effects of the four commands, and the configuration path of BedMeshCalibrate
-// (B.11: parse_gcmd_pair and parse_gcmd_coord of :63-90, update_config of :585-652, print_generated_points of :372-401, the probe_method of :969), against
-// the chain of fakes (MsRig); no integration.
+// (B.11: parse_gcmd_pair and parse_gcmd_coord of :63-90, update_config of :585-652, print_generated_points of :372-401, the probe_method of :969) and the
+// BED_MESH_CALIBRATE command of :668-677 with ProbeManager.start_probe of :903-913 (B.12), against the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <algorithm>
@@ -109,4 +109,17 @@ KC_TEST(p4msh_calibrate_generate_points_zero_ref_modes) {   // :969-977: "manual
   MsRig r(ms_cfg(kMsBedMeshDefault + "zero_reference_position: 100, 100\n")); auto bm = r.bed_mesh(); auto& m = bm->bmc().probe_mgr(); const auto& cfg = bm->bmc().mesh_config(); CHECK(m.get_zero_ref_mode() == ZrefMode::InMesh);
   m.generate_points(cfg, Point2(20., 20.), Point2(180., 180.), std::nullopt, std::nullopt, "manual"); CHECK(m.get_zero_ref_mode() == ZrefMode::Disabled); m.generate_points(cfg, Point2(20., 20.), Point2(180., 180.), std::nullopt, std::nullopt, "Manual"); CHECK(m.get_zero_ref_mode() == ZrefMode::InMesh);
   MsRig q(ms_cfg(kMsBedMeshDefault + "zero_reference_position: 10, 10\n")); auto b2 = q.bed_mesh(); CHECK(b2->bmc().probe_mgr().get_zero_ref_mode() == ZrefMode::Probe); KC_CHECK_EQ(b2->std_path_len(), (size_t)26);
+}
+KC_TEST(p4msh_calibrate_cmd_blank_profile_and_mesh_kept) {   // :668-672: the name check comes before set_mesh(None)
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParams4, kMsM4, "old")); KC_CHECK_EQ(ms_run(r.f, "BED_MESH_CALIBRATE PROFILE=").error, std::string("Value for parameter 'PROFILE' must be specified")); CHECK(bm->get_mesh() != nullptr);
+}
+KC_TEST(p4msh_calibrate_cmd_config_error_is_command_error) {   // :673-677: a BedMeshError of update_config is gcmd.error(str(e)); set_mesh(None) already ran
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParams4, kMsM4, "old")); auto o = ms_run(r.f, "BED_MESH_CALIBRATE PROFILE=x MESH_MIN=20,20 MESH_MAX=20.5,20.5");
+  KC_CHECK_EQ(o.error, std::string("bed_mesh: min/max points too close together")); CHECK(bm->get_mesh() == nullptr); KC_CHECK_EQ(bm->status().profile_name, std::string("")); KC_CHECK_EQ(bm->bmc().profile_name(), std::string("x"));
+}
+KC_TEST(p4msh_calibrate_start_probe_guard_and_automatic_branch) {   // :903-913: an empty finalize_ is the KcError of B.12 before the helper; with no probe object (the rig never calls r.probe()) can_scan is false, so METHOD=Rapid_Scan (lower-cased) takes the helper path, never the rapid scan
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto& m = bm->bmc().probe_mgr(); m.set_finalize({});
+  KC_CHECK_EQ(ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE")); }), std::string("ProbeManager.start_probe: no finalize callback"));
+  m.set_finalize([](const std::vector<double>&, const Matrix&) {}); const std::string w = ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE METHOD=Rapid_Scan")); });
+  CHECK(w == "ProbePointsHelper.set_finalize_callback: plan 3" || w == "ProbePointsHelper.start_probe: plan 3" || w == "ProbePointsHelper._manual_probe_start: plan 4");   // a T0.7 stub of probe_points.cpp before HO-C; after it hom's start_probe takes the manual branch (no probe object, probe.py:441-447); never "RapidScanHelper.perform_rapid_scan: plan 4"
 }
