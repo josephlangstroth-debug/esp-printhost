@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterGCodeMacro (K/extras/gcode_macro.py:86-96; F2c 3.5).
+// PrinterGCodeMacro and its template handle (K/extras/gcode_macro.py:62-96; F2c 3.5; contract 4.11).
 #include "gcode_macro_obj.h"
 #include <ph/kc/config.h>
 #include <ph/kc/errors.h>
@@ -7,22 +7,32 @@
 #include <ph/kc/printer.h>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 namespace ph::kc {
 
-PrinterGCodeMacroObj::PrinterGCodeMacroObj(Printer& printer)
-    : store_(printer.gcode().runtime(), printer.gcode().status(), &cache_) {}
+// TemplateWrapper.run_gcode_from_command (gcode_macro.py:62-85): rendering and running a text is plan 4's macro store (D10)
+void GCodeTemplateObj::run_gcode_from_command() {
+    throw NotPortedError("GCodeTemplate.run_gcode_from_command", 4);
+}
 
-std::string PrinterGCodeMacroObj::load_template(Config& config, const std::string& option, const std::optional<std::string>& default_text) {
+PrinterGCodeMacroObj::PrinterGCodeMacroObj(Printer& printer)
+    : printer_(printer), store_(printer.gcode().runtime(), printer.gcode().status(), &cache_) {}
+
+std::shared_ptr<GCodeTemplate> PrinterGCodeMacroObj::load_template_handle(Config& config, const std::string& option, const std::optional<std::string>& default_text) {
     // gcode_macro.py:92-95: `if default is None: config.get(option)`, else `config.get(option, default)`
     const Dflt dflt = default_text ? Dflt(PyVal::str(*default_text)) : Dflt();
-    const std::string text = as_str(config.get(option, dflt));
+    std::string text = as_str(config.get(option, dflt));
     try {
         cache_.get(config.get_name() + ":" + option, text);
     } catch (const std::runtime_error& e) {
         throw ConfigError("Error loading template '" + config.get_name() + ":" + option + "': " + e.what());
     }
-    return text;
+    return std::make_shared<GCodeTemplateObj>(printer_, std::move(text));
+}
+
+std::string PrinterGCodeMacroObj::load_template(Config& config, const std::string& option, const std::optional<std::string>& default_text) {
+    return load_template_handle(config, option, default_text)->text();
 }
 
 ModulePtr make_gcode_macro_module(Printer& printer, Config&) {
