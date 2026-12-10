@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CartKinematics (contract 6.2, N.8): K/kinematics/cartesian.py:11-53. See kinematics_impl.h.
 #include "kinematics_impl.h"
-#include "motion_shell.h"
 #include "toolhead_impl.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/events.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/printer.h>
 #include <map>
 #include <string>
 #include <utility>
@@ -33,7 +34,8 @@ CartKinematics::CartKinematics(ToolHeadImpl& toolhead, Config& config) {
         McuStepperImpl* raw = s.get();   // the rails, which own the steppers, live as long as the toolhead that keeps the generator
         toolhead.register_step_generator([raw](double flush_time) { raw->generate_steps(flush_time); });
     }
-    printer.register_event_handler("stepper_enable:motor_off", lbl::CartKinematicsMotorOff, motion_shell_event(lbl::CartKinematicsMotorOff, 3));
+    // _motor_off (cartesian.py:99-100): the limits go back to (1.0, -1.0) on every axis; the print_time argument is not read
+    printer.register_event_handler("stepper_enable:motor_off", lbl::CartKinematicsMotorOff, [this](const EventArgs&) { limits_.assign(3, {1.0, -1.0}); });
     // setup boundary checks
     const std::pair<double, double> limits = toolhead.get_max_velocity();
     max_z_velocity_ = as_real(config.getfloat("max_z_velocity", Dflt(PyVal::real(limits.first)), {}, PyNum::real(limits.first), PyNum::real(0.)));

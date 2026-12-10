@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
-# cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
-# shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
+# cluster job and no compiler: a run is a --dry-run, uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines or judge canned job
+# output (a filled G5-G7 stage: its job helpers gx_jt and gx_nj replaced, the branch name and the hand-offs it reads pinned, plan 3 Changes 149),
+# reaches only the T0.12 stub stages of the real g5.sh-g7.sh, or calls a gate function on canned text (gxt); the shared stages paths and old are
+# skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
 # Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
@@ -430,21 +432,88 @@ gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported 
 # plan 3 T0.12 (contract 8.1, 8.4, 9 T0.12, Changes 7, 80): the stub scripts g5.sh, g6.sh and g7.sh of the REAL scripts directory. On a branch every
 # stage but paths and old is a partial note ("g<n> <stage> partial (needs the gate track) [ok]"), so the verdict is PASS (partial: <those stages>);
 # the merged tree accepts no partial, so stage 1 fails; a --dry-run off a branch passes every stage (the DRY line of each stub, F01).
-g5678_stubs() {  # gate partial-list
-	local g=$1 p=$2 s
-	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 $GATE "$g" --track p4 --branch 2>&1); RC=$?
-	SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"
+# Changes 149: once the gate track fills a stage, the gate runs from a fixture scripts directory instead (<dir>): the real script with its job helpers
+# gx_jt and gx_nj replaced by ones that write canned job output (and gx_branch_name pinned to s4-gate, so the run does not depend on the checked-out
+# branch), so the filled stages judge canned lines and no job runs; <lines> are the lines the filled stages must print. The merged-tree run then uses
+# the fixture directory too and runs only <only>, "<n>:<stage>" of a stage that is still a stub (default 1:inputs), which must fail.
+g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
+	local g=$1 p=$2 st=${3:-${2//,/}} d=${4:-} want=${5:-} only=${6:-1:inputs} s
+	OUT=$(env KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 ${d:+KC_GATE_SCRIPTS=$d} $GATE "$g" --track p4 --branch 2>&1); RC=$?
+	if [ -n "$d" ]; then SUF=$KSUF; else SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"; fi
 	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
-	for s in ${p//,/}; do
+	for s in $st; do
 		printf '%s\n' "$OUT" | grep -qxF "g${g#G} $s partial (needs the gate track) [ok]" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no stub line for $s"; }
 	done
-	OUT=$($GATE "$g" --track m --only 1 2>&1); RC=$?; SUF=
-	expect "$g --track m --only 1 over the stubs" "GATE $g: FAIL (inputs)" 1
-	OUT=$($GATE "$g" --dry-run 2>&1); RC=$?
+	while IFS= read -r s; do
+		[ -z "$s" ] || printf '%s\n' "$OUT" | grep -qxF "$s" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no line '$s'"; }
+	done <<< "$want"
+	OUT=$(env ${d:+KC_GATE_TEST=1 KC_GATE_SCRIPTS=$d} $GATE "$g" --track m --only "${only%%:*}" 2>&1); RC=$?; SUF=
+	expect "$g --track m --only ${only%%:*} over the stubs" "GATE $g: FAIL (${only#*:})" 1
+	OUT=$(env ${d:+KC_GATE_TEST=1 KC_GATE_SCRIPTS=$d} $GATE "$g" --dry-run 2>&1); RC=$?
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-g5678_stubs G5 "inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers"
+# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt): the canned unit job lists p4t0_a, p4t0_b and p4run_c and
+# runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz
+# lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line proves the stage
+# passed "moves" and the 40 ids. The fixture reports HO-A present (and no other hand-off), so stage ckpt runs its two canned jobs: the kc_run job of
+# m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the --no-k compare of m21. A job whose
+# command is not the one the stage must send has no output (exit 1).
+mkdir -p "$T/g5u"
+{
+	cat host/tools/kc_gate/g5.sh
+	cat <<'FIX'
+# test_gate.sh fixture (plan 3 contract Changes 149): the filled stages judge canned job output on the branch s4-gate; no job runs
+gx_branch_name() { echo s4-gate; }
+kc_hand_off_present() { [ "$1" = HO-A ]; }
+gx_jt() {
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
+	case $2:$1:$3:$4 in
+		*-g5-unit:jogewindows:kc_p4_tests:*) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*-g5-build:jogewindows:kc_p4_tests:* | *-g5-runbuild:jogelab-vm:kc_run:*) echo "+ canned build $3" > "$LOG/$2.lines" ;;
+		*-g5-ckpt:jogelab-vm:kc_run:"./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs "*" --pi "*"-g5-pi/out/pi/m21 --out "*"-g5-ckout/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\"")
+			echo "run m21 rc=0 kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=88 k=0 e=0" > "$LOG/$2.lines" ;;
+		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$2.rc"
+}
+gx_nj() {
+	local name=$1 cmd i w
+	shift
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned noble job $name: $*"; return 0; fi
+	for w in "$@"; do cmd=$w; done
+	case $name:$cmd in
+		*-g5-inputs:"sh host/tools/kc_gate/g5_inputs.sh moves")
+			{
+				echo ids-begin
+				for i in $(seq "$KC_CORPUS_N"); do echo "x$i"; done
+				printf 'ids-end\nmanifest-begin\nmanifest: ok (882 keys checked, 0 unchecked)\nmanifest rc=0\nmanifest-end\nrefs-begin\nrefs-end\n'
+				printf 'fuzz-begin\ncheck rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=%s sha=%s\nfuzz-end\n' "$KC_FUZZ_DROPPED_MOVES_N" "$KC_FUZZ_DROPPED_MOVES_SHA"
+			} > "$LOG/$name.lines" ;;
+		*-g5-pi:"sh host/tools/kc_gate/g5_pi.sh moves "*)
+			set -- ${cmd#sh host/tools/kc_gate/g5_pi.sh moves }
+			{ echo "pi fuzz rc=0"; for w in "$@"; do echo "pi $w rc=0"; done; } > "$LOG/$name.lines" ;;
+		*-g5-ckptcmp:"sh host/tools/kc_gate/g5_cmp.sh --no-k --got-root "*"-g5-ckout --channels m,t --gate G5 m21")
+			printf 'refcls m21 C\nnorm m21 rc=0\ncmp-begin m21\nkc_cmp t tape 88/88 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp: PASS channels=m,t classes=C\ncmp rc=0\ncmp-end m21\nmeta m21 end=eof_restart virtual_end=5\nrefmeta m21 end=eof_restart virtual_end=5.0\n' > "$LOG/$name.lines" ;;
+		*) echo "canned noble job: no output for $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$name.rc"
+}
+FIX
+} > "$T/g5u/g5.sh"
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, run, compare, fuzz, sanitizers" \
+	"run compare fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5 inputs: refs.sha256 holds 74 scenario keys [ok]
+g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
+g5 inputs: fuzz moves: 1000 seeds, generator deterministic [ok]
+g5 inputs: fuzz moves: 0 dropped seeds match the pin [ok]
+g5 build musl: kc_p4_tests [ok]
+g5 build glibc: kc_run [ok]
+g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]
+g5 pi: 41 private homes built [ok]
+g5 ckpt: m21 ran, end=eof_restart, t=88 rows [ok]
+g5 ckpt: m21 tape and M classes equal [ok]" 6:run
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2133,4 +2202,241 @@ $G2JC_M01OK
 g2 replay m21 S: none in the reference or the replay [ok]
 $G2JC_M21NS
 g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')" "$(printf '%s\n' "$G2JC_W1" | grep -v '^cmpS' | sed 's/^scount w1 .*/scount w1 ref=0 got=0/')"
+
+# plan 3 gate track G.1 (contract 8.1, 8.4, 2.1; Changes 59, 62, 80): the shared library g5_lib.sh of G5, G6 and G7 and the table g5_tab of g5.sh.
+# Fixture helpers of the whole gate track (pure bash, no job, no cluster):
+#   gxt <cmd...>               runs <cmd> in a subshell with set -uo pipefail, LOG=$T/gxlog (its partial.notes removed first), GP=zz-, DRY=${GXD:-0},
+#                              BRANCH=${GXB:-0}, after sourcing lib.sh, g5_lib.sh, g5.sh (and g6.sh, g7.sh when they exist) and running gx_set ${GXG:-5},
+#                              KC_CORPUS_N=${GXN:-...}, GX_PROGRAMS=${GXP:-...} and eval "${GXE:-}" (a test may override any table variable that way)
+#   gxw <what> <wanted> <cmd...>  gxt's stdout must equal <wanted>, else "gx <what>: got '<out>'"; then pass
+#   gxb <branch> <cmd...>      gxt with GXB=1, gx_branch_name printing <branch> and kc_hand_off_present true for the words of $GXHO only
+#   gxv <NAME>                 prints the value of the variable <NAME>
+#   gxdiff                     the ids of $GX_IDS whose gx_sobj differs from $GX_SOBJ, space separated
+gxt() {
+	(
+		set -uo pipefail
+		mkdir -p "$T/gxlog"
+		rm -f "$T/gxlog/partial.notes"
+		LOG=$T/gxlog GP=zz- DRY=${GXD:-0} BRANCH=${GXB:-0}
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g5_lib.sh
+		. host/tools/kc_gate/g5.sh
+		if [ -f host/tools/kc_gate/g6.sh ]; then . host/tools/kc_gate/g6.sh; fi
+		if [ -f host/tools/kc_gate/g7.sh ]; then . host/tools/kc_gate/g7.sh; fi
+		if [ -n "${GXBR:-}" ]; then
+			gx_branch_name() { echo "$GXBR"; }
+			kc_hand_off_present() { case " ${GXHO:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+		fi
+		gx_set "${GXG:-5}"
+		KC_CORPUS_N=${GXN:-$KC_CORPUS_N}
+		GX_PROGRAMS=${GXP:-$GX_PROGRAMS}
+		eval "${GXE:-}"
+		"$@"
+	)
+}
+gxw() {
+	local what=$1 want=$2 got
+	shift 2
+	got=$(gxt "$@")
+	[ "$got" = "$want" ] || die "gx $what: got '$got'"
+	pass
+}
+gxb() { local b=$1; shift; GXB=1 GXBR=$b gxt "$@"; }
+gxv() { printf '%s\n' "${!1}"; }
+gxdiff() {
+	local id d=""
+	for id in $GX_IDS; do [ "$(gx_sobj "$id")" = "$GX_SOBJ" ] || d+=${d:+ }$id; done
+	printf '%s\n' "$d"
+}
+# the branch table of contract 2.1 and 8.4: the unit tokens a branch judges in full (14 track branches), an unknown name
+for gxtr in run wrt mva mvk mve gcm mod mcu sta hom msh; do
+	gxw "group s4-$gxtr" "p4t0 p4$gxtr" gx_branch_group "s4-$gxtr"
+done
+gxw "group s4-base" "p4t0" gx_branch_group s4-base
+gxw "group s4-num" "p4t0" gx_branch_group s4-num
+gxw "group s4-gate" "p4t0" gx_branch_group s4-gate
+gxt gx_branch_group s4-x > /dev/null 2>&1; [ $? -eq 1 ] || die "gx unknown branch did not return 1"; pass
+gxw "unknown branch" "g5 branch [FAIL: --branch on s4-x: not a track branch of 2.1]" gxb s4-x gx_plan
+gxw "plan off a branch" "" gx_plan
+# the hand-off rule (8.4): a partial note on a branch without the hand-off, nothing with it or off a branch
+gxw "need without HO-A" "partial note: g5 ckpt needs HO-A (cross-track stage not run on a branch) [ok]" gxb s4-run gx_need HO-A ckpt
+GXHO="HO-A" gxw "need with HO-A" "" gxb s4-run gx_need HO-A ckpt
+gxw "need off a branch" "" gx_need HO-B run
+# the KC_IDS knob (8.4, Changes 59): honoured only on a branch, a partial there; an id outside the gate fails; ignored off a branch
+KC_IDS=m01,m02 gxw "KC_IDS on a branch" "g5 run: ids restricted to m01,m02 (branch run, not a verdict) [ok]
+partial note: g5 run: ids restricted to m01,m02 (cross-track stage not run on a branch) [ok]" gxb s4-run gx_ids run
+KC_IDS=m99 gxw "KC_IDS unknown id" "g5 run [FAIL: KC_IDS names m99, not a scenario of this gate]" gxb s4-run gx_ids run
+KC_IDS=m01 gxw "KC_IDS off a branch" "g5 run: KC_IDS=m01 ignored (not a branch run) [info]" gx_ids run
+# the DRY rule (Changes 80): under DRY gx_need prints an [info] line, records no partial note and returns 0
+GXD=1 gxw "need dry on a branch without HO-B" "g5 run would be partial: needs HO-B [info]" gxb s4-run gx_need HO-B run
+gx_dry_probe() { gx_need HO-B run > /dev/null; echo "rc=$? notes=$([ -s "$LOG/partial.notes" ] && echo yes || echo no)"; }
+GXD=1 gxw "need dry rc and notes" "rc=0 notes=no" gxb s4-run gx_dry_probe
+# the table pins of contract 8.1 for G5 (a table edit must fail a fixture)
+gxw "g5 default list" "toolhead,gcode_move,extruder" gxv GX_SOBJ
+gxw "g5 no override" "" gxdiff
+gxw "g5 ids" "$(printf 'm%02d ' $(seq 1 40) | sed 's/ $//')" gxv GX_IDS
+gxw "g5 groups" "p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta" gxv GX_GROUPS
+gxw "g5 canary" "m01:gcode_move:idle_timeout" gxv GX_CANARY
+gxw "g5 san ids" "m01 m17 m33" gxv GX_SAN_IDS
+gxw "g5 homes" "1" gxv GX_HOMES
+gxw "g5 need" "HO-B" gxv GX_NEED
+
+# plan 3 gate track G.2 (contract 8.2 row 3, 8.1, 3.7, 8.4; Changes 58): stage 3 unit of G5. The name check (the contract's own two examples), one
+# fixture per FAIL row of the group judge and of the unit judge, the partial note of a branch, and the dry stage on and off a branch.
+printf 'p4run_a\np4mva_move_p4run_x\nmove_calc\np4hom_b\n' > "$T/gxnames"
+gxw "names" "g5 unit names [FAIL: test p4mva_move_p4run_x: p4run_ inside the name]
+g5 unit names [FAIL: test move_calc: no track token at the start]" gx_check_names "$T/gxnames"
+gxw "group ok" "g5 unit p4run: 4 passed, 0 failed, 0 skipped [ok]" gx_judge_group p4run "group p4run rc=0 4 passed, 0 failed, 0 skipped" 4
+gxw "group skipped" "g5 unit p4mva [FAIL: unit p4mva: 3 passed, 0 failed, 1 skipped]" gx_judge_group p4mva "group p4mva rc=77 3 passed, 0 failed, 1 skipped" 4
+gxw "group count" "g5 unit p4mve [FAIL: unit p4mve: 5 passed but --list names 6]" gx_judge_group p4mve "group p4mve rc=0 5 passed, 0 failed, 0 skipped" 6
+gxw "group exit" "g5 unit p4run [FAIL: unit p4run: exit 1: 4 passed, 0 failed, 0 skipped]" gx_judge_group p4run "group p4run rc=1 4 passed, 0 failed, 0 skipped" 4
+gxw "group zero" "g5 unit p4run [FAIL: unit p4run: 0 passed, 0 failed, 0 skipped]" gx_judge_group p4run "group p4run rc=0 0 passed, 0 failed, 0 skipped" 0
+gxw "group missing" "g5 unit p4mod [FAIL: unit p4mod: no group line]" gx_judge_group p4mod "" 2
+# canned job output: the list (p4hom_d is a token of a later gate: name-checked, not counted), then the group lines
+printf 'list-begin\np4run_a\np4run_b\np4wrt_c\np4hom_d\nlist-end\ngroup p4run rc=0 2 passed, 0 failed, 0 skipped\ngroup p4wrt rc=0 1 passed, 0 failed, 0 skipped\n' > "$T/gx.unit"
+printf 'group p4run rc=0 2 passed, 0 failed, 0 skipped\n' > "$T/gx.nolist"
+printf 'list-begin\np4run_a\np4run_b\nmove_calc\nlist-end\ngroup p4run rc=0 2 passed, 0 failed, 0 skipped\n' > "$T/gx.badname"
+GXE='GX_GROUPS="p4run p4wrt"' gxw "unit ok" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]
+g5 unit p4wrt: 1 passed, 0 failed, 0 skipped [ok]
+g5 unit total: 3 tests in 2 groups [ok]" gx_judge_unit "$T/gx.unit" "p4run p4wrt" 1
+gxw "unit no list" "g5 unit [FAIL: no test list]" gx_judge_unit "$T/gx.nolist" "p4run" 1
+GXE='GX_GROUPS="p4run p4wrt"' gxw "unit total" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]
+g5 unit [FAIL: unit total: 2 of 3]" gx_judge_unit "$T/gx.unit" "p4run" 1   # only p4run judged while p4wrt_c is listed
+gxw "unit on a branch" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]" gx_judge_unit "$T/gx.unit" "p4run" 0
+gxw "unit bad name stops" "g5 unit names [FAIL: test move_calc: no track token at the start]" gx_judge_unit "$T/gx.badname" "p4run" 1   # no group line is judged
+gxw "unit partial" "partial note: g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta (cross-track stage not run on a branch) [ok]" gxb s4-gate gx_unit_partial
+out=$(GXD=1 gxt stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -e '--name zz-g5-unit-' && printf '%s\n' "$out" | command grep -q -e '--target kc_p4_tests' && ! printf '%s\n' "$out" | command grep -q 'FAIL' || die "gx unit dry: $out"; pass
+# on a branch the stage runs the tokens of GX_GROUPS that are in gx_branch_group (8.2 row 3: per token of the gate's group list): on s4-hom G5
+# runs p4t0 alone (p4hom is a token of G6, never judged by G5), on s4-run p4t0 and p4run
+out=$(GXD=1 gxb s4-hom stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -F 'for t in p4t0; do' && ! printf '%s\n' "$out" | command grep -q -e 'p4hom' -e 'FAIL' || die "gx unit dry on s4-hom: $out"; pass
+out=$(GXD=1 gxb s4-run stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -F 'for t in p4t0 p4run; do' && ! printf '%s\n' "$out" | command grep -q 'FAIL' || die "gx unit dry on s4-run: $out"; pass
+# off a branch (the merged tree accepts no partial): the unit partial is empty and the stage names EVERY token of GX_GROUPS, never the gx_branch_group subset
+gxw "unit partial off a branch" "" gx_unit_partial
+out=$(GXD=1 gxt stage_G5_unit 2>&1); for t in p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta; do printf '%s\n' "$out" | command grep -q -e "\b$t\b" || die "gx unit dry off a branch: no $t in: $out"; done; pass
+
+# plan 3 gate track G.3 (contract 8.2 rows 1, 2, 4, 8.3, 5.6; Changes 11): the judges of stage 1 inputs and stage 4 pi over canned output of
+# g5_inputs.sh and g5_pi.sh, one fixture per FAIL row. Two scenarios (GXN=2) and the invented drop pin 3 / 64 times "a" (the real pins of lib.sh
+# are not read here); kc_fuzz_dropped_check of lib.sh decides the pin (Changes 11).
+GXA=$(printf 'a%.0s' $(seq 64))
+GXPIN="KC_FUZZ_DROPPED_MOVES_N=3 KC_FUZZ_DROPPED_MOVES_SHA=$GXA"
+gx_in() {  # <file> <ids> <manifest lines> <refs lines> [<fuzz lines>]: a canned g5_inputs.sh output (each list "\n"-separated, printf %b)
+	{
+		printf 'ids-begin\n%b\nids-end\nmanifest-begin\n%b\nmanifest-end\nrefs-begin\n' "$2" "$3"
+		[ -z "$4" ] || printf '%b\n' "$4"
+		echo refs-end
+		[ -z "${5:-}" ] || printf 'fuzz-begin\n%b\nfuzz-end\n' "$5"
+	} > "$1"
+}
+GXMOK='manifest: ok (882 keys checked, 0 unchecked)\nmanifest rc=0'
+GXFOK="check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=3 sha=$GXA"
+gx_in "$T/gx.in.ok" 'm01\nm02' "$GXMOK" "" "$GXFOK"
+gx_in "$T/gx.in.ids" 'm01\nm02\nm03' "$GXMOK" "" "$GXFOK"
+gx_in "$T/gx.in.stale" 'm01\nm02' 'STALE ref/m01/e.jsonl\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.unkeyed" 'm01\nm02' 'UNKEYED kc_ref/new.py\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.missing" 'm01\nm02' 'MISSING scenarios/m/m02.json\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.unch" 'm01\nm02' 'UNCHECKED vectors/x.sha256\nmanifest: ok (881 keys checked, 1 unchecked)\nmanifest rc=0' "" "$GXFOK"
+gx_in "$T/gx.in.lacks" 'm01\nm02' "$GXMOK" 'missing m02 t.tape.jsonl' "$GXFOK"
+gx_in "$T/gx.in.chk" 'm01\nm02' "$GXMOK" "" "check rc=3 kc_fuzz_moves: FAIL (domain)\ndropped n=3 sha=$GXA"
+gx_in "$T/gx.in.dn" 'm01\nm02' "$GXMOK" "" "check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=4 sha=$GXA"
+gx_in "$T/gx.in.ds" 'm01\nm02' "$GXMOK" "" "check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=3 sha=$(printf 'b%.0s' $(seq 64))"
+gx_in "$T/gx.in.ok6" 'm01\nm02' "$GXMOK" ""
+GXN=2 GXE=$GXPIN gxw "inputs ok" "g5 inputs: 2 scenarios [ok]
+g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g5 inputs: 2 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
+g5 inputs: fuzz moves: 1000 seeds, generator deterministic [ok]
+g5 inputs: fuzz moves: 3 dropped seeds match the pin [ok]" gx_judge_inputs "$T/gx.in.ok" moves
+GXN=2 GXE=$GXPIN gxw "inputs ids" "g5 inputs [FAIL: 3 scenario ids, expected 2]" gx_judge_inputs "$T/gx.in.ids" moves
+GXN=2 GXE=$GXPIN gxw "inputs STALE" "g5 inputs [FAIL: manifest STALE ref/m01/e.jsonl]" gx_judge_inputs "$T/gx.in.stale" moves
+GXN=2 GXE=$GXPIN gxw "inputs UNKEYED" "g5 inputs [FAIL: manifest UNKEYED kc_ref/new.py]" gx_judge_inputs "$T/gx.in.unkeyed" moves
+GXN=2 GXE=$GXPIN gxw "inputs MISSING" "g5 inputs [FAIL: manifest MISSING scenarios/m/m02.json]" gx_judge_inputs "$T/gx.in.missing" moves
+GXN=2 GXE=$GXPIN gxw "inputs unchecked" "g5 inputs [FAIL: manifest 1 unchecked]" gx_judge_inputs "$T/gx.in.unch" moves
+GXN=2 GXE=$GXPIN gxw "inputs lacks" "g5 inputs [FAIL: m02 lacks t.tape.jsonl]" gx_judge_inputs "$T/gx.in.lacks" moves
+GXN=2 GXE=$GXPIN gxw "inputs fuzz check" "g5 inputs [FAIL: fuzz generator check: kc_fuzz_moves: FAIL (domain)]" gx_judge_inputs "$T/gx.in.chk" moves
+GXN=2 GXE=$GXPIN gxw "inputs dropped n" "g5 inputs [FAIL: dropped seeds changed after Task 0]" gx_judge_inputs "$T/gx.in.dn" moves   # n=4, pin 3
+GXN=2 GXE=$GXPIN gxw "inputs dropped sha" "g5 inputs [FAIL: dropped seeds changed after Task 0]" gx_judge_inputs "$T/gx.in.ds" moves   # the sha differs
+GXN=2 GXE="GX_TAG=g6" gxw "inputs no fuzz" "g6 inputs: 2 scenarios [ok]
+g6 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g6 inputs: 2 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]" gx_judge_inputs "$T/gx.in.ok6" -
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m02 rc=0\n' > "$T/gx.pi.ok"
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m02 rc=2\npidetail m02 kc_ref: error\n' > "$T/gx.pi.rc2"
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m01 rc=0\n' > "$T/gx.pi.short"
+gxw "pi ok" "g5 pi: 3 private homes built [ok]" gx_judge_pi "$T/gx.pi.ok" 3
+gxw "pi exit" "g5 pi m02 [FAIL: kc_ref exit 2]" gx_judge_pi "$T/gx.pi.rc2" 3
+gxw "pi short" "g5 pi [FAIL: 2 of 3 private homes built]" gx_judge_pi "$T/gx.pi.short" 3   # a duplicated pi line does not count twice
+
+# plan 3 gate track G.4 (contract 8.2 rows 5, 7, 8, 8.1, 5.3, 4.6; D29; Changes 59): the compare block of g5_cmp.sh, its judge gx_judge_cmp_id (mode
+# scn of stage compare, mode fz of stage fuzz) and the checkpoint judge gx_judge_ckpt of stage 5, over canned blocks; one fixture per FAIL row.
+#   gxcb <file> <id> [<key>=<value>]...   a canned g5_cmp.sh block of <id>; the defaults are the m01 block (refcls C,D10,D11,D15,S, the four channel
+#                                         lines and the verdict with the G5 list, cmp rc=0, norm rc=0, end eof_restart, virtual_end 5 against the
+#                                         reference's 5.0, kcmp rc=0); keys refcls, body (the compare output, printf %b), rc, norm, meta and refmeta
+#                                         (the fields after the id), kcmp (- leaves the kcmp line out, as --no-k does)
+gxcb() {
+	local f=$1 id=$2 kv refcls=C,D10,D11,D15,S rc=0 norm=0 kcmp=0 meta="end=eof_restart virtual_end=5" refmeta="end=eof_restart virtual_end=5.0"
+	local body="$GXCL\n$GXCV"
+	shift 2
+	for kv in "$@"; do
+		case ${kv%%=*} in
+			refcls | body | rc | norm | meta | refmeta | kcmp) printf -v "${kv%%=*}" '%s' "${kv#*=}" ;;
+			*) die "gxcb: unknown key in $kv" ;;
+		esac
+	done
+	{
+		echo "refcls $id $refcls"
+		echo "cmp-begin $id"
+		printf '%b\n' "$body"
+		echo "cmp rc=$rc"
+		echo "cmp-end $id"
+		echo "norm $id rc=$norm"
+		echo "meta $id $meta"
+		echo "refmeta $id $refmeta"
+		[ "$kcmp" = - ] || echo "kcmp $id rc=$kcmp"
+	} > "$f"
+}
+GXCL='kc_cmp m C 12/12 [ok]\nkc_cmp m D10 3/3 [ok]\nkc_cmp t tape 180/180 [ok]\nkc_cmp s status 4/4 [ok]'
+GXCV='kc_cmp: PASS channels=m,t,s classes=C,D10,D11,D15,S s-objects=toolhead,gcode_move,extruder'
+GXCP=$(printf '%b\n%s' "$GXCL" "$GXCV")   # the printed kc_cmp lines of the m01 block
+GXCPL='kc_cmp: PASS channels=m,t,s classes=C s-objects=toolhead'
+GXC0='kc_cmp m C 12/12 [ok]\nkc_cmp m D10 3/3 [ok]\nkc_cmp t tape 0/0 [ok]\nkc_cmp s status 4/4 [ok]'
+gxcb "$T/gx.cmp.ok" m01
+gxcb "$T/gx.cmp.tag" m01 rc=1 body='kc_cmp t [FAIL: T tape]\n  gline: 3'
+gxcb "$T/gx.cmp.pass" m01 body="$GXCL\n$GXCPL"
+gxcb "$T/gx.cmp.n0" m01 body="$GXC0\n$GXCV"
+gxcb "$T/gx.cmp.end" m01 meta="end=error_exit virtual_end=5"
+gxcb "$T/gx.cmp.ve" m01 meta="end=eof_restart virtual_end=5.5"
+gxcb "$T/gx.cmp.x3" m01 rc=3 body='STALE ref/m01/s.jsonl'
+gxcb "$T/gx.cmp.nopass" fm0001 body="$GXCL"
+gxw "cmp ok" "$GXCP
+g5 compare m01 [ok]" gx_judge_cmp_id "$T/gx.cmp.ok" m01 scn
+gxw "cmp tag" "kc_cmp t [FAIL: T tape]
+  gline: 3
+g5 compare m01 [FAIL: T tape]" gx_judge_cmp_id "$T/gx.cmp.tag" m01 scn
+gxw "cmp pass line" "$(printf '%b' "$GXCL")
+$GXCPL
+g5 compare m01 [FAIL: m01 pass line is $GXCPL]" gx_judge_cmp_id "$T/gx.cmp.pass" m01 scn
+gxw "cmp n=0" "$(printf '%b' "$GXC0")
+$GXCV
+g5 compare m01 [FAIL: m01 t n=0]" gx_judge_cmp_id "$T/gx.cmp.n0" m01 scn
+gxw "cmp end" "$GXCP
+g5 compare m01 [FAIL: m01 end error_exit, reference eof_restart]" gx_judge_cmp_id "$T/gx.cmp.end" m01 scn
+gxw "cmp virtual_end" "$GXCP
+g5 compare m01 [FAIL: m01 virtual_end 5.5, reference 5.0]" gx_judge_cmp_id "$T/gx.cmp.ve" m01 scn
+gxw "cmp exit 3" "g5 compare m01 [FAIL: kc_cmp exit 3]" gx_judge_cmp_id "$T/gx.cmp.x3" m01 scn   # the STALE line is no kc_cmp line
+gxw "cmp fuzz form" "g5 fuzz fm0001 [FAIL: pass line is (none)]" gx_judge_cmp_id "$T/gx.cmp.nopass" fm0001 fz
+# the checkpoint: the run line of job ckpt and the --no-k block of job ckptcmp (channels m,t, no --s-objects; refcls C)
+printf 'run m21 rc=0 kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=212 k=0 e=0\n' > "$T/gx.ck.run"
+printf 'run m21 rc=4 kc_run: m21 FAIL: ToolHead._flush_handler: main state: plan 3\n' > "$T/gx.ck.run4"
+printf 'run m21 rc=0 kc_run: m21 run done: end=error_exit virtual_end=5 lines=1 m=21 m2=0 s=0 t=212 k=0 e=0\n' > "$T/gx.ck.runerr"
+gxcb "$T/gx.ck.cmp" m21 refcls=C kcmp=- body='kc_cmp t tape 212/212 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp: PASS channels=m,t classes=C'
+gxcb "$T/gx.ck.tag" m21 refcls=C kcmp=- rc=1 body='kc_cmp t [FAIL: T tape]\n  gline: -'
+gxcb "$T/gx.ck.pass" m21 refcls=C kcmp=- body='kc_cmp t tape 212/212 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp m S 4/4 [ok]\nkc_cmp: PASS channels=m,t classes=C,S'
+GXKR='g5 ckpt: m21 ran, end=eof_restart, t=212 rows [ok]'
+gxw "ckpt ok" "$GXKR
+g5 ckpt: m21 tape and M classes equal [ok]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.cmp"
+gxw "ckpt tag" "$GXKR
+g5 ckpt [FAIL: T tape]
+  gline: -" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.tag"
+gxw "ckpt kc_run exit" "g5 ckpt [FAIL: kc_run exit 4: ToolHead._flush_handler: main state: plan 3]" gx_judge_ckpt "$T/gx.ck.run4" "$T/gx.ck.cmp"
+gxw "ckpt end" "g5 ckpt [FAIL: m21 ended error_exit, expected eof_restart]" gx_judge_ckpt "$T/gx.ck.runerr" "$T/gx.ck.cmp"   # kc_run exit 0, compare equal: the end alone fails
+gxw "ckpt pass line" "$GXKR
+g5 ckpt [FAIL: ckpt pass line is kc_cmp: PASS channels=m,t classes=C,S]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.pass"   # refcls says C
 echo "gate tests: ok ($n checks)"

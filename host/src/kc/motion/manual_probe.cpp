@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ManualProbe (contract 6.2, N.7): extras/manual_probe.py:9-62, 261-262, constructor only. See manual_probe_impl.h.
+// ManualProbe (contract 6.2, N.7): extras/manual_probe.py:9-62, 261-262: the constructor, reset_status and get_status. See manual_probe_impl.h.
 #include "manual_probe_impl.h"
 #include "motion_shell.h"
 #include <ph/kc/errors.h>
@@ -25,7 +25,7 @@ bool has_position_endstop(Config& config, const char* section) {
 
 }  // namespace
 
-// K/extras/manual_probe.py:11-58
+// K/extras/manual_probe.py:11-49
 ManualProbe::ManualProbe(Config& config) {
     Printer& printer = config.get_printer();
     // register commands
@@ -50,7 +50,20 @@ ManualProbe::ManualProbe(Config& config) {
         gcode.register_command("Z_OFFSET_APPLY_ENDSTOP", lbl::ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS,
                                motion_shell_handler(lbl::ManualProbeCmdZOFFSETAPPLYDELTAENDSTOPS, 3), false, std::string(kZOffsetApplyEndstopHelp));
     }
+    reset_status();
 }
+
+// K/extras/manual_probe.py:53-59
+void ManualProbe::reset_status() {
+    status_ = StatusVal::dict();
+    status_.set("is_active", StatusVal::boolean(false));
+    status_.set("z_position", StatusVal::none());
+    status_.set("z_position_lower", StatusVal::none());
+    status_.set("z_position_upper", StatusVal::none());
+}
+
+// K/extras/manual_probe.py:60-61
+StatusVal ManualProbe::get_status(double) { return status_; }
 
 // K/extras/manual_probe.py:261-262
 ModulePtr manual_probe_load_config(Printer&, Config& config) { return std::make_shared<ManualProbe>(config); }
