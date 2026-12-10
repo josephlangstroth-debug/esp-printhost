@@ -3,8 +3,8 @@
 // The constructors of BedMesh, BedMeshCalibrate, ProbeManager, RapidScanHelper, MoveSplitter and ProfileManager, the point generation of the constructor (the
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
 // get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
-// (splitter.cpp, B.7) and the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8); the six command bodies,
-// the dump endpoint and the rapid-scan path are still shells (D2).
+// (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
+// with the profiles, get_status: B.9); the six command bodies, the dump endpoint and the rapid-scan path are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -260,13 +260,14 @@ private:
 };
 
 // K/extras/bed_mesh.py:241-262 (update_status): the defaults are the dictionary of a printer without a mesh; with a mesh update_status fills the five fields;
-// the profiles of the dictionary are get_profiles() of the manager
+// profiles is get_profiles() of the manager at that moment (Python replaces its profiles dict on every change, then calls update_status: :1759-1761, 1786-1787)
 struct BedMeshStatus {
     std::string profile_name;
     Point2 mesh_min{0., 0.};
     Point2 mesh_max{0., 0.};
     std::vector<std::vector<double>> probed_matrix{std::vector<double>()};   // [[]]
     std::vector<std::vector<double>> mesh_matrix{std::vector<double>()};     // [[]]
+    StatusVal profiles = StatusVal::dict();                                  // {name: {points: rows of Floats, mesh_params: {key: Int|Float|Str}}}
 };
 
 // K/extras/bed_mesh.py:19-22: pause(reactor) with DEFAULT_REACTOR_PAUSE_OFFSET 0.006: reactor.pause(reactor.monotonic() + 0.006)
@@ -295,6 +296,8 @@ public:
     // logging.info of the fade end is not kept
     void move(const std::vector<double>& newpos, double speed) override;
     void update_status();                                                    // :241-263
+    // :239-240: the dictionary of the last update_status; keys profile_name, mesh_min, mesh_max, probed_matrix, mesh_matrix, profiles (contract 4.1, 4.2)
+    StatusVal get_status(double eventtime) override;
     ZMesh* get_mesh() const { return z_mesh_.get(); }                        // :264-265
     std::shared_ptr<ZMesh> z_mesh() const { return z_mesh_; }
     // Python's pause(self.reactor): the yield hook when one is set, else bed_mesh_pause(reactor) (ProfileManager and probe_finalize call it too)

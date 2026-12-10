@@ -579,9 +579,57 @@ void BedMesh::move(const std::vector<double>& newpos, double speed) {
     last_position_ = newpos;
 }
 
-// K/extras/bed_mesh.py:241-263: the profiles of the dictionary are not held here (get_profiles() of the manager)
+namespace {
+
+// a list of rows of Python reals
+StatusVal matrix_status(const Matrix& m) {
+    StatusVal rows = StatusVal::list();
+    for (const std::vector<double>& row : m) {
+        StatusVal r = StatusVal::list();
+        for (double z : row) r.push(StatusVal::real(z));
+        rows.push(std::move(r));
+    }
+    return rows;
+}
+
+// the tuple (x, y) of two Python reals
+StatusVal point_status(const Point2& p) {
+    StatusVal v = StatusVal::list();
+    v.push(StatusVal::real(p.first));
+    v.push(StatusVal::real(p.second));
+    return v;
+}
+
+// one value of a profile's mesh_params: the int, real or text of its read (PROFILE_OPTIONS, :9-13; save_profile copies the mesh's own params, :1756-1758)
+StatusVal param_status(const std::string& key, const PyVal& v) {
+    switch (v.kind) {
+        case PyVal::Kind::Int: return StatusVal::integer(v.i);
+        case PyVal::Kind::Float: return StatusVal::real(v.f);
+        case PyVal::Kind::Str: return StatusVal::str(v.s);
+        default: throw KcError("BedMesh.update_status: mesh_params '" + key + "' is not an int, a real or a text");
+    }
+}
+
+// :1715-1716 get_profiles() as a dict: {name: {'points': rows, 'mesh_params': {key: value}}} in profile order, each mesh_params in its own key order
+StatusVal profiles_status(const std::vector<std::pair<std::string, ProfileManager::Profile>>& profiles) {
+    StatusVal out = StatusVal::dict();
+    for (const auto& [name, profile] : profiles) {
+        StatusVal params = StatusVal::dict();
+        for (const auto& [key, value] : profile.mesh_params) params.set(key, param_status(key, value));
+        StatusVal entry = StatusVal::dict();
+        entry.set("points", matrix_status(profile.points));
+        entry.set("mesh_params", std::move(params));
+        out.set(name, std::move(entry));
+    }
+    return out;
+}
+
+}  // namespace
+
+// K/extras/bed_mesh.py:241-263: a snapshot; the profiles are those of the manager at this moment
 void BedMesh::update_status() {
     BedMeshStatus new_status;
+    new_status.profiles = profiles_status(pmgr_->get_profiles());
     if (z_mesh_) {
         const MeshParamList& params = z_mesh_->get_mesh_params();
         const Point2 mesh_min(as_real(mesh_param(params, "min_x")), as_real(mesh_param(params, "min_y")));
@@ -596,6 +644,18 @@ void BedMesh::update_status() {
         new_status.mesh_matrix = std::move(mesh_matrix);
     }
     status_ = std::move(new_status);
+}
+
+// K/extras/bed_mesh.py:239-240: self.status, in the key order of update_status
+StatusVal BedMesh::get_status(double) {
+    StatusVal st = StatusVal::dict();
+    st.set("profile_name", StatusVal::str(status_.profile_name));
+    st.set("mesh_min", point_status(status_.mesh_min));
+    st.set("mesh_max", point_status(status_.mesh_max));
+    st.set("probed_matrix", matrix_status(status_.probed_matrix));
+    st.set("mesh_matrix", matrix_status(status_.mesh_matrix));
+    st.set("profiles", status_.profiles);
+    return st;
 }
 
 // K/extras/bed_mesh.py:1819-1820

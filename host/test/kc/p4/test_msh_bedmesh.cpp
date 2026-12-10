@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8): set_mesh with its two fade errors, get_z_factor, get_position with a mesh and the fade,
-// move without a mesh, at factor 0 and through the splitter, against the chain of fakes (MsRig); no G-code command and no integration.
+// msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8) and its status of :239-263 (B.9): set_mesh with its two fade errors, get_z_factor, get_position
+// with a mesh and the fade, move without a mesh, at factor 0 and through the splitter, get_status with and without a mesh and with a stored profile, against the
+// chain of fakes (MsRig); no G-code command and no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <cstddef>
@@ -40,4 +41,16 @@ KC_TEST(p4msh_bedmesh_move_without_mesh_or_zero_factor) {   // :218-238: toolhea
 KC_TEST(p4msh_bedmesh_move_splits_diagonal_under_mesh) {   // no fade (factor 1, fade_target 0); the splitter starts at BedMesh's own last_position = the previous move's newpos; RES/unit:unit_splitter_diag
   MsRig r(ms_cfg()); auto &c = r.c; auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParams4, kMsM4)); bm->move({25., 25., 0.3, 0.}, 50.); c.th->moves.clear(); bm->move({135., 105., 0.3, 1.5}, 50.);
   KC_CHECK_EQ(c.th->moves.size(), (size_t)2); CHECK(ms_bits_eq(c.th->moves[0].first, {126.09201053789856, 98.52146220938077, 0.3369324392837061, 1.3785274164258896})); CHECK(ms_bits_eq(c.th->moves[1].first, {135.0, 105.0, 0.3383162345679012, 1.5}));
+}
+KC_TEST(p4msh_bedmesh_status_keys_and_kinds) {   // :241-263; RES/unit mesh_matrix_6 row 0; the empty bed is the plan 2 default
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); StatusVal s0 = bm->get_status(0.);
+  KC_CHECK_EQ(s0.entries().size(), (size_t)6); KC_CHECK_EQ(s0.find("profile_name")->as_str(), std::string("")); CHECK(s0.find("mesh_min")->items()[0].kind() == StatusVal::Kind::Float); KC_CHECK_EQ(s0.find("probed_matrix")->items().size(), (size_t)1); KC_CHECK_EQ(s0.find("probed_matrix")->items()[0].items().size(), (size_t)0);
+  bm->set_mesh(ms_mesh(kMsParams4, kMsM4, "t")); StatusVal s = bm->get_status(0.); const char* keys[] = {"profile_name", "mesh_min", "mesh_max", "probed_matrix", "mesh_matrix", "profiles"}; for (size_t i = 0; i < 6; i++) KC_CHECK_EQ(s.entries()[i].first, std::string(keys[i]));
+  KC_CHECK_BITS_EQ(s.find("mesh_max")->items()[1].as_real(), 110.0); KC_CHECK_BITS_EQ(s.find("probed_matrix")->items()[3].items()[0].as_real(), -0.01);
+  const auto& row0 = s.find("mesh_matrix")->items()[0].items(); KC_CHECK_EQ(row0.size(), (size_t)10); KC_CHECK_BITS_EQ(row0[1].as_real(), 0.012519); KC_CHECK_BITS_EQ(row0[9].as_real(), 0.05); KC_CHECK_EQ(s.find("profiles")->entries().size(), (size_t)0);
+}
+KC_TEST(p4msh_bedmesh_status_profiles_dict_typed) {   // :1686-1713 read side: PROFILE_OPTIONS order and the kinds of the reads
+  MsRig r(ms_cfg(kMsBedMeshDefault, kMsStoredProfile)); auto bm = r.bed_mesh(); StatusVal st = bm->get_status(0.); const StatusVal* p = st.find("profiles")->find("prof1");
+  const char* keys[] = {"min_x", "max_x", "min_y", "max_y", "x_count", "y_count", "mesh_x_pps", "mesh_y_pps", "algo", "tension"}; const auto& mp = p->find("mesh_params")->entries(); for (size_t i = 0; i < 10; i++) KC_CHECK_EQ(mp[i].first, std::string(keys[i]));
+  CHECK(mp[0].second.kind() == StatusVal::Kind::Float); CHECK(mp[4].second.kind() == StatusVal::Kind::Int); CHECK(mp[8].second.kind() == StatusVal::Kind::Str); KC_CHECK_BITS_EQ(p->find("points")->items()[1].items()[1].as_real(), 0.022);
 }
