@@ -8,6 +8,7 @@
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/toolhead.h>
 #include <memory>
 #include <optional>
@@ -72,6 +73,15 @@ void ExtruderStepper::handle_connect() {
     set_pressure_advance(config_pa_, config_smooth_time_);
 }
 
+// K/kinematics/extruder.py:45-48
+StatusVal ExtruderStepper::get_status(double) const {
+    StatusVal sts = StatusVal::dict();
+    sts.set("pressure_advance", StatusVal::real(pressure_advance_));
+    sts.set("smooth_time", StatusVal::real(pressure_advance_smooth_time_));
+    sts.set("motion_queue", motion_queue_ ? StatusVal::str(*motion_queue_) : StatusVal::none());
+    return sts;
+}
+
 // K/kinematics/extruder.py:66-83
 void ExtruderStepper::set_pressure_advance(double pressure_advance, double smooth_time) {
     double old_smooth_time = pressure_advance_smooth_time_;
@@ -122,6 +132,17 @@ PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_
 
 // K/kinematics/extruder.py:188-189
 void PrinterExtruder::update_move_time(double flush_time, double clear_history_time) { trapq_.finalize_moves(flush_time, clear_history_time); }
+
+// K/kinematics/extruder.py:190-195: sts.update(...) keeps the place of a key already present and appends the others in their order
+StatusVal PrinterExtruder::get_status(double eventtime) {
+    StatusVal sts = heater_->get_status(eventtime);
+    sts.set("can_extrude", StatusVal::boolean(heater_->can_extrude()));
+    if (extruder_stepper_) {
+        const StatusVal stepper_sts = extruder_stepper_->get_status(eventtime);
+        for (const auto& entry : stepper_sts.entries()) sts.set(entry.first, entry.second);
+    }
+    return sts;
+}
 
 void PrinterExtruder::check_move(Move&) { throw NotPortedError("PrinterExtruder.check_move", 3); }
 

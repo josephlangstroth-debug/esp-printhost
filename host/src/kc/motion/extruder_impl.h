@@ -4,11 +4,13 @@
 // mux commands run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 #include <ph/kc/chelper.h>
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/heaters.h>
 #include "stepper_impl.h"
 #include "toolhead_impl.h"
@@ -31,6 +33,8 @@ public:
     double config_pa() const { return config_pa_; }
     double config_smooth_time() const { return config_smooth_time_; }
     void handle_connect();                                            // :41-44: register_step_generator(stepper.generate_steps), then _set_pressure_advance
+    StatusVal get_status(double eventtime) const;                     // :45-48: {pressure_advance, smooth_time (two reals), motion_queue (None or Str)}
+    const std::optional<std::string>& motion_queue() const { return motion_queue_; }
 
 private:
     void set_pressure_advance(double pressure_advance, double smooth_time);   // :66-83
@@ -41,6 +45,7 @@ private:
     double pressure_advance_smooth_time_ = 0.;
     double config_pa_ = 0.;
     double config_smooth_time_ = 0.;
+    std::optional<std::string> motion_queue_;                         // :23 self.motion_queue = None (sync_to_extruder, :50-65, sets it)
     std::shared_ptr<McuStepperImpl> stepper_;
     chelper::StepperKinematics* sk_extruder_ = nullptr;               // owned by the stepper for good (set_stepper_kinematics keeps what it replaces)
 };
@@ -60,6 +65,8 @@ public:
 
     // :188-189 (and the MotionExtruder of N.8): trapq_finalize_moves on the extruder's own queue
     void update_move_time(double flush_time, double clear_history_time) override;
+    // :190-195: the heater status, can_extrude, then (when the stepper exists) the stepper status merged in its key order (dict.update)
+    StatusVal get_status(double eventtime) override;
     chelper::Trapq* get_trapq() { return &trapq_; }                   // :200-201
     double last_position() const { return last_position_; }
     const std::string& get_name() const override { return name_; }    // :196-197 (contract 4.17: the override of MotionExtruder::get_name)
