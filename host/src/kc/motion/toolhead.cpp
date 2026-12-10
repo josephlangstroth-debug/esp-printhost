@@ -212,10 +212,21 @@ void toolhead_add_printer_objects(Printer& printer, Config& config) {
 // ---- plan 3 (contract 4.11, 4.17; mva): NotPortedError stubs of T0.7 ----
 
 // K/toolhead.py:491-494
-void ToolHeadImpl::dwell(double) { throw NotPortedError("ToolHead.dwell", 3); }
+void ToolHeadImpl::dwell(double delay) {
+    const double next_print_time = get_last_move_time() + pynum::py_max(0., delay);
+    advance_move_time(next_print_time);
+    check_pause();
+}
 
-// K/toolhead.py:495-502
-void ToolHeadImpl::wait_moves() { throw NotPortedError("ToolHead.wait_moves", 3); }
+// K/toolhead.py:495-502: file output never pauses (can_pause_ is false), so the loop's only reachable exit is the break
+void ToolHeadImpl::wait_moves() {
+    flush_lookahead();
+    const double eventtime = printer_.reactor().monotonic();
+    while (special_queuing_state_.empty() || print_time_ >= all_mcus_[0]->estimated_print_time(eventtime)) {
+        if (!can_pause_) break;
+        throw NotPortedError("ToolHead.wait_moves: pause", 5);   // reactor.pause(eventtime + 0.100): live input only (contract Changes 31)
+    }
+}
 
 // K/toolhead.py:460-467
 void ToolHeadImpl::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("ToolHead.set_position", 3); }
@@ -259,16 +270,70 @@ void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("Too
 StatusVal ToolHeadImpl::get_status(double) { throw NotPortedError("ToolHead.get_status", 3); }
 
 // K/toolhead.py:317-326
-void ToolHeadImpl::advance_move_time(double) { throw NotPortedError("ToolHead._advance_move_time", 3); }
+void ToolHeadImpl::advance_move_time(double next_print_time) {
+    const double pt_delay = kin_flush_delay_ + STEPCOMPRESS_FLUSH_TIME;
+    double flush_time = pynum::py_max(last_flush_time_, print_time_ - pt_delay);
+    print_time_ = pynum::py_max(print_time_, next_print_time);
+    const double want_flush_time = pynum::py_max(flush_time, print_time_ - pt_delay);
+    while (true) {
+        flush_time = pynum::py_min(flush_time + MOVE_BATCH_TIME, want_flush_time);
+        advance_flush_time(flush_time);
+        if (flush_time >= want_flush_time) break;
+    }
+}
 
 // K/toolhead.py:337-366
 void ToolHeadImpl::process_moves(const std::vector<Move*>&) { throw NotPortedError("ToolHead._process_moves", 3); }
 
 // K/toolhead.py:385-416
-void ToolHeadImpl::check_pause() { throw NotPortedError("ToolHead._check_pause", 3); }
+void ToolHeadImpl::check_pause() {
+    const double eventtime = printer_.reactor().monotonic();
+    const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    const double buffer_time = print_time_ - est_print_time;
+    if (!special_queuing_state_.empty()) {
+        if (check_stall_time_ != 0.) {   // `if self.check_stall_time:`
+            // was in "NeedPrime" state and got there from idle input
+            if (est_print_time < check_stall_time_) print_stall_ += 1;
+            check_stall_time_ = 0.;
+        }
+        // transition from "NeedPrime"/"Priming" state to "Priming" state
+        special_queuing_state_ = "Priming";
+        need_check_pause_ = -1.;
+        if (!priming_timer_) priming_timer_ = printer_.register_timer(lbl::ToolHeadPrimingHandler, [this](double t) { return priming_handler(t); });
+        const double wtime = eventtime + pynum::py_max(0.100, buffer_time - BUFFER_TIME_LOW);
+        printer_.update_timer(priming_timer_, wtime);
+    }
+    // check if there are lots of queued moves and pause if so
+    while (true) {
+        const double pause_time = buffer_time - BUFFER_TIME_HIGH;
+        if (pause_time <= 0.) break;
+        if (!can_pause_) {
+            need_check_pause_ = kNever;
+            return;
+        }
+        throw NotPortedError("ToolHead._check_pause: pause", 5);   // reactor.pause(eventtime + min(1., pause_time)): live input only (contract Changes 31)
+    }
+    // in main state - defer pause checking until needed
+    if (special_queuing_state_.empty()) need_check_pause_ = est_print_time + BUFFER_TIME_HIGH + 0.100;
+}
 
 // K/toolhead.py:417-427
-double ToolHeadImpl::priming_handler(double) { throw NotPortedError("ToolHead._priming_handler", 3); }
+double ToolHeadImpl::priming_handler(double) {
+    const TimerPtr keep = priming_timer_;   // the timer owns this callable: keep it alive while the member is reset
+    printer_.unregister_timer(priming_timer_);
+    priming_timer_ = nullptr;
+    try {
+        if (special_queuing_state_ == "Priming") {
+            flush_lookahead();
+            check_stall_time_ = print_time_;
+        }
+    } catch (const NotPortedError&) {
+        throw;
+    } catch (const std::exception&) {
+        printer_.invoke_shutdown("Exception in priming_handler");
+    }
+    return kNever;
+}
 
 // K/toolhead.py:428-456
 double ToolHeadImpl::flush_handler(double) { throw NotPortedError("ToolHead._flush_handler", 3); }
