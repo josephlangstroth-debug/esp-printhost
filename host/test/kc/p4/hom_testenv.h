@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
-// (the fixture with every section loaded and the ready table active), the HmToolHead double and the helpers that build, dispatch and read G-code commands, E rows
-// and K rows. Header-only, no test names. Every helper sits in an anonymous namespace and every free function and constant is inline: all fourteen
+// (the fixture with every section loaded and the ready table active), the HmToolHead and HmEndstop doubles and the helpers that build, dispatch and read G-code
+// commands, E rows and K rows. Header-only, no test names. Every helper sits in an anonymous namespace and every free function and constant is inline: all fourteen
 // test_hom_*.cpp files include it and link into the one kc_p4_tests (contract 3.7).
 #pragma once
 #include <algorithm>
@@ -22,6 +22,7 @@
 #include <ph/kc/clock.h>
 #include <ph/kc/config.h>
 #include <ph/kc/configfile.h>
+#include <ph/kc/endstop.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/feed.h>
 #include <ph/kc/gcode_object.h>
@@ -311,6 +312,40 @@ struct HmToolHead : ph::kc::ToolHead {
         for (size_t i = 0; i < coord.size() && i < pos.size(); i++)
             if (coord[i]) pos[i] = *coord[i];
     }
+};
+
+// ---- the endstop double ----
+
+// An EndstopObject (contract 4.12) whose answers a test scripts: get_mcu is the given mcu; query_endstop(t) records t in query_times and returns query_value;
+// home_start records its print time in last_start_time and returns make_completion() (KcError when that is empty; HmHomeRig fills it from the reactor);
+// home_wait(t) returns on_home_wait(t) when it is set and otherwise t (the file-mode body), so a test scripts a trigger time, a zero or a thrown command error;
+// get_steppers returns steppers (empty by default: a test that runs a homing move fills it from a real rail); add_stepper records nothing.
+struct HmEndstop : ph::kc::EndstopObject {
+    int query_value;
+    std::vector<double> query_times;
+    double last_start_time = 0.0;
+    std::function<std::shared_ptr<ph::kc::Completion>()> make_completion;
+    std::function<double(double)> on_home_wait;
+    std::vector<ph::kc::McuStepper*> steppers;
+
+    explicit HmEndstop(ph::kc::McuModel& mcu, int query_value = 0) : query_value(query_value), mcu_(mcu) {}
+
+    ph::kc::McuModel& get_mcu() override { return mcu_; }
+    void add_stepper(ph::kc::McuStepper&) override {}
+    std::vector<ph::kc::McuStepper*> get_steppers() const override { return steppers; }
+    std::shared_ptr<ph::kc::Completion> home_start(double print_time, double, int, double, bool) override {
+        last_start_time = print_time;
+        if (!make_completion) throw ph::kc::KcError("HmEndstop: no completion source");
+        return make_completion();
+    }
+    double home_wait(double home_end_time) override { return on_home_wait ? on_home_wait(home_end_time) : home_end_time; }
+    int query_endstop(double print_time) override {
+        query_times.push_back(print_time);
+        return query_value;
+    }
+
+private:
+    ph::kc::McuModel& mcu_;
 };
 
 // ---- the rig ----
