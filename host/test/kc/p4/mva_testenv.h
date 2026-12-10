@@ -2,7 +2,7 @@
 // Test helper of the mva track (contract 3.7, 4.17 and Changes 29, 111): a copy of plan 2's motion_testenv.h (another executable's header, so it is copied,
 // never included) over p4_testenv.h, every name prefixed Mv/mv_/kMv: the config constants of the owner chain's motion side, MvFixture (a Printer that carries
 // dictionaries and stands in for the read_config steps, plus th()), the recording fakes of the other tracks' units (D24) and the E-row helpers; then the mva
-// additions: MvExtruder (a recording MotionExtruder), the step-generator spy, MvRig and the three Move builders.
+// additions: MvExtruder (a recording MotionExtruder), the step-generator spy, MvRig, the three Move builders and mv_cmd.
 // Header-only, no test names. Every type sits in an anonymous namespace and every free function is inline: all plan 3 tests link into the one kc_p4_tests, so
 // two files with the same helper name would clash (contract 3.7). The verbatim copy of MotionFixture is the duplication that Changes 29 mandates.
 #pragma once
@@ -13,12 +13,15 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "../golden/skr2_dict.h"
 #include "p4_testenv.h"
+#include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/registry.h"
 #include "../../../src/kc/motion/move.h"
 #include "../../../src/kc/motion/toolhead_impl.h"
 #include <ph/kc/clock.h>
@@ -299,6 +302,22 @@ inline ph::kc::Move* mv_add_x(ph::kc::ToolHeadImpl& th, double x0, double x1, do
     ph::kc::Move* raw = move.get();
     th.lookahead().add_move(std::move(move));
     return raw;
+}
+
+// Runs one G-code line through its registered handler (MA.12; contract Changes 102): parse_line, a GCodeCommand whose respond callback appends each message
+// and a newline to out, reparse_extended() for a command that is not traditional G-code, the ready table, then the handler. Returns the what() of a thrown
+// exception, "" otherwise ("no handler: <cmd>" when the command is not registered).
+inline std::string mv_cmd(MvFixture& f, const std::string& line, std::string& out) {
+    return mv_what_of([&] {
+        ph::gc::ParsedLine pl = ph::gc::parse_line(line);
+        ph::gc::GCodeCommand cmd(pl.cmd, pl.origline, pl.params, false, [&out](const std::string& msg) { out += msg + "\n"; });
+        if (!ph::gc::is_traditional_gcode(pl.cmd)) cmd.reparse_extended();
+        auto& reg = f.printer->gcode().registry();
+        reg.set_ready(true);
+        const auto* entry = reg.find(pl.cmd);
+        if (entry == nullptr) throw std::runtime_error("no handler: " + pl.cmd);
+        entry->fn(cmd);
+    });
 }
 
 // the extrude-only Move from {0,0,0,0} to {0,0,0,e}, appended with lookahead().add_move; returns the raw pointer
