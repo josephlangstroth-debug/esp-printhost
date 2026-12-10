@@ -46,10 +46,17 @@ private:
     std::shared_ptr<PinObject> mcu_endstop_;               // an McuEndstop
 };
 
+// K/extras/probe.py:17-30: the mean of each of the three coordinates ("average", any method other than "median"), or the median by z (a stable sort on index 2;
+// an odd count returns the middle element itself, an even count the mean of the two middle elements)
+std::vector<double> calc_probe_z_average(const std::vector<std::vector<double>>& positions, const std::string& method = "average");
+
 // K/extras/probe.py:38-62: the five commands, in that order, each with its description. The bodies are shells of plan 3.
 struct ProbeCommandHelper {
     explicit ProbeCommandHelper(Config& config);
+    StatusVal get_status(double eventtime) const;   // probe.py:65-68
     std::string name;
+    StatusVal last_state = StatusVal::boolean(false);   // probe.py:46: False until QUERY_PROBE stores the Int of query_endstop (:76)
+    double last_z_result = 0.;                          // probe.py:50: until PROBE stores its z (:82)
 };
 
 // K/extras/probe.py:366-372: the xyz offsets of the probe
@@ -102,6 +109,9 @@ public:
     explicit PrinterProbe(Config& config);
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
+    StatusVal get_status(double eventtime) override;   // probe.py:574-575: the command helper's
+    std::vector<double> get_offsets() const;         // probe.py:572-573: x_offset, y_offset, z_offset of the offsets helper (:371-372)
+    ProbeCommandHelper& cmd_helper() { return cmd_helper_; }
     const std::shared_ptr<ProbeEndstopWrapper>& mcu_probe() const { return mcu_probe_; }
     const ProbeOffsetsHelper& probe_offsets() const { return probe_offsets_; }
     const ProbeSessionHelper& probe_session() const { return probe_session_; }

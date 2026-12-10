@@ -7,7 +7,10 @@
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/mcu_model.h>
+#include <ph/kc/pynum.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -36,6 +39,31 @@ double read_z_position(Config& config) {
 }
 
 }  // namespace
+
+// K/extras/probe.py:17-30
+std::vector<double> calc_probe_z_average(const std::vector<std::vector<double>>& positions, const std::string& method) {
+    if (method != "median") {
+        // use mean average: sum() of each column, divided by the real len(positions) (an empty list raises the ZeroDivision of py_div)
+        const double count = static_cast<double>(positions.size());
+        std::vector<double> out;
+        for (size_t i = 0; i < 3; i++) {
+            std::vector<double> column;
+            for (const std::vector<double>& pos : positions) column.push_back(pos.at(i));
+            out.push_back(pynum::py_div(pynum::py_sum(column), count));
+        }
+        return out;
+    }
+    // use median: sorted() is stable, keyed on z
+    std::vector<std::vector<double>> z_sorted = positions;
+    std::stable_sort(z_sorted.begin(), z_sorted.end(), [](const std::vector<double>& a, const std::vector<double>& b) { return a.at(2) < b.at(2); });
+    const size_t middle = positions.size() / 2;
+    if ((positions.size() & 1) == 1) return z_sorted[middle];   // odd number of samples
+    // even number of samples; the slice [middle-1:middle+1] of an empty list is empty, and its mean raises as above
+    if (positions.empty()) return calc_probe_z_average({}, "average");
+    return calc_probe_z_average(std::vector<std::vector<double>>(z_sorted.begin() + static_cast<std::ptrdiff_t>(middle - 1),
+                                                                 z_sorted.begin() + static_cast<std::ptrdiff_t>(middle + 1)),
+                                "average");
+}
 
 // K/extras/probe.py:502-523
 ProbeEndstopWrapper::ProbeEndstopWrapper(Config& config) {
@@ -79,6 +107,15 @@ ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name())
                            std::string(kProbeAccuracyHelp));
     gcode.register_command("Z_OFFSET_APPLY_PROBE", lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE,
                            motion_shell_handler(lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE, 3), false, std::string(kZOffsetApplyProbeHelp));
+}
+
+// K/extras/probe.py:65-68
+StatusVal ProbeCommandHelper::get_status(double) const {
+    StatusVal s = StatusVal::dict();
+    s.set("name", StatusVal::str(name));
+    s.set("last_query", last_state);
+    s.set("last_z_result", StatusVal::real(last_z_result));
+    return s;
 }
 
 // K/extras/probe.py:367-370
@@ -138,6 +175,12 @@ ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEnds
 // K/extras/probe.py:563-569
 PrinterProbe::PrinterProbe(Config& config)
     : mcu_probe_(std::make_shared<ProbeEndstopWrapper>(config)), cmd_helper_(config), probe_offsets_(config), probe_session_(config, mcu_probe_) {}
+
+// K/extras/probe.py:572-573
+std::vector<double> PrinterProbe::get_offsets() const { return {probe_offsets_.x_offset, probe_offsets_.y_offset, probe_offsets_.z_offset}; }
+
+// K/extras/probe.py:574-575
+StatusVal PrinterProbe::get_status(double eventtime) { return cmd_helper_.get_status(eventtime); }
 
 // K/extras/probe.py:579-580
 ModulePtr probe_load_config(Printer&, Config& config) { return std::make_shared<PrinterProbe>(config); }
