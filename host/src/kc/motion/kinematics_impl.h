@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CartKinematics (contract 6.2, N.8): K/kinematics/cartesian.py:11-51. The constructor runs in the config phase and is real: the three rails, their itersolve
 // setup, the axis limits, the trapq and step generator of every stepper, the motor_off handler and the z limits. The dual carriage is not built (a config that has
-// one is a NotPortedError). _motor_off, check_move and home run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this
-// header, so every accessor a test names is public here.
+// one is a NotPortedError). _motor_off (the stepper_enable:motor_off handler) is real since plan 3 (mvk); check_move and home run after the cut. Private to
+// host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <ph/kc/config.h>
 #include <ph/kc/status.h>
@@ -49,6 +50,7 @@ private:
     std::vector<double> axes_max_;
     double max_z_velocity_ = 0.;
     double max_z_accel_ = 0.;
+    std::vector<std::pair<double, double>> limits_ = {{1.0, -1.0}, {1.0, -1.0}, {1.0, -1.0}};   // cartesian.py:51; _motor_off resets it (:99-100)
 };
 
 }  // namespace ph::kc
