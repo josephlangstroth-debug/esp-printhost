@@ -88,7 +88,9 @@ inline ph::gc::Handler ru_nop(int* counter = nullptr) {
 
 // A ToolHead double for the loop's toolhead calls (request_restart, the EOF tail): get_last_move_time logs its name and returns lmt, dwell logs
 // "dwell <d as %g>", wait_moves logs its name and keeps the K row count of that moment in k_at_wait; the other pure virtuals do nothing. The log is one
-// static vector (RuFixture clears it), so that a test handler can append its own entries in call order.
+// static vector (RuFixture clears it), so that a test handler can append its own entries in call order. get_print_time and get_commanded_pos are the
+// attributes toolhead.print_time and toolhead.commanded_pos that the S writer reads for pt and cpos (contract 4.3): a fresh toolhead's 0.0 and four zeros
+// (toolhead.py:220, 248), not logged; without them the base's NotPortedError ends any channel-s run at its first S record.
 class RuToolHead : public ph::kc::ToolHead {
 public:
     explicit RuToolHead(ph::kc::Printer& printer) : printer_(printer) {}
@@ -100,6 +102,8 @@ public:
     void register_step_generator(std::function<void(double)>) override {}
     void dwell(double d) override { char b[64]; std::snprintf(b, sizeof b, "dwell %g", d); log().push_back(b); }
     void wait_moves() override { log().push_back("wait_moves"); k_at_wait = printer_.recorders().k.size(); }
+    double get_print_time() const override { return 0.0; }
+    std::vector<double> get_commanded_pos() const override { return {0.0, 0.0, 0.0, 0.0}; }
     static std::vector<std::string>& log() { static std::vector<std::string> v; return v; }
     double lmt = 1.5;
     size_t k_at_wait = 0;
