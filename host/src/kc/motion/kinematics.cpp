@@ -28,7 +28,7 @@ CartKinematics::CartKinematics(ToolHeadImpl& toolhead, Config& config) {
     for (const auto& rail : rails_) ranges.push_back(rail->get_range());
     axes_min_ = {ranges[0].first, ranges[1].first, ranges[2].first, 0.};
     axes_max_ = {ranges[0].second, ranges[1].second, ranges[2].second, 0.};
-    if (config.has_section("dual_carriage")) throw NotPortedError("CartKinematics.__init__", 3);   // idex_modes is not built (plan 2 stays out of dual carriages)
+    if (config.has_section("dual_carriage")) throw NotPortedError("CartKinematics.__init__", 5);   // idex_modes is not built (plan 5; plan 3 stays out of dual carriages)
     for (const std::shared_ptr<McuStepperImpl>& s : get_steppers()) {
         s->set_trapq(toolhead.get_trapq());
         McuStepperImpl* raw = s.get();   // the rails, which own the steppers, live as long as the toolhead that keeps the generator
@@ -50,21 +50,38 @@ std::vector<std::shared_ptr<McuStepperImpl>> CartKinematics::get_steppers() cons
     return out;
 }
 
-// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+// ---- plan 3 (contract 4.17, mvk) ----
 
-// K/kinematics/cartesian.py:54-60
-std::vector<double> CartKinematics::calc_position(const std::map<std::string, double>&) const { throw NotPortedError("CartKinematics.calc_position", 3); }
+// K/kinematics/cartesian.py:54-60 (no dual carriage is built, so the rails are self.rails); a missing name is the Python KeyError: std::out_of_range of map::at
+std::vector<double> CartKinematics::calc_position(const std::map<std::string, double>& stepper_positions) const {
+    std::vector<double> out;
+    for (const auto& rail : rails_) out.push_back(stepper_positions.at(rail->get_name()));
+    return out;
+}
 
 // K/kinematics/cartesian.py:67-75
-void CartKinematics::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("CartKinematics.set_position", 3); }
+void CartKinematics::set_position(const std::vector<double>& newpos, const std::vector<int>& homing_axes) {
+    for (const auto& rail : rails_) rail->set_position(newpos);
+    for (int axis : homing_axes) limits_.at(axis) = rails_.at(axis)->get_range();
+}
 
-// K/kinematics/cartesian.py:76-78
-void CartKinematics::note_z_not_homed() { throw NotPortedError("CartKinematics.note_z_not_homed", 3); }
+// K/kinematics/cartesian.py:76-78: helper for Safe Z Home
+void CartKinematics::note_z_not_homed() { limits_[2] = {1.0, -1.0}; }
 
 // K/kinematics/cartesian.py:101-123
 void CartKinematics::check_move(Move&) { throw NotPortedError("CartKinematics.check_move", 3); }
 
-// K/kinematics/cartesian.py:124-130
-StatusVal CartKinematics::get_status(double) const { throw NotPortedError("CartKinematics.get_status", 3); }
+// K/kinematics/cartesian.py:124-130: homed_axes holds the letters of the axes whose limits pair has l <= h, in x, y, z order; the two coords keep e as a real
+StatusVal CartKinematics::get_status(double) const {
+    std::string axes;
+    const char names[] = {'x', 'y', 'z'};
+    for (size_t i = 0; i < 3; i++)
+        if (limits_[i].first <= limits_[i].second) axes += names[i];
+    StatusVal st = StatusVal::dict();
+    st.set("homed_axes", StatusVal::str(axes));
+    st.set("axis_minimum", StatusVal::coord(axes_min_[0], axes_min_[1], axes_min_[2], axes_min_[3]));
+    st.set("axis_maximum", StatusVal::coord(axes_max_[0], axes_max_[1], axes_max_[2], axes_max_[3]));
+    return st;
+}
 
 }  // namespace ph::kc
