@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-111, 275-276. See gcode_move_impl.h.
+// GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. See gcode_move_impl.h.
 #include "gcode_move_impl.h"
-#include "motion_shell.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
@@ -15,56 +15,57 @@ namespace ph::kc {
 
 namespace {
 
-// K/extras/gcode_move.py:26-34: the loop of the commands that take the cmd_<name>_help text when the class has one
-struct LoopCommand {
-    const char* name;
-    const char* owner;
-    const char* help;   // null: the Python passes no desc
-};
-
 constexpr const char* kSetGcodeOffsetHelp = "Set a virtual offset to g-code positions";          // K/extras/gcode_move.py:189
 constexpr const char* kSaveGcodeStateHelp = "Save G-Code coordinate state";                      // :209
 constexpr const char* kRestoreGcodeStateHelp = "Restore a previously saved G-Code state";        // :221
 constexpr const char* kGetPositionHelp = "Return information on the current location of the toolhead";   // :243-244
 
-const LoopCommand kLoopCommands[] = {
-    {"G1", lbl::GCodeMoveCmdG1, nullptr},
-    {"G20", lbl::GCodeMoveCmdG20, nullptr},
-    {"G21", lbl::GCodeMoveCmdG21, nullptr},
-    {"M82", lbl::GCodeMoveCmdM82, nullptr},
-    {"M83", lbl::GCodeMoveCmdM83, nullptr},
-    {"G90", lbl::GCodeMoveCmdG90, nullptr},
-    {"G91", lbl::GCodeMoveCmdG91, nullptr},
-    {"G92", lbl::GCodeMoveCmdG92, nullptr},
-    {"M220", lbl::GCodeMoveCmdM220, nullptr},
-    {"M221", lbl::GCodeMoveCmdM221, nullptr},
-    {"SET_GCODE_OFFSET", lbl::GCodeMoveCmdSETGCODEOFFSET, kSetGcodeOffsetHelp},
-    {"SAVE_GCODE_STATE", lbl::GCodeMoveCmdSAVEGCODESTATE, kSaveGcodeStateHelp},
-    {"RESTORE_GCODE_STATE", lbl::GCodeMoveCmdRESTOREGCODESTATE, kRestoreGcodeStateHelp},
-};
-
 }  // namespace
 
 GCodeMoveImpl::GCodeMoveImpl(Printer& printer) : printer_(printer) {
     printer.register_event_handler("klippy:ready", lbl::GCodeMoveHandleReady, [this](const EventArgs&) { handle_ready(); });
-    printer.register_event_handler("klippy:shutdown", lbl::GCodeMoveHandleShutdown, motion_shell_event(lbl::GCodeMoveHandleShutdown, 3));
-    printer.register_event_handler("toolhead:set_position", lbl::GCodeMoveResetLastPosition, motion_shell_event(lbl::GCodeMoveResetLastPosition, 3));
-    printer.register_event_handler("toolhead:manual_move", lbl::GCodeMoveResetLastPosition, motion_shell_event(lbl::GCodeMoveResetLastPosition, 3));
-    printer.register_event_handler("gcode:command_error", lbl::GCodeMoveResetLastPosition, motion_shell_event(lbl::GCodeMoveResetLastPosition, 3));
-    printer.register_event_handler("extruder:activate_extruder", lbl::GCodeMoveHandleActivateExtruder,
-                                   motion_shell_event(lbl::GCodeMoveHandleActivateExtruder, 3));
-    printer.register_event_handler("homing:home_rails_end", lbl::GCodeMoveHandleHomeRailsEnd, motion_shell_event(lbl::GCodeMoveHandleHomeRailsEnd, 3));
-    // register g-code commands
+    printer.register_event_handler("klippy:shutdown", lbl::GCodeMoveHandleShutdown, [this](const EventArgs&) { handle_shutdown(); });
+    printer.register_event_handler("toolhead:set_position", lbl::GCodeMoveResetLastPosition, [this](const EventArgs&) { reset_last_position(); });
+    printer.register_event_handler("toolhead:manual_move", lbl::GCodeMoveResetLastPosition, [this](const EventArgs&) { reset_last_position(); });
+    printer.register_event_handler("gcode:command_error", lbl::GCodeMoveResetLastPosition, [this](const EventArgs&) { reset_last_position(); });
+    printer.register_event_handler("extruder:activate_extruder", lbl::GCodeMoveHandleActivateExtruder, [this](const EventArgs&) { handle_activate_extruder(); });
+    printer.register_event_handler("homing:home_rails_end", lbl::GCodeMoveHandleHomeRailsEnd, [this](const EventArgs& a) { handle_home_rails_end(a); });
+    // register g-code commands. K/extras/gcode_move.py:26-34: the loop of the commands that take the cmd_<name>_help text when the class has one. The table is
+    // local because a pointer to a private member cannot be formed at namespace scope (Changes 130).
+    struct LoopCommand {
+        const char* name;
+        const char* owner;
+        const char* help;   // null: the Python passes no desc
+        void (GCodeMoveImpl::*fn)(ph::gc::GCodeCommand&);
+    };
+    const LoopCommand kLoopCommands[] = {
+        {"G1", lbl::GCodeMoveCmdG1, nullptr, &GCodeMoveImpl::cmd_G1},
+        {"G20", lbl::GCodeMoveCmdG20, nullptr, &GCodeMoveImpl::cmd_G20},
+        {"G21", lbl::GCodeMoveCmdG21, nullptr, &GCodeMoveImpl::cmd_G21},
+        {"M82", lbl::GCodeMoveCmdM82, nullptr, &GCodeMoveImpl::cmd_M82},
+        {"M83", lbl::GCodeMoveCmdM83, nullptr, &GCodeMoveImpl::cmd_M83},
+        {"G90", lbl::GCodeMoveCmdG90, nullptr, &GCodeMoveImpl::cmd_G90},
+        {"G91", lbl::GCodeMoveCmdG91, nullptr, &GCodeMoveImpl::cmd_G91},
+        {"G92", lbl::GCodeMoveCmdG92, nullptr, &GCodeMoveImpl::cmd_G92},
+        {"M220", lbl::GCodeMoveCmdM220, nullptr, &GCodeMoveImpl::cmd_M220},
+        {"M221", lbl::GCodeMoveCmdM221, nullptr, &GCodeMoveImpl::cmd_M221},
+        {"SET_GCODE_OFFSET", lbl::GCodeMoveCmdSETGCODEOFFSET, kSetGcodeOffsetHelp, &GCodeMoveImpl::cmd_SET_GCODE_OFFSET},
+        {"SAVE_GCODE_STATE", lbl::GCodeMoveCmdSAVEGCODESTATE, kSaveGcodeStateHelp, &GCodeMoveImpl::cmd_SAVE_GCODE_STATE},
+        {"RESTORE_GCODE_STATE", lbl::GCodeMoveCmdRESTOREGCODESTATE, kRestoreGcodeStateHelp, &GCodeMoveImpl::cmd_RESTORE_GCODE_STATE},
+    };
+    // the bound method: the member runs, the handler returns Step::done() (D21)
+    const auto bind = [this](void (GCodeMoveImpl::*fn)(ph::gc::GCodeCommand&)) -> ph::gc::Handler {
+        return [this, fn](ph::gc::GCodeCommand& g) { (this->*fn)(g); return ph::gc::Step::done(); };
+    };
     GCodeDispatch& gcode = printer.gcode();
     for (const LoopCommand& c : kLoopCommands) {
         std::optional<std::string> desc;
         if (c.help) desc = std::string(c.help);
-        gcode.register_command(c.name, c.owner, motion_shell_handler(c.owner, 3), false, desc);
+        gcode.register_command(c.name, c.owner, bind(c.fn), false, desc);
     }
-    gcode.register_command("G0", lbl::GCodeMoveCmdG1, motion_shell_handler(lbl::GCodeMoveCmdG1, 3));
-    gcode.register_command("M114", lbl::GCodeMoveCmdM114, motion_shell_handler(lbl::GCodeMoveCmdM114, 3), true);
-    gcode.register_command("GET_POSITION", lbl::GCodeMoveCmdGETPOSITION, motion_shell_handler(lbl::GCodeMoveCmdGETPOSITION, 3), true,
-                           std::string(kGetPositionHelp));
+    gcode.register_command("G0", lbl::GCodeMoveCmdG1, bind(&GCodeMoveImpl::cmd_G1));
+    gcode.register_command("M114", lbl::GCodeMoveCmdM114, bind(&GCodeMoveImpl::cmd_M114), true);
+    gcode.register_command("GET_POSITION", lbl::GCodeMoveCmdGETPOSITION, bind(&GCodeMoveImpl::cmd_GET_POSITION), true, std::string(kGetPositionHelp));
 }
 
 // K/extras/gcode_move.py:52-58
@@ -77,6 +78,15 @@ void GCodeMoveImpl::handle_ready() {
     }
     reset_last_position();
 }
+
+// K/extras/gcode_move.py:59-69
+void GCodeMoveImpl::handle_shutdown() { throw NotPortedError(lbl::GCodeMoveHandleShutdown, 3); }
+
+// K/extras/gcode_move.py:70-73
+void GCodeMoveImpl::handle_activate_extruder() { throw NotPortedError(lbl::GCodeMoveHandleActivateExtruder, 3); }
+
+// K/extras/gcode_move.py:74-77
+void GCodeMoveImpl::handle_home_rails_end(const EventArgs&) { throw NotPortedError(lbl::GCodeMoveHandleHomeRailsEnd, 3); }
 
 // K/extras/gcode_move.py:78-88
 MoveTransform* GCodeMoveImpl::set_move_transform(MoveTransform* transform, bool force) {
@@ -122,6 +132,51 @@ StatusVal GCodeMoveImpl::get_status(double) {
 void GCodeMoveImpl::reset_last_position() {
     if (is_printer_ready_) last_position_ = position_source_ ? position_source_->get_position() : std::vector<double>{0., 0., 0., 0.};
 }
+
+// K/extras/gcode_move.py:113-144
+void GCodeMoveImpl::cmd_G1(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdG1, 3); }
+
+// K/extras/gcode_move.py:145-147
+void GCodeMoveImpl::cmd_G20(ph::gc::GCodeCommand&) { throw ph::gc::CommandError("Machine does not support G20 (inches) command"); }
+
+// K/extras/gcode_move.py:148-150: set units to millimeters, nothing to do
+void GCodeMoveImpl::cmd_G21(ph::gc::GCodeCommand&) {}
+
+// K/extras/gcode_move.py:151-153
+void GCodeMoveImpl::cmd_M82(ph::gc::GCodeCommand&) { absolute_extrude_ = true; }
+
+// K/extras/gcode_move.py:154-156
+void GCodeMoveImpl::cmd_M83(ph::gc::GCodeCommand&) { absolute_extrude_ = false; }
+
+// K/extras/gcode_move.py:157-159
+void GCodeMoveImpl::cmd_G90(ph::gc::GCodeCommand&) { absolute_coord_ = true; }
+
+// K/extras/gcode_move.py:160-162
+void GCodeMoveImpl::cmd_G91(ph::gc::GCodeCommand&) { absolute_coord_ = false; }
+
+// K/extras/gcode_move.py:163-172
+void GCodeMoveImpl::cmd_G92(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdG92, 3); }
+
+// K/extras/gcode_move.py:173-176
+void GCodeMoveImpl::cmd_M114(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM114, 3); }
+
+// K/extras/gcode_move.py:177-181
+void GCodeMoveImpl::cmd_M220(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM220, 3); }
+
+// K/extras/gcode_move.py:182-188
+void GCodeMoveImpl::cmd_M221(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM221, 3); }
+
+// K/extras/gcode_move.py:189-208
+void GCodeMoveImpl::cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSETGCODEOFFSET, 3); }
+
+// K/extras/gcode_move.py:209-220
+void GCodeMoveImpl::cmd_SAVE_GCODE_STATE(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSAVEGCODESTATE, 3); }
+
+// K/extras/gcode_move.py:221-242
+void GCodeMoveImpl::cmd_RESTORE_GCODE_STATE(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdRESTOREGCODESTATE, 3); }
+
+// K/extras/gcode_move.py:243-274
+void GCodeMoveImpl::cmd_GET_POSITION(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdGETPOSITION, 3); }
 
 // K/extras/gcode_move.py:275-276
 ModulePtr gcode_move_load_config(Printer& printer, Config&) { return std::make_shared<GCodeMoveImpl>(printer); }

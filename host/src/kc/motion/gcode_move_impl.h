@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-111. The constructor, set_move_transform, handle_ready and reset_last_position run in the config
-// phase and are real; _handle_shutdown, the callers of reset_last_position that fire after the cut and the sixteen command bodies are shells (D2). Private to
-// host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. The constructor, set_move_transform, handle_ready and reset_last_position run in the config
+// phase and are real; every event handler and command body is a private member registered by the constructor (Changes 37, 130). The members that still throw
+// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder, handle_home_rails_end, cmd_G1, cmd_G92, cmd_M114, cmd_M220,
+// cmd_M221, cmd_SET_GCODE_OFFSET, cmd_SAVE_GCODE_STATE, cmd_RESTORE_GCODE_STATE and cmd_GET_POSITION. Private to host/src/kc/motion; tests reach it through
+// this header, so every accessor a test names is public here.
 #pragma once
 #include <map>
 #include <string>
 #include <vector>
+#include "ph/gcode_rt/command.h"
+#include <ph/kc/events.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/units/gcode_move.h>
@@ -38,6 +42,28 @@ private:
         double speed_factor;
         double extrude_factor;
     };
+
+    // the event handlers (gcode_move.py:59-77); klippy:ready is handle_ready, the three reset_last_position events call reset_last_position
+    void handle_shutdown();                              // :59-69
+    void handle_activate_extruder();                     // :70-73
+    void handle_home_rails_end(const EventArgs& args);   // :74-77: object = the Homing*, object2 = the rails vector (contract 4.10, Changes 106)
+
+    // the command bodies (gcode_move.py:113-274); G0 shares cmd_G1
+    void cmd_G1(ph::gc::GCodeCommand& gcmd);                    // :113-144
+    void cmd_G20(ph::gc::GCodeCommand& gcmd);                   // :145-147
+    void cmd_G21(ph::gc::GCodeCommand& gcmd);                   // :148-150
+    void cmd_M82(ph::gc::GCodeCommand& gcmd);                   // :151-153
+    void cmd_M83(ph::gc::GCodeCommand& gcmd);                   // :154-156
+    void cmd_G90(ph::gc::GCodeCommand& gcmd);                   // :157-159
+    void cmd_G91(ph::gc::GCodeCommand& gcmd);                   // :160-162
+    void cmd_G92(ph::gc::GCodeCommand& gcmd);                   // :163-172
+    void cmd_M114(ph::gc::GCodeCommand& gcmd);                  // :173-176
+    void cmd_M220(ph::gc::GCodeCommand& gcmd);                  // :177-181
+    void cmd_M221(ph::gc::GCodeCommand& gcmd);                  // :182-188
+    void cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand& gcmd);      // :189-208
+    void cmd_SAVE_GCODE_STATE(ph::gc::GCodeCommand& gcmd);      // :209-220
+    void cmd_RESTORE_GCODE_STATE(ph::gc::GCodeCommand& gcmd);   // :221-242
+    void cmd_GET_POSITION(ph::gc::GCodeCommand& gcmd);          // :243-274
 
     std::vector<double> get_gcode_position() const;   // gcode_move.py:89-92
     double get_gcode_speed() const;                   // :93-94
