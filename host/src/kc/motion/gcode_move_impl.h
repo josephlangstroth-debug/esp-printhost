@@ -18,6 +18,7 @@ public:
     explicit GCodeMoveImpl(Printer& printer);
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
+    StatusVal get_status(double eventtime) override;   // gcode_move.py:97-108
     // klippy:ready (gcode_move.py:52-58): is_printer_ready first; with no transform the position comes from the toolhead (a missing toolhead is a ConfigError)
     void handle_ready();
     MoveTransform* set_move_transform(MoveTransform* transform, bool force = false) override;   // gcode_move.py:78-88
@@ -37,6 +38,10 @@ private:
         double speed_factor;
         double extrude_factor;
     };
+
+    std::vector<double> get_gcode_position() const;   // gcode_move.py:89-92
+    double get_gcode_speed() const;                   // :93-94
+    double get_gcode_speed_override() const;          // :95-96
 
     Printer& printer_;
     bool is_printer_ready_ = false;

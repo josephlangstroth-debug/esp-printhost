@@ -88,6 +88,36 @@ MoveTransform* GCodeMoveImpl::set_move_transform(MoveTransform* transform, bool 
     return old_transform;
 }
 
+// K/extras/gcode_move.py:89-92: last_position - base_position per axis (zip), then the e axis divided by extrude_factor
+std::vector<double> GCodeMoveImpl::get_gcode_position() const {
+    std::vector<double> p;
+    for (size_t i = 0; i < last_position_.size() && i < base_position_.size(); i++) p.push_back(last_position_[i] - base_position_[i]);
+    p.at(3) /= extrude_factor_;
+    return p;
+}
+
+// K/extras/gcode_move.py:93-94
+double GCodeMoveImpl::get_gcode_speed() const { return speed_ / speed_factor_; }
+
+// K/extras/gcode_move.py:95-96
+double GCodeMoveImpl::get_gcode_speed_override() const { return speed_factor_ * 60.; }
+
+// K/extras/gcode_move.py:97-108: the gcode position first, then the dict in Klipper's key order
+StatusVal GCodeMoveImpl::get_status(double) {
+    const std::vector<double> move_position = get_gcode_position();
+    const auto coord = [](const std::vector<double>& v) { return StatusVal::coord(v.at(0), v.at(1), v.at(2), v.at(3)); };
+    StatusVal d = StatusVal::dict();
+    d.set("speed_factor", StatusVal::real(get_gcode_speed_override()));
+    d.set("speed", StatusVal::real(get_gcode_speed()));
+    d.set("extrude_factor", StatusVal::real(extrude_factor_));
+    d.set("absolute_coordinates", StatusVal::boolean(absolute_coord_));
+    d.set("absolute_extrude", StatusVal::boolean(absolute_extrude_));
+    d.set("homing_origin", coord(homing_position_));
+    d.set("position", coord(last_position_));
+    d.set("gcode_position", coord(move_position));
+    return d;
+}
+
 // K/extras/gcode_move.py:109-111
 void GCodeMoveImpl::reset_last_position() {
     if (is_printer_ready_) last_position_ = position_source_ ? position_source_->get_position() : std::vector<double>{0., 0., 0., 0.};
