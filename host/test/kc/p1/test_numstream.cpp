@@ -257,3 +257,84 @@ KC_TEST(numstream_recorded_sse2) {
     try { recorded_lines(empty, o2, "none"); } catch (const std::runtime_error&) { thrown2 = true; }
     CHECK(thrown2);
 }
+
+KC_TEST(numstream_recorded_int_sqrt_angle) {   // int(10.5), int(-7), int(-3.0), sqrt(4), sqrt(-1) = canonical NaN, degrees(pi) = 180.0, radians(180.0) = pi
+    std::ifstream f(kct::vector_dir() + "/num/recorded_fixture_ext.jsonl");  std::ostringstream out;  recorded_lines(f, out);
+    KC_CHECK_EQ(out.str(), std::string("000000000000000a\nfffffffffffffff9\nfffffffffffffffd\n4000000000000000\n7ff8000000000000\n4066800000000000\n400921fb54442d18\n"));
+    for (const char* bad : {"{\"site\":\"t:1\",\"fn\":\"int\",\"x\":\"inf\"}\n", "{\"site\":\"t:1\",\"fn\":\"int\",\"x\":\"0x1.0000000000000p+63\"}\n", "{\"site\":\"t:1\",\"fn\":\"nosuch\",\"x\":1}\n"}) {
+        std::istringstream is(bad);  std::ostringstream o;  bool thrown = false;
+        try { recorded_lines(is, o); } catch (const std::runtime_error&) { thrown = true; }
+        CHECK(thrown); }
+}
+
+KC_TEST(numstream_angle_reference_hashes) {
+    // Block hashes of 3 blocks of 1000 results of math.degrees(x) and math.radians(x), one D1 draw x per input, seed 1, made by CPython 3.12.3
+    // (gen_streams.py degrees|radians --dist D1 --seed 1 --n 3000 --block 1000 --variant none in noble)
+    struct { const char* fn; const char* h[3]; } t[] = {
+        {"degrees", {"f6b0d4b5017e0d3233ce2f693f426532a081aaab7c25bdbe49d8413f6782a93a", "e3e067cd10a30d0eb0f0b36bd36bff8b38311ba060d1492280beb46e233c2574", "00bd0944c41210c3221015b6aaec51f73f2317a420866f8cf684202e6d54fea8"}},
+        {"radians", {"ecdb43ae9ad27495661d9140c3053fc777dfd7e9812f6182fca866b721c7ff50", "26fcba27ee118439c15baf62714b7e0c1cb3d6b717ad6515776c0789b2e5c1df", "4299d3bb88a72fccb695e0031955726747e951d76a80ebf108636df12cf29235"}}};
+    CHECK(variant_allowed("degrees", "none") && variant_allowed("radians", "none") && !variant_allowed("degrees", "fma"));
+    for (auto& c : t) {
+        const auto lines = stream_lines(c.fn, "none", 1, 1, 3000, 1000);
+        KC_CHECK_EQ(lines.size(), 3u);
+        for (size_t k = 0; k < lines.size() && k < 3; k++)
+            KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
+    }
+}
+
+KC_TEST(pynum_trig_stream_rules) {
+    // plan 3 NU.9: tan and acos take fma and sse2, never none; the acos input rule (NU.7) keeps every draw inside [-1, 1] and gives both signs
+    CHECK(variant_allowed("tan", "fma") && variant_allowed("tan", "sse2") && variant_allowed("acos", "fma") && variant_allowed("acos", "sse2"));
+    CHECK(!variant_allowed("tan", "none") && !variant_allowed("acos", "none"));
+    for (int dist = 0; dist <= 3; dist++) {
+        XorShift r(5);
+        int outside = 0, neg = 0, pos = 0;
+        for (int i = 0; i < 20000; i++) {
+            const double x = acos_arg(r, dist);
+            if (!(x >= -1.0 && x <= 1.0)) outside++;
+            if (x < 0.0) neg++;
+            if (x > 0.0) pos++;
+        }
+        CHECK(outside == 0 && neg > 0 && pos > 0);
+        if (outside != 0 || neg == 0 || pos == 0) printf("    acos_arg dist %d: %d of 20000 draws outside [-1, 1], %d negative, %d positive\n", dist, outside, neg, pos);
+    }
+}
+
+KC_TEST(pynum_trig_stream_reference_hashes) {
+    // Block hashes of 3 blocks of 1000 results made by kc_libm_ref under glibc 2.39 with the named variant selected (run_ref.sh stream --fn tan
+    // --dist D3 and --fn acos --dist D2, --variant sse2|fma --seed 1 --n 3000 --block 1000 in noble); tan fma: NU.10, acos fma: NU.11. The two
+    // variants of glibc tan rarely differ (NU.7's scan kept 300 differing inputs out of 27,500,000 draws), and on these 3000 D3 inputs they
+    // do not: the tan fma hashes equal the tan sse2 hashes. The acos variants differ on these 3000 D2 inputs in the third block only
+    struct { const char* fn; const char* variant; int dist; uint64_t seed; const char* h[3]; } t[] = {
+        {"tan", "sse2", 3, 1, {"4a8da7b2fc8c17ab11e36ef86e6fcefaf28d38ec278834bfdf6f5851d82ff205", "cd7ee2400a66215ff93c9d1a96d0d180f96cdcca2a91c106657812dcc0773b1c", "17f474239be4a34ed218fd1502ef2d8d2ed4e8c051244d30565c7315bb7797ec"}},
+        {"tan", "fma", 3, 1, {"4a8da7b2fc8c17ab11e36ef86e6fcefaf28d38ec278834bfdf6f5851d82ff205", "cd7ee2400a66215ff93c9d1a96d0d180f96cdcca2a91c106657812dcc0773b1c", "17f474239be4a34ed218fd1502ef2d8d2ed4e8c051244d30565c7315bb7797ec"}},
+        {"acos", "sse2", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "08ad83dbe08472fb2137fd4cfdcb2930cfc14d627929d25caf95c317a3519b07"}},
+        {"acos", "fma", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "3160576f2868c222f41636190417d9deedac621861f351003421d7d642ae7fb4"}}};
+    for (auto& c : t) {
+        const auto lines = stream_lines(c.fn, c.variant, c.dist, c.seed, 3000, 1000);
+        KC_CHECK_EQ(lines.size(), 3u);
+        for (size_t k = 0; k < lines.size() && k < 3; k++)
+            KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
+    }
+}
+
+KC_TEST(pynum_trig_recorded) {
+    // plan 3 NU.12: the recorded kinds tan and acos print py_tan(x) and py_acos(x) with the libm of the variant and, where CPython raises (tan of an
+    // infinity, acos outside [-1, 1]), the raw kc_<fn>_<variant> value, here the canonical NaN (as log); both variants take them, fma is the default
+    const std::string in =
+        "{\"site\":\"t:1\",\"fn\":\"tan\",\"x\":\"0x0.0p+0\"}\n"
+        "{\"site\":\"t:2\",\"fn\":\"tan\",\"x\":\"inf\"}\n"
+        "{\"site\":\"t:3\",\"fn\":\"acos\",\"x\":\"0x1.0p+0\"}\n"
+        "{\"site\":\"t:4\",\"fn\":\"acos\",\"x\":\"0x1.0p+1\"}\n"
+        "{\"site\":\"t:5\",\"fn\":\"tan\",\"x\":\"0x1.0p+0\"}\n";
+    auto hex16 = [](double d) { char b[24]; std::snprintf(b, sizeof b, "%016llx\n", static_cast<unsigned long long>(canon_bits(d))); return std::string(b); };
+    const std::string head = "0000000000000000\n7ff8000000000000\n0000000000000000\n7ff8000000000000\n";
+    std::istringstream is_fma(in), is_sse2(in), is_default(in);
+    std::ostringstream o_fma, o_sse2, o_default;
+    recorded_lines(is_fma, o_fma, "fma");
+    recorded_lines(is_sse2, o_sse2, "sse2");
+    recorded_lines(is_default, o_default);
+    KC_CHECK_EQ(o_fma.str(), head + hex16(kc_tan_fma(1.0)));
+    KC_CHECK_EQ(o_sse2.str(), head + hex16(kc_tan_sse2(1.0)));
+    KC_CHECK_EQ(o_default.str(), o_fma.str());
+}
