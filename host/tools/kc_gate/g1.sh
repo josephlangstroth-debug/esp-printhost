@@ -13,13 +13,14 @@
 #   GATE_BREAK=1        stage 4 flips one hex digit of the first reference line in a temp copy (the comparison must then say mismatch)
 #
 # Job layout (names start with the prefix GP of the dispatcher): stage 1 ${GP}g1-dict, ${GP}g1-build, ${GP}g1-a64; stage 2 ${GP}g1-build;
-# stage 3 ${GP}g1-vec-<section>; stage 4 ${GP}g1-sw-<fn>-a|b (C++), ${GP}g1-swr-<fn>-a|b (glibc 2.39 reference), ${GP}g1-sw-<pyfn> and
-# ${GP}g1-swp-<pyfn> (CPython shards; <pyfn> one of $G1_PY_FNS), ${GP}g1-sw-pow2cpy; stage 5 ${GP}g1-rec, ${GP}g1-rec-ref; stage 6 ${GP}g1-a64, ${GP}g1-a64-<fn>-<variant>;
+# stage 3 ${GP}g1-vec-<section>; stage 4 ${GP}g1-sw-<fn>-a|b (C++; <fn> one of $G1_LIBM_FNS: pow exp log pow2 tan acos), ${GP}g1-swr-<fn>-a|b (glibc 2.39
+# reference), ${GP}g1-sw-<pyfn> and ${GP}g1-swp-<pyfn> (CPython shards; <pyfn> one of $G1_PY_FNS), ${GP}g1-sw-pow2cpy; stage 5 ${GP}g1-rec,
+# ${GP}g1-rec-ref; stage 6 ${GP}g1-a64, ${GP}g1-a64-<fn>-<variant> (<fn> of $G1_LIBM_FNS);
 # stage 7 ${GP}g1-lint. Jobs of one stage run side by side (a small pool per kind of job) and their output goes to $LOG/g1/<job>.stdout.
 
 G1_UNITS="pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ sha256_ numstream_"
 G1_VEC_SECTIONS="libm pynum sum round vlq cmd"
-G1_LIBM_FNS="pow exp log pow2"
+G1_LIBM_FNS="pow exp log pow2 tan acos"   # the fma|sse2 streams of stages 4 and 6 (num NU.9 adds tan and acos)
 G1_PY_FNS="sum round degrees radians"   # the variant-none streams of stage 4 (C++ against CPython shards; num NU.4 adds degrees and radians)
 G1_REC_KINDS="pow2 pow3 sum round log exp mathpow int sqrt radians"
 declare -gA G1_Q=()   # job class -> names of the jobs started in it (the pool limit counts those that have no .rc file yet)

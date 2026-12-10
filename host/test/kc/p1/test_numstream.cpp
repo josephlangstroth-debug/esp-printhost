@@ -281,3 +281,35 @@ KC_TEST(numstream_angle_reference_hashes) {
             KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
     }
 }
+
+KC_TEST(numstream_trig_stream_rules) {
+    // plan 3 NU.9: tan and acos take fma and sse2, never none; the acos input rule (NU.7) keeps every draw inside [-1, 1] and gives both signs
+    CHECK(variant_allowed("tan", "fma") && variant_allowed("tan", "sse2") && variant_allowed("acos", "fma") && variant_allowed("acos", "sse2"));
+    CHECK(!variant_allowed("tan", "none") && !variant_allowed("acos", "none"));
+    for (int dist = 0; dist <= 3; dist++) {
+        XorShift r(5);
+        int outside = 0, neg = 0, pos = 0;
+        for (int i = 0; i < 20000; i++) {
+            const double x = acos_arg(r, dist);
+            if (!(x >= -1.0 && x <= 1.0)) outside++;
+            if (x < 0.0) neg++;
+            if (x > 0.0) pos++;
+        }
+        CHECK(outside == 0 && neg > 0 && pos > 0);
+        if (outside != 0 || neg == 0 || pos == 0) printf("    acos_arg dist %d: %d of 20000 draws outside [-1, 1], %d negative, %d positive\n", dist, outside, neg, pos);
+    }
+}
+
+KC_TEST(numstream_trig_reference_hashes) {
+    // Block hashes of 3 blocks of 1000 results made by kc_libm_ref under glibc 2.39 with the SSE2 variant selected (run_ref.sh stream --fn tan
+    // --dist D3 and --fn acos --dist D2, --variant sse2 --seed 1 --n 3000 --block 1000 in noble); the fma rows come with NU.10 and NU.11
+    struct { const char* fn; const char* variant; int dist; uint64_t seed; const char* h[3]; } t[] = {
+        {"tan", "sse2", 3, 1, {"4a8da7b2fc8c17ab11e36ef86e6fcefaf28d38ec278834bfdf6f5851d82ff205", "cd7ee2400a66215ff93c9d1a96d0d180f96cdcca2a91c106657812dcc0773b1c", "17f474239be4a34ed218fd1502ef2d8d2ed4e8c051244d30565c7315bb7797ec"}},
+        {"acos", "sse2", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "08ad83dbe08472fb2137fd4cfdcb2930cfc14d627929d25caf95c317a3519b07"}}};
+    for (auto& c : t) {
+        const auto lines = stream_lines(c.fn, c.variant, c.dist, c.seed, 3000, 1000);
+        KC_CHECK_EQ(lines.size(), 3u);
+        for (size_t k = 0; k < lines.size() && k < 3; k++)
+            KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
+    }
+}
