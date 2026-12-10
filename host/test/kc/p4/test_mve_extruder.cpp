@@ -3,12 +3,16 @@
 // m23 holds an extrude-only move with no SET_KINEMATIC_POSITION before it, so the extruder's last_flush_time is 0 when the move is generated and the pressure-advance
 // walk of pa_range_integrate steps back past the trapq head sentinel; plan 1's kTrapqPad puts zeros there. The test drives that call sequence on the facade Trapq
 // without a Move, asserts the preconditions of the walk and the zeroed pad, then checks that the generated steps are finite and end at the commanded 5 mm.
+// ME.7 (K/kinematics/extruder.py:204-230): PrinterExtruder.check_move on real Moves (the minimum-temp error, the extrude-only limits and the two
+// extrusion errors of m26).
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
+#include "../../../src/kc/motion/move.h"
 #include <ph/kc/chelper.h>
 #include <cmath>
 #include <cstddef>
+#include <string>
 
 extern "C" {
 #include "list.h"
@@ -26,6 +30,9 @@ constexpr size_t kMeTrapqPad = (sizeof(::move) + 15) & ~static_cast<size_t>(15);
 // the struct move that holds the list node n (list_entry of list.h)
 ::move* me_move_of(::list_node* n) { return reinterpret_cast<::move*>(reinterpret_cast<char*>(n) - offsetof(::move, node)); }
 
+// the what() of what ex.check_move(m) throws, "" when none
+std::string me_chk(PrinterExtruder& ex, Move& m) { return me_what_of([&] { ex.check_move(m); }); }
+
 }  // namespace
 
 KC_TEST(p4mve_extruder_zero_guard_first_flush) {   // m23; itersolve.c:146-176: the null move [0, 0.27] is generated up to force_steps_time = 0 + post_active, so move_time < hst and pa_range_integrate walks back past the head sentinel
@@ -37,3 +44,23 @@ KC_TEST(p4mve_extruder_zero_guard_first_flush) {   // m23; itersolve.c:146-176: 
   KC_CHECK_BITS_EQ(head->move_t, 0.0); KC_CHECK_BITS_EQ(nul->print_time, 0.0); KC_CHECK_BITS_EQ(nul->move_t, 0x1.147ae147ae148p-2); KC_CHECK_BITS_EQ(nul->axes_r.y, 0.0);   // the null move that the walk starts from
   const unsigned char* pad = reinterpret_cast<const unsigned char*>(tq) - kMeTrapqPad; for (size_t i = 0; i < kMeTrapqPad; i++) CHECK(pad[i] == 0);   // kin_extruder.c is built without ASan (p1.cmake:33-41): this read is where a missing pad fails the sanitizer run
   KC_CHECK_EQ(sk->generate_steps(1.3), 0); CHECK(std::fabs(sk->commanded_pos() - 5.0) < 0.001); }   // finite steps ending at 5 mm (a NaN half_accel gave garbage on the ESP heap)
+
+KC_TEST(p4mve_extruder_check_move_e_only_m04_limits) {   // G1 E5 F300: TAPE/m04 row 114 has accel 0x1.8f1f22864cbbdp+9 and cruise_v 5 for this move
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move m(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0); KC_CHECK_EQ(me_chk(*ex, m), std::string()); KC_CHECK_BITS_EQ(m.accel, 0x1.8f1f22864cbbdp+9); KC_CHECK_BITS_EQ(m.max_cruise_v2, 25.0);
+  Move r(*f.th(), {0, 0, 0, 5}, {0, 0, 0, 3}, 5.0); KC_CHECK_EQ(me_chk(*ex, r), std::string()); KC_CHECK_BITS_EQ(r.accel, 0x1.8f1f22864cbbdp+9); }   // a retraction takes the same branch (axis_r -1)
+
+KC_TEST(p4mve_extruder_check_move_unlimited_and_tiny) {   // :219-223: m05's XY+E move is not limited; m26's tiny extrusion returns before the error
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move a(*f.th(), {0, 0, 0, 0}, {20, 10, 0, 1}, 50.0); KC_CHECK_EQ(me_chk(*ex, a), std::string()); KC_CHECK_BITS_EQ(a.accel, 3000.0); KC_CHECK_BITS_EQ(a.max_cruise_v2, 2500.0);
+  Move t(*f.th(), {0, 0, 0, 0}, {0.2, 0, 0, 0.1}, 50.0); KC_CHECK_EQ(me_chk(*ex, t), std::string()); KC_CHECK_BITS_EQ(t.accel, 3000.0); }   // axis_r 0.5 > 0.2661 and E 0.1 <= 0.4 * 0.2661
+
+KC_TEST(p4mve_extruder_check_move_error_texts_m26) {   // F2 5.1: the two-line texts of m26 (K/gcode.py:244-249 splits them into two rows)
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move l(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 100}, 5.0); KC_CHECK_EQ(me_chk(*ex, l), std::string("Extrude only move too long (100.000mm vs 50.000mm)\nSee the 'max_extrude_only_distance' config option for details"));
+  Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (0.722mm^2 vs 0.640mm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
+
+KC_TEST(p4mve_extruder_check_move_below_min_temp) {   // :206-209: tested before any geometry
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  me_heater(*ex).can_extrude_v = false; Move m(*f.th(), {0, 0, 0, 0}, {10, 0, 0, 1}, 50.0);
+  KC_CHECK_EQ(me_chk(*ex, m), std::string("Extrude below minimum temp\nSee the 'min_extrude_temp' config option for details")); }

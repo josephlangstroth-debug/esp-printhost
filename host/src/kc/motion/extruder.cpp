@@ -3,14 +3,17 @@
 #include "extruder_impl.h"
 #include "calc.h"
 #include "motion_shell.h"
+#include "move.h"
 #include "rail_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/toolhead.h>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -233,7 +236,33 @@ void PrinterExtruder::cmd_activate_extruder(ph::gc::GCodeCommand& gcmd) {
     printer_.send_event("extruder:activate_extruder");
 }
 
-void PrinterExtruder::check_move(Move&) { throw NotPortedError("PrinterExtruder.check_move", 3); }
+// K/kinematics/extruder.py:204-230: the minimum temperature first, then an extrude-only (or retraction) move is limited by the extrude-only velocity and accel
+// (`not axes_d[0]` is `axes_d[0] == 0.`, a NaN being true as in Python), and an extrusion above max_extrude_ratio is an error unless it is tiny
+void PrinterExtruder::check_move(Move& move) {
+    const double axis_r = move.axes_r[3];
+    if (!heater_->can_extrude())
+        throw ph::kc::CommandError("Extrude below minimum temp\nSee the 'min_extrude_temp' config option for details");
+    char buf[256];
+    if ((move.axes_d[0] == 0. && move.axes_d[1] == 0.) || axis_r < 0.) {
+        // Extrude only move (or retraction move) - limit accel and velocity
+        if (std::fabs(move.axes_d[3]) > max_e_dist_) {
+            std::snprintf(buf, sizeof buf, "Extrude only move too long (%.3fmm vs %.3fmm)\nSee the 'max_extrude_only_distance' config option for details",
+                          move.axes_d[3], max_e_dist_);
+            throw ph::kc::CommandError(buf);
+        }
+        const double inv_extrude_r = pynum::py_div(1., std::fabs(axis_r));
+        move.limit_speed(max_e_velocity_ * inv_extrude_r, max_e_accel_ * inv_extrude_r);
+    } else if (axis_r > max_extrude_ratio_) {
+        if (move.axes_d[3] <= nozzle_diameter_ * max_extrude_ratio_) {
+            // Permit extrusion if amount extruded is tiny
+            return;
+        }
+        const double area = axis_r * filament_area_;   // the debug log of :225-226 has no counterpart here
+        std::snprintf(buf, sizeof buf, "Move exceeds maximum extrusion (%.3fmm^2 vs %.3fmm^2)\nSee the 'max_extrude_cross_section' config option for details", area,
+                      max_extrude_ratio_ * filament_area_);
+        throw ph::kc::CommandError(buf);
+    }
+}
 
 void PrinterExtruder::move(double, Move&) { throw NotPortedError("PrinterExtruder.move", 3); }
 
