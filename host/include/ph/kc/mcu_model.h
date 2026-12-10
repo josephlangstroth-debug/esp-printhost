@@ -45,6 +45,7 @@ public:
     // msgtag = msgid & 0xffffffff; cq defaults to the default queue
     CommandWrapper(McuModel& mcu, const std::string& msgformat, std::optional<uint32_t> cq = std::nullopt);
     // MessageFormat.encode (PyVlq, 64-bit exact) then McuSink::send with from_python = true, min_clock and req_clock as given (the pre-clamp values, P1C amendment 31)
+    // and McuMsg::py_ints = the integer values as given (the M record's args of a py:true message, contract 4.2)
     void send(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);
     [[noreturn]] void send_wait_ack(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("CommandWrapper.send_wait_ack: plan 5")
     uint32_t msgtag() const;
