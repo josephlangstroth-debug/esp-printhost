@@ -2,11 +2,12 @@
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
 // (the fixture with every section loaded and the ready table active), the HmToolHead and HmEndstop doubles and the helpers that build, dispatch and read G-code
-// commands, E rows and K rows. Header-only, no test names. Every helper sits in an anonymous namespace and every free function and constant is inline: all fourteen
-// test_hom_*.cpp files include it and link into the one kc_p4_tests (contract 3.7).
+// commands, E rows and K rows, and HmProbeRig (H.6: the probe session over the toolhead double). Header-only, no test names. Every helper sits in an anonymous
+// namespace and every free function and constant is inline: all fourteen test_hom_*.cpp files include it and link into the one kc_p4_tests (contract 3.7).
 #pragma once
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -17,6 +18,7 @@
 #include <nlohmann/json.hpp>
 #include "../golden/skr2_dict.h"
 #include "p4_testenv.h"
+#include "../../../src/kc/motion/probe_impl.h"
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/registry.h"
 #include <ph/kc/clock.h>
@@ -431,5 +433,50 @@ inline std::vector<std::string> hm_k(const HmRig& r) {
     for (size_t i = r.k0; i < rows.size(); i++) out.push_back(nlohmann::json::parse(rows[i]).at("text").get<std::string>());
     return out;
 }
+
+// true when one K row of hm_k(r) equals `text`
+inline bool hm_k_contains(const HmRig& r, const std::string& text) {
+    const std::vector<std::string> k = hm_k(r);
+    return std::find(k.begin(), k.end(), text) != k.end();
+}
+
+// ---- the probe session rig (H.6) ----
+
+// HmRig over kHmMcu + kHmProbe + probe_extra + kHmStepperZProbe + extra_sections (`probe_extra` ends the [probe] section, `extra_sections` follow [stepper_z]),
+// StartArgs::probe_model = model, no [printer]: th is the HmToolHead double with homed "xyz" and pos {100, 100, 0, 0}; p is the PrinterProbe, s its session and
+// g the command PROBE. The session's probing hook stands for the probing move: it records (pos, speed) in calls, pops the next epos of script (KcError
+// "script empty" when none is left) and sets th->pos to all four elements of it, as homing_move's toolhead.set_position(haltpos) does (homing.py:131, 143;
+// PROBE_ACCURACY takes each lift from toolhead.get_position(), probe.py:136-139). The hook captures this, so the rig is neither copied nor moved.
+struct HmProbeRig : HmRig {
+    std::shared_ptr<HmToolHead> th;
+    std::shared_ptr<ph::kc::PrinterProbe> p;
+    ph::kc::ProbeSessionHelper& s;
+    ph::gc::GCodeCommand g;
+    std::vector<std::pair<std::vector<double>, double>> calls;
+    std::deque<std::vector<double>> script;
+
+    explicit HmProbeRig(const ph::kc::ProbeModel* model = nullptr, const std::string& probe_extra = "", const std::string& extra_sections = "")
+        : HmRig(std::string(kHmMcu) + kHmProbe + probe_extra + kHmStepperZProbe + extra_sections, model),
+          th(add_toolhead()),
+          p(load<ph::kc::PrinterProbe>("probe")),
+          s(p->session()),
+          g(hm_cmd(*this, "PROBE")) {
+        th->homed = "xyz";
+        th->pos = {100., 100., 0., 0.};
+        s.set_probing_hook([this](const std::vector<double>& pos, double speed) {
+            calls.emplace_back(pos, speed);
+            if (script.empty()) throw ph::kc::KcError("script empty");
+            std::vector<double> epos = script.front();
+            script.pop_front();
+            th->pos = epos;
+            return epos;
+        });
+    }
+    HmProbeRig(const HmProbeRig&) = delete;
+    HmProbeRig& operator=(const HmProbeRig&) = delete;
+
+    void epos(double z) { script.push_back({100., 100., z, 0.}); }   // the next probing move ends at (100, 100, z)
+    void begin() { s.start_probe_session(g); }
+};
 
 }  // namespace

@@ -2,12 +2,32 @@
 // PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243. The constructor runs in the config phase and is real; G28 and the helper methods (manual_home,
 // probing_move, cmd_G28) run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header.
 #pragma once
+#include <exception>
+#include <optional>
+#include <string>
 #include <vector>
 #include <ph/kc/config.h>
+#include <ph/kc/errors.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
+#include "ph/gcode_rt/command.h"
 
 namespace ph::kc {
+
+// The one shared body of every `except self.printer.command_error` site of hom (D9, contract Changes 133): Python's one command_error is two unrelated C++ types,
+// so a site catches std::exception and asks this helper for the text: what() of a ph::kc::CommandError, text() of a ph::gc::CommandError, nullopt for any other
+// std::exception (the site then rethrows it unchanged). `e` is the exception being handled (std::current_exception() inside the catch block).
+inline std::optional<std::string> command_error_text(const std::exception_ptr& e) {
+    try {
+        std::rethrow_exception(e);
+    } catch (const CommandError& err) {
+        return std::string(err.what());
+    } catch (const ph::gc::CommandError& err) {
+        return err.text();
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
 
 class PrinterHoming : public Module {
 public:

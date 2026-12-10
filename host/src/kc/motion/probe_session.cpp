@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ProbeSessionHelper, the run phase (contract 3.1, hom): K/extras/probe.py:268-309 and 360-363, the session state, get_probe_params and the command_error
-// handler (H.5). The constructor is in probe.cpp. See probe_impl.h.
+// ProbeSessionHelper, the run phase (contract 3.1, hom): K/extras/probe.py:268-363, the session state, get_probe_params and the command_error
+// handler (H.5), _probe and run_probe with the S1 seam (H.6). The constructor is in probe.cpp. See probe_impl.h.
 #include "probe_impl.h"
+#include "homing_impl.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/events.h>
+#include <ph/kc/gcode_object.h>
+#include <ph/kc/probe_model.h>
+#include <ph/kc/reactor.h>
+#include <ph/kc/status.h>
+#include <ph/kc/units/toolhead.h>
+#include <cstddef>
+#include <cstdio>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -63,6 +73,76 @@ std::vector<std::vector<double>> ProbeSessionHelper::pull_probed_results() {
     std::vector<std::vector<double>> res = std::move(results_);
     results_.clear();
     return res;
+}
+
+// K/extras/probe.py:310-330
+std::vector<double> ProbeSessionHelper::_probe(double speed) {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    const double curtime = printer_.reactor().monotonic();
+    const StatusVal status = toolhead->get_status(curtime);
+    const StatusVal* homed_axes = status.find("homed_axes");
+    if (homed_axes == nullptr) throw KcError("KeyError: 'homed_axes'");
+    if (homed_axes->as_str().find('z') == std::string::npos) throw CommandError("Must home before probe");
+    std::vector<double> pos = toolhead->get_position();
+    pos.at(2) = z_position_;
+    std::vector<double> epos;
+    try {
+        epos = probing_hook_ ? probing_hook_(pos, speed) : mcu_probe_->probing_move(pos, speed);
+    } catch (const std::exception&) {   // except self.printer.command_error (D9: both types, one body)
+        const std::optional<std::string> t = command_error_text(std::current_exception());
+        if (!t) throw;
+        std::string reason = *t;
+        if (reason.find("Timeout during endstop homing") != std::string::npos) reason += HINT_TIMEOUT;
+        throw CommandError(reason);
+    }
+    // Allow axis_twist_compensation to update results
+    EventArgs args;
+    args.object = &epos;
+    printer_.send_event("probe:update_results", args);
+    // Report results
+    char text[1024];   // room for three reals of any magnitude (at most 317 characters each with six decimals)
+    std::snprintf(text, sizeof text, "probe at %.3f,%.3f is z=%.6f", epos.at(0), epos.at(1), epos.at(2));
+    printer_.gcode().respond_info(text);
+    return std::vector<double>(epos.begin(), epos.begin() + 3);
+}
+
+// K/extras/probe.py:331-359
+void ProbeSessionHelper::run_probe(const ph::gc::GCodeCommand& gcmd) {
+    // seam S1 (contract 4.14, D5): surface.py replaces this whole method by the model's height at the toolhead position (PC only)
+    if (const ProbeModel* model = printer_.start_args().probe_model) {
+        const std::vector<double> pos = printer_.lookup_as<ToolHead>("toolhead")->get_position();
+        results_.push_back({pos.at(0), pos.at(1), model->z(pos.at(0), pos.at(1))});
+        return;
+    }
+    if (!multi_probe_pending_) _probe_state_error();
+    const ProbeParams params = get_probe_params(&gcmd);
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    const std::vector<double> probexy = toolhead->get_position();   // [:2]
+    int retries = 0;
+    std::vector<std::vector<double>> positions;
+    const size_t sample_count = static_cast<size_t>(params.samples);
+    while (positions.size() < sample_count) {
+        // Probe position
+        const std::vector<double> pos = _probe(params.probe_speed);
+        positions.push_back(pos);
+        // Check samples tolerance: max() and min() keep the first of equal values, as Python's do
+        double zmax = positions[0][2], zmin = positions[0][2];
+        for (const std::vector<double>& p : positions) {
+            if (p[2] > zmax) zmax = p[2];
+            if (p[2] < zmin) zmin = p[2];
+        }
+        if (zmax - zmin > params.samples_tolerance) {
+            if (retries >= params.samples_tolerance_retries) throw CommandError("Probe samples exceed samples_tolerance");
+            gcmd.respond_info("Probe samples exceed tolerance. Retrying...");
+            retries += 1;
+            positions.clear();
+        }
+        // Retract
+        if (positions.size() < sample_count)
+            toolhead->manual_move({probexy.at(0), probexy.at(1), pos[2] + params.sample_retract_dist}, params.lift_speed);
+    }
+    // Calculate result
+    results_.push_back(calc_probe_z_average(positions, params.samples_result));
 }
 
 }  // namespace ph::kc

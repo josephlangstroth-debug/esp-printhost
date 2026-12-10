@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-309, 360-372, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
+// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-372, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
 // helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
-// (H.5, probe_session.cpp); the other command bodies and event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
-// through this header, so every accessor a test names is public here.
+// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12); the other command bodies and
+// event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is
+// public here.
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,6 +23,11 @@
 namespace ph::kc {
 
 class McuEndstop;
+
+// K/extras/probe.py:10-14: appended to the text of a probing failure that holds "Timeout during endstop homing" (_probe, :318-322)
+inline constexpr const char* HINT_TIMEOUT =
+    "\nIf the probe did not move far enough to trigger, then\nconsider reducing the Z axis minimum position so the probe\ncan travel further (the Z minimum position "
+    "can be negative).\n";
 
 // K/extras/probe.py:501-523: the endstop of the probe pin, wrapped. Its calls reach the McuEndstop it owns; its position is the z_offset.
 // Plan 3 (contract 4.12, T0.7): it is an EndstopObject; get_mcu, add_stepper and get_steppers forward to the inner endstop, home_start, home_wait and
@@ -43,6 +50,8 @@ public:
     enum class Multi { Off, First, On };                   // probe.py:522-523: the multi probes state, the Python strings 'OFF', 'FIRST', 'ON'
     void multi_probe_begin();                              // probe.py:538-541: nothing when stow_on_each_sample, otherwise Multi::First
     void multi_probe_end();                                // probe.py:542-546: nothing when stow_on_each_sample, otherwise _raise_probe() and Multi::Off
+    // probe.py:547-549: the homing object's probing_move with this wrapper; a NotPortedError of plan 3 until H.12 forwards it
+    std::vector<double> probing_move(const std::vector<double>& pos, double speed);
 
 private:
     double position_endstop_;
@@ -120,8 +129,15 @@ public:
     bool multi_probe_pending() const { return multi_probe_pending_; }
     const std::vector<std::vector<double>>& results() const { return results_; }
     void push_result_for_test(std::vector<double> epos) { results_.push_back(std::move(epos)); }   // a testing seam (contract Changes 48): run_probe's append (:358)
+    // probe.py:331-359: with StartArgs::probe_model set (seam S1, contract 4.14) the results get [x, y, model z] at the toolhead position and nothing
+    // else happens; otherwise the session check, get_probe_params and the sampling loop (tolerance, retries, retracts) over _probe, then the result
+    void run_probe(const ph::gc::GCodeCommand& gcmd);
+    // a testing seam (contract Changes 48): when set, _probe calls it instead of the wrapper's probing_move
+    using ProbingFn = std::function<std::vector<double>(const std::vector<double>& pos, double speed)>;
+    void set_probing_hook(ProbingFn fn) { probing_hook_ = std::move(fn); }
 
 private:
+    Printer& printer_;
     std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;
     ph::gc::GCodeCommand dummy_gcode_cmd_;  // probe.py:236-237: a command with no parameters, as create_gcode_command("", "", {}) makes it
     double z_position_;
@@ -135,9 +151,11 @@ private:
     int samples_retries_;
     bool multi_probe_pending_ = false;      // probe.py:263-264: the session state
     std::vector<std::vector<double>> results_;
+    ProbingFn probing_hook_;
 
     void _handle_command_error();                    // probe.py:268-273
     [[noreturn]] void _probe_state_error() const;    // probe.py:274-276
+    std::vector<double> _probe(double speed);        // probe.py:310-330
 };
 
 // K/extras/probe.py:562-569

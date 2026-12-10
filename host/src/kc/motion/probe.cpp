@@ -117,6 +117,9 @@ void ProbeEndstopWrapper::multi_probe_end() {
     multi_ = Multi::Off;
 }
 
+// K/extras/probe.py:547-549: H.12 forwards it to PrinterHoming::probing_move
+std::vector<double> ProbeEndstopWrapper::probing_move(const std::vector<double>&, double) { throw NotPortedError("ProbeEndstopWrapper.probing_move", 3); }
+
 McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
 
 // K/extras/probe.py:38-62: the bodies run after the cut
@@ -192,7 +195,8 @@ std::shared_ptr<PinObject> HomingViaProbeHelper::setup_pin(const std::string& pi
 
 // K/extras/probe.py:233-267
 ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe)
-    : mcu_probe_(mcu_probe),
+    : printer_(config.get_printer()),
+      mcu_probe_(mcu_probe),
       dummy_gcode_cmd_(make_dummy_gcode_cmd(config.get_printer().gcode())),
       z_position_(read_z_position(config)),
       homing_helper_(config, std::move(mcu_probe)) {
