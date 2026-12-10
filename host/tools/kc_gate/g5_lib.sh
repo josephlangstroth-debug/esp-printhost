@@ -633,3 +633,69 @@ gx_ckpt() {
 	gx_judge_ckpt "$LOG/$run.lines" "$LOG/$cmp.lines"
 	return 0
 }
+
+# ---- (f) stage 6 run (contract 8.2 row 6, 4.6, 8.4; Changes 59) ----
+# gx_run_line <lines file> <id>: the last "run <id> rc=<n> ..." line of the file (exact fields, so an id is never a pattern); empty when there is none
+gx_run_line() { awk -v id="$2" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { l = $0 } END { if (l != "") print l }' "$1" 2> /dev/null; }
+
+# gx_judge_run <lines file of g5_run.sh> <ids...>: the "run <id> rc=<n> <last stdout line of kc_run>" lines of the given ids (lines of other ids are
+# not judged). The count first: the DISTINCT given ids that have a run line must number the given ids (a repeated line never counts twice, a missing
+# id counts as not run), else the single line "<tag> run [FAIL: <k> scenarios ran, expected <n>]" and no per-id line. Then per id, in the order
+# given, from its last run line: a "run done" line (gx_run_fields) with exit 0 is "<tag> run <id>: end=<end> lines=<n> s=<n> t=<n> [ok]" (kc_run
+# exits 0 only when the run ended as the scenario's expect.end says, 4.6); a "run done" line with exit 4 is "<tag> run <id> [FAIL: <id> ended <end>,
+# expected <expect.end>]", expect.end from the "expect <id> <end>" line; any other exit, or no "run done" line, is "<tag> run <id> [FAIL: kc_run
+# exit <n>: <first line>]", the first line being the text after "kc_run: <id> FAIL: " when the line has that marker and the whole text otherwise.
+# Returns 1 after any FAIL line.
+gx_judge_run() {
+	local f=$1 id k=0 n=0 line rc text fields end lines s t exp bad=0
+	shift
+	for id in $(printf '%s\n' "$@" | LC_ALL=C sort -u); do
+		n=$((n + 1))
+		[ -z "$(gx_run_line "$f" "$id")" ] || k=$((k + 1))
+	done
+	if [ "$k" -ne "$n" ]; then
+		echo "${GX_TAG} run [FAIL: $k scenarios ran, expected $n]"
+		return 1
+	fi
+	for id in "$@"; do
+		line=$(gx_run_line "$f" "$id")
+		rc=$(printf '%s\n' "$line" | sed -n 's/^run [^ ]* rc=\([0-9][0-9]*\).*$/\1/p')
+		text=${line#"run $id rc=$rc"}
+		text=${text# }
+		fields=$(gx_run_fields "$text")
+		read -r end lines s t <<< "$fields"
+		if [ "$rc" = 0 ] && [ -n "$fields" ]; then
+			echo "${GX_TAG} run $id: end=$end lines=$lines s=$s t=$t [ok]"
+		elif [ "$rc" = 4 ] && [ -n "$fields" ]; then
+			exp=$(gx_lab "$f" expect "$id")
+			echo "${GX_TAG} run $id [FAIL: $id ended $end, expected ${exp:-(none)}]"
+			bad=1
+		else
+			echo "${GX_TAG} run $id [FAIL: kc_run exit $rc: ${text#"kc_run: $id FAIL: "}]"
+			bad=1
+		fi
+	done
+	return $bad
+}
+
+# gx_run: the body of stage 6 (8.4: needs GX_NEED on a branch; KC_IDS restricts the ids there, gx_ids). Job ${GP}<tag>-run on jogelab-vm (target
+# kc_run): g5_run.sh over the ids with the private homes of stage pi (mode each, every channel, no plain run), then "<tag> run: inputs <dir> [ok]"
+# from the job's inputs line and gx_judge_run. Under DRY it only prints the command.
+gx_run() {
+	local name=${GP}${GX_TAG}-run dir
+	gx_plan || return 0
+	gx_ids run || return 0
+	gx_need "$GX_NEED" run || return 0
+	gx_paths
+	gx_jt jogelab-vm "$name" kc_run "sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run $GX_OUT $GX_INPUTS - - each $GX_PI $GX_RUN_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran run "$name" || return 0
+	dir=$(sed -n 's/^inputs \(.*\)$/\1/p' "$LOG/$name.lines" | head -n 1)
+	if [ -z "$dir" ]; then
+		echo "${GX_TAG} run [FAIL: no inputs line]"
+		return 0
+	fi
+	echo "${GX_TAG} run: inputs $dir [ok]"
+	gx_judge_run "$LOG/$name.lines" $GX_RUN_IDS
+	return 0
+}

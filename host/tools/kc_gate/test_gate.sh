@@ -453,26 +453,37 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt): the canned unit job lists p4t0_a, p4t0_b and p4run_c and
-# runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz
-# lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line proves the stage
-# passed "moves" and the 40 ids. The fixture reports HO-A present (and no other hand-off), so stage ckpt runs its two canned jobs: the kc_run job of
-# m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the --no-k compare of m21. A job whose
-# command is not the one the stage must send has no output (exit 1).
+# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run): the canned unit job lists p4t0_a, p4t0_b
+# and p4run_c and runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference
+# file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
+# proves the stage passed "moves" and the 40 ids. The fixture reports HO-A and HO-B present (and no other hand-off), so stage ckpt runs its two
+# canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the
+# --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
+# directory, every channel, no plain run; m24 ends error_exit as its scenario expects). A job whose command is not the one the stage must send has
+# no output (exit 1).
 mkdir -p "$T/g5u"
 {
 	cat host/tools/kc_gate/g5.sh
 	cat <<'FIX'
 # test_gate.sh fixture (plan 3 contract Changes 149): the filled stages judge canned job output on the branch s4-gate; no job runs
 gx_branch_name() { echo s4-gate; }
-kc_hand_off_present() { [ "$1" = HO-A ]; }
+kc_hand_off_present() { [ "$1" = HO-A ] || [ "$1" = HO-B ]; }
 gx_jt() {
+	local i e
 	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
 	case $2:$1:$3:$4 in
 		*-g5-unit:jogewindows:kc_p4_tests:*) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
 		*-g5-build:jogewindows:kc_p4_tests:* | *-g5-runbuild:jogelab-vm:kc_run:*) echo "+ canned build $3" > "$LOG/$2.lines" ;;
 		*-g5-ckpt:jogelab-vm:kc_run:"./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs "*" --pi "*"-g5-pi/out/pi/m21 --out "*"-g5-ckout/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\"")
 			echo "run m21 rc=0 kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=88 k=0 e=0" > "$LOG/$2.lines" ;;
+		*-g5-run:jogelab-vm:kc_run:"sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run "*"-g5-out "*" - - each "*"-g5-pi/out/pi $GX_IDS")
+			{
+				echo "inputs /canned/inputs"
+				for i in $GX_IDS; do
+					case $i in m24) e=error_exit ;; *) e=eof_restart ;; esac
+					printf 'run %s rc=0 kc_run: %s run done: end=%s virtual_end=5 lines=4 m=30 m2=0 s=4 t=212 k=3 e=88\nexpect %s %s\nsan %s 0\n' "$i" "$i" "$e" "$i" "$e" "$i"
+				done
+			} > "$LOG/$2.lines" ;;
 		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
 	esac
 	echo 0 > "$LOG/$2.rc"
@@ -501,8 +512,8 @@ gx_nj() {
 }
 FIX
 } > "$T/g5u/g5.sh"
-g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, run, compare, fuzz, sanitizers" \
-	"run compare fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, compare, fuzz, sanitizers" \
+	"compare fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
 g5 inputs: refs.sha256 holds 74 scenario keys [ok]
 g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
 g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
@@ -513,7 +524,9 @@ g5 build glibc: kc_run [ok]
 g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]
 g5 pi: 41 private homes built [ok]
 g5 ckpt: m21 ran, end=eof_restart, t=88 rows [ok]
-g5 ckpt: m21 tape and M classes equal [ok]" 6:run
+g5 ckpt: m21 tape and M classes equal [ok]
+g5 run: inputs /canned/inputs [ok]
+$(for i in $(seq 1 40); do e=eof_restart; [ "$i" != 24 ] || e=error_exit; printf 'g5 run m%02d: end=%s lines=4 s=4 t=212 [ok]\n' "$i" "$e"; done)" 7:compare
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2439,4 +2452,30 @@ gxw "ckpt kc_run exit" "g5 ckpt [FAIL: kc_run exit 4: ToolHead._flush_handler: m
 gxw "ckpt end" "g5 ckpt [FAIL: m21 ended error_exit, expected eof_restart]" gx_judge_ckpt "$T/gx.ck.runerr" "$T/gx.ck.cmp"   # kc_run exit 0, compare equal: the end alone fails
 gxw "ckpt pass line" "$GXKR
 g5 ckpt [FAIL: ckpt pass line is kc_cmp: PASS channels=m,t classes=C,S]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.pass"   # refcls says C
+
+# plan 3 gate track G.6 (contract 8.2 row 6, 4.6, 8.4; Changes 59): the run judge gx_judge_run of stage 6 over canned g5_run.sh output (the last
+# stdout lines of kc_run as 4.6 gives them); one fixture per FAIL row, the KC_IDS rows are G.1's (gx_ids).
+#   gxrk <file> <id> <rc> <text after "kc_run: <id> "> <expect.end>   appends the run, expect and san lines of one id (the inputs line first when
+#                                                                       <file> is new), as g5_run.sh prints them
+GXRD='run done: end=eof_restart virtual_end=5 lines=4 m=30 m2=0 s=4 t=212 k=3 e=88'
+gxrk() {
+	[ -f "$1" ] || echo "inputs /in" > "$1"
+	printf 'run %s rc=%s kc_run: %s %s\nexpect %s %s\nsan %s 0\n' "$2" "$3" "$2" "$4" "$2" "$5" "$2" >> "$1"
+}
+rm -f "$T"/gx.run.*
+gxrk "$T/gx.run.ok" m01 0 "$GXRD" eof_restart; gxrk "$T/gx.run.ok" m02 0 "$GXRD" eof_restart
+gxrk "$T/gx.run.x5" m01 5 "FAIL: virtual time limit" eof_restart; gxrk "$T/gx.run.x5" m02 0 "$GXRD" eof_restart
+gxrk "$T/gx.run.end" m01 4 "${GXRD/end=eof_restart/end=error_exit}" eof_restart
+gxrk "$T/gx.run.err" m24 0 "run done: end=error_exit virtual_end=5 lines=6 m=21 m2=0 s=6 t=40 k=1 e=88" error_exit
+gxrk "$T/gx.run.one" m01 0 "$GXRD" eof_restart
+gxrk "$T/gx.run.dup" m01 0 "$GXRD" eof_restart; gxrk "$T/gx.run.dup" m01 0 "$GXRD" eof_restart
+gxrk "$T/gx.run.np" m01 4 "FAIL: MotionReport.shutdown: plan 4" eof_restart
+gxw "run ok" "g5 run m01: end=eof_restart lines=4 s=4 t=212 [ok]
+g5 run m02: end=eof_restart lines=4 s=4 t=212 [ok]" gx_judge_run "$T/gx.run.ok" m01 m02
+gxw "run exit 5" "g5 run m01 [FAIL: kc_run exit 5: virtual time limit]" gx_judge_run "$T/gx.run.x5" m01   # the m02 lines are not judged
+gxw "run ended otherwise" "g5 run m01 [FAIL: m01 ended error_exit, expected eof_restart]" gx_judge_run "$T/gx.run.end" m01
+gxw "run expected error_exit" "g5 run m24: end=error_exit lines=6 s=6 t=40 [ok]" gx_judge_run "$T/gx.run.err" m24
+gxw "run not a scenario" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.one" m01 m02   # g5_run.sh prints nothing for a spec it cannot find
+gxw "run duplicate" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.dup" m01 m02   # distinct ids
+gxw "run NotPorted" "g5 run m01 [FAIL: kc_run exit 4: MotionReport.shutdown: plan 4]" gx_judge_run "$T/gx.run.np" m01
 echo "gate tests: ok ($n checks)"
