@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8) and its status of :239-263 (B.9): set_mesh with its two fade errors, get_z_factor, get_position
-// with a mesh and the fade, move without a mesh, at factor 0 and through the splitter, get_status with and without a mesh and with a stored profile, against the
-// chain of fakes (MsRig); no G-code command and no integration.
+// msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8), its status of :239-263 (B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET of :266-303
+// (B.10): set_mesh with its two fade errors, get_z_factor, get_position with a mesh and the fade, move without a mesh, at factor 0 and through the splitter,
+// get_status with and without a mesh and with a stored profile, the texts and effects of the four commands, against the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -53,4 +54,24 @@ KC_TEST(p4msh_bedmesh_status_profiles_dict_typed) {   // :1686-1713 read side: P
   MsRig r(ms_cfg(kMsBedMeshDefault, kMsStoredProfile)); auto bm = r.bed_mesh(); StatusVal st = bm->get_status(0.); const StatusVal* p = st.find("profiles")->find("prof1");
   const char* keys[] = {"min_x", "max_x", "min_y", "max_y", "x_count", "y_count", "mesh_x_pps", "mesh_y_pps", "algo", "tension"}; const auto& mp = p->find("mesh_params")->entries(); for (size_t i = 0; i < 10; i++) KC_CHECK_EQ(mp[i].first, std::string(keys[i]));
   CHECK(mp[0].second.kind() == StatusVal::Kind::Float); CHECK(mp[4].second.kind() == StatusVal::Kind::Int); CHECK(mp[8].second.kind() == StatusVal::Kind::Str); KC_CHECK_BITS_EQ(p->find("points")->items()[1].items()[1].as_real(), 0.022);
+}
+KC_TEST(p4msh_bedmesh_cmd_output_texts) {   // :267-275; respond_info strips each line and writes "// "; print_mesh goes out raw
+  MsRig r(ms_cfg()); auto &f = r.f; auto bm = r.bed_mesh(); KC_CHECK_EQ(ms_run(f, "BED_MESH_OUTPUT").out, (std::vector<std::string>{"// Bed has not been probed"}));
+  bm->set_mesh(ms_mesh(kMsParamsL3, kMsM3)); auto o = ms_run(f, "BED_MESH_OUTPUT"); KC_CHECK_EQ(o.out.size(), (size_t)2);
+  KC_CHECK_EQ(o.out[0], std::string("// Mesh Leveling Probed Z positions:\n// 0.010000 0.020000 0.035000\n// 0.015000 0.022000 0.040000\n// 0.005000 0.018000 0.033000"));
+  CHECK(o.out[1].rfind("Mesh X,Y: 7,7\nSearch Height: 5\nMesh Offsets: X=0.0000, Y=0.0000\n", 0) == 0); KC_CHECK_EQ((int)std::count(o.out[1].begin(), o.out[1].end(), '\n'), 14);
+  KC_CHECK_EQ(ms_what_of([&] { ms_run(f, "BED_MESH_OUTPUT PGP=1"); }), std::string("BedMeshCalibrate.print_generated_points: plan 3"));   // :268-270: PGP is tested before the mesh; B.11 replaces this line by the real texts
+}
+KC_TEST(p4msh_bedmesh_cmd_map_json) {   // :276-286, F4 3.8: ", " and ": " separators, tuples as arrays, the rounded probed matrix
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParamsL3, kMsM3));
+  KC_CHECK_EQ(ms_run(r.f, "BED_MESH_MAP").out, (std::vector<std::string>{"mesh_map_output {\"mesh_min\": [20.0, 20.0], \"mesh_max\": [140.0, 100.0], \"z_positions\": [[0.01, 0.02, 0.035], [0.015, 0.022, 0.04], [0.005, 0.018, 0.033]]}"}));
+}
+KC_TEST(p4msh_bedmesh_cmd_clear_resets_state) {   // :287-289: set_mesh(None): fade_target 0, tool_offset 0, the default status, nothing printed
+  MsRig r(kFade); auto &f = r.f; auto &c = r.c; auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParams4, kMsM4)); ms_run(f, "BED_MESH_OFFSET ZFADE=0.1"); const int r0 = c.gm->resets; auto o = ms_run(f, "BED_MESH_CLEAR"); CHECK(o.out.empty() && o.error.empty());
+  CHECK(bm->get_mesh() == nullptr); KC_CHECK_BITS_EQ(bm->fade_target(), 0.0); KC_CHECK_BITS_EQ(bm->tool_offset(), 0.0); KC_CHECK_EQ(bm->status().profile_name, std::string("")); KC_CHECK_EQ(c.gm->resets, r0 + 1);
+}
+KC_TEST(p4msh_bedmesh_cmd_offset) {   // :290-303: no mesh -> text; with a mesh X shifts the lookup (25.5 + 8.0 is exact), ZFADE sets tool_offset and moves the fade window
+  MsRig r(kFade); auto &f = r.f; auto &c = r.c; auto bm = r.bed_mesh(); KC_CHECK_EQ(ms_run(f, "BED_MESH_OFFSET X=3").out, (std::vector<std::string>{"// No mesh loaded to offset"}));
+  auto z = ms_mesh(kMsParams4, kMsM4); bm->set_mesh(z); const int r0 = c.gm->resets; const double ref = z->calc_z(33.5, 41.0); auto o = ms_run(f, "BED_MESH_OFFSET X=8 ZFADE=0.1"); CHECK(o.out.empty() && o.error.empty());
+  KC_CHECK_BITS_EQ(z->calc_z(25.5, 41.0), ref); KC_CHECK_BITS_EQ(bm->tool_offset(), 0.1); KC_CHECK_EQ(c.gm->resets, r0 + 1); KC_CHECK_BITS_EQ(bm->get_z_factor(0.95), (10. - (0.95 + 0.1)) / 9.);
 }

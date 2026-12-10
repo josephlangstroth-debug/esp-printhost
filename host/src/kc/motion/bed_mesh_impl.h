@@ -4,7 +4,8 @@
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
 // get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
-// with the profiles, get_status: B.9); the six command bodies, the dump endpoint and the rapid-scan path are still shells (D2).
+// with the profiles, get_status: B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET (B.10); BED_MESH_CALIBRATE, BED_MESH_PROFILE, print_generated_points,
+// the dump endpoint and the rapid-scan path are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -192,6 +193,8 @@ public:
     const std::optional<Point2>& origin() const { return origin_; }
     const std::string& profile_name() const { return profile_name_; }
     const ProbeManager& probe_mgr() const { return *probe_mgr_; }
+    // :372-401: the generated points through print (BED_MESH_OUTPUT PGP=1 passes force true); a NotPortedError shell until B.11 writes the body
+    void print_generated_points(const PrintFn& print, bool force = false);
 
 private:
     void init_mesh_config(Config& config);                                   // :402-438

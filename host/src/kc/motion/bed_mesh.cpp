@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-265, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-303, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
+#include "py_json.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
+#include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/units/webhooks.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -66,6 +69,10 @@ std::string fmt_real(const char* fmt, double x) {
     std::snprintf(&s[0], s.size() + 1, fmt, x);
     return s;
 }
+
+// the status and JSON trees of BedMesh, defined with update_status below
+StatusVal matrix_status(const Matrix& m);
+StatusVal param_status(const char* site, const std::string& key, const PyVal& v);
 
 // :35-36
 double constrain(double val, double min_val, double max_val) { return pynum::py_min(max_val, pynum::py_max(min_val, val)); }
@@ -322,6 +329,9 @@ BedMeshCalibrate::BedMeshCalibrate(Config& config) : adaptive_margin_(as_real(co
                                                   motion_shell_handler(lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE, 3), false, std::string(kCalibrateHelp));
 }
 
+// K/extras/bed_mesh.py:372-401 (B.11 writes the body)
+void BedMeshCalibrate::print_generated_points(const PrintFn&, bool) { throw NotPortedError("BedMeshCalibrate.print_generated_points", 3); }
+
 // K/extras/bed_mesh.py:402-438
 void BedMeshCalibrate::init_mesh_config(Config& config) {
     int x_cnt;
@@ -454,13 +464,61 @@ BedMesh::BedMesh(Config& config) : printer_(config.get_printer()) {
     // setup persistent storage
     pmgr_.emplace(config);
     // register gcodes
-    gcode.register_command("BED_MESH_OUTPUT", lbl::BedMeshCmdBEDMESHOUTPUT, motion_shell_handler(lbl::BedMeshCmdBEDMESHOUTPUT, 3), false,
-                           std::string(kOutputHelp));
-    gcode.register_command("BED_MESH_MAP", lbl::BedMeshCmdBEDMESHMAP, motion_shell_handler(lbl::BedMeshCmdBEDMESHMAP, 3), false, std::string(kMapHelp));
-    gcode.register_command("BED_MESH_CLEAR", lbl::BedMeshCmdBEDMESHCLEAR, motion_shell_handler(lbl::BedMeshCmdBEDMESHCLEAR, 3), false,
-                           std::string(kClearHelp));
-    gcode.register_command("BED_MESH_OFFSET", lbl::BedMeshCmdBEDMESHOFFSET, motion_shell_handler(lbl::BedMeshCmdBEDMESHOFFSET, 3), false,
-                           std::string(kOffsetHelp));
+    // :266-275
+    gcode.register_command("BED_MESH_OUTPUT", lbl::BedMeshCmdBEDMESHOUTPUT, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        const PrintFn respond_info = [&gcmd](const std::string& msg) { gcmd.respond_info(msg); };
+        if (gcmd.get_int_or("PGP", 0)) {
+            // Print Generated Points instead of mesh
+            bmc_->print_generated_points(respond_info, true);
+        } else if (!z_mesh_) {
+            gcmd.respond_info("Bed has not been probed");
+        } else {
+            z_mesh_->print_probed_matrix(respond_info);
+            z_mesh_->print_mesh([&gcmd](const std::string& msg) { gcmd.respond_raw(msg); }, horizontal_move_z_);
+        }
+        return ph::gc::Step::done();
+    }, false, std::string(kOutputHelp));
+    // :276-286: json.dumps of {mesh_min, mesh_max, z_positions}, the two tuples as lists
+    gcode.register_command("BED_MESH_MAP", lbl::BedMeshCmdBEDMESHMAP, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        if (z_mesh_) {
+            const MeshParamList& params = z_mesh_->get_mesh_params();
+            const char* site = "BedMesh.cmd_BED_MESH_MAP";
+            StatusVal mesh_min = StatusVal::list();
+            mesh_min.push(param_status(site, "min_x", mesh_param(params, "min_x")));
+            mesh_min.push(param_status(site, "min_y", mesh_param(params, "min_y")));
+            StatusVal mesh_max = StatusVal::list();
+            mesh_max.push(param_status(site, "max_x", mesh_param(params, "max_x")));
+            mesh_max.push(param_status(site, "max_y", mesh_param(params, "max_y")));
+            StatusVal outdict = StatusVal::dict();
+            outdict.set("mesh_min", std::move(mesh_min));
+            outdict.set("mesh_max", std::move(mesh_max));
+            outdict.set("z_positions", matrix_status(z_mesh_->get_probed_matrix()));
+            gcmd.respond_raw("mesh_map_output " + py_json_dumps(outdict));
+        } else {
+            gcmd.respond_info("Bed has not been probed");
+        }
+        return ph::gc::Step::done();
+    }, false, std::string(kMapHelp));
+    // :287-289
+    gcode.register_command("BED_MESH_CLEAR", lbl::BedMeshCmdBEDMESHCLEAR, [this](ph::gc::GCodeCommand&) -> ph::gc::Step {
+        set_mesh(nullptr);
+        return ph::gc::Step::done();
+    }, false, std::string(kClearHelp));
+    // :290-303
+    gcode.register_command("BED_MESH_OFFSET", lbl::BedMeshCmdBEDMESHOFFSET, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        if (z_mesh_) {
+            std::array<std::optional<double>, 2> offsets{};
+            const char* axes[] = {"X", "Y"};
+            for (size_t i = 0; i < 2; i++) offsets[i] = get_float_opt(gcmd, axes[i]);
+            z_mesh_->set_mesh_offsets(offsets);
+            const std::optional<double> tool_offset = get_float_opt(gcmd, "ZFADE");
+            if (tool_offset) tool_offset_ = *tool_offset;
+            printer_.lookup_as<GCodeMove>("gcode_move")->reset_last_position();
+        } else {
+            gcmd.respond_info("No mesh loaded to offset");
+        }
+        return ph::gc::Step::done();
+    }, false, std::string(kOffsetHelp));
     // Register dump webhooks
     std::shared_ptr<WebHooks> webhooks = printer_.lookup_as<WebHooks>("webhooks");
     webhooks->register_endpoint("bed_mesh/dump_mesh", motion_empty_endpoint());
@@ -600,13 +658,14 @@ StatusVal point_status(const Point2& p) {
     return v;
 }
 
-// one value of a profile's mesh_params: the int, real or text of its read (PROFILE_OPTIONS, :9-13; save_profile copies the mesh's own params, :1756-1758)
-StatusVal param_status(const std::string& key, const PyVal& v) {
+// one value of a mesh_params (a profile's or a mesh's): the int, real or text of its read (PROFILE_OPTIONS, :9-13; save_profile copies the mesh's own
+// params, :1756-1758); site names the caller in the error
+StatusVal param_status(const char* site, const std::string& key, const PyVal& v) {
     switch (v.kind) {
         case PyVal::Kind::Int: return StatusVal::integer(v.i);
         case PyVal::Kind::Float: return StatusVal::real(v.f);
         case PyVal::Kind::Str: return StatusVal::str(v.s);
-        default: throw KcError("BedMesh.update_status: mesh_params '" + key + "' is not an int, a real or a text");
+        default: throw KcError(std::string(site) + ": mesh_params '" + key + "' is not an int, a real or a text");
     }
 }
 
@@ -615,7 +674,7 @@ StatusVal profiles_status(const std::vector<std::pair<std::string, ProfileManage
     StatusVal out = StatusVal::dict();
     for (const auto& [name, profile] : profiles) {
         StatusVal params = StatusVal::dict();
-        for (const auto& [key, value] : profile.mesh_params) params.set(key, param_status(key, value));
+        for (const auto& [key, value] : profile.mesh_params) params.set(key, param_status("BedMesh.update_status", key, value));
         StatusVal entry = StatusVal::dict();
         entry.set("points", matrix_status(profile.points));
         entry.set("mesh_params", std::move(params));
