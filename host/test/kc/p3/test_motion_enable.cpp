@@ -48,8 +48,6 @@ KC_TEST(motion_enable_constructor_rows) {   // F2a 4.4 listing T#3321-3326 (the 
   CHECK(reg.find("SET_STEPPER_ENABLE") != nullptr && reg.find("SET_STEPPER_ENABLE")->help.has_value());
   KC_CHECK_EQ(reg.find("SET_STEPPER_ENABLE")->help.value_or(""), std::string("Enable/disable individual stepper by name"));
   CHECK(en->has_get_status()); KC_CHECK_EQ(std::string(en->class_label()), std::string("PrinterStepperEnable"));
-  // the event handler is a shell of plan 3
-  KC_CHECK_EQ(what_of([&] { f.printer->send_event("gcode:request_restart"); }), std::string("PrinterStepperEnable._handle_request_restart: plan 3"));
 }
 
 KC_TEST(motion_enable_register_stepper_dedicated) {   // F2a 4.4: a dedicated pin gets its digital_out and its oid at connect
@@ -99,5 +97,4 @@ KC_TEST(motion_enable_no_pin_and_lookup_errors) {   // stepper_enable.py:27-31, 
   try { en->lookup_enable("nope"); } catch (const ConfigError&) { is_config_error = true; } catch (const std::exception&) {}
   CHECK(is_config_error);
   KC_CHECK_EQ(what_of([&] { en->lookup_enable("stepper_x").register_state_callback([](double, bool) {}); }), std::string());
-  KC_CHECK_EQ(what_of([&] { en->motor_off(); }), std::string("PrinterStepperEnable.motor_off: plan 3"));
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterStepperEnable, EnableTracking and StepperEnablePin (contract 4.17, N.3): extras/stepper_enable.py:11-135. The constructors, setup_enable_pin,
-// register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable and motor_disable are real (plan 3, MD.2); motor_off, the
-// event handler and the commands run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a
-// test names is public here.
+// register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable and motor_disable (plan 3, MD.2), motor_off, the
+// gcode:request_restart handler and get_status (plan 3, MD.3) are real; the commands run after the cut and are shells (D2). Private to host/src/kc/motion;
+// tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <functional>
 #include <map>
@@ -15,6 +15,7 @@
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/stepper_enable.h>
 #include "stepper_impl.h"
 
@@ -66,7 +67,8 @@ public:
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
     void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // stepper_enable.py:91-94
-    void motor_off();                                                     // shell (plan 3): stepper_enable.py:91-98
+    void motor_off() override;                                            // stepper_enable.py:91-98: walks order_, never the std::map (F2 0.6)
+    StatusVal get_status(double eventtime) override;                      // :111-114: {"steppers": {name: Bool}} in registration order
     EnableTracking& lookup_enable(const std::string& name) override;
     std::vector<std::string> get_steppers() const override;
 private:

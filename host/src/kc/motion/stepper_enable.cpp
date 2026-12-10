@@ -3,8 +3,12 @@
 #include "stepper_enable_impl.h"
 #include "motion_shell.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/reactor.h>
+#include <ph/kc/status.h>
+#include <ph/kc/units/toolhead.h>
 #include <memory>
 #include <string>
 #include <utility>
@@ -13,6 +17,7 @@ namespace ph::kc {
 
 namespace {
 
+constexpr double kDisableStallTime = 0.100;   // K/extras/stepper_enable.py:8 (DISABLE_STALL_TIME)
 constexpr const char* kSetStepperEnableHelp = "Enable/disable individual stepper by name";   // K/extras/stepper_enable.py:117
 
 }  // namespace
@@ -97,8 +102,8 @@ void EnableTrackingImpl::motor_disable(double print_time) {
 
 // K/extras/stepper_enable.py:79-90
 StepperEnableImpl::StepperEnableImpl(Printer& printer) : printer_(printer) {
-    printer_.register_event_handler("gcode:request_restart", lbl::PrinterStepperEnableHandleRequestRestart,
-                                    motion_shell_event(lbl::PrinterStepperEnableHandleRequestRestart, 3));
+    // :115-116: _handle_request_restart ignores its print_time and turns the motors off
+    printer_.register_event_handler("gcode:request_restart", lbl::PrinterStepperEnableHandleRequestRestart, [this](const EventArgs&) { motor_off(); });
     GCodeDispatch& gcode = printer_.gcode();
     gcode.register_command("M18", lbl::PrinterStepperEnableCmdM18, motion_shell_handler(lbl::PrinterStepperEnableCmdM18, 3));
     gcode.register_command("M84", lbl::PrinterStepperEnableCmdM18, motion_shell_handler(lbl::PrinterStepperEnableCmdM18, 3));
@@ -117,8 +122,26 @@ void StepperEnableImpl::register_stepper(Config& config, McuStepperImpl& mcu_ste
     enable_lines_[name] = std::make_unique<EnableTrackingImpl>(mcu_stepper, std::move(enable));
 }
 
-// K/extras/stepper_enable.py:91-98: runs after the cut (kinematics _motor_off, the idle timeout), a shell of plan 3
-void StepperEnableImpl::motor_off() { throw NotPortedError("PrinterStepperEnable.motor_off", 3); }
+// K/extras/stepper_enable.py:91-98: the enable lines in insertion order (order_), never the sorted std::map (F2 0.6)
+void StepperEnableImpl::motor_off() {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    toolhead->dwell(kDisableStallTime);
+    const double print_time = toolhead->get_last_move_time();
+    for (const std::string& name : order_) enable_lines_.at(name)->motor_disable(print_time);
+    EventArgs args;
+    args.values = {Value(print_time)};
+    printer_.send_event("stepper_enable:motor_off", args);
+    toolhead->dwell(kDisableStallTime);
+}
+
+// K/extras/stepper_enable.py:111-114: {'steppers': {name: is_motor_enabled()}} in the dict's (insertion) order
+StatusVal StepperEnableImpl::get_status(double) {
+    StatusVal steppers = StatusVal::dict();
+    for (const std::string& name : order_) steppers.set(name, StatusVal::boolean(enable_lines_.at(name)->is_motor_enabled()));
+    StatusVal status = StatusVal::dict();
+    status.set("steppers", std::move(steppers));
+    return status;
+}
 
 // K/extras/stepper_enable.py:128-132
 EnableTracking& StepperEnableImpl::lookup_enable(const std::string& name) {
