@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
-# cluster job and no compiler: every run is a --dry-run or uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines; the
-# shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
+# cluster job and no compiler: a run is a --dry-run, uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines or judge canned job
+# output (a filled G5-G7 stage: its job helper replaced, plan 3 contract Changes 149), reaches only the T0.12 stub stages of the real g5.sh-g7.sh,
+# or calls a gate function on canned text (gxt); the shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with
+# KC_GATE_TEST=1 only).
 # Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
@@ -430,21 +432,45 @@ gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported 
 # plan 3 T0.12 (contract 8.1, 8.4, 9 T0.12, Changes 7, 80): the stub scripts g5.sh, g6.sh and g7.sh of the REAL scripts directory. On a branch every
 # stage but paths and old is a partial note ("g<n> <stage> partial (needs the gate track) [ok]"), so the verdict is PASS (partial: <those stages>);
 # the merged tree accepts no partial, so stage 1 fails; a --dry-run off a branch passes every stage (the DRY line of each stub, F01).
-g5678_stubs() {  # gate partial-list
-	local g=$1 p=$2 s
-	OUT=$(KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 $GATE "$g" --track p4 --branch 2>&1); RC=$?
-	SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"
+# Changes 149: once the gate track fills a stage, the gate runs from a fixture scripts directory instead (<dir>): the real script with its job helper
+# gx_jt replaced by one that writes canned job output (and gx_branch_name pinned to s4-gate, so the run does not depend on the checked-out branch),
+# so the filled stage judges canned lines and no job runs; <lines> are the lines the filled stages must print.
+g5678_stubs() {  # gate partial-list [stub-stages dir lines]
+	local g=$1 p=$2 st=${3:-${2//,/}} d=${4:-} want=${5:-} s
+	OUT=$(env KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 ${d:+KC_GATE_SCRIPTS=$d} $GATE "$g" --track p4 --branch 2>&1); RC=$?
+	if [ -n "$d" ]; then SUF=$KSUF; else SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"; fi
 	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
-	for s in ${p//,/}; do
+	for s in $st; do
 		printf '%s\n' "$OUT" | grep -qxF "g${g#G} $s partial (needs the gate track) [ok]" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no stub line for $s"; }
 	done
+	while IFS= read -r s; do
+		[ -z "$s" ] || printf '%s\n' "$OUT" | grep -qxF "$s" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no line '$s'"; }
+	done <<< "$want"
 	OUT=$($GATE "$g" --track m --only 1 2>&1); RC=$?; SUF=
 	expect "$g --track m --only 1 over the stubs" "GATE $g: FAIL (inputs)" 1
-	OUT=$($GATE "$g" --dry-run 2>&1); RC=$?
+	OUT=$(env ${d:+KC_GATE_TEST=1 KC_GATE_SCRIPTS=$d} $GATE "$g" --dry-run 2>&1); RC=$?
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-g5678_stubs G5 "inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers"
+# G5 (G.2 filled stage 3 unit): the canned job lists p4t0_a, p4t0_b and p4run_c and runs the group p4t0 of the branch s4-gate (8.4)
+mkdir -p "$T/g5u"
+{
+	cat host/tools/kc_gate/g5.sh
+	cat <<'FIX'
+# test_gate.sh fixture (plan 3 contract Changes 149): the filled stages judge canned job output on the branch s4-gate; no job runs
+gx_branch_name() { echo s4-gate; }
+gx_jt() {
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
+	case $2 in
+		*-g5-unit) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$2.rc"
+}
+FIX
+} > "$T/g5u/g5.sh"
+g5678_stubs G5 "inputs, build, g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, pi, ckpt, run, compare, fuzz, sanitizers" \
+	"inputs build pi ckpt run compare fuzz sanitizers" "$T/g5u" "g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]"
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2211,4 +2237,33 @@ gxw "g5 canary" "m01:gcode_move:idle_timeout" gxv GX_CANARY
 gxw "g5 san ids" "m01 m17 m33" gxv GX_SAN_IDS
 gxw "g5 homes" "1" gxv GX_HOMES
 gxw "g5 need" "HO-B" gxv GX_NEED
+
+# plan 3 gate track G.2 (contract 8.2 row 3, 8.1, 3.7, 8.4; Changes 58): stage 3 unit of G5. The name check (the contract's own two examples), one
+# fixture per FAIL row of the group judge and of the unit judge, the partial note of a branch, and the dry stage on and off a branch.
+printf 'p4run_a\np4mva_move_p4run_x\nmove_calc\np4hom_b\n' > "$T/gxnames"
+gxw "names" "g5 unit names [FAIL: test p4mva_move_p4run_x: p4run_ inside the name]
+g5 unit names [FAIL: test move_calc: no track token at the start]" gx_check_names "$T/gxnames"
+gxw "group ok" "g5 unit p4run: 4 passed, 0 failed, 0 skipped [ok]" gx_judge_group p4run "group p4run rc=0 4 passed, 0 failed, 0 skipped" 4
+gxw "group skipped" "g5 unit p4mva [FAIL: unit p4mva: 3 passed, 0 failed, 1 skipped]" gx_judge_group p4mva "group p4mva rc=77 3 passed, 0 failed, 1 skipped" 4
+gxw "group count" "g5 unit p4mve [FAIL: unit p4mve: 5 passed but --list names 6]" gx_judge_group p4mve "group p4mve rc=0 5 passed, 0 failed, 0 skipped" 6
+gxw "group exit" "g5 unit p4run [FAIL: unit p4run: exit 1: 4 passed, 0 failed, 0 skipped]" gx_judge_group p4run "group p4run rc=1 4 passed, 0 failed, 0 skipped" 4
+gxw "group zero" "g5 unit p4run [FAIL: unit p4run: 0 passed, 0 failed, 0 skipped]" gx_judge_group p4run "group p4run rc=0 0 passed, 0 failed, 0 skipped" 0
+gxw "group missing" "g5 unit p4mod [FAIL: unit p4mod: no group line]" gx_judge_group p4mod "" 2
+# canned job output: the list (p4hom_d is a token of a later gate: name-checked, not counted), then the group lines
+printf 'list-begin\np4run_a\np4run_b\np4wrt_c\np4hom_d\nlist-end\ngroup p4run rc=0 2 passed, 0 failed, 0 skipped\ngroup p4wrt rc=0 1 passed, 0 failed, 0 skipped\n' > "$T/gx.unit"
+printf 'group p4run rc=0 2 passed, 0 failed, 0 skipped\n' > "$T/gx.nolist"
+printf 'list-begin\np4run_a\np4run_b\nmove_calc\nlist-end\ngroup p4run rc=0 2 passed, 0 failed, 0 skipped\n' > "$T/gx.badname"
+GXE='GX_GROUPS="p4run p4wrt"' gxw "unit ok" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]
+g5 unit p4wrt: 1 passed, 0 failed, 0 skipped [ok]
+g5 unit total: 3 tests in 2 groups [ok]" gx_judge_unit "$T/gx.unit" "p4run p4wrt" 1
+gxw "unit no list" "g5 unit [FAIL: no test list]" gx_judge_unit "$T/gx.nolist" "p4run" 1
+GXE='GX_GROUPS="p4run p4wrt"' gxw "unit total" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]
+g5 unit [FAIL: unit total: 2 of 3]" gx_judge_unit "$T/gx.unit" "p4run" 1   # only p4run judged while p4wrt_c is listed
+gxw "unit on a branch" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]" gx_judge_unit "$T/gx.unit" "p4run" 0
+gxw "unit bad name stops" "g5 unit names [FAIL: test move_calc: no track token at the start]" gx_judge_unit "$T/gx.badname" "p4run" 1   # no group line is judged
+gxw "unit partial" "partial note: g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta (cross-track stage not run on a branch) [ok]" gxb s4-gate gx_unit_partial
+out=$(GXD=1 gxt stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -e '--name zz-g5-unit-' && printf '%s\n' "$out" | command grep -q -e '--target kc_p4_tests' && ! printf '%s\n' "$out" | command grep -q 'FAIL' || die "gx unit dry: $out"; pass
+# off a branch (the merged tree accepts no partial): the unit partial is empty and the stage names EVERY token of GX_GROUPS, never the gx_branch_group subset
+gxw "unit partial off a branch" "" gx_unit_partial
+out=$(GXD=1 gxt stage_G5_unit 2>&1); for t in p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta; do printf '%s\n' "$out" | command grep -q -e "\b$t\b" || die "gx unit dry off a branch: no $t in: $out"; done; pass
 echo "gate tests: ok ($n checks)"

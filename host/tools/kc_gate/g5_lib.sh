@@ -20,6 +20,7 @@
 
 GX_CL=/shared/home/hpc/ratos-esp/kc
 GX_PROGRAMS=1000   # the fuzz program count of contract 5.6
+GX_TOKENS="p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom p4msh"   # the twelve test-name tokens of contract 3.7 (without "_")
 
 # gx_set <n>: GX_N, GX_TAG (g<n>), then the table of the gate (g<n>_tab of g<n>.sh)
 gx_set() {
@@ -180,4 +181,134 @@ gx_sobj() {
 		fi
 	done
 	echo "$GX_SOBJ"
+}
+
+# ---- (c) stage 3: unit (contract 8.2 row 3, 3.7, 8.4; Changes 58) ----
+# gx_check_names <listfile>: one name per line. A name starts with exactly one "<token>_" of GX_TOKENS and holds none of them anywhere else (the
+# registry filter is a substring match, contract 3.7; the inside check reads the name minus its first character). One FAIL line per bad name (the
+# first inside token in the order of GX_TOKENS); returns 1 then.
+gx_check_names() {
+	local name t start bad=0
+	while IFS= read -r name; do
+		[ -n "$name" ] || continue
+		start=
+		for t in $GX_TOKENS; do
+			case $name in "${t}_"*) start=$t; break ;; esac
+		done
+		if [ -z "$start" ]; then
+			echo "${GX_TAG} unit names [FAIL: test $name: no track token at the start]"
+			bad=1
+			continue
+		fi
+		for t in $GX_TOKENS; do
+			case ${name#?} in
+				*"${t}_"*) echo "${GX_TAG} unit names [FAIL: test $name: ${t}_ inside the name]"; bad=1; break ;;
+			esac
+		done
+	done < "$1"
+	return $bad
+}
+
+# gx_group_n <group line>: the number of passed tests of "group <t> rc=<n> <p> passed, ..."; prints nothing for a line without one
+gx_group_n() { printf '%s\n' "$1" | sed -n 's/^group [^ ]* rc=[0-9]* \([0-9][0-9]*\) passed,.*$/\1/p' | head -n 1; }
+
+# gx_judge_group <token> <group line> <number of listed names of the token>: the pass line, or the FAIL of contract 8.2 row 3 (returns 1). A group
+# passes only with exit 0 and the last line "<n> passed, 0 failed, 0 skipped", n > 0 and equal to the listed names (exit 77 is a failure).
+gx_judge_group() {
+	local t=$1 gl=$2 want=$3 rest rc last p
+	case $gl in
+		*" rc="*) ;;
+		*) echo "${GX_TAG} unit $t [FAIL: unit $t: no group line]"; return 1 ;;
+	esac
+	rest=${gl#*rc=}
+	rc=${rest%% *}
+	last=${rest#"$rc"}
+	last=${last# }
+	if printf '%s\n' "$last" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then
+		if [ "$rc" != 0 ]; then
+			echo "${GX_TAG} unit $t [FAIL: unit $t: exit $rc: $last]"
+			return 1
+		fi
+		p=$(gx_group_n "$gl")
+		if [ "$p" != "$want" ]; then
+			echo "${GX_TAG} unit $t [FAIL: unit $t: $p passed but --list names $want]"
+			return 1
+		fi
+		echo "${GX_TAG} unit $t: $last [ok]"
+		return 0
+	fi
+	echo "${GX_TAG} unit $t [FAIL: unit $t: $last]"
+	return 1
+}
+
+# gx_judge_unit <lines file> "<tokens judged>" <full 0|1>: the list between list-begin and list-end (distinct names, sort -u) is name-checked first
+# (every name, against all twelve tokens; a bad name stops the judge), then one gx_judge_group per judged token. With <full> 1 (the merged tree) the
+# total line follows when every group passed: T counts only the listed names that start with a token of GX_GROUPS (Changes 58: the executable also
+# holds the tests of the later gates, which are name-checked and not counted here). Returns 1 after any FAIL line.
+gx_judge_unit() {
+	local f=$1 toks=$2 full=$3 names t gl n p sum=0 total=0 k=0 fails=0
+	if ! grep -qx 'list-begin' "$f" 2> /dev/null || ! grep -qx 'list-end' "$f" 2> /dev/null; then
+		echo "${GX_TAG} unit [FAIL: no test list]"
+		return 1
+	fi
+	names=$(gx_sec "$f" list | sed '/^$/d' | LC_ALL=C sort -u)
+	printf '%s\n' "$names" | gx_check_names /dev/stdin || return 1
+	for t in $GX_GROUPS; do
+		n=$(printf '%s\n' "$names" | grep -c "^${t}_")
+		total=$((total + n))
+	done
+	for t in $toks; do
+		k=$((k + 1))
+		gl=$(grep "^group $t rc=" "$f" | tail -n 1)
+		n=$(printf '%s\n' "$names" | grep -c "^${t}_")
+		if gx_judge_group "$t" "$gl" "$n"; then
+			p=$(gx_group_n "$gl")
+			sum=$((sum + p))
+		else
+			fails=1
+		fi
+	done
+	[ "$fails" = 0 ] || return 1
+	[ "$full" = 1 ] || return 0   # a branch judges its own groups only: no total
+	if [ "$sum" -eq "$total" ]; then
+		echo "${GX_TAG} unit total: $total tests in $k groups [ok]"
+		return 0
+	fi
+	echo "${GX_TAG} unit [FAIL: unit total: $sum of $total]"
+	return 1
+}
+
+# gx_unit_partial: nothing (and 0) unless BRANCH is 1. On a branch the partial note "<tag> unit needs <tokens>" for the tokens of GX_GROUPS that are
+# not in the branch's gx_branch_group (8.4: other groups are partial on a branch whatever the history holds); nothing when there are none.
+gx_unit_partial() {
+	local own t miss=""
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	own=$(gx_branch_group "$(gx_branch_name)") || return 0
+	for t in $GX_GROUPS; do
+		case " $own " in *" $t "*) ;; *) miss="$miss${miss:+ }$t" ;; esac
+	done
+	[ -n "$miss" ] || return 0
+	kc_partial "${GX_TAG} unit needs $miss"
+}
+
+# gx_unit: the body of stage 3 of G5, G6 and G7. One job ${GP}<tag>-unit on jogewindows (target kc_p4_tests): the --list between list-begin and
+# list-end, then one "group <t> rc=<exit> <last line>" per token. Off a branch the tokens are every token of GX_GROUPS and the total is judged; on a
+# branch only the gx_branch_group tokens run (every listed name is still checked) and gx_unit_partial follows. Under DRY it only prints the command.
+gx_unit() {
+	local name=${GP}${GX_TAG}-unit toks full run
+	gx_plan || return 0
+	if [ "${BRANCH:-0}" = 1 ]; then
+		toks=$GX_OWN
+		full=0
+	else
+		toks=$GX_GROUPS
+		full=1
+	fi
+	run="./kc_p4_tests --list > $GX_TAG.list; echo list-begin; cat $GX_TAG.list; echo list-end; for t in $toks; do ./kc_p4_tests \${t}_ > $GX_TAG.\$t.out 2>&1; echo \"group \$t rc=\$? \$(tail -n 1 $GX_TAG.\$t.out)\"; done"
+	gx_jt jogewindows "$name" "kc_p4_tests" "$run"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran unit "$name" || return 0
+	gx_judge_unit "$LOG/$name.lines" "$toks" "$full" || return 0
+	gx_unit_partial
+	return 0
 }
