@@ -35,7 +35,7 @@ public:
     double max_z_velocity() const { return max_z_velocity_; }
     double max_z_accel() const { return max_z_accel_; }
 
-    // ---- plan 3 (contract 4.17; mvk, the two home functions hom in kinematics_home.cpp): calc_position, set_position, note_z_not_homed and get_status are real (mvk MK.7); the others are NotPortedError("CartKinematics.<fn>", 3) stubs of T0.7 ----
+    // ---- plan 3 (contract 4.17; mvk, the two home functions hom in kinematics_home.cpp): calc_position, set_position, note_z_not_homed and get_status are real (mvk MK.7), check_move is real (mvk MK.8); the home functions are NotPortedError("CartKinematics.<fn>", 3) stubs of T0.7 ----
     std::vector<double> calc_position(const std::map<std::string, double>& stepper_positions) const;   // cartesian.py:54-60, three elements
     void set_position(const std::vector<double>& newpos, const std::vector<int>& homing_axes);          // :67-75 (mvk)
     void note_z_not_homed();                                                                            // :76-78 (mvk)
@@ -51,6 +51,8 @@ private:
     double max_z_velocity_ = 0.;
     double max_z_accel_ = 0.;
     std::vector<std::pair<double, double>> limits_ = {{1.0, -1.0}, {1.0, -1.0}, {1.0, -1.0}};   // cartesian.py:51; _motor_off resets it (:99-100)
+
+    void check_endstops(Move& move) const;   // _check_endstops (cartesian.py:101-109): only the axes the move changes
 };
 
 }  // namespace ph::kc

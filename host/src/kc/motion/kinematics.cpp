@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CartKinematics (contract 6.2, N.8): K/kinematics/cartesian.py:11-53. See kinematics_impl.h.
 #include "kinematics_impl.h"
+#include "move.h"
 #include "toolhead_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/pynum.h>
+#include <cmath>
 #include <map>
 #include <string>
 #include <utility>
@@ -68,8 +71,30 @@ void CartKinematics::set_position(const std::vector<double>& newpos, const std::
 // K/kinematics/cartesian.py:76-78: helper for Safe Z Home
 void CartKinematics::note_z_not_homed() { limits_[2] = {1.0, -1.0}; }
 
-// K/kinematics/cartesian.py:101-123
-void CartKinematics::check_move(Move&) { throw NotPortedError("CartKinematics.check_move", 3); }
+// K/kinematics/cartesian.py:101-109: `if move.axes_d[i]` is a test against zero (a NaN is true, as `!= 0.` is); move_error builds the text, this throws it
+void CartKinematics::check_endstops(Move& move) const {
+    const std::vector<double>& end_pos = move.end_pos;
+    for (size_t i = 0; i < 3; i++) {
+        if (move.axes_d[i] != 0. && (end_pos[i] < limits_[i].first || end_pos[i] > limits_[i].second)) {
+            if (limits_[i].first > limits_[i].second) throw move.move_error("Must home axis first");
+            throw move.move_error();
+        }
+    }
+}
+
+// K/kinematics/cartesian.py:110-123
+void CartKinematics::check_move(Move& move) {
+    const double xpos = move.end_pos[0], ypos = move.end_pos[1];
+    if (xpos < limits_[0].first || xpos > limits_[0].second || ypos < limits_[1].first || ypos > limits_[1].second) check_endstops(move);
+    if (move.axes_d[2] == 0.) {
+        // Normal XY move - use defaults
+        return;
+    }
+    // Move with Z - update velocity and accel for slower Z axis
+    check_endstops(move);
+    const double z_ratio = pynum::py_div(move.move_d, std::fabs(move.axes_d[2]));
+    move.limit_speed(max_z_velocity_ * z_ratio, max_z_accel_ * z_ratio);
+}
 
 // K/kinematics/cartesian.py:124-130: homed_axes holds the letters of the axes whose limits pair has l <= h, in x, y, z order; the two coords keep e as a real
 StatusVal CartKinematics::get_status(double) const {
