@@ -266,8 +266,25 @@ std::string ToolHeadImpl::get_extruder_name() { return extruder_->get_name(); }
 // K/toolhead.py:468-471
 void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("ToolHead.limit_next_junction_speed", 3); }
 
-// K/toolhead.py:569-582
-StatusVal ToolHeadImpl::get_status(double) { throw NotPortedError("ToolHead.get_status", 3); }
+// K/toolhead.py:569-582: res = dict(self.kin.get_status(eventtime)); res.update({...})
+StatusVal ToolHeadImpl::get_status(double eventtime) { return status_with(kin_->get_status(eventtime), eventtime); }
+
+// K/toolhead.py:570-581: the nine keys in update() order; set() keeps the place of a key the kinematics already hold, as dict.update does
+StatusVal ToolHeadImpl::status_with(StatusVal kin_status, double eventtime) const {
+    const double print_time = print_time_;
+    const double estimated_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    StatusVal res = std::move(kin_status);
+    res.set("print_time", StatusVal::real(print_time))
+        .set("stalls", StatusVal::integer(print_stall_))
+        .set("estimated_print_time", StatusVal::real(estimated_print_time))
+        .set("extruder", StatusVal::str(extruder_->get_name()))
+        .set("position", StatusVal::coord(commanded_pos_[0], commanded_pos_[1], commanded_pos_[2], commanded_pos_[3]))
+        .set("max_velocity", StatusVal::real(max_velocity_))
+        .set("max_accel", StatusVal::real(max_accel_))
+        .set("minimum_cruise_ratio", StatusVal::real(min_cruise_ratio_))
+        .set("square_corner_velocity", StatusVal::real(square_corner_velocity_));
+    return res;
+}
 
 // K/toolhead.py:317-326
 void ToolHeadImpl::advance_move_time(double next_print_time) {

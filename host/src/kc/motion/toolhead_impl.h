@@ -116,7 +116,8 @@ public:
     std::vector<double> get_commanded_pos() const override;                             // the attribute toolhead.commanded_pos
     std::string get_extruder_name() override;                                           // toolhead.get_extruder().get_name()
     void limit_next_junction_speed(double speed);                                       // :468-471
-    StatusVal get_status(double eventtime) override;                                    // :569-582
+    StatusVal get_status(double eventtime) override;                                    // :569-582: status_with(kin_->get_status(eventtime), eventtime)
+    StatusVal status_with(StatusVal kin_status, double eventtime) const;                // :571-582: the toolhead's nine keys set on the kinematics' dict (Changes 28)
 
     // ---- MoveTransform (and ToolHead::get_position: one override serves both) ----
     std::vector<double> get_position() override;                                        // toolhead.py:458-459: the commanded position
