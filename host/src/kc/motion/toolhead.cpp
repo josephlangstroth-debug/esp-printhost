@@ -74,7 +74,7 @@ ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer)
     // input pause tracking
     can_pause_ = !all_mcus_[0]->is_fileoutput();
     // flush tracking
-    flush_timer_ = printer.register_timer(lbl::ToolHeadFlushHandler, motion_shell_timer(lbl::ToolHeadFlushHandler, 3), kNever);
+    flush_timer_ = printer.register_timer(lbl::ToolHeadFlushHandler, [this](double t) { return flush_handler(t); }, kNever);
     // the trapq is a member; the dummy extruder stands in until PrinterExtruder takes its place
     dummy_extruder_ = std::make_unique<DummyExtruder>();
     extruder_ = dummy_extruder_.get();
@@ -212,10 +212,21 @@ void toolhead_add_printer_objects(Printer& printer, Config& config) {
 // ---- plan 3 (contract 4.11, 4.17; mva): NotPortedError stubs of T0.7 ----
 
 // K/toolhead.py:491-494
-void ToolHeadImpl::dwell(double) { throw NotPortedError("ToolHead.dwell", 3); }
+void ToolHeadImpl::dwell(double delay) {
+    const double next_print_time = get_last_move_time() + pynum::py_max(0., delay);
+    advance_move_time(next_print_time);
+    check_pause();
+}
 
-// K/toolhead.py:495-502
-void ToolHeadImpl::wait_moves() { throw NotPortedError("ToolHead.wait_moves", 3); }
+// K/toolhead.py:495-502: file output never pauses (can_pause_ is false), so the loop's only reachable exit is the break
+void ToolHeadImpl::wait_moves() {
+    flush_lookahead();
+    const double eventtime = printer_.reactor().monotonic();
+    while (special_queuing_state_.empty() || print_time_ >= all_mcus_[0]->estimated_print_time(eventtime)) {
+        if (!can_pause_) break;
+        throw NotPortedError("ToolHead.wait_moves: pause", 5);   // reactor.pause(eventtime + 0.100): live input only (contract Changes 31)
+    }
+}
 
 // K/toolhead.py:460-467
 void ToolHeadImpl::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("ToolHead.set_position", 3); }
@@ -227,40 +238,147 @@ void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>&, double
 void ToolHeadImpl::drip_move(const std::vector<double>&, double, std::shared_ptr<Completion>) { throw NotPortedError("ToolHead.drip_move", 3); }
 
 // K/toolhead.py:606-612
-void ToolHeadImpl::note_mcu_movequeue_activity(double, bool) { throw NotPortedError("ToolHead.note_mcu_movequeue_activity", 3); }
+void ToolHeadImpl::note_mcu_movequeue_activity(double mq_time, bool set_step_gen_time) {
+    need_flush_time_ = pynum::py_max(need_flush_time_, mq_time);
+    if (set_step_gen_time) step_gen_time_ = pynum::py_max(step_gen_time_, mq_time);
+    if (do_kick_flush_timer_) {
+        do_kick_flush_timer_ = false;
+        printer_.update_timer(flush_timer_, kNow);
+    }
+}
 
 // K/toolhead.py:565-568
-ToolHead::BusyInfo ToolHeadImpl::check_busy(double) { throw NotPortedError("ToolHead.check_busy", 3); }
+ToolHead::BusyInfo ToolHeadImpl::check_busy(double eventtime) {
+    const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    const bool lookahead_empty = lookahead_.empty();
+    return BusyInfo{print_time_, est_print_time, lookahead_empty};
+}
 
 // the attribute toolhead.print_time
-double ToolHeadImpl::get_print_time() const { throw NotPortedError("ToolHead.get_print_time", 3); }
+double ToolHeadImpl::get_print_time() const { return print_time_; }
 
 // the attribute toolhead.commanded_pos
-std::vector<double> ToolHeadImpl::get_commanded_pos() const { throw NotPortedError("ToolHead.get_commanded_pos", 3); }
+std::vector<double> ToolHeadImpl::get_commanded_pos() const { return commanded_pos_; }
 
 // toolhead.get_extruder().get_name()
-std::string ToolHeadImpl::get_extruder_name() { throw NotPortedError("ToolHead.get_extruder_name", 3); }
+std::string ToolHeadImpl::get_extruder_name() { return extruder_->get_name(); }
 
 // K/toolhead.py:468-471
 void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("ToolHead.limit_next_junction_speed", 3); }
 
-// K/toolhead.py:569-582
-StatusVal ToolHeadImpl::get_status(double) { throw NotPortedError("ToolHead.get_status", 3); }
+// K/toolhead.py:569-582: res = dict(self.kin.get_status(eventtime)); res.update({...})
+StatusVal ToolHeadImpl::get_status(double eventtime) { return status_with(kin_->get_status(eventtime), eventtime); }
+
+// K/toolhead.py:570-581: the nine keys in update() order; set() keeps the place of a key the kinematics already hold, as dict.update does
+StatusVal ToolHeadImpl::status_with(StatusVal kin_status, double eventtime) const {
+    const double print_time = print_time_;
+    const double estimated_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    StatusVal res = std::move(kin_status);
+    res.set("print_time", StatusVal::real(print_time))
+        .set("stalls", StatusVal::integer(print_stall_))
+        .set("estimated_print_time", StatusVal::real(estimated_print_time))
+        .set("extruder", StatusVal::str(extruder_->get_name()))
+        .set("position", StatusVal::coord(commanded_pos_[0], commanded_pos_[1], commanded_pos_[2], commanded_pos_[3]))
+        .set("max_velocity", StatusVal::real(max_velocity_))
+        .set("max_accel", StatusVal::real(max_accel_))
+        .set("minimum_cruise_ratio", StatusVal::real(min_cruise_ratio_))
+        .set("square_corner_velocity", StatusVal::real(square_corner_velocity_));
+    return res;
+}
 
 // K/toolhead.py:317-326
-void ToolHeadImpl::advance_move_time(double) { throw NotPortedError("ToolHead._advance_move_time", 3); }
+void ToolHeadImpl::advance_move_time(double next_print_time) {
+    const double pt_delay = kin_flush_delay_ + STEPCOMPRESS_FLUSH_TIME;
+    double flush_time = pynum::py_max(last_flush_time_, print_time_ - pt_delay);
+    print_time_ = pynum::py_max(print_time_, next_print_time);
+    const double want_flush_time = pynum::py_max(flush_time, print_time_ - pt_delay);
+    while (true) {
+        flush_time = pynum::py_min(flush_time + MOVE_BATCH_TIME, want_flush_time);
+        advance_flush_time(flush_time);
+        if (flush_time >= want_flush_time) break;
+    }
+}
 
 // K/toolhead.py:337-366
 void ToolHeadImpl::process_moves(const std::vector<Move*>&) { throw NotPortedError("ToolHead._process_moves", 3); }
 
 // K/toolhead.py:385-416
-void ToolHeadImpl::check_pause() { throw NotPortedError("ToolHead._check_pause", 3); }
+void ToolHeadImpl::check_pause() {
+    const double eventtime = printer_.reactor().monotonic();
+    const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    const double buffer_time = print_time_ - est_print_time;
+    if (!special_queuing_state_.empty()) {
+        if (check_stall_time_ != 0.) {   // `if self.check_stall_time:`
+            // was in "NeedPrime" state and got there from idle input
+            if (est_print_time < check_stall_time_) print_stall_ += 1;
+            check_stall_time_ = 0.;
+        }
+        // transition from "NeedPrime"/"Priming" state to "Priming" state
+        special_queuing_state_ = "Priming";
+        need_check_pause_ = -1.;
+        if (!priming_timer_) priming_timer_ = printer_.register_timer(lbl::ToolHeadPrimingHandler, [this](double t) { return priming_handler(t); });
+        const double wtime = eventtime + pynum::py_max(0.100, buffer_time - BUFFER_TIME_LOW);
+        printer_.update_timer(priming_timer_, wtime);
+    }
+    // check if there are lots of queued moves and pause if so
+    while (true) {
+        const double pause_time = buffer_time - BUFFER_TIME_HIGH;
+        if (pause_time <= 0.) break;
+        if (!can_pause_) {
+            need_check_pause_ = kNever;
+            return;
+        }
+        throw NotPortedError("ToolHead._check_pause: pause", 5);   // reactor.pause(eventtime + min(1., pause_time)): live input only (contract Changes 31)
+    }
+    // in main state - defer pause checking until needed
+    if (special_queuing_state_.empty()) need_check_pause_ = est_print_time + BUFFER_TIME_HIGH + 0.100;
+}
 
 // K/toolhead.py:417-427
-double ToolHeadImpl::priming_handler(double) { throw NotPortedError("ToolHead._priming_handler", 3); }
+double ToolHeadImpl::priming_handler(double) {
+    const TimerPtr keep = priming_timer_;   // the timer owns this callable: keep it alive while the member is reset
+    printer_.unregister_timer(priming_timer_);
+    priming_timer_ = nullptr;
+    try {
+        if (special_queuing_state_ == "Priming") {
+            flush_lookahead();
+            check_stall_time_ = print_time_;
+        }
+    } catch (const NotPortedError&) {
+        throw;
+    } catch (const std::exception&) {
+        printer_.invoke_shutdown("Exception in priming_handler");
+    }
+    return kNever;
+}
 
 // K/toolhead.py:428-456
-double ToolHeadImpl::flush_handler(double) { throw NotPortedError("ToolHead._flush_handler", 3); }
+double ToolHeadImpl::flush_handler(double eventtime) {
+    try {
+        const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+        if (special_queuing_state_.empty()) {
+            // in "main" state: a placeholder until MA.9 ports :431-441 (contract Changes 128)
+            throw NotPortedError("ToolHead._flush_handler: main state", 3);
+        }
+        // in "NeedPrime"/"Priming" state - flush queues if needed
+        for (;;) {
+            const double end_flush = need_flush_time_ + BGFLUSH_EXTRA_TIME;
+            if (last_flush_time_ >= end_flush) {
+                do_kick_flush_timer_ = true;
+                return kNever;
+            }
+            const double buffer_time = last_flush_time_ - est_print_time;
+            if (buffer_time > BGFLUSH_LOW_TIME) return eventtime + buffer_time - BGFLUSH_LOW_TIME;
+            const double ftime = est_print_time + BGFLUSH_LOW_TIME + BGFLUSH_BATCH_TIME;
+            advance_flush_time(pynum::py_min(end_flush, ftime));
+        }
+    } catch (const NotPortedError&) {
+        throw;
+    } catch (const std::exception&) {
+        printer_.invoke_shutdown("Exception in flush_handler");
+    }
+    return kNever;
+}
 
 // K/toolhead.py:509-523
 void ToolHeadImpl::update_drip_move_time(double) { throw NotPortedError("ToolHead._update_drip_move_time", 3); }

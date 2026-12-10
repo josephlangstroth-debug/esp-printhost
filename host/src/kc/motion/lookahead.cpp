@@ -14,6 +14,7 @@ void LookAheadQueue::reset() { throw NotPortedError("LookAheadQueue.reset", 3); 
 // K/toolhead.py:183-191
 void LookAheadQueue::add_move(std::unique_ptr<Move, MoveDelete>) { throw NotPortedError("LookAheadQueue.add_move", 3); }
 
-bool LookAheadQueue::empty() const { throw NotPortedError("LookAheadQueue.empty", 3); }
+// `not self.lookahead.queue` (toolhead.py:567)
+bool LookAheadQueue::empty() const { return queue_.empty(); }
 
 }  // namespace ph::kc

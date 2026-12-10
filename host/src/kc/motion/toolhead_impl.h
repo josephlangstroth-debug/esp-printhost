@@ -116,7 +116,8 @@ public:
     std::vector<double> get_commanded_pos() const override;                             // the attribute toolhead.commanded_pos
     std::string get_extruder_name() override;                                           // toolhead.get_extruder().get_name()
     void limit_next_junction_speed(double speed);                                       // :468-471
-    StatusVal get_status(double eventtime) override;                                    // :569-582
+    StatusVal get_status(double eventtime) override;                                    // :569-582: status_with(kin_->get_status(eventtime), eventtime)
+    StatusVal status_with(StatusVal kin_status, double eventtime) const;                // :571-582: the toolhead's nine keys set on the kinematics' dict (Changes 28)
 
     // ---- MoveTransform (and ToolHead::get_position: one override serves both) ----
     std::vector<double> get_position() override;                                        // toolhead.py:458-459: the commanded position
@@ -142,6 +143,17 @@ public:
     std::pair<double, double> get_max_velocity() const { return {max_velocity_, max_accel_}; }   // :613-614: (max_velocity, max_accel)
     MotionExtruder& get_extruder() { return *extruder_; }                               // :506-507
     void set_extruder(MotionExtruder& extruder, double extrude_pos);                    // :503-505: stores the extruder and sets commanded_pos[3]
+    // the flush chain's state (contract 4.17, Changes 28; mva MA.1)
+    double need_check_pause() const { return need_check_pause_; }
+    double check_stall_time() const { return check_stall_time_; }
+    int print_stall() const { return print_stall_; }
+    double last_flush_time() const { return last_flush_time_; }
+    double min_restart_time() const { return min_restart_time_; }
+    double need_flush_time() const { return need_flush_time_; }
+    double step_gen_time() const { return step_gen_time_; }
+    bool do_kick_flush_timer() const { return do_kick_flush_timer_; }
+    const TimerPtr& flush_timer() const { return flush_timer_; }
+    const TimerPtr& priming_timer() const { return priming_timer_; }
 
 private:
     Printer& printer_;
@@ -161,6 +173,7 @@ private:
     double print_time_ = 0.;
     std::string special_queuing_state_ = "NeedPrime";
     TimerPtr flush_timer_;
+    TimerPtr priming_timer_;                         // null until the first priming (MA.3 registers and resets it)
     bool do_kick_flush_timer_ = true;
     double last_flush_time_ = 0.;
     double min_restart_time_ = 0.;
