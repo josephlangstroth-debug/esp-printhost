@@ -73,6 +73,12 @@ private:                                   // private members only: the interfac
     void row_take(const std::string& cmd);                          // E row `unregister` with the label remembered for cmd (null: none); remembers it for the next put
     void row_put(const std::string& cmd);                           // E row `register` with the label of the most recent take, whatever the names (null: none)
     void on_listener(const char* op, const std::string& name);      // the A7 listener (4.16)
+    // the counted line of the loop (contract 4.4, D20): valid from begin_line until end_line uses it up
+    struct Token { bool valid = false; int64_t i = 0; std::string cmd; };
+    Token begin_line(const ph::gc::GCodeCommand& gcmd);             // the cost charge, then GLINE i = gline++ (hooks.py _begin)
+    void end_line(Token& tok);                                      // the S record of a valid token, once (hooks.py _end)
+    void handle_command_error(Token& tok, const std::string& text, bool need_ack);   // gcode.py:211-215
+    void respond_error(const std::string& msg);                     // gcode.py:244-251 (_respond_error; is_fileinput)
     Printer& printer_;
     std::unique_ptr<ph::gc::RuntimeHost> host_;                      // declared before runtime_: the runtime keeps a reference to it
     std::unique_ptr<ph::gc::GCodeRuntime> runtime_;
@@ -83,6 +89,7 @@ private:                                   // private members only: the interfac
     std::map<std::string, const char*> labels_;   // cmd -> the label of the handler now registered
     std::map<std::string, const char*> fixed_;    // set_name_label
     const char* taken_label_ = nullptr;    // the label the most recent take remembered (null: none), used up by the next put whatever its name
+    std::shared_ptr<Mutex> mutex_;         // gcode.py:100 self.mutex = reactor.mutex(), made in the constructor; get_mutex() hands it out
 };
 class GCodeIo : public Module {            // registry name "gcode_io"; the fd, chunking and the EOF restart are the run track's (contract 4.4)
 public:
@@ -92,5 +99,15 @@ public:
     void process_data(double eventtime);                     // GCodeIO._process_data: the fd callback; public so a unit test drives it
     bool is_processing_data() const;
     size_t pending_count() const;                            // len(pending_commands) of the current list
+private:                                   // private members only: the interface above is frozen
+    void handle_ready();                   // gcode.py:391-395: ready_ = true; register the feed when StartArgs::read_gcode is set and none is registered
+    void handle_shutdown();                // gcode.py:402-408: only while ready_: clear it, request_exit("error_exit") (is_fileinput is always true in kc)
+    void register_feed();                  // reactor.register_fd(StartArgs::gcode_fd, process_data)
+    Printer& printer_;
+    Reactor::FdHandlePtr fd_handle_;       // null while the feed is not registered
+    std::string partial_input_;            // the unterminated tail of the reads so far
+    std::vector<std::string> pending_commands_;
+    bool is_processing_data_ = false;
+    bool ready_ = false;                   // GCodeIO.is_printer_ready (its own flag, not the dispatcher's)
 };
 }

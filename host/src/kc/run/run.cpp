@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // run_config_phase (contract 4.14 and Changes entry 12): PC only. Load and classify the configuration, run the start sequence of a Printer over a virtual
-// clock until the config_end row, then write the channel files of contract 5 into the output directory.
+// clock until the config_end row, then write the channel files of contract 5 into the output directory. The front half (dictionary checks, load,
+// classify) is run_front of run_common.h, shared with run_scenario.
 #include <ph/kc/run.h>
 
 #include <cstdio>
 #include <functional>
 #include <memory>
-#include <set>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "run_common.h"
 #include "ph/cfg/loader.h"
-#include "ph/cfg/modules.h"
-#include "ph/cfg/policy.h"
 #include <ph/kc/chan_cfg.h>
 #include <ph/kc/chan_json.h>
 #include <ph/kc/chan_m.h>
@@ -30,53 +28,6 @@ namespace ph::kc {
 
 namespace {
 
-struct FileCloser {
-    void operator()(std::FILE* f) const { if (f) std::fclose(f); }
-};
-using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
-
-// Opens <dir>/<name> for writing and calls fn on it. An unopenable file, a writer that throws std::runtime_error and a write error all give false
-// (with a line in report.diags).
-bool write_file(const std::string& dir, const char* name, const std::function<void(std::FILE*)>& fn, RunReport& report) {
-    std::string path = dir + "/" + name;
-    FilePtr f(std::fopen(path.c_str(), "wb"));
-    if (!f) {
-        report.diags.push_back("cannot open " + path + " for writing");
-        return false;
-    }
-    try {
-        fn(f.get());
-    } catch (const std::runtime_error& e) {
-        report.diags.push_back(path + ": " + e.what());
-        return false;
-    }
-    if (std::fflush(f.get()) != 0 || std::ferror(f.get())) {
-        report.diags.push_back("write error on " + path);
-        return false;
-    }
-    return true;
-}
-
-// the dictionary key of a sink: "" for the MCU named mcu (the main one), else the sink's own name (Changes entry 12)
-std::string dictionary_key(const std::string& mcu_name) { return mcu_name == "mcu" ? std::string() : mcu_name; }
-
-// the dictionary keys the MCU sections of a config give: [mcu] -> "", [mcu <name>] -> dictionary_key(<name>) (McuModel::name(), mcu.py:554-556: the section
-// name without its "mcu " prefix)
-std::set<std::string> mcu_dictionary_keys(const ph::cfg::ConfigStore& store) {
-    std::set<std::string> keys;
-    for (const ph::cfg::SectionRec& sec : store.sections()) {
-        std::string_view n = store.name_of(sec);
-        if (n == "mcu")
-            keys.insert(std::string());
-        else if (n.rfind("mcu ", 0) == 0)
-            keys.insert(dictionary_key(std::string(n.substr(4))));
-    }
-    return keys;
-}
-
-// a dictionary key as the config names its MCU: "mcu" for the main one
-std::string key_label(const std::string& key) { return key.empty() ? std::string("mcu") : key; }
-
 // meta.json (contract 4.14): compact separators, one line
 std::string meta_text(const RunOptions& opt, bool config_done, bool startable, const RunReport& r) {
     std::string s = "{\"scenario\":";
@@ -90,49 +41,9 @@ std::string meta_text(const RunOptions& opt, bool config_done, bool startable, c
 }  // namespace
 
 int run_config_phase(const RunOptions& opt, HostEnv& env, const FactoryTable& table, RunReport& report) {
-    // a dictionary that does not load is a usage error, found before anything runs
-    for (const auto& kv : opt.dictionary_json) {
-        Dictionary probe;
-        std::string err;
-        if (!probe.load_json(kv.second, &err)) {
-            report.diags.push_back("dictionary '" + key_label(kv.first) + "': " + err);
-            return 2;
-        }
-    }
-
-    ph::cfg::Loaded loaded = ph::cfg::load_main_config(env.vfs(), "/home/pi/printer_data/config/printer.cfg");
-
-    // a dictionary key must name an MCU section of the config ("" the section [mcu], else [mcu <key>]): a usage error with one diagnostic line, never silently
-    // ignored. Found before the load diagnostics are added and before anything runs; a config that did not load is exit 3's business.
-    if (loaded.report.loaded()) {
-        const std::set<std::string> mcu_keys = mcu_dictionary_keys(*loaded.config);
-        for (const auto& kv : opt.dictionary_json) {
-            if (mcu_keys.count(kv.first)) continue;
-            report.diags.push_back("dictionary '" + key_label(kv.first) + "': the config has no [" + (kv.first.empty() ? std::string("mcu") : "mcu " + kv.first) +
-                                   "] section");
-            return 2;
-        }
-    }
-
-    // classify (every Implemented or Stub row is waived: D33, D44)
-    ph::cfg::Overrides overrides;
-    for (const FactoryEntry& e : table.entries())
-        if (e.status != UnitStatus::Out) overrides.waived[e.module] = std::string("ported in ph_kc: ") + e.unit;
-    ph::cfg::classify(*loaded.config, overrides, loaded.report);
-    for (const ph::cfg::Diag& d : loaded.report.diags) report.diags.push_back(d.text);
-    report.loaded = loaded.report.loaded();
-    if (!report.loaded) return 3;
-
-    // startable: no unwaived block and every kind present has a table row that is not Out
-    bool startable = loaded.report.startable();
-    for (const ph::cfg::SectionRec& sec : loaded.config->sections()) {
-        std::string kind = ph::cfg::py_first_word(loaded.config->name_of(sec));
-        if (kind.empty()) continue;
-        const FactoryEntry* row = table.find(kind);
-        if (!row || row->status == UnitStatus::Out) startable = false;
-    }
-    report.startable = startable;
-    auto loaded_ptr = std::make_shared<const ph::cfg::Loaded>(std::move(loaded));
+    std::shared_ptr<const ph::cfg::Loaded> loaded_ptr;
+    if (int front = run_front(opt.dictionary_json, env, table, report, loaded_ptr); front != 0) return front;
+    const bool startable = report.startable;
 
     // the run; the declaration order lets the Printer die first and the Reactor before its Poller and Clock
     VirtualClock clock(0.0);
