@@ -138,6 +138,7 @@ private:
     QueueReaper queue_reaper_{this};
     std::unique_ptr<chelper::StepperSync> steppersync_;      // built by _connect (U.6)
     std::vector<std::shared_ptr<PinObject>> pins_;           // objects built through setup_pin, kept alive here (U.11)
+    bool status_ready_ = false;                              // MCU._get_status_info is filled: set as the last statement of _mcu_identify (mcu.py:821-823, U.2)
 };
 
 class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry

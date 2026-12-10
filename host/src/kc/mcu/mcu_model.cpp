@@ -112,6 +112,8 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
                 throw NotPortedError(lbl::MCUFirmwareRestartBridge, 5);
             });
         }
+        // mcu.py:821-823: _get_status_info is filled only here, so an identify that fails earlier leaves get_status empty
+        status_ready_ = true;
     });
     printer_.register_event_handler("klippy:connect", lbl::MCUConnect, [this](const EventArgs&) {
         // MCU._connect in file mode. _send_get_config (mcu.py:717-722) looks up both formats of the query and, in file mode, answers
@@ -288,8 +290,19 @@ std::shared_ptr<PinObject> McuModel::setup_pin(const std::string& pin_type, KcPi
 
 // ---- plan 3 (contract 4.12; mcu): NotPortedError stubs of T0.7 ----
 
-// mcu.py:1001-1002
-StatusVal McuModel::get_status(double) { throw NotPortedError("MCU.get_status", 3); }
+// mcu.py:1001-1002: dict(_get_status_info), empty until _mcu_identify fills it (mcu.py:602, 821-823): the version, the build versions and the
+// constants of the dictionary, each constant an Int or a Str in dictionary order (msgproto.get_constants)
+StatusVal McuModel::get_status(double) {
+    StatusVal out = StatusVal::dict();
+    if (!status_ready_) return out;
+    out.set("mcu_version", StatusVal::str(dict_.version()));
+    out.set("mcu_build_versions", StatusVal::str(dict_.build_versions()));
+    StatusVal constants = StatusVal::dict();
+    for (const DictConstant& c : dict_.typed_constants())
+        constants.set(c.name, c.is_int ? StatusVal::integer(c.int_value) : StatusVal::str(c.str_value));
+    out.set("mcu_constants", std::move(constants));
+    return out;
+}
 
 // serialhdl.SerialReader.send
 void McuModel::raw_send(McuMsg&) { throw NotPortedError("SerialReader.send", 3); }
