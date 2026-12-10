@@ -2,6 +2,7 @@
 // The chelper facade (contract section 3.5, amendment 66): RAII wrappers over the vendored Klipper chelper C code and SinkQueue.
 // Argument types follow klippy/chelper/__init__.py of the pinned Klipper tree.
 #include <ph/kc/chelper.h>
+#include <ph/kc/chan_t.h>
 
 #include <cstddef>
 #include <cstdlib>
@@ -55,6 +56,24 @@ void set_error_hook(std::function<void(const std::string&)> f) {
 
 uint32_t error_count() { return kc_shim_error_count(); }
 
+// ---------------------------------------------------------------- the tape seam
+
+// contract 4.5, Changes 23: one pointer, null until a Printer with an enabled tape (or a seam test) installs its log. Every facade method below calls
+// the C function first and then writes its row (the point where Klipper's Python makes the call, after the C call returns), with one Arg per C argument
+// in the C order of replay.cpp; the frees are never logged. TapeLog itself drops a call while it is muted.
+namespace {
+chan::TapeLog* g_tape_log = nullptr;
+
+// the installed log when it is begun, else null (no log, or a log that is not enabled, writes nothing)
+chan::TapeLog* live() { return g_tape_log && g_tape_log->enabled() ? g_tape_log : nullptr; }
+
+using Arg = chan::TapeLog::Arg;
+}  // namespace
+
+void set_tape_log(chan::TapeLog* log) { g_tape_log = log; }
+
+chan::TapeLog* tape_log() { return g_tape_log; }
+
 // ---------------------------------------------------------------- SinkQueue
 
 namespace {
@@ -80,6 +99,14 @@ SinkQueue::~SinkQueue() {
 ::command_queue* SinkQueue::alloc_command_queue() {
     ::command_queue* cq = serialqueue_alloc_commandqueue();
     g_cq_ids[cq] = sink_.alloc_command_queue();
+    if (auto* t = live()) {
+        try {
+            t->call_new("serialqueue_alloc_commandqueue", {}, "command_queue", cq);   // the label is global across serialqueues (contract 4.5)
+        } catch (...) {
+            free_command_queue(cq);
+            throw;
+        }
+    }
     return cq;
 }
 
@@ -159,7 +186,16 @@ void padded_trapq_free(::trapq* tq) {
 }
 }  // namespace
 
-Trapq::Trapq() : p_(padded_trapq_alloc()) {}
+Trapq::Trapq() : p_(padded_trapq_alloc()) {
+    if (auto* t = live()) {
+        try {
+            t->call_new("trapq_alloc", {}, "trapq", p_);
+        } catch (...) {
+            padded_trapq_free(p_);                     // the destructor does not run when the constructor throws
+            throw;
+        }
+    }
+}
 Trapq::~Trapq() {
     if (p_) padded_trapq_free(p_);
 }
@@ -177,48 +213,105 @@ Trapq& Trapq::operator=(Trapq&& o) noexcept {
 void Trapq::append(double print_time, double accel_t, double cruise_t, double decel_t, double start_x, double start_y, double start_z,
                    double axes_r_x, double axes_r_y, double axes_r_z, double start_v, double cruise_v, double accel) {
     trapq_append(p_, print_time, accel_t, cruise_t, decel_t, start_x, start_y, start_z, axes_r_x, axes_r_y, axes_r_z, start_v, cruise_v, accel);
+    if (auto* t = live())
+        t->call("trapq_append", {Arg::h("trapq", p_), Arg::d(print_time), Arg::d(accel_t), Arg::d(cruise_t), Arg::d(decel_t), Arg::d(start_x),
+                                 Arg::d(start_y), Arg::d(start_z), Arg::d(axes_r_x), Arg::d(axes_r_y), Arg::d(axes_r_z), Arg::d(start_v),
+                                 Arg::d(cruise_v), Arg::d(accel)});
 }
-void Trapq::finalize_moves(double print_time, double clear_history_time) { trapq_finalize_moves(p_, print_time, clear_history_time); }
-void Trapq::set_position(double print_time, double x, double y, double z) { trapq_set_position(p_, print_time, x, y, z); }
+void Trapq::finalize_moves(double print_time, double clear_history_time) {
+    trapq_finalize_moves(p_, print_time, clear_history_time);
+    if (auto* t = live()) t->call("trapq_finalize_moves", {Arg::h("trapq", p_), Arg::d(print_time), Arg::d(clear_history_time)});
+}
+void Trapq::set_position(double print_time, double x, double y, double z) {
+    trapq_set_position(p_, print_time, x, y, z);
+    if (auto* t = live()) t->call("trapq_set_position", {Arg::h("trapq", p_), Arg::d(print_time), Arg::d(x), Arg::d(y), Arg::d(z)});
+}
 
+// the output array is {"buf":max} followed by max (5.2); a max of 0 or less makes no C call and returns 0, but is still the caller's call
 int Trapq::extract_old(PullMove* p, int max, double start_time, double end_time) {
-    if (max <= 0) return 0;
-    std::vector<::pull_move> tmp(static_cast<size_t>(max));
-    int n = trapq_extract_old(p_, tmp.data(), max, start_time, end_time);
-    for (int i = 0; i < n; i++) {
-        const ::pull_move& s = tmp[static_cast<size_t>(i)];
-        p[i] = PullMove{s.print_time, s.move_t, s.start_v, s.accel, s.start_x, s.start_y, s.start_z, s.x_r, s.y_r, s.z_r};
+    int n = 0;
+    if (max > 0) {
+        std::vector<::pull_move> tmp(static_cast<size_t>(max));
+        n = trapq_extract_old(p_, tmp.data(), max, start_time, end_time);
+        for (int i = 0; i < n; i++) {
+            const ::pull_move& s = tmp[static_cast<size_t>(i)];
+            p[i] = PullMove{s.print_time, s.move_t, s.start_v, s.accel, s.start_x, s.start_y, s.start_z, s.x_r, s.y_r, s.z_r};
+        }
     }
+    if (auto* t = live())
+        t->call_i("trapq_extract_old", {Arg::h("trapq", p_), Arg::buf(max > 0 ? static_cast<size_t>(max) : 0), Arg::i(max), Arg::d(start_time),
+                                        Arg::d(end_time)}, n);
     return n;
 }
 
 // ---------------------------------------------------------------- StepCompress
 
-StepCompress::StepCompress(uint32_t oid) : p_(stepcompress_alloc(oid)) {}
+StepCompress::StepCompress(uint32_t oid) : p_(stepcompress_alloc(oid)) {
+    if (auto* t = live()) {
+        try {
+            t->call_new("stepcompress_alloc", {Arg::u(oid)}, "stepcompress", p_);
+        } catch (...) {
+            stepcompress_free(p_);                     // the destructor does not run when the constructor throws
+            throw;
+        }
+    }
+}
 StepCompress::~StepCompress() { stepcompress_free(p_); }
 ::stepcompress* StepCompress::raw() { return p_; }
 
 void StepCompress::fill(uint32_t max_error, int32_t queue_step_msgtag, int32_t set_next_step_dir_msgtag) {
     stepcompress_fill(p_, max_error, queue_step_msgtag, set_next_step_dir_msgtag);
+    if (auto* t = live())
+        t->call("stepcompress_fill", {Arg::h("stepcompress", p_), Arg::u(max_error), Arg::i(queue_step_msgtag), Arg::i(set_next_step_dir_msgtag)});
 }
-void StepCompress::set_invert_sdir(uint32_t invert_sdir) { stepcompress_set_invert_sdir(p_, invert_sdir); }
-int StepCompress::reset(uint64_t last_step_clock) { return stepcompress_reset(p_, last_step_clock); }
-int StepCompress::set_last_position(uint64_t clock, int64_t last_position) { return stepcompress_set_last_position(p_, clock, last_position); }
-int64_t StepCompress::find_past_position(uint64_t clock) { return stepcompress_find_past_position(p_, clock); }
+void StepCompress::set_invert_sdir(uint32_t invert_sdir) {
+    stepcompress_set_invert_sdir(p_, invert_sdir);
+    if (auto* t = live()) t->call("stepcompress_set_invert_sdir", {Arg::h("stepcompress", p_), Arg::u(invert_sdir)});
+}
+int StepCompress::reset(uint64_t last_step_clock) {
+    int r = stepcompress_reset(p_, last_step_clock);
+    if (auto* t = live()) t->call_i("stepcompress_reset", {Arg::h("stepcompress", p_), Arg::u(last_step_clock)}, r);
+    return r;
+}
+int StepCompress::set_last_position(uint64_t clock, int64_t last_position) {
+    int r = stepcompress_set_last_position(p_, clock, last_position);
+    if (auto* t = live()) t->call_i("stepcompress_set_last_position", {Arg::h("stepcompress", p_), Arg::u(clock), Arg::i(last_position)}, r);
+    return r;
+}
+int64_t StepCompress::find_past_position(uint64_t clock) {
+    int64_t r = stepcompress_find_past_position(p_, clock);
+    if (auto* t = live()) t->call_i("stepcompress_find_past_position", {Arg::h("stepcompress", p_), Arg::u(clock)}, r);
+    return r;
+}
 // the C functions take a non-const word array and only read it
-int StepCompress::queue_msg(const uint32_t* data, int len) { return stepcompress_queue_msg(p_, const_cast<uint32_t*>(data), len); }
+int StepCompress::queue_msg(const uint32_t* data, int len) {
+    int r = stepcompress_queue_msg(p_, const_cast<uint32_t*>(data), len);
+    if (auto* t = live())
+        t->call_i("stepcompress_queue_msg", {Arg::h("stepcompress", p_), Arg::u32s(data, len > 0 ? static_cast<size_t>(len) : 0), Arg::i(len)}, r);
+    return r;
+}
 int StepCompress::queue_mq_msg(uint64_t req_clock, const uint32_t* data, int len) {
-    return stepcompress_queue_mq_msg(p_, req_clock, const_cast<uint32_t*>(data), len);
+    int r = stepcompress_queue_mq_msg(p_, req_clock, const_cast<uint32_t*>(data), len);
+    if (auto* t = live())
+        t->call_i("stepcompress_queue_mq_msg",
+                  {Arg::h("stepcompress", p_), Arg::u(req_clock), Arg::u32s(data, len > 0 ? static_cast<size_t>(len) : 0), Arg::i(len)}, r);
+    return r;
 }
 
+// the output array is {"buf":max} followed by max, as in Trapq::extract_old
 int StepCompress::extract_old(PullHistorySteps* p, int max, uint64_t start_clock, uint64_t end_clock) {
-    if (max <= 0) return 0;
-    std::vector<::pull_history_steps> tmp(static_cast<size_t>(max));
-    int n = stepcompress_extract_old(p_, tmp.data(), max, start_clock, end_clock);
-    for (int i = 0; i < n; i++) {
-        const ::pull_history_steps& s = tmp[static_cast<size_t>(i)];
-        p[i] = PullHistorySteps{s.first_clock, s.last_clock, s.start_position, s.step_count, s.interval, s.add};
+    int n = 0;
+    if (max > 0) {
+        std::vector<::pull_history_steps> tmp(static_cast<size_t>(max));
+        n = stepcompress_extract_old(p_, tmp.data(), max, start_clock, end_clock);
+        for (int i = 0; i < n; i++) {
+            const ::pull_history_steps& s = tmp[static_cast<size_t>(i)];
+            p[i] = PullHistorySteps{s.first_clock, s.last_clock, s.start_position, s.step_count, s.interval, s.add};
+        }
     }
+    if (auto* t = live())
+        t->call_i("stepcompress_extract_old", {Arg::h("stepcompress", p_), Arg::buf(max > 0 ? static_cast<size_t>(max) : 0), Arg::i(max),
+                                               Arg::u(start_clock), Arg::u(end_clock)}, n);
     return n;
 }
 
@@ -288,18 +381,5 @@ void TrDispatch::mcu_setup(Mcu m, uint64_t last_status_clock, uint64_t expire_cl
 }
 void TrDispatch::start(uint32_t dispatch_reason) { trdispatch_start(p_, dispatch_reason); }
 void TrDispatch::stop() { trdispatch_stop(p_); }
-
-}  // namespace ph::kc::chelper
-
-// The tape seam (contract 4.5, Changes 23): one pointer, null until a Printer with an enabled tape (or a seam test) installs its log
-namespace ph::kc::chelper {
-
-namespace {
-chan::TapeLog* g_tape_log = nullptr;
-}  // namespace
-
-void set_tape_log(chan::TapeLog* log) { g_tape_log = log; }
-
-chan::TapeLog* tape_log() { return g_tape_log; }
 
 }  // namespace ph::kc::chelper
