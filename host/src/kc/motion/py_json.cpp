@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// py_json (contract 4.18): json.loads as CPython 3.12's C scanner (Modules/_json.c, used by json.decoder) parses a str; py_json_dumps stays the
-// NotPortedError stub of T0.7 until B.2. See py_json.h.
+// py_json (contract 4.18): json.loads as CPython 3.12's C scanner (Modules/_json.c, used by json.decoder) parses a str, and json.dumps with its
+// defaults as json.encoder writes it. See py_json.h.
 #include "py_json.h"
+#include <ph/gcode_rt/py_num.h>
 #include <ph/kc/errors.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -233,10 +235,119 @@ private:
     }
 };
 
+// json.dumps(obj) with every default (Lib/json/encoder.py; the C encoder of _json.c writes the same text): item separator ", ", key separator ": ",
+// ensure_ascii, no sort_keys, allow_nan. One recursive writer appends to one string.
+class Writer {
+public:
+    std::string out;
+
+    void value(const StatusVal& v) {
+        switch (v.kind()) {
+        case StatusVal::Kind::None: out += "null"; return;
+        case StatusVal::Kind::Bool: out += v.as_bool() ? "true" : "false"; return;
+        case StatusVal::Kind::Int: out += std::to_string(v.as_int()); return;   // int.__repr__
+        case StatusVal::Kind::Float: real(v.as_real()); return;
+        case StatusVal::Kind::Str: string(v.as_str()); return;
+        case StatusVal::Kind::List: {   // a Coord is a List too: a tuple subclass is written as an array
+            out += '[';
+            bool first = true;
+            for (const StatusVal& e : v.items()) {
+                if (!first) out += ", ";
+                first = false;
+                value(e);
+            }
+            out += ']';
+            return;
+        }
+        case StatusVal::Kind::Dict: {   // insertion order
+            out += '{';
+            bool first = true;
+            for (const auto& kv : v.entries()) {
+                if (!first) out += ", ";
+                first = false;
+                string(kv.first);
+                out += ": ";
+                value(kv.second);
+            }
+            out += '}';
+            return;
+        }
+        }
+    }
+
+private:
+    // json.encoder floatstr: NaN, Infinity, -Infinity for the non-finite values, the repr of the Python real (py_float_repr) for the others
+    void real(double d) {
+        if (std::isnan(d)) out += "NaN";
+        else if (std::isinf(d)) out += d < 0 ? "-Infinity" : "Infinity";
+        else out += ph::gc::py_float_repr(d);
+    }
+
+    void put_u(uint32_t unit) {   // \uxxxx, lower-case hex, one UTF-16 unit
+        static const char hex[] = "0123456789abcdef";
+        out += "\\u";
+        for (int sh = 12; sh >= 0; sh -= 4) out += hex[(unit >> sh) & 0xf];
+    }
+
+    // py_encode_basestring_ascii: '"' and '\' and the five short escapes \n \r \t \b \f by name, ' ' through '~' literal, every other code point as
+    // \u00XX or \uXXXX (DEL included), one above U+FFFF as its surrogate pair. The string is UTF-8; a surrogate in its three-byte form (a lone one that
+    // py_json_loads kept) is that code point, as the Python str holds it; a malformed or truncated sequence is U+FFFD and consumes one byte.
+    void string(std::string_view s) {
+        out += '"';
+        for (size_t i = 0; i < s.size();) {
+            const uint32_t cp = next_cp(s, i);
+            switch (cp) {
+            case '"': out += "\\\""; continue;
+            case '\\': out += "\\\\"; continue;
+            case '\n': out += "\\n"; continue;
+            case '\r': out += "\\r"; continue;
+            case '\t': out += "\\t"; continue;
+            case '\b': out += "\\b"; continue;
+            case '\f': out += "\\f"; continue;
+            default: break;
+            }
+            if (cp >= 0x20 && cp <= 0x7e) {
+                out += static_cast<char>(cp);
+            } else if (cp < 0x10000) {
+                put_u(cp);
+            } else {
+                const uint32_t w = cp - 0x10000;
+                put_u(0xd800 + (w >> 10));
+                put_u(0xdc00 + (w & 0x3ff));
+            }
+        }
+        out += '"';
+    }
+
+    static uint32_t next_cp(std::string_view s, size_t& i) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t len = 0;
+        uint32_t cp = 0, min = 0;
+        if (c < 0x80) { i++; return c; }
+        if ((c & 0xe0) == 0xc0) { len = 2; cp = c & 0x1f; min = 0x80; }
+        else if ((c & 0xf0) == 0xe0) { len = 3; cp = c & 0x0f; min = 0x800; }
+        else if ((c & 0xf8) == 0xf0) { len = 4; cp = c & 0x07; min = 0x10000; }
+        else { i++; return 0xfffd; }
+        if (i + len > s.size()) { i++; return 0xfffd; }
+        for (size_t k = 1; k < len; k++) {
+            const unsigned char cc = static_cast<unsigned char>(s[i + k]);
+            if ((cc & 0xc0) != 0x80) { i++; return 0xfffd; }
+            cp = (cp << 6) | (cc & 0x3f);
+        }
+        if (cp < min || cp > 0x10ffff) { i++; return 0xfffd; }
+        i += len;
+        return cp;
+    }
+};
+
 }  // namespace
 
 StatusVal py_json_loads(std::string_view text) { return Parser(text).document(); }
 
-std::string py_json_dumps(const StatusVal&) { throw NotPortedError("py_json_dumps", 3); }
+std::string py_json_dumps(const StatusVal& v) {
+    Writer w;
+    w.value(v);
+    return std::move(w.out);
+}
 
 }  // namespace ph::kc

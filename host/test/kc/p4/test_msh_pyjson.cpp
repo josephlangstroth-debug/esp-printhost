@@ -31,3 +31,12 @@ KC_TEST(p4msh_pyjson_strings_and_nonfinite) {   // CPython json.decoder: escapes
 KC_TEST(p4msh_pyjson_malformed_text) {   // each is a KcError starting "json: "; the last token exceeds int64 (contract 4.18)
   for (const char* t : {"", "[1,", "{\"a\" 1}", "01", "1.", ".5", "+1", "[1] x", "tru", "\"\\q\"", "\"a\nb\"", "12345678901234567890"}) KC_CHECK_EQ(ms_what_of([&] { py_json_loads(t); }).rfind("json: ", 0), (size_t)0);
 }
+KC_TEST(p4msh_pyjson_dumps_separators_and_repr) {   // contract 4.18
+  KC_CHECK_EQ(py_json_dumps(py_json_loads("{\"a\":1.5,\"b\":[1,2.0]}")), std::string("{\"a\": 1.5, \"b\": [1, 2.0]}")); KC_CHECK_EQ(py_json_dumps(StatusVal::real(0.1 + 0.2)), std::string("0.30000000000000004"));
+  KC_CHECK_EQ(py_json_dumps(StatusVal::list()), std::string("[]")); KC_CHECK_EQ(py_json_dumps(StatusVal::dict()), std::string("{}"));
+}
+KC_TEST(p4msh_pyjson_dumps_ascii_nonfinite_order) {   // CPython json.encoder defaults
+  KC_CHECK_EQ(py_json_dumps(StatusVal::str("x\xc3\xa9\"\n")), std::string("\"x\\u00e9\\\"\\n\""));
+  KC_CHECK_EQ(py_json_dumps(StatusVal::real(INFINITY)), std::string("Infinity")); KC_CHECK_EQ(py_json_dumps(StatusVal::real(-INFINITY)), std::string("-Infinity"));
+  StatusVal d = StatusVal::dict(); d.set("z", StatusVal::integer(1)); d.set("a", StatusVal::boolean(true)); d.set("m", StatusVal::none()); KC_CHECK_EQ(py_json_dumps(d), std::string("{\"z\": 1, \"a\": true, \"m\": null}"));
+}
