@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the plan 3 mcu track (contract 3.7, Changes 29, 111): McFixture (plan 2's McuFixture copied over p4_testenv.h, with the tape option), the
-// configs kMcMain and kMcTwo, the print time kMcPt, the SKR2 dictionary text, the stepper double McStepper and the checks mc_body and mc_msg_is. Header-only,
+// configs kMcMain and kMcTwo, the print time kMcPt, the SKR2 dictionary text, the stepper double McStepper and the checks mc_body, mc_msg_is and mc_payload_has. Header-only,
 // no test names. Every type sits in an anonymous namespace and every free function is inline: all plan 3 tests link into the one kc_p4_tests (contract 3.7).
 // Plan 2's mcu_testenv.h belongs to kc_p3_tests and is never included here (contract 3.1).
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -164,6 +166,12 @@ inline bool mc_msg_is(ph::kc::McuModel& m, const ph::kc::RecordingSink::Rec& r, 
         return false;
     }
     return true;
+}
+
+// True when the payload bytes of the sink record r hold `bytes` as one contiguous run
+inline bool mc_payload_has(const ph::kc::RecordingSink::Rec& r, std::initializer_list<int> bytes) {
+    const std::vector<uint8_t> want(bytes.begin(), bytes.end());
+    return std::search(r.msg.bytes.begin(), r.msg.bytes.end(), want.begin(), want.end()) != r.msg.bytes.end();
 }
 
 }  // namespace
