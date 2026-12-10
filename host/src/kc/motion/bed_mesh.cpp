@@ -43,8 +43,6 @@ constexpr const char* kMapHelp = "Serialize mesh and output to terminal";       
 constexpr const char* kClearHelp = "Clear the Mesh so no z-adjustment is made";                // :287
 constexpr const char* kOffsetHelp = "Add X/Y offsets to the mesh lookup";                      // :290
 
-constexpr int kProfileVersion = 1;                                                             // :8
-
 // the kind of each read of a stored profile (PROFILE_OPTIONS, :9-13)
 enum class OptKind { Real, Int, Text };
 struct ProfileOption {
@@ -763,8 +761,8 @@ MoveSplitter::MoveSplitter(Config& config)
       move_check_distance(as_real(config.getfloat("move_check_distance", Dflt(PyVal::real(5.)), PyNum::real(3.)))) {}
 
 // K/extras/bed_mesh.py:1676-1713
-ProfileManager::ProfileManager(Config& config) {
-    const std::string name = config.get_name();
+ProfileManager::ProfileManager(Config& config, BedMesh& bedmesh) : name_(config.get_name()), printer_(config.get_printer()), bedmesh_(bedmesh) {
+    const std::string& name = name_;
     // Fetch stored profiles from Config: the primary section is not a profile
     for (Config& profile : config.get_prefix_sections(name)) {
         if (profile.get_name() == name) continue;
@@ -772,7 +770,7 @@ ProfileManager::ProfileManager(Config& config) {
         if (space == std::string::npos) throw std::out_of_range("list index out of range");   // Python: split(' ', 1)[1] of a name without a space
         const std::string pname = profile.get_name().substr(space + 1);
         const int64_t version = as_int(profile.getint("version", Dflt(PyVal::integer(0))));
-        if (version != kProfileVersion) {
+        if (version != kVersion) {
             // the Python logs the incompatibility
             incompatible_profiles_.push_back(pname);
             continue;
@@ -787,8 +785,10 @@ ProfileManager::ProfileManager(Config& config) {
         profiles_.emplace_back(pname, std::move(p));   // a repeated name cannot occur: section names are unique
     }
     // Register GCode
-    config.get_printer().gcode().register_command("BED_MESH_PROFILE", lbl::ProfileManagerCmdBEDMESHPROFILE,
-                                                  motion_shell_handler(lbl::ProfileManagerCmdBEDMESHPROFILE, 3), false, std::string(kProfileHelp));
+    printer_.gcode().register_command("BED_MESH_PROFILE", lbl::ProfileManagerCmdBEDMESHPROFILE, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        cmd_BED_MESH_PROFILE(gcmd);
+        return ph::gc::Step::done();
+    }, false, std::string(kProfileHelp));
 }
 
 // K/extras/bed_mesh.py:93-142
@@ -811,7 +811,7 @@ BedMesh::BedMesh(Config& config) : printer_(config.get_printer()) {
     GCodeDispatch& gcode = printer_.gcode();
     splitter_.emplace(config);
     // setup persistent storage
-    pmgr_.emplace(config);
+    pmgr_.emplace(config, *this);
     // register gcodes
     // :266-275
     gcode.register_command("BED_MESH_OUTPUT", lbl::BedMeshCmdBEDMESHOUTPUT, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {

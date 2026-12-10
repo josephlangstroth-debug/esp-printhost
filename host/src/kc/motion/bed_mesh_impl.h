@@ -6,7 +6,8 @@
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
 // with the profiles, get_status: B.9), the commands OUTPUT, MAP, CLEAR and OFFSET (B.10) and the configuration path of BedMeshCalibrate (parse_gcmd_pair,
 // parse_gcmd_coord, update_config, print_generated_points: B.11), BED_MESH_CALIBRATE with ProbeManager::start_probe (B.12) and the native ADAPTIVE
-// (set_adaptive_mesh: B.16); probe_finalize, BED_MESH_PROFILE, the dump endpoint and the rapid scan (a plan 4 shell: D34) are still shells (D2).
+// (set_adaptive_mesh: B.16), ProfileManager's save, load, remove and BED_MESH_PROFILE (profile.cpp, B.17); probe_finalize, the dump endpoint and the rapid
+// scan (a plan 4 shell: D34) are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -288,18 +289,37 @@ private:
     std::array<bool, 4> axis_move_{};
 };
 
-// K/extras/bed_mesh.py:9-12, 1676-1713: the stored profiles and the BED_MESH_PROFILE command (a shell)
+// K/extras/bed_mesh.py:9-12, 1676-1816: the stored profiles and the BED_MESH_PROFILE command
 class ProfileManager {
 public:
     struct Profile {
         std::vector<std::vector<double>> points;                             // the rows of the `points` list
-        std::vector<std::pair<std::string, PyVal>> mesh_params;              // PROFILE_OPTIONS in that order: an int, a real or a text each
+        std::vector<std::pair<std::string, PyVal>> mesh_params;              // PROFILE_OPTIONS in that order (a saved one: the mesh's own order): an int, a real or a text each
     };
-    explicit ProfileManager(Config& config);
+    // :1677-1713: bedmesh is the owning BedMesh (it passes *this), kept as bedmesh_
+    ProfileManager(Config& config, BedMesh& bedmesh);
     const std::vector<std::pair<std::string, Profile>>& get_profiles() const { return profiles_; }               // :1715-1716
     const std::vector<std::string>& incompatible_profiles() const { return incompatible_profiles_; }
+    // :1728-1766 (profile.cpp): no mesh is the K text "Unable to save ..."; else the rows "  " + ", ".join("%.6f") of get_probed_matrix(), one bedmesh yield per
+    // row, configfile.set of version (Int 1), points ("\n" + the rows joined by "\n") and every mesh param in the mesh's own order (one yield per key), the
+    // profile in a copy of the list (an existing name keeps its slot), update_status() and the 3-line K text
+    void save_profile(const std::string& prof_name);
+    // :1767-1779: an unknown name is CommandError "bed_mesh: Unknown profile [<name>]"; ZMesh(mesh_params, prof_name, the bedmesh yield) (Python passes the
+    // reactor: build_mesh runs before set_mesh installs one), build_mesh (a BedMeshError becomes a CommandError of its text), then bedmesh.set_mesh
+    void load_profile(const std::string& prof_name);
+    // :1780-1794: configfile.remove_section("bed_mesh <name>"), the profile leaves a copy of the list, update_status() and the 3-line K text; an unknown name
+    // is the K text "No profile named [<name>] to remove"
+    void remove_profile(const std::string& prof_name);
+    // :1796-1816: LOAD, SAVE, REMOVE in that order, the first present acts: a blank value is CommandError "Value for parameter '<key>' must be specified",
+    // SAVE=default the reserved text (gcmd.respond_info); none is gcmd.respond_info "Invalid syntax '<commandline>'"
+    void cmd_BED_MESH_PROFILE(const ph::gc::GCodeCommand& gcmd);
+
+    static constexpr int kVersion = 1;                        // PROFILE_VERSION (:8)
 
 private:
+    std::string name_;                                        // config.get_name()
+    Printer& printer_;
+    BedMesh& bedmesh_;
     std::vector<std::pair<std::string, Profile>> profiles_;   // in the order of the sections (Python's dict keeps insertion order)
     std::vector<std::string> incompatible_profiles_;
 };
