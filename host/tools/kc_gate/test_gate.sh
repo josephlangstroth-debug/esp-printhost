@@ -2263,6 +2263,10 @@ gxw "unit on a branch" "g5 unit p4run: 2 passed, 0 failed, 0 skipped [ok]" gx_ju
 gxw "unit bad name stops" "g5 unit names [FAIL: test move_calc: no track token at the start]" gx_judge_unit "$T/gx.badname" "p4run" 1   # no group line is judged
 gxw "unit partial" "partial note: g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta (cross-track stage not run on a branch) [ok]" gxb s4-gate gx_unit_partial
 out=$(GXD=1 gxt stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -e '--name zz-g5-unit-' && printf '%s\n' "$out" | command grep -q -e '--target kc_p4_tests' && ! printf '%s\n' "$out" | command grep -q 'FAIL' || die "gx unit dry: $out"; pass
+# on a branch the stage runs the tokens of GX_GROUPS that are in gx_branch_group (8.2 row 3: per token of the gate's group list): on s4-hom G5
+# runs p4t0 alone (p4hom is a token of G6, never judged by G5), on s4-run p4t0 and p4run
+out=$(GXD=1 gxb s4-hom stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -F 'for t in p4t0; do' && ! printf '%s\n' "$out" | command grep -q -e 'p4hom' -e 'FAIL' || die "gx unit dry on s4-hom: $out"; pass
+out=$(GXD=1 gxb s4-run stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep -q -F 'for t in p4t0 p4run; do' && ! printf '%s\n' "$out" | command grep -q 'FAIL' || die "gx unit dry on s4-run: $out"; pass
 # off a branch (the merged tree accepts no partial): the unit partial is empty and the stage names EVERY token of GX_GROUPS, never the gx_branch_group subset
 gxw "unit partial off a branch" "" gx_unit_partial
 out=$(GXD=1 gxt stage_G5_unit 2>&1); for t in p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta; do printf '%s\n' "$out" | command grep -q -e "\b$t\b" || die "gx unit dry off a branch: no $t in: $out"; done; pass

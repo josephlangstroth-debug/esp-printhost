@@ -293,12 +293,17 @@ gx_unit_partial() {
 
 # gx_unit: the body of stage 3 of G5, G6 and G7. One job ${GP}<tag>-unit on jogewindows (target kc_p4_tests): the --list between list-begin and
 # list-end, then one "group <t> rc=<exit> <last line>" per token. Off a branch the tokens are every token of GX_GROUPS and the total is judged; on a
-# branch only the gx_branch_group tokens run (every listed name is still checked) and gx_unit_partial follows. Under DRY it only prints the command.
+# branch only the tokens of GX_GROUPS that are also in gx_branch_group run, in the order of GX_GROUPS (8.2 row 3: per token of the gate's group
+# list; a token of a later gate is never judged here; every listed name is still checked) and gx_unit_partial follows. Under DRY it only prints the
+# command.
 gx_unit() {
-	local name=${GP}${GX_TAG}-unit toks full run
+	local name=${GP}${GX_TAG}-unit toks full run t
 	gx_plan || return 0
 	if [ "${BRANCH:-0}" = 1 ]; then
-		toks=$GX_OWN
+		toks=""
+		for t in $GX_GROUPS; do
+			case " $GX_OWN " in *" $t "*) toks="$toks${toks:+ }$t" ;; esac
+		done
 		full=0
 	else
 		toks=$GX_GROUPS
