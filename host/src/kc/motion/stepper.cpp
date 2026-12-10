@@ -48,6 +48,7 @@ McuStepperImpl::McuStepperImpl(Printer& printer, const std::string& name, KcPinP
       invert_step_(step_pin.p.invert),
       dir_pin_(dir_pin.p.pin),
       invert_dir_(dir_pin.p.invert),
+      orig_invert_dir_(dir_pin.p.invert),
       stepcompress_(static_cast<uint32_t>(oid_)) {
     std::shared_ptr<Alive> alive = alive_;
     mcu_->register_config_callback([alive] { if (alive->self) alive->self->build_config(); });
@@ -265,17 +266,31 @@ bool McuStepperImpl::units_in_radians() const { return units_in_radians_; }
 // K/stepper.py:106-107
 int McuStepperImpl::get_oid() const { return oid_; }
 
-// K/stepper.py:112-117
-void McuStepperImpl::set_rotation_distance(double) { throw NotPortedError("MCU_stepper.set_rotation_distance", 3); }
+// K/stepper.py:112-117: the position before the change, the new step distance, set_stepper_kinematics of the current kinematics (its result unused),
+// then that position restored. Tape: two itersolve_get_commanded_pos, itersolve_set_stepcompress, itersolve_set_trapq, two itersolve_get_commanded_pos.
+void McuStepperImpl::set_rotation_distance(double rotation_dist) {
+    const int64_t mcu_pos = get_mcu_position();
+    rotation_dist_ = rotation_dist;
+    step_dist_ = mcalc::step_dist(rotation_dist, steps_per_rotation_);
+    install(sk_);
+    set_mcu_position(mcu_pos);
+}
 
-// K/stepper.py:110-111
-std::pair<double, int64_t> McuStepperImpl::get_rotation_distance() const { throw NotPortedError("MCU_stepper.get_rotation_distance", 3); }
+// K/stepper.py:110-111 (the second member is int64_t by contract 4.17, Changes 33; the only caller ignores it)
+std::pair<double, int64_t> McuStepperImpl::get_rotation_distance() const { return {rotation_dist_, static_cast<int64_t>(steps_per_rotation_)}; }
 
-// K/stepper.py:120-127
-void McuStepperImpl::set_dir_inverted(bool) { throw NotPortedError("MCU_stepper.set_dir_inverted", 3); }
+// K/stepper.py:120-127: no change, no call; otherwise stepcompress_set_invert_sdir, then the event with the stepper (contract 4.10, Changes 127)
+void McuStepperImpl::set_dir_inverted(bool invert_dir) {
+    if (invert_dir == (invert_dir_ != 0)) return;
+    invert_dir_ = invert_dir ? 1 : 0;
+    stepcompress_.set_invert_sdir(static_cast<uint32_t>(invert_dir_));
+    EventArgs args;
+    args.object = static_cast<McuStepper*>(this);
+    printer_.send_event("stepper:set_dir_inverted", args);
+}
 
 // K/stepper.py:118-119
-std::pair<bool, bool> McuStepperImpl::get_dir_inverted() const { throw NotPortedError("MCU_stepper.get_dir_inverted", 3); }
+std::pair<bool, bool> McuStepperImpl::get_dir_inverted() const { return {invert_dir_ != 0, orig_invert_dir_ != 0}; }
 
 // F2 0.10: a kinematics the stepper does not own (K/stepper.py:167-176 with ForceMove's shared one)
 chelper::StepperKinematics* McuStepperImpl::set_stepper_kinematics_borrowed(chelper::StepperKinematics&) {

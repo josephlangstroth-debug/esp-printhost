@@ -94,6 +94,7 @@ private:
     int invert_step_;
     std::string dir_pin_;
     int invert_dir_;
+    int orig_invert_dir_;
     bool step_both_edge_ = false;
     bool req_step_both_edge_ = false;
     double mcu_position_offset_ = 0.;
