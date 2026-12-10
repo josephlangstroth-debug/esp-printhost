@@ -272,7 +272,18 @@ double PrinterExtruder::calc_junction(const Move& prev_move, const Move& move) {
     return move.max_cruise_v2;
 }
 
-void PrinterExtruder::move(double, Move&) { throw NotPortedError("PrinterExtruder.move", 3); }
+// K/kinematics/extruder.py:236-250: x is the extruder movement, y the pressure advance flag (1.0 for an extrusion with XY motion; `move.axes_d[0] or
+// move.axes_d[1]` is `!= 0.`, a NaN being true as in Python); the products keep Python's order, axis_r on the right
+void PrinterExtruder::move(double print_time, Move& move) {
+    const double axis_r = move.axes_r[3];
+    const double accel = move.accel * axis_r;
+    const double start_v = move.start_v * axis_r;
+    const double cruise_v = move.cruise_v * axis_r;
+    const double can_pressure_advance = (axis_r > 0. && (move.axes_d[0] != 0. || move.axes_d[1] != 0.)) ? 1. : 0.;
+    // Queue movement (x is extruder movement, y is pressure advance flag)
+    trapq_.append(print_time, move.accel_t, move.cruise_t, move.decel_t, move.start_pos[3], 0., 0., 1., can_pressure_advance, 0., start_v, cruise_v, accel);
+    last_position_ = move.end_pos[3];
+}
 
 // K/kinematics/extruder.py:305-314
 void extruder_add_printer_objects(Printer& printer, Config& config) {

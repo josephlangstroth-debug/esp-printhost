@@ -5,6 +5,7 @@
 // without a Move, asserts the preconditions of the walk and the zeroed pad, then checks that the generated steps are finite and end at the commanded 5 mm.
 // ME.7 (K/kinematics/extruder.py:204-230): PrinterExtruder.check_move on real Moves (the minimum-temp error, the extrude-only limits and the two
 // extrusion errors of m26). ME.8 (:231-235, 287-303): PrinterExtruder.calc_junction and the four overrides of DummyExtruder.
+// ME.9 (:236-250): PrinterExtruder.move queues the trapq_append of TAPE/m05 row 115 and TAPE/m04 row 114 on the extruder trapq.
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
@@ -13,7 +14,9 @@
 #include <ph/kc/pynum.h>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <string>
+#include <vector>
 
 extern "C" {
 #include "list.h"
@@ -33,6 +36,14 @@ constexpr size_t kMeTrapqPad = (sizeof(::move) + 15) & ~static_cast<size_t>(15);
 
 // the what() of what ex.check_move(m) throws, "" when none
 std::string me_chk(PrinterExtruder& ex, Move& m) { return me_what_of([&] { ex.check_move(m); }); }
+
+// finalize every move of tq into history, then the pieces extract_old returns for [0, 10] (trapq.c:231-256: the window covers every piece)
+std::vector<chelper::PullMove> me_pulls(chelper::Trapq& tq) {
+    tq.finalize_moves(10.0, 0.0);
+    chelper::PullMove p[8];
+    const int n = tq.extract_old(p, 8, 0.0, 10.0);
+    return std::vector<chelper::PullMove>(p, p + (n > 0 ? n : 0));
+}
 
 }  // namespace
 
@@ -87,3 +98,20 @@ KC_TEST(p4mve_extruder_dummy_calc_junction_and_name) {   // :296-299
 KC_TEST(p4mve_extruder_dummy_move_unreachable) {   // the dummy's check_move raises first, so toolhead.py:355-356 never calls move; a KcError, not a command error
   MeFixture f(kMeBody, true); Move m(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0);
   KC_CHECK_EQ(me_what_of([&] { f.th()->get_extruder().move(0.27, m); }), std::string("DummyExtruder.move: unreachable, check_move raises first")); }
+
+KC_TEST(p4mve_extruder_move_xy_with_e_m05_row) {   // TAPE/m05 row 115: pressure advance flag 1.0 because XY moves
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move m(*f.th(), {0, 0, 0, 0}, {20, 10, 0, 1}, 50.0); m.accel_t = 0x1.1111111111111p-6; m.cruise_t = 0x1.b8e14b4aedcc8p-2; m.decel_t = 0x1.1111111111111p-6; m.start_v = 0.0; m.cruise_v = 0x1.9p+5; m.accel = 0x1.77p+11;   // row 114's XY values
+  ex->move(0x1.147ae147ae148p-2, m); chelper::Trapq want; want.append(0x1.147ae147ae148p-2, 0x1.1111111111111p-6, 0x1.b8e14b4aedcc8p-2, 0x1.1111111111111p-6, 0., 0., 0., 1., 1., 0., 0., 0x1.1e3779b97f4a8p+1, 0x1.0c54021de755dp+7);
+  const auto a = me_pulls(*ex->get_trapq()), b = me_pulls(want); CHECK(!a.empty()); KC_CHECK_EQ(a.size(), b.size()); CHECK(a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(chelper::PullMove)) == 0); KC_CHECK_BITS_EQ(ex->last_position(), 1.0); }
+
+KC_TEST(p4mve_extruder_move_e_only_m04_row) {   // TAPE/m04 row 114: y_r 0.0 (no XY), accel from check_move
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move m(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0); ex->check_move(m); m.accel_t = 0x1.9a805e60598b0p-8; m.cruise_t = 0x1.fccaff433f4d0p-1; m.decel_t = 0x1.9a805e60598b0p-8; m.start_v = 0.0; m.cruise_v = 0x1.4p+2;
+  ex->move(0x1.147ae147ae148p-2, m); chelper::Trapq want; want.append(0x1.147ae147ae148p-2, 0x1.9a805e60598b0p-8, 0x1.fccaff433f4d0p-1, 0x1.9a805e60598b0p-8, 0., 0., 0., 1., 0., 0., 0., 0x1.4p+2, 0x1.8f1f22864cbbdp+9);
+  const auto a = me_pulls(*ex->get_trapq()), b = me_pulls(want); CHECK(!a.empty() && a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(chelper::PullMove)) == 0); KC_CHECK_BITS_EQ(ex->last_position(), 5.0); }
+
+KC_TEST(p4mve_extruder_move_retraction_has_no_pressure_advance) {   // :244-246: axis_r < 0 is never a pressure-advance move even with XY
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move m(*f.th(), {0, 0, 0, 5}, {10, 0, 0, 3}, 50.0); m.accel_t = 0.01; m.cruise_t = 0.1; m.decel_t = 0.01; m.start_v = 0.0; m.cruise_v = 20.0; m.accel = 2000.0; ex->move(0.27, m);
+  const auto p = me_pulls(*ex->get_trapq()); CHECK(!p.empty()); for (const auto& pm : p) { KC_CHECK_BITS_EQ(pm.y_r, 0.0); KC_CHECK_BITS_EQ(pm.x_r, 1.0); CHECK(pm.start_x <= 5.0 && pm.start_x >= 3.0); } KC_CHECK_BITS_EQ(ex->last_position(), 3.0); }   // every piece lies between E 5 and E 3 (the order of extract_old is not asserted)
