@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-372, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
+// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-82, 176-372, 488-493, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
 // helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
-// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12); the other command bodies and
-// event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is
-// public here.
+// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12) and QUERY_PROBE, PROBE and
+// run_single_probe (H.7); the other command bodies and event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
+// through this header, so every accessor a test names is public here.
 #pragma once
 #include <functional>
 #include <memory>
@@ -18,6 +18,7 @@
 #include <ph/kc/printer.h>
 #include <ph/kc/units/stepper.h>
 #include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/step.h"
 #include "stepper_impl.h"
 
 namespace ph::kc {
@@ -68,13 +69,28 @@ private:
 // an odd count returns the middle element itself, an even count the mean of the two middle elements)
 std::vector<double> calc_probe_z_average(const std::vector<std::vector<double>>& positions, const std::string& method = "average");
 
-// K/extras/probe.py:38-62: the five commands, in that order, each with its description. The bodies are shells of plan 3.
+class PrinterProbe;
+
+// K/extras/probe.py:38-62: the five commands, in that order, each with its description. QUERY_PROBE and PROBE are real (H.7); the other bodies are shells of
+// plan 3. The probe is bound after construction (bind, called by PrinterProbe's constructor: the helper is a member built before the probe is complete); the
+// registered handlers capture this and read the bound probe at call time.
 struct ProbeCommandHelper {
     explicit ProbeCommandHelper(Config& config);
     StatusVal get_status(double eventtime) const;   // probe.py:65-68
+    void bind(PrinterProbe& probe) { probe_ = &probe; }
+    ph::gc::Step cmd_QUERY_PROBE(ph::gc::GCodeCommand& gcmd);   // probe.py:70-77
+    ph::gc::Step cmd_PROBE(ph::gc::GCodeCommand& gcmd);         // probe.py:79-82
     std::string name;
     StatusVal last_state = StatusVal::boolean(false);   // probe.py:46: False until QUERY_PROBE stores the Int of query_endstop (:76)
     double last_z_result = 0.;                          // probe.py:50: until PROBE stores its z (:82)
+    // probe.py:41: None unless given; PrinterProbe's constructor sets it to forward to its wrapper's query_endstop (:565-566), tests replace it
+    std::function<int(double)> query_endstop;
+
+private:
+    Printer& printer_;                 // probe.py:39
+    PrinterProbe* probe_ = nullptr;    // probe.py:40, set by bind
+
+    PrinterProbe& bound_probe() const;   // the bound probe; KcError when none is bound
 };
 
 // K/extras/probe.py:366-372: the xyz offsets of the probe
@@ -181,6 +197,10 @@ private:
     ProbeOffsetsHelper probe_offsets_;
     ProbeSessionHelper probe_session_;
 };
+
+// K/extras/probe.py:488-493: a session of one run_probe; the first result (its three elements) once the session has ended. No try/finally: a failure leaves the
+// session pending for the gcode:command_error handler (:268-273)
+std::vector<double> run_single_probe(PrinterProbe& probe, const ph::gc::GCodeCommand& gcmd);
 
 // the table row's load_config (K/extras/probe.py:579-580)
 ModulePtr probe_load_config(Printer& printer, Config& config);

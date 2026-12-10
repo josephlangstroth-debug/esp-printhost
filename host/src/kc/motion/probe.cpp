@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-62, 176-267, 366-372, 501-580. See probe_impl.h.
+// PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-82, 176-267, 366-372, 488-493, 501-580. See probe_impl.h.
 #include "probe_impl.h"
 #include "motion_shell.h"
 #include "toolhead_impl.h"
@@ -9,9 +9,11 @@
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <ph/kc/units/toolhead.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -123,11 +125,12 @@ std::vector<double> ProbeEndstopWrapper::probing_move(const std::vector<double>&
 McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
 
 // K/extras/probe.py:38-62: the bodies run after the cut
-ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name()) {
-    GCodeDispatch& gcode = config.get_printer().gcode();
-    gcode.register_command("QUERY_PROBE", lbl::ProbeCommandHelperCmdQUERYPROBE, motion_shell_handler(lbl::ProbeCommandHelperCmdQUERYPROBE, 3), false,
+ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name()), printer_(config.get_printer()) {
+    GCodeDispatch& gcode = printer_.gcode();
+    gcode.register_command("QUERY_PROBE", lbl::ProbeCommandHelperCmdQUERYPROBE, [this](ph::gc::GCodeCommand& gcmd) { return cmd_QUERY_PROBE(gcmd); }, false,
                            std::string(kQueryProbeHelp));
-    gcode.register_command("PROBE", lbl::ProbeCommandHelperCmdPROBE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBE, 3), false, std::string(kProbeHelp));
+    gcode.register_command("PROBE", lbl::ProbeCommandHelperCmdPROBE, [this](ph::gc::GCodeCommand& gcmd) { return cmd_PROBE(gcmd); }, false,
+                           std::string(kProbeHelp));
     gcode.register_command("PROBE_CALIBRATE", lbl::ProbeCommandHelperCmdPROBECALIBRATE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBECALIBRATE, 3), false,
                            std::string(kProbeCalibrateHelp));
     gcode.register_command("PROBE_ACCURACY", lbl::ProbeCommandHelperCmdPROBEACCURACY, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBEACCURACY, 3), false,
@@ -143,6 +146,40 @@ StatusVal ProbeCommandHelper::get_status(double) const {
     s.set("last_query", last_state);
     s.set("last_z_result", StatusVal::real(last_z_result));
     return s;
+}
+
+PrinterProbe& ProbeCommandHelper::bound_probe() const {
+    if (probe_ == nullptr) throw KcError("ProbeCommandHelper: no probe is bound");
+    return *probe_;
+}
+
+// K/extras/probe.py:70-77: the missing query is reported before the print time is read
+ph::gc::Step ProbeCommandHelper::cmd_QUERY_PROBE(ph::gc::GCodeCommand& gcmd) {
+    if (!query_endstop) throw ph::gc::CommandError("Probe does not support QUERY_PROBE");
+    const double print_time = printer_.lookup_as<ToolHead>("toolhead")->get_last_move_time();
+    const int res = query_endstop(print_time);
+    last_state = StatusVal::integer(res);
+    gcmd.respond_info(std::string("probe: ") + (res != 0 ? "TRIGGERED" : "open"));   // ["open", "TRIGGERED"][not not res]
+    return ph::gc::Step::done();
+}
+
+// K/extras/probe.py:79-82
+ph::gc::Step ProbeCommandHelper::cmd_PROBE(ph::gc::GCodeCommand& gcmd) {
+    const std::vector<double> pos = run_single_probe(bound_probe(), gcmd);
+    char text[512];   // room for one real of any magnitude (at most 317 characters with six decimals)
+    std::snprintf(text, sizeof text, "Result is z=%.6f", pos.at(2));
+    gcmd.respond_info(text);
+    last_z_result = pos.at(2);
+    return ph::gc::Step::done();
+}
+
+// K/extras/probe.py:488-493
+std::vector<double> run_single_probe(PrinterProbe& probe, const ph::gc::GCodeCommand& gcmd) {
+    ProbeSessionHelper& probe_session = probe.start_probe_session(gcmd);
+    probe_session.run_probe(gcmd);
+    std::vector<double> pos = probe_session.pull_probed_results().at(0);
+    probe_session.end_probe_session();
+    return pos;
 }
 
 // K/extras/probe.py:367-370
@@ -215,9 +252,12 @@ ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEnds
                                                 [this](const EventArgs&) { _handle_command_error(); });
 }
 
-// K/extras/probe.py:563-569
+// K/extras/probe.py:563-569: the helper takes the probe and the wrapper's query_endstop (:565-566) once the members are built
 PrinterProbe::PrinterProbe(Config& config)
-    : mcu_probe_(std::make_shared<ProbeEndstopWrapper>(config)), cmd_helper_(config), probe_offsets_(config), probe_session_(config, mcu_probe_) {}
+    : mcu_probe_(std::make_shared<ProbeEndstopWrapper>(config)), cmd_helper_(config), probe_offsets_(config), probe_session_(config, mcu_probe_) {
+    cmd_helper_.bind(*this);
+    cmd_helper_.query_endstop = [mcu_probe = mcu_probe_](double print_time) { return mcu_probe->query_endstop(print_time); };
+}
 
 // K/extras/probe.py:570-571
 ProbeParams PrinterProbe::get_probe_params(const ph::gc::GCodeCommand* gcmd) const { return probe_session_.get_probe_params(gcmd); }
