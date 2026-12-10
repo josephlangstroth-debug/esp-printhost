@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Mod MD.4 (contract 4.2, 4.10, Changes 41; K/extras/idle_timeout.py:15-16, 34-38, 96-105; F2 0.5, 0.13, 9; F1 5.5): IdleTimeout::handle_sync_print_time with
-// the swapped parameter names (the event sends (curtime, est_print_time, print_time), toolhead.py:335) and get_status. The event of every test is that of
-// REF/m05: the batch's ready time 5.0 s, the estimate 0.0 and the first move's start 0.27. Unit prefix p4mod_idle_.
+// Mod MD.4 and MD.5 (contract 4.2, 4.10, 4.11, Changes 41; K/extras/idle_timeout.py:15-16, 34-38, 73-105; F2 0.5, 0.13, 9; F1 5.5): MD.4 tests
+// IdleTimeout::handle_sync_print_time with the swapped parameter names (the event sends (curtime, est_print_time, print_time), toolhead.py:335) and
+// get_status, each with the event of REF/m05: the batch's ready time 5.0 s, the estimate 0.0 and the first move's start 0.27. MD.5 tests the timer body
+// timeout_handler. Unit prefix p4mod_idle_.
 #include "../kctest.h"
 #include "mod_testenv.h"
 #include "../../../src/kc/motion/idle_timeout_impl.h"
@@ -46,4 +47,27 @@ KC_TEST(p4mod_idle_get_status) {   // :34-38: Str state, Float printing_time (0.
   StatusVal s0 = idle->get_status(7.5); KC_CHECK_EQ(s0.entries().size(), (size_t)2); KC_CHECK_EQ(s0.entries()[0].first, std::string("state")); KC_CHECK_EQ(s0.entries()[1].first, std::string("printing_time"));
   KC_CHECK_EQ(s0.find("state")->as_str(), std::string("Idle")); CHECK(s0.find("printing_time")->kind() == StatusVal::Kind::Float); KC_CHECK_BITS_EQ(s0.find("printing_time")->as_real(), 0.0);
   f.printer->send_event("toolhead:sync_print_time", a); StatusVal s1 = idle->get_status(7.5); KC_CHECK_EQ(s1.find("state")->as_str(), std::string("Printing")); KC_CHECK_BITS_EQ(s1.find("printing_time")->as_real(), 2.5);
+}
+
+// MD.5 (contract 4.11; K/extras/idle_timeout.py:73-95; F2 9): IdleTimeout::timeout_handler from the initial state Idle, which takes the branch of
+// Printing (:76). Sums in Python's order, eventtime + READY_TIMEOUT + x; no case reaches the mutex test (contract 4.4, a stub until HO-A).
+
+KC_TEST(p4mod_idle_timeout_busy_lookahead) {   // :82-84: min(2., 10 - 4) = 2.0, lookahead not empty
+  MdFixture f(kMdMcu + "[idle_timeout]\n"); auto th = md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
+  th->busy = {10.0, 4.0, false}; KC_CHECK_BITS_EQ(idle->timeout_handler(7.0), 7.0 + 0.5 + 2.0);
+}
+
+KC_TEST(p4mod_idle_timeout_busy_negative_buffer) {   // :84: max(0., -1.0) = 0.0
+  MdFixture f(kMdMcu + "[idle_timeout]\n"); auto th = md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
+  th->busy = {3.0, 4.0, false}; KC_CHECK_BITS_EQ(idle->timeout_handler(7.0), 7.0 + 0.5 + 0.0);
+}
+
+KC_TEST(p4mod_idle_timeout_wait_ready) {   // :85-87: lookahead empty and buffer_time 0.25 > -READY_TIMEOUT
+  MdFixture f(kMdMcu + "[idle_timeout]\n"); auto th = md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
+  th->busy = {4.25, 4.0, true}; KC_CHECK_BITS_EQ(idle->timeout_handler(7.0), 7.0 + 0.5 + 0.25);
+}
+
+KC_TEST(p4mod_idle_timeout_shutdown_never) {   // :74-75
+  MdFixture f(kMdMcu + "[idle_timeout]\n"); md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
+  f.printer->invoke_shutdown("test"); KC_CHECK_BITS_EQ(idle->timeout_handler(7.0), kNever);
 }

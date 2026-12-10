@@ -5,6 +5,7 @@
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/gcode_macro.h>
 #include <memory>
@@ -34,7 +35,7 @@ IdleTimeout::IdleTimeout(Config& config) : printer_(config.get_printer()) {
 // K/extras/idle_timeout.py:39-43
 void IdleTimeout::handle_ready() {
     toolhead_ = printer_.lookup_as<ToolHead>("toolhead");
-    timeout_timer_ = printer_.register_timer(lbl::IdleTimeoutTimeoutHandler, motion_shell_timer(lbl::IdleTimeoutTimeoutHandler, 3));
+    timeout_timer_ = printer_.register_timer(lbl::IdleTimeoutTimeoutHandler, [this](double t) { return timeout_handler(t); });
     printer_.register_event_handler("toolhead:sync_print_time", lbl::IdleTimeoutHandleSyncPrintTime, [this](const EventArgs& a) {
         handle_sync_print_time(std::get<double>(a.values.at(0)), std::get<double>(a.values.at(1)), std::get<double>(a.values.at(2)));
     });
@@ -51,6 +52,41 @@ void IdleTimeout::handle_sync_print_time(double curtime, double print_time, doub
     EventArgs args;
     args.values = {Value(est_print_time + kPinMinTime)};
     printer_.send_event("idle_timeout:printing", args);
+}
+
+// K/extras/idle_timeout.py:57-72, up to the mutex test: the mutex test and transition_idle_state follow in MD.9 (GCodeDispatch::get_mutex is a stub until
+// HO-A, contract 4.4)
+double IdleTimeout::check_idle_timeout(double eventtime) {
+    // Make sure toolhead class isn't busy
+    const ToolHead::BusyInfo busy = toolhead_->check_busy(eventtime);
+    const double idle_time = busy.est_print_time - busy.print_time;
+    if (!busy.lookahead_empty || idle_time < 1.) {
+        // Toolhead is busy
+        return eventtime + idle_timeout_;
+    }
+    if (idle_time < idle_timeout_) {
+        // Wait for idle timeout
+        return eventtime + idle_timeout_ - idle_time;
+    }
+    throw NotPortedError("IdleTimeout.timeout_handler: mutex", 3);
+}
+
+// K/extras/idle_timeout.py:73-95, up to the mutex test: the mutex test and the Ready transition follow in MD.9 (contract 4.4)
+double IdleTimeout::timeout_handler(double eventtime) {
+    if (printer_.is_shutdown()) return kNever;
+    if (state_ == "Ready") return check_idle_timeout(eventtime);
+    // Check if need to transition to "ready" state
+    const ToolHead::BusyInfo busy = toolhead_->check_busy(eventtime);
+    const double buffer_time = pynum::py_min(2., busy.print_time - busy.est_print_time);
+    if (!busy.lookahead_empty) {
+        // Toolhead is busy
+        return eventtime + kReadyTimeout + pynum::py_max(0., buffer_time);
+    }
+    if (buffer_time > -kReadyTimeout) {
+        // Wait for ready timeout
+        return eventtime + kReadyTimeout + buffer_time;
+    }
+    throw NotPortedError("IdleTimeout.timeout_handler: mutex", 3);
 }
 
 // K/extras/idle_timeout.py:34-38: {'state': Str, 'printing_time': Float}
