@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:30-60, 93-142, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-265, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
 #include <ph/kc/errors.h>
@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -55,6 +57,24 @@ std::string fmt2(double v) {
     char buf[400];
     std::snprintf(buf, sizeof buf, "%.2f", v);
     return buf;
+}
+
+// "<fmt>" % (x,) of one real ("%.4f", "%.2f"): C formats a finite real as Python does
+std::string fmt_real(const char* fmt, double x) {
+    const int n = std::snprintf(nullptr, 0, fmt, x);
+    std::string s(static_cast<size_t>(n), '\0');
+    std::snprintf(&s[0], s.size() + 1, fmt, x);
+    return s;
+}
+
+// :35-36
+double constrain(double val, double min_val, double max_val) { return pynum::py_min(max_val, pynum::py_max(min_val, val)); }
+
+// params[key] of the mesh_params dict: a missing key is Python's KeyError, whose text is the repr of the key
+const PyVal& mesh_param(const MeshParamList& params, const char* key) {
+    for (const auto& kv : params)
+        if (kv.first == key) return kv.second;
+    throw std::out_of_range(std::string("'") + key + "'");
 }
 
 // Python's repr of [x, y] and of [[x, y], [x, y]]
@@ -447,24 +467,136 @@ BedMesh::BedMesh(Config& config) : printer_(config.get_printer()) {
     // Register transform
     std::shared_ptr<GCodeMove> gcode_move = printer_.load_as<GCodeMove>(config, "gcode_move", lbl::BedMeshInit);
     gcode_move->set_move_transform(this);
-    // initialize status dict: without a mesh it holds the defaults of BedMeshStatus
-    status_ = BedMeshStatus();
+    // initialize status dict
+    update_status();
 }
 
 // K/extras/bed_mesh.py:143-145
 void BedMesh::handle_connect() { toolhead_ = printer_.lookup_object("toolhead"); }
 
-// K/extras/bed_mesh.py:192-199: Return last, non-transformed position (no mesh calibrated, so send toolhead position)
-std::vector<double> BedMesh::get_position() {
+// K/extras/bed_mesh.py:19-22
+void bed_mesh_pause(Reactor& reactor) { reactor.pause(reactor.monotonic() + 0.006); }
+
+void BedMesh::yield() {
+    if (yield_hook_) yield_hook_();
+    else bed_mesh_pause(printer_.reactor());
+}
+
+MoveTransform& BedMesh::toolhead_transform() {
     MoveTransform* toolhead = toolhead_ ? dynamic_cast<MoveTransform*>(toolhead_.get()) : nullptr;
     if (toolhead == nullptr) throw KcError("BedMesh.get_position: no toolhead position (klippy:connect has not run, or the toolhead is not a move transform)");
-    last_position_ = toolhead->get_position();
-    last_position_.at(2) -= fade_target_;
+    return *toolhead;
+}
+
+// K/extras/bed_mesh.py:146-183
+void BedMesh::set_mesh(std::shared_ptr<ZMesh> mesh) {
+    if (mesh) mesh->set_yield([this] { yield(); });
+    if (mesh && fade_end_ != kFadeDisable) {
+        if (!base_fade_target_) {
+            fade_target_ = mesh->get_z_average();
+        } else {
+            fade_target_ = *base_fade_target_;
+            const std::pair<double, double> range = mesh->get_z_range();
+            if (!(range.first <= fade_target_ && fade_target_ <= range.second) && fade_target_ != 0.) {
+                // fade target is non-zero, out of mesh range
+                const double err_target = fade_target_;
+                z_mesh_ = nullptr;
+                fade_target_ = 0.;
+                throw CommandError("bed_mesh: ERROR, fade_target lies outside of mesh z range\nmin: " + fmt_real("%.4f", range.first) +
+                                   ", max: " + fmt_real("%.4f", range.second) + ", fade_target: " + fmt_real("%.4f", err_target));
+            }
+        }
+        const std::pair<double, double> range = mesh->get_z_range();
+        if (fade_dist_ <= pynum::py_max(std::fabs(range.first), std::fabs(range.second))) {
+            z_mesh_ = nullptr;
+            fade_target_ = 0.;
+            throw CommandError("bed_mesh:  Mesh extends outside of the fade range, please see the fade_start and fade_end options inexample-extras.cfg. "
+                               "fade distance: " + fmt_real("%.2f", fade_dist_) + " mesh min: " + fmt_real("%.4f", range.first) +
+                               "mesh max: " + fmt_real("%.4f", range.second));
+        }
+    } else {
+        fade_target_ = 0.;
+    }
+    tool_offset_ = 0.;
+    z_mesh_ = std::move(mesh);
+    splitter_->initialize(z_mesh_.get(), fade_target_);
+    // cache the current position before a transform takes place
+    printer_.lookup_as<GCodeMove>("gcode_move")->reset_last_position();
+    update_status();
+}
+
+// K/extras/bed_mesh.py:184-191
+double BedMesh::get_z_factor(double z_pos) const {
+    z_pos += tool_offset_;
+    if (z_pos >= fade_end_) return 0.;
+    if (z_pos >= fade_start_) return (fade_end_ - z_pos) / fade_dist_;
+    return 1.;
+}
+
+// K/extras/bed_mesh.py:192-217: Return last, non-transformed position
+std::vector<double> BedMesh::get_position() {
+    MoveTransform& toolhead = toolhead_transform();
+    if (!z_mesh_) {
+        // No mesh calibrated, so send toolhead position
+        last_position_ = toolhead.get_position();
+        last_position_.at(2) -= fade_target_;
+    } else {
+        // return current position minus the current z-adjustment
+        const std::vector<double> pos = toolhead.get_position();
+        const double x = pos.at(0), y = pos.at(1), z = pos.at(2), e = pos.at(3);
+        const double max_adj = z_mesh_->calc_z(x, y);
+        double factor = 1.;
+        const double z_adj = max_adj - fade_target_;
+        const double fade_z_pos = z + tool_offset_;
+        if (pynum::py_min(fade_z_pos, (fade_z_pos - max_adj)) >= fade_end_) {
+            // Fade out is complete, no factor
+            factor = 0.;
+        } else if (pynum::py_max(fade_z_pos, (fade_z_pos - max_adj)) >= fade_start_) {
+            // Likely in the process of fading out adjustment: the factor from the toolhead position
+            factor = pynum::py_div(fade_end_ + fade_target_ - fade_z_pos, fade_dist_ - z_adj);
+            factor = constrain(factor, 0., 1.);
+        }
+        const double final_z_adj = factor * z_adj + fade_target_;
+        last_position_ = {x, y, z - final_z_adj, e};
+    }
     return last_position_;
 }
 
-// K/extras/bed_mesh.py:218-239
-void BedMesh::move(const std::vector<double>&, double) { throw NotPortedError("BedMesh.move", 3); }
+// K/extras/bed_mesh.py:218-238
+void BedMesh::move(const std::vector<double>& newpos, double speed) {
+    const double factor = get_z_factor(newpos.at(2));
+    if (!z_mesh_ || factor == 0.) {
+        // No mesh calibrated, or mesh leveling phased out.
+        toolhead_transform().move({newpos.at(0), newpos.at(1), newpos.at(2) + fade_target_, newpos.at(3)}, speed);
+    } else {
+        splitter_->build_move(last_position_, newpos, factor);
+        while (!splitter_->traverse_complete()) {
+            const std::optional<std::vector<double>> split_move = splitter_->split();
+            if (split_move && !split_move->empty()) toolhead_transform().move(*split_move, speed);
+            else throw CommandError("Mesh Leveling: Error splitting move ");
+        }
+    }
+    last_position_ = newpos;
+}
+
+// K/extras/bed_mesh.py:241-263: the profiles of the dictionary are not held here (get_profiles() of the manager)
+void BedMesh::update_status() {
+    BedMeshStatus new_status;
+    if (z_mesh_) {
+        const MeshParamList& params = z_mesh_->get_mesh_params();
+        const Point2 mesh_min(as_real(mesh_param(params, "min_x")), as_real(mesh_param(params, "min_y")));
+        const Point2 mesh_max(as_real(mesh_param(params, "max_x")), as_real(mesh_param(params, "max_y")));
+        // get_probed_matrix() and get_mesh_matrix() yield
+        Matrix probed_matrix = z_mesh_->get_probed_matrix();
+        Matrix mesh_matrix = z_mesh_->get_mesh_matrix();
+        new_status.profile_name = z_mesh_->get_profile_name();
+        new_status.mesh_min = mesh_min;
+        new_status.mesh_max = mesh_max;
+        new_status.probed_matrix = std::move(probed_matrix);
+        new_status.mesh_matrix = std::move(mesh_matrix);
+    }
+    status_ = std::move(new_status);
+}
 
 // K/extras/bed_mesh.py:1819-1820
 ModulePtr bed_mesh_load_config(Printer&, Config& config) { return std::make_shared<BedMesh>(config); }

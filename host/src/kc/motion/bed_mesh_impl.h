@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:30-60, 93-142, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-265, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
 // The constructors of BedMesh, BedMeshCalibrate, ProbeManager, RapidScanHelper, MoveSplitter and ProfileManager, the point generation of the constructor (the
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
-// get_position for a bed without a mesh run in the config phase and are real. move, the six command bodies, the dump endpoint, the rapid-scan path and the mesh
-// itself (ZMesh, set_mesh, the splitter, the interpolation) run after the cut and are plan 3's: shells or absent (D2). z_mesh is therefore always null here.
-// ZMesh is declared below and built in zmesh.cpp by the msh track (B.4-B.6); BedMesh does not hold one yet.
+// get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
+// (splitter.cpp, B.7) and the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8); the six command bodies,
+// the dump endpoint and the rapid-scan path are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -259,7 +259,8 @@ private:
     std::vector<std::string> incompatible_profiles_;
 };
 
-// K/extras/bed_mesh.py:241-262 (update_status): the dictionary of a printer without a mesh; the profiles of the dictionary are get_profiles() of the manager
+// K/extras/bed_mesh.py:241-262 (update_status): the defaults are the dictionary of a printer without a mesh; with a mesh update_status fills the five fields;
+// the profiles of the dictionary are get_profiles() of the manager
 struct BedMeshStatus {
     std::string profile_name;
     Point2 mesh_min{0., 0.};
@@ -267,6 +268,9 @@ struct BedMeshStatus {
     std::vector<std::vector<double>> probed_matrix{std::vector<double>()};   // [[]]
     std::vector<std::vector<double>> mesh_matrix{std::vector<double>()};     // [[]]
 };
+
+// K/extras/bed_mesh.py:19-22: pause(reactor) with DEFAULT_REACTOR_PAUSE_OFFSET 0.006: reactor.pause(reactor.monotonic() + 0.006)
+void bed_mesh_pause(Reactor& reactor);
 
 class BedMesh : public Module, public MoveTransform {
 public:
@@ -281,8 +285,21 @@ public:
 
     // :143-145: the klippy:connect handler. lookup_object('toolhead') (a ConfigError when there is none); the log of the generated points is not kept.
     void handle_connect();
-    std::vector<double> get_position() override;                             // :192-216, the branch without a mesh: the toolhead position, z minus fade_target
-    void move(const std::vector<double>& newpos, double speed) override;     // :218-239: a shell (plan 3)
+    // :146-183: nullptr is None. A mesh gets the yield of this object; with the fade enabled the fade target (the mesh average or fade_target) and the two
+    // CommandErrors, which leave no mesh and fade_target 0. but keep the splitter and the status; then tool_offset 0., the splitter, gcode_move's
+    // reset_last_position and update_status
+    void set_mesh(std::shared_ptr<ZMesh> mesh);
+    double get_z_factor(double z_pos) const;                                 // :184-191
+    std::vector<double> get_position() override;                             // :192-217: without a mesh z minus fade_target, with one minus the faded adjustment
+    // :218-238: without a mesh or at factor 0 one toolhead move [x, y, z + fade_target, e], else the segments of the splitter from last_position; the
+    // logging.info of the fade end is not kept
+    void move(const std::vector<double>& newpos, double speed) override;
+    void update_status();                                                    // :241-263
+    ZMesh* get_mesh() const { return z_mesh_.get(); }                        // :264-265
+    std::shared_ptr<ZMesh> z_mesh() const { return z_mesh_; }
+    // Python's pause(self.reactor): the yield hook when one is set, else bed_mesh_pause(reactor) (ProfileManager and probe_finalize call it too)
+    void yield();
+    void set_yield_hook(std::function<void()> hook) { yield_hook_ = std::move(hook); }   // the test seam
 
     const std::vector<Point2>& base_points() const { return bmc_->probe_mgr().get_base_points(); }
     size_t std_path_len() const { return bmc_->probe_mgr().get_std_path().size(); }
@@ -304,6 +321,9 @@ public:
 private:
     static constexpr double kFadeDisable = 2147483647.;                      // 0x7FFFFFFF
 
+    // self.toolhead as the move transform that get_position and move call; KcError while klippy:connect has not run or the toolhead is not one
+    MoveTransform& toolhead_transform();
+
     Printer& printer_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);             // the connect handler outlives an object whose constructor threw
     std::vector<double> last_position_{0., 0., 0., 0.};
@@ -321,6 +341,8 @@ private:
     std::optional<MoveSplitter> splitter_;
     std::optional<ProfileManager> pmgr_;
     BedMeshStatus status_;
+    std::shared_ptr<ZMesh> z_mesh_;
+    std::function<void()> yield_hook_;
 };
 
 // the table row's load_config (K/extras/bed_mesh.py:1819-1820)
