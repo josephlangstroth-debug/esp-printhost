@@ -42,3 +42,13 @@ KC_TEST(p4mcu_endstop_query_file_mode) {   // mcu.py:348-353: the clock is compu
   EpSetup u; CHECK(u.e != nullptr); if (!u.e) return; static_assert(std::is_same_v<decltype(u.e->query_endstop(0.)), int>, "ints, not bools");
   KC_CHECK_EQ(u.e->query_endstop(1.0), 0); KC_CHECK_EQ(u.m.sink().records().size(), u.n0);
 }
+KC_TEST(p4mcu_endstop_homing_tape_row_order) {   // U.11, F3 2.3 steps h and k: TAPE/w1 rows 809-814 and 1950-1951 (handles :0 here, the clock of U.10)
+  EpSetup u("^PE4", true); CHECK(u.e != nullptr); if (!u.e) return; const size_t t0 = u.f.tape().size();
+  u.e->home_start(kMcPt, 0.000015, 4, 0.00025, true); u.e->home_wait(2.0);
+  const auto rows = u.f.tape(); KC_CHECK_EQ(rows.size(), t0 + 8); if (rows.size() != t0 + 8) return;
+  const std::string send = "\"fn\":\"serialqueue_send\"";
+  KC_CHECK_EQ(mc_body(rows[t0]), std::string("\"fn\":\"trdispatch_mcu_setup\",\"a\":[\"trdispatch_mcu:0\",45360000,87360000,42000000,10080000]}"));
+  for (size_t i : {t0 + 1, t0 + 2, t0 + 3, t0 + 5, t0 + 6}) CHECK(rows[i].find(send) != std::string::npos);
+  KC_CHECK_EQ(mc_body(rows[t0 + 4]), std::string("\"fn\":\"trdispatch_start\",\"a\":[\"trdispatch:0\",2]}"));
+  KC_CHECK_EQ(mc_body(rows[t0 + 7]), std::string("\"fn\":\"trdispatch_stop\",\"a\":[\"trdispatch:0\"]}"));
+}
