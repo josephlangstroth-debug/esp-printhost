@@ -248,8 +248,31 @@ void GCodeMoveImpl::cmd_M221(ph::gc::GCodeCommand& gcmd) {
     extrude_factor_ = new_extrude_factor;
 }
 
-// K/extras/gcode_move.py:189-208
-void GCodeMoveImpl::cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSETGCODEOFFSET, 3); }
+// K/extras/gcode_move.py:189-208: each axis is applied as soon as it is read, so an error in a later axis (or in MOVE or MOVE_SPEED) leaves the earlier ones
+// applied; MOVE_SPEED is read after the offsets, and the move goes to the same object as G1's
+void GCodeMoveImpl::cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand& gcmd) {
+    const char* const axes[] = {"X", "Y", "Z", "E"};
+    double move_delta[4] = {0., 0., 0., 0.};
+    for (size_t pos = 0; pos < 4; pos++) {
+        std::optional<double> offset = get_float_opt(gcmd, axes[pos]);
+        if (!offset) {
+            offset = get_float_opt(gcmd, std::string(axes[pos]) + "_ADJUST");
+            if (!offset) continue;
+            *offset += homing_position_.at(pos);
+        }
+        const double delta = *offset - homing_position_.at(pos);
+        move_delta[pos] = delta;
+        base_position_.at(pos) += delta;
+        homing_position_.at(pos) = *offset;
+    }
+    // Move the toolhead the given offset if requested
+    if (gcmd.get_int_or("MOVE", 0)) {
+        const double speed = gcmd.get_float_or("MOVE_SPEED", speed_, {}, {}, 0.);
+        for (size_t pos = 0; pos < 4; pos++) last_position_.at(pos) += move_delta[pos];
+        if (position_source_ == nullptr) throw KcError("GCodeMove.cmd_SET_GCODE_OFFSET: no move transform and no toolhead (move_with_transform is None)");
+        position_source_->move(last_position_, speed);
+    }
+}
 
 // K/extras/gcode_move.py:209-220
 void GCodeMoveImpl::cmd_SAVE_GCODE_STATE(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSAVEGCODESTATE, 3); }
