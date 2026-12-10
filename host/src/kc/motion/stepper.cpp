@@ -252,7 +252,7 @@ std::shared_ptr<McuStepperImpl> load_stepper(Printer& printer, Config& config, b
     return mcu_stepper;
 }
 
-// ---- plan 3 (contract 4.17, 4.11, mvk): the runtime bodies, and the NotPortedError stubs of T0.7 that later tasks replace ----
+// ---- plan 3 (contract 4.17, 4.11, mvk): the runtime bodies (MK.2-MK.5 replaced every NotPortedError stub of T0.7 here) ----
 
 // K/stepper.py:128-131
 double McuStepperImpl::calc_position_from_coord(const std::vector<double>& coord) { return kinematics().calc_position_from_coord(coord.at(0), coord.at(1), coord.at(2)); }
@@ -292,9 +292,8 @@ void McuStepperImpl::set_dir_inverted(bool invert_dir) {
 // K/stepper.py:118-119
 std::pair<bool, bool> McuStepperImpl::get_dir_inverted() const { return {invert_dir_ != 0, orig_invert_dir_ != 0}; }
 
-// F2 0.10: a kinematics the stepper does not own (K/stepper.py:167-176 with ForceMove's shared one)
-chelper::StepperKinematics* McuStepperImpl::set_stepper_kinematics_borrowed(chelper::StepperKinematics&) {
-    throw NotPortedError("MCU_stepper.set_stepper_kinematics_borrowed", 3);
-}
+// F2 0.10: a kinematics the stepper does not own (K/stepper.py:167-176 with ForceMove's shared one, K/extras/force_move.py:80-92); it is not kept in
+// kinematics_, so the owned one comes back through set_stepper_kinematics(already_owned) and a borrowed one is never adopted there
+chelper::StepperKinematics* McuStepperImpl::set_stepper_kinematics_borrowed(chelper::StepperKinematics& sk) { return install(&sk); }
 
 }  // namespace ph::kc

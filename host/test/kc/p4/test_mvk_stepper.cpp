@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The McuStepperImpl position arithmetic, axis queries, rotation distance and direction of the mvk track (contract 4.17, 4.11): K/stepper.py on the MkFixture.
+// The McuStepperImpl position arithmetic, axis queries, rotation distance and direction, borrowed kinematics and active callbacks of the mvk track (contract 4.17, 4.11): K/stepper.py on the MkFixture.
 #include "../kctest.h"
 #include "mvk_testenv.h"
 #include "../../../src/kc/motion/stepper_impl.h"
@@ -65,4 +65,30 @@ KC_TEST(p4mvk_stepper_dir_inverted_event_and_state) {   // K/stepper.py:118-127;
   s->set_dir_inverted(false); CHECK(s->get_dir_inverted() == std::make_pair(false, true)); KC_CHECK_EQ(seen.size(), (size_t)1); CHECK(seen[0] == static_cast<McuStepper*>(s.get()));
   s->set_dir_inverted(false); KC_CHECK_EQ(seen.size(), (size_t)1);
   s->set_dir_inverted(true); CHECK(s->get_dir_inverted() == std::make_pair(true, true)); KC_CHECK_EQ(seen.size(), (size_t)2);
+}
+
+KC_TEST(p4mvk_stepper_borrowed_kinematics_swap_and_restore) {   // F2 0.10; K/extras/force_move.py:80-92, K/stepper.py:167-176
+  MkFixture f(kMkMcu); auto s = mk_stepper(f); chelper::StepperKinematics shared = chelper::StepperKinematics::cartesian('x');
+  chelper::StepperKinematics* own = s->get_stepper_kinematics(); s->set_mcu_position(100);
+  CHECK(s->set_stepper_kinematics_borrowed(shared) == own); CHECK(s->get_stepper_kinematics() == &shared); KC_CHECK_EQ(s->get_mcu_position(), 100);
+  CHECK(s->set_stepper_kinematics(own) == &shared); CHECK(s->get_stepper_kinematics() == own); KC_CHECK_EQ(s->get_mcu_position(), 100);
+  KC_CHECK_EQ(mk_what_of([&] { s->set_stepper_kinematics(&shared); }), std::string("set_stepper_kinematics: the kinematics is not owned by this stepper"));   // a borrowed one is never adopted
+}
+
+KC_TEST(p4mvk_stepper_active_callbacks_run_once_with_first_active_time) {   // K/stepper.py:216-229; REF/m01 tape rows 114-115 (check_active returns the first move's print time)
+  MkFixture f(kMkMcu); chelper::Trapq tq; auto s = mk_stepper(f); s->set_trapq(&tq); f.identify(); f.connect();
+  tq.append(0.25, 0.0, 1.0, 0.0, 0., 0., 0., 1., 0., 0., 1.0, 1.0, 0.0);   // trapq.c:98-116 puts the inactive null move [0, 0.25] in front
+  int calls = 0; double seen = -1.; s->add_active_callback([&](double t) { calls++; seen = t; });
+  s->generate_steps(0.1); KC_CHECK_EQ(calls, 0); KC_CHECK_EQ(s->active_callback_count(), (size_t)1);   // the null move ends after the flush time
+  s->generate_steps(0.5); KC_CHECK_EQ(calls, 1); KC_CHECK_BITS_EQ(seen, 0.25); KC_CHECK_EQ(s->active_callback_count(), (size_t)0);
+  s->generate_steps(0.6); KC_CHECK_EQ(calls, 1);
+}
+
+KC_TEST(p4mvk_stepper_active_callback_added_during_run_is_kept) {   // K/stepper.py:222-226: the list is replaced before the callbacks run (motor_disable re-arms from outside, stepper_enable.py:67)
+  MkFixture f(kMkMcu); chelper::Trapq tq; auto s = mk_stepper(f); s->set_trapq(&tq); f.identify(); f.connect();
+  tq.append(0.25, 0.0, 1.0, 0.0, 0., 0., 0., 1., 0., 0., 1.0, 1.0, 0.0);
+  int calls = 0; McuStepperImpl* sp = s.get();
+  s->add_active_callback([&](double) { calls++; sp->add_active_callback([&](double) { calls += 10; }); });
+  s->generate_steps(0.5); KC_CHECK_EQ(calls, 1); KC_CHECK_EQ(s->active_callback_count(), (size_t)1);
+  s->generate_steps(0.6); KC_CHECK_EQ(calls, 11); KC_CHECK_EQ(s->active_callback_count(), (size_t)0);
 }
