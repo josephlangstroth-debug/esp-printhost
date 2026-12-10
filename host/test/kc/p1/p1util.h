@@ -78,6 +78,9 @@ inline VecResult py_call(const std::string& fn, const nlohmann::json& line) {
         if (fn == "py_exp") return VecResult::of(pn::py_exp(d(0)));
         if (fn == "py_log") return VecResult::of(pn::py_log(d(0)));
         if (fn == "py_sqrt") return VecResult::of(pn::py_sqrt(d(0)));
+        if (fn == "py_degrees") return VecResult::of(pn::py_degrees(d(0)));
+        if (fn == "py_radians") return VecResult::of(pn::py_radians(d(0)));
+        if (fn == "py_isclose") return VecResult::of_int(pn::py_isclose(d(0), d(1), d(2), d(3)) ? 1 : 0);
         if (fn == "py_div") return VecResult::of(pn::py_div(d(0), d(1)));
         if (fn == "py_floordiv") return VecResult::of(pn::py_floordiv(d(0), d(1)));
         if (fn == "py_mod") return VecResult::of(pn::py_mod(d(0), d(1)));
