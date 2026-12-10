@@ -83,6 +83,7 @@ private:                                   // private members only: the interfac
     std::map<std::string, const char*> labels_;   // cmd -> the label of the handler now registered
     std::map<std::string, const char*> fixed_;    // set_name_label
     const char* taken_label_ = nullptr;    // the label the most recent take remembered (null: none), used up by the next put whatever its name
+    std::shared_ptr<Mutex> mutex_;         // gcode.py:100 self.mutex = reactor.mutex(), made in the constructor; get_mutex() hands it out
 };
 class GCodeIo : public Module {            // registry name "gcode_io"; the fd, chunking and the EOF restart are the run track's (contract 4.4)
 public:
