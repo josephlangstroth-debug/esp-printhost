@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-265, 339-480, 585-652, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-677, 846-990, 1215-1223, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
 // The constructors of BedMesh, BedMeshCalibrate, ProbeManager, RapidScanHelper, MoveSplitter and ProfileManager, the point generation of the constructor (the
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
 // get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
 // with the profiles, get_status: B.9), the commands OUTPUT, MAP, CLEAR and OFFSET (B.10) and the configuration path of BedMeshCalibrate (parse_gcmd_pair,
-// parse_gcmd_coord, update_config, print_generated_points: B.11) and BED_MESH_CALIBRATE with ProbeManager::start_probe (B.12); probe_finalize, BED_MESH_PROFILE, the
-// dump endpoint and the rapid scan (a plan 4 shell: D34) are still shells (D2).
+// parse_gcmd_coord, update_config, print_generated_points: B.11), BED_MESH_CALIBRATE with ProbeManager::start_probe (B.12) and the native ADAPTIVE
+// (set_adaptive_mesh: B.16); probe_finalize, BED_MESH_PROFILE, the dump endpoint and the rapid scan (a plan 4 shell: D34) are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -201,7 +201,7 @@ private:
 
 class BedMesh;
 
-// K/extras/bed_mesh.py:339-401, 402-478, 585-652, 667-677: the mesh configuration, update_config and the BED_MESH_CALIBRATE command
+// K/extras/bed_mesh.py:339-401, 402-478, 475-583, 585-652, 667-677: the mesh configuration, set_adaptive_mesh, update_config and the BED_MESH_CALIBRATE command
 class BedMeshCalibrate {
 public:
     // :339-363: bedmesh is the owning BedMesh (it passes *this); the probe manager's finalize is bound to probe_finalize right after its construction
@@ -222,7 +222,14 @@ public:
     // :372-401: the generated points through print (BED_MESH_OUTPUT PGP=1 passes force true): the offsets of the `probe` object (0. without one), the header
     // and one row per base point (truncated at log_points_truncate unless force; nothing without log_points unless force), the zero reference, the substitutes
     void print_generated_points(const PrintFn& print, bool force = false);
-    // :585-652: every call starts from orig_config; a parameter that is present changes the configuration, verify_algorithm (CommandError), the points
+    // :475-583 (public for the tests): ADAPTIVE (int, default 0) 0 is false; no `exclude_object` object is gcmd.respond_info "Exclude objects not enabled.
+    // Using full mesh..." and false; no objects is false without a text. Otherwise the bounds of every polygon point (Int or Float read as reals) widened by
+    // ADAPTIVE_MARGIN (default adaptive_margin) and clamped to the original bounds, the six texts (Python's str of the tuples and lists, py_float_repr per
+    // element), the probe counts (ceil of count * ratio, at least 3, or 4 when one axis exceeds 6 and the other is below 4), then the round bed (radius,
+    // origin, bounds and an odd count, only when the adapted circle lies inside the configured one) or the rectangle (bounds and counts); the profile
+    // name becomes None and the result true. An object without a polygon is std::out_of_range (Python's KeyError), no point at all a PyError (ValueError)
+    bool set_adaptive_mesh(const ph::gc::GCodeCommand& gcmd);
+    // :585-652: every call starts from orig_config; a parameter that is present or an ADAPTIVE that applies (:633) changes the configuration, verify_algorithm (CommandError), the points
     // (a BedMeshError propagates), "Generating new points..." and the table through gcmd.respond_info; without one only the points are generated again
     void update_config(const ph::gc::GCodeCommand& gcmd);
     // :678-844, a NotPortedError shell until a later task writes the body

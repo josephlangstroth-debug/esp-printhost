@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-480, 585-677, 846-990, 1215-1223, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-677, 846-990, 1215-1223, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
 #include "probe_impl.h"
@@ -12,10 +12,12 @@
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/webhooks.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -149,6 +151,32 @@ std::vector<std::vector<double>> to_rows(const PyVal& v) {
         rows.push_back(std::move(r));
     }
     return rows;
+}
+
+// :490-494: a coordinate of an exclude_object polygon point (json.loads gives an Int or a Float); Python's arithmetic and compares read it as a real.
+// point[0] and point[1] of a point that is not a list is std::logic_error, of a shorter list std::out_of_range (Python's TypeError and IndexError)
+double polygon_coord(const StatusVal& point, size_t i) {
+    const StatusVal& v = point.items().at(i);
+    return v.kind() == StatusVal::Kind::Int ? static_cast<double>(v.as_int()) : v.as_real();
+}
+
+// min(list) and max(list) of reals (:497-498): a left fold in which the earlier element wins a tie; an empty list is Python's ValueError
+double list_min(const std::vector<double>& v) {
+    if (v.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "min() arg is an empty sequence");
+    double m = v[0];
+    for (size_t k = 1; k < v.size(); k++) m = pynum::py_min(m, v[k]);
+    return m;
+}
+double list_max(const std::vector<double>& v) {
+    if (v.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "max() arg is an empty sequence");
+    double m = v[0];
+    for (size_t k = 1; k < v.size(); k++) m = pynum::py_max(m, v[k]);
+    return m;
+}
+
+// str() of a pair of reals: Python's tuple "(a, b)" and list "[a, b]", repr per element
+std::string py_str_pair(const char* open, double a, double b, const char* close) {
+    return std::string(open) + ph::gc::py_float_repr(a) + ", " + ph::gc::py_float_repr(b) + close;
 }
 
 }  // namespace
@@ -473,6 +501,105 @@ void BedMeshCalibrate::print_generated_points(const PrintFn& print, bool force) 
     }
 }
 
+// K/extras/bed_mesh.py:475-583
+bool BedMeshCalibrate::set_adaptive_mesh(const ph::gc::GCodeCommand& gcmd) {
+    if (!gcmd.get_int_or("ADAPTIVE", 0)) return false;
+    const ModulePtr exclude_objects = printer_.lookup_object("exclude_object", nullptr);
+    if (!exclude_objects) {
+        gcmd.respond_info("Exclude objects not enabled. Using full mesh...");
+        return false;
+    }
+    // get_status() with the default eventtime None: ExcludeObject's status ignores it
+    const StatusVal status = exclude_objects->get_status(0.);
+    const StatusVal* found = status.find("objects");
+    const StatusVal objects = found != nullptr ? *found : StatusVal::list();
+    if (objects.items().empty()) return false;
+    const double margin = gcmd.get_float_or("ADAPTIVE_MARGIN", adaptive_margin_);
+
+    // List all exclude_object points by axis and iterate over
+    // all polygon points, and pick the min and max or each axis
+    std::vector<double> list_of_xs;
+    std::vector<double> list_of_ys;
+    gcmd.respond_info("Found " + std::to_string(objects.items().size()) + " objects");
+    for (const StatusVal& obj : objects.items()) {
+        const StatusVal* polygon = obj.find("polygon");
+        if (polygon == nullptr) throw std::out_of_range("KeyError: 'polygon'");   // obj["polygon"] of an object defined without POLYGON
+        for (const StatusVal& point : polygon->items()) {
+            list_of_xs.push_back(polygon_coord(point, 0));
+            list_of_ys.push_back(polygon_coord(point, 1));
+        }
+    }
+
+    // Define bounds of adaptive mesh area
+    const Point2 mesh_min(list_min(list_of_xs), list_min(list_of_ys));
+    const Point2 mesh_max(list_max(list_of_xs), list_max(list_of_ys));
+    Point2 adjusted_mesh_min(mesh_min.first - margin, mesh_min.second - margin);
+    Point2 adjusted_mesh_max(mesh_max.first + margin, mesh_max.second + margin);
+
+    // Force margin to respect original mesh bounds
+    adjusted_mesh_min.first = pynum::py_max(adjusted_mesh_min.first, orig_config_.mesh_min.first);
+    adjusted_mesh_min.second = pynum::py_max(adjusted_mesh_min.second, orig_config_.mesh_min.second);
+    adjusted_mesh_max.first = pynum::py_min(adjusted_mesh_max.first, orig_config_.mesh_max.first);
+    adjusted_mesh_max.second = pynum::py_min(adjusted_mesh_max.second, orig_config_.mesh_max.second);
+
+    std::pair<double, double> adjusted_mesh_size(adjusted_mesh_max.first - adjusted_mesh_min.first, adjusted_mesh_max.second - adjusted_mesh_min.second);
+
+    // Compute a ratio between the adapted and original sizes
+    const std::pair<double, double> ratio(pynum::py_div(adjusted_mesh_size.first, orig_config_.mesh_max.first - orig_config_.mesh_min.first),
+                                          pynum::py_div(adjusted_mesh_size.second, orig_config_.mesh_max.second - orig_config_.mesh_min.second));
+
+    // the original bounds are tuples, the adapted ones lists
+    gcmd.respond_info("Original mesh bounds: (" + py_str_pair("(", orig_config_.mesh_min.first, orig_config_.mesh_min.second, ")") + "," +
+                      py_str_pair("(", orig_config_.mesh_max.first, orig_config_.mesh_max.second, ")") + ")");
+    gcmd.respond_info("Original probe count: (" + std::to_string(mesh_config_.x_count) + "," + std::to_string(mesh_config_.y_count) + ")");
+    gcmd.respond_info("Adapted mesh bounds: (" + py_str_pair("[", adjusted_mesh_min.first, adjusted_mesh_min.second, "]") + "," +
+                      py_str_pair("[", adjusted_mesh_max.first, adjusted_mesh_max.second, "]") + ")");
+    gcmd.respond_info("Ratio: " + py_str_pair("(", ratio.first, ratio.second, ")"));
+
+    int64_t new_x_probe_count = pynum::py_int(std::ceil(mesh_config_.x_count * ratio.first));
+    int64_t new_y_probe_count = pynum::py_int(std::ceil(mesh_config_.y_count * ratio.second));
+
+    // There is one case, where we may have to adjust the probe counts:
+    // axis0 < 4 and axis1 > 6 (see _verify_algorithm).
+    int64_t min_num_of_probes = 3;
+    if (std::max(new_x_probe_count, new_y_probe_count) > 6 && std::min(new_x_probe_count, new_y_probe_count) < 4) min_num_of_probes = 4;
+
+    new_x_probe_count = std::max(min_num_of_probes, new_x_probe_count);
+    new_y_probe_count = std::max(min_num_of_probes, new_y_probe_count);
+
+    gcmd.respond_info("Adapted probe count: (" + std::to_string(new_x_probe_count) + "," + std::to_string(new_y_probe_count) + ")");
+
+    // If the adapted mesh size is too small, adjust it to something
+    // useful.
+    adjusted_mesh_size = std::pair<double, double>(pynum::py_max(adjusted_mesh_size.first, static_cast<double>(new_x_probe_count)),
+                                                   pynum::py_max(adjusted_mesh_size.second, static_cast<double>(new_y_probe_count)));
+
+    if (radius_) {
+        const double adapted_radius = pynum::py_sqrt(pynum::py_pow2(adjusted_mesh_size.first) + pynum::py_pow2(adjusted_mesh_size.second)) / 2;
+        const Point2 adapted_origin(adjusted_mesh_min.first + (adjusted_mesh_size.first / 2), adjusted_mesh_min.second + (adjusted_mesh_size.second / 2));
+        const double to_adapted_origin = pynum::py_sqrt(pynum::py_pow2(adapted_origin.first) + pynum::py_pow2(adapted_origin.second));
+        // If the adapted mesh size is smaller than the default/full
+        // mesh, adjust the parameters. Otherwise, just do the full mesh.
+        if (adapted_radius + to_adapted_origin < *radius_) {
+            radius_ = adapted_radius;
+            origin_ = adapted_origin;
+            mesh_min_ = Point2(-*radius_, -*radius_);
+            mesh_max_ = Point2(*radius_, *radius_);
+            int64_t new_probe_count = std::max(new_x_probe_count, new_y_probe_count);
+            // Adaptive meshes require odd number of points
+            new_probe_count += 1 - pynum::py_mod_i(new_probe_count, 2);
+            mesh_config_.x_count = mesh_config_.y_count = static_cast<int>(new_probe_count);
+        }
+    } else {
+        mesh_min_ = adjusted_mesh_min;
+        mesh_max_ = adjusted_mesh_max;
+        mesh_config_.x_count = static_cast<int>(new_x_probe_count);
+        mesh_config_.y_count = static_cast<int>(new_y_probe_count);
+    }
+    profile_name_.reset();
+    return true;
+}
+
 // K/extras/bed_mesh.py:585-652; the logging.info of the updated configuration is not kept
 void BedMeshCalibrate::update_config(const ph::gc::GCodeCommand& gcmd) {
     // reset default configuration
@@ -532,7 +659,7 @@ void BedMeshCalibrate::update_config(const ph::gc::GCodeCommand& gcmd) {
         need_cfg_update = true;
     }
 
-    // :633 need_cfg_update |= self.set_adaptive_mesh(gcmd): B.16 writes the call here
+    need_cfg_update |= set_adaptive_mesh(gcmd);
     const std::optional<std::string> method = gcmd.get_opt("METHOD");
     const std::string probe_method = method ? *method : std::string("automatic");
 

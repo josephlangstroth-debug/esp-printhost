@@ -2,8 +2,9 @@
 // msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8), its status of :239-263 (B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET of :266-303
 // (B.10): set_mesh with its two fade errors, get_z_factor, get_position with a mesh and the fade, move without a mesh, at factor 0 and through the splitter,
 // get_status with and without a mesh and with a stored profile, the texts and effects of the four commands, and the configuration path of BedMeshCalibrate
-// (B.11: parse_gcmd_pair and parse_gcmd_coord of :63-90, update_config of :585-652, print_generated_points of :372-401, the probe_method of :969) and the
-// BED_MESH_CALIBRATE command of :668-677 with ProbeManager.start_probe of :903-913 (B.12), against the chain of fakes (MsRig); no integration.
+// (B.11: parse_gcmd_pair and parse_gcmd_coord of :63-90, update_config of :585-652, print_generated_points of :372-401, the probe_method of :969), the
+// BED_MESH_CALIBRATE command of :668-677 with ProbeManager.start_probe of :903-913 (B.12) and the native ADAPTIVE of :475-583 (set_adaptive_mesh: B.16),
+// against the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <algorithm>
@@ -122,4 +123,17 @@ KC_TEST(p4msh_calibrate_start_probe_guard_and_automatic_branch) {   // :903-913:
   KC_CHECK_EQ(ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE")); }), std::string("ProbeManager.start_probe: no finalize callback"));
   m.set_finalize([](const std::vector<double>&, const Matrix&) {}); const std::string w = ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE METHOD=Rapid_Scan")); });
   CHECK(w == "ProbePointsHelper.set_finalize_callback: plan 3" || w == "ProbePointsHelper.start_probe: plan 3" || w == "ProbePointsHelper._manual_probe_start: plan 4");   // a T0.7 stub of probe_points.cpp before HO-C; after it hom's start_probe takes the manual branch (no probe object, probe.py:441-447); never "RapidScanHelper.perform_rapid_scan: plan 4"
+}
+KC_TEST(p4msh_calibrate_adaptive_rectangular_texts) {   // :475-583 by hand: polygon 40..60, margin 0.0, original 20..180, 5x5: size (20.0, 20.0), ratio (0.125, 0.125), ceil(5 * 0.125) = 1 -> 3
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto ex = r.exclude(); ms_run(r.f, "EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[[40,40],[60,40],[60,60],[40,60]]"); std::vector<std::string> t; CHECK(bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t)));
+  const char* want[] = {"Found 1 objects", "Original mesh bounds: ((20.0, 20.0),(180.0, 180.0))", "Original probe count: (5,5)", "Adapted mesh bounds: ([40.0, 40.0],[60.0, 60.0])", "Ratio: (0.125, 0.125)", "Adapted probe count: (3,3)"};
+  KC_CHECK_EQ(t.size(), (size_t)6); for (int i = 0; i < 6; i++) KC_CHECK_EQ(t[i], std::string("// ") + want[i]); KC_CHECK_EQ(bm->bmc().mesh_config().x_count, 3); CHECK(bm->bmc().mesh_min() == Point2(40., 40.)); CHECK(bm->bmc().profile_name_is_none());
+}
+KC_TEST(p4msh_calibrate_adaptive_round_branch) {   // :556-577: polygon +-10, mesh_radius 100: adapted radius sqrt(800) / 2 = 14.142135623730951, origin (0, 0), count max(3, 3) + 1 - (3 % 2) = 3
+  MsRig r(ms_cfg("mesh_radius: 100\nround_probe_count: 5\nspeed: 200\nhorizontal_move_z: 5\n")); auto bm = r.bed_mesh(); auto ex = r.exclude(); ms_run(r.f, "EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[[-10,-10],[10,-10],[10,10],[-10,10]]");
+  CHECK(bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1"))); KC_CHECK_BITS_EQ(*bm->bmc().radius(), 14.142135623730951); KC_CHECK_BITS_EQ(bm->bmc().origin()->first, 0.0); KC_CHECK_EQ(bm->bmc().mesh_config().x_count, 3);
+}
+KC_TEST(p4msh_calibrate_adaptive_fallbacks) {   // :476-486: ADAPTIVE=0, no objects, no exclude_object object
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto ex = r.exclude(); CHECK(!bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE"))); std::vector<std::string> t; CHECK(!bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t))); CHECK(t.empty());
+  MsRig q(ms_cfg()); auto b2 = q.bed_mesh(); CHECK(!b2->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t))); KC_CHECK_EQ(t, (std::vector<std::string>{"// Exclude objects not enabled. Using full mesh..."}));
 }
