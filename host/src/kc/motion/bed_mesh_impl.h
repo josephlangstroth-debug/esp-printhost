@@ -52,11 +52,12 @@ public:
     const std::string& get_profile_name() const { return profile_name_; }                                          // :1413-1414
     void print_probed_matrix(const PrintFn&) const { throw NotPortedError("ZMesh.print_probed_matrix", 3); }       // :1415-1424 (B.6)
     void print_mesh(const PrintFn&, std::optional<double> = std::nullopt) { throw NotPortedError("ZMesh.print_mesh", 3); }   // :1425-1449 (B.6)
-    void set_zero_reference(double, double) { throw NotPortedError("ZMesh.set_zero_reference", 3); }               // :1455-1464 (B.5)
-    void set_mesh_offsets(const std::array<std::optional<double>, 2>&) { throw NotPortedError("ZMesh.set_mesh_offsets", 3); }   // :1465-1468 (B.5)
-    double calc_z(double, double) const { throw NotPortedError("ZMesh.calc_z", 3); }                               // :1473-1483 (B.5)
-    std::pair<double, double> get_z_range() const { throw NotPortedError("ZMesh.get_z_range", 3); }                // :1484-1490 (B.5)
-    double get_z_average() const { throw NotPortedError("ZMesh.get_z_average", 3); }                               // :1491-1500 (B.5)
+    // :1455-1464: offset = calc_z once, then [probed, mesh] in turn (an aliased matrix loses it twice); a None matrix is the TypeError of len(None)
+    void set_zero_reference(double xpos, double ypos);
+    void set_mesh_offsets(const std::array<std::optional<double>, 2>& offsets);  // :1465-1468: a nullopt keeps the stored value
+    double calc_z(double x, double y) const;                                // :1473-1483: 0. while no mesh is built
+    std::pair<double, double> get_z_range() const;                          // :1484-1490: (0., 0.) while no mesh is built
+    double get_z_average() const;                                           // :1491-1500: 0. while no mesh is built
 
     int mesh_x_count() const { return mesh_x_count_; }
     int mesh_y_count() const { return mesh_y_count_; }
@@ -73,7 +74,7 @@ private:
     void reactor_yield();                                                    // :1398-1400
     double get_x_coordinate(int index) const;                                // :1469-1470
     double get_y_coordinate(int index) const;                                // :1471-1472
-    std::pair<double, int> get_linear_index(double, int) const { throw NotPortedError("ZMesh._get_linear_index", 3); }   // :1501-1518 (B.5)
+    std::pair<double, int> get_linear_index(double coord, int axis) const;   // :1501-1518: (t, idx)
     void sample_direct(const Matrix& z_matrix);                              // :1519-1520
     void sample_lagrange(const Matrix& z_matrix);                            // :1521-1546
     std::pair<std::vector<double>, std::vector<double>> get_lagrange_coords() const;   // :1547-1554

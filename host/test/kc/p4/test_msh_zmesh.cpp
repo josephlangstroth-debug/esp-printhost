@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// msh: ZMesh of K/extras/bed_mesh.py:1358-1673 (B.4): the construction, the three samplers (bicubic, lagrange, direct) and the accessors, against the results
-// of the real pinned module (RES/unit).
+// msh: ZMesh of K/extras/bed_mesh.py:1358-1673: the construction, the three samplers (bicubic, lagrange, direct) and the accessors (B.4), the lookup, the
+// ranges, the zero reference and the mesh offsets (B.5), against the results of the real pinned module (RES/unit).
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <cstddef>
@@ -9,6 +9,7 @@
 
 namespace {
 using namespace ph::kc;
+const double kP[8][2] = {{20., 20.}, {33.3, 41.7}, {80., 65.}, {139.999, 109.5}, {141., 111.}, {19., 19.}, {100., 20.}, {57.123456, 98.765432}};
 }  // namespace
 
 KC_TEST(p4msh_zmesh_bicubic_vectors) {   // RES/unit:unit_bicubic4x4 (4x4 probes, pps 2, tension 0.2, x 20..140, y 20..110)
@@ -25,4 +26,26 @@ KC_TEST(p4msh_zmesh_lagrange_vectors) {   // RES/unit:unit_lagrange3x3 (3x3 prob
 KC_TEST(p4msh_zmesh_direct_alias_and_name) {   // RES/unit:unit_direct4x4 ("alias": true); a nullopt name is "adaptive-<hex>"
   ZMesh z(kMsParamsD4, std::string("d")); z.build_mesh(kMsM4); KC_CHECK_EQ(z.mesh_x_count(), 4); KC_CHECK_BITS_EQ(z.mesh_x_dist(), 40.0); KC_CHECK_BITS_EQ(z.mesh_y_dist(), 30.0); CHECK(z.aliased()); CHECK(z.mesh_matrix() == kMsM4);
   KC_CHECK_EQ(ZMesh(kMsParams4, std::nullopt).get_profile_name().rfind("adaptive-", 0), (size_t)0);
+}
+KC_TEST(p4msh_zmesh_calc_z_vectors) {   // RES/unit calc_z lists; (141,111) clamps to the last cell, (19,19) to the first
+  const double bic[8] = {0.01, 0.01591146816049382, 0.028493456790123446, 0.03909891373209876, 0.039, 0.01, 0.035, 0.005093898324751548};
+  const double lag[8] = {0.01, 0.015280303240740738, 0.02175, 0.032999738888888894, 0.033, 0.01, 0.024444444444444446, 0.013064277401065385};
+  const double dir[8] = {0.01, 0.016220141666666667, 0.02825, 0.03913288499999999, 0.039, 0.01, 0.035, 0.005940812977067517};
+  ZMesh b(kMsParams4, std::string("b")); b.build_mesh(kMsM4); ZMesh l(kMsParamsL3, std::string("l")); l.build_mesh(kMsM3); ZMesh d(kMsParamsD4, std::string("d")); d.build_mesh(kMsM4);
+  for (int i = 0; i < 8; i++) { KC_CHECK_BITS_EQ(b.calc_z(kP[i][0], kP[i][1]), bic[i]); KC_CHECK_BITS_EQ(l.calc_z(kP[i][0], kP[i][1]), lag[i]); KC_CHECK_BITS_EQ(d.calc_z(kP[i][0], kP[i][1]), dir[i]); }
+  ZMesh none(kMsParams4, std::string("n")); KC_CHECK_BITS_EQ(none.calc_z(50., 50.), 0.0); KC_CHECK_BITS_EQ(none.get_z_average(), 0.0);
+}
+KC_TEST(p4msh_zmesh_range_and_average) {   // RES/unit: avg and range
+  ZMesh b(kMsParams4, std::string("b")); b.build_mesh(kMsM4); KC_CHECK_BITS_EQ(b.get_z_range().first, -0.01); KC_CHECK_BITS_EQ(b.get_z_range().second, 0.061); KC_CHECK_BITS_EQ(b.get_z_average(), 0.03);
+  ZMesh l(kMsParamsL3, std::string("l")); l.build_mesh(kMsM3); KC_CHECK_BITS_EQ(l.get_z_range().first, 0.005); KC_CHECK_BITS_EQ(l.get_z_range().second, 0.04); KC_CHECK_BITS_EQ(l.get_z_average(), 0.02);
+}
+KC_TEST(p4msh_zmesh_zero_reference_direct_twice) {   // RES/unit:unit_direct_zero_reference (probed and mesh are one list: the offset 0.02825 is subtracted twice), unit_bicubic_zero_reference
+  ZMesh d(kMsParamsD4, std::string("d")); d.build_mesh(kMsM4); d.set_zero_reference(80., 65.);
+  CHECK(ms_bits_eq(d.probed_matrix()[0], {-0.0465, -0.036500000000000005, -0.0215, -0.006499999999999999})); CHECK(ms_bits_eq(d.mesh_matrix()[0], {-0.0465, -0.036500000000000005, -0.0215, -0.006499999999999999}));
+  ZMesh b(kMsParams4, std::string("b")); b.build_mesh(kMsM4); b.set_zero_reference(80., 65.); CHECK(ms_bits_eq(b.probed_matrix()[0], {-0.018493456790123444, -0.008493456790123446, 0.006506543209876557, 0.021506543209876557}));
+  KC_CHECK_BITS_EQ(b.mesh_matrix()[0][0], -0.018493456790123444); KC_CHECK_BITS_EQ(b.mesh_matrix()[0][1], -0.015974938271604927);
+}
+KC_TEST(p4msh_zmesh_mesh_offsets_shift_lookup) {   // :1465-1483: the offset shifts the lookup only; nullopt keeps the stored value (25.5 + 8.0 = 33.5 is exact)
+  ZMesh b(kMsParams4, std::string("b")); b.build_mesh(kMsM4); const double ref = b.calc_z(33.5, 41.0);
+  b.set_mesh_offsets({8.0, std::nullopt}); KC_CHECK_BITS_EQ(b.calc_z(25.5, 41.0), ref); b.set_mesh_offsets({std::nullopt, 0.0}); KC_CHECK_BITS_EQ(b.calc_z(25.5, 41.0), ref);
 }

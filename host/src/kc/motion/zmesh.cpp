@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ZMesh of K/extras/bed_mesh.py:1358-1673, the run phase (contract 3.1, msh): the construction, build_mesh, the three samplers and the accessors (B.4).
+// ZMesh of K/extras/bed_mesh.py:1358-1673, the run phase (contract 3.1, msh): the construction, build_mesh, the three samplers and the accessors (B.4); the
+// zero reference, the mesh offsets, calc_z, the z range and average and _get_linear_index (B.5).
 // Every expression keeps Python's left-to-right order (the core builds with -ffp-contract=off); the integer % and // are py_mod_i and py_floordiv_i.
 // See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/pyval.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <stdexcept>
@@ -28,6 +32,25 @@ int param_int(const MeshParamList& params, const char* key) { return static_cast
 
 int mod_i(int a, int b) { return static_cast<int>(pynum::py_mod_i(a, b)); }
 int floordiv_i(int a, int b) { return static_cast<int>(pynum::py_floordiv_i(a, b)); }
+
+// K/extras/bed_mesh.py:35-40: constrain (on an int and on a real) and lerp
+int64_t constrain_i(int64_t val, int64_t min_val, int64_t max_val) { return std::min(max_val, std::max(min_val, val)); }
+double constrain(double val, double min_val, double max_val) { return pynum::py_min(max_val, pynum::py_max(min_val, val)); }
+double lerp(double t, double v0, double v1) { return (1. - t) * v0 + t * v1; }
+
+// min(list) and max(list) of reals: a left fold in which the earlier element wins a tie; an empty list is Python's ValueError
+double list_min(const std::vector<double>& v) {
+    if (v.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "min() arg is an empty sequence");
+    double m = v[0];
+    for (size_t k = 1; k < v.size(); k++) m = pynum::py_min(m, v[k]);
+    return m;
+}
+double list_max(const std::vector<double>& v) {
+    if (v.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "max() arg is an empty sequence");
+    double m = v[0];
+    for (size_t k = 1; k < v.size(); k++) m = pynum::py_max(m, v[k]);
+    return m;
+}
 
 }  // namespace
 
@@ -93,9 +116,91 @@ void ZMesh::build_mesh(const Matrix& z_matrix) {
     reactor_yield();
 }
 
+void ZMesh::set_zero_reference(double xpos, double ypos) {
+    const double offset = calc_z(xpos, ypos);
+    // (the logging.info line is not kept) for matrix in [self.probed_matrix, self.mesh_matrix]: with the algorithm direct both names hold one list, so
+    // its values lose the offset twice
+    std::optional<Matrix>* const matrices[2] = {&probed_matrix_, aliased_ ? &probed_matrix_ : &mesh_matrix_};
+    for (std::optional<Matrix>* matrix : matrices) {
+        if (!*matrix) throw KcError("object of type 'NoneType' has no len()");
+        for (std::vector<double>& row : **matrix)
+            for (double& v : row) v -= offset;
+    }
+}
+
+void ZMesh::set_mesh_offsets(const std::array<std::optional<double>, 2>& offsets) {
+    for (size_t i = 0; i < offsets.size(); i++)
+        if (offsets[i]) mesh_offsets_[i] = *offsets[i];
+}
+
 double ZMesh::get_x_coordinate(int index) const { return mesh_x_min_ + mesh_x_dist_ * static_cast<double>(index); }
 
 double ZMesh::get_y_coordinate(int index) const { return mesh_y_min_ + mesh_y_dist_ * static_cast<double>(index); }
+
+double ZMesh::calc_z(double x, double y) const {
+    if (aliased_ || mesh_matrix_) {
+        const Matrix& tbl = mesh_matrix();
+        const auto [tx, xidx] = get_linear_index(x + mesh_offsets_[0], 0);
+        const auto [ty, yidx] = get_linear_index(y + mesh_offsets_[1], 1);
+        const std::vector<double>& row0 = tbl.at(static_cast<size_t>(yidx));
+        const std::vector<double>& row1 = tbl.at(static_cast<size_t>(yidx + 1));
+        const double z0 = lerp(tx, row0.at(static_cast<size_t>(xidx)), row0.at(static_cast<size_t>(xidx + 1)));
+        const double z1 = lerp(tx, row1.at(static_cast<size_t>(xidx)), row1.at(static_cast<size_t>(xidx + 1)));
+        return lerp(ty, z0, z1);
+    }
+    // No mesh table generated, no z-adjustment
+    return 0.;
+}
+
+std::pair<double, double> ZMesh::get_z_range() const {
+    if (aliased_ || mesh_matrix_) {
+        const Matrix& mm = mesh_matrix();
+        std::vector<double> mins;
+        std::vector<double> maxs;
+        for (const std::vector<double>& x : mm) mins.push_back(list_min(x));
+        const double mesh_min = list_min(mins);
+        for (const std::vector<double>& x : mm) maxs.push_back(list_max(x));
+        const double mesh_max = list_max(maxs);
+        return {mesh_min, mesh_max};
+    }
+    return {0., 0.};
+}
+
+double ZMesh::get_z_average() const {
+    if (aliased_ || mesh_matrix_) {
+        const Matrix& mm = mesh_matrix();
+        std::vector<double> sums;
+        int64_t count = 0;
+        for (const std::vector<double>& x : mm) sums.push_back(pynum::py_sum(x));
+        for (const std::vector<double>& x : mm) count += static_cast<int64_t>(x.size());
+        const double avg_z = pynum::py_div(pynum::py_sum(sums), static_cast<double>(count));
+        // Round average to the nearest 100th.  This should produce an offset that is divisible by common z step distances
+        return pynum::py_round(avg_z, 2);
+    }
+    return 0.;
+}
+
+std::pair<double, int> ZMesh::get_linear_index(double coord, int axis) const {
+    double mesh_min;
+    int mesh_cnt;
+    double mesh_dist;
+    if (axis == 0) {
+        // X-axis
+        mesh_min = mesh_x_min_;
+        mesh_cnt = mesh_x_count_;
+        mesh_dist = mesh_x_dist_;
+    } else {
+        // Y-axis
+        mesh_min = mesh_y_min_;
+        mesh_cnt = mesh_y_count_;
+        mesh_dist = mesh_y_dist_;
+    }
+    int64_t idx = pynum::py_int(std::floor(pynum::py_div(coord - mesh_min, mesh_dist)));
+    idx = constrain_i(idx, 0, mesh_cnt - 2);
+    const int i = static_cast<int>(idx);
+    const double t = pynum::py_div(coord - (axis == 0 ? get_x_coordinate(i) : get_y_coordinate(i)), mesh_dist);
+    return {constrain(t, 0., 1.), i};
+}
 
 void ZMesh::sample_direct(const Matrix&) {
     // self.mesh_matrix = z_matrix: z_matrix is self.probed_matrix here, so both names hold one list
