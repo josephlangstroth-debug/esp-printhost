@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243, the guard of cmd_G28 (:280-287, H.11) and cmd_G28 (:269-279, H.13). See homing_impl.h.
+// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243, the guard of cmd_G28 (:280-287, H.11) and cmd_G28 (:269-279, H.13), probing_move (:255-268, H.14). See homing_impl.h.
 #include "homing_impl.h"
 #include "kinematics_impl.h"
 #include "toolhead_impl.h"
@@ -49,8 +49,21 @@ void PrinterHoming::run_guarded(const std::function<void()>& fn) {
     }
 }
 
-// K/extras/homing.py:255-268: H.14 gives it its body
-std::vector<double> PrinterHoming::probing_move(EndstopObject&, const std::vector<double>&, double) { throw NotPortedError("PrinterHoming.probing_move", 3); }
+// K/extras/homing.py:255-268
+std::vector<double> PrinterHoming::probing_move(EndstopObject& mcu_probe, const std::vector<double>& pos, double speed) {
+    HomingMove hmove(printer_, {{&mcu_probe, "probe"}});
+    std::vector<double> epos;
+    try {
+        epos = hmove.homing_move(pos, speed, true);
+    } catch (const std::exception&) {   // except self.printer.command_error (D9: both types, one body)
+        const std::optional<std::string> t = command_error_text(std::current_exception());
+        if (!t) throw;
+        if (printer_.is_shutdown()) throw CommandError("Probing failed due to printer shutdown");
+        throw CommandError(*t);
+    }
+    if (hmove.check_no_movement().has_value()) throw CommandError("Probe triggered prior to movement");
+    return epos;
+}
 
 ModulePtr homing_load_config(Printer& printer, Config&) { return std::make_shared<PrinterHoming>(printer); }
 

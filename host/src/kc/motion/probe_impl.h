@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterProbe (contract 6.2, N.6): extras/probe.py:38-82, 176-372, 488-493, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
 // helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
-// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move forwards to PrinterHoming::probing_move, a shell until H.14),
+// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move forwards to PrinterHoming::probing_move, H.14),
 // QUERY_PROBE, PROBE and run_single_probe (H.7), PROBE_ACCURACY and Z_OFFSET_APPLY_PROBE (H.8), the wrapper's runtime and the four homing handlers of the homing
 // helper (H.12); PROBE_CALIBRATE is a shell of plan 4. Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is
 // public here.
