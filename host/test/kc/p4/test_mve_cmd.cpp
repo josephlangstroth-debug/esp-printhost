@@ -50,7 +50,7 @@ KC_TEST(p4mve_cmd_activate_already_active) {   // :277-279
 KC_TEST(p4mve_cmd_activate_switch) {   // :280-284: text, flush, set_extruder, event
   MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
   auto th = f.th(); auto spy = me_spy(*th); std::string out; const size_t n0 = f.rows().size(); const std::string w = me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1", &out);
-  CHECK(w.empty() || w == "GCodeMove._handle_activate_extruder: plan 3");   // the handler is gcm's: a shell until gcm merges, "" after
+  KC_CHECK_EQ(w, std::string());   // gcm's handler, real since HO-A
   KC_CHECK_EQ(out, std::string("// Activating extruder extruder1")); KC_CHECK_EQ(th->get_extruder().get_name(), std::string("extruder1")); KC_CHECK_EQ(spy->size(), (size_t)1);   // flush_step_generation ran once
   const auto pos = th->get_position(); KC_CHECK_BITS_EQ(pos[3], 0.0); int ev = 0; for (const std::string& r : me_delta(f, n0)) if (r.find("\"event\":\"extruder:activate_extruder\"") != std::string::npos) ev++; KC_CHECK_EQ(ev, 1);
   out.clear(); me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1", &out); KC_CHECK_EQ(out, std::string("// Extruder extruder1 already active")); }
