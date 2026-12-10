@@ -16,3 +16,11 @@ target_include_directories(ph_kc_libm PRIVATE ${KC_GLIBC_DIR} src/kc/pynum/glibc
 # force-included after the command line, would override a -D of it).
 target_compile_definitions(ph_kc_libm PRIVATE
     __branred=kc_glibc___branred __ieee754_acos=kc_glibc___ieee754_acos __ieee754_asin=kc_glibc___ieee754_asin)
+
+# glibc 2.39 tan, the FMA variant (task NU.10; VENDORED.md, section "glibc 2.39 FMA twins"): glibc's __tan_fma is s_tan.c compiled with
+# -mfma -mavx2 (sysdeps/x86_64/fpu/multiarch); its twin is a modified copy whose fused sites are kc_fma calls, built with the same target flags
+# and the same forced kc_glibc_compat.h as the SSE2 sources (never -mfma, contract 3.6, 4.15). It names itself kc_glibc___tan_fma and calls
+# the SSE2 build of __branred (kc_glibc___branred), as glibc's FMA variant calls the generic one; dla_fma.h sits next to it.
+set(KC_GLIBC_FMA_SRCS third_party/klipper_libm/glibc_fma/s_tan_fma.c)
+target_sources(ph_kc_libm PRIVATE ${KC_GLIBC_FMA_SRCS})
+set_source_files_properties(${KC_GLIBC_FMA_SRCS} PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/kc/pynum/kc_glibc_compat.h")

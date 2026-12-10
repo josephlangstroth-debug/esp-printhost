@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -125,6 +126,24 @@ inline void vec_fail(const std::string& path, size_t lineno, const std::string& 
 }
 
 }  // namespace p1
+
+// The fma and sse2 outputs of each input of a libm_* vector file (plan 3 NU.10; contract Changes 123), keyed by the dump of the line's "in"
+// field. False when the file is missing (the caller skips); a pair whose fma or sse2 is empty lacks that line.
+struct VariantPair { nlohmann::json in; std::string fma, sse2; };
+
+inline bool group_variants(const std::string& relpath, std::map<std::string, VariantPair>& out) {
+    std::ifstream in(kct::vector_dir() + "/" + relpath);
+    if (!in) return false;
+    std::string text;
+    while (std::getline(in, text)) {
+        if (text.empty() || text[0] == '#') continue;
+        nlohmann::json line = nlohmann::json::parse(text);
+        VariantPair& p = out[line.at("in").dump()];
+        p.in = line.at("in");
+        (line.at("variant").get<std::string>() == "fma" ? p.fma : p.sse2) = line.at("out").get<std::string>();
+    }
+    return true;
+}
 
 inline size_t run_vector_file(const std::string& relpath, const std::string& variant = "") {
     const std::string path = kct::vector_dir() + "/" + relpath;

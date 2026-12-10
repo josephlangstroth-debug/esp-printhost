@@ -96,3 +96,35 @@ defines `kc_tan_sse2` and `kc_acos_sse2` as wrappers (glibc's public `acos` adds
 from the node's libc only `__errno_location` (errno) and, where the compiler enables the stack protector, `__stack_chk_fail`.
 
 Patches: none. The files are byte copies.
+
+## glibc 2.39 FMA twins (`glibc_fma/`)
+
+glibc 2.39 selects, on a CPU with FMA and AVX2, the objects of `sysdeps/x86_64/fpu/multiarch/*-fma.c`: each renames the entry point and
+includes the dbl-64 source, compiled with `-mfma -mavx2` (`multiarch/Makefile`), so GCC fuses every `a*b+c` it may and `dla.h` takes its
+`__FP_FAST_FMA` branch. The kc twin of such an object is a modified copy of the dbl-64 source (the plan 1 method of
+`src/kc/pynum/libm_fma.c`): every fused multiply-add of glibc's object is a call of `kc_fma` (the correctly rounded software fused
+multiply-add of the vendored musl `fma.c`) marked `/* site <function> <n> */` (n counts the sites of the function in source order), every
+other operation, branch and constant is the glibc text, and the file is compiled like the SSE2 sources above (never `-mfma`, contract 3.6
+and 4.15). Each modified file keeps its licence header (LGPL-2.1-or-later, `COPYING.LIB`) with one added line
+`modified: contraction sites written as kc_fma`.
+
+The sites are found with `host/tools/kc_num/glibc_sites.sh <name>` in noble (gcc 13.3): it compiles glibc's own multiarch file from `GS`
+with `-g -O2 -frounding-math -mfma -mavx2` and lists each `vf(n)?m(add|sub)` instruction with its source line (glibc's other build flags
+and Ubuntu's gcc 13.2 are not reproduced: the differentials of the twins against the sandbox's `libm.so.6` are the judge). The operands
+of each site (which product, which addend, which sign) were read from GCC's `widening_mul` dump of the same compile (`.FMA`, `.FMS`,
+`.FNMA`), which also shows the sites that GCC later merged where two branches hold the same code.
+
+| Twin | glibc object | Sites (source order) | Fused instructions in glibc's object |
+|---|---|---|---|
+| `glibc_fma/s_tan_fma.c` with `glibc_fma/dla_fma.h` (task NU.10) | `s_tan-fma.c`: `__tan` as `__tan_fma` | `tan` 50 | 45 |
+
+`tan`: `s_tan-fma.c` renames `__tan` (to `__tan_fma`) and four names that the 2.39 source no longer uses, and not `__branred`, so glibc's
+FMA variant calls the generic `__branred`; the twin names itself `kc_glibc___tan_fma` (`#define __tan` at its top) and calls
+`kc_glibc___branred`, the SSE2 build of `branred.c` above. The 50 sites are the 45 instructions of `glibc_sites.sh tan` plus 5 that GCC
+merges at the RTL level: the `DIV2` of case (VI) (two sites) and the `i`, `pz` lines of case (IX) (three sites) are emitted once each with
+their twins in cases (VIII) and (XI). Where one statement had a product fused into the next one, the twin writes the fused form and leaves
+a comment line in place of the removed product (`t2 *= x * x2` with `y = x + t2`; `da = xn * mp3.d`, `da = xn * pp3.d` and
+`t1 = xn * pp4.d`, each fused into both of its uses). `dla_fma.h` is `dla.h` with `DLA_FMS` written as `kc_fma (x, y, -(z))` for every CPU and
+the contracted product `c*yy` of `DIV2` written as `kc_fma (-(c), (yy), ...)`; its other macros keep the dbl-64 text (the tan twin does not
+use them). Built by `host/cmake/kc/p4_num.cmake` with the per-file `-include kc_glibc_compat.h` of the SSE2 sources;
+`src/kc/pynum/libm_trig_glue.c` defines `kc_tan_fma` as a wrapper of `kc_glibc___tan_fma`.
