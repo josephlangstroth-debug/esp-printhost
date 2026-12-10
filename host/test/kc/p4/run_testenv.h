@@ -165,4 +165,100 @@ struct RuFixture {
     void cmd(const std::string& name, ph::gc::Handler handler) { g().register_command(name, "Ru.cmd", std::move(handler)); }
 };
 
+// The text of host/test/kc/configs/bare1.kcfg with its comments dropped (as kHmBare of hom): a complete config with its own [mcu] section, for P4Run over
+// full_factory_table().
+inline constexpr const char kRuBare[] = R"RU([printer]
+kinematics: cartesian
+max_velocity: 300
+max_accel: 3000
+max_z_velocity: 25
+max_z_accel: 200
+
+[force_move]
+enable_force_move: True
+
+[mcu]
+serial: /dev/serial/by-id/kc-bare1-unused
+
+[stepper_x]
+step_pin: PE2
+dir_pin: PE3
+enable_pin: !PE4
+microsteps: 16
+rotation_distance: 40
+endstop_pin: ^PA0
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 50
+
+[stepper_y]
+step_pin: PE5
+dir_pin: PE6
+enable_pin: !PE7
+microsteps: 16
+rotation_distance: 40
+endstop_pin: ^PA1
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 50
+
+[stepper_z]
+step_pin: PD4
+dir_pin: PD5
+enable_pin: !PD6
+microsteps: 16
+rotation_distance: 8
+endstop_pin: ^PA2
+position_endstop: 0
+position_min: 0
+position_max: 200
+homing_speed: 10
+
+[extruder]
+step_pin: PD7
+dir_pin: PD8
+enable_pin: !PD9
+microsteps: 16
+rotation_distance: 22.6
+nozzle_diameter: 0.4
+filament_diameter: 1.75
+heater_pin: PB0
+sensor_type: EPCOS 100K B57560G104F
+sensor_pin: PC0
+control: watermark
+min_temp: 0
+max_temp: 260
+min_extrude_temp: 0
+pressure_advance: 0.05
+
+[firmware_retraction]
+retract_length: 0.8
+retract_speed: 35
+unretract_extra_length: 0.1
+unretract_speed: 25
+)RU";
+
+struct RuHeadUnit : ph::kc::Module {
+    const char* class_label() const override { return "RuHeadUnit"; }
+};
+
+// the factory of [ru_head]: a RuToolHead as toolhead, and three commands: T_NOP is done at once, T_BAD throws ph::gc::CommandError("boom"), T_PAUSE pauses
+// its fiber for 1 s of virtual time (reactor().pause(monotonic() + 1.0)) and is then done
+inline ph::kc::ModulePtr ru_make_head(ph::kc::Printer& p, ph::kc::Config&) {
+    p.add_object("toolhead", std::make_shared<RuToolHead>(p), "Ru.head");
+    ph::kc::Printer* pp = &p;
+    p.gcode().register_command("T_NOP", "Ru.head", ru_nop());
+    p.gcode().register_command("T_BAD", "Ru.head", [](ph::gc::GCodeCommand&) -> ph::gc::Step { throw ph::gc::CommandError("boom"); });
+    p.gcode().register_command("T_PAUSE", "Ru.head", [pp](ph::gc::GCodeCommand&) {
+        pp->reactor().pause(pp->reactor().monotonic() + 1.0);
+        return ph::gc::Step::done();
+    });
+    return std::make_shared<RuHeadUnit>();
+}
+
+// the rows of the run track's P4Run tests: ru_head (P4Run(cfg, gcode, channels, ru_add_rows) adds them to register_core_factories)
+inline void ru_add_rows(ph::kc::FactoryTable& t) { t.add({"ru_head", ph::kc::UnitStatus::Implemented, ru_make_head, nullptr, "RuHead"}); }
+
 }  // namespace
