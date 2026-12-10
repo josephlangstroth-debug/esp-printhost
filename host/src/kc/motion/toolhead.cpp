@@ -4,6 +4,7 @@
 #include "toolhead_impl.h"
 #include "calc.h"
 #include "motion_shell.h"
+#include "move.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
@@ -27,8 +28,8 @@ constexpr const char* const kDefaultModules[] = {"gcode_move", "homing", "idle_t
 
 }  // namespace
 
-// the queue is empty in this plan, so no deleter ever runs; plan 3 defines Move and gives this its real body
-void MoveDelete::operator()(Move*) const { throw NotPortedError("Move.release", 3); }
+// the release of a queued move (retires plan 2's shell "Move.release"): a Move is owned by the queue and freed here
+void MoveDelete::operator()(Move* move) const { delete move; }
 
 // K/toolhead.py:117-121
 LookAheadQueue::LookAheadQueue(ToolHeadImpl& toolhead) : toolhead_(toolhead), junction_flush_(LOOKAHEAD_FLUSH_TIME) {}

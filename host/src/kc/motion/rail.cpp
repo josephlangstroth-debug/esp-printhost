@@ -2,8 +2,8 @@
 // PrinterRail and LookupMultiRail (contract 6.2, N.5): K/stepper.py:299-432. See rail_impl.h.
 #include "rail_impl.h"
 #include "calc.h"
-#include "probe_impl.h"
 #include "query_endstops_impl.h"
+#include <ph/kc/endstop.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/mcu_model.h>
@@ -12,22 +12,18 @@
 
 namespace ph::kc {
 
+// The endstop protocol through the virtual accessor (contract 4.12): McuEndstop and the probe's ProbeEndstopWrapper answer as_endstop() with themselves, any
+// other pin object with nullptr.
 void endstop_add_stepper(PinObject& endstop, McuStepperImpl& stepper) {
-    if (auto* mcu_endstop = dynamic_cast<McuEndstop*>(&endstop)) {
-        mcu_endstop->add_stepper(stepper);
-        return;
-    }
-    if (auto* wrapper = dynamic_cast<ProbeEndstopWrapper*>(&endstop)) {
-        wrapper->add_stepper(stepper);   // forwards to the endstop of the probe pin
-        return;
-    }
-    throw KcError("PrinterRail: the endstop object of this pin type is not supported");
+    EndstopObject* e = endstop.as_endstop();
+    if (!e) throw KcError("PrinterRail: the endstop object of this pin type is not supported");
+    e->add_stepper(stepper);   // the wrapper forwards to the endstop of the probe pin
 }
 
 std::optional<double> endstop_position(PinObject& endstop) {
-    if (dynamic_cast<McuEndstop*>(&endstop)) return std::nullopt;   // MCU_endstop has no get_position_endstop
-    if (auto* wrapper = dynamic_cast<ProbeEndstopWrapper*>(&endstop)) return wrapper->get_position_endstop();   // the probe's z_offset
-    throw KcError("PrinterRail: the endstop object of this pin type is not supported");
+    EndstopObject* e = endstop.as_endstop();
+    if (!e) throw KcError("PrinterRail: the endstop object of this pin type is not supported");
+    return e->get_position_endstop();   // nullopt for McuEndstop (MCU_endstop has none), the probe's z_offset for the wrapper
 }
 
 // K/stepper.py:300-361
@@ -138,15 +134,17 @@ std::shared_ptr<PrinterRail> lookup_multi_rail(Config& config, bool need_positio
     return rail;
 }
 
-// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+// ---- plan 3 (contract 4.17, mvk) ----
 
-// K/stepper.py:419-421
-void PrinterRail::set_position(const std::vector<double>&) { throw NotPortedError("PrinterRail.set_position", 3); }
+// K/stepper.py:419-421: every stepper, in order
+void PrinterRail::set_position(const std::vector<double>& coord) {
+    for (const auto& stepper : steppers_) stepper->set_position(coord);
+}
 
 // K/stepper.py:309-311: the alias of steppers[0].get_commanded_position
-double PrinterRail::get_commanded_position() const { throw NotPortedError("PrinterRail.get_commanded_position", 3); }
+double PrinterRail::get_commanded_position() const { return steppers_.front()->get_commanded_position(); }
 
 // K/stepper.py:309-311: the alias of steppers[0].calc_position_from_coord
-double PrinterRail::calc_position_from_coord(const std::vector<double>&) { throw NotPortedError("PrinterRail.calc_position_from_coord", 3); }
+double PrinterRail::calc_position_from_coord(const std::vector<double>& coord) { return steppers_.front()->calc_position_from_coord(coord); }
 
 }  // namespace ph::kc
