@@ -53,5 +53,6 @@ private:                                                    // private members o
     ph::cfg::AccessTracker tracker_;
     ph::cfg::DeprecationLog deprecations_;
     std::vector<SettingLine> settings_;                     // check_unused_options fills it (C.10)
+    StatusVal config_status_ = StatusVal::dict();           // status_raw_config (configfile.py:473): an empty Dict until read_main_config builds it (:488, :521-526)
 };
 }
