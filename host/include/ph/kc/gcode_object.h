@@ -73,6 +73,12 @@ private:                                   // private members only: the interfac
     void row_take(const std::string& cmd);                          // E row `unregister` with the label remembered for cmd (null: none); remembers it for the next put
     void row_put(const std::string& cmd);                           // E row `register` with the label of the most recent take, whatever the names (null: none)
     void on_listener(const char* op, const std::string& name);      // the A7 listener (4.16)
+    // the counted line of the loop (contract 4.4, D20): valid from begin_line until end_line uses it up
+    struct Token { bool valid = false; int64_t i = 0; std::string cmd; };
+    Token begin_line(const ph::gc::GCodeCommand& gcmd);             // the cost charge, then GLINE i = gline++ (hooks.py _begin)
+    void end_line(Token& tok);                                      // the S record of a valid token, once (hooks.py _end)
+    void handle_command_error(Token& tok, const std::string& text, bool need_ack);   // gcode.py:211-215
+    void respond_error(const std::string& msg);                     // gcode.py:244-251 (_respond_error; is_fileinput)
     Printer& printer_;
     std::unique_ptr<ph::gc::RuntimeHost> host_;                      // declared before runtime_: the runtime keeps a reference to it
     std::unique_ptr<ph::gc::GCodeRuntime> runtime_;
