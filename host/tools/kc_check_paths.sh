@@ -242,7 +242,7 @@ out=$(git grep -n -E '<iostream>|<fstream>|<filesystem>|std::cout|std::cerr|std:
 	':(exclude)host/include/ph/kc/run.h' ':(exclude)host/include/ph/kc/fixed_hostenv.h' | sed 's/^HEAD://' | grep -v -E "$COMMENT_ONLY" || true)
 [ -z "$out" ] || fail "h: ESP-portability: $(printf '%s\n' "$out" | first)"
 RTTI=$(scan 'dynamic_(pointer_)?cast' "$COMMENT_ONLY" | wc -l)
-[ "$RTTI" -le 14 ] || fail "h: RTTI ratchet: $RTTI dynamic_cast or dynamic_pointer_cast code lines, limit 14: $(scan 'dynamic_(pointer_)?cast' "$COMMENT_ONLY" | first)"
+[ "$RTTI" -le 10 ] || fail "h: RTTI ratchet: $RTTI dynamic_cast or dynamic_pointer_cast code lines, limit 10: $(scan 'dynamic_(pointer_)?cast' "$COMMENT_ONLY" | first)"
 # PC10 (plan 3 T0.3): the zero pad in front of every trapq lives only in the chelper::Trapq facade, so no kc code allocates a trapq itself
 out=$(scan '(^|[^A-Za-z0-9_])trapq_alloc[[:space:]]*\(' "^host/src/kc/chelper/|$COMMENT_ONLY")
 [ -z "$out" ] || fail "h: trapq_alloc( outside host/src/kc/chelper/: $(printf '%s\n' "$out" | first)"
