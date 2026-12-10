@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. The constructor, set_move_transform, handle_ready and reset_last_position run in the config
 // phase and are real; every event handler and command body is a private member registered by the constructor (Changes 37, 130). The members that still throw
-// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder, handle_home_rails_end, cmd_M220, cmd_M221,
-// cmd_SET_GCODE_OFFSET, cmd_SAVE_GCODE_STATE, cmd_RESTORE_GCODE_STATE and cmd_GET_POSITION. Private to host/src/kc/motion; tests reach it through
-// this header, so every accessor a test names is public here.
+// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder and handle_home_rails_end. Private to host/src/kc/motion;
+// tests reach it through this header, so every accessor a test names is public here.
 #pragma once
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -83,6 +83,18 @@ private:
     MoveTransform* move_transform_ = nullptr;
     MoveTransform* position_source_ = nullptr;   // Python's position_with_transform: null is the lambda that gives [0., 0., 0., 0.]
 };
+
+// The values GET_POSITION prints (K/extras/gcode_move.py:249-265), in its order: the stepper names with get_mcu_position and get_commanded_position, the
+// kinematic position calc_position gives, the toolhead position, then last_position, base_position and homing_position (Changes 37).
+struct PositionReport {
+    std::vector<std::string> names;
+    std::vector<int64_t> mcu_pos;
+    std::vector<double> commanded, kin_xyz, toolhead_pos, gcode_pos, base_pos, homing_pos;
+};
+
+// The text of K/extras/gcode_move.py:251-273: seven lines joined by "\n" (no trailing newline); each line pairs its labels with its values as zip does (it
+// stops at the shorter), the integers as "%d" and the reals as "%.6f"; the homing line takes the letters XYZ only.
+std::string format_get_position(const PositionReport& report);
 
 // the table row's load_config (K/extras/gcode_move.py:275-276)
 ModulePtr gcode_move_load_config(Printer& printer, Config& config);

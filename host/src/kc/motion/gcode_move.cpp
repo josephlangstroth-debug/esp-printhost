@@ -2,6 +2,7 @@
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. See gcode_move_impl.h.
 #include "gcode_move_impl.h"
 #include "ph/gcode_rt/step.h"
+#include "toolhead_impl.h"
 #include <ph/gcode_rt/py_num.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
@@ -10,6 +11,7 @@
 #include <ph/kc/labels_motion.h>
 #include <cstddef>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,7 +35,44 @@ std::string fixed(double v, int precision) {
     return s;
 }
 
+// " ".join(["%s:%s" % (a, v) for a, v in zip(labels, texts)]): zip stops at the shorter sequence
+std::string join_zip(const std::vector<std::string>& labels, const std::vector<std::string>& texts) {
+    std::string out;
+    for (size_t i = 0; i < labels.size() && i < texts.size(); i++) {
+        if (i > 0) out += ' ';
+        out += labels[i] + ':' + texts[i];
+    }
+    return out;
+}
+
+// the axis letters of a string such as "XYZE", one label each
+std::vector<std::string> letters(const char* axes) {
+    std::vector<std::string> out;
+    for (const char* c = axes; *c != '\0'; c++) out.emplace_back(1, *c);
+    return out;
+}
+
+// "%.6f" of every value
+std::vector<std::string> reals6(const std::vector<double>& values) {
+    std::vector<std::string> out;
+    for (double v : values) out.push_back(fixed(v, 6));
+    return out;
+}
+
 }  // namespace
+
+// K/extras/gcode_move.py:251-273
+std::string format_get_position(const PositionReport& report) {
+    std::vector<std::string> mcu_texts;
+    for (int64_t v : report.mcu_pos) mcu_texts.push_back(std::to_string(v));
+    return "mcu: " + join_zip(report.names, mcu_texts) + "\n" +
+           "stepper: " + join_zip(report.names, reals6(report.commanded)) + "\n" +
+           "kinematic: " + join_zip(letters("XYZ"), reals6(report.kin_xyz)) + "\n" +
+           "toolhead: " + join_zip(letters("XYZE"), reals6(report.toolhead_pos)) + "\n" +
+           "gcode: " + join_zip(letters("XYZE"), reals6(report.gcode_pos)) + "\n" +
+           "gcode base: " + join_zip(letters("XYZE"), reals6(report.base_pos)) + "\n" +
+           "gcode homing: " + join_zip(letters("XYZ"), reals6(report.homing_pos));
+}
 
 GCodeMoveImpl::GCodeMoveImpl(Printer& printer) : printer_(printer) {
     printer.register_event_handler("klippy:ready", lbl::GCodeMoveHandleReady, [this](const EventArgs&) { handle_ready(); });
@@ -306,8 +345,32 @@ void GCodeMoveImpl::cmd_RESTORE_GCODE_STATE(ph::gc::GCodeCommand& gcmd) {
     }
 }
 
-// K/extras/gcode_move.py:243-274
-void GCodeMoveImpl::cmd_GET_POSITION(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdGETPOSITION, 3); }
+// K/extras/gcode_move.py:245-273: two passes over the steppers, as the Python's two list comprehensions (the names with get_mcu_position, then the names with
+// get_commanded_position), then calc_position of the commanded positions (dict(cinfo): a later equal name wins), then the toolhead position
+void GCodeMoveImpl::cmd_GET_POSITION(ph::gc::GCodeCommand& gcmd) {
+    if (printer_.lookup_object("toolhead", nullptr) == nullptr) throw ph::gc::CommandError("Printer not ready");
+    std::shared_ptr<ToolHeadImpl> toolhead = printer_.lookup_as<ToolHeadImpl>("toolhead");
+    CartKinematics& kin = toolhead->get_kinematics();
+    const std::vector<std::shared_ptr<McuStepperImpl>> steppers = kin.get_steppers();
+    PositionReport report;
+    for (const std::shared_ptr<McuStepperImpl>& s : steppers) {
+        report.names.push_back(s->get_name());
+        report.mcu_pos.push_back(s->get_mcu_position());
+    }
+    std::map<std::string, double> cinfo;
+    for (const std::shared_ptr<McuStepperImpl>& s : steppers) {
+        const std::string name = s->get_name();
+        const double pos = s->get_commanded_position();
+        report.commanded.push_back(pos);
+        cinfo[name] = pos;
+    }
+    report.kin_xyz = kin.calc_position(cinfo);
+    report.toolhead_pos = toolhead->get_position();
+    report.gcode_pos = last_position_;
+    report.base_pos = base_position_;
+    report.homing_pos = homing_position_;
+    gcmd.respond_info(format_get_position(report));
+}
 
 // K/extras/gcode_move.py:275-276
 ModulePtr gcode_move_load_config(Printer& printer, Config&) { return std::make_shared<GCodeMoveImpl>(printer); }
