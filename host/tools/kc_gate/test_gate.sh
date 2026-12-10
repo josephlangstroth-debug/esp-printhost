@@ -2425,6 +2425,7 @@ gxw "cmp fuzz form" "g5 fuzz fm0001 [FAIL: pass line is (none)]" gx_judge_cmp_id
 # the checkpoint: the run line of job ckpt and the --no-k block of job ckptcmp (channels m,t, no --s-objects; refcls C)
 printf 'run m21 rc=0 kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=212 k=0 e=0\n' > "$T/gx.ck.run"
 printf 'run m21 rc=4 kc_run: m21 FAIL: ToolHead._flush_handler: main state: plan 3\n' > "$T/gx.ck.run4"
+printf 'run m21 rc=0 kc_run: m21 run done: end=error_exit virtual_end=5 lines=1 m=21 m2=0 s=0 t=212 k=0 e=0\n' > "$T/gx.ck.runerr"
 gxcb "$T/gx.ck.cmp" m21 refcls=C kcmp=- body='kc_cmp t tape 212/212 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp: PASS channels=m,t classes=C'
 gxcb "$T/gx.ck.tag" m21 refcls=C kcmp=- rc=1 body='kc_cmp t [FAIL: T tape]\n  gline: -'
 gxcb "$T/gx.ck.pass" m21 refcls=C kcmp=- body='kc_cmp t tape 212/212 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp m S 4/4 [ok]\nkc_cmp: PASS channels=m,t classes=C,S'
@@ -2435,6 +2436,7 @@ gxw "ckpt tag" "$GXKR
 g5 ckpt [FAIL: T tape]
   gline: -" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.tag"
 gxw "ckpt kc_run exit" "g5 ckpt [FAIL: kc_run exit 4: ToolHead._flush_handler: main state: plan 3]" gx_judge_ckpt "$T/gx.ck.run4" "$T/gx.ck.cmp"
+gxw "ckpt end" "g5 ckpt [FAIL: m21 ended error_exit, expected eof_restart]" gx_judge_ckpt "$T/gx.ck.runerr" "$T/gx.ck.cmp"   # kc_run exit 0, compare equal: the end alone fails
 gxw "ckpt pass line" "$GXKR
 g5 ckpt [FAIL: ckpt pass line is kc_cmp: PASS channels=m,t classes=C,S]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.pass"   # refcls says C
 echo "gate tests: ok ($n checks)"

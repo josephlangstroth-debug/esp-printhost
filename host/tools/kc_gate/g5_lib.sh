@@ -543,8 +543,9 @@ gx_run_fields() {
 }
 
 # gx_judge_ckpt <lines of job ckpt> <lines of job ckptcmp>: the checkpoint m21 of milestone A (contract 8.2 row 5, D29). The first line comes from the
-# "run m21 rc=<n> <last stdout line of kc_run>" line of the run job: "<tag> ckpt: m21 ran, end=<end>, t=<t> rows [ok]" (gx_run_fields), else
-# "<tag> ckpt [FAIL: kc_run exit <n>: <first line>]" (the text after "kc_run: m21 FAIL: ") and nothing more. The second comes from the compare
+# "run m21 rc=<n> <last stdout line of kc_run>" line of the run job: "<tag> ckpt: m21 ran, end=eof_restart, t=<t> rows [ok]" (gx_run_fields), else
+# "<tag> ckpt [FAIL: kc_run exit <n>: <first line>]" (the text after "kc_run: m21 FAIL: ") or, kc_run having exited 0 with another end (error_exit),
+# "<tag> ckpt [FAIL: m21 ended <end>, expected eof_restart]", and nothing more. The second comes from the compare
 # block of g5_cmp.sh (--no-k, channels m,t, no --s-objects): "<tag> ckpt: m21 tape and M classes equal [ok]" only when the verdict line is exactly
 # "kc_cmp: PASS channels=m,t classes=<L>", L the "refcls m21" classes (the reference's self-compare); else, in this order, the FAIL of a missing
 # kc_run output, of the normalise exit, "<tag> ckpt [FAIL: <tag of the first failing kc_cmp line>]" with the "  gline:" line of PH9 under it,
@@ -569,6 +570,10 @@ gx_judge_ckpt() {
 		return 1
 	fi
 	set -- $fields
+	if [ "$1" != eof_restart ]; then   # kc_run exits 0 on error_exit too, and the m,t compare reads no meta.json end: row 5 pins eof_restart
+		echo "$p [FAIL: $id ended $1, expected eof_restart]"
+		return 1
+	fi
 	echo "$p: $id ran, end=$1, t=$4 rows [ok]"
 	if grep -qxF "cmp-missing $id" "$cf" 2> /dev/null; then
 		echo "$p [FAIL: $id no kc_run output]"
