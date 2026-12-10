@@ -111,6 +111,7 @@ public:
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
+    friend struct McuTestAccess;                             // test_mcu_disconnect.cpp reaches handle_disconnect: the plan 2 GCodeDispatch shell stops klippy:disconnect first (contract Changes 42)
     void handle_disconnect();                                // mcu.py:905-907: tape event DRAIN, then the row serialqueue_exit, then steppersync_.reset(); the klippy:disconnect handler (contract 4.12)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
     // backwards: what this class owns and that references the SinkQueue (the reaper, the StepperSync, the trsync dispatchers) is declared after it and dies first.
@@ -139,6 +140,7 @@ private:
     std::unique_ptr<chelper::StepperSync> steppersync_;      // built by _connect (U.6)
     std::vector<std::shared_ptr<PinObject>> pins_;           // objects built through setup_pin, kept alive here (U.11)
     bool status_ready_ = false;                              // MCU._get_status_info is filled: set as the last statement of _mcu_identify (mcu.py:821-823, U.2)
+    bool sq_live_ = false;                                   // SerialReader.serialqueue is not None: set where _connect_file allocates it, cleared by disconnect (serialhdl.py:208-216, U.4)
 };
 
 class McuTrsync {           // mcu.MCU_trsync (mcu.py:105-171); not in the registry

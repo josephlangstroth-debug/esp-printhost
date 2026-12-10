@@ -90,6 +90,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
         std::string err;
         emergency_stop_.reset(); reset_.reset(); config_reset_.reset();   // they point into the dictionary that load_json is about to replace
         if (!dict_.load_json(file->second, &err)) throw ProtocolError("mcu '" + name_ + "': Error during identify: " + err);
+        sq_live_ = true;   // SerialReader.connect_file: serialqueue_alloc after process_identify (serialhdl.py:201-204)
         sync_->connect_file(*sink_, get_constant_float("CLOCK_FREQ"), printer_.reactor().monotonic());
         // mcu.py:799-826: the reserved pins in the dictionary's key order, the clock and sums base, the lookups
         ph::cfg::PinResolver& resolver = printer_.pins().get_pin_resolver(name_);
@@ -172,9 +173,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
     printer_.register_event_handler("klippy:shutdown", lbl::MCUShutdown, [](const EventArgs&) {
         throw NotPortedError(lbl::MCUShutdown, 4);
     });
-    printer_.register_event_handler("klippy:disconnect", lbl::MCUDisconnect, [](const EventArgs&) {
-        throw NotPortedError(lbl::MCUDisconnect, 4);
-    });
+    printer_.register_event_handler("klippy:disconnect", lbl::MCUDisconnect, [this](const EventArgs&) { handle_disconnect(); });
     printer_.register_event_handler("klippy:ready", lbl::MCUReady, [](const EventArgs&) {});   // a file-mode _ready returns at once
 }
 
@@ -307,7 +306,11 @@ StatusVal McuModel::get_status(double) {
 // serialhdl.SerialReader.send
 void McuModel::raw_send(McuMsg&) { throw NotPortedError("SerialReader.send", 3); }
 
-// mcu.py:905-907 (private; the klippy:disconnect handler once mcu registers it)
-void McuModel::handle_disconnect() { throw NotPortedError("MCU._disconnect", 3); }
+// mcu.py:905-907 (private; the klippy:disconnect handler): _serial.disconnect() acts only while the serialqueue exists (serialhdl.py:208-216) and leaves it
+// None, then _steppersync = None, so flush_moves returns at once (mcu.py:966-967). The tape rows DRAIN and serialqueue_exit come in U.7.
+void McuModel::handle_disconnect() {
+    sq_live_ = false;
+    steppersync_.reset();
+}
 
 }  // namespace ph::kc
