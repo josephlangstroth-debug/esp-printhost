@@ -2,6 +2,7 @@
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. See gcode_move_impl.h.
 #include "gcode_move_impl.h"
 #include "ph/gcode_rt/step.h"
+#include <ph/gcode_rt/py_num.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
@@ -133,8 +134,28 @@ void GCodeMoveImpl::reset_last_position() {
     if (is_printer_ready_) last_position_ = position_source_ ? position_source_->get_position() : std::vector<double>{0., 0., 0., 0.};
 }
 
-// K/extras/gcode_move.py:113-144
-void GCodeMoveImpl::cmd_G1(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdG1, 3); }
+// K/extras/gcode_move.py:113-144 for the axes X, Y, Z (the E and F branches follow in GM.4). Each present axis is converted with Python's float() in the
+// order X, Y, Z and applied at once, so a failed conversion leaves the axes before it changed; the move goes to the outermost transform (or the toolhead),
+// the one object Python binds as move_with_transform and position_with_transform together. Until GM.4 an E or F parameter is not read.
+void GCodeMoveImpl::cmd_G1(ph::gc::GCodeCommand& gcmd) {
+    const ph::gc::ParamMap& params = gcmd.params();
+    const char* const axes[] = {"X", "Y", "Z"};
+    for (size_t pos = 0; pos < 3; pos++) {
+        const std::string* text = params.find(axes[pos]);
+        if (text == nullptr) continue;
+        double v = 0.;
+        if (!ph::gc::py_float(*text, v)) throw ph::gc::CommandError("Unable to parse move '" + gcmd.commandline() + "'");
+        if (!absolute_coord_) {
+            // value relative to position of last move
+            last_position_.at(pos) += v;
+        } else {
+            // value relative to base coordinate position
+            last_position_.at(pos) = v + base_position_.at(pos);
+        }
+    }
+    if (position_source_ == nullptr) throw KcError("GCodeMove.cmd_G1: no move transform and no toolhead (move_with_transform is None)");
+    position_source_->move(last_position_, speed_);
+}
 
 // K/extras/gcode_move.py:145-147
 void GCodeMoveImpl::cmd_G20(ph::gc::GCodeCommand&) { throw ph::gc::CommandError("Machine does not support G20 (inches) command"); }
