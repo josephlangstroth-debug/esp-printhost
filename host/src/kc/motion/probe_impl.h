@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterProbe (contract 6.2, N.6): extras/probe.py:38-82, 176-372, 488-493, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
 // helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
-// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12), QUERY_PROBE, PROBE and
-// run_single_probe (H.7) and PROBE_ACCURACY and Z_OFFSET_APPLY_PROBE (H.8); PROBE_CALIBRATE is a shell of plan 4 and the other event handlers run after the cut
-// and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move forwards to PrinterHoming::probing_move, a shell until H.14),
+// QUERY_PROBE, PROBE and run_single_probe (H.7), PROBE_ACCURACY and Z_OFFSET_APPLY_PROBE (H.8), the wrapper's runtime and the four homing handlers of the homing
+// helper (H.12); PROBE_CALIBRATE is a shell of plan 4. Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is
+// public here.
 #pragma once
 #include <functional>
 #include <memory>
@@ -16,6 +17,7 @@
 #include <ph/kc/endstop.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/units/gcode_macro.h>
 #include <ph/kc/units/stepper.h>
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/step.h"
@@ -23,16 +25,17 @@
 
 namespace ph::kc {
 
-class McuEndstop;
+class HomingMove;
+class PrinterRail;
 
 // K/extras/probe.py:10-14: appended to the text of a probing failure that holds "Timeout during endstop homing" (_probe, :318-322)
 inline constexpr const char* HINT_TIMEOUT =
     "\nIf the probe did not move far enough to trigger, then\nconsider reducing the Z axis minimum position so the probe\ncan travel further (the Z minimum position "
     "can be negative).\n";
 
-// K/extras/probe.py:501-523: the endstop of the probe pin, wrapped. Its calls reach the McuEndstop it owns; its position is the z_offset.
-// Plan 3 (contract 4.12, T0.7): it is an EndstopObject; get_mcu, add_stepper and get_steppers forward to the inner endstop, home_start, home_wait and
-// query_endstop are NotPortedError("ProbeEndstopWrapper.<fn>", 3) until hom.
+// K/extras/probe.py:501-559: the endstop of the probe pin, wrapped. Its calls reach the endstop object the pin made; its position is the z_offset.
+// Plan 3 (contract 4.12): it is an EndstopObject; get_mcu, add_stepper, get_steppers, home_start, home_wait and query_endstop forward to the inner endstop,
+// reached through as_endstop() (no cast); the two templates are handles (contract 4.11), run by _lower_probe and _raise_probe (H.12).
 class ProbeEndstopWrapper : public EndstopObject {
 public:
     // z_offset, deactivate_on_each_sample, the gcode_macro object (a load_object by ProbeEndstopWrapper.__init__), the two templates, then the endstop of the pin
@@ -41,28 +44,35 @@ public:
     void add_stepper(McuStepper& stepper) override;        // probe.py:517: the inner endstop's add_stepper
     std::vector<McuStepper*> get_steppers() const override;   // probe.py:518
     std::optional<double> get_position_endstop() const override;   // probe.py:558-559: z_offset
-    std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;
-    double home_wait(double home_end_time) override;
-    int query_endstop(double print_time) override;
-    McuEndstop& mcu_endstop();                             // the object the pin made (probe.py:513-514)
+    std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;   // :519
+    double home_wait(double home_end_time) override;       // probe.py:520
+    int query_endstop(double print_time) override;         // probe.py:521
+    EndstopObject& mcu_endstop();                          // the object the pin made (probe.py:513-514)
     bool stow_on_each_sample() const { return stow_on_each_sample_; }
-    const std::string& activate_gcode() const { return activate_gcode_; }       // the template text of the option
-    const std::string& deactivate_gcode() const { return deactivate_gcode_; }
+    const std::string& activate_gcode() const { return activate_gcode_->text(); }       // the template text of the option
+    const std::string& deactivate_gcode() const { return deactivate_gcode_->text(); }
     enum class Multi { Off, First, On };                   // probe.py:522-523: the multi probes state, the Python strings 'OFF', 'FIRST', 'ON'
     void multi_probe_begin();                              // probe.py:538-541: nothing when stow_on_each_sample, otherwise Multi::First
     void multi_probe_end();                                // probe.py:542-546: nothing when stow_on_each_sample, otherwise _raise_probe() and Multi::Off
-    // probe.py:547-549: the homing object's probing_move with this wrapper; a NotPortedError of plan 3 until H.12 forwards it
+    // probe.py:547-549: the homing object's probing_move with this wrapper (PrinterHoming::probing_move)
     std::vector<double> probing_move(const std::vector<double>& pos, double speed);
+    void probe_prepare(HomingMove* hmove);                 // probe.py:550-554: _lower_probe() when Off or First, then First goes On (hmove is unused)
+    void probe_finish(HomingMove* hmove);                  // probe.py:555-557: _raise_probe() when Off (hmove is unused)
 
 private:
+    Printer& printer_;
     double position_endstop_;
     bool stow_on_each_sample_;
-    std::string activate_gcode_;
-    std::string deactivate_gcode_;
-    std::shared_ptr<PinObject> mcu_endstop_;               // an McuEndstop
+    std::shared_ptr<GCodeTemplate> activate_gcode_;
+    std::shared_ptr<GCodeTemplate> deactivate_gcode_;
+    std::shared_ptr<PinObject> mcu_endstop_;               // the object the pin made; owns endstop_
+    EndstopObject* endstop_ = nullptr;                     // mcu_endstop_->as_endstop(), never null after the constructor
     Multi multi_ = Multi::Off;
 
-    void _raise_probe();                                   // probe.py:524-530: a NotPortedError of plan 3 until H.12
+    // probe.py:524-530: the toolhead position, the deactivate template, then the CommandError "Toolhead moved during probe deactivate_gcode script" when the
+    // first three coordinates changed
+    void _raise_probe();
+    void _lower_probe();                                   // probe.py:531-537: the same with the activate template
 };
 
 // K/extras/probe.py:17-30: the mean of each of the three coordinates ("average", any method other than "median"), or the median by z (a stable sort on index 2;
@@ -104,11 +114,11 @@ struct ProbeOffsetsHelper {
     double z_offset;
 };
 
-// K/extras/probe.py:176-222: homing via probe:z_virtual_endstop. It is the pin chip named `probe`.
+// K/extras/probe.py:176-229: homing via probe:z_virtual_endstop. It is the pin chip named `probe`.
 class HomingViaProbeHelper : public PinChip {
 public:
-    // register_chip("probe", this) with the pins object, then the six event handlers of the helper (the identify handler of N.8 and the command_error handler
-    // of H.5 are real, the other four are shells of plan 3)
+    // register_chip("probe", this) with the pins object, then the six event handlers of the helper, all real (the identify handler since N.8, the command_error
+    // handler since H.5, the four homing handlers since H.12; they read the event objects of contract 4.10 with a static_cast)
     HomingViaProbeHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe);
     HomingViaProbeHelper(const HomingViaProbeHelper&) = delete;     // the chip registry keeps its address
     HomingViaProbeHelper& operator=(const HomingViaProbeHelper&) = delete;
@@ -119,6 +129,12 @@ private:
     std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;
     bool multi_probe_pending_ = false;      // probe.py:180
 
+    void _handle_homing_move_begin(HomingMove* hmove);    // probe.py:201-203: probe_prepare when the move's endstops hold the wrapper
+    void _handle_homing_move_end(HomingMove* hmove);      // probe.py:204-206: probe_finish when the move's endstops hold the wrapper
+    // probe.py:207-211: multi_probe_begin and the pending flag when an endstop of the rails is the wrapper
+    void _handle_home_rails_begin(const std::vector<std::shared_ptr<PrinterRail>>& rails);
+    // probe.py:212-216: when the flag is set and an endstop of the rails is the wrapper, the flag is cleared and multi_probe_end runs
+    void _handle_home_rails_end(const std::vector<std::shared_ptr<PrinterRail>>& rails);
     void _handle_command_error();           // probe.py:217-222
 };
 

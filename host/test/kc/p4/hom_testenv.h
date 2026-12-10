@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
-// (the fixture with every section loaded and the ready table active), the HmToolHead, HmStepperEnable (H.11), HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
+// (the fixture with every section loaded and the ready table active; since H.12 with the HmMacro and HmTemplate doubles of the probe templates), the HmToolHead, HmStepperEnable (H.11), HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
 // dispatch and read G-code commands, E rows and K rows, HmProbeRig (H.6: the probe session over the toolhead double), HmPointsRig (H.10: a ProbePointsHelper
 // over HmProbeRig) and hm_hex (H.2, moved here by H.10: lists of reals compared bit for bit). Header-only, no test names. Every
 // helper sits in an anonymous namespace and every free function and constant is inline: all fourteen test_hom_*.cpp files include it and link into the one
@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -180,6 +181,44 @@ struct HmFakeMacro : ph::kc::PrinterGCodeMacro {
         ph::kc::Dflt dflt;
         if (default_text) dflt = ph::kc::PyVal::str(*default_text);
         return ph::kc::as_str(config.get(option, dflt));
+    }
+};
+
+// ---- the template doubles (H.12) ----
+
+// A GCodeTemplate whose run counts itself: run_gcode_from_command adds one to runs, then calls on_run when it is set (so a test moves the toolhead or throws
+// inside the template); text() is "".
+struct HmTemplate : ph::kc::GCodeTemplate {
+    int runs = 0;
+    std::function<void()> on_run;
+
+    const std::string& text() const override { return text_; }
+    void run_gcode_from_command() override {
+        runs++;
+        if (on_run) on_run();
+    }
+
+private:
+    std::string text_;
+};
+
+// HmFakeMacro's copy (plan 2's FakeMacro) whose load_template_handle makes the reads of load_template and returns a new HmTemplate, kept in templates under the
+// option name (a later handle of the same option replaces it). HmRig installs it as "gcode_macro".
+struct HmMacro : ph::kc::PrinterGCodeMacro {
+    std::map<std::string, std::shared_ptr<HmTemplate>> templates;
+
+    const char* class_label() const override { return ph::kc::PrinterGCodeMacro::kLabel; }
+    std::string load_template(ph::kc::Config& config, const std::string& option, const std::optional<std::string>& default_text = std::nullopt) override {
+        ph::kc::Dflt dflt;
+        if (default_text) dflt = ph::kc::PyVal::str(*default_text);
+        return ph::kc::as_str(config.get(option, dflt));
+    }
+    std::shared_ptr<ph::kc::GCodeTemplate> load_template_handle(ph::kc::Config& config, const std::string& option,
+                                                                const std::optional<std::string>& default_text = std::nullopt) override {
+        load_template(config, option, default_text);
+        auto t = std::make_shared<HmTemplate>();
+        templates[option] = t;
+        return t;
     }
 };
 
@@ -391,13 +430,17 @@ private:
 
 // HmFixture with every section of `cfg` loaded in file order (a load_object per section), then the late hooks when `cfg` has a [printer] section (the real
 // ToolHeadImpl and the extruders: Klipper's toolhead.add_printer_objects needs that section; without it add_toolhead() registers the HmToolHead double),
-// StartArgs::probe_model = model and StartArgs::debuginput = debuginput. The constructor ends with the ready table active: every hom command is registered with
-// when_not_ready false, and CommandRegistry::find searches the active table, whose flag defaults to false (ph/gcode_rt/registry.h:50-51, 72).
+// StartArgs::probe_model = model and StartArgs::debuginput = debuginput. Before the first section loads, macro (an HmMacro, H.12) replaces the fixture's
+// "gcode_macro" object in place, so every template a section takes through the handle is an HmTemplate in macro->templates. The constructor ends with the ready
+// table active: every hom command is registered with when_not_ready false, and CommandRegistry::find searches the active table, whose flag defaults to false
+// (ph/gcode_rt/registry.h:50-51, 72).
 struct HmRig {
     HmFixture f;
     size_t k0 = 0;   // the K rows written before the rig was complete
+    std::shared_ptr<HmMacro> macro = std::make_shared<HmMacro>();
 
     explicit HmRig(const std::string& cfg, const ph::kc::ProbeModel* model = nullptr, bool debuginput = true) : f(cfg, false, {}, model, debuginput) {
+        f.printer->registry().set("gcode_macro", macro);
         for (ph::kc::Config& s : f.root.get_prefix_sections(""))
             f.printer->load_object(f.root, s.get_name(), ph::kc::Printer::OnMissing::ReturnNull, ph::kc::lbl::PrinterReadConfig);
         if (f.root.has_section("printer"))

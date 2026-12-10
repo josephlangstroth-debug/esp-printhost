@@ -2,7 +2,8 @@
 // PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243. The constructor runs in the config phase and is real; G28 and the helper methods (manual_home,
 // probing_move, cmd_G28) run after the cut and are shells (D2). Plan 3 (hom H.11): the homing arithmetic (cartesian.py:81-90, homing.py:55-66, 204-212),
 // multi_complete (:13-23), StepperPosition (:26-42), the HomingMove frame (:45-54, 153-159), the Homing state (:162-172) and the guard of G28 (:280-287);
-// HomingMove::homing_move and Homing::home_rails are NotPortedError bodies until H.13. Private to host/src/kc/motion; tests reach it through this header.
+// HomingMove::homing_move and Homing::home_rails are NotPortedError bodies until H.13, PrinterHoming::probing_move (declared by H.12) until H.14. Private to
+// host/src/kc/motion; tests reach it through this header.
 #pragma once
 #include <cstdint>
 #include <exception>
@@ -130,6 +131,8 @@ public:
     // homing.py:280-287 (the try of cmd_G28): runs fn; a command error of either C++ type (D9) during shutdown becomes "Homing failed due to printer shutdown",
     // otherwise stepper_enable.motor_off() runs and the same text is thrown again as a ph::kc::CommandError; any other exception passes unchanged
     void run_guarded(const std::function<void()>& fn);
+    // homing.py:255-268: the probing move toward pos at speed with the probe's endstop; NotPortedError("PrinterHoming.probing_move", 3) until H.14
+    std::vector<double> probing_move(EndstopObject& mcu_probe, const std::vector<double>& pos, double speed);
 private:
     Printer& printer_;
 };

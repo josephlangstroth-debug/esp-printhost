@@ -27,6 +27,9 @@ void PrinterHoming::run_guarded(const std::function<void()>& fn) {
     }
 }
 
+// K/extras/homing.py:255-268: H.14 gives it its body
+std::vector<double> PrinterHoming::probing_move(EndstopObject&, const std::vector<double>&, double) { throw NotPortedError("PrinterHoming.probing_move", 3); }
+
 ModulePtr homing_load_config(Printer& printer, Config&) { return std::make_shared<PrinterHoming>(printer); }
 
 }  // namespace ph::kc

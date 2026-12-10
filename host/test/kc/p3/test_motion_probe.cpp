@@ -93,9 +93,8 @@ KC_TEST(motion_probe_constructor_rows_and_oids) {   // F2a 4.6 listing T#3590-36
     if (reg.find(h.first) != nullptr) KC_CHECK_EQ(reg.find(h.first)->help.value_or(""), h.second);
   }
   CHECK(probe->has_get_status()); KC_CHECK_EQ(std::string(probe->class_label()), std::string("PrinterProbe"));
-  // every command body and every handler is a shell of plan 3, except the identify handler (real since N.8: it looks the toolhead up, and this fixture has none)
+  // the identify handler is real; the other handlers run after the cut (plan 3 H.5, H.12)
   KC_CHECK_EQ(what_of([&] { f.printer->send_event("klippy:mcu_identify"); }), std::string("Unknown config object 'toolhead'"));
-  KC_CHECK_EQ(what_of([&] { f.printer->send_event("homing:home_rails_begin"); }), std::string("HomingViaProbeHelper._handle_home_rails_begin: plan 3"));
   // the endstop took oid 0, its trsync oid 1 and queue 1 (F2a 4.7: endstop first, then the trsync)
   KC_CHECK_EQ(f.mcu().create_oid(), 2);
   KC_CHECK_EQ(f.mcu().alloc_command_queue(), (uint32_t)2);

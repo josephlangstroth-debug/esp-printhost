@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-82, 112-173, 176-267, 366-372, 488-493, 501-580. See probe_impl.h.
 #include "probe_impl.h"
+#include "homing_impl.h"
 #include "motion_shell.h"
 #include "toolhead_impl.h"
 #include <ph/kc/configfile.h>
@@ -54,6 +55,35 @@ ph::gc::GCodeCommand make_gcode_cmd(GCodeDispatch& gcode, ph::gc::ParamMap param
 // K/extras/probe.py:236-237: create_gcode_command("", "", {})
 ph::gc::GCodeCommand make_dummy_gcode_cmd(GCodeDispatch& gcode) { return make_gcode_cmd(gcode, ph::gc::ParamMap()); }
 
+// K/extras/probe.py:527, 534: toolhead.get_position()[:3] != start_pos[:3] (slices of up to three elements, compared element by element)
+bool xyz_changed(const std::vector<double>& now, const std::vector<double>& start) {
+    const size_t n = std::min<size_t>(3, now.size());
+    if (n != std::min<size_t>(3, start.size())) return true;
+    for (size_t i = 0; i < n; i++)
+        if (now[i] != start[i]) return true;
+    return false;
+}
+
+// K/extras/probe.py:208-209, 213-214: mcu_probe in [es for rail in rails for es, name in rail.get_endstops()] (identity)
+bool rails_hold(const std::vector<std::shared_ptr<PrinterRail>>& rails, const PinObject* mcu_probe) {
+    for (const std::shared_ptr<PrinterRail>& rail : rails)
+        for (const std::pair<std::shared_ptr<PinObject>, std::string>& es : rail->get_endstops())
+            if (es.first.get() == mcu_probe) return true;
+    return false;
+}
+
+// the HomingMove* of a homing:homing_move_begin or _end event (contract 4.10); KcError when the event carries none
+HomingMove* hmove_of(const EventArgs& args, const char* event) {
+    if (args.object == nullptr) throw KcError(std::string(event) + " without a HomingMove object");
+    return static_cast<HomingMove*>(args.object);
+}
+
+// the rails of a homing:home_rails_begin or _end event (object2, contract 4.10); KcError when the event carries none
+const std::vector<std::shared_ptr<PrinterRail>>& rails_of(const EventArgs& args, const char* event) {
+    if (args.object2 == nullptr) throw KcError(std::string(event) + " without a rails list");
+    return *static_cast<const std::vector<std::shared_ptr<PrinterRail>>*>(args.object2);
+}
+
 }  // namespace
 
 // K/extras/probe.py:17-30
@@ -81,36 +111,51 @@ std::vector<double> calc_probe_z_average(const std::vector<std::vector<double>>&
                                 "average");
 }
 
-// K/extras/probe.py:502-523
-ProbeEndstopWrapper::ProbeEndstopWrapper(Config& config) {
-    Printer& printer = config.get_printer();
+// K/extras/probe.py:502-523: the templates through the handle (contract 4.11), the inner endstop through as_endstop() (contract 4.12, no cast)
+ProbeEndstopWrapper::ProbeEndstopWrapper(Config& config) : printer_(config.get_printer()) {
     position_endstop_ = as_real(config.getfloat("z_offset"));
     stow_on_each_sample_ = as_bool(config.getboolean("deactivate_on_each_sample", Dflt(PyVal::boolean(true))));
-    std::shared_ptr<PrinterGCodeMacro> gcode_macro = printer.load_as<PrinterGCodeMacro>(config, "gcode_macro", lbl::ProbeEndstopWrapperInit);
-    activate_gcode_ = gcode_macro->load_template(config, "activate_gcode", std::string());
-    deactivate_gcode_ = gcode_macro->load_template(config, "deactivate_gcode", std::string());
+    std::shared_ptr<PrinterGCodeMacro> gcode_macro = printer_.load_as<PrinterGCodeMacro>(config, "gcode_macro", lbl::ProbeEndstopWrapperInit);
+    activate_gcode_ = gcode_macro->load_template_handle(config, "activate_gcode", std::string());
+    deactivate_gcode_ = gcode_macro->load_template_handle(config, "deactivate_gcode", std::string());
     // create an "endstop" object to handle the probe pin
-    mcu_endstop_ = printer.pins().setup_pin("endstop", as_str(config.get("pin")));
-    if (!dynamic_cast<McuEndstop*>(mcu_endstop_.get())) throw KcError("ProbeEndstopWrapper: the endstop object of this pin type is not supported");
+    mcu_endstop_ = printer_.pins().setup_pin("endstop", as_str(config.get("pin")));
+    endstop_ = mcu_endstop_ ? mcu_endstop_->as_endstop() : nullptr;
+    if (endstop_ == nullptr) throw KcError("ProbeEndstopWrapper: the endstop object of this pin type is not supported");
 }
 
-void ProbeEndstopWrapper::add_stepper(McuStepper& stepper) { mcu_endstop().add_stepper(stepper); }
+void ProbeEndstopWrapper::add_stepper(McuStepper& stepper) { endstop_->add_stepper(stepper); }
 
-std::vector<McuStepper*> ProbeEndstopWrapper::get_steppers() const { return static_cast<McuEndstop&>(*mcu_endstop_).get_steppers(); }
+std::vector<McuStepper*> ProbeEndstopWrapper::get_steppers() const { return endstop_->get_steppers(); }
 
 std::optional<double> ProbeEndstopWrapper::get_position_endstop() const { return position_endstop_; }
 
-McuModel& ProbeEndstopWrapper::get_mcu() { return mcu_endstop().get_mcu(); }
+McuModel& ProbeEndstopWrapper::get_mcu() { return endstop_->get_mcu(); }
 
-// contract 4.12: the homing side of the wrapper is hom's (probe.py:524-557)
-std::shared_ptr<Completion> ProbeEndstopWrapper::home_start(double, double, int, double, bool) { throw NotPortedError("ProbeEndstopWrapper.home_start", 3); }
+// K/extras/probe.py:519-521: the inner endstop's home_start, home_wait and query_endstop
+std::shared_ptr<Completion> ProbeEndstopWrapper::home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered) {
+    return endstop_->home_start(print_time, sample_time, sample_count, rest_time, triggered);
+}
 
-double ProbeEndstopWrapper::home_wait(double) { throw NotPortedError("ProbeEndstopWrapper.home_wait", 3); }
+double ProbeEndstopWrapper::home_wait(double home_end_time) { return endstop_->home_wait(home_end_time); }
 
-int ProbeEndstopWrapper::query_endstop(double) { throw NotPortedError("ProbeEndstopWrapper.query_endstop", 3); }
+int ProbeEndstopWrapper::query_endstop(double print_time) { return endstop_->query_endstop(print_time); }
 
-// K/extras/probe.py:524-530: H.12 gives it its body
-void ProbeEndstopWrapper::_raise_probe() { throw NotPortedError("ProbeEndstopWrapper._raise_probe", 3); }
+// K/extras/probe.py:524-530
+void ProbeEndstopWrapper::_raise_probe() {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    const std::vector<double> start_pos = toolhead->get_position();
+    deactivate_gcode_->run_gcode_from_command();
+    if (xyz_changed(toolhead->get_position(), start_pos)) throw CommandError("Toolhead moved during probe deactivate_gcode script");
+}
+
+// K/extras/probe.py:531-537
+void ProbeEndstopWrapper::_lower_probe() {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    const std::vector<double> start_pos = toolhead->get_position();
+    activate_gcode_->run_gcode_from_command();
+    if (xyz_changed(toolhead->get_position(), start_pos)) throw CommandError("Toolhead moved during probe activate_gcode script");
+}
 
 // K/extras/probe.py:538-541
 void ProbeEndstopWrapper::multi_probe_begin() {
@@ -125,10 +170,25 @@ void ProbeEndstopWrapper::multi_probe_end() {
     multi_ = Multi::Off;
 }
 
-// K/extras/probe.py:547-549: H.12 forwards it to PrinterHoming::probing_move
-std::vector<double> ProbeEndstopWrapper::probing_move(const std::vector<double>&, double) { throw NotPortedError("ProbeEndstopWrapper.probing_move", 3); }
+// K/extras/probe.py:547-549
+std::vector<double> ProbeEndstopWrapper::probing_move(const std::vector<double>& pos, double speed) {
+    return printer_.lookup_as<PrinterHoming>("homing")->probing_move(*this, pos, speed);
+}
 
-McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
+// K/extras/probe.py:550-554
+void ProbeEndstopWrapper::probe_prepare(HomingMove*) {
+    if (multi_ == Multi::Off || multi_ == Multi::First) {
+        _lower_probe();
+        if (multi_ == Multi::First) multi_ = Multi::On;
+    }
+}
+
+// K/extras/probe.py:555-557
+void ProbeEndstopWrapper::probe_finish(HomingMove*) {
+    if (multi_ == Multi::Off) _raise_probe();
+}
+
+EndstopObject& ProbeEndstopWrapper::mcu_endstop() { return *endstop_; }
 
 // K/extras/probe.py:38-62: the bodies run after the cut
 ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name()), printer_(config.get_printer()) {
@@ -277,14 +337,45 @@ HomingViaProbeHelper::HomingViaProbeHelper(Config& config, std::shared_ptr<Probe
             if (stepper->get_stepper_kinematics()->is_active_axis('z')) mcu_probe_->add_stepper(*stepper);
     });
     printer.register_event_handler("homing:homing_move_begin", lbl::HomingViaProbeHelperHandleHomingMoveBegin,
-                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomingMoveBegin, 3));
+                                   [this](const EventArgs& args) { _handle_homing_move_begin(hmove_of(args, "homing:homing_move_begin")); });
     printer.register_event_handler("homing:homing_move_end", lbl::HomingViaProbeHelperHandleHomingMoveEnd,
-                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomingMoveEnd, 3));
+                                   [this](const EventArgs& args) { _handle_homing_move_end(hmove_of(args, "homing:homing_move_end")); });
     printer.register_event_handler("homing:home_rails_begin", lbl::HomingViaProbeHelperHandleHomeRailsBegin,
-                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsBegin, 3));
+                                   [this](const EventArgs& args) { _handle_home_rails_begin(rails_of(args, "homing:home_rails_begin")); });
     printer.register_event_handler("homing:home_rails_end", lbl::HomingViaProbeHelperHandleHomeRailsEnd,
-                                   motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsEnd, 3));
+                                   [this](const EventArgs& args) { _handle_home_rails_end(rails_of(args, "homing:home_rails_end")); });
     printer.register_event_handler("gcode:command_error", lbl::HomingViaProbeHelperHandleCommandError, [this](const EventArgs&) { _handle_command_error(); });
+}
+
+// K/extras/probe.py:201-203
+void HomingViaProbeHelper::_handle_homing_move_begin(HomingMove* hmove) {
+    const std::vector<EndstopObject*> endstops = hmove->get_mcu_endstops();
+    const EndstopObject* self = mcu_probe_.get();
+    if (std::find(endstops.begin(), endstops.end(), self) != endstops.end()) mcu_probe_->probe_prepare(hmove);
+}
+
+// K/extras/probe.py:204-206
+void HomingViaProbeHelper::_handle_homing_move_end(HomingMove* hmove) {
+    const std::vector<EndstopObject*> endstops = hmove->get_mcu_endstops();
+    const EndstopObject* self = mcu_probe_.get();
+    if (std::find(endstops.begin(), endstops.end(), self) != endstops.end()) mcu_probe_->probe_finish(hmove);
+}
+
+// K/extras/probe.py:207-211
+void HomingViaProbeHelper::_handle_home_rails_begin(const std::vector<std::shared_ptr<PrinterRail>>& rails) {
+    if (rails_hold(rails, mcu_probe_.get())) {
+        mcu_probe_->multi_probe_begin();
+        multi_probe_pending_ = true;
+    }
+}
+
+// K/extras/probe.py:212-216
+void HomingViaProbeHelper::_handle_home_rails_end(const std::vector<std::shared_ptr<PrinterRail>>& rails) {
+    const bool held = rails_hold(rails, mcu_probe_.get());
+    if (multi_probe_pending_ && held) {
+        multi_probe_pending_ = false;
+        mcu_probe_->multi_probe_end();
+    }
 }
 
 // K/extras/probe.py:217-222: a failure of multi_probe_end is swallowed (the Python logs it under a bare except)
