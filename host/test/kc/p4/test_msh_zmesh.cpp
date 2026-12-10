@@ -62,3 +62,6 @@ KC_TEST(p4msh_zmesh_yield_counts) {   // F4 3.10: build_mesh = sample + print_me
   KC_CHECK_EQ(run(ms_params(5, 5, 0, "direct", 20., 180., 20., 180.), ms_ramp(5, 5), &p, &m, &r), 13); KC_CHECK_EQ(run(ms_params(5, 5, 0, "bicubic", 20., 180., 20., 180.), ms_ramp(5, 5), &p, &m, &r), 24); KC_CHECK_EQ(run(kMsParamsL3, kMsM3, &p, &m, &r), 17);
   ZMesh quiet(kMsParams4, std::string("q")); quiet.build_mesh(kMsM4); KC_CHECK_EQ(quiet.mesh_x_count(), 10);   // no yield function: nothing is counted and nothing throws, the mesh is still built
 }
+KC_TEST(p4msh_zmesh_lagrange_coincident_points_zero_division) {   // :1555-1573 (B.4 review): min_x == max_x (an ADAPTIVE zero-width object, margin 0) makes the x lagrange points coincide, d == 0: z * n / d is Python's ZeroDivisionError, never a NaN mesh
+  ZMesh z(ms_params(3, 3, 2, "lagrange", 20., 20., 20., 100.), std::string("c")); KC_CHECK_EQ(ms_what_of([&] { z.build_mesh(kMsM3); }), std::string("float division by zero"));
+}

@@ -353,7 +353,7 @@ double ZMesh::calc_lagrange(const std::vector<double>& lpts, double c, int vec, 
             // Calc Y-Axis
             z = mm.at(static_cast<size_t>(ii * y_mult_)).at(static_cast<size_t>(vec));
         }
-        total += z * n / d;
+        total += pynum::py_div(z * n, d);   // coincident points (d == 0) are Python's ZeroDivisionError
     }
     return total;
 }
