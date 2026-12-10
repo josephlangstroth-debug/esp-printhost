@@ -2710,7 +2710,9 @@ gxcb "$T/gx.fc.end" fm0002 kcmp=- meta="end=error_exit virtual_end=5"
 GXP=2 gxw "fz run ok" "g5 fuzz run: 2 programs [ok]" gx_judge_fzrun "$T/gx.fr.ok"
 GXP=2 gxw "fz run exit" "g5 fuzz fm0002 [FAIL: kc_run exit 4: MotionReport.shutdown: plan 4]" gx_judge_fzrun "$T/gx.fr.1" "$T/gx.fr.exit"
 GXP=2 gxw "fz run ended" "g5 fuzz fm0002 [FAIL: ended error_exit, expected eof_restart]" gx_judge_fzrun "$T/gx.fr.1" "$T/gx.fr.ended"   # kc_run's shape of an other end
+GXP=2 gxw "fz run short" "g5 fuzz [FAIL: 1 programs, expected 2]" gx_judge_fzrun "$T/gx.fr.1" "$T/gx.fr.1"   # Changes 59: fm0002 has no run line (g5_run.sh prints nothing for a missing spec); the repeated file does not count twice
 GXP=2 gxw "fz cmp ok" "g5 fuzz compare: 2 of 2 programs equal [ok]" gx_judge_fzcmp "$T/gx.fc.ok"
+GXP=2 gxw "fz cmp short" "g5 fuzz [FAIL: 1 programs, expected 2]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.1"   # Changes 59: fm0002 has no block (g5_cmp.sh --all skips a ref without s.jsonl); the repeated file does not count twice
 GXP=2 gxw "fz cmp tag" "kc_cmp s [FAIL: S status]
 g5 fuzz fm0002 [FAIL: S status]
 g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.tag"
