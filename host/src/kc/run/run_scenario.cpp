@@ -77,11 +77,11 @@ int run_scenario(const RunOptions& opt, HostEnv& env, const FactoryTable& table,
     // a config that is not startable does not stop the run mode (Changes 18): the run ends as it ends and the exit code follows expect_end
 
     // the run; the declaration order lets the Printer die first, then the probe model it points at, then the Reactor before its Poller and Clock (D22)
-    double eof = 0.0;                                         // the Feed rule: the largest chunk time, 0.0 without chunks
+    double eof = 0.0;                                         // the Feed rule: *eof_at, else the largest chunk time, 0.0 without chunks
     std::vector<FeedChunk> chunks;
     for (const RunOptions::Chunk& c : opt.chunks) {
+        if (chunks.empty() || c.at > eof) eof = c.at;
         chunks.push_back(FeedChunk{c.at, c.bytes});
-        if (c.at > eof) eof = c.at;
     }
     if (opt.eof_at) eof = *opt.eof_at;
     VirtualClock clock(0.0);

@@ -57,8 +57,8 @@ ph::kc::ModulePtr rs_make_np(ph::kc::Printer& p, ph::kc::Config&) {
     return std::make_shared<RsNpUnit>();
 }
 
-// One run_scenario call: the core rows, ru_add_rows and [rs_np]; scenario "t", ready_to_feed 5.0, channels m,k,e,cfg,obj, no dictionary (the config has no
-// [mcu] section); a fresh temp directory that the destructor removes with every file a run may write.
+// One run_scenario call: the core rows and ru_add_rows (the exception test adds [rs_np] itself); scenario "t", ready_to_feed 5.0, channels m,k,e,cfg,obj,
+// no dictionary (the config has no [mcu] section); a fresh temp directory that the destructor removes with every file a run may write.
 struct Case {
     ph::kc::FactoryTable table;
     TestHostEnv env;
@@ -68,7 +68,6 @@ struct Case {
     Case() {
         ph::kc::register_core_factories(table);
         ru_add_rows(table);
-        table.add({"rs_np", ph::kc::UnitStatus::Implemented, rs_make_np, nullptr, "RsNp"});
         opt.scenario_id = "t";
         opt.out_dir = dir;
         opt.ready_to_feed = 5.0;
@@ -168,6 +167,7 @@ KC_TEST(p4run_scenario_cost_charge_before_handler) {   // VTB 6: two counted lin
 
 KC_TEST(p4run_scenario_exception_is_exit_4_with_text) {
     Case c;
+    c.table.add({"rs_np", ph::kc::UnitStatus::Implemented, rs_make_np, nullptr, "RsNp"});
     const int rc = c.run("T_NP\n", "[ru_head]\n[rs_np]\n");   // a handler throws NotPortedError("X.y", 4)
     KC_CHECK_EQ(rc, 4);
     CHECK(c.rep.end.empty());
