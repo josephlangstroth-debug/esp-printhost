@@ -90,8 +90,24 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
         std::string err;
         emergency_stop_.reset(); reset_.reset(); config_reset_.reset();   // they point into the dictionary that load_json is about to replace
         if (!dict_.load_json(file->second, &err)) throw ProtocolError("mcu '" + name_ + "': Error during identify: " + err);
+        // The tape rows of serialhdl.connect_file and ClockSync.connect_file (contract 4.5, D23; TAPE/m01 rows 39-40): the descriptor is 11 + 3 * k for the
+        // k-th sink of the recorders (the identify handlers run in construction order), the clock estimate the values the sink took
+        chan::TapeLog& tape = printer_.recorders().tape;
+        using Arg = chan::TapeLog::Arg;
+        if (tape.enabled()) {
+            const auto& mcus = printer_.recorders().mcus;
+            size_t k = 0;
+            while (k < mcus.size() && mcus[k].sink.get() != sink_) k++;
+            tape.call_new("serialqueue_alloc", {Arg::i(11 + 3 * static_cast<int64_t>(k)), Arg::ch('f'), Arg::i(0)}, "serialqueue", sink_queue_->raw());
+        }
         sq_live_ = true;   // SerialReader.connect_file: serialqueue_alloc after process_identify (serialhdl.py:201-204)
-        sync_->connect_file(*sink_, get_constant_float("CLOCK_FREQ"), printer_.reactor().monotonic());
+        const double freq = get_constant_float("CLOCK_FREQ");
+        sync_->connect_file(*sink_, freq, printer_.reactor().monotonic());
+        if (tape.enabled()) {
+            const RecordingSink::ClockEst* e = sink_->clock_est();
+            tape.call("serialqueue_set_clock_est", {Arg::h("serialqueue", sink_queue_->raw()), Arg::d(e->est_freq), Arg::d(e->conv_time), Arg::u(e->conv_clock),
+                                                    Arg::u(e->last_clock)});
+        }
         // mcu.py:799-826: the reserved pins in the dictionary's key order, the clock and sums base, the lookups
         ph::cfg::PinResolver& resolver = printer_.pins().get_pin_resolver(name_);
         static const std::string reserve_prefix = "RESERVE_PINS_";
