@@ -227,19 +227,30 @@ void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>&, double
 void ToolHeadImpl::drip_move(const std::vector<double>&, double, std::shared_ptr<Completion>) { throw NotPortedError("ToolHead.drip_move", 3); }
 
 // K/toolhead.py:606-612
-void ToolHeadImpl::note_mcu_movequeue_activity(double, bool) { throw NotPortedError("ToolHead.note_mcu_movequeue_activity", 3); }
+void ToolHeadImpl::note_mcu_movequeue_activity(double mq_time, bool set_step_gen_time) {
+    need_flush_time_ = pynum::py_max(need_flush_time_, mq_time);
+    if (set_step_gen_time) step_gen_time_ = pynum::py_max(step_gen_time_, mq_time);
+    if (do_kick_flush_timer_) {
+        do_kick_flush_timer_ = false;
+        printer_.update_timer(flush_timer_, kNow);
+    }
+}
 
 // K/toolhead.py:565-568
-ToolHead::BusyInfo ToolHeadImpl::check_busy(double) { throw NotPortedError("ToolHead.check_busy", 3); }
+ToolHead::BusyInfo ToolHeadImpl::check_busy(double eventtime) {
+    const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+    const bool lookahead_empty = lookahead_.empty();
+    return BusyInfo{print_time_, est_print_time, lookahead_empty};
+}
 
 // the attribute toolhead.print_time
-double ToolHeadImpl::get_print_time() const { throw NotPortedError("ToolHead.get_print_time", 3); }
+double ToolHeadImpl::get_print_time() const { return print_time_; }
 
 // the attribute toolhead.commanded_pos
-std::vector<double> ToolHeadImpl::get_commanded_pos() const { throw NotPortedError("ToolHead.get_commanded_pos", 3); }
+std::vector<double> ToolHeadImpl::get_commanded_pos() const { return commanded_pos_; }
 
 // toolhead.get_extruder().get_name()
-std::string ToolHeadImpl::get_extruder_name() { throw NotPortedError("ToolHead.get_extruder_name", 3); }
+std::string ToolHeadImpl::get_extruder_name() { return extruder_->get_name(); }
 
 // K/toolhead.py:468-471
 void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("ToolHead.limit_next_junction_speed", 3); }
