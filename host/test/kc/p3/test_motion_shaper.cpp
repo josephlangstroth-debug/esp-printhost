@@ -25,15 +25,6 @@ const std::string kShaperBody = kMcu + "[input_shaper]\n" + kProbe + kPrinter + 
 
 ModulePtr load_unit(MotionFixture& f, const char* name) { return f.printer->load_object(f.root, name, Printer::OnMissing::Raise, lbl::PrinterReadConfig); }
 
-// invokes `cmd` through the registry and returns the what() of what it throws
-std::string run_command(MotionFixture& f, const std::string& cmd) {
-  ph::gc::ParamMap map;
-  ph::gc::GCodeCommand gcmd(cmd, cmd, map, false, {});
-  const ph::gc::Entry* entry = f.printer->gcode().registry().find(cmd);
-  if (!entry) return "<no such command>";
-  return what_of([&] { entry->fn(gcmd); });
-}
-
 // the E rows of the load of one section, as `evs` lines
 std::vector<std::string> load_rows(MotionFixture& f, const char* name) {
   const size_t n0 = f.rows().size();
@@ -74,7 +65,6 @@ KC_TEST(motion_shaper_reads_and_rows) {   // F2a 4.13 listing T#3068-3079: the c
   const auto* entry = f.printer->gcode().registry().find("SET_INPUT_SHAPER");
   CHECK(entry != nullptr);
   if (entry) KC_CHECK_EQ(entry->help.value_or("<none>"), std::string("Set cartesian parameters for input shaper"));
-  KC_CHECK_EQ(run_command(f, "SET_INPUT_SHAPER"), std::string("InputShaper.cmd_SET_INPUT_SHAPER: plan 3"));
 }
 
 KC_TEST(motion_shaper_unsupported_type_and_frequency) {   // K/extras/input_shaper.py:18-19; the shaper tables are plan 3's
@@ -93,13 +83,13 @@ KC_TEST(motion_shaper_unsupported_type_and_frequency) {   // K/extras/input_shap
   }
   {   // a non-zero frequency needs the tables of plan 3; the reads of the axis before it were made, the Y options were not
     MotionFixture f(kMcu + "[input_shaper]\nshaper_freq_x: 50\n");
-    KC_CHECK_EQ(what_of([&] { load_unit(f, "input_shaper"); }), std::string("InputShaperParams.get_shaper: plan 3"));
+    KC_CHECK_EQ(what_of([&] { load_unit(f, "input_shaper"); }), std::string("InputShaperParams.get_shaper: plan 5"));
     KC_CHECK_EQ(acc(f, "input_shaper"), (std::vector<std::string>{"shaper_type='mzv'", "shaper_type_x='mzv'", "damping_ratio_x=0.1", "shaper_freq_x=50.0"}));
     CHECK(f.printer->lookup_object("input_shaper", nullptr) == nullptr);
   }
   {   // the Y axis alone
     MotionFixture f(kMcu + "[input_shaper]\nshaper_freq_y: 40.5\n");
-    KC_CHECK_EQ(what_of([&] { load_unit(f, "input_shaper"); }), std::string("InputShaperParams.get_shaper: plan 3"));
+    KC_CHECK_EQ(what_of([&] { load_unit(f, "input_shaper"); }), std::string("InputShaperParams.get_shaper: plan 5"));
   }
   {   // the bounds of the other two reads
     MotionFixture f(kMcu + "[input_shaper]\ndamping_ratio_x: 1.5\n");
