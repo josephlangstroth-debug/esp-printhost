@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "ph/cfg/loader.h"
 #include "ph/cfg/validate.h"
@@ -53,5 +54,11 @@ private:                                                    // private members o
     ph::cfg::AccessTracker tracker_;
     ph::cfg::DeprecationLog deprecations_;
     std::vector<SettingLine> settings_;                     // check_unused_options fills it (C.10)
+    StatusVal config_status_ = StatusVal::dict();           // status_raw_config (configfile.py:473): an empty Dict until read_main_config builds it (:488, :521-526)
+    // ConfigAutoSave state (configfile.py:247-249, 317-343): the section names of fileconfig (the autosave block alone; options are not mirrored, SAVE_CONFIG is plan 4's),
+    // status_save_pending in insertion order (a nullopt value is Python None) and save_config_pending
+    std::vector<std::string> save_sections_;
+    std::vector<std::pair<std::string, std::optional<std::vector<std::pair<std::string, std::string>>>>> pending_;
+    bool save_pending_ = false;
 };
 }
