@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterStepperEnable, EnableTracking and StepperEnablePin (contract 4.17, N.3): extras/stepper_enable.py:11-135. The constructors, setup_enable_pin,
 // register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable and motor_disable (plan 3, MD.2), motor_off, the
-// gcode:request_restart handler and get_status (plan 3, MD.3) are real; the commands run after the cut and are shells (D2). Private to host/src/kc/motion;
-// tests reach it through this header, so every accessor a test names is public here.
+// gcode:request_restart handler and get_status (plan 3, MD.3), motor_debug_enable and the commands M18, M84 and SET_STEPPER_ENABLE (plan 3, MD.8) are
+// real. Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <functional>
 #include <map>
@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "ph/gcode_rt/command.h"
 #include <ph/kc/chips.h>
 #include <ph/kc/config.h>
 #include <ph/kc/mcu_model.h>
@@ -68,10 +69,12 @@ public:
     bool has_get_status() const override { return true; }
     void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // stepper_enable.py:91-94
     void motor_off() override;                                            // stepper_enable.py:91-98: walks order_, never the std::map (F2 0.6)
+    void motor_debug_enable(const std::string& stepper, bool enable) override;   // stepper_enable.py:99-110
     StatusVal get_status(double eventtime) override;                      // :111-114: {"steppers": {name: Bool}} in registration order
     EnableTracking& lookup_enable(const std::string& name) override;
     std::vector<std::string> get_steppers() const override;
 private:
+    void cmd_SET_STEPPER_ENABLE(ph::gc::GCodeCommand& gcmd);              // stepper_enable.py:121-128
     Printer& printer_;
     std::map<std::string, std::unique_ptr<EnableTrackingImpl>> enable_lines_;
     std::vector<std::string> order_;                                      // registration order (a Python dict keeps it; a name registered again keeps its first place)
