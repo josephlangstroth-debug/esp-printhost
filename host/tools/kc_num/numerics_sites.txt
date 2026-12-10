@@ -575,7 +575,7 @@ extras/tmc.py:215	round	temp = round((self.adc_temp - 2038) / 7.7, 2)	py_round	y
 extras/tmc.py:278	mod	raise gcmd.error("Unknown field name '%s'" % (field_name,))	none	yes	mod
 extras/tmc.py:310	mod	gcmd.respond_info("Run Current: %0.2fA" % (prev_cur,))	none	yes	mod
 extras/tmc.py:313	mod	% (prev_cur, prev_hold_cur))	none	yes	mod
-extras/tmc.py:341	mod	phase = int(float(driver_phase) / 1024 * phases + .5) % phases	py_mod_i,none	yes	mod,int
+extras/tmc.py:341	mod	phase = int(float(driver_phase) / 1024 * phases + .5) % phases	py_mod_i,py_int	yes	mod,int
 extras/tmc.py:342	mod	moff = (phase - stepper.get_mcu_position()) % phases	py_mod_i	yes	mod
 extras/tmc.py:446	mod	raise gcmd.error("Unknown register name '%s'" % (reg_name))	none	yes	mod
 extras/tmc.py:486	mod	ppins.register_chip("%s_%s" % (name_parts[0], name_parts[-1]), self)	none	yes	mod
@@ -584,7 +584,7 @@ extras/tmc.py:608	int	threshold = int(tmc_freq * step_dist_256 / velocity + .5)	
 extras/tmc2130.py:103	mod	"version":          (lambda v: "%#x" % v),	none	yes	mod
 extras/tmc2130.py:104	mod	"mres":             (lambda v: "%d(%dusteps)" % (v, 0x100 >> v)),	none	yes	mod
 extras/tmc2130.py:111	mod	"cs_actual":        (lambda v: ("%d" % v) if v else "0(Reset?)"),	none	yes	mod
-extras/tmc2130.py:142	sqrt	cs = int(32. * sense_resistor * current * math.sqrt(2.) / vref + .5) - 1	py_sqrt,none	yes	sqrt,int
+extras/tmc2130.py:142	sqrt	cs = int(32. * sense_resistor * current * math.sqrt(2.) / vref + .5) - 1	py_sqrt,py_int	yes	sqrt,int
 extras/tmc2130.py:149	sqrt	return (cs + 1) * vref / (32. * sense_resistor * math.sqrt(2.))	py_sqrt	yes	sqrt
 extras/tmc2130.py:274	mod	"Unable to write tmc spi '%s' register %s" % (self.name, reg_name))	none	yes	mod
 extras/tmc2208.py:175	mod	"sel_a":            (lambda v: "%d(%s)" % (v, ["TMC222x", "TMC220x"][v])),	none	yes	mod
