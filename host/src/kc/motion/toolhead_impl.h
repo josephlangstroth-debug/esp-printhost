@@ -159,6 +159,7 @@ public:
     const TimerPtr& priming_timer() const { return priming_timer_; }
 
 private:
+    friend class LookAheadQueue;                     // flush calls process_moves (contract Changes 28)
     Printer& printer_;
     std::vector<McuModel*> all_mcus_;                // not owned: the registry holds them
     LookAheadQueue lookahead_;

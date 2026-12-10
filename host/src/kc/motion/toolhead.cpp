@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ToolHeadImpl and LookAheadQueue (contract 6.2, N.8, N.9): K/toolhead.py:117-179, 211-335, 367-384, 458-459, 503-507, 586-618, 676-678.
+// ToolHeadImpl and LookAheadQueue (contract 6.2, N.8, N.9): K/toolhead.py:117-130, 211-366, 367-384, 458-459, 503-507, 586-618, 676-678.
 // See toolhead_impl.h.
 #include "toolhead_impl.h"
 #include "calc.h"
@@ -39,12 +39,6 @@ void LookAheadQueue::set_flush_time(double flush_time) { junction_flush_ = flush
 
 // K/toolhead.py:126-130
 Move* LookAheadQueue::get_last() const { return queue_.empty() ? nullptr : queue_.back().get(); }
-
-// K/toolhead.py:131-179: the pass over a non-empty queue (set_junction, _process_moves) is plan 3
-void LookAheadQueue::flush(bool) {
-    junction_flush_ = LOOKAHEAD_FLUSH_TIME;
-    if (!queue_.empty()) throw NotPortedError("LookAheadQueue.flush", 3);
-}
 
 // K/toolhead.py:212-295
 ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer), lookahead_(*this) {
@@ -184,10 +178,14 @@ void ToolHeadImpl::note_step_generation_scan_time(double delay, double old_delay
     kin_flush_delay_ = new_delay;
 }
 
-// K/toolhead.py:600-605: the queue is empty in this plan, so the callback runs at once with the last move time
+// K/toolhead.py:600-605: with an empty queue the callback runs at once with the last move time, otherwise _process_moves calls it with the end of the last move
 void ToolHeadImpl::register_lookahead_callback(std::function<void(double)> cb) {
-    if (lookahead_.get_last() != nullptr) throw NotPortedError("ToolHead.register_lookahead_callback", 3);   // Move.timing_callbacks: plan 3
-    cb(get_last_move_time());
+    Move* last_move = lookahead_.get_last();
+    if (last_move == nullptr) {
+        cb(get_last_move_time());
+        return;
+    }
+    last_move->timing_callbacks.push_back(std::move(cb));
 }
 
 // K/toolhead.py:590-591
@@ -265,7 +263,10 @@ std::vector<double> ToolHeadImpl::get_commanded_pos() const { return commanded_p
 std::string ToolHeadImpl::get_extruder_name() { return extruder_->get_name(); }
 
 // K/toolhead.py:468-471
-void ToolHeadImpl::limit_next_junction_speed(double) { throw NotPortedError("ToolHead.limit_next_junction_speed", 3); }
+void ToolHeadImpl::limit_next_junction_speed(double speed) {
+    Move* last_move = lookahead_.get_last();
+    if (last_move != nullptr) last_move->limit_next_junction_speed(speed);
+}
 
 // K/toolhead.py:569-582: res = dict(self.kin.get_status(eventtime)); res.update({...})
 StatusVal ToolHeadImpl::get_status(double eventtime) { return status_with(kin_->get_status(eventtime), eventtime); }
@@ -301,7 +302,35 @@ void ToolHeadImpl::advance_move_time(double next_print_time) {
 }
 
 // K/toolhead.py:337-366
-void ToolHeadImpl::process_moves(const std::vector<Move*>&) { throw NotPortedError("ToolHead._process_moves", 3); }
+void ToolHeadImpl::process_moves(const std::vector<Move*>& moves) {
+    // resync print_time if necessary
+    if (!special_queuing_state_.empty()) {
+        if (special_queuing_state_ != "Drip") {
+            // transition from "NeedPrime"/"Priming" state to main state
+            special_queuing_state_.clear();
+            need_check_pause_ = -1.;
+        }
+        calc_print_time();
+    }
+    // queue moves into trapezoid motion queue (trapq)
+    double next_move_time = print_time_;
+    for (Move* move : moves) {
+        if (move->is_kinematic_move)
+            trapq_.append(next_move_time, move->accel_t, move->cruise_t, move->decel_t, move->start_pos[0], move->start_pos[1], move->start_pos[2], move->axes_r[0],
+                          move->axes_r[1], move->axes_r[2], move->start_v, move->cruise_v, move->accel);
+        if (move->axes_d[3] != 0.) extruder_->move(next_move_time, *move);   // `if move.axes_d[3]:`
+        next_move_time = next_move_time + move->accel_t + move->cruise_t + move->decel_t;
+        // read by index and called through a copy: a callback may append to the list (the Python loop would see the new entry)
+        for (size_t k = 0; k < move->timing_callbacks.size(); k++) {
+            const std::function<void(double)> cb = move->timing_callbacks[k];
+            cb(next_move_time);
+        }
+    }
+    // generate steps for moves
+    if (!special_queuing_state_.empty()) update_drip_move_time(next_move_time);
+    note_mcu_movequeue_activity(next_move_time + kin_flush_delay_, true);
+    advance_move_time(next_move_time);
+}
 
 // K/toolhead.py:385-416
 void ToolHeadImpl::check_pause() {
@@ -358,8 +387,16 @@ double ToolHeadImpl::flush_handler(double eventtime) {
     try {
         const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
         if (special_queuing_state_.empty()) {
-            // in "main" state: a placeholder until MA.9 ports :431-441 (contract Changes 128)
-            throw NotPortedError("ToolHead._flush_handler: main state", 3);
+            // in "main" state - flush lookahead if buffer runs low
+            const double print_time = print_time_;
+            const double buffer_time = print_time - est_print_time;
+            if (buffer_time > BUFFER_TIME_LOW) {
+                // running normally - reschedule check
+                return eventtime + buffer_time - BUFFER_TIME_LOW;
+            }
+            // under ran low buffer mark - flush lookahead queue
+            flush_lookahead();
+            if (print_time != print_time_) check_stall_time_ = print_time_;
         }
         // in "NeedPrime"/"Priming" state - flush queues if needed
         for (;;) {

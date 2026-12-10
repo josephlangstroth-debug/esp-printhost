@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// LookAheadQueue, the plan 3 members (contract 4.17, Changes 27, mva): toolhead.py:122-124, 131-173, 183-191: reset, the planning pass plan(lazy) and
-// add_move. The plan 2 members (the constructor, set_flush_time, get_last, flush) stay in toolhead.cpp. See toolhead_impl.h.
+// LookAheadQueue, the plan 3 members (contract 4.17, Changes 27, mva): toolhead.py:122-124, 131-191: reset, the planning pass plan(lazy), flush and
+// add_move. The plan 2 members (the constructor, set_flush_time, get_last) stay in toolhead.cpp. See toolhead_impl.h.
 #include "toolhead_impl.h"
 #include "move.h"
 #include <ph/kc/pynum.h>
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <tuple>
@@ -69,6 +70,20 @@ std::size_t LookAheadQueue::plan(bool lazy) {
     }
     if (update_flush_count || flush_count == 0) return 0;
     return flush_count;
+}
+
+// K/toolhead.py:131-182: the planning pass, then _process_moves of queue[:flush_count] and its removal; an exception of _process_moves leaves the queue as it is
+// (the Python `del` is never reached)
+void LookAheadQueue::flush(bool lazy) {
+    const std::size_t flush_count = plan(lazy);
+    if (flush_count == 0) return;
+    // Generate step times for all moves ready to be flushed
+    std::vector<Move*> moves;
+    moves.reserve(flush_count);
+    for (std::size_t i = 0; i < flush_count; i++) moves.push_back(queue_[i].get());
+    toolhead_.process_moves(moves);
+    // Remove processed moves from the queue (del queue[:flush_count]: a slice past the end removes what is there)
+    queue_.erase(queue_.begin(), queue_.begin() + static_cast<std::ptrdiff_t>(std::min(flush_count, queue_.size())));
 }
 
 // K/toolhead.py:183-191
