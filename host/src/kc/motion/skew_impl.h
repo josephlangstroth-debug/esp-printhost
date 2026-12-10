@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:14-162. The constructor (the stored profiles, the connect handler, the four commands), the
 // klippy:connect handler (set_move_transform with force) and get_position (calc_unskew of the next transform: GCodeMove._handle_ready walks the chain through
-// reset_last_position, Changes 16 (c)) run in the config phase; move, SET_SKEW and SKEW_PROFILE LOAD (B.13), SAVE and REMOVE (B.19) run after the cut and are ported;
-// calc_skew_factor, GET_CURRENT_SKEW and CALC_MEASURED_SKEW are still shells (D2). Private to host/src/kc/motion; tests reach
+// reset_last_position, Changes 16 (c)) run in the config phase; move, SET_SKEW and SKEW_PROFILE LOAD (B.13), SAVE and REMOVE (B.19) run after the cut and are ported,
+// and so are calc_skew_factor, GET_CURRENT_SKEW and CALC_MEASURED_SKEW (B.20, through py_tan, py_acos and py_degrees). Private to host/src/kc/motion; tests reach
 // it through this header, so every accessor a test names is public here.
 #pragma once
 #include <map>
@@ -15,7 +15,7 @@
 
 namespace ph::kc {
 
-// K/extras/skew_correction.py:14-17: a shell until B.20 (it needs py_tan and py_acos)
+// K/extras/skew_correction.py:14-17 (B.20): py_sqrt, py_div, py_acos and py_tan in Python's order; ZeroDivisionError and ValueError are pynum::PyError
 double calc_skew_factor(double ac, double bd, double ad);
 
 // one stored profile (K/extras/skew_correction.py:50-54)

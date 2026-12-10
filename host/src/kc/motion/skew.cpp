@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:14-162. See skew_impl.h.
 #include "skew_impl.h"
-#include "motion_shell.h"
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/py_num.h"
 #include "ph/gcode_rt/step.h"
@@ -10,6 +9,9 @@
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
+#include <cstddef>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -47,20 +49,52 @@ bool parse_lengths(const std::string& raw, std::vector<double>& out) {
     return out.size() == 3;
 }
 
+// K/extras/skew_correction.py:84-85, 94-95: fmt % (factor, math.degrees(factor)), fmt holding one %.6f and one %.2f
+std::string skew_text(const char* fmt, double factor) {
+    const double deg = pynum::py_degrees(factor);
+    const int n = std::snprintf(nullptr, 0, fmt, factor, deg);
+    std::string s(static_cast<size_t>(n), '\0');
+    std::snprintf(&s[0], s.size() + 1, fmt, factor, deg);
+    return s;
+}
+
 }  // namespace
 
 // K/extras/skew_correction.py:14-17
-double calc_skew_factor(double, double, double) { throw NotPortedError("calc_skew_factor", 3); }
+double calc_skew_factor(double ac, double bd, double ad) {
+    // side = math.sqrt(2*ac*ac + 2*bd*bd - 4*ad*ad) / 2., each operation one rounding, left to right
+    const double side = pynum::py_sqrt(2. * ac * ac + 2. * bd * bd - 4. * ad * ad) / 2.;
+    // math.tan(math.pi/2 - math.acos((ac*ac - side*side - ad*ad) / (2*side*ad))): a zero divisor raises ZeroDivisionError, a negative radicand
+    // ValueError("math domain error"), both plain exceptions (pynum::PyError) that the caller does not catch
+    return pynum::py_tan(pynum::kPyPi / 2. - pynum::py_acos(pynum::py_div(ac * ac - side * side - ad * ad, 2. * side * ad)));
+}
 
 // K/extras/skew_correction.py:20-41
 PrinterSkew::PrinterSkew(Config& config) : printer_(config.get_printer()), name_(config.get_name()) {
     load_storage(config);
     printer_.register_event_handler("klippy:connect", lbl::PrinterSkewHandleConnect, [this](const EventArgs&) { handle_connect(); });
     GCodeDispatch& gcode = printer_.gcode();
-    gcode.register_command("GET_CURRENT_SKEW", lbl::PrinterSkewCmdGETCURRENTSKEW, motion_shell_handler(lbl::PrinterSkewCmdGETCURRENTSKEW, 3), false,
-                           std::string(kGetCurrentSkewHelp));
-    gcode.register_command("CALC_MEASURED_SKEW", lbl::PrinterSkewCmdCALCMEASUREDSKEW, motion_shell_handler(lbl::PrinterSkewCmdCALCMEASUREDSKEW, 3), false,
-                           std::string(kCalcMeasuredSkewHelp));
+    // :79-87
+    gcode.register_command("GET_CURRENT_SKEW", lbl::PrinterSkewCmdGETCURRENTSKEW, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        std::string out = "Current Printer Skew:";
+        const char* planes[] = {"XY", "XZ", "YZ"};
+        const double factors[] = {xy_factor_, xz_factor_, yz_factor_};
+        for (size_t i = 0; i < 3; i++) {
+            out += std::string("\n") + planes[i];
+            out += skew_text(" Skew: %.6f radians, %.2f degrees", factors[i]);
+        }
+        gcmd.respond_info(out);
+        return ph::gc::Step::done();
+    }, false, std::string(kGetCurrentSkewHelp));
+    // :89-95
+    gcode.register_command("CALC_MEASURED_SKEW", lbl::PrinterSkewCmdCALCMEASUREDSKEW, [](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        const double ac = gcmd.get_float("AC", {}, {}, 0.);
+        const double bd = gcmd.get_float("BD", {}, {}, 0.);
+        const double ad = gcmd.get_float("AD", {}, {}, 0.);
+        const double factor = calc_skew_factor(ac, bd, ad);
+        gcmd.respond_info(skew_text("Calculated Skew: %.6f radians, %.2f degrees", factor));
+        return ph::gc::Step::done();
+    }, false, std::string(kCalcMeasuredSkewHelp));
     // :97-115
     gcode.register_command("SET_SKEW", lbl::PrinterSkewCmdSETSKEW, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
         if (gcmd.get_int_or("CLEAR", 0)) {
