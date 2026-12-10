@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. The constructor, set_move_transform, handle_ready and reset_last_position run in the config
 // phase and are real; every event handler and command body is a private member registered by the constructor (Changes 37, 130). The members that still throw
-// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder, handle_home_rails_end, cmd_G92, cmd_M114, cmd_M220,
-// cmd_M221, cmd_SET_GCODE_OFFSET, cmd_SAVE_GCODE_STATE, cmd_RESTORE_GCODE_STATE and cmd_GET_POSITION. Private to host/src/kc/motion; tests reach it through
+// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder, handle_home_rails_end, cmd_M220, cmd_M221,
+// cmd_SET_GCODE_OFFSET, cmd_SAVE_GCODE_STATE, cmd_RESTORE_GCODE_STATE and cmd_GET_POSITION. Private to host/src/kc/motion; tests reach it through
 // this header, so every accessor a test names is public here.
 #pragma once
 #include <map>

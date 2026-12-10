@@ -5,8 +5,11 @@
 #include <ph/gcode_rt/py_num.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
+#include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <cstddef>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,6 +23,15 @@ constexpr const char* kSetGcodeOffsetHelp = "Set a virtual offset to g-code posi
 constexpr const char* kSaveGcodeStateHelp = "Save G-Code coordinate state";                      // :209
 constexpr const char* kRestoreGcodeStateHelp = "Restore a previously saved G-Code state";        // :221
 constexpr const char* kGetPositionHelp = "Return information on the current location of the toolhead";   // :243-244
+
+// "%.<precision>f" % v (two passes of snprintf: the length, then the text)
+std::string fixed(double v, int precision) {
+    const int n = std::snprintf(nullptr, 0, "%.*f", precision, v);
+    std::string s(static_cast<size_t>(n) + 1, '\0');
+    std::snprintf(&s[0], s.size(), "%.*f", precision, v);
+    s.resize(static_cast<size_t>(n));
+    return s;
+}
 
 }  // namespace
 
@@ -195,11 +207,28 @@ void GCodeMoveImpl::cmd_G90(ph::gc::GCodeCommand&) { absolute_coord_ = true; }
 // K/extras/gcode_move.py:160-162
 void GCodeMoveImpl::cmd_G91(ph::gc::GCodeCommand&) { absolute_coord_ = false; }
 
-// K/extras/gcode_move.py:163-172
-void GCodeMoveImpl::cmd_G92(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdG92, 3); }
+// K/extras/gcode_move.py:163-172: the four offsets are read first (a parse error changes nothing), then each present one sets its axis's base
+void GCodeMoveImpl::cmd_G92(ph::gc::GCodeCommand& gcmd) {
+    // Set position
+    const char* const axes[] = {"X", "Y", "Z", "E"};
+    std::optional<double> offsets[4];
+    for (size_t i = 0; i < 4; i++) offsets[i] = get_float_opt(gcmd, axes[i]);
+    bool all_absent = true;
+    for (size_t i = 0; i < 4; i++) {
+        if (!offsets[i]) continue;
+        all_absent = false;
+        double offset = *offsets[i];
+        if (i == 3) offset *= extrude_factor_;
+        base_position_.at(i) = last_position_.at(i) - offset;
+    }
+    if (all_absent) base_position_ = last_position_;
+}
 
-// K/extras/gcode_move.py:173-176
-void GCodeMoveImpl::cmd_M114(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM114, 3); }
+// K/extras/gcode_move.py:173-176: Get Current Position
+void GCodeMoveImpl::cmd_M114(ph::gc::GCodeCommand& gcmd) {
+    const std::vector<double> p = get_gcode_position();
+    gcmd.respond_raw("X:" + fixed(p.at(0), 3) + " Y:" + fixed(p.at(1), 3) + " Z:" + fixed(p.at(2), 3) + " E:" + fixed(p.at(3), 3));
+}
 
 // K/extras/gcode_move.py:177-181
 void GCodeMoveImpl::cmd_M220(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM220, 3); }
