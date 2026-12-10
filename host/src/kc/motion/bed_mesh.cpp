@@ -19,6 +19,11 @@
 
 namespace ph::kc {
 
+// :24-26 PEP 485 isclose() (contract 4.15: the module's formula, never py_isclose)
+bool bed_mesh_isclose(double a, double b, double rel_tol, double abs_tol) {
+    return std::fabs(a - b) <= pynum::py_max(rel_tol * pynum::py_max(std::fabs(a), std::fabs(b)), abs_tol);
+}
+
 namespace {
 
 constexpr const char* kCalibrateHelp = "Perform Mesh Bed Leveling";                            // K/extras/bed_mesh.py:667
@@ -39,11 +44,6 @@ struct ProfileOption {
 constexpr ProfileOption kProfileOptions[] = {{"min_x", OptKind::Real}, {"max_x", OptKind::Real}, {"min_y", OptKind::Real}, {"max_y", OptKind::Real},
                                              {"x_count", OptKind::Int}, {"y_count", OptKind::Int}, {"mesh_x_pps", OptKind::Int}, {"mesh_y_pps", OptKind::Int},
                                              {"algo", OptKind::Text}, {"tension", OptKind::Real}};
-
-// :26-28 PEP 485 isclose()
-bool isclose(double a, double b, double rel_tol = 1e-09, double abs_tol = 0.0) {
-    return std::fabs(a - b) <= pynum::py_max(rel_tol * pynum::py_max(std::fabs(a), std::fabs(b)), abs_tol);
-}
 
 // :30-34: a coordinate within the region of min_c and max_c (the chained comparisons of Python)
 bool within(const Point2& coord, const Point2& min_c, const Point2& max_c, double tol = 0.0) {
@@ -247,7 +247,7 @@ void ProbeManager::process_faulty_regions(Point2 min_pt, Point2 max_pt, std::opt
     bool is_reversed = false;
     for (size_t i = 0; i < base_points_.size(); i++) {
         const Point2 coord = base_points_[i];
-        if (!isclose(coord.second, last_y)) is_reversed = !is_reversed;
+        if (!bed_mesh_isclose(coord.second, last_y)) is_reversed = !is_reversed;
         last_y = coord.second;
         std::vector<Point2> adj_coords;
         for (const auto& region : faulty_regions_) {

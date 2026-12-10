@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the msh track (contract 3.1, 3.7 and Changes 29, 102, 111; B.3): MsFixture (a copy of plan 2's MotionFixture with its recording fakes, renamed:
 // motion_testenv.h belongs to kc_p3_tests and is never included), the configs of the mesh family (bare_mesh of contract 6.1 as inline text, the stored
-// profiles, the autosave block), the mesh constants and builders, the fakes that stand for ToolHead, GCodeMove and TuningTower until the merges (MsChain, MsRig),
+// profiles, the autosave block), the mesh constants and builders (ms_mesh: a built ZMesh, B.4), the fakes that stand for ToolHead, GCodeMove and TuningTower until the merges (MsChain, MsRig),
 // the command helpers (ms_run, ms_command), the K reader and the yield counter.
 // Header-only, no test names. Every type sits in an anonymous namespace and every free function is inline: all plan 3 tests link into the one kc_p4_tests
 // (contract 3.7). Every name is prefixed Ms, ms_ or kMs.
@@ -135,6 +135,14 @@ inline bool ms_bits_eq(const std::vector<double>& got, std::initializer_list<dou
         i++;
     }
     return true;
+}
+
+// a ZMesh over params, built from matrix (B.4); yield is its yield function (none: no yield is counted)
+inline std::shared_ptr<ph::kc::ZMesh> ms_mesh(const ph::kc::MeshParamList& params, const ph::kc::Matrix& matrix, const std::string& name = "t",
+                                              ph::kc::ZMesh::Yield yield = {}) {
+    auto z = std::make_shared<ph::kc::ZMesh>(params, name, std::move(yield));
+    z->build_mesh(matrix);
+    return z;
 }
 
 // ---- stored profiles and the autosave block ----

@@ -4,8 +4,11 @@
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
 // get_position for a bed without a mesh run in the config phase and are real. move, the six command bodies, the dump endpoint, the rapid-scan path and the mesh
 // itself (ZMesh, set_mesh, the splitter, the interpolation) run after the cut and are plan 3's: shells or absent (D2). z_mesh is therefore always null here.
+// ZMesh is declared below and built in zmesh.cpp by the msh track (B.4-B.6); BedMesh does not hold one yet.
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
+#include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -23,6 +26,83 @@ namespace ph::kc {
 
 // K/extras/bed_mesh.py:17-18: raised by the point generation; BedMeshCalibrate turns it into a ConfigError in the constructor
 struct BedMeshError : KcError { using KcError::KcError; };
+
+// ---- the run phase (msh): ZMesh of K/extras/bed_mesh.py:1358-1673, in zmesh.cpp ----
+
+using Matrix = std::vector<std::vector<double>>;                     // a list of rows (y index, then x index)
+using MeshParamList = std::vector<std::pair<std::string, PyVal>>;    // Python's mesh_params dict in insertion order (ProfileManager::Profile::mesh_params)
+using PrintFn = std::function<void(const std::string&)>;
+
+// K/extras/bed_mesh.py:25-26, the module's own PEP 485 transcription (contract 4.15): abs(a-b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol), with py_max
+bool bed_mesh_isclose(double a, double b, double rel_tol = 1e-09, double abs_tol = 0.0);
+
+// K/extras/bed_mesh.py:1358-1673. The reactor of Python is the yield function: _reactor_yield calls it when it is set (pause(reactor)), else does nothing.
+// The matrix that build_mesh receives is copied; with the algorithm direct the mesh matrix is the same storage as the probed matrix (aliased()).
+class ZMesh {
+public:
+    using Yield = std::function<void()>;
+    // :1359-1397: a nullopt or empty name becomes "adaptive-%X" of this (Python's id(self)); a key missing from params is Python's KeyError (std::out_of_range)
+    ZMesh(const MeshParamList& params, std::optional<std::string> name, Yield yield = {});
+    void set_yield(Yield yield);
+    // :1450-1454: the probed matrix, the sampling of the algorithm, one yield (the print_mesh into the debug log joins in B.6)
+    void build_mesh(const Matrix& z_matrix);
+    Matrix get_mesh_matrix() { throw NotPortedError("ZMesh.get_mesh_matrix", 3); }                                 // :1401-1405 (B.6)
+    Matrix get_probed_matrix() { throw NotPortedError("ZMesh.get_probed_matrix", 3); }                             // :1406-1410 (B.6)
+    const MeshParamList& get_mesh_params() const { return mesh_params_; }                                          // :1411-1412
+    const std::string& get_profile_name() const { return profile_name_; }                                          // :1413-1414
+    void print_probed_matrix(const PrintFn&) const { throw NotPortedError("ZMesh.print_probed_matrix", 3); }       // :1415-1424 (B.6)
+    void print_mesh(const PrintFn&, std::optional<double> = std::nullopt) { throw NotPortedError("ZMesh.print_mesh", 3); }   // :1425-1449 (B.6)
+    void set_zero_reference(double, double) { throw NotPortedError("ZMesh.set_zero_reference", 3); }               // :1455-1464 (B.5)
+    void set_mesh_offsets(const std::array<std::optional<double>, 2>&) { throw NotPortedError("ZMesh.set_mesh_offsets", 3); }   // :1465-1468 (B.5)
+    double calc_z(double, double) const { throw NotPortedError("ZMesh.calc_z", 3); }                               // :1473-1483 (B.5)
+    std::pair<double, double> get_z_range() const { throw NotPortedError("ZMesh.get_z_range", 3); }                // :1484-1490 (B.5)
+    double get_z_average() const { throw NotPortedError("ZMesh.get_z_average", 3); }                               // :1491-1500 (B.5)
+
+    int mesh_x_count() const { return mesh_x_count_; }
+    int mesh_y_count() const { return mesh_y_count_; }
+    double mesh_x_dist() const { return mesh_x_dist_; }
+    double mesh_y_dist() const { return mesh_y_dist_; }
+    const Matrix& mesh_matrix() const;                                       // empty while Python's mesh_matrix is None
+    const Matrix& probed_matrix() const;                                     // empty while Python's probed_matrix is None
+    bool aliased() const { return aliased_; }                                // mesh_matrix is probed_matrix (algorithm direct)
+
+private:
+    enum class Algo { None, Lagrange, Bicubic, Direct };                     // None: an algo outside interpolation_algos (:1376-1381, .get gives None)
+    struct CtlPts { double p0, p1, p2, p3, t; };
+
+    void reactor_yield();                                                    // :1398-1400
+    double get_x_coordinate(int index) const;                                // :1469-1470
+    double get_y_coordinate(int index) const;                                // :1471-1472
+    std::pair<double, int> get_linear_index(double, int) const { throw NotPortedError("ZMesh._get_linear_index", 3); }   // :1501-1518 (B.5)
+    void sample_direct(const Matrix& z_matrix);                              // :1519-1520
+    void sample_lagrange(const Matrix& z_matrix);                            // :1521-1546
+    std::pair<std::vector<double>, std::vector<double>> get_lagrange_coords() const;   // :1547-1554
+    double calc_lagrange(const std::vector<double>& lpts, double c, int vec, int axis = 0) const;   // :1555-1573
+    void sample_bicubic(const Matrix& z_matrix);                             // :1574-1602
+    CtlPts get_x_ctl_pts(int x, int y) const;                                // :1603-1632
+    CtlPts get_y_ctl_pts(int x, int y) const;                                // :1633-1662
+    static double cardinal_spline(const CtlPts& p, double tension);          // :1663-1673
+    Matrix spread_probed(const Matrix& z_matrix) const;                      // the list comprehension of :1524-1528 and :1579-1583
+
+    Yield yield_;
+    std::string profile_name_;
+    std::optional<Matrix> probed_matrix_;
+    std::optional<Matrix> mesh_matrix_;                                      // unused while aliased_
+    bool aliased_ = false;
+    MeshParamList mesh_params_;
+    std::array<double, 2> mesh_offsets_{0., 0.};
+    double mesh_x_min_;
+    double mesh_x_max_;
+    double mesh_y_min_;
+    double mesh_y_max_;
+    Algo algo_ = Algo::None;
+    int mesh_x_count_;
+    int mesh_y_count_;
+    int x_mult_;
+    int y_mult_;
+    double mesh_x_dist_;
+    double mesh_y_dist_;
+};
 
 // K/extras/bed_mesh.py:42-60: "<option>" holds one integer or a pair. Python hard-codes the section name bed_mesh in its texts.
 // ConfigError "bed_mesh: malformed '<option>' value: <text>", "Option '<option>' in section bed_mesh must have a minimum of <n>" and "... a maximum of <n>".
