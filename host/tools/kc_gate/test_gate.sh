@@ -2133,4 +2133,82 @@ $G2JC_M01OK
 g2 replay m21 S: none in the reference or the replay [ok]
 $G2JC_M21NS
 g2 replay M-class tapes compared 2 (minimum 2) [ok]" "$(g2jc_m21 'scount m21 ref=0 got=0')" "$(printf '%s\n' "$G2JC_W1" | grep -v '^cmpS' | sed 's/^scount w1 .*/scount w1 ref=0 got=0/')"
+
+# plan 3 gate track G.1 (contract 8.1, 8.4, 2.1; Changes 59, 62, 80): the shared library g5_lib.sh of G5, G6 and G7 and the table g5_tab of g5.sh.
+# Fixture helpers of the whole gate track (pure bash, no job, no cluster):
+#   gxt <cmd...>               runs <cmd> in a subshell with set -uo pipefail, LOG=$T/gxlog (its partial.notes removed first), GP=zz-, DRY=${GXD:-0},
+#                              BRANCH=${GXB:-0}, after sourcing lib.sh, g5_lib.sh, g5.sh (and g6.sh, g7.sh when they exist) and running gx_set ${GXG:-5},
+#                              KC_CORPUS_N=${GXN:-...}, GX_PROGRAMS=${GXP:-...} and eval "${GXE:-}" (a test may override any table variable that way)
+#   gxw <what> <wanted> <cmd...>  gxt's stdout must equal <wanted>, else "gx <what>: got '<out>'"; then pass
+#   gxb <branch> <cmd...>      gxt with GXB=1, gx_branch_name printing <branch> and kc_hand_off_present true for the words of $GXHO only
+#   gxv <NAME>                 prints the value of the variable <NAME>
+#   gxdiff                     the ids of $GX_IDS whose gx_sobj differs from $GX_SOBJ, space separated
+gxt() {
+	(
+		set -uo pipefail
+		mkdir -p "$T/gxlog"
+		rm -f "$T/gxlog/partial.notes"
+		LOG=$T/gxlog GP=zz- DRY=${GXD:-0} BRANCH=${GXB:-0}
+		. host/tools/kc_gate/lib.sh
+		. host/tools/kc_gate/g5_lib.sh
+		. host/tools/kc_gate/g5.sh
+		if [ -f host/tools/kc_gate/g6.sh ]; then . host/tools/kc_gate/g6.sh; fi
+		if [ -f host/tools/kc_gate/g7.sh ]; then . host/tools/kc_gate/g7.sh; fi
+		if [ -n "${GXBR:-}" ]; then
+			gx_branch_name() { echo "$GXBR"; }
+			kc_hand_off_present() { case " ${GXHO:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+		fi
+		gx_set "${GXG:-5}"
+		KC_CORPUS_N=${GXN:-$KC_CORPUS_N}
+		GX_PROGRAMS=${GXP:-$GX_PROGRAMS}
+		eval "${GXE:-}"
+		"$@"
+	)
+}
+gxw() {
+	local what=$1 want=$2 got
+	shift 2
+	got=$(gxt "$@")
+	[ "$got" = "$want" ] || die "gx $what: got '$got'"
+	pass
+}
+gxb() { local b=$1; shift; GXB=1 GXBR=$b gxt "$@"; }
+gxv() { printf '%s\n' "${!1}"; }
+gxdiff() {
+	local id d=""
+	for id in $GX_IDS; do [ "$(gx_sobj "$id")" = "$GX_SOBJ" ] || d+=${d:+ }$id; done
+	printf '%s\n' "$d"
+}
+# the branch table of contract 2.1 and 8.4: the unit tokens a branch judges in full (14 track branches), an unknown name
+for gxtr in run wrt mva mvk mve gcm mod mcu sta hom msh; do
+	gxw "group s4-$gxtr" "p4t0 p4$gxtr" gx_branch_group "s4-$gxtr"
+done
+gxw "group s4-base" "p4t0" gx_branch_group s4-base
+gxw "group s4-num" "p4t0" gx_branch_group s4-num
+gxw "group s4-gate" "p4t0" gx_branch_group s4-gate
+gxt gx_branch_group s4-x > /dev/null 2>&1; [ $? -eq 1 ] || die "gx unknown branch did not return 1"; pass
+gxw "unknown branch" "g5 branch [FAIL: --branch on s4-x: not a track branch of 2.1]" gxb s4-x gx_plan
+gxw "plan off a branch" "" gx_plan
+# the hand-off rule (8.4): a partial note on a branch without the hand-off, nothing with it or off a branch
+gxw "need without HO-A" "partial note: g5 ckpt needs HO-A (cross-track stage not run on a branch) [ok]" gxb s4-run gx_need HO-A ckpt
+GXHO="HO-A" gxw "need with HO-A" "" gxb s4-run gx_need HO-A ckpt
+gxw "need off a branch" "" gx_need HO-B run
+# the KC_IDS knob (8.4, Changes 59): honoured only on a branch, a partial there; an id outside the gate fails; ignored off a branch
+KC_IDS=m01,m02 gxw "KC_IDS on a branch" "g5 run: ids restricted to m01,m02 (branch run, not a verdict) [ok]
+partial note: g5 run: ids restricted to m01,m02 (cross-track stage not run on a branch) [ok]" gxb s4-run gx_ids run
+KC_IDS=m99 gxw "KC_IDS unknown id" "g5 run [FAIL: KC_IDS names m99, not a scenario of this gate]" gxb s4-run gx_ids run
+KC_IDS=m01 gxw "KC_IDS off a branch" "g5 run: KC_IDS=m01 ignored (not a branch run) [info]" gx_ids run
+# the DRY rule (Changes 80): under DRY gx_need prints an [info] line, records no partial note and returns 0
+GXD=1 gxw "need dry on a branch without HO-B" "g5 run would be partial: needs HO-B [info]" gxb s4-run gx_need HO-B run
+gx_dry_probe() { gx_need HO-B run > /dev/null; echo "rc=$? notes=$([ -s "$LOG/partial.notes" ] && echo yes || echo no)"; }
+GXD=1 gxw "need dry rc and notes" "rc=0 notes=no" gxb s4-run gx_dry_probe
+# the table pins of contract 8.1 for G5 (a table edit must fail a fixture)
+gxw "g5 default list" "toolhead,gcode_move,extruder" gxv GX_SOBJ
+gxw "g5 no override" "" gxdiff
+gxw "g5 ids" "$(printf 'm%02d ' $(seq 1 40) | sed 's/ $//')" gxv GX_IDS
+gxw "g5 groups" "p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta" gxv GX_GROUPS
+gxw "g5 canary" "m01:gcode_move:idle_timeout" gxv GX_CANARY
+gxw "g5 san ids" "m01 m17 m33" gxv GX_SAN_IDS
+gxw "g5 homes" "1" gxv GX_HOMES
+gxw "g5 need" "HO-B" gxv GX_NEED
 echo "gate tests: ok ($n checks)"

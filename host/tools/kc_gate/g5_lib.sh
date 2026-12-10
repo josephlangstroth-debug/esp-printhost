@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The shared library of gates G5, G6 and G7 (plan 3 contract docs/superpowers/plans/2026-12-08-stage2-plan3-contract.md sections 8.1-8.4,
+# Changes 57, 59, 62, 80): the job helpers, the branch table of 2.1, the hand-off rule and the KC_IDS knob of 8.4. Sourced by g5.sh, g6.sh and
+# g7.sh (after lib.sh), never run. One parametrised library: gx_set <5|6|7> selects the gate, and the table function g<n>_tab of the gate script
+# sets the gate's variables:
+#   GX_IDS       the scenario ids of the run and compare stages            GX_SOBJ     the default --s-objects list
+#   GX_OVR       "<id>:<object>" words, the object an id adds to GX_SOBJ   GX_GROUPS   the unit groups of stage 3 (tokens of contract 3.7)
+#   GX_CANARY    "<id>:<listed object>:<unlisted object>" of the canary     GX_SAN_IDS  the scenarios of the sanitized kc_run
+#   GX_FUZZ      the fuzz family (moves, surf or -)                         GX_NEED     the hand-off the run stages need on a branch
+#   GX_TCLASS    1 when the compare checks the T<n> class lines (G6)        GX_HOMES    the extra private homes of stage pi (G5: the fuzz home)
+#
+# Every job writes its lines to $LOG/<name>.lines and its exit status to $LOG/<name>.rc (gx_jt, gx_nj; the pattern of g4.sh). A stage that runs a
+# job calls gx_ran for it first: a job that printed every expected line and was then killed never passes. The judges are pure functions of a lines
+# file and print table lines only; they never call a job, so test_gate.sh feeds them canned text.
+#
+# DRY rule of the gate track (Changes 80): run_stage of kc_gate.sh returns a stage function's status under --dry-run too, and all --dry-run stops at
+# the first stage that returns non-zero. So EVERY stage function of g5.sh, g6.sh and g7.sh returns 0 under DRY=1 after printing the commands it
+# would run: a stage that is still a stub keeps its first line [ "${DRY:-0}" = 1 ] && return 0, and a stage that replaces a stub never calls
+# kc_partial or a judge under DRY (gx_need prints an [info] line there instead of a partial note, and gx_ids records none).
+
+GX_CL=/shared/home/hpc/ratos-esp/kc
+GX_PROGRAMS=1000   # the fuzz program count of contract 5.6
+
+# gx_set <n>: GX_N, GX_TAG (g<n>), then the table of the gate (g<n>_tab of g<n>.sh)
+gx_set() {
+	GX_N=$1
+	GX_TAG=g$1
+	"g$1_tab"
+}
+
+# gx_paths: the cluster paths of the stages (each stage calls it, so that --only <n> needs no earlier stage): GX_PI the private homes of stage pi,
+# GX_OUT the kc_run output of stage run, GX_GOT the normalised copies of stage compare, GX_SANOUT the sanitized run, GX_CKOUT the checkpoint run
+# (G5 stage ckpt), GX_FZOUT the fuzz runs, GX_INPUTS the inputs directory (the default that kc_noble.sh gives the noble stages)
+gx_paths() {
+	GX_PI=$GX_CL/work/${GP}${GX_TAG}-pi/out/pi
+	GX_OUT=$GX_CL/work/${GP}${GX_TAG}-out
+	GX_GOT=$GX_CL/work/${GP}${GX_TAG}-compare/out/got
+	GX_SANOUT=$GX_CL/work/${GP}${GX_TAG}-sanout
+	GX_CKOUT=$GX_CL/work/${GP}${GX_TAG}-ckout
+	GX_FZOUT=$GX_CL/work/${GP}${GX_TAG}-fzout
+	GX_INPUTS=${KC_INPUTS:-$GX_CL/inputs}
+}
+
+# ---- (a) job helpers (g4.sh's, with the gate tag) ----
+# gx_jt <node> <name> "<targets>" "<cmd>": one jogelab-test.sh job (kc_jt) on <node>; its lines go to $LOG/<name>.lines, its status to
+# $LOG/<name>.rc. Under DRY it only prints the command.
+gx_jt() {
+	local node=$1 name=$2 targets=$3 cmd=$4 rc
+	if [ "${DRY:-0}" = 1 ]; then
+		JOGELAB_NODE=$node kc_jt "$name" "$targets" "$cmd" "$LOG/$name.out"
+		return 0
+	fi
+	JOGELAB_NODE=$node kc_jt "$name" "$targets" "$cmd" "$LOG/$name.out" > "$LOG/$name.lines" 2>&1
+	rc=$?
+	echo "$rc" > "$LOG/$name.rc"
+}
+
+# gx_nj <name> <kc_noble.sh arguments after --name>: one noble job; all its output goes to $LOG/<name>.lines, its status to $LOG/<name>.rc.
+# Under DRY it only prints the command.
+gx_nj() {
+	local name=$1 rc
+	shift
+	if [ "${DRY:-0}" = 1 ]; then
+		kc_noble --name "$name" "$@"
+		return 0
+	fi
+	bash host/tools/kc_ref/kc_noble.sh --name "$name" "$@" > "$LOG/$name.lines" 2>&1
+	rc=$?
+	echo "$rc" > "$LOG/$name.rc"
+}
+
+# gx_bg <gx_jt arguments>: gx_jt in the background (under DRY in the foreground, which only prints); the caller waits
+gx_bg() {
+	if [ "${DRY:-0}" = 1 ]; then gx_jt "$@"; return 0; fi
+	gx_jt "$@" &
+}
+
+# gx_nbg <gx_nj arguments>: gx_nj in the background (under DRY in the foreground, which only prints); the caller waits
+gx_nbg() {
+	if [ "${DRY:-0}" = 1 ]; then gx_nj "$@"; return 0; fi
+	gx_nj "$@" &
+}
+
+# gx_ran <stage> <name>: 0 when the job <name> finished with status 0. Otherwise it prints up to three [FAIL lines of the job and
+# "<tag> <stage> [FAIL: job <name> exit <rc>]" and returns 1; the caller then does not judge the job's lines.
+gx_ran() {
+	local rc
+	rc=$(cat "$LOG/$2.rc" 2> /dev/null)
+	[ "$rc" = 0 ] && return 0
+	grep '\[FAIL' "$LOG/$2.lines" 2> /dev/null | head -n 3
+	echo "${GX_TAG} $1 [FAIL: job $2 exit ${rc:-unknown}]"
+	return 1
+}
+
+# gx_sec <file> <marker>: the lines between <marker>-begin and <marker>-end
+gx_sec() { sed -n "/^$2-begin\$/,/^$2-end\$/p" "$1" 2> /dev/null | sed '1d;$d'; }
+
+# gx_kv <file> <label> <id> <key>: the value of <key>=<value> on the last "<label> <id> ..." line of the file (empty when there is none)
+gx_kv() {
+	awk -v l="$2" -v id="$3" -v k="$4" '$1 == l && $2 == id { for (i = 3; i <= NF; i++) if (index($i, k "=") == 1) { v = substr($i, length(k) + 2); found = 1 } } END { if (found) print v }' "$1"
+}
+
+# gx_lab <file> <label> <id>: the last "<label> <id> <value>" line of the file with its fields after the id joined by single spaces (empty when
+# there is no such line). Exact field comparison, so an id with a dot is not a pattern.
+gx_lab() { awk -v l="$2" -v id="$3" '$1 == l && $2 == id { s = $3; for (i = 4; i <= NF; i++) s = s " " $i; v = s; found = 1 } END { if (found) print v }' "$1"; }
+
+# ---- (b) the branch table of contract 2.1 and 8.4 ----
+gx_branch_name() { git symbolic-ref --short HEAD 2> /dev/null || echo "(detached)"; }
+
+# gx_branch_group <branch>: the unit tokens that stage unit judges in full on the branch: p4t0 plus the track's own token (s4-base, s4-num and
+# s4-gate have none of their own); returns 1 and prints nothing for a name that is not one of the fourteen track branches of 2.1
+gx_branch_group() {
+	case $1 in
+		s4-base | s4-num | s4-gate) echo "p4t0" ;;
+		s4-run | s4-wrt | s4-mva | s4-mvk | s4-mve | s4-gcm | s4-mod | s4-mcu | s4-sta | s4-hom | s4-msh) echo "p4t0 p4${1#s4-}" ;;
+		*) return 1 ;;
+	esac
+}
+
+# gx_plan: nothing without --branch. Under --branch it sets GX_BR (the branch name) and GX_OWN (its gx_branch_group tokens); for a name that is not
+# a track branch it prints the FAIL line of 8.4 and returns 1 (a stage then returns 0, so the dispatcher sees the [FAIL).
+gx_plan() {
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	GX_BR=$(gx_branch_name)
+	if ! GX_OWN=$(gx_branch_group "$GX_BR"); then
+		echo "${GX_TAG} branch [FAIL: --branch on $GX_BR: not a track branch of 2.1]"
+		return 1
+	fi
+}
+
+# gx_need <HO-x> <label>: 0 off a branch or when the hand-off is in the history of HEAD (kc_hand_off_present). On a branch without it: under DRY an
+# [info] line "<tag> <label> would be partial: needs <HO-x>" and 0 (no partial note, so that a dry run prints the commands the stage would run with
+# the hand-off present); otherwise the partial note "<tag> <label> needs <HO-x>" and 1 (the stage returns after it).
+gx_need() {
+	[ "${BRANCH:-0}" = 1 ] || return 0
+	kc_hand_off_present "$1" && return 0
+	if [ "${DRY:-0}" = 1 ]; then
+		echo "${GX_TAG} $2 would be partial: needs $1 [info]"
+		return 0
+	fi
+	kc_partial "${GX_TAG} $2 needs $1"
+	return 1
+}
+
+# gx_ids <label>: sets GX_RUN_IDS, the ids that the stage <label> runs. GX_IDS unless KC_IDS (a comma list, 8.4) is set: off a branch it is ignored
+# (an [info] line); on a branch every id must be one of GX_IDS (else one FAIL line per foreign id, and 1), GX_RUN_IDS becomes those ids in the order
+# of GX_IDS, and the restriction line and its partial note follow (no note under DRY: the DRY rule above).
+gx_ids() {
+	local want id bad=0 run=""
+	GX_RUN_IDS=$GX_IDS
+	[ -n "${KC_IDS:-}" ] || return 0
+	if [ "${BRANCH:-0}" != 1 ]; then
+		echo "${GX_TAG} $1: KC_IDS=$KC_IDS ignored (not a branch run) [info]"
+		return 0
+	fi
+	want=$(printf '%s\n' "$KC_IDS" | tr ',' ' ')
+	for id in $want; do
+		case " $GX_IDS " in
+			*" $id "*) ;;
+			*) echo "${GX_TAG} $1 [FAIL: KC_IDS names $id, not a scenario of this gate]"; bad=1 ;;
+		esac
+	done
+	[ "$bad" = 0 ] || return 1
+	for id in $GX_IDS; do
+		case " $want " in *" $id "*) run="$run${run:+ }$id" ;; esac
+	done
+	GX_RUN_IDS=$run
+	echo "${GX_TAG} $1: ids restricted to $KC_IDS (branch run, not a verdict) [ok]"
+	[ "${DRY:-0}" = 1 ] && return 0
+	kc_partial "${GX_TAG} $1: ids restricted to $KC_IDS"
+}
+
+# gx_sobj <id>: the --s-objects list of the id: GX_SOBJ, plus ",<object>" when GX_OVR holds "<id>:<object>"
+gx_sobj() {
+	local w
+	for w in $GX_OVR; do
+		if [ "${w%%:*}" = "$1" ]; then
+			echo "$GX_SOBJ,${w#*:}"
+			return 0
+		fi
+	done
+	echo "$GX_SOBJ"
+}
