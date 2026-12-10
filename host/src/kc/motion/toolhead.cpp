@@ -304,7 +304,13 @@ void ToolHeadImpl::wait_moves() {
 }
 
 // K/toolhead.py:460-467
-void ToolHeadImpl::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("ToolHead.set_position", 3); }
+void ToolHeadImpl::set_position(const std::vector<double>& newpos, const std::vector<int>& homing_axes) {
+    flush_step_generation();
+    trapq_.set_position(print_time_, newpos[0], newpos[1], newpos[2]);
+    commanded_pos_ = newpos;   // self.commanded_pos[:] = newpos
+    kin_->set_position(newpos, homing_axes);
+    printer_.send_event("toolhead:set_position");
+}
 
 // K/toolhead.py:484-490: the entries of coord that are not None replace the commanded values (curpos[i] = coord[i]: at() raises as the list's IndexError)
 void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>& coord, double speed) {
