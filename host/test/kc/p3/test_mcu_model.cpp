@@ -127,7 +127,7 @@ KC_TEST(mcu_model_max_stepper_error_value) {
 
 // The shells of the handlers that run after the cut. Printer::register_event_handler runs every klippy:shutdown handler in its own try and drops a
 // std::exception (klippy.py:211-215), so the NotPortedError of MCU._shutdown does not reach the sender: the test pins that and the owner in the row.
-// MCU._disconnect cannot be reached through send_event: the earlier GCodeDispatch._handle_disconnect shell throws first.
+// MCU._disconnect is covered by p4mcu_disconnect_ in kc_p4_tests.
 KC_TEST(mcu_model_shell_handlers) {
     McuFixture f(kMain);
     KC_CHECK_EQ(what_of([&] { f.printer->send_event("klippy:firmware_restart"); }), std::string("MCU._firmware_restart: plan 5"));

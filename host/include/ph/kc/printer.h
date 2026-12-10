@@ -109,6 +109,7 @@ private:                                             // core-private, not interf
     void read_config();                              // step 2 of the start sequence (klippy.py:114-127)
     static void check_label(const ModulePtr& obj, const char* want, const std::string& name);   // lookup_as and load_as: a null object passes, a wrong class label is a KcError
     void mark_sinks_ready();
+    void epilogue();                                 // the run mode's end of run() (klippy.py:188-196): firmware_restart (when it is the result), then disconnect, in one try
     Reactor& reactor_;
     HostEnv& env_;
     const FactoryTable& factories_;
@@ -124,6 +125,8 @@ private:                                             // core-private, not interf
     std::string run_result_;
     bool have_result_ = false;
     bool config_done_ = false;
+    bool ready_seen_ = false;                        // set_state has seen kMessageReady once (hooks.py ready_t0), whatever the state: READY is written only then
+    bool tape_installed_ = false;                    // the constructor installed rec_.tape in the chelper slot, so the destructor clears it (Changes 125)
 };
 
 template <class T> std::shared_ptr<T> Printer::lookup_as(const std::string& name) {
