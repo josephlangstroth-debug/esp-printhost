@@ -103,9 +103,13 @@ KC_TEST(pynum_trig_glibc_sse2_vectors) {
     for (const char* f : {"num/libm_tan.jsonl", "num/libm_acos.jsonl"}) { const size_t n = run_vector_file(f, "sse2"); printf("pynum_trig_glibc_sse2_vectors %s: %zu lines\n", f, n); CHECK(n >= 1500); }
 }
 
-// Task NU.10 (plan 3): glibc 2.39's FMA variant of tan (host/third_party/klipper_libm/glibc_fma: the source with its fused sites written as
-// kc_fma calls, never -mfma). Every "variant":"fma" line, then the inputs on which glibc's two variants differ (need = SCAN_MIN of NU.7).
+// Tasks NU.10 and NU.11 (plan 3): glibc 2.39's FMA variants of tan and acos (host/third_party/klipper_libm/glibc_fma: the sources with their
+// fused sites written as kc_fma calls, never -mfma). Every "variant":"fma" line, then the inputs on which glibc's two variants differ (need =
+// SCAN_MIN of NU.7).
 KC_TEST(pynum_trig_glibc_fma_vectors) {
-    for (const char* f : {"num/libm_tan.jsonl"}) { const size_t n = run_vector_file(f, "fma"); printf("pynum_trig_glibc_fma_vectors %s: %zu lines\n", f, n); CHECK(n >= 1500); }
+    for (const char* f : {"num/libm_tan.jsonl", "num/libm_acos.jsonl"}) { const size_t n = run_vector_file(f, "fma"); printf("pynum_trig_glibc_fma_vectors %s: %zu lines\n", f, n); CHECK(n >= 1500); }
 }
-KC_TEST(pynum_trig_glibc_fma_discriminators) { static const Spec s[] = {{"num/libm_tan.jsonl", "libm_tan", 40}}; discriminate(s, 1); }
+KC_TEST(pynum_trig_glibc_fma_discriminators) {
+    static const Spec s[] = {{"num/libm_tan.jsonl", "libm_tan", 40}, {"num/libm_acos.jsonl", "libm_acos", 40}};
+    discriminate(s, 2);
+}

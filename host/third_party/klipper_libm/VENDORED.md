@@ -117,6 +117,7 @@ of each site (which product, which addend, which sign) were read from GCC's `wid
 | Twin | glibc object | Sites (source order) | Fused instructions in glibc's object |
 |---|---|---|---|
 | `glibc_fma/s_tan_fma.c` with `glibc_fma/dla_fma.h` (task NU.10) | `s_tan-fma.c`: `__tan` as `__tan_fma` | `tan` 50 | 45 |
+| `glibc_fma/e_asin_fma.c` (task NU.11) | `e_asin-fma.c`: `__ieee754_asin`, `__ieee754_acos` as `__ieee754_asin_fma`, `__ieee754_acos_fma` | `asin` 61, `acos` 60 | 61, 60 |
 
 `tan`: `s_tan-fma.c` renames `__tan` (to `__tan_fma`) and four names that the 2.39 source no longer uses, and not `__branred`, so glibc's
 FMA variant calls the generic `__branred`; the twin names itself `kc_glibc___tan_fma` (`#define __tan` at its top) and calls
@@ -128,3 +129,15 @@ a comment line in place of the removed product (`t2 *= x * x2` with `y = x + t2`
 the contracted product `c*yy` of `DIV2` written as `kc_fma (-(c), (yy), ...)`; its other macros keep the dbl-64 text (the tan twin does not
 use them). Built by `host/cmake/kc/p4_num.cmake` with the per-file `-include kc_glibc_compat.h` of the SSE2 sources;
 `src/kc/pynum/libm_trig_glue.c` defines `kc_tan_fma` as a wrapper of `kc_glibc___tan_fma`.
+
+`acos`: `e_asin-fma.c` renames `__ieee754_acos` and `__ieee754_asin` (one object, as in the SSE2 `e_asin.c`) and four helpers, `__doasin`,
+`__docos`, `__dubcos` and `__dubsin`, that the 2.39 source no longer has (it calls no helper and includes no `dla.h`), so the twin is the
+one file `e_asin_fma.c`. It names itself `kc_glibc___ieee754_acos_fma` and `kc_glibc___ieee754_asin_fma` (an `#undef` of the `-D` renames
+of `p4_num.cmake`, then a `#define`). `glibc_sites.sh acos` prints 61 instructions in `__ieee754_asin_fma` and 60 in `__ieee754_acos_fma`
+(its location column names `e_asin-fma.c`, the multiarch file, with the line numbers of the dbl-64 `e_asin.c`), and the `widening_mul`
+dump holds the same 121 fused statements: GCC merges none here. The twin writes each nested polynomial as one statement per site (Horner
+from the innermost term); `t = asncs.x[n+1]*xx` is fused into `t+=p` in every table branch, the product of the Taylor polynomial with
+`x2*x` into the next statement (`res = x+t` of asin, `cor` of acos), and `t=c*(1.5-0.5*t*c)` into `t+y` (the twin keeps the factor in
+`t`); each such product is a comment where it stood. In the last branch of acos GCC computes the product `(y+cc)*p` of both signs once and
+adds it unfused, so those two lines keep the glibc text. kc calls only acos: `src/kc/pynum/libm_trig_glue.c` defines `kc_acos_fma` as a
+wrapper of `kc_glibc___ieee754_acos_fma`; asin is kept so that the twin is glibc's whole object, and no test reaches it.

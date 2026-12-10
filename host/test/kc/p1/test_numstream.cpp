@@ -304,11 +304,12 @@ KC_TEST(pynum_trig_stream_reference_hashes) {
     // Block hashes of 3 blocks of 1000 results made by kc_libm_ref under glibc 2.39 with the named variant selected (run_ref.sh stream --fn tan
     // --dist D3 and --fn acos --dist D2, --variant sse2|fma --seed 1 --n 3000 --block 1000 in noble); tan fma: NU.10, acos fma: NU.11. The two
     // variants of glibc tan rarely differ (NU.7's scan kept 300 differing inputs out of 27,500,000 draws), and on these 3000 D3 inputs they
-    // do not: the tan fma hashes equal the tan sse2 hashes
+    // do not: the tan fma hashes equal the tan sse2 hashes. The acos variants differ on these 3000 D2 inputs in the third block only
     struct { const char* fn; const char* variant; int dist; uint64_t seed; const char* h[3]; } t[] = {
         {"tan", "sse2", 3, 1, {"4a8da7b2fc8c17ab11e36ef86e6fcefaf28d38ec278834bfdf6f5851d82ff205", "cd7ee2400a66215ff93c9d1a96d0d180f96cdcca2a91c106657812dcc0773b1c", "17f474239be4a34ed218fd1502ef2d8d2ed4e8c051244d30565c7315bb7797ec"}},
         {"tan", "fma", 3, 1, {"4a8da7b2fc8c17ab11e36ef86e6fcefaf28d38ec278834bfdf6f5851d82ff205", "cd7ee2400a66215ff93c9d1a96d0d180f96cdcca2a91c106657812dcc0773b1c", "17f474239be4a34ed218fd1502ef2d8d2ed4e8c051244d30565c7315bb7797ec"}},
-        {"acos", "sse2", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "08ad83dbe08472fb2137fd4cfdcb2930cfc14d627929d25caf95c317a3519b07"}}};
+        {"acos", "sse2", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "08ad83dbe08472fb2137fd4cfdcb2930cfc14d627929d25caf95c317a3519b07"}},
+        {"acos", "fma", 2, 1, {"474e8d744ed9d04081ae0e40021bd5a18ae6f08014e4bf469882596c1828eb6c", "9c8e4fa799c4d463d8ba1da9a6e21fc6a853a3376d9bc49c46e0bdf62b3a6820", "3160576f2868c222f41636190417d9deedac621861f351003421d7d642ae7fb4"}}};
     for (auto& c : t) {
         const auto lines = stream_lines(c.fn, c.variant, c.dist, c.seed, 3000, 1000);
         KC_CHECK_EQ(lines.size(), 3u);
