@@ -317,3 +317,135 @@ gx_unit() {
 	gx_unit_partial
 	return 0
 }
+
+# ---- (d) stage 1 inputs, stage 2 build, stage 4 pi (contract 8.2 rows 1, 2, 4; 8.3; 5.6; Changes 11) ----
+# gx_judge_inputs <lines file of g5_inputs.sh> <family|->: the pass lines, or the first FAIL in the order scenario count (distinct ids against
+# KC_CORPUS_N), manifest, references, fuzz generator check, dropped seeds. The family-less form (G6) has no fuzz lines. The check line must be
+# "check rc=0 kc_fuzz_<family>: ok (<GX_PROGRAMS> seeds)"; the dropped seeds are one call of kc_fuzz_dropped_check (lib.sh, Changes 11) with the
+# n and sha of the last "dropped" line, its own line discarded (it is no table line): the judge never re-implements the pin test. The line
+# "refs.sha256 holds <N> scenario keys" is not the judge's: the stage prints it second (kc_corpus_check on the laptop).
+gx_judge_inputs() {
+	local f=$1 fam=$2 N=$KC_CORPUS_N n man rc last line u fz chk crc dn ds
+	n=$(gx_sec "$f" ids | sed '/^$/d' | LC_ALL=C sort -u | grep -c .)
+	if [ "$n" -ne "$N" ]; then
+		echo "${GX_TAG} inputs [FAIL: $n scenario ids, expected $N]"
+		return 1
+	fi
+	man=$(gx_sec "$f" manifest)
+	line=$(printf '%s\n' "$man" | awk '/^(STALE|UNKEYED|MISSING) / { print; exit }')
+	if [ -n "$line" ]; then
+		echo "${GX_TAG} inputs [FAIL: manifest $line]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$man" | sed -n 's/^manifest rc=\([0-9]*\)$/\1/p' | tail -n 1)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "${GX_TAG} inputs [FAIL: manifest exit ${rc:-unknown}]"
+		return 1
+	fi
+	last=$(printf '%s\n' "$man" | sed '/^manifest rc=/d' | tail -n 1)
+	if ! u=$(kc_manifest_unchecked "$last"); then   # a key that cannot be checked is not a pass
+		if [ -n "$u" ]; then
+			echo "${GX_TAG} inputs [FAIL: manifest $u unchecked]"
+		else
+			echo "${GX_TAG} inputs [FAIL: manifest: ${last:-no manifest line}]"
+		fi
+		return 1
+	fi
+	if ! grep -qx 'refs-end' "$f"; then
+		echo "${GX_TAG} inputs [FAIL: no references section]"
+		return 1
+	fi
+	line=$(gx_sec "$f" refs | sed -n 's/^missing \([^ ][^ ]*\) \([^ ][^ ]*\)$/\1 lacks \2/p' | head -n 1)
+	if [ -n "$line" ]; then
+		echo "${GX_TAG} inputs [FAIL: $line]"
+		return 1
+	fi
+	if [ "$fam" != - ]; then
+		fz=$(gx_sec "$f" fuzz)
+		chk=$(printf '%s\n' "$fz" | awk '$1 == "check" { l = $0 } END { print l }')
+		crc=$(printf '%s\n' "$chk" | sed -n 's/^check rc=\([0-9]*\).*$/\1/p')
+		last=$(printf '%s\n' "$chk" | sed -n 's/^check rc=[0-9]* *//p')
+		if [ -z "$chk" ]; then
+			echo "${GX_TAG} inputs [FAIL: fuzz generator check: no check line]"
+			return 1
+		fi
+		if [ "${crc:-x}" != 0 ] || [ "$last" != "kc_fuzz_$fam: ok ($GX_PROGRAMS seeds)" ]; then
+			echo "${GX_TAG} inputs [FAIL: fuzz generator check: ${last:-exit ${crc:-unknown}}]"
+			return 1
+		fi
+		dn=$(printf '%s\n' "$fz" | awk '$1 == "dropped" { v = ""; for (i = 2; i <= NF; i++) if (index($i, "n=") == 1) v = substr($i, 3) } END { print v }')
+		ds=$(printf '%s\n' "$fz" | awk '$1 == "dropped" { v = ""; for (i = 2; i <= NF; i++) if (index($i, "sha=") == 1) v = substr($i, 5) } END { print v }')
+		if ! kc_fuzz_dropped_check "$fam" "$dn" "$ds" > /dev/null; then
+			echo "${GX_TAG} inputs [FAIL: dropped seeds changed after Task 0]"
+			return 1
+		fi
+	fi
+	echo "${GX_TAG} inputs: $n scenarios [ok]"
+	echo "${GX_TAG} inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]"
+	echo "${GX_TAG} inputs: $N references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]"
+	[ "$fam" != - ] || return 0
+	echo "${GX_TAG} inputs: fuzz $fam: $GX_PROGRAMS seeds, generator deterministic [ok]"
+	echo "${GX_TAG} inputs: fuzz $fam: $dn dropped seeds match the pin [ok]"
+	return 0
+}
+
+# gx_inputs: the body of stage 1. Noble job ${GP}<tag>-inputs (g5_inputs.sh with the gate's family GX_FUZZ), then the judge; the order of contract
+# 8.2 row 1: the scenario count, the refs.sha256 count (kc_corpus_check, a text filter on the laptop), then the judge's other lines. Under DRY it only
+# prints the command.
+gx_inputs() {
+	local name=${GP}${GX_TAG}-inputs out rc
+	gx_plan || return 0
+	gx_nj "$name" --sync host/third_party/klipper_chelper --sync host/third_party/klipper_libm --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_inputs.sh $GX_FUZZ"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran inputs "$name" || return 0
+	out=$(gx_judge_inputs "$LOG/$name.lines" "$GX_FUZZ"); rc=$?
+	printf '%s\n' "$out" | sed -n 1p
+	[ "$rc" -eq 0 ] || return 0
+	kc_corpus_check "${GX_TAG} inputs:"
+	printf '%s\n' "$out" | sed 1d
+	return 0
+}
+
+# gx_build: the body of stage 2: ${GP}<tag>-build (kc_p4_tests, musl, jogewindows) and ${GP}<tag>-runbuild (kc_run, glibc, jogelab-vm) side by side
+gx_build() {
+	gx_plan || return 0
+	gx_bg jogewindows "${GP}${GX_TAG}-build" "kc_p4_tests" "ls kc_p4_tests"
+	gx_bg jogelab-vm "${GP}${GX_TAG}-runbuild" "kc_run" "ls kc_run"
+	wait
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran build "${GP}${GX_TAG}-build" && echo "${GX_TAG} build musl: kc_p4_tests [ok]"
+	gx_ran build "${GP}${GX_TAG}-runbuild" && echo "${GX_TAG} build glibc: kc_run [ok]"
+	return 0
+}
+
+# gx_judge_pi <lines file of g5_pi.sh> <expected homes>: "pi <id> rc=<n>" per home. One FAIL line per distinct failing (id, rc), else the DISTINCT
+# ids with an rc=0 line must number <expected homes> (a missing line counts as not built, a repeated line never counts twice).
+gx_judge_pi() {
+	local f=$1 want=$2 bad k
+	bad=$(sed -n 's/^pi \([^ ][^ ]*\) rc=\([0-9][0-9]*\)$/\1 \2/p' "$f" 2> /dev/null | awk -v t="$GX_TAG" '$2 != 0 && !seen[$0]++ { print t " pi " $1 " [FAIL: kc_ref exit " $2 "]" }')
+	if [ -n "$bad" ]; then
+		printf '%s\n' "$bad"
+		return 1
+	fi
+	k=$(sed -n 's/^pi \([^ ][^ ]*\) rc=0$/\1/p' "$f" 2> /dev/null | LC_ALL=C sort -u | grep -c .)
+	if [ "$k" -ne "$want" ]; then
+		echo "${GX_TAG} pi [FAIL: $k of $want private homes built]"
+		return 1
+	fi
+	echo "${GX_TAG} pi: $want private homes built [ok]"
+	return 0
+}
+
+# gx_pi: the body of stage 4. Noble job ${GP}<tag>-pi (--cpus 4 --time 20): g5_pi.sh <family> <GX_IDS>, the family GX_FUZZ when GX_HOMES is not 0
+# (G5: the home "fuzz" of the moves family) and "-" otherwise; the pass line counts the ids plus GX_HOMES. Under DRY it only prints the command.
+gx_pi() {
+	local name=${GP}${GX_TAG}-pi fam=- id want=$GX_HOMES
+	gx_plan || return 0
+	[ "$GX_HOMES" = 0 ] || fam=$GX_FUZZ
+	for id in $GX_IDS; do want=$((want + 1)); done
+	gx_nj "$name" --cpus 4 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_pi.sh $fam $GX_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran pi "$name" || return 0
+	gx_judge_pi "$LOG/$name.lines" "$want"
+	return 0
+}

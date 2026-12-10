@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: a run is a --dry-run, uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines or judge canned job
-# output (a filled G5-G7 stage: its job helper replaced, plan 3 contract Changes 149), reaches only the T0.12 stub stages of the real g5.sh-g7.sh,
+# output (a filled G5-G7 stage: its job helpers gx_jt and gx_nj replaced, plan 3 Changes 149), reaches only the T0.12 stub stages of the real g5.sh-g7.sh,
 # or calls a gate function on canned text (gxt); the shared stages paths and old are skipped through KC_GATE_SKIP_SHARED=1 (honoured together with
 # KC_GATE_TEST=1 only).
 # Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
@@ -432,11 +432,12 @@ gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported 
 # plan 3 T0.12 (contract 8.1, 8.4, 9 T0.12, Changes 7, 80): the stub scripts g5.sh, g6.sh and g7.sh of the REAL scripts directory. On a branch every
 # stage but paths and old is a partial note ("g<n> <stage> partial (needs the gate track) [ok]"), so the verdict is PASS (partial: <those stages>);
 # the merged tree accepts no partial, so stage 1 fails; a --dry-run off a branch passes every stage (the DRY line of each stub, F01).
-# Changes 149: once the gate track fills a stage, the gate runs from a fixture scripts directory instead (<dir>): the real script with its job helper
-# gx_jt replaced by one that writes canned job output (and gx_branch_name pinned to s4-gate, so the run does not depend on the checked-out branch),
-# so the filled stage judges canned lines and no job runs; <lines> are the lines the filled stages must print.
-g5678_stubs() {  # gate partial-list [stub-stages dir lines]
-	local g=$1 p=$2 st=${3:-${2//,/}} d=${4:-} want=${5:-} s
+# Changes 149: once the gate track fills a stage, the gate runs from a fixture scripts directory instead (<dir>): the real script with its job helpers
+# gx_jt and gx_nj replaced by ones that write canned job output (and gx_branch_name pinned to s4-gate, so the run does not depend on the checked-out
+# branch), so the filled stages judge canned lines and no job runs; <lines> are the lines the filled stages must print. The merged-tree run then uses
+# the fixture directory too and runs only <only>, "<n>:<stage>" of a stage that is still a stub (default 1:inputs), which must fail.
+g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
+	local g=$1 p=$2 st=${3:-${2//,/}} d=${4:-} want=${5:-} only=${6:-1:inputs} s
 	OUT=$(env KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 ${d:+KC_GATE_SCRIPTS=$d} $GATE "$g" --track p4 --branch 2>&1); RC=$?
 	if [ -n "$d" ]; then SUF=$KSUF; else SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"; fi
 	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
@@ -446,13 +447,16 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines]
 	while IFS= read -r s; do
 		[ -z "$s" ] || printf '%s\n' "$OUT" | grep -qxF "$s" || { printf '%s\n' "$OUT" >&2; die "$g --branch: no line '$s'"; }
 	done <<< "$want"
-	OUT=$($GATE "$g" --track m --only 1 2>&1); RC=$?; SUF=
-	expect "$g --track m --only 1 over the stubs" "GATE $g: FAIL (inputs)" 1
+	OUT=$(env ${d:+KC_GATE_TEST=1 KC_GATE_SCRIPTS=$d} $GATE "$g" --track m --only "${only%%:*}" 2>&1); RC=$?; SUF=
+	expect "$g --track m --only ${only%%:*} over the stubs" "GATE $g: FAIL (${only#*:})" 1
 	OUT=$(env ${d:+KC_GATE_TEST=1 KC_GATE_SCRIPTS=$d} $GATE "$g" --dry-run 2>&1); RC=$?
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-# G5 (G.2 filled stage 3 unit): the canned job lists p4t0_a, p4t0_b and p4run_c and runs the group p4t0 of the branch s4-gate (8.4)
+# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi): the canned unit job lists p4t0_a, p4t0_b and p4run_c and runs the group p4t0
+# of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz lines at the pins of
+# lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line proves the stage passed "moves" and
+# the 40 ids. A noble job whose command is not the one the stage must send has no output (exit 1).
 mkdir -p "$T/g5u"
 {
 	cat host/tools/kc_gate/g5.sh
@@ -461,16 +465,46 @@ mkdir -p "$T/g5u"
 gx_branch_name() { echo s4-gate; }
 gx_jt() {
 	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
-	case $2 in
-		*-g5-unit) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+	case $2:$1:$3 in
+		*-g5-unit:jogewindows:kc_p4_tests) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*-g5-build:jogewindows:kc_p4_tests | *-g5-runbuild:jogelab-vm:kc_run) echo "+ canned build $3" > "$LOG/$2.lines" ;;
 		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
 	esac
 	echo 0 > "$LOG/$2.rc"
 }
+gx_nj() {
+	local name=$1 cmd i w
+	shift
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned noble job $name: $*"; return 0; fi
+	for w in "$@"; do cmd=$w; done
+	case $name:$cmd in
+		*-g5-inputs:"sh host/tools/kc_gate/g5_inputs.sh moves")
+			{
+				echo ids-begin
+				for i in $(seq "$KC_CORPUS_N"); do echo "x$i"; done
+				printf 'ids-end\nmanifest-begin\nmanifest: ok (882 keys checked, 0 unchecked)\nmanifest rc=0\nmanifest-end\nrefs-begin\nrefs-end\n'
+				printf 'fuzz-begin\ncheck rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=%s sha=%s\nfuzz-end\n' "$KC_FUZZ_DROPPED_MOVES_N" "$KC_FUZZ_DROPPED_MOVES_SHA"
+			} > "$LOG/$name.lines" ;;
+		*-g5-pi:"sh host/tools/kc_gate/g5_pi.sh moves "*)
+			set -- ${cmd#sh host/tools/kc_gate/g5_pi.sh moves }
+			{ echo "pi fuzz rc=0"; for w in "$@"; do echo "pi $w rc=0"; done; } > "$LOG/$name.lines" ;;
+		*) echo "canned noble job: no output for $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$name.rc"
+}
 FIX
 } > "$T/g5u/g5.sh"
-g5678_stubs G5 "inputs, build, g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, pi, ckpt, run, compare, fuzz, sanitizers" \
-	"inputs build pi ckpt run compare fuzz sanitizers" "$T/g5u" "g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]"
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, ckpt, run, compare, fuzz, sanitizers" \
+	"ckpt run compare fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5 inputs: refs.sha256 holds 74 scenario keys [ok]
+g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
+g5 inputs: fuzz moves: 1000 seeds, generator deterministic [ok]
+g5 inputs: fuzz moves: 0 dropped seeds match the pin [ok]
+g5 build musl: kc_p4_tests [ok]
+g5 build glibc: kc_run [ok]
+g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]
+g5 pi: 41 private homes built [ok]" 5:ckpt
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2270,4 +2304,54 @@ out=$(GXD=1 gxb s4-run stage_G5_unit 2>&1); printf '%s\n' "$out" | command grep 
 # off a branch (the merged tree accepts no partial): the unit partial is empty and the stage names EVERY token of GX_GROUPS, never the gx_branch_group subset
 gxw "unit partial off a branch" "" gx_unit_partial
 out=$(GXD=1 gxt stage_G5_unit 2>&1); for t in p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta; do printf '%s\n' "$out" | command grep -q -e "\b$t\b" || die "gx unit dry off a branch: no $t in: $out"; done; pass
+
+# plan 3 gate track G.3 (contract 8.2 rows 1, 2, 4, 8.3, 5.6; Changes 11): the judges of stage 1 inputs and stage 4 pi over canned output of
+# g5_inputs.sh and g5_pi.sh, one fixture per FAIL row. Two scenarios (GXN=2) and the invented drop pin 3 / 64 times "a" (the real pins of lib.sh
+# are not read here); kc_fuzz_dropped_check of lib.sh decides the pin (Changes 11).
+GXA=$(printf 'a%.0s' $(seq 64))
+GXPIN="KC_FUZZ_DROPPED_MOVES_N=3 KC_FUZZ_DROPPED_MOVES_SHA=$GXA"
+gx_in() {  # <file> <ids> <manifest lines> <refs lines> [<fuzz lines>]: a canned g5_inputs.sh output (each list "\n"-separated, printf %b)
+	{
+		printf 'ids-begin\n%b\nids-end\nmanifest-begin\n%b\nmanifest-end\nrefs-begin\n' "$2" "$3"
+		[ -z "$4" ] || printf '%b\n' "$4"
+		echo refs-end
+		[ -z "${5:-}" ] || printf 'fuzz-begin\n%b\nfuzz-end\n' "$5"
+	} > "$1"
+}
+GXMOK='manifest: ok (882 keys checked, 0 unchecked)\nmanifest rc=0'
+GXFOK="check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=3 sha=$GXA"
+gx_in "$T/gx.in.ok" 'm01\nm02' "$GXMOK" "" "$GXFOK"
+gx_in "$T/gx.in.ids" 'm01\nm02\nm03' "$GXMOK" "" "$GXFOK"
+gx_in "$T/gx.in.stale" 'm01\nm02' 'STALE ref/m01/e.jsonl\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.unkeyed" 'm01\nm02' 'UNKEYED kc_ref/new.py\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.missing" 'm01\nm02' 'MISSING scenarios/m/m02.json\nmanifest: FAIL (1 problems)\nmanifest rc=3' "" "$GXFOK"
+gx_in "$T/gx.in.unch" 'm01\nm02' 'UNCHECKED vectors/x.sha256\nmanifest: ok (881 keys checked, 1 unchecked)\nmanifest rc=0' "" "$GXFOK"
+gx_in "$T/gx.in.lacks" 'm01\nm02' "$GXMOK" 'missing m02 t.tape.jsonl' "$GXFOK"
+gx_in "$T/gx.in.chk" 'm01\nm02' "$GXMOK" "" "check rc=3 kc_fuzz_moves: FAIL (domain)\ndropped n=3 sha=$GXA"
+gx_in "$T/gx.in.dn" 'm01\nm02' "$GXMOK" "" "check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=4 sha=$GXA"
+gx_in "$T/gx.in.ds" 'm01\nm02' "$GXMOK" "" "check rc=0 kc_fuzz_moves: ok (1000 seeds)\ndropped n=3 sha=$(printf 'b%.0s' $(seq 64))"
+gx_in "$T/gx.in.ok6" 'm01\nm02' "$GXMOK" ""
+GXN=2 GXE=$GXPIN gxw "inputs ok" "g5 inputs: 2 scenarios [ok]
+g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g5 inputs: 2 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
+g5 inputs: fuzz moves: 1000 seeds, generator deterministic [ok]
+g5 inputs: fuzz moves: 3 dropped seeds match the pin [ok]" gx_judge_inputs "$T/gx.in.ok" moves
+GXN=2 GXE=$GXPIN gxw "inputs ids" "g5 inputs [FAIL: 3 scenario ids, expected 2]" gx_judge_inputs "$T/gx.in.ids" moves
+GXN=2 GXE=$GXPIN gxw "inputs STALE" "g5 inputs [FAIL: manifest STALE ref/m01/e.jsonl]" gx_judge_inputs "$T/gx.in.stale" moves
+GXN=2 GXE=$GXPIN gxw "inputs UNKEYED" "g5 inputs [FAIL: manifest UNKEYED kc_ref/new.py]" gx_judge_inputs "$T/gx.in.unkeyed" moves
+GXN=2 GXE=$GXPIN gxw "inputs MISSING" "g5 inputs [FAIL: manifest MISSING scenarios/m/m02.json]" gx_judge_inputs "$T/gx.in.missing" moves
+GXN=2 GXE=$GXPIN gxw "inputs unchecked" "g5 inputs [FAIL: manifest 1 unchecked]" gx_judge_inputs "$T/gx.in.unch" moves
+GXN=2 GXE=$GXPIN gxw "inputs lacks" "g5 inputs [FAIL: m02 lacks t.tape.jsonl]" gx_judge_inputs "$T/gx.in.lacks" moves
+GXN=2 GXE=$GXPIN gxw "inputs fuzz check" "g5 inputs [FAIL: fuzz generator check: kc_fuzz_moves: FAIL (domain)]" gx_judge_inputs "$T/gx.in.chk" moves
+GXN=2 GXE=$GXPIN gxw "inputs dropped n" "g5 inputs [FAIL: dropped seeds changed after Task 0]" gx_judge_inputs "$T/gx.in.dn" moves   # n=4, pin 3
+GXN=2 GXE=$GXPIN gxw "inputs dropped sha" "g5 inputs [FAIL: dropped seeds changed after Task 0]" gx_judge_inputs "$T/gx.in.ds" moves   # the sha differs
+GXN=2 GXE="GX_TAG=g6" gxw "inputs no fuzz" "g6 inputs: 2 scenarios [ok]
+g6 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g6 inputs: 2 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]" gx_judge_inputs "$T/gx.in.ok6" -
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m02 rc=0\n' > "$T/gx.pi.ok"
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m02 rc=2\npidetail m02 kc_ref: error\n' > "$T/gx.pi.rc2"
+printf 'pi fuzz rc=0\npi m01 rc=0\npi m01 rc=0\n' > "$T/gx.pi.short"
+gxw "pi ok" "g5 pi: 3 private homes built [ok]" gx_judge_pi "$T/gx.pi.ok" 3
+gxw "pi exit" "g5 pi m02 [FAIL: kc_ref exit 2]" gx_judge_pi "$T/gx.pi.rc2" 3
+gxw "pi short" "g5 pi [FAIL: 2 of 3 private homes built]" gx_judge_pi "$T/gx.pi.short" 3   # a duplicated pi line does not count twice
 echo "gate tests: ok ($n checks)"
