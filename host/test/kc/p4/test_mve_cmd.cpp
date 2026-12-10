@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// mve ME.2, ME.3 and ME.5 (contract D9, D21; K/kinematics/extruder.py:66-104, 106-126, 276-284): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
+// mve ME.2, ME.3, ME.5 and ME.6 (contract D9, D21; K/kinematics/extruder.py:52-65, 66-104, 106-132, 276-284): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
 // active extruder's stepper), the two texts it answers, the scan-time notes of _set_pressure_advance and the parameter errors with real bounds (scenarios m22, m27, m36);
 // then ACTIVATE_EXTRUDER (already active, as m37 sends it; the switch with its flush and event) and the default form on an extruder without a stepper; then SET_EXTRUDER_ROTATION_DISTANCE (report,
-// set, a negative distance flipping the direction, zero and an unparsable value; m37).
+// set, a negative distance flipping the direction, zero and an unparsable value; m37); then SYNC_EXTRUDER_MOTION (clear, back to the extruder, invalid names, the default
+// SET_PRESSURE_ADVANCE of an unsynced stepper; m37).
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
@@ -73,3 +74,20 @@ KC_TEST(p4mve_cmd_rotation_zero_and_unparsable) {   // :108-109 and gcode.py:62-
   MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
   KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=0"), std::string("Rotation distance can not be zero"));
   KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=abc"), std::string("Error on 'SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=abc': unable to parse abc")); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 5.57); }
+KC_TEST(p4mve_cmd_sync_clear) {   // :53-58, 130-132
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return;
+  auto spy = me_spy(*f.th()); std::string out; KC_CHECK_EQ(me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE=", &out), std::string()); KC_CHECK_EQ(out, std::string("// Extruder 'extruder' now syncing with ''"));
+  CHECK(ex->extruder_stepper()->stepper().get_trapq() == nullptr); CHECK(!ex->extruder_stepper()->motion_queue().has_value()); KC_CHECK_EQ(spy->size(), (size_t)1); }
+KC_TEST(p4mve_cmd_sync_to_extruder_and_status) {   // :60-65: back to the extruder's own trapq, motion_queue is the name
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return;
+  me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE="); std::string out; KC_CHECK_EQ(me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE=extruder", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// Extruder 'extruder' now syncing with 'extruder'")); CHECK(ex->extruder_stepper()->stepper().get_trapq() == ex->get_trapq());
+  StatusVal s = ex->get_status(0.0); CHECK(s.find("motion_queue") && s.find("motion_queue")->kind() == StatusVal::Kind::Str && s.find("motion_queue")->as_str() == "extruder"); }
+KC_TEST(p4mve_cmd_sync_invalid_name) {   // :59-62: the flush happens first; stepper_x is not a PrinterExtruder
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return;
+  auto spy = me_spy(*f.th()); KC_CHECK_EQ(me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE=stepper_x"), std::string("'stepper_x' is not a valid extruder."));
+  KC_CHECK_EQ(me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE=nosuch"), std::string("'nosuch' is not a valid extruder.")); KC_CHECK_EQ(spy->size(), (size_t)2); CHECK(ex->extruder_stepper()->stepper().get_trapq() == ex->get_trapq());
+  KC_CHECK_EQ(me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder"), std::string("Error on 'SYNC_EXTRUDER_MOTION EXTRUDER=extruder': missing MOTION_QUEUE")); }
+KC_TEST(p4mve_cmd_pa_default_unable_to_infer) {   // :88-90: the stepper no longer follows the extruder's trapq
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return;
+  me_cmd(f, "SYNC_EXTRUDER_MOTION EXTRUDER=extruder MOTION_QUEUE="); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05"), std::string("Unable to infer active extruder stepper")); }

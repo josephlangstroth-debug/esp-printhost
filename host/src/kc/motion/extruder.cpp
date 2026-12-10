@@ -26,9 +26,6 @@ constexpr const char* kSetERotationDistanceHelp = "Set extruder rotation distanc
 constexpr const char* kSyncExtruderMotionHelp = "Set extruder stepper motion queue";      // :127
 constexpr const char* kActivateExtruderHelp = "Change the active extruder";               // :275
 
-// the site of the shell (the Python method its body stands for)
-constexpr const char* kCmdSyncExtruderMotion = "ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION";
-
 // `config.getfloat(option, default, ...)` as a double
 double read_float(Config& config, const char* option, double dflt, std::optional<PyNum> minval = {}, std::optional<PyNum> maxval = {},
                   std::optional<PyNum> above = {}) {
@@ -64,7 +61,9 @@ ExtruderStepper::ExtruderStepper(Printer& printer, Config& config) : printer_(pr
     gcode.register_mux_command(
         "SET_EXTRUDER_ROTATION_DISTANCE", "EXTRUDER", name_,
         [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_set_e_rotation_distance(g); return ph::gc::Step::done(); }, std::string(kSetERotationDistanceHelp));
-    gcode.register_mux_command("SYNC_EXTRUDER_MOTION", "EXTRUDER", name_, motion_shell_handler(kCmdSyncExtruderMotion, 3), std::string(kSyncExtruderMotionHelp));
+    gcode.register_mux_command(
+        "SYNC_EXTRUDER_MOTION", "EXTRUDER", name_,
+        [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_sync_extruder_motion(g); return ph::gc::Step::done(); }, std::string(kSyncExtruderMotionHelp));
 }
 
 // K/kinematics/extruder.py:41-44
@@ -82,6 +81,24 @@ StatusVal ExtruderStepper::get_status(double) const {
     sts.set("smooth_time", StatusVal::real(pressure_advance_smooth_time_));
     sts.set("motion_queue", motion_queue_ ? StatusVal::str(*motion_queue_) : StatusVal::none());
     return sts;
+}
+
+// K/kinematics/extruder.py:52-65: the flush comes first; an empty name leaves the stepper on no trapq; a name that is no object or no PrinterExtruder is a
+// printer.command_error; else the stepper takes the extruder's last position and its trapq
+void ExtruderStepper::sync_to_extruder(const std::string& extruder_name) {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    toolhead->flush_step_generation();
+    if (extruder_name.empty()) {
+        stepper_->set_trapq(nullptr);
+        motion_queue_.reset();
+        return;
+    }
+    ModulePtr obj = printer_.lookup_object(extruder_name, nullptr);
+    if (!obj || std::string(obj->class_label()) != PrinterExtruder::kLabel) throw ph::kc::CommandError("'" + extruder_name + "' is not a valid extruder.");
+    std::shared_ptr<PrinterExtruder> extruder = std::static_pointer_cast<PrinterExtruder>(obj);
+    stepper_->set_position({extruder->last_position(), 0., 0.});
+    stepper_->set_trapq(extruder->get_trapq());
+    motion_queue_ = extruder_name;
 }
 
 // K/kinematics/extruder.py:66-83
@@ -144,6 +161,13 @@ void ExtruderStepper::cmd_set_e_rotation_distance(ph::gc::GCodeCommand& gcmd) {
     char buf[256];
     std::snprintf(buf, sizeof buf, "Extruder '%s' rotation distance set to %0.6f", name_.c_str(), rotation_dist);
     gcmd.respond_info(buf);
+}
+
+// K/kinematics/extruder.py:128-132
+void ExtruderStepper::cmd_sync_extruder_motion(ph::gc::GCodeCommand& gcmd) {
+    const std::string ename = gcmd.get("MOTION_QUEUE");
+    sync_to_extruder(ename);
+    gcmd.respond_info("Extruder '" + name_ + "' now syncing with '" + ename + "'");
 }
 
 // K/kinematics/extruder.py:136-186

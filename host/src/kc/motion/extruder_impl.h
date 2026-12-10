@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
-// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and one of the
-// mux commands (SYNC_EXTRUDER_MOTION) run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms), SET_EXTRUDER_ROTATION_DISTANCE and ACTIVATE_EXTRUDER are
-// real (plan 3). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move and the two heater commands run after the cut
+// and are shells (D2); SET_PRESSURE_ADVANCE (both forms), SET_EXTRUDER_ROTATION_DISTANCE, SYNC_EXTRUDER_MOTION and ACTIVATE_EXTRUDER are real (plan 3). Private to
+// host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
 #include <optional>
@@ -37,6 +37,9 @@ public:
     void handle_connect();                                            // :41-44: register_step_generator(stepper.generate_steps), then _set_pressure_advance
     StatusVal get_status(double eventtime) const;                     // :45-48: {pressure_advance, smooth_time (two reals), motion_queue (None or Str)}
     const std::optional<std::string>& motion_queue() const { return motion_queue_; }
+    // :52-65: flush_step_generation first; "" is set_trapq(None) and motion_queue None; a name that is no object or no PrinterExtruder is "'<name>' is not a valid
+    // extruder." (printer.command_error); else set_position([last_position, 0., 0.]), the extruder's trapq, and motion_queue the name
+    void sync_to_extruder(const std::string& extruder_name);
     // :85-92: the PrinterExtruder of the active extruder; no stepper is "Active extruder does not have a stepper", a stepper on another trapq is "Unable to infer
     // active extruder stepper" (both gcmd.error); then the named body of that extruder's stepper
     void cmd_default_set_pressure_advance(ph::gc::GCodeCommand& gcmd);
@@ -45,6 +48,8 @@ public:
     // :106-126: DISTANCE (None when absent): zero is "Rotation distance can not be zero" (gcmd.error); a negative value inverts the original direction; then
     // flush_step_generation, set_rotation_distance and set_dir_inverted. Without it the current distance; the answer is negated when the direction is inverted
     void cmd_set_e_rotation_distance(ph::gc::GCodeCommand& gcmd);
+    // :128-132: MOTION_QUEUE (required, may be empty), sync_to_extruder, then "Extruder '<name>' now syncing with '<ename>'"
+    void cmd_sync_extruder_motion(ph::gc::GCodeCommand& gcmd);
 
 private:
     void set_pressure_advance(double pressure_advance, double smooth_time);   // :66-83
@@ -55,7 +60,7 @@ private:
     double pressure_advance_smooth_time_ = 0.;
     double config_pa_ = 0.;
     double config_smooth_time_ = 0.;
-    std::optional<std::string> motion_queue_;                         // :23 self.motion_queue = None (sync_to_extruder, :50-65, sets it)
+    std::optional<std::string> motion_queue_;                         // :23 self.motion_queue = None (sync_to_extruder, :52-65, sets it)
     std::shared_ptr<McuStepperImpl> stepper_;
     chelper::StepperKinematics* sk_extruder_ = nullptr;               // owned by the stepper for good (set_stepper_kinematics keeps what it replaces)
 };
