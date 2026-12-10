@@ -114,6 +114,8 @@ inline VecResult vec_call(const std::string& fn, const nlohmann::json& line) {
     }
     if (fn == "libm_exp") return VecResult::of(libm_variant_call(line, kc_exp_sse2, kc_exp_fma));
     if (fn == "libm_log") return VecResult::of(libm_variant_call(line, kc_log_sse2, kc_log_fma));
+    if (fn == "libm_tan") return VecResult::of(libm_variant_call(line, kc_tan_sse2, kc_tan_fma));     // plan 3 NU.8 (the fma twins: NU.10, NU.11)
+    if (fn == "libm_acos") return VecResult::of(libm_variant_call(line, kc_acos_sse2, kc_acos_fma));
     throw std::runtime_error("no entry for fn '" + fn + "' in the dispatch table of p1util.h");
 }
 

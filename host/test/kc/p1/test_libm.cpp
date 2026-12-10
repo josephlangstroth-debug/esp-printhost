@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Task P1.2: the vendored musl libm (kc_fma and the SSE2 variants of pow, exp, log), unit prefix libm_.
+// Task P1.2: the vendored musl libm (kc_fma and the SSE2 variants of pow, exp, log), unit prefix libm_. Plan 3 NU.8: glibc tan and acos.
 #include "p1util.h"
 #include <cmath>
 #include <fstream>
@@ -90,4 +90,16 @@ KC_TEST(libm_fma_discriminators) {
         printf("libm_fma_discriminators %s: %zu inputs on which fma and sse2 differ\n", s.file, differing);
         CHECK(differing >= s.need);
     }
+}
+
+// Task NU.8 (plan 3): glibc 2.39's tan and acos, the SSE2 variants (host/third_party/klipper_libm/glibc, compiled without any fused operation)
+KC_TEST(libm_trig_sse2_specials) {   // glibc 2.39: tan(+-0) = +-0, nan for inf and nan, acos(1) = 0, acos(-1) = pi, nan outside [-1, 1]
+    KC_CHECK_BITS_EQ(kc_tan_sse2(0.0), 0.0);  KC_CHECK_BITS_EQ(kc_tan_sse2(-0.0), -0.0);  CHECK(std::isnan(kc_tan_sse2(INFINITY)));  CHECK(std::isnan(kc_tan_sse2(NAN)));
+    KC_CHECK_BITS_EQ(kc_acos_sse2(1.0), 0.0);  KC_CHECK_BITS_EQ(kc_acos_sse2(-1.0), 0x1.921fb54442d18p+1);
+    CHECK(std::isnan(kc_acos_sse2(1.0000000000000002)));  CHECK(std::isnan(kc_acos_sse2(-INFINITY)));  CHECK(std::isnan(kc_acos_sse2(NAN)));
+}
+
+// every line of vectors/num/libm_{tan,acos}.jsonl with "variant":"sse2" (made by glibc 2.39 with the FMA and AVX2 variants disabled, NU.7)
+KC_TEST(libm_trig_sse2_vectors) {
+    for (const char* f : {"num/libm_tan.jsonl", "num/libm_acos.jsonl"}) { const size_t n = run_vector_file(f, "sse2"); printf("libm_trig_sse2_vectors %s: %zu lines\n", f, n); CHECK(n >= 1500); }
 }

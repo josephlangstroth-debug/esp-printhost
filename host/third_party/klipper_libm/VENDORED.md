@@ -55,3 +55,44 @@ and defines `a_clz_64` with `__builtin_clzll` while claiming the include guard o
 ## Patches
 
 None. The files are byte copies.
+
+## glibc 2.39 files
+
+Source: the GNU C Library 2.39 release tarball `glibc-2.39.tar.xz` (18520988 bytes, sha256
+`f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926`) and its signature `glibc-2.39.tar.xz.sig` (833 bytes, sha256
+`2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5`), fetched from the GNU ftp site with the owner's approval on 2026-12-09
+and extracted on the cluster at `GS` = `/shared/home/hpc/ratos-esp/kc/work/glibc-src/glibc-2.39` (plan 3 task NU.5, contract entry 146).
+Task NU.8 copied the files below from `GS` with `rsync`, paths as in the glibc tree below `glibc/`; `MANIFEST.sha256` equals `sha256sum`
+of the same files in `GS`.
+
+Licence: byte copies, LGPL-2.1-or-later (`COPYING.LIB`, the licence text of the glibc tree), the files keep their headers. The rest of
+this directory stays MIT (musl, above).
+
+What is vendored (12 files and `COPYING.LIB`), found with
+`gcc -MM -MG -std=gnu99 -I sysdeps/ieee754/dbl-64 -I sysdeps/ieee754 -I sysdeps/x86_64/fpu -I sysdeps/generic -I include -I . sysdeps/ieee754/dbl-64/s_tan.c sysdeps/ieee754/dbl-64/e_asin.c sysdeps/ieee754/dbl-64/branred.c`
+in `GS` (the listed files that exist under `sysdeps/ieee754/dbl-64/`):
+
+- `glibc/sysdeps/ieee754/dbl-64/s_tan.c` (`__tan`) with `utan.h` and `utan.tbl`;
+- `glibc/sysdeps/ieee754/dbl-64/e_asin.c` (`__ieee754_asin`, `__ieee754_acos`) with `asincos.tbl`, `root.tbl`, `powtwo.tbl`, `uasncs.h`;
+- `glibc/sysdeps/ieee754/dbl-64/branred.c` (`__branred`, the range reduction of `tan` above 1e8) with `branred.h`;
+- `glibc/sysdeps/ieee754/dbl-64/dla.h` and `mydefs.h` (shared).
+
+These are the sources of glibc's SSE2 variants on x86-64 (`__tan_sse2` and `__ieee754_acos_sse2` of `sysdeps/x86_64/fpu/multiarch` are
+the same files compiled without `-mfma`). Not vendored: every glibc-internal header named in an `#include <...>` line; `kc_glibc_compat.h`
+replaces them (below).
+
+How it is built (`host/cmake/kc/p4_num.cmake`, appended to target `ph_kc_libm` of `p1.cmake`): the target flags
+`-std=gnu99 -Wno-error -ffp-contract=off -U__FP_FAST_FMA` (contract 3.6; no `-mfma`, so `dla.h` takes its Dekker-split path and nothing is
+fused on any CPU), the target's forced `kc_musl_compat.h`, and per file `-include host/src/kc/pynum/kc_glibc_compat.h`. Include
+directories: `glibc/sysdeps/ieee754/dbl-64` and `host/src/kc/pynum/glibc_stubs`, which holds one forwarding stub per internal header
+(`math_private.h`, `fenv_private.h`, `math-underflow.h`, `libm-alias-double.h`, `libm-alias-finite.h`), each including the compat header.
+`kc_glibc_compat.h` undefines the six names that `kc_musl_compat.h` renames, defines the word-order macros of glibc's `include/endian.h`
+(`BIG_ENDI`, `LITTLE_ENDI`, `HIGH_HALF`, `LOW_HALF`), the alias macros as empty, `__set_errno`, the underflow checks as no-ops and
+`SET_RESTORE_ROUND_53BIT` as an empty statement (round to nearest is assumed).
+
+Renames, so that every symbol the archive defines starts with `kc_`: `__tan` -> `kc_glibc___tan` (in `kc_glibc_compat.h`),
+`__branred`, `__ieee754_acos`, `__ieee754_asin` -> `kc_glibc_<name>` (by `-D` in `p4_num.cmake`). `src/kc/pynum/libm_trig_glue.c`
+defines `kc_tan_sse2` and `kc_acos_sse2` as wrappers (glibc's public `acos` adds only `errno` to `__ieee754_acos`). The objects take
+from the node's libc only `__errno_location` (errno) and, where the compiler enables the stack protector, `__stack_chk_fail`.
+
+Patches: none. The files are byte copies.
