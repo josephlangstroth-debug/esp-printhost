@@ -449,3 +449,182 @@ gx_pi() {
 	gx_judge_pi "$LOG/$name.lines" "$want"
 	return 0
 }
+
+# ---- (e) the compare block of g5_cmp.sh, its judge, and stage 5 ckpt (contract 8.2 rows 5, 7, 8; 8.1, 5.3, 4.6; D29; Changes 59) ----
+# gx_block <lines file> <id>: the lines between "cmp-begin <id>" and "cmp-end <id>" (exact field comparison, so an id is never a pattern)
+gx_block() { awk -v id="$2" '$1 == "cmp-end" && $2 == id { on = 0 } on { print } $1 == "cmp-begin" && $2 == id { on = 1 }' "$1" 2> /dev/null; }
+
+# gx_cmp_fail <block text>: the tag of the first failing kc_cmp line of the block ("kc_cmp ... [FAIL: <tag>]"), empty when there is none
+gx_cmp_fail() { printf '%s\n' "$1" | grep -E '^kc_cmp .*\[FAIL: [^]]*\]$' | head -n 1 | sed 's/.*\[FAIL: \([^]]*\)\]$/\1/'; }
+
+# gx_num_eq <a> <b>: true when the two numbers are equal for awk == (5 equals 5.0: the %.17g of kc_run against the repr of the reference); two
+# texts that are not both numbers must be equal as strings
+gx_num_eq() {
+	awk -v a="$1" -v b="$2" 'BEGIN { num = "^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$"; if (a ~ num && b ~ num) exit (a + 0 == b + 0) ? 0 : 1; exit (a == b) ? 0 : 1 }'
+}
+
+# gx_judge_cmp_id <lines file of g5_cmp.sh> <id> <scn|fz>: one id of a compare block. Mode scn (stage compare) prints the id's kc_cmp lines and the
+# "  gline:" line of PH9 (block order), then "<tag> compare <id> [ok]" or one "<tag> compare <id> [FAIL: ...]" with the texts of contract 8.2 row 7
+# (the id repeated inside the brackets); mode fz (stage fuzz) prints only the failing kc_cmp lines and the "  gline:" line, then one
+# "<tag> fuzz <id> [FAIL: ...]" with the texts of row 8 (no id inside the brackets), and nothing at all for a pass. The first failure decides, in the
+# order: no kc_run output (cmp-missing), the exit status of kc_cmp normalise, the exit status of kc_cmp compare (1 with a failing line is the tag of
+# the first failing line, any other non-zero status "kc_cmp exit <n>"), a failing line under exit 0, the verdict line (exactly "kc_cmp: PASS
+# channels=m,t,s classes=<refcls> s-objects=<gx_sobj id>", refcls from the "refcls <id>" line), n > 0 on every m, t and s line (a channel without
+# a line counts as n=0), meta.json "end" equal to the reference's, "virtual_end" equal to it numerically (awk ==). Returns 1 after a FAIL.
+gx_judge_cmp_id() {
+	local f=$1 id=$2 mode=$3 p q block rc tag cls verdict want ch bad a b
+	if [ "$mode" = fz ]; then p="${GX_TAG} fuzz $id"; q=""; else p="${GX_TAG} compare $id"; q="$id "; fi
+	if grep -qxF "cmp-missing $id" "$f" 2> /dev/null; then
+		echo "$p [FAIL: ${q}no kc_run output]"
+		return 1
+	fi
+	block=$(gx_block "$f" "$id")
+	if [ "$mode" = fz ]; then
+		printf '%s\n' "$block" | grep -E '^(kc_cmp .*\[FAIL|  gline: )'
+	else
+		printf '%s\n' "$block" | grep -E '^(kc_cmp[ :]|  gline: )'
+	fi
+	rc=$(gx_kv "$f" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "$p [FAIL: ${q}normalise exit ${rc:-unknown}]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
+	tag=$(gx_cmp_fail "$block")
+	if [ "${rc:-x}" != 0 ]; then
+		if [ "${rc:-x}" = 1 ] && [ -n "$tag" ]; then
+			echo "$p [FAIL: $tag]"
+		else
+			echo "$p [FAIL: kc_cmp exit ${rc:-unknown}]"
+		fi
+		return 1
+	fi
+	if [ -n "$tag" ]; then
+		echo "$p [FAIL: $tag]"
+		return 1
+	fi
+	cls=$(gx_lab "$f" refcls "$id")
+	verdict="kc_cmp: PASS channels=m,t,s classes=$cls s-objects=$(gx_sobj "$id")"
+	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
+		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
+		echo "$p [FAIL: ${q}pass line is ${want:-(none)}]"
+		return 1
+	fi
+	for ch in m t s; do
+		bad=$(printf '%s\n' "$block" | awk -v ch="$ch" '$1 == "kc_cmp" && $2 == ch && $NF == "[ok]" { n = ""; for (i = 3; i < NF; i++) if ($i ~ /^[0-9]+\/[0-9]+$/) { split($i, x, "/"); n = x[1] } k++; if (n == "" || n + 0 == 0) z = 1 } END { print (k == 0 || z) ? 1 : 0 }')
+		if [ "$bad" = 1 ]; then
+			echo "$p [FAIL: ${q}$ch n=0]"
+			return 1
+		fi
+	done
+	a=$(gx_kv "$f" meta "$id" end)
+	b=$(gx_kv "$f" refmeta "$id" end)
+	if [ -z "$a" ] || [ "$a" != "$b" ]; then
+		echo "$p [FAIL: ${q}end ${a:-(none)}, reference ${b:-(none)}]"
+		return 1
+	fi
+	a=$(gx_kv "$f" meta "$id" virtual_end)
+	b=$(gx_kv "$f" refmeta "$id" virtual_end)
+	if [ -z "$a" ] || [ -z "$b" ] || ! gx_num_eq "$a" "$b"; then
+		echo "$p [FAIL: ${q}virtual_end ${a:-(none)}, reference ${b:-(none)}]"
+		return 1
+	fi
+	[ "$mode" = fz ] || echo "$p [ok]"
+	return 0
+}
+
+# gx_run_fields <last stdout line of kc_run>: "<end> <lines> <s> <t>" for a line "kc_run: <id> run done: end=<end> virtual_end=<v> lines=<n> m=<n>
+# m2=<n> s=<n> t=<n> k=<n> e=<n>" (contract 4.6) that holds all four fields; nothing for any other line (a FAIL line among them)
+gx_run_fields() {
+	printf '%s\n' "$1" | awk 'NR == 1 && $1 == "kc_run:" && $3 == "run" && $4 == "done:" {
+		for (i = 5; i <= NF; i++) { j = index($i, "="); if (j > 1) v[substr($i, 1, j - 1)] = substr($i, j + 1) }
+		if (("end" in v) && ("lines" in v) && ("s" in v) && ("t" in v)) print v["end"], v["lines"], v["s"], v["t"]
+	}'
+}
+
+# gx_judge_ckpt <lines of job ckpt> <lines of job ckptcmp>: the checkpoint m21 of milestone A (contract 8.2 row 5, D29). The first line comes from the
+# "run m21 rc=<n> <last stdout line of kc_run>" line of the run job: "<tag> ckpt: m21 ran, end=<end>, t=<t> rows [ok]" (gx_run_fields), else
+# "<tag> ckpt [FAIL: kc_run exit <n>: <first line>]" (the text after "kc_run: m21 FAIL: ") and nothing more. The second comes from the compare
+# block of g5_cmp.sh (--no-k, channels m,t, no --s-objects): "<tag> ckpt: m21 tape and M classes equal [ok]" only when the verdict line is exactly
+# "kc_cmp: PASS channels=m,t classes=<L>", L the "refcls m21" classes (the reference's self-compare); else, in this order, the FAIL of a missing
+# kc_run output, of the normalise exit, "<tag> ckpt [FAIL: <tag of the first failing kc_cmp line>]" with the "  gline:" line of PH9 under it,
+# "kc_cmp exit <n>", or "<tag> ckpt [FAIL: ckpt pass line is <text>]". Returns 1 after a FAIL.
+gx_judge_ckpt() {
+	local rf=$1 cf=$2 id=m21 p="${GX_TAG} ckpt" line rc text fields block tag cls want
+	line=$(grep -E "^run $id rc=[0-9]+( |\$)" "$rf" 2> /dev/null | tail -n 1)
+	if [ -z "$line" ]; then
+		echo "$p [FAIL: no kc_run line for $id]"
+		return 1
+	fi
+	rc=$(printf '%s\n' "$line" | sed -n 's/^run [^ ]* rc=\([0-9][0-9]*\).*$/\1/p')
+	text=${line#"run $id rc=$rc"}
+	text=${text# }
+	if [ "$rc" != 0 ]; then
+		echo "$p [FAIL: kc_run exit $rc: ${text#"kc_run: $id FAIL: "}]"
+		return 1
+	fi
+	fields=$(gx_run_fields "$text")
+	if [ -z "$fields" ]; then
+		echo "$p [FAIL: kc_run exit 0 without a run done line: ${text:-(none)}]"
+		return 1
+	fi
+	set -- $fields
+	echo "$p: $id ran, end=$1, t=$4 rows [ok]"
+	if grep -qxF "cmp-missing $id" "$cf" 2> /dev/null; then
+		echo "$p [FAIL: $id no kc_run output]"
+		return 1
+	fi
+	rc=$(gx_kv "$cf" norm "$id" rc)
+	if [ "${rc:-x}" != 0 ]; then
+		echo "$p [FAIL: $id normalise exit ${rc:-unknown}]"
+		return 1
+	fi
+	block=$(gx_block "$cf" "$id")
+	rc=$(printf '%s\n' "$block" | sed -n 's/^cmp rc=\([0-9][0-9]*\)$/\1/p' | tail -n 1)
+	tag=$(gx_cmp_fail "$block")
+	case ${rc:-x}:${tag:+tag} in
+		1:tag | 0:tag)   # exit 1 with a failing line, or a failing line under exit 0: the tag, with the gline line of PH9 under it
+			echo "$p [FAIL: $tag]"
+			printf '%s\n' "$block" | grep -E '^  gline: '
+			return 1
+			;;
+		0:) ;;
+		*)
+			echo "$p [FAIL: kc_cmp exit ${rc:-unknown}]"
+			return 1
+			;;
+	esac
+	cls=$(gx_lab "$cf" refcls "$id")
+	if ! printf '%s\n' "$block" | grep -qxF "kc_cmp: PASS channels=m,t classes=$cls"; then
+		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
+		echo "$p [FAIL: ckpt pass line is ${want:-(none)}]"
+		return 1
+	fi
+	echo "$p: $id tape and M classes equal [ok]"
+	return 0
+}
+
+# gx_ckpt: the body of stage 5 of G5 (8.4: needs HO-A on a branch). Job ${GP}<tag>-ckpt on jogelab-vm (target kc_run): kc_run --mode run
+# --channels m,t on m21 with the private home that stage pi built under the same prefix (so the checkpoint is run as --only 4,5); when kc_run
+# exited 0, the noble job ${GP}<tag>-ckptcmp: g5_cmp.sh --no-k over the run's output against ref/m21; then gx_judge_ckpt. Under DRY it only prints
+# the two commands.
+gx_ckpt() {
+	local run=${GP}${GX_TAG}-ckpt cmp=${GP}${GX_TAG}-ckptcmp rc
+	gx_plan || return 0
+	gx_need HO-A ckpt || return 0
+	gx_paths
+	gx_jt jogelab-vm "$run" kc_run "./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs $GX_INPUTS --pi $GX_PI/m21 --out $GX_CKOUT/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\""
+	if [ "${DRY:-0}" != 1 ]; then
+		gx_ran ckpt "$run" || return 0
+		rc=$(sed -n 's/^run m21 rc=\([0-9][0-9]*\).*$/\1/p' "$LOG/$run.lines" | tail -n 1)
+		if [ "${rc:-x}" != 0 ]; then   # kc_run failed (or printed no run line): the judge prints its FAIL, no compare runs
+			gx_judge_ckpt "$LOG/$run.lines" /dev/null
+			return 0
+		fi
+	fi
+	gx_nj "$cmp" --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_cmp.sh --no-k --got-root $GX_CKOUT --channels m,t --gate G5 m21"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran ckpt "$cmp" || return 0
+	gx_judge_ckpt "$LOG/$run.lines" "$LOG/$cmp.lines"
+	return 0
+}

@@ -8,7 +8,7 @@
 # Stage stubs of T0.12 that the gate track has not filled yet. Each stub stage returns 0 under --dry-run (the DRY line: run_stage returns the
 # function's rc under --dry-run too, and kc_partial off a branch returns 1); otherwise it prints a partial note, which a --branch run accepts and
 # the merged tree rejects. The real stage functions follow the DRY rule of g5_lib.sh (Changes 80); each is a one-line wrapper "gx_set 5; gx_<stage>"
-# over the shared body in g5_lib.sh (filled so far: unit, G.2; inputs, build and pi, G.3).
+# over the shared body in g5_lib.sh (filled so far: unit, G.2; inputs, build and pi, G.3; ckpt, G.4).
 
 . host/tools/kc_gate/g5_lib.sh
 
@@ -30,7 +30,7 @@ stage_G5_inputs() { gx_set 5; gx_inputs; }
 stage_G5_build() { gx_set 5; gx_build; }
 stage_G5_unit() { gx_set 5; gx_unit; }
 stage_G5_pi() { gx_set 5; gx_pi; }
-stage_G5_ckpt() { [ "${DRY:-0}" = 1 ] && return 0; echo "g5 ckpt partial (needs the gate track) [ok]"; kc_partial "ckpt"; }
+stage_G5_ckpt() { gx_set 5; gx_ckpt; }
 stage_G5_run() { [ "${DRY:-0}" = 1 ] && return 0; echo "g5 run partial (needs the gate track) [ok]"; kc_partial "run"; }
 stage_G5_compare() { [ "${DRY:-0}" = 1 ] && return 0; echo "g5 compare partial (needs the gate track) [ok]"; kc_partial "compare"; }
 stage_G5_fuzz() { [ "${DRY:-0}" = 1 ] && return 0; echo "g5 fuzz partial (needs the gate track) [ok]"; kc_partial "fuzz"; }
