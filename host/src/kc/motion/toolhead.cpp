@@ -74,7 +74,7 @@ ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer)
     // input pause tracking
     can_pause_ = !all_mcus_[0]->is_fileoutput();
     // flush tracking
-    flush_timer_ = printer.register_timer(lbl::ToolHeadFlushHandler, motion_shell_timer(lbl::ToolHeadFlushHandler, 3), kNever);
+    flush_timer_ = printer.register_timer(lbl::ToolHeadFlushHandler, [this](double t) { return flush_handler(t); }, kNever);
     // the trapq is a member; the dummy extruder stands in until PrinterExtruder takes its place
     dummy_extruder_ = std::make_unique<DummyExtruder>();
     extruder_ = dummy_extruder_.get();
@@ -336,7 +336,32 @@ double ToolHeadImpl::priming_handler(double) {
 }
 
 // K/toolhead.py:428-456
-double ToolHeadImpl::flush_handler(double) { throw NotPortedError("ToolHead._flush_handler", 3); }
+double ToolHeadImpl::flush_handler(double eventtime) {
+    try {
+        const double est_print_time = all_mcus_[0]->estimated_print_time(eventtime);
+        if (special_queuing_state_.empty()) {
+            // in "main" state: a placeholder until MA.9 ports :431-441 (contract Changes 128)
+            throw NotPortedError("ToolHead._flush_handler: main state", 3);
+        }
+        // in "NeedPrime"/"Priming" state - flush queues if needed
+        for (;;) {
+            const double end_flush = need_flush_time_ + BGFLUSH_EXTRA_TIME;
+            if (last_flush_time_ >= end_flush) {
+                do_kick_flush_timer_ = true;
+                return kNever;
+            }
+            const double buffer_time = last_flush_time_ - est_print_time;
+            if (buffer_time > BGFLUSH_LOW_TIME) return eventtime + buffer_time - BGFLUSH_LOW_TIME;
+            const double ftime = est_print_time + BGFLUSH_LOW_TIME + BGFLUSH_BATCH_TIME;
+            advance_flush_time(pynum::py_min(end_flush, ftime));
+        }
+    } catch (const NotPortedError&) {
+        throw;
+    } catch (const std::exception&) {
+        printer_.invoke_shutdown("Exception in flush_handler");
+    }
+    return kNever;
+}
 
 // K/toolhead.py:509-523
 void ToolHeadImpl::update_drip_move_time(double) { throw NotPortedError("ToolHead._update_drip_move_time", 3); }
