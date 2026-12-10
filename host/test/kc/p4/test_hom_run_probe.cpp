@@ -20,8 +20,9 @@ KC_TEST(p4hom_run_probe_session_and_homed_checks) {   // :311-314, 332-333; F3 0
 
 KC_TEST(p4hom_probe_single_sample_row_event_result) {   // :315-330; F3 5.1 "probe at 100.000,100.000 is z=-5.000000"; z_position = position_min = -5, speed 5
   HmProbeRig r;
-  r.epos(-5.0); r.begin(); const std::vector<double>* seen = nullptr; r.f.printer->register_event_handler("probe:update_results", "<anon>", [&](const EventArgs& a) { seen = static_cast<const std::vector<double>*>(a.object); });
-  r.s.run_probe(r.g); KC_CHECK_EQ(r.calls.size(), (size_t)1); KC_CHECK_BITS_EQ(r.calls[0].first[2], -5.0); KC_CHECK_BITS_EQ(r.calls[0].second, 5.0); CHECK(seen != nullptr && seen->size() == 4);
+  r.epos(-5.0); r.begin(); int seen_calls = 0; std::vector<double> seen;   // copied inside the handler: a.object points at _probe's local epos, gone once run_probe returns
+  r.f.printer->register_event_handler("probe:update_results", "<anon>", [&](const EventArgs& a) { ++seen_calls; seen = *static_cast<const std::vector<double>*>(a.object); });
+  r.s.run_probe(r.g); KC_CHECK_EQ(r.calls.size(), (size_t)1); KC_CHECK_BITS_EQ(r.calls[0].first[2], -5.0); KC_CHECK_BITS_EQ(r.calls[0].second, 5.0); KC_CHECK_EQ(seen_calls, 1); KC_CHECK_EQ(seen.size(), (size_t)4); KC_CHECK_BITS_EQ(seen.size() == 4 ? seen[2] : 0.0, -5.0);
   KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe at 100.000,100.000 is z=-5.000000"})); KC_CHECK_EQ(r.s.results().size(), (size_t)1); KC_CHECK_EQ(r.s.results()[0].size(), (size_t)3); KC_CHECK_BITS_EQ(r.s.results()[0][2], -5.0);
 }
 
