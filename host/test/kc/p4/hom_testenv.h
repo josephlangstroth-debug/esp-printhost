@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
-// (the fixture with every section loaded and the ready table active), the HmToolHead, HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
+// (the fixture with every section loaded and the ready table active), the HmToolHead, HmStepperEnable (H.11), HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
 // dispatch and read G-code commands, E rows and K rows, HmProbeRig (H.6: the probe session over the toolhead double), HmPointsRig (H.10: a ProbePointsHelper
 // over HmProbeRig) and hm_hex (H.2, moved here by H.10: lists of reals compared bit for bit). Header-only, no test names. Every
 // helper sits in an anonymous namespace and every free function and constant is inline: all fourteen test_hom_*.cpp files include it and link into the one
@@ -43,6 +43,7 @@
 #include <ph/kc/units/gcode_macro.h>
 #include <ph/kc/units/gcode_move.h>
 #include <ph/kc/units/heaters.h>
+#include <ph/kc/units/stepper_enable.h>
 #include <ph/kc/units/toolhead.h>
 #include <ph/kc/units/webhooks.h>
 
@@ -321,6 +322,19 @@ struct HmToolHead : ph::kc::ToolHead {
     }
 };
 
+// ---- the stepper_enable double (H.11) ----
+
+// A PrinterStepperEnable for the guard of G28 (homing.py:286): motor_off counts its calls in motor_offs; it tracks no stepper (get_steppers is empty and
+// lookup_enable raises the ConfigError of stepper_enable.py:131).
+struct HmStepperEnable : ph::kc::PrinterStepperEnable {
+    int motor_offs = 0;
+
+    const char* class_label() const override { return ph::kc::PrinterStepperEnable::kLabel; }
+    ph::kc::EnableTracking& lookup_enable(const std::string& name) override { throw ph::kc::ConfigError("Unknown stepper '" + name + "'"); }
+    std::vector<std::string> get_steppers() const override { return {}; }
+    void motor_off() override { motor_offs++; }
+};
+
 // ---- the gcode_move double (H.8) ----
 
 // A GCodeMove whose get_status is a Dict {"homing_origin": Coord(0, 0, origin_z, 0)}, the one key Z_OFFSET_APPLY_PROBE reads (probe.py:161); a test registers
@@ -403,6 +417,13 @@ struct HmRig {
         auto th = std::make_shared<HmToolHead>();
         f.printer->registry().set("toolhead", th);
         return th;
+    }
+
+    // registers an HmStepperEnable as "stepper_enable" (no E row) and returns it (H.11)
+    std::shared_ptr<HmStepperEnable> add_stepper_enable() {
+        auto se = std::make_shared<HmStepperEnable>();
+        f.printer->registry().set("stepper_enable", se);
+        return se;
     }
 };
 
