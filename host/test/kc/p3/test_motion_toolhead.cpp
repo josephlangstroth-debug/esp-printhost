@@ -149,7 +149,7 @@ KC_TEST(motion_toolhead_kinematics_wrap) {   // contract 4.1; K/toolhead.py:270-
   KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + replace_text(kSections, "[stepper_y]\nstep_pin: PE5", "[stepper_y]\nstep_pin: PE2"), true); }),
               std::string("PinError|pin PE2 used multiple times in config"));
   // a dual carriage is not built: it stays visible as a shell of plan 3
-  KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + kSections + "[dual_carriage]\naxis: x\n", true); }), std::string("NotPortedError|CartKinematics.__init__: plan 3"));
+  KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + kSections + "[dual_carriage]\naxis: x\n", true); }), std::string("NotPortedError|CartKinematics.__init__: plan 5"));
 }
 
 KC_TEST(motion_toolhead_state_and_shells) {   // F2a 4.9 state dump; K/toolhead.py:224-232, 615-618

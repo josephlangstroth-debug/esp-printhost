@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the mvk track (contract 3.5, Changes 29, 32, 111): the kMk* config constants, MkFixture (a copy of plan 2's MotionFixture over p4_testenv.h's
 // TestHostEnv: a Printer that carries the SKR 2 dictionary and stands in for the read_config steps), the recording fakes of the other tracks' units and the
-// helpers that read E rows. Plan 2's motion_testenv.h belongs to kc_p3_tests and is never included (contract 3.1). Header-only, no test names. Every type sits
-// in an anonymous namespace and every free function is inline: all plan 3 tests link into the one kc_p4_tests (contract 3.7).
+// helpers that read E rows, and mk_stepper (MK.2, MK.6). Plan 2's motion_testenv.h belongs to kc_p3_tests and is never included (contract 3.1). Header-only,
+// no test names. Every type sits in an anonymous namespace and every free function is inline: all plan 3 tests link into the one kc_p4_tests (contract 3.7).
 #pragma once
 #include <algorithm>
 #include <cstddef>
@@ -14,7 +14,9 @@
 #include <vector>
 #include "../golden/skr2_dict.h"
 #include "p4_testenv.h"
+#include "../../../src/kc/motion/stepper_impl.h"
 #include "../../../src/kc/motion/toolhead_impl.h"
+#include <ph/kc/chips.h>
 #include <ph/kc/clock.h>
 #include <ph/kc/config.h>
 #include <ph/kc/configfile.h>
@@ -194,6 +196,16 @@ inline std::string mk_what_of(const std::function<void()>& f) {
 inline std::vector<std::string> mk_delta(const MkFixture& f, size_t n0) {
     std::vector<std::string> all = f.rows();
     return std::vector<std::string>(all.begin() + static_cast<std::ptrdiff_t>(std::min(n0, all.size())), all.end());
+}
+
+// a stepper "stepper_<axis>" on the fixture's mcu (K/stepper.py:21-54): rotation distance 32.0 over 4096.0 steps per rotation, so the step distance is
+// 2^-7 exactly, then the cartesian kinematics of `axis` (setup_itersolve)
+inline std::unique_ptr<ph::kc::McuStepperImpl> mk_stepper(MkFixture& f, const std::string& step_pin = "PE2", const std::string& dir_pin = "!PE3", char axis = 'x') {
+    ph::kc::KcPinParams& sp = f.printer->pins().lookup_pin(step_pin, true);
+    ph::kc::KcPinParams& dp = f.printer->pins().lookup_pin(dir_pin, true);
+    auto s = std::make_unique<ph::kc::McuStepperImpl>(*f.printer, std::string("stepper_") + axis, sp, dp, 32.0, 4096.0, std::nullopt);
+    s->setup_itersolve_cartesian(axis);
+    return s;
 }
 
 }  // namespace
