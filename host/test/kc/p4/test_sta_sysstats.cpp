@@ -18,3 +18,11 @@ KC_TEST(p4sta_sysstats_status_constants_and_kinds) {   // statistics.py:47-50; t
   for (size_t i = 0; i < want.size(); i++) KC_CHECK_EQ(s.entries()[i].first, want[i]);
   CHECK(s.find("sysload")->kind() == StatusVal::Kind::Float); CHECK(s.find("cputime")->kind() == StatusVal::Kind::Float); CHECK(s.find("memavail")->kind() == StatusVal::Kind::Int);
   KC_CHECK_BITS_EQ(s.find("sysload")->as_real(), 0.0); KC_CHECK_BITS_EQ(s.find("cputime")->as_real(), 0.0); KC_CHECK_EQ(s.find("memavail")->as_int(), (int64_t)0); }
+
+KC_TEST(p4sta_sysstats_disconnect_handler_returns) {   // statistics.py:20-23: closing a closed file is a no-op, so the event may be sent twice; the test pins that the handler is registered under its owner label and that the second call raises nothing
+  StaMisc t("[printer]\n[statistics]\n"); t.load("statistics"); ModulePtr o = t.p().lookup_object("system_stats"); CHECK(o != nullptr); if (!o) return;
+  KC_CHECK_EQ(sta_what([&] { t.p().send_event("klippy:disconnect"); t.p().send_event("klippy:disconnect"); }), std::string()); auto rows = t.e_rows(); CHECK(!rows.empty() && rows.back().find("PrinterSysStats._disconnect") != std::string::npos); }
+
+KC_TEST(p4sta_sysstats_status_survives_disconnect) {   // a status call after the event still answers (the closed file only matters to stats(), which file mode never runs)
+  StaMisc t("[printer]\n[statistics]\n"); t.load("statistics"); ModulePtr o = t.p().lookup_object("system_stats"); CHECK(o != nullptr); if (!o) return;
+  t.p().send_event("klippy:disconnect"); KC_CHECK_EQ(o->get_status(2.0).find("memavail")->as_int(), (int64_t)0); }

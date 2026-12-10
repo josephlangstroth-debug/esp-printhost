@@ -13,8 +13,8 @@
 namespace ph::kc {
 class Printer;
 
-// The template handle (gcode_macro.py:62-85 TemplateWrapper; contract 4.11, D10): the compiled text of one option. Rendering and running a non-empty text is plan
-// 4's macro store; the run reaches the dispatcher through printer_.gcode().
+// The template handle (gcode_macro.py:62-85 TemplateWrapper; contract 4.11, D10): the compiled text of one option. An empty text runs one counted empty line
+// (run_script_from_command(""), F3 0.5); rendering and running a non-empty text is plan 4's macro store; the run reaches the dispatcher through printer_.gcode().
 class GCodeTemplateObj : public GCodeTemplate {
 public:
     GCodeTemplateObj(Printer& printer, std::string text) : printer_(printer), text_(std::move(text)) {}

@@ -11,8 +11,10 @@
 
 namespace ph::kc {
 
-// TemplateWrapper.run_gcode_from_command (gcode_macro.py:62-85): rendering and running a text is plan 4's macro store (D10)
+// TemplateWrapper.run_gcode_from_command (gcode_macro.py:62-85): the empty template renders to "" and runs ONE counted empty line through the dispatcher
+// (contract 4.4, 4.11; F3 0.5); rendering and running any other text is plan 4's macro store (D10)
 void GCodeTemplateObj::run_gcode_from_command() {
+    if (text_.empty()) { printer_.gcode().run_script_from_command(std::string()); return; }
     throw NotPortedError("GCodeTemplate.run_gcode_from_command", 4);
 }
 
