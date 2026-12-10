@@ -35,7 +35,7 @@ std::string default_screw_name(double x, double y) {
 
 ModulePtr finish_screws_tilt_adjust(Printer& printer, Config&, const std::map<std::string, PyVal>&) {
     printer.gcode().register_command("SCREWS_TILT_CALCULATE", lbl::ScrewsTiltAdjustCmdSCREWSTILTCALCULATE,
-                                     shell_handler("ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE", 3), false,
+                                     shell_handler("ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE", 4), false,
                                      "Tool to help adjust bed leveling "
                                      "screws by calculating the number "
                                      "of turns to level it.");

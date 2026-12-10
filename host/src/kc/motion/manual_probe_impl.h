@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ManualProbe (contract 6.2, N.7): extras/manual_probe.py:9-49, constructor only. A stub unit of the module table: it registers its commands, every command body is a
-// shell (D2). Private to host/src/kc/motion; tests reach it through this header.
+// ManualProbe (contract 6.2, N.7): extras/manual_probe.py:9-61, the constructor, reset_status and get_status (contract 4.2). A stub unit of the module table: it
+// registers its commands, every command body is a shell (D2). Private to host/src/kc/motion; tests reach it through this header.
 #pragma once
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
@@ -15,6 +15,11 @@ public:
     explicit ManualProbe(Config& config);
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
+    StatusVal get_status(double eventtime) override;   // manual_probe.py:60-61: the status dict as reset_status left it
+
+private:
+    void reset_status();   // manual_probe.py:53-59: is_active false, z_position, z_position_lower and z_position_upper None
+    StatusVal status_;     // self.status
 };
 
 // the table row's load_config (K/extras/manual_probe.py:261-262)

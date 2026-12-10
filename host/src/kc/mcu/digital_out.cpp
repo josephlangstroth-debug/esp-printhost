@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // McuDigitalOut (contract 4.12): mcu.MCU_digital_out (mcu.py:355-396). The config callback runs inside klippy:connect; set_digital runs after the
-// cut and is a shell (contract D2).
+// cut (mcu.py:392-396, plan 3 U.3).
+#include <ph/kc/cmdenc.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/mcu_model.h>
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ph::kc {
 
@@ -37,6 +39,12 @@ void McuDigitalOut::build_config() {
     set_cmd_ = mcu_.lookup_command("queue_digital_out oid=%c clock=%u on_ticks=%u", cmd_queue);
 }
 
-void McuDigitalOut::set_digital(double, int) { throw NotPortedError("MCU_digital_out.set_digital", 4); }
+// clock = print_time_to_clock(print_time); send [oid, clock, (not not value) ^ invert] with minclock = _last_clock, reqclock = clock; _last_clock = clock
+void McuDigitalOut::set_digital(double print_time, int value) {
+    const int64_t clock = mcu_.print_time_to_clock(print_time);
+    set_cmd_->send({CmdValue::Int(oid_), CmdValue::Int(clock), CmdValue::Int((value != 0) ^ (invert_ != 0))}, static_cast<uint64_t>(last_clock_),
+                   static_cast<uint64_t>(clock));
+    last_clock_ = clock;
+}
 
 }  // namespace ph::kc
