@@ -264,6 +264,14 @@ void PrinterExtruder::check_move(Move& move) {
     }
 }
 
+// K/kinematics/extruder.py:231-235: a change of the extrusion ratio limits the junction to (instant_corner_v / abs(diff_r)) ** 2 (py_pow2, numerics_sites.txt row
+// kinematics/extruder.py:234); an equal ratio leaves move.max_cruise_v2
+double PrinterExtruder::calc_junction(const Move& prev_move, const Move& move) {
+    const double diff_r = move.axes_r[3] - prev_move.axes_r[3];
+    if (diff_r != 0.) return pynum::py_pow2(pynum::py_div(instant_corner_v_, std::fabs(diff_r)));
+    return move.max_cruise_v2;
+}
+
 void PrinterExtruder::move(double, Move&) { throw NotPortedError("PrinterExtruder.move", 3); }
 
 // K/kinematics/extruder.py:305-314
@@ -277,18 +285,17 @@ void extruder_add_printer_objects(Printer& printer, Config& config) {
     }
 }
 
-// ---- plan 3 (contract 4.17, mve): NotPortedError stubs of T0.7 ----
-
-// K/kinematics/extruder.py:231-235
-double PrinterExtruder::calc_junction(const Move&, const Move&) { throw NotPortedError("PrinterExtruder.calc_junction", 3); }
-
 // K/kinematics/extruder.py:287-303: DummyExtruder (declared in toolhead_impl.h, its behaviour is mve's)
-void DummyExtruder::check_move(Move&) { throw NotPortedError("DummyExtruder.check_move", 3); }
+void DummyExtruder::check_move(Move& move) { throw move.move_error("Extrude when no extruder present"); }   // :292-293
 
-double DummyExtruder::calc_junction(const Move&, const Move&) { throw NotPortedError("DummyExtruder.calc_junction", 3); }
+double DummyExtruder::calc_junction(const Move&, const Move& move) { return move.max_cruise_v2; }   // :296-297
 
-void DummyExtruder::move(double, Move&) { throw NotPortedError("DummyExtruder.move", 3); }
+// DummyExtruder has no move in Klipper: its check_move raises first, so toolhead.py:355-356 never reaches it
+void DummyExtruder::move(double, Move&) { throw KcError("DummyExtruder.move: unreachable, check_move raises first"); }
 
-const std::string& DummyExtruder::get_name() const { throw NotPortedError("DummyExtruder.get_name", 3); }
+const std::string& DummyExtruder::get_name() const {   // :298-299
+    static const std::string kEmpty;
+    return kEmpty;
+}
 
 }  // namespace ph::kc

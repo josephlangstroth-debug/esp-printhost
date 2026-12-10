@@ -4,12 +4,13 @@
 // walk of pa_range_integrate steps back past the trapq head sentinel; plan 1's kTrapqPad puts zeros there. The test drives that call sequence on the facade Trapq
 // without a Move, asserts the preconditions of the walk and the zeroed pad, then checks that the generated steps are finite and end at the commanded 5 mm.
 // ME.7 (K/kinematics/extruder.py:204-230): PrinterExtruder.check_move on real Moves (the minimum-temp error, the extrude-only limits and the two
-// extrusion errors of m26).
+// extrusion errors of m26). ME.8 (:231-235, 287-303): PrinterExtruder.calc_junction and the four overrides of DummyExtruder.
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
 #include "../../../src/kc/motion/move.h"
 #include <ph/kc/chelper.h>
+#include <ph/kc/pynum.h>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -64,3 +65,25 @@ KC_TEST(p4mve_extruder_check_move_below_min_temp) {   // :206-209: tested before
   MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
   me_heater(*ex).can_extrude_v = false; Move m(*f.th(), {0, 0, 0, 0}, {10, 0, 0, 1}, 50.0);
   KC_CHECK_EQ(me_chk(*ex, m), std::string("Extrude below minimum temp\nSee the 'min_extrude_temp' config option for details")); }
+
+KC_TEST(p4mve_extruder_calc_junction_equal_ratio) {   // :232-235: diff_r 0 returns move.max_cruise_v2
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move a(*f.th(), {0, 0, 0, 0}, {20, 10, 0, 1}, 50.0), b(*f.th(), {20, 10, 0, 1}, {40, 20, 0, 2}, 50.0); KC_CHECK_BITS_EQ(ex->calc_junction(a, b), b.max_cruise_v2); }
+
+KC_TEST(p4mve_extruder_calc_junction_ratio_change) {   // axis_r 1.0 then 0.1: diff_r = 0.1 - 1.0 = -0.9; (instant_corner_v 1.0 / 0.9) ** 2 through py_pow2
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move a(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0), b(*f.th(), {0, 0, 0, 5}, {10, 0, 0, 6}, 50.0); KC_CHECK_BITS_EQ(ex->calc_junction(a, b), pynum::py_pow2(1.0 / 0.9));
+  KC_CHECK_BITS_EQ(ex->calc_junction(b, a), pynum::py_pow2(1.0 / 0.9)); }   // abs(diff_r): the sign does not matter
+
+KC_TEST(p4mve_extruder_dummy_check_move_text) {   // :292-293 with toolhead.py:61-64
+  MeFixture f(kMeBody, true); Move m(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0);
+  KC_CHECK_EQ(me_what_of([&] { f.th()->get_extruder().check_move(m); }), std::string("Extrude when no extruder present: 0.000 0.000 0.000 [5.000]")); }
+
+KC_TEST(p4mve_extruder_dummy_calc_junction_and_name) {   // :296-299
+  MeFixture f(kMeBody, true); Move a(*f.th(), {0, 0, 0, 0}, {10, 0, 0, 0}, 50.0), b(*f.th(), {10, 0, 0, 0}, {20, 0, 0, 0}, 50.0);
+  MotionExtruder& d = f.th()->get_extruder(); KC_CHECK_BITS_EQ(d.calc_junction(a, b), b.max_cruise_v2);
+  KC_CHECK_EQ(d.get_name(), std::string("")); CHECK(&d.get_name() == &f.th()->get_extruder().get_name()); }
+
+KC_TEST(p4mve_extruder_dummy_move_unreachable) {   // the dummy's check_move raises first, so toolhead.py:355-356 never calls move; a KcError, not a command error
+  MeFixture f(kMeBody, true); Move m(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 5}, 5.0);
+  KC_CHECK_EQ(me_what_of([&] { f.th()->get_extruder().move(0.27, m); }), std::string("DummyExtruder.move: unreachable, check_move raises first")); }

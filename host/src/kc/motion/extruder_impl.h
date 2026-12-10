@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
 // (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move and the two heater commands run after the cut
-// and are shells (D2); check_move, SET_PRESSURE_ADVANCE (both forms), SET_EXTRUDER_ROTATION_DISTANCE, SYNC_EXTRUDER_MOTION and ACTIVATE_EXTRUDER are real (plan 3). Private to
+// and are shells (D2); check_move, calc_junction, SET_PRESSURE_ADVANCE (both forms), SET_EXTRUDER_ROTATION_DISTANCE, SYNC_EXTRUDER_MOTION and ACTIVATE_EXTRUDER are real (plan 3). Private to
 // host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
@@ -100,10 +100,10 @@ public:
     // last_position, then the event extruder:activate_extruder
     void cmd_activate_extruder(ph::gc::GCodeCommand& gcmd);
 
-    // K/kinematics/extruder.py:204-273 (check_move is real; calc_junction and move stay shells until their tasks). Move is the look-ahead queue's move (move.h);
+    // K/kinematics/extruder.py:204-273 (check_move and calc_junction are real; move stays a shell until its task). Move is the look-ahead queue's move (move.h);
     // the overrides of MotionExtruder (contract 4.17, mve)
     void check_move(Move& move) override;                                     // :204-230: the minimum temp, the extrude-only limits, the extrusion errors
-    double calc_junction(const Move& prev_move, const Move& move) override;   // :231-235
+    double calc_junction(const Move& prev_move, const Move& move) override;   // :231-235: (instant_corner_v / abs(diff_r)) ** 2 when the extrusion ratio changes, else move.max_cruise_v2
     void move(double print_time, Move& move) override;                        // :236-250
 
 private:
