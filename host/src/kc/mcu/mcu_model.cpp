@@ -136,7 +136,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
                 }
                 throw ProtocolError("mcu '" + name_ + "': " + err);
             }
-            sink_->send(msg);   // cq 0, min_clock = req_clock = notify_id = 0, from_python
+            raw_send(msg);   // cq 0, min_clock = req_clock = notify_id = 0, from_python
         };
         // MCU._send_config(None)
         auto send_config = [this, &send_line] {
@@ -303,8 +303,18 @@ StatusVal McuModel::get_status(double) {
     return out;
 }
 
-// serialhdl.SerialReader.send
-void McuModel::raw_send(McuMsg&) { throw NotPortedError("SerialReader.send", 3); }
+// serialhdl.SerialReader.send (serialhdl.py:256-258): the tape row serialqueue_send with the clocks the call was given (before the clamp) and notify_id,
+// then the sink. The only two callers are CommandWrapper::send and the config and init lines of the connect handler (contract 4.5).
+void McuModel::raw_send(McuMsg& msg) {
+    chan::TapeLog& tape = printer_.recorders().tape;
+    if (tape.enabled()) {
+        using Arg = chan::TapeLog::Arg;
+        tape.call("serialqueue_send", {Arg::h("serialqueue", sink_queue_->raw()), Arg::h("command_queue", raw_queues_.at(msg.cq)),
+                                       Arg::bytes(msg.bytes.data(), msg.bytes.size()), Arg::i(static_cast<int64_t>(msg.bytes.size())), Arg::u(msg.min_clock),
+                                       Arg::u(msg.req_clock), Arg::u(msg.notify_id)});
+    }
+    sink_->send(msg);
+}
 
 // mcu.py:905-907 (private; the klippy:disconnect handler): _serial.disconnect() acts only while the serialqueue exists (serialhdl.py:208-216) and leaves it
 // None, then _steppersync = None, so flush_moves returns at once (mcu.py:966-967). The tape rows DRAIN and serialqueue_exit come in U.7.
