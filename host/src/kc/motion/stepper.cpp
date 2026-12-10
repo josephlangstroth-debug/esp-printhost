@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // McuStepperImpl (contract 4.17, N.2): stepper.MCU_stepper (K/stepper.py:20-234). The constructor, _build_config, the position arithmetic, the kinematics and
-// trapq bookkeeping and generate_steps are real (they run inside the cut); set_position, get_past_mcu_position and mcu_to_commanded_position run after it and are
-// shells (contract Changes 33). load_stepper (N.5) is the function PrinterStepper of K/stepper.py:237-290.
+// trapq bookkeeping and generate_steps are real (they run inside the cut); set_position and mcu_to_commanded_position are real too (plan 3, MK.2), get_past_mcu_position
+// runs after the cut and is still a shell (contract Changes 33). load_stepper (N.5) is the function PrinterStepper of K/stepper.py:237-290.
 #include "stepper_impl.h"
 #include "calc.h"
 #include "force_move_impl.h"
@@ -195,11 +195,17 @@ void McuStepperImpl::set_mcu_position(int64_t mcu_pos) {
     mcu_position_offset_ = mcu_pos_dist - get_commanded_position();
 }
 
-void McuStepperImpl::set_position(const std::vector<double>&) { throw NotPortedError("MCU_stepper.set_position", 3); }
+// K/stepper.py:132-137
+void McuStepperImpl::set_position(const std::vector<double>& coord) {
+    const int64_t mcu_pos = get_mcu_position();
+    kinematics().set_position(coord.at(0), coord.at(1), coord.at(2));
+    set_mcu_position(mcu_pos);
+}
 
 int64_t McuStepperImpl::get_past_mcu_position(double) { throw NotPortedError("MCU_stepper.get_past_mcu_position", 3); }
 
-double McuStepperImpl::mcu_to_commanded_position(int64_t) { throw NotPortedError("MCU_stepper.mcu_to_commanded_position", 3); }
+// K/stepper.py:157-158
+double McuStepperImpl::mcu_to_commanded_position(int64_t mcu_pos) { return static_cast<double>(mcu_pos) * step_dist_ - mcu_position_offset_; }
 
 namespace {
 
@@ -240,16 +246,19 @@ std::shared_ptr<McuStepperImpl> load_stepper(Printer& printer, Config& config, b
     return mcu_stepper;
 }
 
-// ---- plan 3 (contract 4.17, mvk): NotPortedError stubs of T0.7 ----
+// ---- plan 3 (contract 4.17, 4.11, mvk): the runtime bodies, and the NotPortedError stubs of T0.7 that later tasks replace ----
 
 // K/stepper.py:128-131
-double McuStepperImpl::calc_position_from_coord(const std::vector<double>&) { throw NotPortedError("MCU_stepper.calc_position_from_coord", 3); }
+double McuStepperImpl::calc_position_from_coord(const std::vector<double>& coord) { return kinematics().calc_position_from_coord(coord.at(0), coord.at(1), coord.at(2)); }
 
 // K/stepper.py:231-234
-bool McuStepperImpl::is_active_axis(char) { throw NotPortedError("MCU_stepper.is_active_axis", 3); }
+bool McuStepperImpl::is_active_axis(char axis) { return kinematics().is_active_axis(axis) != 0; }
 
 // K/stepper.py:61-63
-bool McuStepperImpl::units_in_radians() const { throw NotPortedError("MCU_stepper.units_in_radians", 3); }
+bool McuStepperImpl::units_in_radians() const { return units_in_radians_; }
+
+// K/stepper.py:106-107
+int McuStepperImpl::get_oid() const { return oid_; }
 
 // K/stepper.py:112-117
 void McuStepperImpl::set_rotation_distance(double) { throw NotPortedError("MCU_stepper.set_rotation_distance", 3); }
