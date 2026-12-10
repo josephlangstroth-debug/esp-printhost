@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -78,6 +79,11 @@ inline VecResult py_call(const std::string& fn, const nlohmann::json& line) {
         if (fn == "py_exp") return VecResult::of(pn::py_exp(d(0)));
         if (fn == "py_log") return VecResult::of(pn::py_log(d(0)));
         if (fn == "py_sqrt") return VecResult::of(pn::py_sqrt(d(0)));
+        if (fn == "py_degrees") return VecResult::of(pn::py_degrees(d(0)));
+        if (fn == "py_radians") return VecResult::of(pn::py_radians(d(0)));
+        if (fn == "py_tan") return VecResult::of(pn::py_tan(d(0)));     // plan 3 NU.12
+        if (fn == "py_acos") return VecResult::of(pn::py_acos(d(0)));
+        if (fn == "py_isclose") return VecResult::of_int(pn::py_isclose(d(0), d(1), d(2), d(3)) ? 1 : 0);
         if (fn == "py_div") return VecResult::of(pn::py_div(d(0), d(1)));
         if (fn == "py_floordiv") return VecResult::of(pn::py_floordiv(d(0), d(1)));
         if (fn == "py_mod") return VecResult::of(pn::py_mod(d(0), d(1)));
@@ -111,6 +117,8 @@ inline VecResult vec_call(const std::string& fn, const nlohmann::json& line) {
     }
     if (fn == "libm_exp") return VecResult::of(libm_variant_call(line, kc_exp_sse2, kc_exp_fma));
     if (fn == "libm_log") return VecResult::of(libm_variant_call(line, kc_log_sse2, kc_log_fma));
+    if (fn == "libm_tan") return VecResult::of(libm_variant_call(line, kc_tan_sse2, kc_tan_fma));     // plan 3 NU.8 (the fma twins: NU.10, NU.11)
+    if (fn == "libm_acos") return VecResult::of(libm_variant_call(line, kc_acos_sse2, kc_acos_fma));
     throw std::runtime_error("no entry for fn '" + fn + "' in the dispatch table of p1util.h");
 }
 
@@ -120,6 +128,24 @@ inline void vec_fail(const std::string& path, size_t lineno, const std::string& 
 }
 
 }  // namespace p1
+
+// The fma and sse2 outputs of each input of a libm_* vector file (plan 3 NU.10; contract Changes 123), keyed by the dump of the line's "in"
+// field. False when the file is missing (the caller skips); a pair whose fma or sse2 is empty lacks that line.
+struct VariantPair { nlohmann::json in; std::string fma, sse2; };
+
+inline bool group_variants(const std::string& relpath, std::map<std::string, VariantPair>& out) {
+    std::ifstream in(kct::vector_dir() + "/" + relpath);
+    if (!in) return false;
+    std::string text;
+    while (std::getline(in, text)) {
+        if (text.empty() || text[0] == '#') continue;
+        nlohmann::json line = nlohmann::json::parse(text);
+        VariantPair& p = out[line.at("in").dump()];
+        p.in = line.at("in");
+        (line.at("variant").get<std::string>() == "fma" ? p.fma : p.sse2) = line.at("out").get<std::string>();
+    }
+    return true;
+}
 
 inline size_t run_vector_file(const std::string& relpath, const std::string& variant = "") {
     const std::string path = kct::vector_dir() + "/" + relpath;
