@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ConfigFileObject (contract 4.8, 4.9, configfile.py:466-536): the registry object "configfile". The constructor registers SAVE_CONFIG; the object owns the access
 // tracker and the deprecation log that every Config of the root shares. read_main_config builds the raw config of the status; check_unused_options
-// (klippy.py:127) builds the settings list the writer of chan_cfg.cpp serializes; get_status assembles the status dict (contract 4.9).
+// (klippy.py:127) builds the settings list the writer of chan_cfg.cpp serializes; get_status assembles the status dict (contract 4.9); set and remove_section keep the
+// pending state of ConfigAutoSave over the autosave block alone (D12, configfile.py:317-343).
 #include <ph/kc/configfile.h>
 #include "ph/cfg/diag.h"
 #include "ph/cfg/pyrules.h"
+#include "ph/gcode_rt/py_num.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/printer.h>
+#include <algorithm>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,6 +26,8 @@ ConfigFileObject::ConfigFileObject(Printer& printer, std::shared_ptr<const ph::c
     printer.gcode().register_command("SAVE_CONFIG", lbl::ConfigAutoSaveCmdSAVECONFIG,
                                      [](ph::gc::GCodeCommand&) -> ph::gc::Step { throw NotPortedError("ConfigAutoSave.cmd_SAVE_CONFIG", 4); },
                                      false, std::string("Overwrite config file and restart"));
+    // ConfigAutoSave.fileconfig (configfile.py:310): the autosave block alone; only its section names are kept
+    for (const ph::cfg::SectionRec& s : loaded_->autosave->sections()) save_sections_.emplace_back(loaded_->autosave->name_of(s));
 }
 
 Config ConfigFileObject::read_main_config() {
@@ -122,19 +128,70 @@ StatusVal ConfigFileObject::get_status(double) {
     StatusVal st = StatusVal::dict();
     st.set("config", config_status_);
     st.set("warnings", std::move(warnings));
-    st.set("save_config_pending", StatusVal::boolean(false));   // W.10 keeps the pending state
-    st.set("save_config_pending_items", StatusVal::dict());
+    // ConfigAutoSave.get_status (:314-316): save_config_pending, then status_save_pending (a None section stays None)
+    StatusVal pending = StatusVal::dict();
+    for (const auto& p : pending_) {
+        if (!p.second) {
+            pending.set(p.first, StatusVal::none());
+            continue;
+        }
+        StatusVal opts = StatusVal::dict();
+        for (const auto& o : *p.second) opts.set(o.first, StatusVal::str(o.second));
+        pending.set(p.first, std::move(opts));
+    }
+    st.set("save_config_pending", StatusVal::boolean(save_pending_));
+    st.set("save_config_pending_items", std::move(pending));
     st.set("settings", std::move(settings));
     return st;
 }
 
+namespace {
+// the entry keyed `section` (a section of the pending items, or an option of one section), or end()
+template <class V> auto find_pending(V& pending, const std::string& section) {
+    return std::find_if(pending.begin(), pending.end(), [&](const auto& p) { return p.first == section; });
+}
+}  // namespace
+
 // configfile.py:317-330
-void ConfigFileObject::set(const std::string&, const std::string&, const PyVal&) { throw NotPortedError("ConfigFileObject.set", 3); }
+void ConfigFileObject::set(const std::string& section, const std::string& option, const PyVal& value) {
+    std::string svalue;   // str(value)
+    switch (value.kind) {
+    case PyVal::Kind::None: svalue = "None"; break;
+    case PyVal::Kind::Bool: svalue = value.b ? "True" : "False"; break;
+    case PyVal::Kind::Int: svalue = std::to_string(value.i); break;
+    case PyVal::Kind::Float: svalue = ph::gc::py_float_repr(value.f); break;
+    case PyVal::Kind::Str: svalue = value.s; break;
+    case PyVal::Kind::Tuple: throw std::logic_error("ConfigFileObject::set: tuple value");
+    }
+    // fileconfig.has_section / add_section (case-sensitive); fileconfig.set itself is not mirrored (SAVE_CONFIG is plan 4's)
+    if (std::find(save_sections_.begin(), save_sections_.end(), section) == save_sections_.end()) save_sections_.push_back(section);
+    // a missing or None section becomes a new Dict (a dict key keeps its place when reassigned), then pending[section][option] = svalue
+    auto it = find_pending(pending_, section);
+    if (it == pending_.end()) it = pending_.emplace(pending_.end(), section, std::nullopt);
+    if (!it->second) it->second.emplace();
+    auto& opts = *it->second;
+    auto o = find_pending(opts, option);
+    if (o == opts.end()) opts.emplace_back(option, std::move(svalue));
+    else o->second = std::move(svalue);
+    save_pending_ = true;
+}
 
 // configfile.py:331-343
-void ConfigFileObject::remove_section(const std::string&) { throw NotPortedError("ConfigFileObject.remove_section", 3); }
+void ConfigFileObject::remove_section(const std::string& section) {
+    auto s = std::find(save_sections_.begin(), save_sections_.end(), section);
+    auto it = find_pending(pending_, section);
+    if (s != save_sections_.end()) {   // fileconfig.has_section: remove it, pending[section] = None
+        save_sections_.erase(s);
+        if (it == pending_.end()) pending_.emplace_back(section, std::nullopt);
+        else it->second.reset();
+        save_pending_ = true;
+    } else if (it != pending_.end() && it->second) {   // a pending Dict section that fileconfig lacks: dropped
+        pending_.erase(it);
+        save_pending_ = true;
+    }
+}
 
-// the attribute ConfigAutoSave.save_config_pending (configfile.py:250, 329, 337)
-bool ConfigFileObject::save_config_pending() const { throw NotPortedError("ConfigFileObject.save_config_pending", 3); }
+// the attribute ConfigAutoSave.save_config_pending (configfile.py:249, 329, 337, 343)
+bool ConfigFileObject::save_config_pending() const { return save_pending_; }
 
 }  // namespace ph::kc
