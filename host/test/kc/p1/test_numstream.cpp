@@ -257,3 +257,12 @@ KC_TEST(numstream_recorded_sse2) {
     try { recorded_lines(empty, o2, "none"); } catch (const std::runtime_error&) { thrown2 = true; }
     CHECK(thrown2);
 }
+
+KC_TEST(numstream_recorded_int_sqrt_angle) {   // int(10.5), int(-7), int(-3.0), sqrt(4), sqrt(-1) = canonical NaN, degrees(pi) = 180.0, radians(180.0) = pi
+    std::ifstream f(kct::vector_dir() + "/num/recorded_fixture_ext.jsonl");  std::ostringstream out;  recorded_lines(f, out);
+    KC_CHECK_EQ(out.str(), std::string("000000000000000a\nfffffffffffffff9\nfffffffffffffffd\n4000000000000000\n7ff8000000000000\n4066800000000000\n400921fb54442d18\n"));
+    for (const char* bad : {"{\"site\":\"t:1\",\"fn\":\"int\",\"x\":\"inf\"}\n", "{\"site\":\"t:1\",\"fn\":\"int\",\"x\":\"0x1.0000000000000p+63\"}\n", "{\"site\":\"t:1\",\"fn\":\"nosuch\",\"x\":1}\n"}) {
+        std::istringstream is(bad);  std::ostringstream o;  bool thrown = false;
+        try { recorded_lines(is, o); } catch (const std::runtime_error&) { thrown = true; }
+        CHECK(thrown); }
+}

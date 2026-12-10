@@ -20,7 +20,7 @@
 G1_UNITS="pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ sha256_ numstream_"
 G1_VEC_SECTIONS="libm pynum sum round vlq cmd"
 G1_LIBM_FNS="pow exp log pow2"
-G1_REC_KINDS="pow2 pow3 sum round log exp mathpow"
+G1_REC_KINDS="pow2 pow3 sum round log exp mathpow int sqrt radians"
 declare -gA G1_Q=()   # job class -> names of the jobs started in it (the pool limit counts those that have no .rc file yet)
 
 # ------------------------------------------------------------------------------------------------------------------------ helpers

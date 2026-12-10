@@ -35,7 +35,7 @@ py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(
 py_mod_i. Plan 3 task NU.1 adds py_degrees and py_radians (math.degrees and math.radians over the edge set plus pi, -pi, pi/2, 90, 180, 360, 1e308
 and -1e308, then the random set). Task NU.2 adds py_isclose (math.isclose as 0 or 1 over pairs of the edge set, twelve tolerance pairs including
 NaN and negative ones, and near-equal random pairs). The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
-contract 4.7) in the manifest: --update hashes the file as it is, --check verifies the hash; it is never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
+contract 4.7) and recorded_fixture_ext.jsonl (plan 3 task NU.3, the kinds int, sqrt, degrees, radians) in the manifest: --update hashes the files as they are, --check verifies the hashes; they are never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
 kind is compared.
@@ -651,13 +651,14 @@ def section_pynum():
         "py_isclose": file_isclose(),
     }
     out = {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
-    # the hand-written recorded-input fixture (task P1.6) is never regenerated: it joins the section only so that --update hashes it and
-    # --check verifies the hash
-    fixture = VEC_DIR / "num" / "recorded_fixture.jsonl"
-    if not fixture.exists():
-        sys.stderr.write(f"gen_vectors: {fixture} is missing (it is hand-written and committed)\n")
-        sys.exit(3)
-    out["num/recorded_fixture.jsonl"] = fixture.read_bytes()
+    # the hand-written recorded-input fixtures (task P1.6; plan 3 NU.3 for the kinds int, sqrt, degrees, radians) are never regenerated: they
+    # join the section only so that --update hashes them and --check verifies the hashes
+    for name in ("recorded_fixture.jsonl", "recorded_fixture_ext.jsonl"):
+        fixture = VEC_DIR / "num" / name
+        if not fixture.exists():
+            sys.stderr.write(f"gen_vectors: {fixture} is missing (it is hand-written and committed)\n")
+            sys.exit(3)
+        out[f"num/{name}"] = fixture.read_bytes()
     return out
 
 

@@ -28,7 +28,9 @@ OverflowError of pow2 or pow3 as ffffffffffffffff), CPython for pow2 pow3 sum ro
 mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK. --variant sse2
 runs the three libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
 CPython's own pow, sum and round cannot be switched to another libm variant; the default is fma (contract 4.7 V3 checks log, exp and mathpow in
-both variants).
+both variants). Plan 3 (num, NU.3) adds the kinds int, sqrt, degrees and radians, whose x is a hex-float string or a JSON integer (variants.py
+_enc): int prints the two's-complement int64 of int(x), and a result outside int64, a NaN or an infinity exits 3; sqrt prints math.sqrt(x) and,
+where it raises ValueError, the canonical NaN; degrees and radians print math.degrees(x) and math.radians(x).
 
 hexfloat writes the SHA-256 (64 lowercase hex digits and a newline) of the text "<x.hex()>\\n" of N consecutive D3 draws (xorshift64* from SEED, the
 distribution of kc_num_stream: the bits of the next output, skipped when nan or inf) to FILE, creating its directory. It is the CPython side of the
@@ -255,6 +257,15 @@ def canon16(bits):
     return "%016x" % bits
 
 
+def rec_x(x):
+    """The x of an int, sqrt, degrees or radians record (variants.py _enc): a hex-float string as a float, a JSON integer as it is."""
+    if isinstance(x, str):
+        return float.fromhex(x)
+    if isinstance(x, int) and not isinstance(x, bool):
+        return x
+    raise TypeError("x must be a hex-float string or a JSON integer")
+
+
 def cmd_recorded(a):
     need_python()
     if "KC_WORK" not in os.environ:
@@ -293,6 +304,20 @@ def cmd_recorded(a):
                 ref_in["pow"].append(j["x"] + " " + third.hex())
                 ref_at["pow"].append(len(out))
                 out.append(None)
+            elif fn == "int":
+                v = int(rec_x(j["x"]))
+                if not -(1 << 63) <= v < (1 << 63):
+                    raise ValueError("int: result outside int64")
+                out.append("%016x" % (v & M64))
+            elif fn == "sqrt":
+                try:
+                    r = math.sqrt(rec_x(j["x"]))
+                except ValueError:
+                    r = math.nan
+                out.append(canon16(struct.unpack("<Q", pack_d(r))[0]))
+            elif fn in ("degrees", "radians"):
+                r = (math.degrees if fn == "degrees" else math.radians)(rec_x(j["x"]))
+                out.append(canon16(struct.unpack("<Q", pack_d(r))[0]))
             else:
                 raise ValueError("unknown kind " + repr(fn))
         except (KeyError, ValueError, TypeError, OverflowError, json.JSONDecodeError) as e:

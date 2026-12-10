@@ -13,6 +13,9 @@
 // pow3 overflows like pow2). log, exp and mathpow print the libm result of the chosen variant (fma, the default, is what glibc returns on an FMA CPU; sse2
 // takes only these three kinds) also where CPython would raise:
 // the C++ side calls py_log / py_exp / py_math_pow first and falls back to the raw libm function when they throw PyError.
+// Plan 3 (num, NU.3) adds four kinds whose x is a hex-float string or a JSON integer: int prints the two's-complement int64 of int(x) (a JSON
+// integer as itself, a string through py_int), and a value outside int64, a NaN or an infinity is an error (gen_streams.py exits 3); sqrt prints
+// py_sqrt(x) and, where CPython raises, the NaN of the raw square root; degrees and radians print py_degrees(x) and py_radians(x). sse2 refuses them.
 #pragma once
 #include <ph/kc/kc_libm.h>
 #include <ph/kc/pynum.h>
@@ -195,6 +198,15 @@ inline uint64_t fma_mismatches(uint64_t n, uint64_t seed = 1) {
     return bad;
 }
 
+// the x of a V3 record of the kinds int, sqrt, degrees and radians (variants.py _enc): a JSON integer converted to a real number, or a hex-float
+// string; anything else is an error
+inline double rec_x(const nlohmann::json& x) {
+    if (x.is_number_unsigned()) return static_cast<double>(x.get<uint64_t>());
+    if (x.is_number_integer()) return static_cast<double>(x.get<int64_t>());
+    if (x.is_string()) return parse_hex(x.get<std::string>());
+    throw std::runtime_error("x must be a hex-float string or a JSON integer");
+}
+
 // V3: one 16-hex-digit line per input line of `in` (blank lines and lines starting with '#' are skipped), written to `out`. Throws
 // std::runtime_error for an unknown kind, a malformed line or a pynum error the rules above do not cover.
 inline void recorded_lines(std::istream& in, std::ostream& out, const std::string& variant = "fma") {
@@ -244,6 +256,26 @@ inline void recorded_lines(std::istream& in, std::ostream& out, const std::strin
             } else if (fn == "mathpow") {   // math.pow(x, 1/3)
                 const double x = parse_hex(j.at("x").get<std::string>());
                 try { bits = canon_bits(pn::py_math_pow(x, third)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_pow_sse2(x, third) : kc_pow_fma(x, third)); }
+            } else if (fn == "int") {   // int(x): a JSON integer prints as itself; a value outside int64, a NaN or an infinity is an error
+                const nlohmann::json& x = j.at("x");
+                int64_t v;
+                if (x.is_number_unsigned()) {
+                    const uint64_t u = x.get<uint64_t>();
+                    if (u > static_cast<uint64_t>(INT64_MAX)) throw std::runtime_error("int: result outside int64");
+                    v = static_cast<int64_t>(u);
+                } else if (x.is_number_integer()) {
+                    v = x.get<int64_t>();
+                } else {
+                    v = pn::py_int(rec_x(x));
+                }
+                bits = static_cast<uint64_t>(v);
+            } else if (fn == "sqrt") {
+                const double x = rec_x(j.at("x"));
+                try { bits = canon_bits(pn::py_sqrt(x)); } catch (const pn::PyError&) { bits = canon_bits(std::sqrt(x)); }
+            } else if (fn == "degrees") {
+                bits = canon_bits(pn::py_degrees(rec_x(j.at("x"))));
+            } else if (fn == "radians") {
+                bits = canon_bits(pn::py_radians(rec_x(j.at("x"))));
             } else {
                 throw std::runtime_error("unknown kind '" + fn + "'");
             }
