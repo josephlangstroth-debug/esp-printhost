@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-267, 366-372, 501-580, constructor path only. The endstop wrapper, the command helper, the offsets
-// helper, the session helper and the homing helper (the pin chip `probe`) are built in Klipper's order; every command body and every event handler runs after the
-// cut and is a shell (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// PrinterProbe (contract 6.2, N.6): extras/probe.py:38-62, 176-309, 360-372, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
+// helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
+// (H.5, probe_session.cpp); the other command bodies and event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
+// through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <ph/kc/chips.h>
 #include <ph/kc/config.h>
@@ -13,6 +15,7 @@
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/units/stepper.h>
+#include "ph/gcode_rt/command.h"
 #include "stepper_impl.h"
 
 namespace ph::kc {
@@ -37,6 +40,9 @@ public:
     bool stow_on_each_sample() const { return stow_on_each_sample_; }
     const std::string& activate_gcode() const { return activate_gcode_; }       // the template text of the option
     const std::string& deactivate_gcode() const { return deactivate_gcode_; }
+    enum class Multi { Off, First, On };                   // probe.py:522-523: the multi probes state, the Python strings 'OFF', 'FIRST', 'ON'
+    void multi_probe_begin();                              // probe.py:538-541: nothing when stow_on_each_sample, otherwise Multi::First
+    void multi_probe_end();                                // probe.py:542-546: nothing when stow_on_each_sample, otherwise _raise_probe() and Multi::Off
 
 private:
     double position_endstop_;
@@ -44,6 +50,9 @@ private:
     std::string activate_gcode_;
     std::string deactivate_gcode_;
     std::shared_ptr<PinObject> mcu_endstop_;               // an McuEndstop
+    Multi multi_ = Multi::Off;
+
+    void _raise_probe();                                   // probe.py:524-530: a NotPortedError of plan 3 until H.12
 };
 
 // K/extras/probe.py:17-30: the mean of each of the three coordinates ("average", any method other than "median"), or the median by z (a stable sort on index 2;
@@ -70,7 +79,8 @@ struct ProbeOffsetsHelper {
 // K/extras/probe.py:176-222: homing via probe:z_virtual_endstop. It is the pin chip named `probe`.
 class HomingViaProbeHelper : public PinChip {
 public:
-    // register_chip("probe", this) with the pins object, then the six event handlers of the helper (all shells of plan 3 except the identify handler of N.8)
+    // register_chip("probe", this) with the pins object, then the six event handlers of the helper (the identify handler of N.8 and the command_error handler
+    // of H.5 are real, the other four are shells of plan 3)
     HomingViaProbeHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe);
     HomingViaProbeHelper(const HomingViaProbeHelper&) = delete;     // the chip registry keeps its address
     HomingViaProbeHelper& operator=(const HomingViaProbeHelper&) = delete;
@@ -79,18 +89,41 @@ public:
 
 private:
     std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;
+    bool multi_probe_pending_ = false;      // probe.py:180
+
+    void _handle_command_error();           // probe.py:217-222
 };
 
-// K/extras/probe.py:232-267
+// K/extras/probe.py:290-309: the dict get_probe_params returns, one member per key
+struct ProbeParams {
+    double probe_speed, lift_speed;
+    int samples;
+    double sample_retract_dist, samples_tolerance;
+    int samples_tolerance_retries;
+    std::string samples_result;
+};
+
+// K/extras/probe.py:232-365
 class ProbeSessionHelper {
 public:
-    // z_position (untracked read of stepper_z.position_min or printer.minimum_z_position), the homing helper, the sampling options, the command_error handler
+    // the dummy command, z_position (untracked read of stepper_z.position_min or printer.minimum_z_position), the homing helper, the sampling options, the
+    // command_error handler
     ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe);
     ProbeSessionHelper(const ProbeSessionHelper&) = delete;
     ProbeSessionHelper& operator=(const ProbeSessionHelper&) = delete;
     double z_position() const { return z_position_; }
+    // probe.py:290-309: the parameters of gcmd over the configured values; null stands for the dummy command (a command with no parameters)
+    ProbeParams get_probe_params(const ph::gc::GCodeCommand* gcmd = nullptr) const;
+    ProbeSessionHelper& start_probe_session(const ph::gc::GCodeCommand& gcmd);   // probe.py:277-283
+    void end_probe_session();                                                    // probe.py:284-289
+    std::vector<std::vector<double>> pull_probed_results();                      // probe.py:360-363: the results, and the list is emptied
+    bool multi_probe_pending() const { return multi_probe_pending_; }
+    const std::vector<std::vector<double>>& results() const { return results_; }
+    void push_result_for_test(std::vector<double> epos) { results_.push_back(std::move(epos)); }   // a testing seam (contract Changes 48): run_probe's append (:358)
 
 private:
+    std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;
+    ph::gc::GCodeCommand dummy_gcode_cmd_;  // probe.py:236-237: a command with no parameters, as create_gcode_command("", "", {}) makes it
     double z_position_;
     HomingViaProbeHelper homing_helper_;    // declared after z_position_: its constructor runs after that read (probe.py:239-248)
     double speed_;
@@ -100,6 +133,11 @@ private:
     std::string samples_result_;            // "median" or "average"
     double samples_tolerance_;
     int samples_retries_;
+    bool multi_probe_pending_ = false;      // probe.py:263-264: the session state
+    std::vector<std::vector<double>> results_;
+
+    void _handle_command_error();                    // probe.py:268-273
+    [[noreturn]] void _probe_state_error() const;    // probe.py:274-276
 };
 
 // K/extras/probe.py:562-569
@@ -111,10 +149,13 @@ public:
     bool has_get_status() const override { return true; }
     StatusVal get_status(double eventtime) override;   // probe.py:574-575: the command helper's
     std::vector<double> get_offsets() const;         // probe.py:572-573: x_offset, y_offset, z_offset of the offsets helper (:371-372)
+    ProbeParams get_probe_params(const ph::gc::GCodeCommand* gcmd = nullptr) const;   // probe.py:570-571: the session helper's
+    ProbeSessionHelper& start_probe_session(const ph::gc::GCodeCommand& gcmd);        // probe.py:576-577: the session helper's
     ProbeCommandHelper& cmd_helper() { return cmd_helper_; }
     const std::shared_ptr<ProbeEndstopWrapper>& mcu_probe() const { return mcu_probe_; }
     const ProbeOffsetsHelper& probe_offsets() const { return probe_offsets_; }
     const ProbeSessionHelper& probe_session() const { return probe_session_; }
+    ProbeSessionHelper& session() { return probe_session_; }
 
 private:
     std::shared_ptr<ProbeEndstopWrapper> mcu_probe_;   // the members are in the order of probe.py:564-569

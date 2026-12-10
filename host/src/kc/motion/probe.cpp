@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +37,13 @@ double read_z_position(Config& config) {
     }
     Config pconfig = config.getsection("printer");
     return as_real(pconfig.getfloat("minimum_z_position", Dflt(PyVal::real(0.)), {}, {}, {}, {}, false));
+}
+
+// K/extras/probe.py:236-237: gcode.create_gcode_command("", "", {}), a command with no parameters, need_ack false, its responses into the dispatcher
+// (gcode.py:233-234). The same object is built here because GCodeDispatch::create_gcode_command is run's body (a stub in this tree until HO-A) and the session
+// helper is built in the config phase.
+ph::gc::GCodeCommand make_dummy_gcode_cmd(GCodeDispatch& gcode) {
+    return ph::gc::GCodeCommand("", "", ph::gc::ParamMap(), false, [&gcode](const std::string& text) { gcode.respond_raw(text); });
 }
 
 }  // namespace
@@ -93,6 +101,22 @@ double ProbeEndstopWrapper::home_wait(double) { throw NotPortedError("ProbeEndst
 
 int ProbeEndstopWrapper::query_endstop(double) { throw NotPortedError("ProbeEndstopWrapper.query_endstop", 3); }
 
+// K/extras/probe.py:524-530: H.12 gives it its body
+void ProbeEndstopWrapper::_raise_probe() { throw NotPortedError("ProbeEndstopWrapper._raise_probe", 3); }
+
+// K/extras/probe.py:538-541
+void ProbeEndstopWrapper::multi_probe_begin() {
+    if (stow_on_each_sample_) return;
+    multi_ = Multi::First;
+}
+
+// K/extras/probe.py:542-546
+void ProbeEndstopWrapper::multi_probe_end() {
+    if (stow_on_each_sample_) return;
+    _raise_probe();
+    multi_ = Multi::Off;
+}
+
 McuEndstop& ProbeEndstopWrapper::mcu_endstop() { return static_cast<McuEndstop&>(*mcu_endstop_); }
 
 // K/extras/probe.py:38-62: the bodies run after the cut
@@ -143,8 +167,20 @@ HomingViaProbeHelper::HomingViaProbeHelper(Config& config, std::shared_ptr<Probe
                                    motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsBegin, 3));
     printer.register_event_handler("homing:home_rails_end", lbl::HomingViaProbeHelperHandleHomeRailsEnd,
                                    motion_shell_event(lbl::HomingViaProbeHelperHandleHomeRailsEnd, 3));
-    printer.register_event_handler("gcode:command_error", lbl::HomingViaProbeHelperHandleCommandError,
-                                   motion_shell_event(lbl::HomingViaProbeHelperHandleCommandError, 3));
+    printer.register_event_handler("gcode:command_error", lbl::HomingViaProbeHelperHandleCommandError, [this](const EventArgs&) { _handle_command_error(); });
+}
+
+// K/extras/probe.py:217-222: a failure of multi_probe_end is swallowed (the Python logs it under a bare except)
+void HomingViaProbeHelper::_handle_command_error() {
+    if (multi_probe_pending_) {
+        multi_probe_pending_ = false;
+        try {
+            mcu_probe_->multi_probe_end();
+        } catch (const NotPortedError&) {   // D10: a shell is not the bare except, it fails loudly (contract 4.4)
+            throw;
+        } catch (const std::exception&) {   // "Homing multi-probe end"
+        }
+    }
 }
 
 // K/extras/probe.py:224-229
@@ -154,9 +190,12 @@ std::shared_ptr<PinObject> HomingViaProbeHelper::setup_pin(const std::string& pi
     return mcu_probe_;
 }
 
-// K/extras/probe.py:233-266
+// K/extras/probe.py:233-267
 ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe)
-    : z_position_(read_z_position(config)), homing_helper_(config, std::move(mcu_probe)) {
+    : mcu_probe_(mcu_probe),
+      dummy_gcode_cmd_(make_dummy_gcode_cmd(config.get_printer().gcode())),
+      z_position_(read_z_position(config)),
+      homing_helper_(config, std::move(mcu_probe)) {
     // configurable probing speeds
     speed_ = as_real(config.getfloat("speed", Dflt(PyVal::real(5.0)), {}, {}, PyNum::real(0.)));
     lift_speed_ = as_real(config.getfloat("lift_speed", Dflt(PyVal::real(speed_)), {}, {}, PyNum::real(0.)));
@@ -169,18 +208,24 @@ ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEnds
     samples_retries_ = static_cast<int>(as_int(config.getint("samples_tolerance_retries", Dflt(PyVal::integer(0)), PyNum::integer(0))));
     // register event handlers
     config.get_printer().register_event_handler("gcode:command_error", lbl::ProbeSessionHelperHandleCommandError,
-                                                motion_shell_event(lbl::ProbeSessionHelperHandleCommandError, 3));
+                                                [this](const EventArgs&) { _handle_command_error(); });
 }
 
 // K/extras/probe.py:563-569
 PrinterProbe::PrinterProbe(Config& config)
     : mcu_probe_(std::make_shared<ProbeEndstopWrapper>(config)), cmd_helper_(config), probe_offsets_(config), probe_session_(config, mcu_probe_) {}
 
+// K/extras/probe.py:570-571
+ProbeParams PrinterProbe::get_probe_params(const ph::gc::GCodeCommand* gcmd) const { return probe_session_.get_probe_params(gcmd); }
+
 // K/extras/probe.py:572-573
 std::vector<double> PrinterProbe::get_offsets() const { return {probe_offsets_.x_offset, probe_offsets_.y_offset, probe_offsets_.z_offset}; }
 
 // K/extras/probe.py:574-575
 StatusVal PrinterProbe::get_status(double eventtime) { return cmd_helper_.get_status(eventtime); }
+
+// K/extras/probe.py:576-577
+ProbeSessionHelper& PrinterProbe::start_probe_session(const ph::gc::GCodeCommand& gcmd) { return probe_session_.start_probe_session(gcmd); }
 
 // K/extras/probe.py:579-580
 ModulePtr probe_load_config(Printer&, Config& config) { return std::make_shared<PrinterProbe>(config); }

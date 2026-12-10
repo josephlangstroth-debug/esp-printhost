@@ -96,7 +96,6 @@ KC_TEST(motion_probe_constructor_rows_and_oids) {   // F2a 4.6 listing T#3590-36
   // every command body and every handler is a shell of plan 3, except the identify handler (real since N.8: it looks the toolhead up, and this fixture has none)
   KC_CHECK_EQ(what_of([&] { f.printer->send_event("klippy:mcu_identify"); }), std::string("Unknown config object 'toolhead'"));
   KC_CHECK_EQ(what_of([&] { f.printer->send_event("homing:home_rails_begin"); }), std::string("HomingViaProbeHelper._handle_home_rails_begin: plan 3"));
-  KC_CHECK_EQ(what_of([&] { f.printer->send_event("gcode:command_error"); }), std::string("HomingViaProbeHelper._handle_command_error: plan 3"));
   // the endstop took oid 0, its trsync oid 1 and queue 1 (F2a 4.7: endstop first, then the trsync)
   KC_CHECK_EQ(f.mcu().create_oid(), 2);
   KC_CHECK_EQ(f.mcu().alloc_command_queue(), (uint32_t)2);
