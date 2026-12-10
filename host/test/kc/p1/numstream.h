@@ -14,11 +14,13 @@
 //
 // V3 (recorded inputs): one output line per input line, the 16 lowercase hex digits of the result's bit pattern (same NaN and overflow rules,
 // pow3 overflows like pow2). log, exp and mathpow print the libm result of the chosen variant (fma, the default, is what glibc returns on an FMA CPU; sse2
-// takes only these three kinds) also where CPython would raise:
+// takes only these three kinds and the tan and acos of NU.12) also where CPython would raise:
 // the C++ side calls py_log / py_exp / py_math_pow first and falls back to the raw libm function when they throw PyError.
 // Plan 3 (num, NU.3) adds four kinds whose x is a hex-float string or a JSON integer: int prints the two's-complement int64 of int(x) (a JSON
 // integer as itself, a string through py_int), and a value outside int64, a NaN or an infinity is an error (gen_streams.py exits 3); sqrt prints
 // py_sqrt(x) and, where CPython raises, the NaN of the raw square root; degrees and radians print py_degrees(x) and py_radians(x). sse2 refuses them.
+// Plan 3 (num, NU.12) adds tan and acos (x as for int): py_tan(x) and py_acos(x) with the libm of the variant and, where CPython raises (tan of an
+// infinity, acos outside [-1, 1]), the raw kc_tan_<variant> or kc_acos_<variant> value, as log does; sse2 takes them too (the five libm kinds).
 #pragma once
 #include <ph/kc/kc_libm.h>
 #include <ph/kc/pynum.h>
@@ -238,7 +240,7 @@ inline void recorded_lines(std::istream& in, std::ostream& out, const std::strin
     namespace pn = ph::kc::pynum;
     ConfigGuard guard;
     if (variant != "fma" && variant != "sse2") throw std::runtime_error("recorded: variant must be fma or sse2");
-    const bool sse2 = variant == "sse2";   // sse2 runs only log, exp and mathpow (CPython has no sse2 pow, sum or round)
+    const bool sse2 = variant == "sse2";   // sse2 runs only the libm kinds log, exp, mathpow, tan and acos (CPython has no sse2 pow, sum or round)
     pn::config().libm = sse2 ? pn::LibmVariant::Sse2 : pn::LibmVariant::Fma;
     pn::config().sum = pn::SumMode::Neumaier312;
     pn::config().pow2_exact = true;
@@ -253,8 +255,8 @@ inline void recorded_lines(std::istream& in, std::ostream& out, const std::strin
         try {
             const nlohmann::json j = nlohmann::json::parse(text);
             const std::string fn = j.at("fn").get<std::string>();
-            if (sse2 && fn != "log" && fn != "exp" && fn != "mathpow")
-                throw std::runtime_error("variant sse2 takes only log, exp and mathpow lines, not '" + fn + "'");
+            if (sse2 && fn != "log" && fn != "exp" && fn != "mathpow" && fn != "tan" && fn != "acos")
+                throw std::runtime_error("variant sse2 takes only log, exp, mathpow, tan and acos lines, not '" + fn + "'");
             uint64_t bits;
             if (fn == "pow2") {
                 bits = pow2_bits(parse_hex(j.at("x").get<std::string>()));
@@ -297,6 +299,12 @@ inline void recorded_lines(std::istream& in, std::ostream& out, const std::strin
             } else if (fn == "sqrt") {
                 const double x = rec_x(j.at("x"));
                 try { bits = canon_bits(pn::py_sqrt(x)); } catch (const pn::PyError&) { bits = canon_bits(std::sqrt(x)); }
+            } else if (fn == "tan") {   // plan 3 NU.12: py_tan, the raw kc_tan_<variant> value where CPython raises (an infinity)
+                const double x = rec_x(j.at("x"));
+                try { bits = canon_bits(pn::py_tan(x)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_tan_sse2(x) : kc_tan_fma(x)); }
+            } else if (fn == "acos") {   // py_acos, the raw kc_acos_<variant> value where CPython raises (outside [-1, 1])
+                const double x = rec_x(j.at("x"));
+                try { bits = canon_bits(pn::py_acos(x)); } catch (const pn::PyError&) { bits = canon_bits(sse2 ? kc_acos_sse2(x) : kc_acos_fma(x)); }
             } else if (fn == "degrees") {
                 bits = canon_bits(pn::py_degrees(rec_x(j.at("x"))));
             } else if (fn == "radians") {

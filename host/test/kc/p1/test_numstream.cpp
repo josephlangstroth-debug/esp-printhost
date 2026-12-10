@@ -317,3 +317,24 @@ KC_TEST(pynum_trig_stream_reference_hashes) {
             KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
     }
 }
+
+KC_TEST(pynum_trig_recorded) {
+    // plan 3 NU.12: the recorded kinds tan and acos print py_tan(x) and py_acos(x) with the libm of the variant and, where CPython raises (tan of an
+    // infinity, acos outside [-1, 1]), the raw kc_<fn>_<variant> value, here the canonical NaN (as log); both variants take them, fma is the default
+    const std::string in =
+        "{\"site\":\"t:1\",\"fn\":\"tan\",\"x\":\"0x0.0p+0\"}\n"
+        "{\"site\":\"t:2\",\"fn\":\"tan\",\"x\":\"inf\"}\n"
+        "{\"site\":\"t:3\",\"fn\":\"acos\",\"x\":\"0x1.0p+0\"}\n"
+        "{\"site\":\"t:4\",\"fn\":\"acos\",\"x\":\"0x1.0p+1\"}\n"
+        "{\"site\":\"t:5\",\"fn\":\"tan\",\"x\":\"0x1.0p+0\"}\n";
+    auto hex16 = [](double d) { char b[24]; std::snprintf(b, sizeof b, "%016llx\n", static_cast<unsigned long long>(canon_bits(d))); return std::string(b); };
+    const std::string head = "0000000000000000\n7ff8000000000000\n0000000000000000\n7ff8000000000000\n";
+    std::istringstream is_fma(in), is_sse2(in), is_default(in);
+    std::ostringstream o_fma, o_sse2, o_default;
+    recorded_lines(is_fma, o_fma, "fma");
+    recorded_lines(is_sse2, o_sse2, "sse2");
+    recorded_lines(is_default, o_default);
+    KC_CHECK_EQ(o_fma.str(), head + hex16(kc_tan_fma(1.0)));
+    KC_CHECK_EQ(o_sse2.str(), head + hex16(kc_tan_sse2(1.0)));
+    KC_CHECK_EQ(o_default.str(), o_fma.str());
+}

@@ -4,7 +4,7 @@
 //   kc_num_stream --fn pow|exp|log|pow2|tan|acos|sum|round|degrees|radians --variant fma|sse2|none --dist D0..D3 --seed S --n N [--block B=1000000]
 //       prints one "<block-index>\t<count>\t<sha256>" line per block of B results (numstream.h describes the stream)
 //   kc_num_stream --fn fmacheck --n N [--seed S=1]       prints "fmacheck n=<n> mismatches=<m>" (kc_fma against the node's std::fma)
-//   kc_num_stream --recorded <jsonl> [--variant fma|sse2]  one 16-hex-digit result per recorded V3 line (sse2: only log, exp and mathpow lines)
+//   kc_num_stream --recorded <jsonl> [--variant fma|sse2]  one 16-hex-digit result per recorded V3 line (sse2: only log, exp, mathpow, tan and acos lines)
 // Exit 0; 2 usage (also a variant the function does not take: pow exp log pow2 tan acos need fma or sse2, sum round degrees radians need none); 3 an
 // input the stream or the recorded file cannot be evaluated (message on stderr).
 #include "numstream.h"

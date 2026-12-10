@@ -22,7 +22,7 @@ G1_UNITS="pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ sha256_ numstream_"
 G1_VEC_SECTIONS="libm pynum sum round vlq cmd"
 G1_LIBM_FNS="pow exp log pow2 tan acos"   # the fma|sse2 streams of stages 4 and 6 (num NU.9 adds tan and acos)
 G1_PY_FNS="sum round degrees radians"   # the variant-none streams of stage 4 (C++ against CPython shards; num NU.4 adds degrees and radians)
-G1_REC_KINDS="pow2 pow3 sum round log exp mathpow int sqrt radians"
+G1_REC_KINDS="pow2 pow3 sum round log exp mathpow int sqrt radians tan acos degrees"   # num NU.12 adds tan, acos and degrees (all recorded by p12)
 declare -gA G1_Q=()   # job class -> names of the jobs started in it (the pool limit counts those that have no .rc file yet)
 
 # ------------------------------------------------------------------------------------------------------------------------ helpers
@@ -386,18 +386,27 @@ g1_kinds() {
 g1_section() { awk -v n="=== $2 " 'index($0, "=== ") == 1 { on = (index($0, n) == 1); next } on' "$1"; }
 g1_section_rc() { sed -n "s/^=== $2 rc=//p" "$1" | head -n 1; }
 
-# g1_recorded_compare <recorded jsonl> <its log, exp and mathpow lines> "<extra kinds that must have lines>": kc_num_stream --recorded (C++) and
-# gen_streams.py recorded (CPython 3.12.3 and kc_libm_ref in noble) print one line per record, equal under cmp for every kind of the file; the three
-# libm kinds are also checked in the sse2 variant of both (contract 4.7 V3 names both variants). Both paths are relative to the worktree, below host/.
+# g1_recorded_compare <recorded jsonl> <its log, exp and mathpow lines> "<extra kinds that must have lines>" [<its tan and acos lines>]: kc_num_stream
+# --recorded (C++) and gen_streams.py recorded (CPython 3.12.3 and kc_libm_ref in noble) print one line per record, equal under cmp for every kind of
+# the file; the three libm kinds are also checked in the sse2 variant of both (contract 4.7 V3 names both variants), and so are tan and acos when the
+# fourth argument names their file (num NU.12: a third section "=== sse2t rc=" in both jobs and the line "g1 recorded sse2 tan acos n=<m>"). The paths
+# are relative to the worktree, below host/.
 # Every kind of G1_REC_KINDS must have records, whatever the files hold (contract 4.7 V3 checks every kind): the recorded file is produced by the
 # code under test, so a record variant that stops patching a site must not be able to turn that kind into "n=0 [ok]" (final review I2). The extra
 # kinds of the third argument (the kinds that W1 recorded, which the caller derives) are required on top of the list and are compared like the rest.
 g1_recorded_compare() {
-	local rec=$1 libm=$2 extra=$3 crun nrun k n m side sec rc nrec kinds
+	local rec=$1 libm=$2 extra=$3 trig=${4:-} crun nrun k n m t side sec secs="fma sse2" rc nrec kinds
 	crun='./kc_num_stream --recorded $HOSTSRC/'"${rec#host/}"' --variant fma > rec.fma 2> rec.err; echo "=== fma rc=$?"; cat rec.fma; '
-	crun+='./kc_num_stream --recorded $HOSTSRC/'"${libm#host/}"' --variant sse2 > rec.sse2 2>> rec.err; echo "=== sse2 rc=$?"; cat rec.sse2; echo "=== err"; cat rec.err'
+	crun+='./kc_num_stream --recorded $HOSTSRC/'"${libm#host/}"' --variant sse2 > rec.sse2 2>> rec.err; echo "=== sse2 rc=$?"; cat rec.sse2; '
 	nrun='python3 host/tools/kc_num/gen_streams.py recorded --in '"$rec"' > $KC_WORK/r.fma 2> $KC_WORK/r.err; echo "=== fma rc=$?"; cat $KC_WORK/r.fma; '
-	nrun+='python3 host/tools/kc_num/gen_streams.py recorded --in '"$libm"' --variant sse2 > $KC_WORK/r.sse2 2>> $KC_WORK/r.err; echo "=== sse2 rc=$?"; cat $KC_WORK/r.sse2; echo "=== err"; cat $KC_WORK/r.err'
+	nrun+='python3 host/tools/kc_num/gen_streams.py recorded --in '"$libm"' --variant sse2 > $KC_WORK/r.sse2 2>> $KC_WORK/r.err; echo "=== sse2 rc=$?"; cat $KC_WORK/r.sse2; '
+	if [ -n "$trig" ]; then
+		secs="$secs sse2t"
+		crun+='./kc_num_stream --recorded $HOSTSRC/'"${trig#host/}"' --variant sse2 > rec.sse2t 2>> rec.err; echo "=== sse2t rc=$?"; cat rec.sse2t; '
+		nrun+='python3 host/tools/kc_num/gen_streams.py recorded --in '"$trig"' --variant sse2 > $KC_WORK/r.sse2t 2>> $KC_WORK/r.err; echo "=== sse2t rc=$?"; cat $KC_WORK/r.sse2t; '
+	fi
+	crun+='echo "=== err"; cat rec.err'
+	nrun+='echo "=== err"; cat $KC_WORK/r.err'
 	g1_spawn cpp 1 rec-cpp g1_jt_on jogewindows "${GP}g1-rec" kc_num_stream "$crun"
 	g1_spawn ref 1 rec-ref kc_noble --name "${GP}g1-rec-ref" --time 20 -- "$nrun"
 	g1_wait_all
@@ -411,7 +420,7 @@ g1_recorded_compare() {
 		echo "g1 recorded [FAIL: a record of $rec has no readable fn]"
 		return 0
 	fi
-	for sec in fma sse2; do
+	for sec in $secs; do
 		for side in cpp ref; do
 			g1_section "$G1D/rec-$side.stdout" "$sec" | grep -E '^[0-9a-f]{16}$' > "$G1D/rec.$side.$sec"
 			rc=$(g1_section_rc "$G1D/rec-$side.stdout" "$sec")
@@ -446,6 +455,15 @@ g1_recorded_compare() {
 	else
 		echo "g1 recorded sse2 log exp mathpow n=$m [FAIL: C++ and kc_libm_ref sse2 outputs differ (cmp) or the line counts are not $m]"
 	fi
+	[ -n "$trig" ] || return 0
+	t=$(g1_kinds "$trig" | wc -l)
+	if [ "$t" -eq 0 ]; then
+		echo "g1 recorded sse2 tan acos n=0 [FAIL: no tan/acos record]"
+	elif [ "$(wc -l < "$G1D/rec.cpp.sse2t")" = "$t" ] && cmp -s "$G1D/rec.cpp.sse2t" "$G1D/rec.ref.sse2t"; then
+		echo "g1 recorded sse2 tan acos n=$t [ok]"
+	else
+		echo "g1 recorded sse2 tan acos n=$t [FAIL: C++ and kc_libm_ref sse2 outputs differ (cmp) or the line counts are not $t]"
+	fi
 }
 
 stage_G1_recorded() {
@@ -458,11 +476,11 @@ stage_G1_recorded() {
 	fi
 	# one record run per committed scenario (every one of the corpus; the W1 run alone does not reach the E, pressure advance, M204, M220, M221 and G92 sites),
 	# written on the cluster below $R; the recorded.jsonl files come back by rsync and are joined in scenario-id order
-	local R=/shared/home/hpc/ratos-esp/kc/work/${GP}g1-rec rc rec=host/test/kc/golden/num/recorded.jsonl libm=host/test/kc/golden/num/recorded_libm.jsonl extra k f cnt
+	local R=/shared/home/hpc/ratos-esp/kc/work/${GP}g1-rec rc rec=host/test/kc/golden/num/recorded.jsonl libm=host/test/kc/golden/num/recorded_libm.jsonl trig=host/test/kc/golden/num/recorded_trig.jsonl extra k f cnt
 	if [ "${DRY:-0}" = 1 ]; then
 		kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$R" --variant record --tag g1rec --jobs 4
 		echo "+ rsync recorded.jsonl of every scenario from $R, cat them in id order into $rec"
-		g1_recorded_compare "$rec" "$libm" ""
+		g1_recorded_compare "$rec" "$libm" "" "$trig"
 		return 0
 	fi
 	kc_run bash host/tools/kc_ref/kc_ref_all.sh host/test/kc/scenarios "$R" --variant record --tag g1rec --jobs 4 > "$G1D/refall.out" 2>&1
@@ -481,11 +499,12 @@ stage_G1_recorded() {
 	fi
 	( export LC_ALL=C; cat "$G1D"/rec/*/recorded.jsonl > "$rec" )
 	grep -E '"fn": *"(log|exp|mathpow)"' "$rec" > "$libm" || : > "$libm"
+	grep -E '"fn": *"(tan|acos)"' "$rec" > "$trig" || : > "$trig"   # num NU.12: the sse2 pass of tan and acos
 	echo "g1 recorded $cnt scenario files, $(wc -l < "$rec") records in $rec [ok]"
 	# every kind of G1_REC_KINDS must have lines (g1_recorded_compare requires that unconditionally); the kinds that W1 recorded are an extra check on top
 	# (P0.10's test), derived from the file under test and therefore never the list that decides which kinds are required
 	extra=$(g1_kinds "$G1D/rec/w1/recorded.jsonl" | awk 'NF && !seen[$0]++' | tr '\n' ' ')
-	g1_recorded_compare "$rec" "$libm" "$extra"
+	g1_recorded_compare "$rec" "$libm" "$extra" "$trig"
 	return 0
 }
 

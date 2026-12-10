@@ -81,6 +81,8 @@ inline VecResult py_call(const std::string& fn, const nlohmann::json& line) {
         if (fn == "py_sqrt") return VecResult::of(pn::py_sqrt(d(0)));
         if (fn == "py_degrees") return VecResult::of(pn::py_degrees(d(0)));
         if (fn == "py_radians") return VecResult::of(pn::py_radians(d(0)));
+        if (fn == "py_tan") return VecResult::of(pn::py_tan(d(0)));     // plan 3 NU.12
+        if (fn == "py_acos") return VecResult::of(pn::py_acos(d(0)));
         if (fn == "py_isclose") return VecResult::of_int(pn::py_isclose(d(0), d(1), d(2), d(3)) ? 1 : 0);
         if (fn == "py_div") return VecResult::of(pn::py_div(d(0), d(1)));
         if (fn == "py_floordiv") return VecResult::of(pn::py_floordiv(d(0), d(1)));
