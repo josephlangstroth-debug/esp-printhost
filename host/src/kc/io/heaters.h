@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // K/extras/heaters.py PrinterHeaters (contract 4.17, 6.3; F2b 3.1): registry name "heaters". The constructor, the lazy load of the 19 default sensor sections
-// (load_config), the sensor factories, setup_sensor, register_sensor, setup_heater, lookup_heater and the ready handler are real (the Heater is heater.h),
-// and the command and restart bodies are shells of plan 4 (D2).
+// (load_config), the sensor factories, setup_sensor, register_sensor, setup_heater, lookup_heater, the ready handler and turn_off_all_heaters (plan 3,
+// sta: the gcode:request_restart handler) are real (the Heater is heater.h), and the command bodies are shells of plan 4 (D2).
 #pragma once
 #include <cstddef>
 #include <memory>
@@ -49,7 +49,7 @@ public:
     [[noreturn]] void cmd_TURN_OFF_HEATERS();
     [[noreturn]] void cmd_M105();
     [[noreturn]] void cmd_TEMPERATURE_WAIT();
-    void turn_off_all_heaters(double print_time = 0.) override;   // contract 4.11: the override of PrinterHeaters; still a plan 4 shell until sta
+    void turn_off_all_heaters(double print_time = 0.) override;   // contract 4.11: the override of PrinterHeaters, heaters.py:310-312
     [[noreturn]] void wait_for_temperature(const std::shared_ptr<Heater>& heater);   // heaters.py:336 _wait_for_temperature (contract 6.3 row heaters)
 
 private:

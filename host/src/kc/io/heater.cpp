@@ -2,6 +2,7 @@
 // K/extras/heaters.py Heater, ControlBangBang and ControlPID; see heater.h.
 #include "heater.h"
 
+#include <cstdio>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -77,6 +78,16 @@ StatusVal HeaterUnit::get_status(double) {
 void HeaterUnit::set_smoothed_and_pwm(double smoothed_temp, double last_pwm_value) {
     smoothed_temp_ = smoothed_temp;
     last_pwm_value_ = last_pwm_value;
+}
+
+// heaters.py:104-110: `degrees and (...)`, so 0. skips the range check; the raise (105-108) is printer.command_error
+void HeaterUnit::set_temp(double degrees) {
+    if (degrees != 0. && (degrees < min_temp_ || degrees > max_temp_)) {
+        char text[256];
+        std::snprintf(text, sizeof text, "Requested temperature (%.1f) out of range (%.1f:%.1f)", degrees, min_temp_, max_temp_);
+        throw CommandError(text);
+    }
+    target_temp_ = degrees;
 }
 
 void HeaterUnit::set_pwm() { throw NotPortedError("Heater.set_pwm", 4); }

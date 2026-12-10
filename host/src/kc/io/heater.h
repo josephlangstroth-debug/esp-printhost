@@ -72,6 +72,9 @@ public:
     double get_pwm_delay() const { return pwm_delay_; }
     double min_extrude_temp() const { return min_extrude_temp_; }
     bool can_extrude() const override { return can_extrude_; }
+    // heaters.py:104-110 (contract 4.11): a non-zero value outside [min_temp, max_temp] is CommandError("Requested temperature (%.1f) out of range (%.1f:%.1f)"),
+    // else target_temp = degrees (0 skips the check)
+    void set_temp(double degrees) override;
     double get_max_power() const { return max_power_; }
     double get_smooth_time() const { return smooth_time_; }
     const std::string& control_key() const { return control_key_; }                  // "watermark" or "pid"
