@@ -7,7 +7,8 @@
 // Rules fixed by P1 (identical in gen_streams.py and kc_libm_ref.c): a NaN result is hashed as 0x7ff8000000000000; pow2 of a finite input with an
 // infinite result (CPython raises OverflowError) is hashed as eight 0xff bytes; a `sum` list has 2 + next()%3 terms, each term one draw of the
 // distribution, then one more next() whose low two bits 0 turn the last term into -first; `round` draws x, then n = next()%6; two-argument `pow`
-// draws x, then y = 0.5 + u*3.0 from the next draw.
+// draws x, then y = 0.5 + u*3.0 from the next draw. Plan 3 (num, NU.4): `degrees` and `radians` (variant none) draw one x per input and hash
+// py_degrees(x) and py_radians(x) (CPython's math.degrees(x) is x * (180.0 / math.pi), math.radians(x) is x * (math.pi / 180.0)).
 //
 // V3 (recorded inputs): one output line per input line, the 16 lowercase hex digits of the result's bit pattern (same NaN and overflow rules,
 // pow3 overflows like pow2). log, exp and mathpow print the libm result of the chosen variant (fma, the default, is what glibc returns on an FMA CPU; sse2
@@ -67,9 +68,9 @@ inline double draw(XorShift& r, int dist) {
     }
 }
 
-// CLI grammar: sum and round only with variant "none", pow exp log pow2 only with "fma" or "sse2"
+// CLI grammar: sum, round, degrees and radians only with variant "none", pow exp log pow2 only with "fma" or "sse2"
 inline bool variant_allowed(const std::string& fn, const std::string& variant) {
-    if (fn == "sum" || fn == "round") return variant == "none";
+    if (fn == "sum" || fn == "round" || fn == "degrees" || fn == "radians") return variant == "none";
     if (fn == "pow" || fn == "exp" || fn == "log" || fn == "pow2") return variant == "fma" || variant == "sse2";
     return false;
 }
@@ -128,9 +129,9 @@ private:
     uint64_t count_ = 0;
 };
 
-// The block lines of one stream: fn pow|exp|log|pow2|sum|round, variant fma|sse2|none, dist 0..3. pow, exp and log hash the raw kc_*_<variant>
-// libm result; pow2, sum and round go through pynum (pow2 with the libm of the variant). Throws std::invalid_argument for a combination the CLI
-// rejects (variant_allowed), seed 0, block 0 or an unknown fn.
+// The block lines of one stream: fn pow|exp|log|pow2|sum|round|degrees|radians, variant fma|sse2|none, dist 0..3. pow, exp and log hash the raw
+// kc_*_<variant> libm result; pow2, sum, round, degrees and radians go through pynum (pow2 with the libm of the variant). Throws
+// std::invalid_argument for a combination the CLI rejects (variant_allowed), seed 0, block 0 or an unknown fn.
 inline std::vector<std::string> stream_lines(const std::string& fn, const std::string& variant, int dist, uint64_t seed, uint64_t n, uint64_t block) {
     namespace pn = ph::kc::pynum;
     if (!variant_allowed(fn, variant)) throw std::invalid_argument("variant '" + variant + "' is not allowed for fn '" + fn + "'");
@@ -171,6 +172,10 @@ inline std::vector<std::string> stream_lines(const std::string& fn, const std::s
             for (size_t k = 0; k < len; k++) terms.push_back(draw(rng, dist));
             if ((rng.next() & 3) == 0) terms.back() = -terms.front();
             bits = canon_bits(pn::py_sum(terms.data(), terms.size(), pn::SumMode::Neumaier312));
+        } else if (fn == "degrees") {
+            bits = canon_bits(pn::py_degrees(draw(rng, dist)));
+        } else if (fn == "radians") {
+            bits = canon_bits(pn::py_radians(draw(rng, dist)));
         } else {   // round
             const double x = draw(rng, dist);
             const int nd = static_cast<int>(rng.next() % 6);

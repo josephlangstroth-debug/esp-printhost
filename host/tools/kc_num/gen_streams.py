@@ -3,7 +3,7 @@
 """CPython side of the numerics streams (contract 4.7, V2 and V3). Never run on the laptop: through jogelab-py.sh, or kc_noble.sh for the
 modes that need glibc 2.39 or kc_libm_ref.
 
-    gen_streams.py pow2cpy|sum|round --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
+    gen_streams.py pow2cpy|sum|round|degrees|radians --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
     gen_streams.py batch --in FILE --out FILE
     gen_streams.py hash-stdin [--block B=1000000]
     gen_streams.py recorded --in <jsonl>
@@ -14,12 +14,15 @@ the generator and the rules; the rules are written out again in contract 4.7): t
 consecutive results. Every NaN result is hashed as 0x7ff8000000000000; pow2cpy hashes eight 0xff bytes where CPython's x**2 raises
 OverflowError. pow2cpy is x**2 under the CPython of the machine, so it equals the stream of kc_num_stream --fn pow2 --variant fma only on glibc
 2.39 with the FMA variant of pow (the noble sandbox of kc_noble.sh); gen_streams.py pow2cpy confirms in noble that CPython's x**2 is exactly
-kc_libm_ref's pow(x, 2.0). sum is sum() of a list of 2 + next()%3 terms, round is round(x, next()%6); both need CPython 3.12.3 (Neumaier sum). --variant
-is accepted for the callers that spell it (none for sum and round, fma or none for pow2cpy) and changes nothing.
+kc_libm_ref's pow(x, 2.0). sum is sum() of a list of 2 + next()%3 terms, round is round(x, next()%6); both need CPython 3.12.3 (Neumaier sum).
+degrees and radians (plan 3, num NU.4) are math.degrees(x) and math.radians(x) of one draw x per input (CPython's x * (180.0 / pi) and
+x * (pi / 180.0)). --variant is accepted for the callers that spell it (none for sum, round, degrees and radians, fma or none for pow2cpy) and
+changes nothing.
 
-batch reads task lines "<fn> <dist> <seed> <n> <block>" (fn sum or round; blank lines are skipped, an empty file gives an empty output) and writes,
-for each, the block lines of the first form prefixed "stream <fn> none <dist> <seed> ", the line format of the gate stage 4 (G1), where every
-line is unique because it carries the dist, the seed and the block index. jogelab-shard.sh runs it as one shard per few task lines.
+batch reads task lines "<fn> <dist> <seed> <n> <block>" (fn sum, round, degrees or radians; blank lines are skipped, an empty file gives an empty
+output) and writes, for each, the block lines of the first form prefixed "stream <fn> none <dist> <seed> ", the line format of the gate stage 4
+(G1), where every line is unique because it carries the dist, the seed and the block index. jogelab-shard.sh runs it as one shard per few task
+lines.
 
 hash-stdin reads raw 8-byte little-endian results on stdin (kc_libm_ref stream through run_ref.sh) and prints the same block lines.
 
@@ -56,6 +59,7 @@ FF_BYTES = b"\xff" * 8
 pack_d = struct.Struct("<d").pack
 pack_q = struct.Struct("<Q").pack
 unpack_d_from_q = struct.Struct("<d").unpack
+BATCH_FNS = ("sum", "round", "degrees", "radians")   # the variant-none streams: batch tasks and G1 stage 4's CPython shards
 
 
 class XorShift:
@@ -152,6 +156,10 @@ def stream_item(mode, rng, dist):
         if rng.next() & 3 == 0:
             terms[-1] = -terms[0]
         return result_bytes(float(sum(terms)))
+    if mode == "degrees":
+        return result_bytes(math.degrees(draw(rng, dist)))
+    if mode == "radians":
+        return result_bytes(math.radians(draw(rng, dist)))
     x = draw(rng, dist)                       # round
     nd = rng.next() % 6
     return result_bytes(round(x, nd))
@@ -165,7 +173,7 @@ def cmd_stream(a):
     if a.block < 1 or a.n < 0:
         sys.stderr.write("gen_streams: --block must be positive and --n not negative\n")
         return 2
-    allowed = {"pow2cpy": ("none", "fma"), "sum": ("none",), "round": ("none",)}[a.mode]
+    allowed = {"pow2cpy": ("none", "fma"), "sum": ("none",), "round": ("none",), "degrees": ("none",), "radians": ("none",)}[a.mode]
     if a.variant is not None and a.variant not in allowed:
         sys.stderr.write(f"gen_streams: --variant {a.variant} is not allowed for {a.mode}\n")
         return 2
@@ -183,7 +191,8 @@ def emit_stream(mode, dist, seed, n, block, out, prefix):
 
 
 def cmd_batch(a):
-    """One line per task "<fn> <dist> <seed> <n> <block>" (fn sum or round); the output of every task is prefixed `stream <fn> none <dist> <seed> `."""
+    """One line per task "<fn> <dist> <seed> <n> <block>" (fn sum, round, degrees or radians); the output of every task is prefixed
+    `stream <fn> none <dist> <seed> `."""
     need_python()
     tasks = []
     for lineno, text in enumerate(Path(a.inp).read_text().splitlines(), 1):
@@ -191,8 +200,8 @@ def cmd_batch(a):
             continue
         w = text.split()
         try:
-            if len(w) != 5 or w[0] not in ("sum", "round") or w[1] not in ("D0", "D1", "D2", "D3"):
-                raise ValueError("want '<sum|round> <D0..D3> <seed> <n> <block>'")
+            if len(w) != 5 or w[0] not in BATCH_FNS or w[1] not in ("D0", "D1", "D2", "D3"):
+                raise ValueError("want '<sum|round|degrees|radians> <D0..D3> <seed> <n> <block>'")
             seed, n, block = int(w[2]), int(w[3]), int(w[4])
             if seed < 1 or n < 0 or block < 1:
                 raise ValueError("seed and block must be positive and n not negative")
@@ -358,7 +367,7 @@ def cmd_hexfloat(a):
 def main():
     ap = argparse.ArgumentParser(description="CPython side of the numerics streams")
     sub = ap.add_subparsers(dest="mode", required=True)
-    for m in ("pow2cpy", "sum", "round"):
+    for m in ("pow2cpy",) + BATCH_FNS:
         p = sub.add_parser(m)
         p.add_argument("--dist", required=True, choices=["D0", "D1", "D2", "D3"])
         p.add_argument("--seed", required=True, type=int)

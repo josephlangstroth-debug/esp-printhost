@@ -266,3 +266,18 @@ KC_TEST(numstream_recorded_int_sqrt_angle) {   // int(10.5), int(-7), int(-3.0),
         try { recorded_lines(is, o); } catch (const std::runtime_error&) { thrown = true; }
         CHECK(thrown); }
 }
+
+KC_TEST(numstream_angle_reference_hashes) {
+    // Block hashes of 3 blocks of 1000 results of math.degrees(x) and math.radians(x), one D1 draw x per input, seed 1, made by CPython 3.12.3
+    // (gen_streams.py degrees|radians --dist D1 --seed 1 --n 3000 --block 1000 --variant none in noble)
+    struct { const char* fn; const char* h[3]; } t[] = {
+        {"degrees", {"f6b0d4b5017e0d3233ce2f693f426532a081aaab7c25bdbe49d8413f6782a93a", "e3e067cd10a30d0eb0f0b36bd36bff8b38311ba060d1492280beb46e233c2574", "00bd0944c41210c3221015b6aaec51f73f2317a420866f8cf684202e6d54fea8"}},
+        {"radians", {"ecdb43ae9ad27495661d9140c3053fc777dfd7e9812f6182fca866b721c7ff50", "26fcba27ee118439c15baf62714b7e0c1cb3d6b717ad6515776c0789b2e5c1df", "4299d3bb88a72fccb695e0031955726747e951d76a80ebf108636df12cf29235"}}};
+    CHECK(variant_allowed("degrees", "none") && variant_allowed("radians", "none") && !variant_allowed("degrees", "fma"));
+    for (auto& c : t) {
+        const auto lines = stream_lines(c.fn, "none", 1, 1, 3000, 1000);
+        KC_CHECK_EQ(lines.size(), 3u);
+        for (size_t k = 0; k < lines.size() && k < 3; k++)
+            KC_CHECK_EQ(lines[k], std::to_string(k) + "\t1000\t" + c.h[k]);
+    }
+}

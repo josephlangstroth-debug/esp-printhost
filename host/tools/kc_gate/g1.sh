@@ -13,13 +13,14 @@
 #   GATE_BREAK=1        stage 4 flips one hex digit of the first reference line in a temp copy (the comparison must then say mismatch)
 #
 # Job layout (names start with the prefix GP of the dispatcher): stage 1 ${GP}g1-dict, ${GP}g1-build, ${GP}g1-a64; stage 2 ${GP}g1-build;
-# stage 3 ${GP}g1-vec-<section>; stage 4 ${GP}g1-sw-<fn>-a|b (C++), ${GP}g1-swr-<fn>-a|b (glibc 2.39 reference), ${GP}g1-sw-sum|round and
-# ${GP}g1-swp-sum|round (CPython shards), ${GP}g1-sw-pow2cpy; stage 5 ${GP}g1-rec, ${GP}g1-rec-ref; stage 6 ${GP}g1-a64, ${GP}g1-a64-<fn>-<variant>;
+# stage 3 ${GP}g1-vec-<section>; stage 4 ${GP}g1-sw-<fn>-a|b (C++), ${GP}g1-swr-<fn>-a|b (glibc 2.39 reference), ${GP}g1-sw-<pyfn> and
+# ${GP}g1-swp-<pyfn> (CPython shards; <pyfn> one of $G1_PY_FNS), ${GP}g1-sw-pow2cpy; stage 5 ${GP}g1-rec, ${GP}g1-rec-ref; stage 6 ${GP}g1-a64, ${GP}g1-a64-<fn>-<variant>;
 # stage 7 ${GP}g1-lint. Jobs of one stage run side by side (a small pool per kind of job) and their output goes to $LOG/g1/<job>.stdout.
 
 G1_UNITS="pynum_ libm_ pyvlq_ dict_ cmdenc_ mcusink_ sha256_ numstream_"
 G1_VEC_SECTIONS="libm pynum sum round vlq cmd"
 G1_LIBM_FNS="pow exp log pow2"
+G1_PY_FNS="sum round degrees radians"   # the variant-none streams of stage 4 (C++ against CPython shards; num NU.4 adds degrees and radians)
 G1_REC_KINDS="pow2 pow3 sum round log exp mathpow int sqrt radians"
 declare -gA G1_Q=()   # job class -> names of the jobs started in it (the pool limit counts those that have no .rc file yet)
 
@@ -91,7 +92,7 @@ g1_scale() {
 	printf '%s' "$KC_SWEEP_SCALE"
 }
 
-# the sizes of stages 4 and 6 (contract 4.7, 6.3): the libm functions 25 seeds x 4 dists x 1e7 inputs per function and variant, sum and round
+# the sizes of stages 4 and 6 (contract 4.7, 6.3): the libm functions 25 seeds x 4 dists x 1e7 inputs per function and variant, the $G1_PY_FNS
 # 5 seeds x 4 dists x 5e6; KC_SWEEP_SCALE=n makes both one seed, one dist, n inputs. Sets SW_*; status 2 for a bad scale.
 g1_sizes() {
 	local s
@@ -153,7 +154,7 @@ g1_missing() { awk 'FILENAME == ARGV[1] { a[$0] = 1; next } !($0 in a) { bad++ }
 # check: CPython's five blocks per combination are the first five of the C++ run's ten) and only B's total is checked against the expectation.
 g1_compare() {
 	local what=$1 fn=$2 variant=$3 a=$4 b=$5 exp=$6 mode=${7:-} la lb ia ib ma mb lbl bl dup bad t=$G1D/cmp.$$
-	case $fn in sum) lbl=py_sum ;; round) lbl=py_round ;; *) lbl=$fn ;; esac
+	case $fn in sum) lbl=py_sum ;; round) lbl=py_round ;; degrees) lbl=py_degrees ;; radians) lbl=py_radians ;; *) lbl=$fn ;; esac
 	g1_lines "$a" "$fn" "$variant" > "$t.a"; g1_lines "$b" "$fn" "$variant" > "$t.b"
 	la=$(wc -l < "$t.a"); lb=$(wc -l < "$t.b")
 	ia=$(g1_inputs "$t.a"); ib=$(g1_inputs "$t.b")
@@ -280,7 +281,7 @@ stage_G1_vectors() {
 
 # ------------------------------------------------------------------------------------------------------------------------ stage 4
 
-# One CPython shard run of the task list of <fn> (sum or round): jogelab-shard.sh over gen_streams.py batch. The task list and the joined output
+# One CPython shard run of the task list of <fn> (one of $G1_PY_FNS): jogelab-shard.sh over gen_streams.py batch. The task list and the joined output
 # are files of the worktree (the shard tool wants both inside it); host/test/kc/out is gitignored.
 g1_shard_run() { # <fn> "<dists>" <first>-<last> <n> <shards>
 	local fn=$1 ds=$2 range=$3 n=$4 shards=$5 in out d s
@@ -302,7 +303,7 @@ stage_G1_sweep() {
 	g1_sizes || return 0
 	local fn node r range i=0 shards cpy_body cpy_cmd j bad=0 cpp ref v first=1 tbl=$G1D/sweep.cmp
 	# 1. start every job: the C++ halves on jogewindows and jogelab-vm in turn, the glibc 2.39 references and CPython's x**2 in noble, the CPython
-	# references of sum and round as shards (contract 6.3: C++ 2, noble 2 and shards 2 at a time; every job is far below the 30-minute cap)
+	# references of $G1_PY_FNS as shards (contract 6.3: C++ 2, noble 2 and shards 2 at a time; every job is far below the 30-minute cap)
 	for fn in $G1_LIBM_FNS; do
 		for r in a b; do
 			if [ $r = a ]; then range=${SW_RANGES%% *}; else range=${SW_RANGES#* }; [ "$SW_RANGES" = "$range" ] && continue; fi
@@ -312,7 +313,7 @@ stage_G1_sweep() {
 		done
 	done
 	shards=$(( $(echo $SW_DISTS | wc -w) * (${SW_PRANGE#*-} - ${SW_PRANGE%-*} + 1) ))
-	for fn in sum round; do
+	for fn in $G1_PY_FNS; do
 		i=$((i + 1)); if [ $((i % 2)) = 1 ]; then node=jogewindows; else node=jogelab-vm; fi
 		g1_spawn cpp 2 "sw-$fn" g1_jt_on "$node" "${GP}g1-sw-$fn" kc_num_stream "$(g1_cpp_run '$(nproc)' "$SW_PN" "$fn" none "$SW_DISTS" "$SW_PRANGE")"
 		g1_spawn shard 2 "swp-$fn" g1_shard_run "$fn" "$SW_DISTS" "$SW_PRANGE" "$SW_PN" "$shards"
@@ -334,14 +335,15 @@ stage_G1_sweep() {
 			g1_job_check "swr-$fn-$r" || bad=1
 		done
 	done
-	for j in sw-sum sw-round swp-sum swp-round sw-pow2cpy; do g1_job_check "$j" || bad=1; done
+	for fn in $G1_PY_FNS; do for j in "sw-$fn" "swp-$fn"; do g1_job_check "$j" || bad=1; done; done
+	g1_job_check sw-pow2cpy || bad=1
 	[ "$bad" = 0 ] || { echo "g1 sweep jobs [FAIL: a job did not exit 0 with output (see above)]"; return 0; }
 	echo "g1 sweep jobs: $(ls "$G1D"/sw*.rc | wc -l) jobs exited 0 with output [ok]"
 	: > "$tbl"
-	for fn in $G1_LIBM_FNS sum round; do
+	for fn in $G1_LIBM_FNS $G1_PY_FNS; do
 		cpp=$G1D/cpp.$fn.txt; ref=$G1D/ref.$fn.txt
-		case $fn in
-			sum | round) grep -h '^stream ' "$G1D/sw-$fn.stdout" > "$cpp"; grep -h '^stream ' "$G1D/swp-$fn.stdout" > "$ref" ;;
+		case " $G1_PY_FNS " in
+			*" $fn "*) grep -h '^stream ' "$G1D/sw-$fn.stdout" > "$cpp"; grep -h '^stream ' "$G1D/swp-$fn.stdout" > "$ref" ;;
 			*) : > "$cpp"; : > "$ref"
 			   for r in a b; do
 				   [ -e "$G1D/sw-$fn-$r.stdout" ] || continue
@@ -355,11 +357,10 @@ stage_G1_sweep() {
 			echo "g1 sweep GATE_BREAK: one hex digit of the first reference line of $fn flipped (test) [ok]" >> "$tbl"
 		fi
 		first=0
-		if [ "$fn" = sum ] || [ "$fn" = round ]; then
-			g1_compare sweep "$fn" none "$ref" "$cpp" "$SW_PEXP" >> "$tbl"
-		else
-			for v in fma sse2; do g1_compare sweep "$fn" "$v" "$ref" "$cpp" "$SW_EXP" >> "$tbl"; done
-		fi
+		case " $G1_PY_FNS " in
+			*" $fn "*) g1_compare sweep "$fn" none "$ref" "$cpp" "$SW_PEXP" >> "$tbl" ;;
+			*) for v in fma sse2; do g1_compare sweep "$fn" "$v" "$ref" "$cpp" "$SW_EXP" >> "$tbl"; done ;;
+		esac
 	done
 	grep -h '^stream ' "$G1D/sw-pow2cpy.stdout" > "$G1D/cpy.pow2.txt"
 	g1_compare sweep pow2 fma "$G1D/cpp.pow2.txt" "$G1D/cpy.pow2.txt" "$SW_PEXP" subset | sed 's/ pow2 fma / pow2cpy fma /' >> "$tbl"
