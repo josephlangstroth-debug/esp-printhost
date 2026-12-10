@@ -201,7 +201,7 @@ KC_TEST(motion_retract_reads_rows) {   // F2a 4.16 listing T#3383-3392; K/extras
   KC_CHECK_BITS_EQ(fr->unretract_speed(), 120.0);
   KC_CHECK_BITS_EQ(fr->unretract_length(), 0.5);
   CHECK(!fr->is_retracted());
-  // the help rule (firmware_retraction.py:33, :46; G10 and G11 pass none) and the shells (plan 4)
+  // the help rule (firmware_retraction.py:33, :46; G10 and G11 pass none)
   f.printer->gcode().registry().set_ready(true);
   const auto& reg = f.printer->gcode().registry();
   const char* const with_help[][2] = {{"SET_RETRACTION", "Set firmware retraction parameters"}, {"GET_RETRACTION", "Report firmware retraction paramters"}};
@@ -212,10 +212,6 @@ KC_TEST(motion_retract_reads_rows) {   // F2a 4.16 listing T#3383-3392; K/extras
   for (const char* name : {"G10", "G11"}) {
     CHECK(reg.find(name) != nullptr);
     if (reg.find(name)) CHECK(!reg.find(name)->help.has_value());
-  }
-  for (const char* name : {"SET_RETRACTION", "GET_RETRACTION", "G10", "G11"}) {
-    const std::string text = run_command(f, name);
-    KC_CHECK_EQ(text, std::string("FirmwareRetraction.cmd_") + std::string(name) + ": plan 4");
   }
 }
 
