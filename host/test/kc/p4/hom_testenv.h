@@ -2,12 +2,14 @@
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
 // (the fixture with every section loaded and the ready table active), the HmToolHead, HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
-// dispatch and read G-code commands, E rows and K rows, and HmProbeRig (H.6: the probe session over the toolhead double). Header-only, no test names. Every
+// dispatch and read G-code commands, E rows and K rows, HmProbeRig (H.6: the probe session over the toolhead double), HmPointsRig (H.10: a ProbePointsHelper
+// over HmProbeRig) and hm_hex (H.2, moved here by H.10: lists of reals compared bit for bit). Header-only, no test names. Every
 // helper sits in an anonymous namespace and every free function and constant is inline: all fourteen test_hom_*.cpp files include it and link into the one
 // kc_p4_tests (contract 3.7).
 #pragma once
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -20,6 +22,7 @@
 #include "../golden/skr2_dict.h"
 #include "p4_testenv.h"
 #include "../../../src/kc/motion/probe_impl.h"
+#include "../../../src/kc/motion/probe_points_impl.h"
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/registry.h"
 #include <ph/kc/clock.h>
@@ -460,6 +463,18 @@ inline bool hm_k_contains(const HmRig& r, const std::string& text) {
     return std::find(k.begin(), k.end(), text) != k.end();
 }
 
+// each real as its hex text (%a: exact, -0.0 differs from 0.0), so KC_CHECK_EQ compares two lists of reals bit for bit and prints both (kctest.h shows no list
+// of reals): KC_CHECK_EQ(hm_hex(got), hm_hex({...}))
+inline std::vector<std::string> hm_hex(const std::vector<double>& v) {
+    std::vector<std::string> out;
+    for (double d : v) {
+        char b[64];
+        std::snprintf(b, sizeof b, "%a", d);
+        out.push_back(b);
+    }
+    return out;
+}
+
 // ---- the probe session rig (H.6) ----
 
 // HmRig over kHmMcu + kHmProbe + probe_extra + kHmStepperZProbe + extra_sections (`probe_extra` ends the [probe] section, `extra_sections` follow [stepper_z]),
@@ -498,5 +513,30 @@ struct HmProbeRig : HmRig {
     void epos(double z) { script.push_back({100., 100., z, 0.}); }   // the next probing move ends at (100, 100, z)
     void begin() { s.start_probe_session(g); }
 };
+
+// ---- the probe points rig (H.10) ----
+
+// HmProbeRig with the section [probe_points_test] (horizontal_move_z 5, speed 50) after [stepper_z]; sec is that section and h the ProbePointsHelper built over
+// it with the default points (20, 20), (100, 20), (100, 100) (the section has no points option). Right after building h the rig installs a finalize callback
+// that returns false (done, no retry), since _invoke_callback without one is a KcError; a test replaces it.
+struct HmPointsRig : HmProbeRig {
+    ph::kc::Config sec;
+    ph::kc::ProbePointsHelper h;
+
+    HmPointsRig()
+        : HmProbeRig(nullptr, "", "[probe_points_test]\nhorizontal_move_z: 5\nspeed: 50\n"),
+          sec(f.root.getsection("probe_points_test")),
+          h(sec, std::vector<ph::kc::Point2>{{20., 20.}, {100., 20.}, {100., 100.}}) {
+        h.set_finalize_callback([](const std::vector<double>&, const std::vector<std::vector<double>>&) { return false; });
+    }
+};
+
+// h.start_probe(hm_cmd(r, line)) with three scripted epos first (one probing move per point of a pass: z 0.25, 0.5, 0.75 at (100, 100))
+inline void hm_start_probe(HmPointsRig& r, const std::string& line) {
+    r.epos(0.25);
+    r.epos(0.5);
+    r.epos(0.75);
+    r.h.start_probe(hm_cmd(r, line));
+}
 
 }  // namespace
