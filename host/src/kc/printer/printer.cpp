@@ -186,10 +186,14 @@ void Printer::mark_sinks_ready() {
 }
 
 void Printer::set_state(const std::string& msg) {
+    // hooks.py install_ready (632-637): the first call with kMessageReady writes READY before the original _set_state runs, whatever the state (contract 4.3);
+    // connect calls set_state(kMessageReady) even when a klippy:connect handler has shut the printer down, and Klipper's tape then holds READY too
+    if (msg == kMessageReady && !ready_seen_) {
+        ready_seen_ = true;
+        if (rec_.tape.enabled()) rec_.tape.event("READY");
+    }
     const bool open = state_message_ == kMessageReady || state_message_ == kMessageStartup;
-    const bool first_ready = open && msg == kMessageReady && state_message_ != kMessageReady;
     if (open) state_message_ = msg;
-    if (first_ready && rec_.tape.enabled()) rec_.tape.event("READY");   // hooks.py install_ready: the first ready, before the sinks are marked (contract 4.3)
     if (open && msg == kMessageReady) mark_sinks_ready();
     if (msg != kMessageReady && args_.debuginput) request_exit("error_exit");
 }

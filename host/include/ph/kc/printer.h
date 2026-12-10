@@ -125,6 +125,7 @@ private:                                             // core-private, not interf
     std::string run_result_;
     bool have_result_ = false;
     bool config_done_ = false;
+    bool ready_seen_ = false;                        // set_state has seen kMessageReady once (hooks.py ready_t0), whatever the state: READY is written only then
     bool tape_installed_ = false;                    // the constructor installed rec_.tape in the chelper slot, so the destructor clears it (Changes 125)
 };
 
