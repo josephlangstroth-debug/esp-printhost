@@ -102,7 +102,7 @@ SinkQueue::~SinkQueue() {
     if (auto* t = live()) {
         try {
             t->call_new("serialqueue_alloc_commandqueue", {}, "command_queue", cq);   // the label is global across serialqueues (contract 4.5)
-        } catch (...) {
+        } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
             free_command_queue(cq);
             throw;
         }
@@ -190,7 +190,7 @@ Trapq::Trapq() : p_(padded_trapq_alloc()) {
     if (auto* t = live()) {
         try {
             t->call_new("trapq_alloc", {}, "trapq", p_);
-        } catch (...) {
+        } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
             padded_trapq_free(p_);                     // the destructor does not run when the constructor throws
             throw;
         }
@@ -250,7 +250,7 @@ StepCompress::StepCompress(uint32_t oid) : p_(stepcompress_alloc(oid)) {
     if (auto* t = live()) {
         try {
             t->call_new("stepcompress_alloc", {Arg::u(oid)}, "stepcompress", p_);
-        } catch (...) {
+        } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
             stepcompress_free(p_);                     // the destructor does not run when the constructor throws
             throw;
         }
@@ -317,9 +317,22 @@ int StepCompress::extract_old(PullHistorySteps* p, int max, uint64_t start_clock
 
 // ---------------------------------------------------------------- StepperKinematics
 
-StepperKinematics StepperKinematics::cartesian(char axis) { return StepperKinematics(cartesian_stepper_alloc(axis), Kind::Plain); }
-StepperKinematics StepperKinematics::extruder() { return StepperKinematics(extruder_stepper_alloc(), Kind::Extruder); }
-StepperKinematics StepperKinematics::input_shaper() { return StepperKinematics(input_shaper_alloc(), Kind::Plain); }
+// each allocator writes its row inside the static function, once the object owns the pointer (a throwing row then frees it in the destructor)
+StepperKinematics StepperKinematics::cartesian(char axis) {
+    StepperKinematics sk(cartesian_stepper_alloc(axis), Kind::Plain);
+    if (auto* t = live()) t->call_new("cartesian_stepper_alloc", {Arg::ch(axis)}, "stepper_kinematics", sk.p_);
+    return sk;
+}
+StepperKinematics StepperKinematics::extruder() {
+    StepperKinematics sk(extruder_stepper_alloc(), Kind::Extruder);
+    if (auto* t = live()) t->call_new("extruder_stepper_alloc", {}, "stepper_kinematics", sk.p_);
+    return sk;
+}
+StepperKinematics StepperKinematics::input_shaper() {
+    StepperKinematics sk(input_shaper_alloc(), Kind::Plain);
+    if (auto* t = live()) t->call_new("input_shaper_alloc", {}, "stepper_kinematics", sk.p_);
+    return sk;
+}
 
 StepperKinematics::StepperKinematics(StepperKinematics&& o) noexcept : p_(o.p_), kind_(o.kind_) { o.p_ = nullptr; }
 StepperKinematics::~StepperKinematics() {
@@ -329,22 +342,74 @@ StepperKinematics::~StepperKinematics() {
 }
 ::stepper_kinematics* StepperKinematics::raw() { return p_; }
 
-void StepperKinematics::set_trapq(Trapq* tq) { itersolve_set_trapq(p_, tq ? tq->raw() : nullptr); }
-void StepperKinematics::set_stepcompress(StepCompress* sc, double step_dist) { itersolve_set_stepcompress(p_, sc ? sc->raw() : nullptr, step_dist); }
-int32_t StepperKinematics::generate_steps(double flush_time) { return itersolve_generate_steps(p_, flush_time); }
-double StepperKinematics::check_active(double flush_time) { return itersolve_check_active(p_, flush_time); }
-int32_t StepperKinematics::is_active_axis(char axis) { return itersolve_is_active_axis(p_, axis); }
-double StepperKinematics::calc_position_from_coord(double x, double y, double z) { return itersolve_calc_position_from_coord(p_, x, y, z); }
-void StepperKinematics::set_position(double x, double y, double z) { itersolve_set_position(p_, x, y, z); }
-double StepperKinematics::commanded_pos() { return itersolve_get_commanded_pos(p_); }
+// a null trapq or stepcompress is a null argument (TAPE/m01 row 36)
+void StepperKinematics::set_trapq(Trapq* tq) {
+    ::trapq* raw_tq = tq ? tq->raw() : nullptr;
+    itersolve_set_trapq(p_, raw_tq);
+    if (auto* t = live()) t->call("itersolve_set_trapq", {Arg::h("stepper_kinematics", p_), Arg::h("trapq", raw_tq)});
+}
+void StepperKinematics::set_stepcompress(StepCompress* sc, double step_dist) {
+    ::stepcompress* raw_sc = sc ? sc->raw() : nullptr;
+    itersolve_set_stepcompress(p_, raw_sc, step_dist);
+    if (auto* t = live())
+        t->call("itersolve_set_stepcompress", {Arg::h("stepper_kinematics", p_), Arg::h("stepcompress", raw_sc), Arg::d(step_dist)});
+}
+int32_t StepperKinematics::generate_steps(double flush_time) {
+    int32_t r = itersolve_generate_steps(p_, flush_time);
+    if (auto* t = live()) t->call_i("itersolve_generate_steps", {Arg::h("stepper_kinematics", p_), Arg::d(flush_time)}, r);
+    return r;
+}
+double StepperKinematics::check_active(double flush_time) {
+    double r = itersolve_check_active(p_, flush_time);
+    if (auto* t = live()) t->call_d("itersolve_check_active", {Arg::h("stepper_kinematics", p_), Arg::d(flush_time)}, r);
+    return r;
+}
+int32_t StepperKinematics::is_active_axis(char axis) {
+    int32_t r = itersolve_is_active_axis(p_, axis);
+    if (auto* t = live()) t->call_i("itersolve_is_active_axis", {Arg::h("stepper_kinematics", p_), Arg::ch(axis)}, r);
+    return r;
+}
+double StepperKinematics::calc_position_from_coord(double x, double y, double z) {
+    double r = itersolve_calc_position_from_coord(p_, x, y, z);
+    if (auto* t = live())
+        t->call_d("itersolve_calc_position_from_coord", {Arg::h("stepper_kinematics", p_), Arg::d(x), Arg::d(y), Arg::d(z)}, r);
+    return r;
+}
+void StepperKinematics::set_position(double x, double y, double z) {
+    itersolve_set_position(p_, x, y, z);
+    if (auto* t = live()) t->call("itersolve_set_position", {Arg::h("stepper_kinematics", p_), Arg::d(x), Arg::d(y), Arg::d(z)});
+}
+double StepperKinematics::commanded_pos() {
+    double r = itersolve_get_commanded_pos(p_);
+    if (auto* t = live()) t->call_d("itersolve_get_commanded_pos", {Arg::h("stepper_kinematics", p_)}, r);
+    return r;
+}
 void StepperKinematics::set_pressure_advance(double print_time, double pressure_advance, double smooth_time) {
     extruder_set_pressure_advance(p_, print_time, pressure_advance, smooth_time);
+    if (auto* t = live())
+        t->call("extruder_set_pressure_advance",
+                {Arg::h("stepper_kinematics", p_), Arg::d(print_time), Arg::d(pressure_advance), Arg::d(smooth_time)});
 }
-int StepperKinematics::set_sk(StepperKinematics& orig) { return input_shaper_set_sk(p_, orig.p_); }
+int StepperKinematics::set_sk(StepperKinematics& orig) {
+    int r = input_shaper_set_sk(p_, orig.p_);
+    if (auto* t = live()) t->call_i("input_shaper_set_sk", {Arg::h("stepper_kinematics", p_), Arg::h("stepper_kinematics", orig.p_)}, r);
+    return r;
+}
+// the two arrays hold n reals each: JSON lists of n hex texts (an n of 0 or less is two empty lists)
 int StepperKinematics::set_shaper_params(char axis, int n, const double* a, const double* t) {
-    return input_shaper_set_shaper_params(p_, axis, n, const_cast<double*>(a), const_cast<double*>(t));
+    int r = input_shaper_set_shaper_params(p_, axis, n, const_cast<double*>(a), const_cast<double*>(t));
+    if (auto* tl = live()) {
+        const size_t len = n > 0 ? static_cast<size_t>(n) : 0;
+        tl->call_i("input_shaper_set_shaper_params",
+                   {Arg::h("stepper_kinematics", p_), Arg::ch(axis), Arg::i(n), Arg::dbls(a, len), Arg::dbls(t, len)}, r);
+    }
+    return r;
 }
-double StepperKinematics::step_generation_window() { return input_shaper_get_step_generation_window(p_); }
+double StepperKinematics::step_generation_window() {
+    double r = input_shaper_get_step_generation_window(p_);
+    if (auto* t = live()) t->call_d("input_shaper_get_step_generation_window", {Arg::h("stepper_kinematics", p_)}, r);
+    return r;
+}
 
 // ---------------------------------------------------------------- StepperSync
 
@@ -356,15 +421,41 @@ StepperSync::StepperSync(::serialqueue* sq, const std::vector<StepCompress*>& sc
     // rpi MCU of W1 has an empty list); cffi hands Klipper a valid pointer there, so an empty list gets a pointer to one null entry too.
     ::stepcompress* none[1] = {nullptr};
     p_ = steppersync_alloc(sq, raw.empty() ? none : raw.data(), static_cast<int>(raw.size()), move_num);   // copies the list
+    if (auto* t = live()) {
+        try {
+            const std::vector<const void*> addrs(raw.begin(), raw.end());
+            t->call_new("steppersync_alloc", {Arg::h("serialqueue", sq), Arg::handles("stepcompress", addrs.data(), addrs.size()),
+                                              Arg::i(static_cast<int64_t>(raw.size())), Arg::i(move_num)},
+                        "steppersync", p_);
+        } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
+            steppersync_free(p_);                      // the destructor does not run when the constructor throws
+            throw;
+        }
+    }
 }
 StepperSync::~StepperSync() { steppersync_free(p_); }
-void StepperSync::set_time(double time_offset, double mcu_freq) { steppersync_set_time(p_, time_offset, mcu_freq); }
-int StepperSync::flush(uint64_t move_clock, uint64_t clear_history_clock) { return steppersync_flush(p_, move_clock, clear_history_clock); }
+void StepperSync::set_time(double time_offset, double mcu_freq) {
+    steppersync_set_time(p_, time_offset, mcu_freq);
+    if (auto* t = live()) t->call("steppersync_set_time", {Arg::h("steppersync", p_), Arg::d(time_offset), Arg::d(mcu_freq)});
+}
+int StepperSync::flush(uint64_t move_clock, uint64_t clear_history_clock) {
+    int r = steppersync_flush(p_, move_clock, clear_history_clock);
+    if (auto* t = live()) t->call_i("steppersync_flush", {Arg::h("steppersync", p_), Arg::u(move_clock), Arg::u(clear_history_clock)}, r);
+    return r;
+}
 
 // ---------------------------------------------------------------- TrDispatch
 
 TrDispatch::TrDispatch() : p_(trdispatch_alloc()) {
     if (!p_) throw std::runtime_error("trdispatch_alloc failed");
+    if (auto* t = live()) {
+        try {
+            t->call_new("trdispatch_alloc", {}, "trdispatch", p_);
+        } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
+            std::free(p_);                             // the destructor does not run when the constructor throws
+            throw;
+        }
+    }
 }
 TrDispatch::~TrDispatch() {
     for (::trdispatch_mcu* m : mcus_) std::free(m);
@@ -373,13 +464,26 @@ TrDispatch::~TrDispatch() {
 TrDispatch::Mcu TrDispatch::mcu_alloc(::serialqueue* sq, ::command_queue* cq, uint32_t trsync_oid, uint32_t set_timeout_msgtag,
                                       uint32_t trigger_msgtag, uint32_t state_msgtag) {
     ::trdispatch_mcu* m = trdispatch_mcu_alloc(p_, sq, cq, trsync_oid, set_timeout_msgtag, trigger_msgtag, state_msgtag);
-    mcus_.push_back(m);
+    mcus_.push_back(m);                                // owned (freed by the destructor) before the row, so a throwing row leaks nothing
+    if (auto* t = live())
+        t->call_new("trdispatch_mcu_alloc", {Arg::h("trdispatch", p_), Arg::h("serialqueue", sq), Arg::h("command_queue", cq), Arg::u(trsync_oid),
+                                             Arg::u(set_timeout_msgtag), Arg::u(trigger_msgtag), Arg::u(state_msgtag)},
+                    "trdispatch_mcu", m);
     return Mcu{m};
 }
 void TrDispatch::mcu_setup(Mcu m, uint64_t last_status_clock, uint64_t expire_clock, uint64_t expire_ticks, uint64_t min_extend_ticks) {
     trdispatch_mcu_setup(m.raw, last_status_clock, expire_clock, expire_ticks, min_extend_ticks);
+    if (auto* t = live())
+        t->call("trdispatch_mcu_setup", {Arg::h("trdispatch_mcu", m.raw), Arg::u(last_status_clock), Arg::u(expire_clock), Arg::u(expire_ticks),
+                                         Arg::u(min_extend_ticks)});
 }
-void TrDispatch::start(uint32_t dispatch_reason) { trdispatch_start(p_, dispatch_reason); }
-void TrDispatch::stop() { trdispatch_stop(p_); }
+void TrDispatch::start(uint32_t dispatch_reason) {
+    trdispatch_start(p_, dispatch_reason);
+    if (auto* t = live()) t->call("trdispatch_start", {Arg::h("trdispatch", p_), Arg::u(dispatch_reason)});
+}
+void TrDispatch::stop() {
+    trdispatch_stop(p_);
+    if (auto* t = live()) t->call("trdispatch_stop", {Arg::h("trdispatch", p_)});
+}
 
 }  // namespace ph::kc::chelper
