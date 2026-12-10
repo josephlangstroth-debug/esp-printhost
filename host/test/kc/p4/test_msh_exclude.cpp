@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// msh: ExcludeObject of K/extras/exclude_object.py:75-83, 172-178, 195-299 (B.14): the state, the object definitions (CENTER and POLYGON through py_json_loads,
-// contract 4.18), the four commands and their texts, the status and the two resets (EXCLUDE_OBJECT_DEFINE RESET=1 and virtual_sdcard:reset_file), against the
-// chain of fakes (MsRig); no transform is registered here (B.15), no integration.
+// msh: ExcludeObject of K/extras/exclude_object.py:38-83, 94-193, 195-299 (B.14, B.15): the state, the object definitions (CENTER and POLYGON through
+// py_json_loads, contract 4.18), the four commands and their texts, the status and the two resets (EXCLUDE_OBJECT_DEFINE RESET=1 and virtual_sdcard:reset_file),
+// then the move transform (B.15: registration, the tuning-tower test, the swallowed moves and the extrusion offset), against the chain of fakes (MsRig); no
+// integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <cstddef>
@@ -36,4 +37,32 @@ KC_TEST(p4msh_exclude_object_define_reset_and_reset_file) {   // :81-83, 245-251
 }
 KC_TEST(p4msh_exclude_object_define_bad_json_is_internal_error) {   // :263, 266: json.loads raises a plain exception (the bare-except path, D10), not a CommandError: ms_run lets it propagate
   MsRig r(ms_cfg()); auto ex = r.exclude(); KC_CHECK_EQ(ms_what_of([&] { ms_run(r.f, "EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[1,"); }).rfind("json: ", 0), (size_t)0);
+}
+
+namespace {
+// EXCLUDE_OBJECT NAME=A, START NAME=A, five extruding moves (initial_extrusion_moves counts down), two moves inside A that are swallowed (X offsets 10, 20 and E offsets 1, 2), START NAME=B, one move out of the region
+void ms_ex_leave_region(MsRig& r, MoveTransform& t) {
+  ms_run(r.f, "EXCLUDE_OBJECT NAME=A"); ms_run(r.f, "EXCLUDE_OBJECT_START NAME=A");
+  for (int i = 1; i <= 5; i++) { t.move({10. * i, 0., 0., (double)i}, 50.); } t.move({60., 0., 0., 6.}, 50.); t.move({70., 0., 0., 7.}, 50.);
+  ms_run(r.f, "EXCLUDE_OBJECT_START NAME=B"); t.move({80., 0., 0., 8.}, 50.);
+}
+}  // namespace
+KC_TEST(p4msh_exclude_object_register_and_unregister_transform) {   // :38-73: EXCLUDE_OBJECT registers the transform (force) BEFORE the K line; _reset_file puts the next one back and resets the position
+  MsRig r(ms_cfg()); auto &f = r.f; auto &c = r.c; auto ex = r.exclude(); const size_t k0 = f.printer->recorders().k.size(); ms_run(f, "EXCLUDE_OBJECT NAME=obj1"); KC_CHECK_EQ(ms_k(f, k0), (std::vector<std::string>{"// Excluding object OBJ1"}));
+  CHECK(c.gm->last == static_cast<MoveTransform*>(ex.get())); CHECK(c.gm->last_force); StatusVal st = ex->get_status(0.); KC_CHECK_EQ(st.find("excluded_objects")->items()[0].as_str(), std::string("OBJ1"));
+  const int r0 = c.gm->resets; f.printer->send_event("virtual_sdcard:reset_file"); CHECK(c.gm->last == static_cast<MoveTransform*>(c.th.get())); KC_CHECK_EQ(c.gm->resets, r0 + 1);
+}
+KC_TEST(p4msh_exclude_object_tuning_tower_active_skips_transform) {   // :39-44: no transform; the text and the list still happen
+  MsRig r(ms_cfg()); auto &f = r.f; auto &c = r.c; auto ex = r.exclude(); c.tt->active = true; const size_t k0 = f.printer->recorders().k.size(); ms_run(f, "EXCLUDE_OBJECT NAME=obj1"); KC_CHECK_EQ(c.gm->calls, 0); KC_CHECK_EQ(ms_k(f, k0), (std::vector<std::string>{"// Excluding object OBJ1"}));
+}
+KC_TEST(p4msh_exclude_object_ignore_and_leave_region) {   // the five extruding moves go out unchanged, the two inside A are swallowed (six moves in all: the 6th is the 80 move); the first move after START NAME=B goes out with E 8 - 2 = 6
+  MsRig r(ms_cfg()); auto &c = r.c; auto ex = r.exclude(); MoveTransform& t = *ex; ms_ex_leave_region(r, t);
+  KC_CHECK_EQ(c.th->moves.size(), (size_t)6); CHECK(ms_bits_eq(c.th->moves[4].first, {50., 0., 0., 5.})); CHECK(ms_bits_eq(c.th->moves[5].first, {80., 0., 0., 6.})); KC_CHECK_BITS_EQ(c.th->moves[5].second, 50.0);
+}
+KC_TEST(p4msh_exclude_object_get_position_adds_extrusion_offset) {   // :94-100 after the same sequence: the next position [80,0,0,6] plus the offset (0,0,0,2)
+  MsRig r(ms_cfg()); auto &c = r.c; auto ex = r.exclude(); MoveTransform& t = *ex; ms_ex_leave_region(r, t);
+  c.th->pos = {80., 0., 0., 6.}; CHECK(ms_bits_eq(t.get_position(), {80., 0., 0., 8.}));
+}
+KC_TEST(p4msh_exclude_object_end_with_transform_message) {   // :204-208: with the transform registered and no current object, END says so
+  MsRig r(ms_cfg()); auto ex = r.exclude(); ms_run(r.f, "EXCLUDE_OBJECT NAME=A"); KC_CHECK_EQ(ms_run(r.f, "EXCLUDE_OBJECT_END").out, (std::vector<std::string>{"// EXCLUDE_OBJECT_END called, but no object is currently active"}));
 }

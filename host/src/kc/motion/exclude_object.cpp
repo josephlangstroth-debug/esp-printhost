@@ -8,8 +8,12 @@
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
 #include <ph/kc/units/gcode_move.h>
+#include <ph/kc/units/toolhead.h>
+#include <ph/kc/units/tuning_tower.h>
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -54,7 +58,7 @@ ExcludeObject::ExcludeObject(Config& config) : printer_(config.get_printer()) {
             add_object_definition(std::move(definition));
         }
         current_object_ = name;
-        // :202 was_excluded_at_start = _test_in_excluded_region(): B.15 (the value is never read; no object can be excluded before _register_transform exists)
+        was_excluded_at_start_ = test_in_excluded_region();
         return ph::gc::Step::done();
     }, false, std::string(kStartHelp));
     // :205-216
@@ -115,15 +119,40 @@ ExcludeObject::ExcludeObject(Config& config) : printer_(config.get_printer()) {
     }, false, std::string(kDefineHelp));
 }
 
-// K/extras/exclude_object.py:38-57: B.15
-void ExcludeObject::register_transform() { throw NotPortedError("ExcludeObject._register_transform", 3); }
+// K/extras/exclude_object.py:38-57
+void ExcludeObject::register_transform() {
+    if (next_transform_ == nullptr) {
+        // :40-44: logging.info only (no recorded channel)
+        if (printer_.lookup_as<TuningTower>("tuning_tower")->is_active()) return;
+
+        next_transform_ = printer_.lookup_as<GCodeMove>("gcode_move")->set_move_transform(this, true);
+        extrusion_offsets_.clear();
+        max_position_extruded_ = 0.;
+        max_position_excluded_ = 0.;
+        extruder_adj_ = 0.;
+        initial_extrusion_moves_ = 5;
+        last_position_ = {0., 0., 0., 0.};
+
+        get_position();
+        last_position_extruded_ = last_position_;
+        last_position_excluded_ = last_position_;
+    }
+}
 
 // K/extras/exclude_object.py:59-60
 void ExcludeObject::handle_connect() { toolhead_ = printer_.lookup_object("toolhead"); }
 
-// K/extras/exclude_object.py:62-73: the first statement only; B.15 writes the rest (nothing sets next_transform_ before it)
+// K/extras/exclude_object.py:62-73
 void ExcludeObject::unregister_transform() {
-    if (next_transform_ == nullptr) return;
+    if (next_transform_ != nullptr) {
+        // :64-69: logging.error only (no recorded channel)
+        if (printer_.lookup_as<TuningTower>("tuning_tower")->is_active()) return;
+
+        std::shared_ptr<GCodeMove> gcode_move = printer_.lookup_as<GCodeMove>("gcode_move");
+        gcode_move->set_move_transform(next_transform_, true);
+        next_transform_ = nullptr;
+        gcode_move->reset_last_position();
+    }
 }
 
 // K/extras/exclude_object.py:75-79
@@ -140,6 +169,85 @@ void ExcludeObject::reset_file() {
     unregister_transform();
 }
 
+// K/extras/exclude_object.py:85-92: self.toolhead.get_extruder().get_name() is ToolHead::get_extruder_name (contract 4.11)
+std::vector<double>& ExcludeObject::get_extrusion_offsets() {
+    const std::string name = printer_.lookup_as<ToolHead>("toolhead")->get_extruder_name();
+    auto it = extrusion_offsets_.find(name);
+    if (it == extrusion_offsets_.end()) it = extrusion_offsets_.emplace(name, std::vector<double>{0., 0., 0., 0.}).first;
+    return it->second;
+}
+
+// K/extras/exclude_object.py:94-99
+std::vector<double> ExcludeObject::get_position() {
+    const std::vector<double>& offset = get_extrusion_offsets();
+    const std::vector<double> pos = next_transform_->get_position();
+    for (size_t i = 0; i < 4; i++) last_position_[i] = pos[i] + offset[i];
+    return last_position_;
+}
+
+// K/extras/exclude_object.py:101-142
+void ExcludeObject::normal_move(const std::vector<double>& newpos, double speed) {
+    std::vector<double>& offset = get_extrusion_offsets();
+
+    // :104-109: the transform tracks a few extrusions to learn the state of the extruder
+    if (initial_extrusion_moves_ > 0 && last_position_[3] != newpos[3]) initial_extrusion_moves_ -= 1;
+
+    last_position_ = newpos;
+    last_position_extruded_ = last_position_;
+    max_position_extruded_ = pynum::py_max(max_position_extruded_, newpos[3]);
+
+    // :115-137: the moves right after leaving an excluded object
+    if ((offset[0] != 0 || offset[1] != 0) && (newpos[0] != last_position_excluded_[0] || newpos[1] != last_position_excluded_[1])) {
+        offset[0] = 0;
+        offset[1] = 0;
+        offset[2] = 0;
+        offset[3] += extruder_adj_;
+        extruder_adj_ = 0;
+    }
+
+    if (offset[2] != 0 && newpos[2] != last_position_excluded_[2]) offset[2] = 0;
+
+    if (extruder_adj_ != 0 && newpos[3] != last_position_excluded_[3]) {
+        offset[3] += extruder_adj_;
+        extruder_adj_ = 0;
+    }
+
+    std::vector<double> tx_pos = newpos;
+    for (size_t i = 0; i < 4; i++) tx_pos[i] = newpos[i] - offset[i];
+    next_transform_->move(tx_pos, speed);
+}
+
+// K/extras/exclude_object.py:144-151
+void ExcludeObject::ignore_move(const std::vector<double>& newpos, double) {
+    std::vector<double>& offset = get_extrusion_offsets();
+    for (size_t i = 0; i < 3; i++) offset[i] = newpos[i] - last_position_extruded_[i];
+    offset[3] = offset[3] + newpos[3] - last_position_[3];
+    last_position_ = newpos;
+    last_position_excluded_ = last_position_;
+    max_position_excluded_ = pynum::py_max(max_position_excluded_, newpos[3]);
+}
+
+// K/extras/exclude_object.py:153-155
+void ExcludeObject::move_into_excluded_region(const std::vector<double>& newpos, double speed) {
+    in_excluded_region_ = true;
+    ignore_move(newpos, speed);
+}
+
+// K/extras/exclude_object.py:157-165
+void ExcludeObject::move_from_excluded_region(const std::vector<double>& newpos, double speed) {
+    in_excluded_region_ = false;
+
+    // :160-164: compensates the retraction differences between the last object printed and the excluded one
+    extruder_adj_ = max_position_excluded_ - last_position_excluded_[3] - (max_position_extruded_ - last_position_extruded_[3]);
+    normal_move(newpos, speed);
+}
+
+// K/extras/exclude_object.py:167-170: inside a cancelled object
+bool ExcludeObject::test_in_excluded_region() const {
+    return current_object_ && std::find(excluded_objects_.begin(), excluded_objects_.end(), *current_object_) != excluded_objects_.end() &&
+           initial_extrusion_moves_ == 0;
+}
+
 // K/extras/exclude_object.py:172-178
 StatusVal ExcludeObject::get_status(double) {
     StatusVal excluded = StatusVal::list();
@@ -149,6 +257,20 @@ StatusVal ExcludeObject::get_status(double) {
     status.set("excluded_objects", std::move(excluded));
     status.set("current_object", current_object_ ? StatusVal::str(*current_object_) : StatusVal::none());
     return status;
+}
+
+// K/extras/exclude_object.py:180-193
+void ExcludeObject::move(const std::vector<double>& newpos, double speed) {
+    const bool move_in_excluded_region = test_in_excluded_region();
+    last_speed_ = speed;
+
+    if (move_in_excluded_region) {
+        if (in_excluded_region_) ignore_move(newpos, speed);
+        else move_into_excluded_region(newpos, speed);
+    } else {
+        if (in_excluded_region_) move_from_excluded_region(newpos, speed);
+        else normal_move(newpos, speed);
+    }
 }
 
 // K/extras/exclude_object.py:273-275: sorted(objects + [definition], key=name), a stable sort
