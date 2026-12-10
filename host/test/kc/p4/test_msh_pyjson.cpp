@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // msh: py_json (contract 4.18, K4): json.loads as CPython's json.decoder parses it, into a StatusVal (contract 4.1). B.1 pins loads; B.2 adds dumps.
-#include <exception>
-#include <functional>
-#include <string>
-namespace {   // B.3 replaces this block by the ms_what_of of msh_testenv.h
-std::string ms_what_of(const std::function<void()>& fn) { try { fn(); } catch (const std::exception& e) { return e.what(); } return std::string(); }
-}  // namespace
 #include "../kctest.h"
+#include "msh_testenv.h"
 #include "../../../src/kc/motion/py_json.h"
+#include <string>
 #include <ph/kc/status.h>
 #include <cmath>
 #include <cstddef>
