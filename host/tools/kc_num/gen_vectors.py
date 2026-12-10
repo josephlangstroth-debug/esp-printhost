@@ -32,7 +32,8 @@ processes (the result does not depend on that).
 Section pynum (task P1.4): the CPython 3.12.3 results of the pynum core functions, no reference binary needed: py_pow, py_pow2,
 py_pow2_feed_differs (every F in 1..60000 with (F/60)**2 != x*x, the line carries "F"), py_math_pow, py_exp, py_log, py_sqrt, py_div,
 py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(s*freq), contract 4.7), py_int_round (int(x+.5)), py_floordiv_i,
-py_mod_i. The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
+py_mod_i. Plan 3 task NU.1 adds py_degrees and py_radians (math.degrees and math.radians over the edge set plus pi, -pi, pi/2, 90, 180, 360, 1e308
+and -1e308, then the random set). The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
 contract 4.7) in the manifest: --update hashes the file as it is, --check verifies the hash; it is never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
@@ -613,6 +614,11 @@ def file_int2(fn, f):
     return "".join(eval_int2(fn, f, a, b) for a, b in int_pairs())
 
 
+def file_angle(fn, f):
+    """py_degrees, py_radians (plan 3 NU.1): math.degrees / math.radians, which never raise (degrees(1e308) is inf)."""
+    return lines_unary(fn, f, uniq(edge_values() + [math.pi, -math.pi, math.pi / 2, 90.0, 180.0, 360.0, 1e308, -1e308]), draw_x)
+
+
 def section_pynum():
     files = {
         "py_pow": file_pow(), "py_pow2": file_pow2(), "py_pow2_feed_differs": file_pow2_feed_differs(), "py_math_pow": file_math_pow(),
@@ -622,6 +628,7 @@ def section_pynum():
         "py_min": file_arith("py_min", lambda a, b: min(a, b)), "py_max": file_arith("py_max", lambda a, b: max(a, b)),
         "py_int": file_int(), "py_int_clock": file_int_clock(), "py_int_round": file_int_round(),
         "py_floordiv_i": file_int2("py_floordiv_i", lambda a, b: a // b), "py_mod_i": file_int2("py_mod_i", lambda a, b: a % b),
+        "py_degrees": file_angle("py_degrees", math.degrees), "py_radians": file_angle("py_radians", math.radians),
     }
     out = {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
     # the hand-written recorded-input fixture (task P1.6) is never regenerated: it joins the section only so that --update hashes it and
