@@ -435,9 +435,11 @@ gc -m 'kc: hand-off HO-B'; hop HO-B || die "HO-B on top of 602 commits reported 
 # Changes 149: once the gate track fills a stage, the gate runs from a fixture scripts directory instead (<dir>): the real script with its job helpers
 # gx_jt and gx_nj replaced by ones that write canned job output (and gx_branch_name pinned to s4-gate, so the run does not depend on the checked-out
 # branch), so the filled stages judge canned lines and no job runs; <lines> are the lines the filled stages must print. The merged-tree run then uses
-# the fixture directory too and runs only <only>, "<n>:<stage>" of a stage that is still a stub (default 1:inputs), which must fail.
+# the fixture directory too and runs only <only>, "<n>:<stage>" of a stage that is still a stub (default 1:inputs), which must fail. A gate with no
+# stub stage left passes an empty <stub-stages> ("": no stub line is wanted) and as <only> a filled stage that the merged tree must reject on the
+# canned output (G5: 3:unit, whose canned job runs only the group p4t0 of the branch, while the merged tree judges every group of the gate).
 g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
-	local g=$1 p=$2 st=${3:-${2//,/}} d=${4:-} want=${5:-} only=${6:-1:inputs} s
+	local g=$1 p=$2 st=${3-${2//,/}} d=${4:-} want=${5:-} only=${6:-1:inputs} s
 	OUT=$(env KC_GATE_TEST=1 KC_GATE_SKIP_SHARED=1 ${d:+KC_GATE_SCRIPTS=$d} $GATE "$g" --track p4 --branch 2>&1); RC=$?
 	if [ -n "$d" ]; then SUF=$KSUF; else SUF=" (test knobs active: KC_GATE_SKIP_SHARED, not a verdict)"; fi
 	expect "$g --track p4 --branch over the stubs" "GATE $g: PASS (partial: $p)" 0
@@ -454,8 +456,8 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
 # G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run; G.7 stage 7 compare; G.8 stage 9
-# sanitizers): the canned unit job lists p4t0_a, p4t0_b and p4run_c and runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job
-# holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
+# sanitizers; G.9 and G.10 stage 8 fuzz, so no stub stage is left in G5): the canned unit job lists p4t0_a, p4t0_b and p4run_c and runs the
+# group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
 # proves the stage passed "moves" and the 40 ids. The fixture reports HO-A and HO-B present (and no other hand-off), so stage ckpt runs its two
 # canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the
 # --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
@@ -465,7 +467,13 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 # and the stage still passes; and stage sanitizers its two canned jobs, the ASan/UBSan unit job (the run string of 8.2 row 9 pinned literally:
 # the KC_SANITIZE build of kc_p4_tests, its __asan_init count, every test) and the sanitized g5_run.sh job over m01, m17 and m33 (mode each on
 # the homes of stage pi, output below the sanout directory, the plain run of stage run as the root it compares with, every channel), each
-# run equal to the plain one on s and t. A job whose command is not the one the stage must send has no output (exit 1).
+# run equal to the plain one on s and t; and stage fuzz its seventeen canned jobs with GX_PROGRAMS set to 8 (one program per reference shard, so
+# that the compare judge, which calls gx_judge_cmp_id once per program, stays fast; the judge fixtures of G.9 and G.10 pin the counts of 1000
+# and of the GXP override): the eight noble reference shards (--cpus 2 --time 20; shard k covers the kept indexes 125k+1 to 125k+125 and its canned
+# output holds the program of its first index), the determinism job (20 programs, two runs, equal), the four kc_run jobs on jogelab-vm (job j over the scn
+# directories of the shards 2j and 2j+1, home mode one on the stage pi home fuzz, output below the fzout directory, channels m,t,s) and the four
+# noble compare jobs (job j: --no-k --all over the ref directories of the shards 2j and 2j+1 with the G5 list pinned literally). A job whose
+# command is not the one the stage must send has no output (exit 1).
 mkdir -p "$T/g5u"
 {
 	cat host/tools/kc_gate/g5.sh
@@ -473,8 +481,12 @@ mkdir -p "$T/g5u"
 # test_gate.sh fixture (plan 3 contract Changes 149): the filled stages judge canned job output on the branch s4-gate; no job runs
 gx_branch_name() { echo s4-gate; }
 kc_hand_off_present() { [ "$1" = HO-A ] || [ "$1" = HO-B ]; }
+# stage fuzz runs with GX_PROGRAMS 8 (one canned program per reference shard; the comment above the fixture in test_gate.sh): the real wrapper
+# stage_G5_fuzz is kept as g5_fix_fuzz and called with GX_PROGRAMS local to it, so the other stages keep the 1000 of g5_lib.sh
+eval "g5_fix_fuzz() $(declare -f stage_G5_fuzz | sed 1d)"
+stage_G5_fuzz() { local GX_PROGRAMS=8; g5_fix_fuzz; }
 gx_jt() {
-	local i e
+	local i e j
 	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
 	case $2:$1:$3:$4 in
 		*-g5-unit:jogewindows:kc_p4_tests:*) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
@@ -498,15 +510,28 @@ gx_jt() {
 					printf 'run %s rc=0 kc_run: %s run done: end=eof_restart virtual_end=5 lines=4 m=30 m2=0 s=4 t=212 k=3 e=88\nexpect %s eof_restart\nsan %s 0\nsame %s 0\n' "$i" "$i" "$i" "$i" "$i"
 				done
 			} > "$LOG/$2.lines" ;;
+		*-g5-fzrun[0-3]:jogelab-vm:kc_run:*)
+			j=${2##*-fzrun}
+			case $4 in
+				"sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run "*"-g5-fzout "*" - m,t,s one "*"-g5-pi/out/pi/fuzz "*"-g5-fz$((2 * j))/out/scn "*"-g5-fz$((2 * j + 1))/out/scn") ;;
+				*) echo "canned job: run string of $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
+			esac
+			{
+				echo "inputs /canned/inputs"
+				for i in $((250 * j + 1)) $((250 * j + 126)); do
+					printf 'run fm%04d rc=0 kc_run: fm%04d run done: end=eof_restart virtual_end=5 lines=40 m=30 m2=0 s=40 t=212 k=3 e=88\nexpect fm%04d eof_restart\nsan fm%04d 0\n' "$i" "$i" "$i" "$i"
+				done
+			} > "$LOG/$2.lines" ;;
 		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
 	esac
 	echo 0 > "$LOG/$2.rc"
 }
 gx_nj() {
-	local name=$1 cmd i w e
+	local name=$1 cmd i w e k=0
 	shift
 	if [ "${DRY:-0}" = 1 ]; then echo "+ canned noble job $name: $*"; return 0; fi
 	for w in "$@"; do cmd=$w; done
+	case $name in *-g5-fz[0-7]) k=${name##*-fz} ;; *-g5-fzcmp[0-3]) k=${name##*-fzcmp} ;; esac   # the shard or job index of a fuzz job
 	case $name:$cmd in
 		*-g5-inputs:"sh host/tools/kc_gate/g5_inputs.sh moves")
 			{
@@ -533,14 +558,30 @@ gx_nj() {
 					printf 'meta %s end=%s virtual_end=5\nrefmeta %s end=%s virtual_end=5.0\nkcmp %s rc=%s\n' "$i" "$e" "$i" "$e" "$i" "$w"
 				done
 			} > "$LOG/$name.lines" ;;
+		*-g5-fz[0-7]:"sh host/tools/kc_gate/g5_fuzz.sh ref moves $((125 * k + 1)) $((125 * k + 125))")
+			[ "$*" = "--cpus 2 --time 20 --sync host/tools/kc_gate -- $cmd" ] || { echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0; }
+			printf 'RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\nTOTAL ms=660 programs=1\n' $((125 * k + 1)) > "$LOG/$name.lines" ;;
+		*-g5-fzdet:"sh host/tools/kc_gate/g5_fuzz.sh det moves")
+			[ "$*" = "--cpus 2 --time 20 --sync host/tools/kc_gate -- $cmd" ] || { echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0; }
+			{
+				printf 'detres a RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 20)
+				printf 'detres b RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 20)
+				printf 'det fm%04d rc=0 tag=- pass=yes\n' $(seq 1 20)
+			} > "$LOG/$name.lines" ;;
+		*-g5-fzcmp[0-3]:"sh host/tools/kc_gate/g5_cmp.sh --no-k --all --ref-root "*"-g5-fz$((2 * k))/out/ref --ref-root "*"-g5-fz$((2 * k + 1))/out/ref --got-root "*"-g5-fzout --channels m,t,s --gate G5 --sobj toolhead,gcode_move,extruder")
+			[ "$*" = "--cpus 2 --time 20 --sync host/tools/kc_gate -- $cmd" ] || { echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0; }
+			for i in $((250 * k + 1)) $((250 * k + 126)); do
+				printf 'refcls fm%04d C,S\nnorm fm%04d rc=0\ncmp-begin fm%04d\nkc_cmp m C 21/21 [ok]\nkc_cmp m S 40/40 [ok]\nkc_cmp t tape 212/212 [ok]\nkc_cmp s status 40/40 [ok]\n' "$i" "$i" "$i"
+				printf 'kc_cmp: PASS channels=m,t,s classes=C,S s-objects=toolhead,gcode_move,extruder\ncmp rc=0\ncmp-end fm%04d\nmeta fm%04d end=eof_restart virtual_end=5\nrefmeta fm%04d end=eof_restart virtual_end=5.0\n' "$i" "$i" "$i"
+			done > "$LOG/$name.lines" ;;
 		*) echo "canned noble job: no output for $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0 ;;
 	esac
 	echo 0 > "$LOG/$name.rc"
 }
 FIX
 } > "$T/g5u/g5.sh"
-g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, fuzz" \
-	"fuzz" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta" \
+	"" "$T/g5u" "g5 inputs: 74 scenarios [ok]
 g5 inputs: refs.sha256 holds 74 scenario keys [ok]
 g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
 g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
@@ -559,10 +600,14 @@ kc_cmp: PASS channels=m,t,s classes=C,S s-objects=toolhead,gcode_move,extruder
 $(for i in $(seq 1 40); do printf 'g5 compare m%02d [ok]\n' "$i"; done)
 g5 compare: 40 of 40 scenarios equal [ok]
 g5 compare k: 39 of 40 scenarios equal on K (first difference: m24) [info]
+g5 fuzz reference: 8 programs, 0 failed [ok]
+g5 fuzz determinism: 20 programs rerun, equal on m t s [ok]
+g5 fuzz run: 8 programs [ok]
+g5 fuzz compare: 8 of 8 programs equal [ok]
 g5 san unit: 2 passed, 0 failed, 0 skipped [ok]
 g5 san run m01 [ok]
 g5 san run m17 [ok]
-g5 san run m33 [ok]" 8:fuzz
+g5 san run m33 [ok]" 3:unit
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2646,4 +2691,31 @@ gxw "fz det exit 4 no tag" "g5 fuzz [FAIL: fuzz determinism fm0004 exit 4]" gx_j
 gxw "fz det missing second dir" "g5 fuzz [FAIL: fuzz determinism fm0009 exit 4]" gx_judge_fzdet "$T/gx.det.nob"   # b/fm0009 missing: only the det line (rc=4) is canned; its detres b line is the next fixture
 gxw "fz det no pass line" "g5 fuzz [FAIL: fuzz determinism fm0004 no pass line]" gx_judge_fzdet "$T/gx.det.nopass"   # det fm0004 rc=0 tag=- pass=no
 gxw "fz det reference run" "g5 fuzz [FAIL: fuzz determinism run b fm0009 ended error_exit rc=3]" gx_judge_fzdet "$T/gx.det.run"   # reported before the det line's exit 4
+
+# plan 3 gate track G.10 (contract 8.2 row 8, 8.3, 2.4; G9; Changes 59): the judges of the last two steps of the fuzz stage, gx_judge_fzrun over the
+# run lines of the kc_run batch (g5_run.sh) and gx_judge_fzcmp over the compare blocks of the compare shards (g5_cmp.sh --no-k --all, the blocks
+# built by gxcb of G.4); one fixture per FAIL row, PROGRAMS overridden to 2 (GXP=2) so that the canned files stay short. The failing program is
+# canned in a second file, as the second of the four job files.
+fzr() { printf 'run %s rc=0 kc_run: %s run done: end=eof_restart virtual_end=5 lines=40 m=30 m2=0 s=40 t=212 k=3 e=88\nexpect %s eof_restart\nsan %s 0\n' "$1" "$1" "$1" "$1"; }
+{ echo "inputs /canned/inputs"; fzr fm0001; fzr fm0002; } > "$T/gx.fr.ok"
+{ echo "inputs /canned/inputs"; fzr fm0001; } > "$T/gx.fr.1"
+printf 'inputs /canned/inputs\nrun fm0002 rc=4 kc_run: fm0002 FAIL: MotionReport.shutdown: plan 4\nexpect fm0002 eof_restart\nsan fm0002 0\n' > "$T/gx.fr.exit"
+printf 'inputs /canned/inputs\nrun fm0002 rc=4 kc_run: fm0002 FAIL: ended error_exit, expected eof_restart\nexpect fm0002 eof_restart\nsan fm0002 0\n' > "$T/gx.fr.ended"
+gxcb "$T/gx.fc.1" fm0001 kcmp=-
+gxcb "$T/gx.fc.2" fm0002 kcmp=-
+cat "$T/gx.fc.1" "$T/gx.fc.2" > "$T/gx.fc.ok"
+gxcb "$T/gx.fc.tag" fm0002 kcmp=- rc=1 body='kc_cmp s [FAIL: S status]'
+gxcb "$T/gx.fc.n0" fm0002 kcmp=- body="$GXC0\n$GXCV"
+gxcb "$T/gx.fc.end" fm0002 kcmp=- meta="end=error_exit virtual_end=5"
+GXP=2 gxw "fz run ok" "g5 fuzz run: 2 programs [ok]" gx_judge_fzrun "$T/gx.fr.ok"
+GXP=2 gxw "fz run exit" "g5 fuzz fm0002 [FAIL: kc_run exit 4: MotionReport.shutdown: plan 4]" gx_judge_fzrun "$T/gx.fr.1" "$T/gx.fr.exit"
+GXP=2 gxw "fz run ended" "g5 fuzz fm0002 [FAIL: ended error_exit, expected eof_restart]" gx_judge_fzrun "$T/gx.fr.1" "$T/gx.fr.ended"   # kc_run's shape of an other end
+GXP=2 gxw "fz cmp ok" "g5 fuzz compare: 2 of 2 programs equal [ok]" gx_judge_fzcmp "$T/gx.fc.ok"
+GXP=2 gxw "fz cmp tag" "kc_cmp s [FAIL: S status]
+g5 fuzz fm0002 [FAIL: S status]
+g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.tag"
+GXP=2 gxw "fz cmp n0" "g5 fuzz fm0002 [FAIL: t n=0]
+g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.n0"
+GXP=2 gxw "fz cmp end" "g5 fuzz fm0002 [FAIL: end error_exit, reference eof_restart]
+g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.end"
 echo "gate tests: ok ($n checks)"

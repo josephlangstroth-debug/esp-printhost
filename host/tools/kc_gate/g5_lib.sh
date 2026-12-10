@@ -996,3 +996,135 @@ gx_fuzz_ref() {
 	gx_nbg "${GP}${GX_TAG}-fzdet" --cpus 2 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_fuzz.sh det $GX_FUZZ"
 	wait
 }
+
+# ---- (j) stage 8 fuzz, part 2: the kc_run batch, the compare shards and the stage (contract 8.2 row 8, 8.3, 2.4, 5.6; G9; Changes 59) ----
+# gx_judge_fzrun <lines files...>: the "run <id> rc=<n> <last stdout line of kc_run>" lines of the four kc_run jobs (g5_run.sh; its other lines are
+# not read). Per DISTINCT id, in the order of first appearance, its last run line decides (G9: the last line of kc_run must say end=eof_restart):
+# exit 0 with a "run done" line (contract 4.6) that says end=eof_restart passes; a "run done" line with another end under exit 0 or 4, or exit 4
+# with the line "kc_run: <id> FAIL: ended <end>, expected <e>" (the shape kc_run prints for an other end, Changes 17), is "<tag> fuzz <id> [FAIL:
+# ended <end>, expected eof_restart]"; anything else is "<tag> fuzz <id> [FAIL: kc_run exit <n>: <first line>]", the first line being the text
+# after "kc_run: <id> FAIL: " when the line has that marker and the whole text otherwise. One FAIL line per failing program, and nothing after them
+# (gx_judge_fzref's rule). Else the distinct ids must number GX_PROGRAMS (a repeated line never counts twice, a missing program counts as not run):
+# "<tag> fuzz [FAIL: <k> programs, expected <GX_PROGRAMS>]" (Changes 59), or the pass line "<tag> fuzz run: <n> programs [ok]". Returns 1 after a
+# FAIL.
+gx_judge_fzrun() {
+	gx_fzcat "$@" | awk -v t="$GX_TAG" -v want="$GX_PROGRAMS" '
+		$1 == "run" && NF >= 3 && $3 ~ /^rc=[0-9]+$/ {
+			if (!($2 in last)) { n++; order[n] = $2 }
+			last[$2] = $0
+		}
+		END {
+			for (j = 1; j <= n; j++) {
+				id = order[j]
+				line = last[id]
+				split(line, f, " ")
+				rc = substr(f[3], 4)
+				pre = "run " id " rc=" rc
+				text = substr(line, length(pre) + 1)
+				sub(/^ /, "", text)
+				marker = "kc_run: " id " FAIL: "
+				why = (index(text, marker) == 1) ? substr(text, length(marker) + 1) : text
+				done = 0; end = ""
+				m = split(text, w, " ")
+				if (m >= 4 && w[1] == "kc_run:" && w[3] == "run" && w[4] == "done:")
+					for (i = 5; i <= m; i++) if (index(w[i], "end=") == 1) { end = substr(w[i], 5); done = 1 }
+				if (!done && rc == "4" && why != text && why ~ /^ended [^ ,]+, expected [^ ]+$/) {
+					end = substr(why, 7); sub(/,.*$/, "", end); done = 1
+				}
+				if (done && rc == "0" && end == "eof_restart") continue
+				if (done && (rc == "0" || rc == "4") && end != "eof_restart") msg = "ended " end ", expected eof_restart"
+				else msg = "kc_run exit " rc ": " why
+				nb++
+				print t " fuzz " id " [FAIL: " msg "]"
+			}
+			if (nb > 0) exit 1
+			if (n + 0 != want + 0) { print t " fuzz [FAIL: " (n + 0) " programs, expected " want "]"; exit 1 }
+			print t " fuzz run: " n " programs [ok]"
+		}'
+}
+
+# gx_judge_fzcmp <lines files...>: the compare blocks of the four compare jobs (g5_cmp.sh --no-k --all; contract 8.2 row 8 with the evidence rule G9).
+# The ids are the "refcls <id>" lines (g5_cmp.sh prints one first for every id it compares), DISTINCT, in the order of first appearance; each id is
+# judged in the first file that names it, through gx_judge_cmp_id <file> <id> fz (verdict line exactly as 8.1 with the gx_sobj list, n > 0 on
+# m, t and s, meta.json end and virtual_end equal to the reference's). The kc_cmp lines of passing ids are not printed; of the failing ids only the
+# first one's lines are printed (its failing kc_cmp lines, the "  gline:" line of PH9 and "<tag> fuzz <id> [FAIL: ...]"), the others are counted.
+# Then one last line: "<tag> fuzz compare [FAIL: fuzz compare <k> of <GX_PROGRAMS> programs equal]" when an id failed, else "<tag> fuzz [FAIL: <n>
+# programs, expected <GX_PROGRAMS>]" when the distinct ids do not number GX_PROGRAMS (Changes 59), else "<tag> fuzz compare: <n> of <n> programs
+# equal [ok]". Returns 1 after a FAIL.
+gx_judge_fzcmp() {
+	local f id ids=" " N=0 k=0 bad=0 out
+	for f in "$@"; do
+		for id in $(awk '$1 == "refcls" && NF >= 2 { print $2 }' "$f" 2> /dev/null); do
+			case $ids in *" $id "*) continue ;; esac
+			ids="$ids$id "
+			N=$((N + 1))
+			if out=$(gx_judge_cmp_id "$f" "$id" fz); then
+				k=$((k + 1))
+			else
+				[ "$bad" = 1 ] || printf '%s\n' "$out"
+				bad=1
+			fi
+		done
+	done
+	if [ "$bad" = 1 ]; then
+		echo "${GX_TAG} fuzz compare [FAIL: fuzz compare $k of $GX_PROGRAMS programs equal]"
+		return 1
+	fi
+	if [ "$N" -ne "$GX_PROGRAMS" ]; then
+		echo "${GX_TAG} fuzz [FAIL: $N programs, expected $GX_PROGRAMS]"
+		return 1
+	fi
+	echo "${GX_TAG} fuzz compare: $N of $N programs equal [ok]"
+	return 0
+}
+
+# gx_fuzz: the body of stage 8 of G5 (and of the fuzz stage of G7; 8.4: needs GX_NEED on a branch). The steps of the row, in its order, each with its
+# jobs (2.4), stopping at the first stage line that is a FAIL: (1, 2) gx_fuzz_ref, the eight reference shards and the determinism job, then gx_ran
+# for each and gx_judge_fzref over the eight shards and gx_judge_fzdet over the determinism job; (3) four kc_jt jobs ${GP}<tag>-fzrun<j> on
+# jogelab-vm side by side (target kc_run), job j over the scenario directories of the shards 2j and 2j+1 (out/scn of their KC_WORK):
+# g5_run.sh ./kc_run GX_FZOUT GX_INPUTS - m,t,s with the home mode "one GX_PI/fuzz" (moves: every program against the stage pi home fuzz, so
+# stage 8 is run as --only 4,8 or after stage 4 under the same prefix) or "shard -" (surf: the home out/ref/pi/<id> of the program's own shard,
+# 5.6), then gx_ran for each and gx_judge_fzrun over the four; (4) four noble jobs ${GP}<tag>-fzcmp<j> side by side (--cpus 2 --time 20):
+# g5_cmp.sh --no-k --all with the out/ref directories of the shards 2j and 2j+1 as --ref-root, --got-root GX_FZOUT, channels m,t,s, --gate G<n>
+# and --sobj GX_SOBJ (--all compares every id of the roots that holds s.jsonl, so the pi/ of a surf root is never an id), then gx_ran for each and
+# gx_judge_fzcmp over the four. Under DRY it prints the seventeen commands (nine reference, four run, four compare) and judges nothing.
+gx_fuzz() {
+	local k j home
+	local -a fr=() fz=() fc=()
+	gx_plan || return 0
+	gx_need "$GX_NEED" fuzz || return 0
+	gx_paths
+	gx_fuzz_ref
+	if [ "${DRY:-0}" != 1 ]; then
+		for k in 0 1 2 3 4 5 6 7; do
+			gx_ran fuzz "${GP}${GX_TAG}-fz$k" || return 0
+			fr+=("$LOG/${GP}${GX_TAG}-fz$k.lines")
+		done
+		gx_judge_fzref "${fr[@]}" || return 0
+		gx_ran fuzz "${GP}${GX_TAG}-fzdet" || return 0
+		gx_judge_fzdet "$LOG/${GP}${GX_TAG}-fzdet.lines" || return 0
+	fi
+	if [ "$GX_FUZZ" = surf ]; then home="shard -"; else home="one $GX_PI/fuzz"; fi
+	for j in 0 1 2 3; do
+		gx_bg jogelab-vm "${GP}${GX_TAG}-fzrun$j" kc_run "sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run $GX_FZOUT $GX_INPUTS - m,t,s $home $GX_CL/work/${GP}${GX_TAG}-fz$((2 * j))/out/scn $GX_CL/work/${GP}${GX_TAG}-fz$((2 * j + 1))/out/scn"
+	done
+	wait
+	if [ "${DRY:-0}" != 1 ]; then
+		for j in 0 1 2 3; do
+			gx_ran fuzz "${GP}${GX_TAG}-fzrun$j" || return 0
+			fz+=("$LOG/${GP}${GX_TAG}-fzrun$j.lines")
+		done
+		gx_judge_fzrun "${fz[@]}" || return 0
+	fi
+	for j in 0 1 2 3; do
+		gx_nbg "${GP}${GX_TAG}-fzcmp$j" --cpus 2 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_cmp.sh --no-k --all --ref-root $GX_CL/work/${GP}${GX_TAG}-fz$((2 * j))/out/ref --ref-root $GX_CL/work/${GP}${GX_TAG}-fz$((2 * j + 1))/out/ref --got-root $GX_FZOUT --channels m,t,s --gate G$GX_N --sobj $GX_SOBJ"
+	done
+	wait
+	[ "${DRY:-0}" = 1 ] && return 0
+	for j in 0 1 2 3; do
+		gx_ran fuzz "${GP}${GX_TAG}-fzcmp$j" || return 0
+		fc+=("$LOG/${GP}${GX_TAG}-fzcmp$j.lines")
+	done
+	gx_judge_fzcmp "${fc[@]}"
+	return 0
+}

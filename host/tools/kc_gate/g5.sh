@@ -5,10 +5,9 @@
 # The job helpers, the branch table, the hand-off rule and the KC_IDS knob are the shared library g5_lib.sh (gx_*, also used by g6.sh and g7.sh);
 # this file holds the table of the gate (g5_tab, read through gx_set 5) and its stage functions.
 #
-# Stage stubs of T0.12 that the gate track has not filled yet. Each stub stage returns 0 under --dry-run (the DRY line: run_stage returns the
-# function's rc under --dry-run too, and kc_partial off a branch returns 1); otherwise it prints a partial note, which a --branch run accepts and
-# the merged tree rejects. The real stage functions follow the DRY rule of g5_lib.sh (Changes 80); each is a one-line wrapper "gx_set 5; gx_<stage>"
-# over the shared body in g5_lib.sh (filled so far: unit, G.2; inputs, build and pi, G.3; ckpt, G.4; run, G.6; compare, G.7; sanitizers, G.8).
+# Every stage of T0.12's stubs is filled (unit, G.2; inputs, build and pi, G.3; ckpt, G.4; run, G.6; compare, G.7; sanitizers, G.8; fuzz, G.9 and
+# G.10). The stage functions follow the DRY rule of g5_lib.sh (Changes 80: under --dry-run a stage prints the commands it would run and returns 0);
+# each is a one-line wrapper "gx_set 5; gx_<stage>" over the shared body in g5_lib.sh.
 
 . host/tools/kc_gate/g5_lib.sh
 
@@ -33,5 +32,5 @@ stage_G5_pi() { gx_set 5; gx_pi; }
 stage_G5_ckpt() { gx_set 5; gx_ckpt; }
 stage_G5_run() { gx_set 5; gx_run; }
 stage_G5_compare() { gx_set 5; gx_compare; }
-stage_G5_fuzz() { [ "${DRY:-0}" = 1 ] && return 0; echo "g5 fuzz partial (needs the gate track) [ok]"; kc_partial "fuzz"; }
+stage_G5_fuzz() { gx_set 5; gx_fuzz; }
 stage_G5_sanitizers() { gx_set 5; gx_san; }
