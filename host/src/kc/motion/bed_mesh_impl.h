@@ -208,12 +208,39 @@ private:
     std::string profile_name_ = "default";
 };
 
-// K/extras/bed_mesh.py:1294-1302: the two reads; the splitting of a move is plan 3's
+// K/extras/bed_mesh.py:1294-1355: the two reads of the constructor (bed_mesh.cpp, config phase); initialize, build_move and split (splitter.cpp, run phase).
+// split() returns the next segment, the end of the move last (its z plus the offset of the end point), then nullopt (Python's None) once traverse_complete().
+// The mesh is not owned (Python's z_mesh reference); build_move before initialize is Python's AttributeError on None, which BedMesh.move never reaches.
 struct MoveSplitter {
     explicit MoveSplitter(Config& config);
     double split_delta_z;
     double move_check_distance;
-    double fade_offset = 0.;                                                 // MoveSplitter.initialize sets it (plan 3)
+    double fade_offset = 0.;                                                 // :1301; initialize sets it
+
+    void initialize(ZMesh* mesh, double fade_offset);                       // :1303-1305
+    // :1306-1316: the positions are copied; axis_move[i] = !bed_mesh_isclose(d, 0., 1e-09, 1e-10), total_move_length = py_sqrt(py_sum(the three squares))
+    void build_move(const std::vector<double>& prev, const std::vector<double>& next, double factor);
+    // :1331-1355; CommandError "bed_mesh: Slice distance is negative or greater than entire move length" from _set_next_move (:1321-1330)
+    std::optional<std::vector<double>> split();
+    bool traverse_complete() const { return traverse_complete_; }
+    double total_move_length() const { return total_move_length_; }
+    std::array<bool, 4> axis_move() const { return axis_move_; }
+    const ZMesh* mesh() const { return z_mesh_; }
+
+private:
+    double calc_z_offset(const std::vector<double>& pos) const;              // :1317-1320
+    void set_next_move(double distance_from_prev);                           // :1321-1330
+
+    ZMesh* z_mesh_ = nullptr;
+    std::vector<double> prev_pos_;
+    std::vector<double> next_pos_;
+    std::vector<double> current_pos_;
+    double z_factor_ = 0.;
+    double z_offset_ = 0.;
+    bool traverse_complete_ = false;
+    double distance_checked_ = 0.;
+    double total_move_length_ = 0.;
+    std::array<bool, 4> axis_move_{};
 };
 
 // K/extras/bed_mesh.py:9-12, 1676-1713: the stored profiles and the BED_MESH_PROFILE command (a shell)
