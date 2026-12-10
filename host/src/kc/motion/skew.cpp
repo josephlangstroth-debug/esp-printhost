@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:19-71, 161-162. See skew_impl.h.
+// PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:14-162. See skew_impl.h.
 #include "skew_impl.h"
 #include "motion_shell.h"
+#include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/py_num.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ph::kc {
@@ -20,7 +25,31 @@ constexpr const char* kCalcMeasuredSkewHelp = "Calculate skew from measured prin
 constexpr const char* kSetSkewHelp = "Set skew based on lengths of measured object";               // :96
 constexpr const char* kSkewProfileHelp = "Profile management for skew_correction";                 // :116
 
+// K/extras/skew_correction.py:106-109: lengths.strip().split(",", 2), py_float of each stripped part, exactly three numbers; false where Python raises
+bool parse_lengths(const std::string& raw, std::vector<double>& out) {
+    const std::string_view s = ph::gc::py_strip(raw);
+    std::vector<std::string_view> parts;
+    std::string_view::size_type start = 0;
+    while (parts.size() < 2) {   // maxsplit 2
+        const std::string_view::size_type comma = s.find(',', start);
+        if (comma == std::string_view::npos) break;
+        parts.push_back(s.substr(start, comma - start));
+        start = comma + 1;
+    }
+    parts.push_back(s.substr(start));
+    out.clear();
+    for (std::string_view part : parts) {
+        double v = 0.;
+        if (!ph::gc::py_float(ph::gc::py_strip(part), v)) return false;
+        out.push_back(v);
+    }
+    return out.size() == 3;
+}
+
 }  // namespace
+
+// K/extras/skew_correction.py:14-17
+double calc_skew_factor(double, double, double) { throw NotPortedError("calc_skew_factor", 3); }
 
 // K/extras/skew_correction.py:20-41
 PrinterSkew::PrinterSkew(Config& config) : printer_(config.get_printer()), name_(config.get_name()) {
@@ -31,9 +60,41 @@ PrinterSkew::PrinterSkew(Config& config) : printer_(config.get_printer()), name_
                            std::string(kGetCurrentSkewHelp));
     gcode.register_command("CALC_MEASURED_SKEW", lbl::PrinterSkewCmdCALCMEASUREDSKEW, motion_shell_handler(lbl::PrinterSkewCmdCALCMEASUREDSKEW, 3), false,
                            std::string(kCalcMeasuredSkewHelp));
-    gcode.register_command("SET_SKEW", lbl::PrinterSkewCmdSETSKEW, motion_shell_handler(lbl::PrinterSkewCmdSETSKEW, 3), false, std::string(kSetSkewHelp));
-    gcode.register_command("SKEW_PROFILE", lbl::PrinterSkewCmdSKEWPROFILE, motion_shell_handler(lbl::PrinterSkewCmdSKEWPROFILE, 3), false,
-                           std::string(kSkewProfileHelp));
+    // :97-115
+    gcode.register_command("SET_SKEW", lbl::PrinterSkewCmdSETSKEW, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        if (gcmd.get_int_or("CLEAR", 0)) {
+            update_skew(0., 0., 0.);
+            return ph::gc::Step::done();
+        }
+        const char* planes[] = {"XY", "XZ", "YZ"};
+        double* factors[] = {&xy_factor_, &xz_factor_, &yz_factor_};   // plane.lower() + '_factor'
+        for (size_t i = 0; i < 3; i++) {
+            const std::optional<std::string> lengths = gcmd.get_opt(planes[i]);
+            if (!lengths) continue;
+            std::vector<double> l;
+            if (!parse_lengths(*lengths, l))
+                throw CommandError(std::string("skew_correction: improperly formatted entry for plane [") + planes[i] + "]\n" + gcmd.commandline());
+            *factors[i] = calc_skew_factor(l[0], l[1], l[2]);
+        }
+        return ph::gc::Step::done();
+    }, false, std::string(kSetSkewHelp));
+    // :117-158
+    gcode.register_command("SKEW_PROFILE", lbl::PrinterSkewCmdSKEWPROFILE, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        if (gcmd.get_opt("LOAD")) {
+            const std::string name = gcmd.get("LOAD");
+            auto prof = skew_profiles_.find(name);
+            if (prof == skew_profiles_.end()) {
+                gcmd.respond_info("skew_correction:  Load failed, unknown profile [" + name + "]");
+                return ph::gc::Step::done();
+            }
+            update_skew(prof->second.xy_skew, prof->second.xz_skew, prof->second.yz_skew);
+        } else if (gcmd.get_opt("SAVE")) {
+            throw NotPortedError("PrinterSkew.cmd_SKEW_PROFILE: SAVE", 3);
+        } else if (gcmd.get_opt("REMOVE")) {
+            throw NotPortedError("PrinterSkew.cmd_SKEW_PROFILE: REMOVE", 3);
+        }
+        return ph::gc::Step::done();
+    }, false, std::string(kSkewProfileHelp));
 }
 
 // K/extras/skew_correction.py:42-44
@@ -56,6 +117,13 @@ void PrinterSkew::load_storage(Config& config) {
     }
 }
 
+// K/extras/skew_correction.py:57-61, in Python's order of operations
+std::vector<double> PrinterSkew::calc_skew(const std::vector<double>& pos) const {
+    const double skewed_x = pos.at(0) - pos.at(1) * xy_factor_ - pos.at(2) * (xz_factor_ - (xy_factor_ * yz_factor_));
+    const double skewed_y = pos.at(1) - pos.at(2) * yz_factor_;
+    return {skewed_x, skewed_y, pos.at(2), pos.at(3)};
+}
+
 // K/extras/skew_correction.py:62-66, in Python's order of operations
 std::vector<double> PrinterSkew::calc_unskew(const std::vector<double>& pos) const {
     const double skewed_x = pos.at(0) + pos.at(1) * xy_factor_ + pos.at(2) * xz_factor_;
@@ -70,7 +138,19 @@ std::vector<double> PrinterSkew::get_position() {
 }
 
 // K/extras/skew_correction.py:69-71
-void PrinterSkew::move(const std::vector<double>&, double) { throw NotPortedError("PrinterSkew.move", 3); }
+void PrinterSkew::move(const std::vector<double>& newpos, double speed) {
+    const std::vector<double> corrected_pos = calc_skew(newpos);
+    if (next_transform_ == nullptr) throw KcError("PrinterSkew.move: no next transform (klippy:connect has not run or found none)");
+    next_transform_->move(corrected_pos, speed);
+}
+
+// K/extras/skew_correction.py:72-77
+void PrinterSkew::update_skew(double xy_factor, double xz_factor, double yz_factor) {
+    xy_factor_ = xy_factor;
+    xz_factor_ = xz_factor;
+    yz_factor_ = yz_factor;
+    printer_.lookup_as<GCodeMove>("gcode_move")->reset_last_position();
+}
 
 // K/extras/skew_correction.py:161-162
 ModulePtr skew_correction_load_config(Printer&, Config& config) { return std::make_shared<PrinterSkew>(config); }
