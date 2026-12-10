@@ -111,6 +111,7 @@ public:
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
+    friend class TriggerDispatch;                            // start makes its completion through printer_.reactor().completion() (U.9, contract Changes 42)
     friend struct McuTestAccess;                             // test_mcu_disconnect.cpp reaches handle_disconnect: the plan 2 GCodeDispatch shell stops klippy:disconnect first (contract Changes 42)
     void handle_disconnect();                                // mcu.py:905-907: tape event DRAIN, then the row serialqueue_exit, then steppersync_.reset(); the klippy:disconnect handler (contract 4.12)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
@@ -186,13 +187,14 @@ public:
     // `stepper_*` name has a same-axis stepper (the first 9 characters of the name) in another trsync's list
     void add_stepper(McuStepper& stepper);
     std::vector<McuStepper*> get_steppers() const;
-    // contract 4.12: bodies of the mcu track; until then NotPortedError("TriggerDispatch.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.9); the live branch of wait_end (is_fileoutput() false) is NotPortedError("TriggerDispatch.wait_end live branch", 5)
     std::shared_ptr<Completion> start(double print_time);    // :258-271
     void wait_end(double home_end_time);                     // :272-277: set_home_end_time, completes the trigger with true in file mode, waits
-    int stop();                                              // :278-285
+    int stop();                                              // :278-285: trdispatch_stop, every McuTrsync::stop; the first result >= kReasonCommsTimeout, else the first
 private:
     chelper::TrDispatch trdispatch_;                    // declared BEFORE the trsyncs: they reference it and die first
     std::vector<std::unique_ptr<McuTrsync>> trsyncs_;
+    std::shared_ptr<Completion> trigger_completion_;   // TriggerDispatch._trigger_completion: made by start, completed by wait_end in file mode
 };
 class McuEndstop : public EndstopObject {        // mcu.MCU_endstop (mcu.py:287-353); the endstop protocol of endstop.h (contract 4.12)
 public:

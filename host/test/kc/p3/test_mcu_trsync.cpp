@@ -177,9 +177,6 @@ KC_TEST(mcu_trsync_shells) {
     f.identify();
     McuModel& m = f.mcu();
     TriggerDispatch td(m);
-    KC_CHECK_EQ(trsync_thrown([&] { td.start(0.); }), std::string("not ported: TriggerDispatch.start: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { td.wait_end(1.); }), std::string("not ported: TriggerDispatch.wait_end: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { td.stop(); }), std::string("not ported: TriggerDispatch.stop: plan 3"));
     chelper::TrDispatch trd;
     McuTrsync t(m, trd);
     CHECK(&t.get_mcu() == &m);

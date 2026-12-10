@@ -9,6 +9,7 @@
 #include <ph/kc/reactor.h>
 #include <cstddef>
 #include <memory>
+#include <variant>
 
 using namespace ph::kc;
 
@@ -37,4 +38,25 @@ KC_TEST(p4mcu_trsync_stop_and_constants) {   // mcu.py:215-219: file mode return
 }
 KC_TEST(p4mcu_trsync_set_home_end_time_sends_nothing) {   // mcu.py:213-214 only stores a clock
   TrSetup u; u.t.set_home_end_time(1.0); KC_CHECK_EQ(u.m.sink().records().size(), u.n0);
+}
+// Plan 3 U.9 (contract 4.12, 7.1): TriggerDispatch::start, wait_end and stop (mcu.py:258-285). The same f3h1 stand-ins: oids 0 and 1 taken, the dispatcher's
+// trsync is oid 2.
+namespace {
+struct TdSetup {   // boot is TrSetup::boot of U.8 (same file, same anonymous namespace): identify, two oids
+  McFixture f{kMcMain}; McuModel& m; McStepper s; TriggerDispatch td; size_t n0 = 0;
+  TdSetup() : m(TrSetup::boot(f)), s("stepper_x", m, 0), td(m) { td.add_stepper(s); f.connect(); n0 = m.sink().records().size(); } };
+}
+KC_TEST(p4mcu_dispatch_start_messages_and_completion) {   // mcu.py:258-271: one trsync, so expire timeout 0.250 and report offset 0: the three messages of f3h1 i=21-23
+  TdSetup u; KC_CHECK_EQ(u.td.get_oid(), 2); auto c = u.td.start(kMcPt); CHECK(c != nullptr); if (!c) return; CHECK(!c->test());
+  const auto& r = u.m.sink().records(); KC_CHECK_EQ(r.size(), u.n0 + 3);
+  CHECK(mc_msg_is(u.m, r[u.n0], "trsync_start oid=2 report_clock=45360000 report_ticks=12600000 expire_reason=4", 0, 45360000, 1));
+  CHECK(mc_msg_is(u.m, r[u.n0 + 1], "stepper_stop_on_trigger oid=0 trsync_oid=2", 0, 0, 1));
+  CHECK(mc_msg_is(u.m, r[u.n0 + 2], "trsync_set_timeout oid=2 clock=87360000", 0, 87360000, 1));
+}
+KC_TEST(p4mcu_dispatch_wait_end_completes) {   // mcu.py:272-277: file mode completes the trigger with true, and the wait returns at once
+  TdSetup u; auto c = u.td.start(kMcPt); CHECK(c != nullptr); if (!c) return; u.td.wait_end(1.0);
+  CHECK(c->test()); CHECK(std::get<bool>(c->wait()));
+}
+KC_TEST(p4mcu_dispatch_stop_returns_endstop_hit) {   // mcu.py:278-285: res[0] when no result is a communication timeout
+  TdSetup u; u.td.start(kMcPt); const size_t n = u.m.sink().records().size(); KC_CHECK_EQ(u.td.stop(), McuTrsync::kReasonEndstopHit); KC_CHECK_EQ(u.m.sink().records().size(), n);
 }
