@@ -453,16 +453,19 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run; G.7 stage 7 compare): the canned unit job lists p4t0_a, p4t0_b
-# and p4run_c and runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference
-# file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
+# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run; G.7 stage 7 compare; G.8 stage 9
+# sanitizers): the canned unit job lists p4t0_a, p4t0_b and p4run_c and runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job
+# holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
 # proves the stage passed "moves" and the 40 ids. The fixture reports HO-A and HO-B present (and no other hand-off), so stage ckpt runs its two
 # canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the
 # --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
 # directory, every channel, no plain run; m24 ends error_exit as its scenario expects); and stage compare its canned noble job (--cpus 4 --time
 # 20): the canary of m01 (listed gcode_move, unlisted idle_timeout, the G5 list) with the five lines of a sound comparator, then the blocks of the
 # 40 ids over the out directory, each with the G5 list pinned literally; m24's K compare differs, so the K summary is an [info] line that names it
-# and the stage still passes. A job whose command is not the one the stage must send has no output (exit 1).
+# and the stage still passes; and stage sanitizers its two canned jobs, the ASan/UBSan unit job (the run string of 8.2 row 9 pinned literally:
+# the KC_SANITIZE build of kc_p4_tests, its __asan_init count, every test) and the sanitized g5_run.sh job over m01, m17 and m33 (mode each on
+# the homes of stage pi, output below the sanout directory, the plain run of stage run as the root it compares with, every channel), each
+# run equal to the plain one on s and t. A job whose command is not the one the stage must send has no output (exit 1).
 mkdir -p "$T/g5u"
 {
 	cat host/tools/kc_gate/g5.sh
@@ -484,6 +487,15 @@ gx_jt() {
 				for i in $GX_IDS; do
 					case $i in m24) e=error_exit ;; *) e=eof_restart ;; esac
 					printf 'run %s rc=0 kc_run: %s run done: end=%s virtual_end=5 lines=4 m=30 m2=0 s=4 t=212 k=3 e=88\nexpect %s %s\nsan %s 0\n' "$i" "$i" "$e" "$i" "$e" "$i"
+				done
+			} > "$LOG/$2.lines" ;;
+		*-g5-san:jogewindows:kc_p4_tests:"cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p4_tests && cd ../san && echo \"asan-init kc_p4_tests \$(nm kc_p4_tests | grep -c __asan_init)\" && ./kc_p4_tests")
+			printf 'asan-init kc_p4_tests 3\nok   p4t0_a\nok   p4t0_b\n2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*-g5-sanrun:jogelab-vm:kc_run:"cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo \"asan-init kc_run \$(nm ../san/kc_run | grep -c __asan_init)\" && sh \$HOSTSRC/tools/kc_gate/g5_run.sh ../san/kc_run "*"-g5-sanout "*" "*"-g5-out - each "*"-g5-pi/out/pi m01 m17 m33")
+			{
+				printf 'asan-init kc_run 9\ninputs /canned/inputs\n'
+				for i in m01 m17 m33; do
+					printf 'run %s rc=0 kc_run: %s run done: end=eof_restart virtual_end=5 lines=4 m=30 m2=0 s=4 t=212 k=3 e=88\nexpect %s eof_restart\nsan %s 0\nsame %s 0\n' "$i" "$i" "$i" "$i" "$i"
 				done
 			} > "$LOG/$2.lines" ;;
 		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
@@ -527,8 +539,8 @@ gx_nj() {
 }
 FIX
 } > "$T/g5u/g5.sh"
-g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, fuzz, sanitizers" \
-	"fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, fuzz" \
+	"fuzz" "$T/g5u" "g5 inputs: 74 scenarios [ok]
 g5 inputs: refs.sha256 holds 74 scenario keys [ok]
 g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
 g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
@@ -546,7 +558,11 @@ g5 compare canary: self-compare pass, T mutation rejected, S framing and listed-
 kc_cmp: PASS channels=m,t,s classes=C,S s-objects=toolhead,gcode_move,extruder
 $(for i in $(seq 1 40); do printf 'g5 compare m%02d [ok]\n' "$i"; done)
 g5 compare: 40 of 40 scenarios equal [ok]
-g5 compare k: 39 of 40 scenarios equal on K (first difference: m24) [info]" 8:fuzz
+g5 compare k: 39 of 40 scenarios equal on K (first difference: m24) [info]
+g5 san unit: 2 passed, 0 failed, 0 skipped [ok]
+g5 san run m01 [ok]
+g5 san run m17 [ok]
+g5 san run m33 [ok]" 8:fuzz
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2560,4 +2576,33 @@ g5 compare m02 [FAIL: T tape]
 g5 compare [FAIL: 1 of 2 scenarios equal]
 g5 compare k: 2 of 2 scenarios equal on K [info]" gx_judge_compare "$T/gx.cmpall.one" m01 m02   # the K summary stays after a FAIL
 gxw "compare canary stops" "g5 compare canary [FAIL: T mutation]" gx_judge_compare "$T/gx.cmpall.can" m01 m02   # nothing else printed
+
+# plan 3 gate track G.8 (contract 8.2 row 9, 2.4, 8.4; Changes 59): the judges of stage 9 over canned job lines, the unit part on g4's san.* files
+# with kc_p4_tests (gx_judge_san_unit), the kc_run part on the sanitized g5_run.sh job (gx_judge_san_run: its same count is over s.jsonl and
+# t.tape.jsonl against the plain run of stage run); one fixture per FAIL row.
+#   gxsr <file> <same of m01> <same of m17>   the sanitized run job over m01 and m17: asan-init kc_run 9, both runs exit 0 with no sanitizer line
+printf 'asan-init kc_p4_tests 3\nok   p4t0_x\n12 passed, 0 failed, 0 skipped\n' > "$T/gx.su.ok"
+printf 'asan-init kc_p4_tests 0\nok   p4t0_x\n12 passed, 0 failed, 0 skipped\n' > "$T/gx.su.noinit"
+printf 'asan-init kc_p4_tests 3\n==1==ERROR: AddressSanitizer: heap-use-after-free\nok   p4t0_x\n12 passed, 0 failed, 0 skipped\n' > "$T/gx.su.report"
+printf 'asan-init kc_p4_tests 3\nx.cpp:3:5: runtime error: signed integer overflow\n12 passed, 0 failed, 0 skipped\n' > "$T/gx.su.ubsan"
+printf 'asan-init kc_p4_tests 3\nok   p4t0_x\n0 passed, 0 failed, 0 skipped\n' > "$T/gx.su.zero"
+gxsr() {
+	{
+		printf 'asan-init kc_run 9\ninputs /in\n'
+		printf 'run m01 rc=0 kc_run: m01 %s\nexpect m01 eof_restart\nsan m01 0\nsame m01 %s\n' "$GXRD" "$2"
+		printf 'run m17 rc=0 kc_run: m17 %s\nexpect m17 eof_restart\nsan m17 0\nsame m17 %s\n' "$GXRD" "$3"
+	} > "$1"
+}
+gxsr "$T/gx.sr.ok" 0 0
+gxsr "$T/gx.sr.diff" 0 1
+gxsr "$T/gx.sr.noplain" -1 0
+gxw "san unit ok" "g5 san unit: 12 passed, 0 failed, 0 skipped [ok]" gx_judge_san_unit "$T/gx.su.ok"
+gxw "san unit no init" "g5 san [FAIL: san no __asan_init in kc_p4_tests]" gx_judge_san_unit "$T/gx.su.noinit"
+gxw "san unit report" "g5 san [FAIL: san report: ==1==ERROR: AddressSanitizer: heap-use-after-free]" gx_judge_san_unit "$T/gx.su.report"
+gxw "san unit ubsan" "g5 san [FAIL: san report: x.cpp:3:5: runtime error: signed integer overflow]" gx_judge_san_unit "$T/gx.su.ubsan"
+gxw "san unit zero" "g5 san [FAIL: san unit summary '0 passed, 0 failed, 0 skipped']" gx_judge_san_unit "$T/gx.su.zero"
+gxw "san run ok" "g5 san run m01 [ok]
+g5 san run m17 [ok]" gx_judge_san_run "$T/gx.sr.ok" m01 m17
+gxw "san run differs" "g5 san [FAIL: san run m17: s or t differs from the plain run]" gx_judge_san_run "$T/gx.sr.diff" m17   # same m17 1
+gxw "san run no plain" "g5 san [FAIL: san run m01: no plain run output]" gx_judge_san_run "$T/gx.sr.noplain" m01   # same m01 -1
 echo "gate tests: ok ($n checks)"

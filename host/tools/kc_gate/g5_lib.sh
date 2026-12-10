@@ -784,3 +784,106 @@ gx_compare() {
 	gx_judge_compare "$LOG/$name.lines" $GX_RUN_IDS
 	return 0
 }
+
+# ---- (h) stage 9 sanitizers: the ASan/UBSan unit part and the sanitized kc_run (contract 8.2 row 9, 2.4, 8.3, 8.4; Changes 59, 60) ----
+# the run string of the unit job ${GP}<tag>-san (single-quoted: the node expands $HOSTSRC and the $(nm ...) count)
+GX_SAN_UNIT_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p4_tests && cd ../san && echo "asan-init kc_p4_tests $(nm kc_p4_tests | grep -c __asan_init)" && ./kc_p4_tests'
+
+# gx_judge_san_unit <lines file of the san job>: the pass line "<tag> san unit: <n> passed, 0 failed, 0 skipped [ok]" (n > 0; exit 77 of a skipped
+# test prints a non-zero skipped count, so it fails here), or the first FAIL in the order __asan_init, sanitizer report (the first line holding
+# AddressSanitizer or "runtime error:"), summary (the last summary line; none prints ''). Returns 1 after the FAIL. g4_judge_san_unit is the pattern.
+gx_judge_san_unit() {
+	local f=$1 line sum
+	if ! kc_asan_count_ok "$f" kc_p4_tests; then
+		echo "${GX_TAG} san [FAIL: san no __asan_init in kc_p4_tests]"
+		return 1
+	fi
+	line=$(grep -E 'AddressSanitizer|runtime error:' "$f" | head -n 1)
+	if [ -n "$line" ]; then
+		echo "${GX_TAG} san [FAIL: san report: $line]"
+		return 1
+	fi
+	sum=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped$' "$f" | tail -n 1)
+	if ! printf '%s\n' "$sum" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then
+		echo "${GX_TAG} san [FAIL: san unit summary '$sum']"
+		return 1
+	fi
+	echo "${GX_TAG} san unit: $sum [ok]"
+	return 0
+}
+
+# gx_judge_san_run <lines file of the sanrun job> <ids...>: the asan-init check of kc_run first (its FAIL line alone, returns 1); then per DISTINCT
+# id, in the order given, one line from the lines g5_run.sh printed for it, the first of these outcomes that applies: the exit status of the
+# sanitized kc_run from its last run line (no run line is exit unknown; the text is the one after "kc_run: <id> FAIL: " when the line has that
+# marker), the sanitizer lines of its log (a missing san line is a FAIL, not a 0), the same count over s.jsonl and t.tape.jsonl against the plain
+# run of stage run (-1: no plain output; n > 0: s or t differs; a missing same line is a FAIL), else "<tag> san run <id> [ok]". Returns 1 after any
+# FAIL line. g4_judge_san_run is the pattern.
+gx_judge_san_run() {
+	local f=$1 id ids="" line rc text n bad=0
+	shift
+	if ! kc_asan_count_ok "$f" kc_run; then
+		echo "${GX_TAG} san [FAIL: san no __asan_init in kc_run]"
+		return 1
+	fi
+	for id in "$@"; do
+		case " $ids " in *" $id "*) continue ;; esac
+		ids="$ids $id"
+		line=$(gx_run_line "$f" "$id")
+		if [ -z "$line" ]; then
+			echo "${GX_TAG} san [FAIL: san run $id exit unknown: no run line]"
+			bad=1
+			continue
+		fi
+		rc=$(printf '%s\n' "$line" | sed -n 's/^run [^ ]* rc=\([0-9][0-9]*\).*$/\1/p')
+		text=${line#"run $id rc=$rc"}
+		text=${text# }
+		if [ "$rc" != 0 ]; then
+			echo "${GX_TAG} san [FAIL: san run $id exit $rc: ${text#"kc_run: $id FAIL: "}]"
+			bad=1
+			continue
+		fi
+		n=$(gx_lab "$f" san "$id")
+		if [ -z "$n" ]; then
+			echo "${GX_TAG} san [FAIL: san run $id has no san line]"
+			bad=1
+			continue
+		fi
+		if [ "$n" != 0 ]; then
+			echo "${GX_TAG} san [FAIL: san run $id sanitizer report ($n lines)]"
+			bad=1
+			continue
+		fi
+		n=$(gx_lab "$f" same "$id")
+		case $n in
+			0) echo "${GX_TAG} san run $id [ok]" ;;
+			-1) echo "${GX_TAG} san [FAIL: san run $id: no plain run output]"; bad=1 ;;
+			"") echo "${GX_TAG} san [FAIL: san run $id has no same line]"; bad=1 ;;
+			*) echo "${GX_TAG} san [FAIL: san run $id: s or t differs from the plain run]"; bad=1 ;;
+		esac
+	done
+	return $bad
+}
+
+# gx_san: the body of stage 9 of G5 (and of the sanitizers stage of G6 and G7, Changes 60). The unit part always runs (8.4): job ${GP}<tag>-san on
+# jogewindows (target kc_p4_tests, the run string GX_SAN_UNIT_RUN: a KC_SANITIZE build of kc_p4_tests, its __asan_init count, every test), then
+# gx_judge_san_unit; a failing unit part ends the stage. The kc_run part needs GX_NEED on a branch (gx_need "san run"): job ${GP}<tag>-sanrun on
+# jogelab-vm (target kc_run) builds kc_run the same way and runs g5_run.sh over GX_SAN_IDS (out GX_SANOUT, plain root GX_OUT of stage run, every
+# channel, mode each on the homes of stage pi), then gx_judge_san_run. Under DRY it only prints the two commands (with gx_need's [info] line
+# between them on a branch without the hand-off).
+gx_san() {
+	local unit=${GP}${GX_TAG}-san run=${GP}${GX_TAG}-sanrun
+	gx_plan || return 0
+	gx_jt jogewindows "$unit" kc_p4_tests "$GX_SAN_UNIT_RUN"
+	if [ "${DRY:-0}" != 1 ]; then
+		gx_ran san "$unit" || return 0
+		gx_judge_san_unit "$LOG/$unit.lines" || return 0
+	fi
+	gx_need "$GX_NEED" "san run" || return 0
+	gx_paths
+	# single-quoted up to the paths and ids, which the laptop expands; the node expands $HOSTSRC and the $(nm ...) count
+	gx_jt jogelab-vm "$run" kc_run 'cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo "asan-init kc_run $(nm ../san/kc_run | grep -c __asan_init)" && sh $HOSTSRC/tools/kc_gate/g5_run.sh ../san/kc_run '"$GX_SANOUT $GX_INPUTS $GX_OUT - each $GX_PI $GX_SAN_IDS"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran san "$run" || return 0
+	gx_judge_san_run "$LOG/$run.lines" $GX_SAN_IDS
+	return 0
+}
