@@ -28,7 +28,6 @@ constexpr const char* kActivateExtruderHelp = "Change the active extruder";     
 // the sites of the shells (the Python method each body stands for)
 constexpr const char* kCmdSetERotationDistance = "ExtruderStepper.cmd_SET_E_ROTATION_DISTANCE";
 constexpr const char* kCmdSyncExtruderMotion = "ExtruderStepper.cmd_SYNC_EXTRUDER_MOTION";
-constexpr const char* kCmdActivateExtruder = "PrinterExtruder.cmd_ACTIVATE_EXTRUDER";
 
 // `config.getfloat(option, default, ...)` as a double
 double read_float(Config& config, const char* option, double dflt, std::optional<PyNum> minval = {}, std::optional<PyNum> maxval = {},
@@ -120,7 +119,7 @@ void ExtruderStepper::cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd) {
 }
 
 // K/kinematics/extruder.py:136-186
-PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_num) : name_(config.get_name()) {
+PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_num) : printer_(printer), name_(config.get_name()) {
     // setup hotend heater
     std::shared_ptr<PrinterHeaters> pheaters = printer.load_as<PrinterHeaters>(config, "heaters", lbl::PrinterExtruderInit);
     heater_ = pheaters->setup_heater(config, "T" + std::to_string(extruder_num));
@@ -150,7 +149,9 @@ PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_
         gcode.register_command("M104", lbl::PrinterExtruderCmdM104, motion_shell_handler(lbl::PrinterExtruderCmdM104, 4));
         gcode.register_command("M109", lbl::PrinterExtruderCmdM109, motion_shell_handler(lbl::PrinterExtruderCmdM109, 4));
     }
-    gcode.register_mux_command("ACTIVATE_EXTRUDER", "EXTRUDER", name_, motion_shell_handler(kCmdActivateExtruder, 3), std::string(kActivateExtruderHelp));
+    gcode.register_mux_command(
+        "ACTIVATE_EXTRUDER", "EXTRUDER", name_,
+        [this](ph::gc::GCodeCommand& g) -> ph::gc::Step { cmd_activate_extruder(g); return ph::gc::Step::done(); }, std::string(kActivateExtruderHelp));
 }
 
 // K/kinematics/extruder.py:188-189
@@ -165,6 +166,19 @@ StatusVal PrinterExtruder::get_status(double eventtime) {
         for (const auto& entry : stepper_sts.entries()) sts.set(entry.first, entry.second);
     }
     return sts;
+}
+
+// K/kinematics/extruder.py:276-284
+void PrinterExtruder::cmd_activate_extruder(ph::gc::GCodeCommand& gcmd) {
+    std::shared_ptr<ToolHeadImpl> toolhead = printer_.lookup_as<ToolHeadImpl>("toolhead");
+    if (&toolhead->get_extruder() == this) {
+        gcmd.respond_info("Extruder " + name_ + " already active");
+        return;
+    }
+    gcmd.respond_info("Activating extruder " + name_);
+    toolhead->flush_step_generation();
+    toolhead->set_extruder(*this, last_position_);
+    printer_.send_event("extruder:activate_extruder");
 }
 
 void PrinterExtruder::check_move(Move&) { throw NotPortedError("PrinterExtruder.check_move", 3); }

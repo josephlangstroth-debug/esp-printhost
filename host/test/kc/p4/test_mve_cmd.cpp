@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// mve ME.2 (contract D9, D21; K/kinematics/extruder.py:66-104): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
-// active extruder's stepper), the two texts it answers, the scan-time notes of _set_pressure_advance and the parameter errors with real bounds (scenarios m22, m27, m36).
+// mve ME.2 and ME.3 (contract D9, D21; K/kinematics/extruder.py:66-104, 276-284): SET_PRESSURE_ADVANCE in its named form (EXTRUDER=<name>) and its default form (no EXTRUDER value: the
+// active extruder's stepper), the two texts it answers, the scan-time notes of _set_pressure_advance and the parameter errors with real bounds (scenarios m22, m27, m36);
+// then ACTIVATE_EXTRUDER (already active, as m37 sends it; the switch with its flush and event) and the default form on an extruder without a stepper.
 #include "../kctest.h"
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
@@ -40,3 +41,17 @@ KC_TEST(p4mve_cmd_pa_default_form_forwards) {   // :85-92: no EXTRUDER value, th
   MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
   CHECK(ex && es); if (!ex || !es) return;
   std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05", &out), std::string()); KC_CHECK_EQ(out, std::string("// pressure_advance: 0.050000\n// pressure_advance_smooth_time: 0.020000")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.05); }
+KC_TEST(p4mve_cmd_activate_already_active) {   // :277-279
+  MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
+  std::string out; const size_t n0 = f.rows().size(); KC_CHECK_EQ(me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder", &out), std::string()); KC_CHECK_EQ(out, std::string("// Extruder extruder already active"));
+  for (const std::string& r : me_delta(f, n0)) CHECK(r.find("extruder:activate_extruder") == std::string::npos); }
+KC_TEST(p4mve_cmd_activate_switch) {   // :280-284: text, flush, set_extruder, event
+  MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
+  auto th = f.th(); auto spy = me_spy(*th); std::string out; const size_t n0 = f.rows().size(); const std::string w = me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1", &out);
+  CHECK(w.empty() || w == "GCodeMove._handle_activate_extruder: plan 3");   // the handler is gcm's: a shell until gcm merges, "" after
+  KC_CHECK_EQ(out, std::string("// Activating extruder extruder1")); KC_CHECK_EQ(th->get_extruder().get_name(), std::string("extruder1")); KC_CHECK_EQ(spy->size(), (size_t)1);   // flush_step_generation ran once
+  const auto pos = th->get_position(); KC_CHECK_BITS_EQ(pos[3], 0.0); int ev = 0; for (const std::string& r : me_delta(f, n0)) if (r.find("\"event\":\"extruder:activate_extruder\"") != std::string::npos) ev++; KC_CHECK_EQ(ev, 1);
+  out.clear(); me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1", &out); KC_CHECK_EQ(out, std::string("// Extruder extruder1 already active")); }
+KC_TEST(p4mve_cmd_pa_default_no_stepper) {   // :86-87: extruder1 has no stepper
+  MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
+  me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder1"); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05"), std::string("Active extruder does not have a stepper")); }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterExtruder and ExtruderStepper (contract 4.17, 6.2, N.10): K/kinematics/extruder.py:9-133, 135-285, 305-314. The constructors, ExtruderStepper._handle_connect
-// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and three of the
-// mux commands run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms) is real (plan 3). Private to host/src/kc/motion; tests reach it through this
-// header, so every accessor a test names is public here.
+// (the step generator and _set_pressure_advance) and update_move_time run in the config phase and are real; move, check_move, the two heater commands and two of the
+// mux commands run after the cut and are shells (D2); SET_PRESSURE_ADVANCE (both forms) and ACTIVATE_EXTRUDER are real (plan 3). Private to host/src/kc/motion;
+// tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <memory>
 #include <optional>
@@ -88,12 +88,17 @@ public:
     double max_e_dist() const { return max_e_dist_; }
     double instant_corner_v() const { return instant_corner_v_; }
 
+    // :276-284: the active extruder answers "Extruder <name> already active"; otherwise "Activating extruder <name>", flush_step_generation, set_extruder with
+    // last_position, then the event extruder:activate_extruder
+    void cmd_activate_extruder(ph::gc::GCodeCommand& gcmd);
+
     // shells (plan 3): K/kinematics/extruder.py:204-273. Move is the look-ahead queue's move (move.h); the overrides of MotionExtruder (contract 4.17, mve)
     void check_move(Move& move) override;                                     // :204-230
     double calc_junction(const Move& prev_move, const Move& move) override;   // :231-235
     void move(double print_time, Move& move) override;                        // :236-250
 
 private:
+    Printer& printer_;
     std::string name_;
     double last_position_ = 0.;
     std::shared_ptr<Heater> heater_;
