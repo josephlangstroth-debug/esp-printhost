@@ -18,11 +18,23 @@ class PrinterSysStats : public Module {
 public:
     explicit PrinterSysStats(Printer& printer) {
         std::string buf;
-        printer.env().read_proc_meminfo(buf);   // the Python opens /proc/meminfo and keeps the handle; a failure is ignored (statistics.py:15-18)
-        printer.register_event_handler("klippy:disconnect", lbl::PrinterSysStatsDisconnect, shell_event("PrinterSysStats._disconnect", 4));
+        // the Python opens /proc/meminfo and keeps the handle in mem_file; a failure leaves it None (statistics.py:15-18)
+        mem_file_open_ = printer.env().read_proc_meminfo(buf);
+        // _disconnect closes the handle once and sets it to None; a second call does nothing (statistics.py:20-23, F7 3.11 e: no visible effect)
+        printer.register_event_handler("klippy:disconnect", lbl::PrinterSysStatsDisconnect, [this](const EventArgs&) { mem_file_open_ = false; });
     }
     const char* class_label() const override { return "PrinterSysStats"; }
     bool has_get_status() const override { return true; }
+    // statistics.py:47-50: last_load_avg 0., last_process_time 0., last_mem_avail 0 (an int); file mode never runs stats(), so the three never change (7.3)
+    StatusVal get_status(double) override {
+        StatusVal d = StatusVal::dict();
+        d.set("sysload", StatusVal::real(0.0));
+        d.set("cputime", StatusVal::real(0.0));
+        d.set("memavail", StatusVal::integer(0));
+        return d;
+    }
+private:
+    bool mem_file_open_ = false;
 };
 
 class PrinterStats : public Module {

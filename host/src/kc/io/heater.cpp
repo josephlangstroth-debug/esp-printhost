@@ -2,6 +2,7 @@
 // K/extras/heaters.py Heater, ControlBangBang and ControlPID; see heater.h.
 #include "heater.h"
 
+#include <cstdio>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -9,6 +10,8 @@
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_io.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/pynum.h>
+#include <ph/kc/status.h>
 
 namespace ph::kc {
 
@@ -62,6 +65,29 @@ HeaterUnit::HeaterUnit(Config& config, std::shared_ptr<TempSensor> sensor) : nam
     printer.gcode().register_mux_command("SET_HEATER_TEMPERATURE", "HEATER", short_name_, [this](ph::gc::GCodeCommand&) -> ph::gc::Step { cmd_SET_HEATER_TEMPERATURE(); },
                                          std::string("Sets a heater temperature"));
     printer.register_event_handler("klippy:shutdown", lbl::HeaterHandleShutdown, [this](const EventArgs&) { handle_shutdown(); });
+}
+
+StatusVal HeaterUnit::get_status(double) {
+    StatusVal status = StatusVal::dict();
+    status.set("temperature", StatusVal::real(pynum::py_round(smoothed_temp_, 2)));   // numerics_sites.txt row extras/heaters.py:144
+    status.set("target", StatusVal::real(target_temp_));
+    status.set("power", StatusVal::real(last_pwm_value_));
+    return status;
+}
+
+void HeaterUnit::set_smoothed_and_pwm(double smoothed_temp, double last_pwm_value) {
+    smoothed_temp_ = smoothed_temp;
+    last_pwm_value_ = last_pwm_value;
+}
+
+// heaters.py:104-110: `degrees and (...)`, so 0. skips the range check; the raise (105-108) is printer.command_error
+void HeaterUnit::set_temp(double degrees) {
+    if (degrees != 0. && (degrees < min_temp_ || degrees > max_temp_)) {
+        char text[256];
+        std::snprintf(text, sizeof text, "Requested temperature (%.1f) out of range (%.1f:%.1f)", degrees, min_temp_, max_temp_);
+        throw CommandError(text);
+    }
+    target_temp_ = degrees;
 }
 
 void HeaterUnit::set_pwm() { throw NotPortedError("Heater.set_pwm", 4); }
