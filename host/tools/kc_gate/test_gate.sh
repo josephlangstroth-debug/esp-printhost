@@ -2470,10 +2470,14 @@ gxrk "$T/gx.run.err" m24 0 "run done: end=error_exit virtual_end=5 lines=6 m=21 
 gxrk "$T/gx.run.one" m01 0 "$GXRD" eof_restart
 gxrk "$T/gx.run.dup" m01 0 "$GXRD" eof_restart; gxrk "$T/gx.run.dup" m01 0 "$GXRD" eof_restart
 gxrk "$T/gx.run.np" m01 4 "FAIL: MotionReport.shutdown: plan 4" eof_restart
+gxrk "$T/gx.run.endk" m01 4 "FAIL: ended error_exit, expected eof_restart" eof_restart   # the line kc_run prints on an other end (Changes 17)
+gxrk "$T/gx.run.endn" m01 4 "FAIL: ended eof_restart, expected error_exit" -   # no expect.end read: kc_run's own
 gxw "run ok" "g5 run m01: end=eof_restart lines=4 s=4 t=212 [ok]
 g5 run m02: end=eof_restart lines=4 s=4 t=212 [ok]" gx_judge_run "$T/gx.run.ok" m01 m02
 gxw "run exit 5" "g5 run m01 [FAIL: kc_run exit 5: virtual time limit]" gx_judge_run "$T/gx.run.x5" m01   # the m02 lines are not judged
 gxw "run ended otherwise" "g5 run m01 [FAIL: m01 ended error_exit, expected eof_restart]" gx_judge_run "$T/gx.run.end" m01
+gxw "run ended otherwise, kc_run shape" "g5 run m01 [FAIL: m01 ended error_exit, expected eof_restart]" gx_judge_run "$T/gx.run.endk" m01
+gxw "run ended otherwise, no expect" "g5 run m01 [FAIL: m01 ended eof_restart, expected error_exit]" gx_judge_run "$T/gx.run.endn" m01
 gxw "run expected error_exit" "g5 run m24: end=error_exit lines=6 s=6 t=40 [ok]" gx_judge_run "$T/gx.run.err" m24
 gxw "run not a scenario" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.one" m01 m02   # g5_run.sh prints nothing for a spec it cannot find
 gxw "run duplicate" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.dup" m01 m02   # distinct ids

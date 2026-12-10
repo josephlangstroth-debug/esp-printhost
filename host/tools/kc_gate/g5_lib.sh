@@ -642,12 +642,14 @@ gx_run_line() { awk -v id="$2" '$1 == "run" && $2 == id && $3 ~ /^rc=[0-9]+$/ { 
 # not judged). The count first: the DISTINCT given ids that have a run line must number the given ids (a repeated line never counts twice, a missing
 # id counts as not run), else the single line "<tag> run [FAIL: <k> scenarios ran, expected <n>]" and no per-id line. Then per id, in the order
 # given, from its last run line: a "run done" line (gx_run_fields) with exit 0 is "<tag> run <id>: end=<end> lines=<n> s=<n> t=<n> [ok]" (kc_run
-# exits 0 only when the run ended as the scenario's expect.end says, 4.6); a "run done" line with exit 4 is "<tag> run <id> [FAIL: <id> ended <end>,
-# expected <expect.end>]", expect.end from the "expect <id> <end>" line; any other exit, or no "run done" line, is "<tag> run <id> [FAIL: kc_run
-# exit <n>: <first line>]", the first line being the text after "kc_run: <id> FAIL: " when the line has that marker and the whole text otherwise.
+# exits 0 only when the run ended as the scenario's expect.end says, 4.6); exit 4 with the line "kc_run: <id> FAIL: ended <end>, expected <e>" (the
+# shape kc_run prints when the run ended otherwise, Changes 17), or exit 4 with a "run done" line, is "<tag> run <id> [FAIL: <id> ended <end>,
+# expected <expect.end>]", expect.end from the "expect <id> <end>" line (<e> when there is none); any other exit, or neither line, is "<tag> run
+# <id> [FAIL: kc_run exit <n>: <first line>]", the first line being the text after "kc_run: <id> FAIL: " when the line has that marker and the
+# whole text otherwise.
 # Returns 1 after any FAIL line.
 gx_judge_run() {
-	local f=$1 id k=0 n=0 line rc text fields end lines s t exp bad=0
+	local f=$1 id k=0 n=0 line rc text fields end lines s t exp why bad=0
 	shift
 	for id in $(printf '%s\n' "$@" | LC_ALL=C sort -u); do
 		n=$((n + 1))
@@ -664,10 +666,17 @@ gx_judge_run() {
 		text=${text# }
 		fields=$(gx_run_fields "$text")
 		read -r end lines s t <<< "$fields"
+		exp=
+		why=${text#"kc_run: $id FAIL: "}
+		if [ "$rc" = 4 ] && [ -z "$fields" ] && [ "$why" != "$text" ]; then   # the real shape of an other end (Changes 17): "ended <end>, expected <e>"
+			fields=$(printf '%s\n' "$why" | sed -n 's/^ended \([^ ,][^ ,]*\), expected \([^ ][^ ]*\)$/\1 \2/p')
+			read -r end exp <<< "$fields"
+		fi
 		if [ "$rc" = 0 ] && [ -n "$fields" ]; then
 			echo "${GX_TAG} run $id: end=$end lines=$lines s=$s t=$t [ok]"
 		elif [ "$rc" = 4 ] && [ -n "$fields" ]; then
-			exp=$(gx_lab "$f" expect "$id")
+			why=$(gx_lab "$f" expect "$id")
+			[ -n "$why" ] && [ "$why" != - ] && exp=$why   # the scenario's expect.end as g5_run.sh read it; kc_run's own <e> when there is none
 			echo "${GX_TAG} run $id [FAIL: $id ended $end, expected ${exp:-(none)}]"
 			bad=1
 		else
