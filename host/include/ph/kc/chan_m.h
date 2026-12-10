@@ -35,8 +35,10 @@ struct MRec {
 // with no spaces and ensure_ascii. "i" is the index in the sink's list; "case" follows it when the record's case_id is >= 0; "q" is the record's
 // cq; "py" is from_python; the clocks and notify_id are written as integers (uint64, exact); "args" holds [name, value] pairs decoded from the
 // bytes with the dictionary (integers masked to 32 bits for unsigned types as Klipper's parse does, enumerations as their key, a buffer as
-// lowercase hex). Throws std::runtime_error("unknown msgid <id>") for a payload whose msgid the dictionary does not know, and
-// std::runtime_error for any other undecodable payload or a write error; lines written before the failing record stay written.
+// lowercase hex), except that an integer argument of a from_python record that carries McuMsg::py_ints (a CommandWrapper::send) is written as
+// given there: the 64-bit value that the reference records for a py:true message (contract 4.2). Throws std::runtime_error("unknown msgid <id>")
+// for a payload whose msgid the dictionary does not know, and std::runtime_error for any other undecodable payload or a write error; lines
+// written before the failing record stay written.
 void write_m_jsonl(std::FILE* f, const RecordingSink& sink, const Dictionary& d);
 
 // Reads JSON lines (blank lines skipped) and appends one MRec per line to `out`. Unknown keys (cls, fo, text, ...) are skipped; "q":null sets
