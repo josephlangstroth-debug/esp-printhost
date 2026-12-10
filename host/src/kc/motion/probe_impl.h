@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterProbe (contract 6.2, N.6): extras/probe.py:38-82, 176-372, 488-493, 501-580. The endstop wrapper, the command helper, the offsets helper, the session
 // helper and the homing helper (the pin chip `probe`) are built in Klipper's order; the session state, get_probe_params and the two command_error handlers are real
-// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12) and QUERY_PROBE, PROBE and
-// run_single_probe (H.7); the other command bodies and event handlers run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it
-// through this header, so every accessor a test names is public here.
+// (H.5, probe_session.cpp), so are _probe and run_probe with the S1 seam (H.6; the probing move itself is a shell until H.12), QUERY_PROBE, PROBE and
+// run_single_probe (H.7) and PROBE_ACCURACY and Z_OFFSET_APPLY_PROBE (H.8); PROBE_CALIBRATE is a shell of plan 4 and the other event handlers run after the cut
+// and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <functional>
 #include <memory>
@@ -71,15 +71,18 @@ std::vector<double> calc_probe_z_average(const std::vector<std::vector<double>>&
 
 class PrinterProbe;
 
-// K/extras/probe.py:38-62: the five commands, in that order, each with its description. QUERY_PROBE and PROBE are real (H.7); the other bodies are shells of
-// plan 3. The probe is bound after construction (bind, called by PrinterProbe's constructor: the helper is a member built before the probe is complete); the
-// registered handlers capture this and read the bound probe at call time.
+// K/extras/probe.py:38-62: the five commands, in that order, each with its description. QUERY_PROBE and PROBE are real (H.7), so are PROBE_ACCURACY and
+// Z_OFFSET_APPLY_PROBE (H.8); PROBE_CALIBRATE is a shell of plan 4 (contract 7.1: it needs the interactive ManualProbeHelper). The probe is bound after
+// construction (bind, called by PrinterProbe's constructor: the helper is a member built before the probe is complete); the registered handlers capture this and
+// read the bound probe at call time.
 struct ProbeCommandHelper {
     explicit ProbeCommandHelper(Config& config);
     StatusVal get_status(double eventtime) const;   // probe.py:65-68
     void bind(PrinterProbe& probe) { probe_ = &probe; }
-    ph::gc::Step cmd_QUERY_PROBE(ph::gc::GCodeCommand& gcmd);   // probe.py:70-77
-    ph::gc::Step cmd_PROBE(ph::gc::GCodeCommand& gcmd);         // probe.py:79-82
+    ph::gc::Step cmd_QUERY_PROBE(ph::gc::GCodeCommand& gcmd);            // probe.py:70-77
+    ph::gc::Step cmd_PROBE(ph::gc::GCodeCommand& gcmd);                  // probe.py:79-82
+    ph::gc::Step cmd_PROBE_ACCURACY(ph::gc::GCodeCommand& gcmd);         // probe.py:113-157: one session of SAMPLES single-sample probes, a retract after each
+    ph::gc::Step cmd_Z_OFFSET_APPLY_PROBE(ph::gc::GCodeCommand& gcmd);   // probe.py:159-173: z_offset - homing_origin.z into configfile.set
     std::string name;
     StatusVal last_state = StatusVal::boolean(false);   // probe.py:46: False until QUERY_PROBE stores the Int of query_endstop (:76)
     double last_z_result = 0.;                          // probe.py:50: until PROBE stores its z (:82)

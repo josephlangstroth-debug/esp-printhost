@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-82, 176-267, 366-372, 488-493, 501-580. See probe_impl.h.
+// PrinterProbe and its helpers (contract 6.2, N.6): extras/probe.py:38-82, 112-173, 176-267, 366-372, 488-493, 501-580. See probe_impl.h.
 #include "probe_impl.h"
 #include "motion_shell.h"
 #include "toolhead_impl.h"
+#include <ph/kc/configfile.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/pynum.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <ph/kc/units/gcode_move.h>
 #include <ph/kc/units/toolhead.h>
 #include <algorithm>
 #include <cstddef>
@@ -41,12 +44,15 @@ double read_z_position(Config& config) {
     return as_real(pconfig.getfloat("minimum_z_position", Dflt(PyVal::real(0.)), {}, {}, {}, {}, false));
 }
 
-// K/extras/probe.py:236-237: gcode.create_gcode_command("", "", {}), a command with no parameters, need_ack false, its responses into the dispatcher
-// (gcode.py:233-234). The same object is built here because GCodeDispatch::create_gcode_command is run's body (a stub in this tree until HO-A) and the session
-// helper is built in the config phase.
-ph::gc::GCodeCommand make_dummy_gcode_cmd(GCodeDispatch& gcode) {
-    return ph::gc::GCodeCommand("", "", ph::gc::ParamMap(), false, [&gcode](const std::string& text) { gcode.respond_raw(text); });
+// gcode.create_gcode_command("", "", params) (gcode.py:233-234): a command with an empty name and line, need_ack false, its responses into the dispatcher. The
+// same object is built here because GCodeDispatch::create_gcode_command is run's body (a stub in this tree until HO-A); the session helper's dummy command
+// (probe.py:236-237, no parameters) is built in the config phase, PROBE_ACCURACY's (:124-128, SAMPLES=1) in the run phase.
+ph::gc::GCodeCommand make_gcode_cmd(GCodeDispatch& gcode, ph::gc::ParamMap params) {
+    return ph::gc::GCodeCommand("", "", std::move(params), false, [&gcode](const std::string& text) { gcode.respond_raw(text); });
 }
+
+// K/extras/probe.py:236-237: create_gcode_command("", "", {})
+ph::gc::GCodeCommand make_dummy_gcode_cmd(GCodeDispatch& gcode) { return make_gcode_cmd(gcode, ph::gc::ParamMap()); }
 
 }  // namespace
 
@@ -131,12 +137,13 @@ ProbeCommandHelper::ProbeCommandHelper(Config& config) : name(config.get_name())
                            std::string(kQueryProbeHelp));
     gcode.register_command("PROBE", lbl::ProbeCommandHelperCmdPROBE, [this](ph::gc::GCodeCommand& gcmd) { return cmd_PROBE(gcmd); }, false,
                            std::string(kProbeHelp));
-    gcode.register_command("PROBE_CALIBRATE", lbl::ProbeCommandHelperCmdPROBECALIBRATE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBECALIBRATE, 3), false,
+    // contract 7.1: PROBE_CALIBRATE needs the interactive ManualProbeHelper (plan 4)
+    gcode.register_command("PROBE_CALIBRATE", lbl::ProbeCommandHelperCmdPROBECALIBRATE, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBECALIBRATE, 4), false,
                            std::string(kProbeCalibrateHelp));
-    gcode.register_command("PROBE_ACCURACY", lbl::ProbeCommandHelperCmdPROBEACCURACY, motion_shell_handler(lbl::ProbeCommandHelperCmdPROBEACCURACY, 3), false,
-                           std::string(kProbeAccuracyHelp));
+    gcode.register_command("PROBE_ACCURACY", lbl::ProbeCommandHelperCmdPROBEACCURACY, [this](ph::gc::GCodeCommand& gcmd) { return cmd_PROBE_ACCURACY(gcmd); },
+                           false, std::string(kProbeAccuracyHelp));
     gcode.register_command("Z_OFFSET_APPLY_PROBE", lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE,
-                           motion_shell_handler(lbl::ProbeCommandHelperCmdZOFFSETAPPLYPROBE, 3), false, std::string(kZOffsetApplyProbeHelp));
+                           [this](ph::gc::GCodeCommand& gcmd) { return cmd_Z_OFFSET_APPLY_PROBE(gcmd); }, false, std::string(kZOffsetApplyProbeHelp));
 }
 
 // K/extras/probe.py:65-68
@@ -170,6 +177,76 @@ ph::gc::Step ProbeCommandHelper::cmd_PROBE(ph::gc::GCodeCommand& gcmd) {
     std::snprintf(text, sizeof text, "Result is z=%.6f", pos.at(2));
     gcmd.respond_info(text);
     last_z_result = pos.at(2);
+    return ph::gc::Step::done();
+}
+
+// K/extras/probe.py:113-157: the parameters, SAMPLES and the toolhead position are read in the Python order, so a bad SAMPLES (get_probe_params reads it
+// first, minval 1) is raised before any row and before any probe; one retract after every sample, the last included (_move: the toolhead's manual_move)
+ph::gc::Step ProbeCommandHelper::cmd_PROBE_ACCURACY(ph::gc::GCodeCommand& gcmd) {
+    PrinterProbe& probe = bound_probe();
+    const ProbeParams params = probe.get_probe_params(&gcmd);
+    const int64_t sample_count = gcmd.get_int_or("SAMPLES", 10, 1);
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    std::vector<double> pos = toolhead->get_position();
+    char text[2560];   // room for six reals of any magnitude (at most 317 characters each with six decimals) and the words
+    std::snprintf(text, sizeof text, "PROBE_ACCURACY at X:%.3f Y:%.3f Z:%.3f (samples=%lld retract=%.3f speed=%.1f lift_speed=%.1f)\n", pos.at(0), pos.at(1), pos.at(2),
+                  static_cast<long long>(sample_count), params.sample_retract_dist, params.probe_speed, params.lift_speed);
+    gcmd.respond_info(text);
+    // Create dummy gcmd with SAMPLES=1
+    ph::gc::ParamMap fo_params = gcmd.params();   // dict(gcmd.get_command_parameters())
+    fo_params.set("SAMPLES", "1");
+    const ph::gc::GCodeCommand fo_gcmd = make_gcode_cmd(printer_.gcode(), std::move(fo_params));
+    // Probe bed sample_count times
+    ProbeSessionHelper& probe_session = probe.start_probe_session(fo_gcmd);
+    int64_t probe_num = 0;
+    while (probe_num < sample_count) {
+        // Probe position
+        probe_session.run_probe(fo_gcmd);
+        probe_num += 1;
+        // Retract
+        pos = toolhead->get_position();
+        toolhead->manual_move({std::nullopt, std::nullopt, pos.at(2) + params.sample_retract_dist}, params.lift_speed);
+    }
+    const std::vector<std::vector<double>> positions = probe_session.pull_probed_results();
+    probe_session.end_probe_session();
+    // Calculate maximum, minimum and average values: max() and min() keep the first of equal values, as Python's do
+    double max_value = positions.at(0).at(2), min_value = positions.at(0).at(2);
+    for (const std::vector<double>& p : positions) {
+        if (p.at(2) > max_value) max_value = p.at(2);
+        if (p.at(2) < min_value) min_value = p.at(2);
+    }
+    const double range_value = max_value - min_value;
+    const double avg_value = calc_probe_z_average(positions, "average").at(2);
+    const double median = calc_probe_z_average(positions, "median").at(2);
+    // calculate the standard deviation: a plain left-to-right sum of the squares, then the square root as the power 0.5 (probe.py:149-152)
+    double deviation_sum = 0.;
+    for (const std::vector<double>& p : positions) deviation_sum += pynum::py_pow(p.at(2) - avg_value, 2.0);
+    const double sigma = pynum::py_pow(deviation_sum / static_cast<double>(positions.size()), 0.5);
+    // Show information
+    std::snprintf(text, sizeof text, "probe accuracy results: maximum %.6f, minimum %.6f, range %.6f, average %.6f, median %.6f, standard deviation %.6f", max_value,
+                  min_value, range_value, avg_value, median, sigma);
+    gcmd.respond_info(text);
+    return ph::gc::Step::done();
+}
+
+// K/extras/probe.py:159-173: offset == 0 also holds for -0.0, as in Python
+ph::gc::Step ProbeCommandHelper::cmd_Z_OFFSET_APPLY_PROBE(ph::gc::GCodeCommand& gcmd) {
+    std::shared_ptr<GCodeMove> gcode_move = printer_.lookup_as<GCodeMove>("gcode_move");
+    const StatusVal status = gcode_move->get_status(0.0);
+    const StatusVal* homing_origin = status.find("homing_origin");
+    if (homing_origin == nullptr) throw KcError("KeyError: 'homing_origin'");
+    const double offset = homing_origin->items().at(2).as_real();   // .z
+    if (offset == 0.) {
+        gcmd.respond_info("Nothing to do: Z Offset is 0");
+        return ph::gc::Step::done();
+    }
+    const double z_offset = bound_probe().get_offsets().at(2);
+    const double new_calibrate = z_offset - offset;
+    char value[512];   // room for one real of any magnitude (at most 313 characters with three decimals)
+    std::snprintf(value, sizeof value, "%.3f", new_calibrate);
+    gcmd.respond_info(name + ": z_offset: " + value + "\nThe SAVE_CONFIG command will update the printer config file\nwith the above and restart the printer.");
+    std::shared_ptr<ConfigFileObject> configfile = printer_.lookup_as<ConfigFileObject>("configfile");
+    configfile->set(name, "z_offset", PyVal::str(value));
     return ph::gc::Step::done();
 }
 
