@@ -177,14 +177,8 @@ KC_TEST(mcu_trsync_shells) {
     f.identify();
     McuModel& m = f.mcu();
     TriggerDispatch td(m);
-    KC_CHECK_EQ(trsync_thrown([&] { td.start(0.); }), std::string("not ported: TriggerDispatch.start: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { td.wait_end(1.); }), std::string("not ported: TriggerDispatch.wait_end: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { td.stop(); }), std::string("not ported: TriggerDispatch.stop: plan 3"));
     chelper::TrDispatch trd;
     McuTrsync t(m, trd);
-    KC_CHECK_EQ(trsync_thrown([&] { t.start(0., 0., nullptr, 0.025); }), std::string("not ported: MCU_trsync.start: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { t.set_home_end_time(1.); }), std::string("not ported: MCU_trsync.set_home_end_time: plan 3"));
-    KC_CHECK_EQ(trsync_thrown([&] { t.stop(); }), std::string("not ported: MCU_trsync.stop: plan 3"));
     CHECK(&t.get_mcu() == &m);
     KC_CHECK_EQ(t.get_oid(), 1);               // the dispatcher's own trsync took oid 0
     KC_CHECK_EQ(t.get_command_queue(), 2u);
