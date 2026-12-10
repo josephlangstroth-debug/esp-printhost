@@ -453,14 +453,16 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 	printf '%s\n' "$OUT" | grep -q '^GATE .*: FAIL' && { printf '%s\n' "$OUT" >&2; die "$g --dry-run over the stubs printed a FAIL verdict"; }
 	expect "$g --dry-run over the stubs" "gate: dry run, nothing executed" 0
 }
-# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run): the canned unit job lists p4t0_a, p4t0_b
+# G5 (G.2 filled stage 3 unit; G.3 stages 1 inputs, 2 build and 4 pi; G.4 stage 5 ckpt; G.6 stage 6 run; G.7 stage 7 compare): the canned unit job lists p4t0_a, p4t0_b
 # and p4run_c and runs the group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference
 # file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
 # proves the stage passed "moves" and the 40 ids. The fixture reports HO-A and HO-B present (and no other hand-off), so stage ckpt runs its two
 # canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the
 # --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
-# directory, every channel, no plain run; m24 ends error_exit as its scenario expects). A job whose command is not the one the stage must send has
-# no output (exit 1).
+# directory, every channel, no plain run; m24 ends error_exit as its scenario expects); and stage compare its canned noble job (--cpus 4 --time
+# 20): the canary of m01 (listed gcode_move, unlisted idle_timeout, the G5 list) with the five lines of a sound comparator, then the blocks of the
+# 40 ids over the out directory, each with the G5 list pinned literally; m24's K compare differs, so the K summary is an [info] line that names it
+# and the stage still passes. A job whose command is not the one the stage must send has no output (exit 1).
 mkdir -p "$T/g5u"
 {
 	cat host/tools/kc_gate/g5.sh
@@ -489,7 +491,7 @@ gx_jt() {
 	echo 0 > "$LOG/$2.rc"
 }
 gx_nj() {
-	local name=$1 cmd i w
+	local name=$1 cmd i w e
 	shift
 	if [ "${DRY:-0}" = 1 ]; then echo "+ canned noble job $name: $*"; return 0; fi
 	for w in "$@"; do cmd=$w; done
@@ -506,14 +508,27 @@ gx_nj() {
 			{ echo "pi fuzz rc=0"; for w in "$@"; do echo "pi $w rc=0"; done; } > "$LOG/$name.lines" ;;
 		*-g5-ckptcmp:"sh host/tools/kc_gate/g5_cmp.sh --no-k --got-root "*"-g5-ckout --channels m,t --gate G5 m21")
 			printf 'refcls m21 C\nnorm m21 rc=0\ncmp-begin m21\nkc_cmp t tape 88/88 [ok]\nkc_cmp m C 21/21 [ok]\nkc_cmp: PASS channels=m,t classes=C\ncmp rc=0\ncmp-end m21\nmeta m21 end=eof_restart virtual_end=5\nrefmeta m21 end=eof_restart virtual_end=5.0\n' > "$LOG/$name.lines" ;;
+		*-g5-compare:"sh host/tools/kc_gate/g5_cmp.sh --canary m01 gcode_move idle_timeout toolhead,gcode_move,extruder --channels m,t,s --gate G5; sh host/tools/kc_gate/g5_cmp.sh --got-root "*"-g5-out --channels m,t,s --gate G5"$(for i in $GX_IDS; do printf ' %s:toolhead,gcode_move,extruder' "$i"; done))
+			if [ "$*" != "--cpus 4 --time 20 --sync host/tools/kc_gate -- $cmd" ]; then
+				echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0
+			fi
+			{
+				printf 'canary self rc=0 tag=-\ncanary tmut rc=1 tag=yes gline=yes\ncanary sframe rc=1 tag=yes\ncanary slisted rc=1 tag=yes\ncanary sunlisted rc=0 tag=-\n'
+				for i in $GX_IDS; do
+					case $i in m24) e=error_exit; w=1 ;; *) e=eof_restart; w=0 ;; esac
+					printf 'refcls %s C,S\nnorm %s rc=0\ncmp-begin %s\nkc_cmp m C 21/21 [ok]\nkc_cmp m S 4/4 [ok]\nkc_cmp t tape 212/212 [ok]\nkc_cmp s status 4/4 [ok]\n' "$i" "$i" "$i"
+					printf 'kc_cmp: PASS channels=m,t,s classes=C,S s-objects=toolhead,gcode_move,extruder\ncmp rc=0\ncmp-end %s\n' "$i"
+					printf 'meta %s end=%s virtual_end=5\nrefmeta %s end=%s virtual_end=5.0\nkcmp %s rc=%s\n' "$i" "$e" "$i" "$e" "$i" "$w"
+				done
+			} > "$LOG/$name.lines" ;;
 		*) echo "canned noble job: no output for $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0 ;;
 	esac
 	echo 0 > "$LOG/$name.rc"
 }
 FIX
 } > "$T/g5u/g5.sh"
-g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, compare, fuzz, sanitizers" \
-	"compare fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
+g5678_stubs G5 "g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta, fuzz, sanitizers" \
+	"fuzz sanitizers" "$T/g5u" "g5 inputs: 74 scenarios [ok]
 g5 inputs: refs.sha256 holds 74 scenario keys [ok]
 g5 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
 g5 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
@@ -526,7 +541,12 @@ g5 pi: 41 private homes built [ok]
 g5 ckpt: m21 ran, end=eof_restart, t=88 rows [ok]
 g5 ckpt: m21 tape and M classes equal [ok]
 g5 run: inputs /canned/inputs [ok]
-$(for i in $(seq 1 40); do e=eof_restart; [ "$i" != 24 ] || e=error_exit; printf 'g5 run m%02d: end=%s lines=4 s=4 t=212 [ok]\n' "$i" "$e"; done)" 7:compare
+$(for i in $(seq 1 40); do e=eof_restart; [ "$i" != 24 ] || e=error_exit; printf 'g5 run m%02d: end=%s lines=4 s=4 t=212 [ok]\n' "$i" "$e"; done)
+g5 compare canary: self-compare pass, T mutation rejected, S framing and listed-object mutations rejected, unlisted-object mutation accepted [ok]
+kc_cmp: PASS channels=m,t,s classes=C,S s-objects=toolhead,gcode_move,extruder
+$(for i in $(seq 1 40); do printf 'g5 compare m%02d [ok]\n' "$i"; done)
+g5 compare: 40 of 40 scenarios equal [ok]
+g5 compare k: 39 of 40 scenarios equal on K (first difference: m24) [info]" 8:fuzz
 g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
@@ -2482,4 +2502,62 @@ gxw "run expected error_exit" "g5 run m24: end=error_exit lines=6 s=6 t=40 [ok]"
 gxw "run not a scenario" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.one" m01 m02   # g5_run.sh prints nothing for a spec it cannot find
 gxw "run duplicate" "g5 run [FAIL: 1 scenarios ran, expected 2]" gx_judge_run "$T/gx.run.dup" m01 m02   # distinct ids
 gxw "run NotPorted" "g5 run m01 [FAIL: kc_run exit 4: MotionReport.shutdown: plan 4]" gx_judge_run "$T/gx.run.np" m01
+
+# plan 3 gate track G.7 (contract 8.2 row 7, 8.1, 5.3; Changes 61): the canary judge gx_judge_canary over the five lines of g5_cmp.sh --canary (one
+# fixture per criterion, the T criterion twice: a mutation that passes, and a T FAIL without the gline: line of PH9), and the compare judge
+# gx_judge_compare of stage 7 (canary first, the per-id judge of G.4, the count line, the K summary [info] that never decides and survives a FAIL).
+#   gxcan <file> [<line> <replacement>]   the five canary lines of a sound comparator, with <line> replaced by <replacement>
+GXCAN='canary self rc=0 tag=-
+canary tmut rc=1 tag=yes gline=yes
+canary sframe rc=1 tag=yes
+canary slisted rc=1 tag=yes
+canary sunlisted rc=0 tag=-'
+gxcan() {
+	if [ $# -ge 3 ]; then printf '%s\n' "${GXCAN/"$2"/$3}" > "$1"; else printf '%s\n' "$GXCAN" > "$1"; fi
+}
+GXCANOK='g5 compare canary: self-compare pass, T mutation rejected, S framing and listed-object mutations rejected, unlisted-object mutation accepted [ok]'
+gxcan "$T/gx.can.ok"
+gxcan "$T/gx.can.self" 'canary self rc=0 tag=-' 'canary self rc=1 tag=no'
+gxcan "$T/gx.can.t0" 'canary tmut rc=1 tag=yes gline=yes' 'canary tmut rc=0 tag=- gline=no'
+gxcan "$T/gx.can.tg" 'canary tmut rc=1 tag=yes gline=yes' 'canary tmut rc=1 tag=yes gline=no'
+gxcan "$T/gx.can.sl" 'canary slisted rc=1 tag=yes' 'canary slisted rc=0 tag=-'
+gxcan "$T/gx.can.su" 'canary sunlisted rc=0 tag=-' 'canary sunlisted rc=1 tag=yes'
+gxw "canary ok" "$GXCANOK" gx_judge_canary "$T/gx.can.ok"
+gxw "canary self" "g5 compare canary [FAIL: self-compare]" gx_judge_canary "$T/gx.can.self"
+gxw "canary T" "g5 compare canary [FAIL: T mutation]" gx_judge_canary "$T/gx.can.t0"
+gxw "canary T gline" "g5 compare canary [FAIL: T mutation]" gx_judge_canary "$T/gx.can.tg"   # a T FAIL without the gline: line of PH9
+gxw "canary S" "g5 compare canary [FAIL: S mutation]" gx_judge_canary "$T/gx.can.sl"   # the projection does not see the listed object (G16)
+gxw "canary unlisted" "g5 compare canary [FAIL: unlisted mutation]" gx_judge_canary "$T/gx.can.su"
+# the job output of stage 7: the canary lines, then the blocks of m01 and m02 (gxcb of G.4)
+gxcb "$T/gx.cmpa.m01" m01
+gxcb "$T/gx.cmpa.m02" m02
+gxcb "$T/gx.cmpa.m02k" m02 kcmp=1
+gxcb "$T/gx.cmpa.m02t" m02 rc=1 body='kc_cmp t [FAIL: T tape]\n  gline: 3'
+cat "$T/gx.can.ok" "$T/gx.cmpa.m01" "$T/gx.cmpa.m02" > "$T/gx.cmpall.ok"
+cat "$T/gx.can.ok" "$T/gx.cmpa.m01" "$T/gx.cmpa.m02k" > "$T/gx.cmpall.k"
+cat "$T/gx.can.ok" "$T/gx.cmpa.m01" "$T/gx.cmpa.m02t" > "$T/gx.cmpall.one"
+cat "$T/gx.can.t0" "$T/gx.cmpa.m01" "$T/gx.cmpa.m02" > "$T/gx.cmpall.can"
+gxw "compare ok" "$GXCANOK
+$GXCP
+g5 compare m01 [ok]
+$GXCP
+g5 compare m02 [ok]
+g5 compare: 2 of 2 scenarios equal [ok]
+g5 compare k: 2 of 2 scenarios equal on K [info]" gx_judge_compare "$T/gx.cmpall.ok" m01 m02
+gxw "compare k difference" "$GXCANOK
+$GXCP
+g5 compare m01 [ok]
+$GXCP
+g5 compare m02 [ok]
+g5 compare: 2 of 2 scenarios equal [ok]
+g5 compare k: 1 of 2 scenarios equal on K (first difference: m02) [info]" gx_judge_compare "$T/gx.cmpall.k" m01 m02   # K never decides (D32)
+gxw "compare one failing" "$GXCANOK
+$GXCP
+g5 compare m01 [ok]
+kc_cmp t [FAIL: T tape]
+  gline: 3
+g5 compare m02 [FAIL: T tape]
+g5 compare [FAIL: 1 of 2 scenarios equal]
+g5 compare k: 2 of 2 scenarios equal on K [info]" gx_judge_compare "$T/gx.cmpall.one" m01 m02   # the K summary stays after a FAIL
+gxw "compare canary stops" "g5 compare canary [FAIL: T mutation]" gx_judge_compare "$T/gx.cmpall.can" m01 m02   # nothing else printed
 echo "gate tests: ok ($n checks)"

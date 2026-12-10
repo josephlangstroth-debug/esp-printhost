@@ -708,3 +708,79 @@ gx_run() {
 	gx_judge_run "$LOG/$name.lines" $GX_RUN_IDS
 	return 0
 }
+
+# ---- (g) stage 7 compare: the canary, the per-id compares, the K summary (contract 8.2 row 7, 8.1, 8.3, 5.3; D32; Changes 61) ----
+# gx_judge_canary <lines file of g5_cmp.sh --canary>: the canary pass line of 8.2 row 7, or "<tag> compare canary [FAIL: <which>]" for the first
+# criterion whose line is not exactly the wanted one (a missing line counts), in the order self-compare ("canary self rc=0 tag=-"), T mutation
+# ("canary tmut rc=1 tag=yes gline=yes": the T tape tag and the gline: line of PH9), S mutation (framing and listed object: "canary sframe rc=1
+# tag=yes" and "canary slisted rc=1 tag=yes"), unlisted mutation ("canary sunlisted rc=0 tag=-"). Returns 1 after the FAIL line.
+gx_judge_canary() {
+	local f=$1 w what
+	for w in "self-compare:canary self rc=0 tag=-" "T mutation:canary tmut rc=1 tag=yes gline=yes" "S mutation:canary sframe rc=1 tag=yes" \
+		"S mutation:canary slisted rc=1 tag=yes" "unlisted mutation:canary sunlisted rc=0 tag=-"; do
+		what=${w%%:*}
+		if ! grep -qxF "${w#*:}" "$f" 2> /dev/null; then
+			echo "${GX_TAG} compare canary [FAIL: $what]"
+			return 1
+		fi
+	done
+	echo "${GX_TAG} compare canary: self-compare pass, T mutation rejected, S framing and listed-object mutations rejected, unlisted-object mutation accepted [ok]"
+	return 0
+}
+
+# gx_judge_compare <lines file of the compare job> <ids...>: the canary first (a failing canary is the only line: the compares below it would prove
+# nothing); then each DISTINCT id, in the order given, through gx_judge_cmp_id ... scn (its kc_cmp lines and its pass or FAIL line); then
+# "<tag> compare: <N> of <N> scenarios equal [ok]" or "<tag> compare [FAIL: <k> of <N> scenarios equal]" (N the distinct ids, k those that passed);
+# then, even after a FAIL, so that a difference stays visible, the K summary of 8.1 "<tag> compare k: <a> of <N> scenarios equal on K [info]",
+# a the ids whose last "kcmp <id>" line says rc=0 (no line counts as a difference), with " (first difference: <id>)" before " [info]" when a < N,
+# the first such id in the order given. The K summary never decides (D32). Returns 1 after a FAIL.
+gx_judge_compare() {
+	local f=$1 id ids="" N=0 k=0 a=0 first="" bad=0
+	shift
+	gx_judge_canary "$f" || return 1
+	for id in "$@"; do
+		case " $ids " in *" $id "*) continue ;; esac
+		ids="$ids $id"
+		N=$((N + 1))
+		if gx_judge_cmp_id "$f" "$id" scn; then k=$((k + 1)); else bad=1; fi
+		if [ "$(gx_kv "$f" kcmp "$id" rc)" = 0 ]; then
+			a=$((a + 1))
+		elif [ -z "$first" ]; then
+			first=$id
+		fi
+	done
+	if [ "$bad" = 0 ] && [ "$k" -eq "$N" ]; then
+		echo "${GX_TAG} compare: $N of $N scenarios equal [ok]"
+	else
+		echo "${GX_TAG} compare [FAIL: $k of $N scenarios equal]"
+	fi
+	if [ "$a" -lt "$N" ]; then
+		echo "${GX_TAG} compare k: $a of $N scenarios equal on K (first difference: $first) [info]"
+	else
+		echo "${GX_TAG} compare k: $a of $N scenarios equal on K [info]"
+	fi
+	return $bad
+}
+
+# gx_compare: the body of stage 7 of G5 (and of the compare stage of G6 and G7; 8.4: needs GX_NEED on a branch; KC_IDS restricts the ids there,
+# gx_ids). One noble job ${GP}<tag>-compare (--cpus 4 --time 20): first g5_cmp.sh --canary over the canary scenario of GX_CANARY (its listed and
+# unlisted object, the scenario's gx_sobj list), then g5_cmp.sh over the kc_run output of stage run, every id with its gx_sobj list (channels
+# m,t,s, --gate G<n>, the K compare included); kc_noble.sh gives the job KC_WORK=$GX_CL/work/${GP}<tag>-compare, so the normalised got copies stay
+# under GX_GOT. Then gx_judge_compare over the ids. Under DRY it only prints the command.
+gx_compare() {
+	local name=${GP}${GX_TAG}-compare cid listed unl id ws=""
+	gx_plan || return 0
+	gx_ids compare || return 0
+	gx_need "$GX_NEED" compare || return 0
+	gx_paths
+	cid=${GX_CANARY%%:*}
+	listed=${GX_CANARY#*:}
+	unl=${listed#*:}
+	listed=${listed%%:*}
+	for id in $GX_RUN_IDS; do ws="$ws $id:$(gx_sobj "$id")"; done
+	gx_nj "$name" --cpus 4 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_cmp.sh --canary $cid $listed $unl $(gx_sobj "$cid") --channels m,t,s --gate G$GX_N; sh host/tools/kc_gate/g5_cmp.sh --got-root $GX_OUT --channels m,t,s --gate G$GX_N$ws"
+	[ "${DRY:-0}" = 1 ] && return 0
+	gx_ran compare "$name" || return 0
+	gx_judge_compare "$LOG/$name.lines" $GX_RUN_IDS
+	return 0
+}
