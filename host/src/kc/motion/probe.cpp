@@ -45,16 +45,6 @@ double read_z_position(Config& config) {
     return as_real(pconfig.getfloat("minimum_z_position", Dflt(PyVal::real(0.)), {}, {}, {}, {}, false));
 }
 
-// gcode.create_gcode_command("", "", params) (gcode.py:233-234): a command with an empty name and line, need_ack false, its responses into the dispatcher. The
-// same object is built here because GCodeDispatch::create_gcode_command is run's body (a stub in this tree until HO-A); the session helper's dummy command
-// (probe.py:236-237, no parameters) is built in the config phase, PROBE_ACCURACY's (:124-128, SAMPLES=1) in the run phase.
-ph::gc::GCodeCommand make_gcode_cmd(GCodeDispatch& gcode, ph::gc::ParamMap params) {
-    return ph::gc::GCodeCommand("", "", std::move(params), false, [&gcode](const std::string& text) { gcode.respond_raw(text); });
-}
-
-// K/extras/probe.py:236-237: create_gcode_command("", "", {})
-ph::gc::GCodeCommand make_dummy_gcode_cmd(GCodeDispatch& gcode) { return make_gcode_cmd(gcode, ph::gc::ParamMap()); }
-
 // K/extras/probe.py:527, 534: toolhead.get_position()[:3] != start_pos[:3] (slices of up to three elements, compared element by element)
 bool xyz_changed(const std::vector<double>& now, const std::vector<double>& start) {
     const size_t n = std::min<size_t>(3, now.size());
@@ -255,7 +245,7 @@ ph::gc::Step ProbeCommandHelper::cmd_PROBE_ACCURACY(ph::gc::GCodeCommand& gcmd) 
     // Create dummy gcmd with SAMPLES=1
     ph::gc::ParamMap fo_params = gcmd.params();   // dict(gcmd.get_command_parameters())
     fo_params.set("SAMPLES", "1");
-    const ph::gc::GCodeCommand fo_gcmd = make_gcode_cmd(printer_.gcode(), std::move(fo_params));
+    const ph::gc::GCodeCommand fo_gcmd = printer_.gcode().create_gcode_command("", "", std::move(fo_params));   // gcode.create_gcode_command("", "", fo_params)
     // Probe bed sample_count times
     ProbeSessionHelper& probe_session = probe.start_probe_session(fo_gcmd);
     int64_t probe_num = 0;
@@ -402,7 +392,7 @@ std::shared_ptr<PinObject> HomingViaProbeHelper::setup_pin(const std::string& pi
 ProbeSessionHelper::ProbeSessionHelper(Config& config, std::shared_ptr<ProbeEndstopWrapper> mcu_probe)
     : printer_(config.get_printer()),
       mcu_probe_(mcu_probe),
-      dummy_gcode_cmd_(make_dummy_gcode_cmd(config.get_printer().gcode())),
+      dummy_gcode_cmd_(config.get_printer().gcode().create_gcode_command("", "", ph::gc::ParamMap())),   // probe.py:236-237: create_gcode_command("", "", {})
       z_position_(read_z_position(config)),
       homing_helper_(config, std::move(mcu_probe)) {
     // configurable probing speeds

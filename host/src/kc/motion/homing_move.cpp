@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Homing and HomingMove (contract 4.17, hom): K/extras/homing.py:13-236 and the arithmetic of K/kinematics/cartesian.py:81-90. Plan 3 H.11: the arithmetic,
-// multi_complete, StepperPosition, the HomingMove frame and the Homing state; HomingMove::homing_move and Homing::home_rails stay NotPortedError until H.13.
-// See homing_impl.h.
+// multi_complete, StepperPosition, the HomingMove frame and the Homing state; H.13: HomingMove::calc_toolhead_pos and homing_move, Homing::home_rails and
+// its trigger and adjustment maps. See homing_impl.h.
 #include "homing_impl.h"
+#include "kinematics_impl.h"
 #include "toolhead_impl.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/events.h>
 #include <ph/kc/pynum.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -142,8 +150,120 @@ std::vector<EndstopObject*> HomingMove::get_mcu_endstops() const {
     return out;
 }
 
-// K/extras/homing.py:75-152 (H.13)
-std::vector<double> HomingMove::homing_move(const std::vector<double>&, double, bool, bool, bool) { throw NotPortedError("HomingMove.homing_move", 3); }
+// K/extras/homing.py:67-74
+std::vector<double> HomingMove::calc_toolhead_pos(std::map<std::string, double> kin_spos, const std::map<std::string, int64_t>& offsets) {
+    CartKinematics& kin = toolhead_->get_kinematics();
+    for (const std::shared_ptr<McuStepperImpl>& stepper : kin.get_steppers()) {
+        const std::string sname = stepper->get_name();
+        const auto off = offsets.find(sname);
+        const int64_t steps = off == offsets.end() ? 0 : off->second;   // offsets.get(sname, 0)
+        kin_spos[sname] += static_cast<double>(steps) * stepper->step_dist();
+    }
+    const std::vector<double> thpos = toolhead_->get_position();
+    std::vector<double> out = kin.calc_position(kin_spos);
+    out.resize(3);                                                       // list(kin.calc_position(kin_spos))[:3]
+    for (size_t i = 3; i < thpos.size(); i++) out.push_back(thpos[i]);   // + thpos[3:]
+    return out;
+}
+
+// K/extras/homing.py:75-152
+std::vector<double> HomingMove::homing_move(const std::vector<double>& movepos, double speed, bool probe_pos, bool triggered, bool check_triggered) {
+    // Notify start of homing/probing move
+    printer_.send_event("homing:homing_move_begin", EventArgs{{}, this, nullptr});
+    // Note start location
+    toolhead_->flush_step_generation();
+    CartKinematics& kin = toolhead_->get_kinematics();
+    std::map<std::string, double> kin_spos;
+    for (const std::shared_ptr<McuStepperImpl>& s : kin.get_steppers()) kin_spos[s->get_name()] = s->get_commanded_position();
+    std::vector<StepperPosition> positions;   // every stepper of an endstop is an McuStepperImpl (rail.cpp endstop_add_stepper)
+    for (const std::pair<EndstopObject*, std::string>& es : endstops_)
+        for (McuStepper* s : es.first->get_steppers()) positions.emplace_back(static_cast<McuStepperImpl*>(s), es.second);
+    stepper_positions_ = std::move(positions);
+    // Start endstop checking
+    const double print_time = toolhead_->get_last_move_time();
+    std::vector<std::shared_ptr<Completion>> endstop_triggers;
+    for (const std::pair<EndstopObject*, std::string>& es : endstops_) {
+        // _calc_endstop_rate (:55-66): the step counts of the endstop's steppers between the toolhead position and movepos, in get_steppers() order
+        const std::vector<double> startpos = toolhead_->get_position();
+        std::vector<double> steps;
+        for (McuStepper* ms : es.first->get_steppers()) {
+            McuStepperImpl* s = static_cast<McuStepperImpl*>(ms);
+            const double from = s->calc_position_from_coord(startpos);
+            const double to = s->calc_position_from_coord(movepos);
+            steps.push_back(pynum::py_div(std::fabs(from - to), s->step_dist()));
+        }
+        const double rest_time = calc_endstop_rate(startpos, movepos, speed, steps);
+        endstop_triggers.push_back(es.first->home_start(print_time, ENDSTOP_SAMPLE_TIME, ENDSTOP_SAMPLE_COUNT, rest_time, triggered));
+    }
+    std::shared_ptr<Completion> all_endstop_trigger = multi_complete(printer_, endstop_triggers);
+    toolhead_->dwell(HOMING_START_DELAY);
+    // Issue move
+    std::optional<std::string> error;
+    try {
+        toolhead_->drip_move(movepos, speed, all_endstop_trigger);
+    } catch (const std::exception&) {   // except self.printer.command_error (D9: both types, one body)
+        const std::optional<std::string> t = command_error_text(std::current_exception());
+        if (!t) throw;
+        error = "Error during homing move: " + *t;
+    }
+    // Wait for endstops to trigger
+    std::map<std::string, double> trigger_times;
+    const double move_end_print_time = toolhead_->get_last_move_time();
+    for (const std::pair<EndstopObject*, std::string>& es : endstops_) {
+        double trigger_time = 0.;
+        try {
+            trigger_time = es.first->home_wait(move_end_print_time);
+        } catch (const std::exception&) {   // except self.printer.command_error (D9)
+            const std::optional<std::string> t = command_error_text(std::current_exception());
+            if (!t) throw;
+            if (!error) error = "Error during homing " + es.second + ": " + *t;
+            continue;
+        }
+        if (trigger_time > 0.)
+            trigger_times[es.second] = trigger_time;
+        else if (check_triggered && !error)
+            error = "No trigger on " + es.second + " after full movement";
+    }
+    // Determine stepper halt positions
+    toolhead_->flush_step_generation();
+    for (StepperPosition& sp : stepper_positions_) {
+        const auto tt = trigger_times.find(sp.endstop_name);
+        sp.note_home_end(tt == trigger_times.end() ? move_end_print_time : tt->second);
+    }
+    std::vector<double> haltpos, trigpos;
+    if (probe_pos) {
+        std::map<std::string, int64_t> halt_steps, trig_steps;
+        for (const StepperPosition& sp : stepper_positions_) halt_steps[sp.stepper_name] = *sp.halt_pos - sp.start_pos;
+        for (const StepperPosition& sp : stepper_positions_) trig_steps[sp.stepper_name] = *sp.trig_pos - sp.start_pos;
+        haltpos = trigpos = calc_toolhead_pos(kin_spos, trig_steps);
+        if (trig_steps != halt_steps) haltpos = calc_toolhead_pos(kin_spos, halt_steps);
+        toolhead_->set_position(haltpos);
+        for (StepperPosition& sp : stepper_positions_) sp.verify_no_probe_skew(haltpos);
+    } else {
+        haltpos = trigpos = movepos;
+        std::map<std::string, int64_t> over_steps;
+        for (const StepperPosition& sp : stepper_positions_) over_steps[sp.stepper_name] = *sp.halt_pos - *sp.trig_pos;
+        bool any_over = false;   // any(over_steps.values())
+        for (const std::pair<const std::string, int64_t>& o : over_steps) any_over = any_over || o.second != 0;
+        if (any_over) {
+            toolhead_->set_position(movepos);
+            std::map<std::string, double> halt_kin_spos;
+            for (const std::shared_ptr<McuStepperImpl>& s : kin.get_steppers()) halt_kin_spos[s->get_name()] = s->get_commanded_position();
+            haltpos = calc_toolhead_pos(halt_kin_spos, over_steps);
+        }
+        toolhead_->set_position(haltpos);
+    }
+    // Signal homing/probing move complete
+    try {
+        printer_.send_event("homing:homing_move_end", EventArgs{{}, this, nullptr});
+    } catch (const std::exception&) {   // except self.printer.command_error (D9)
+        const std::optional<std::string> t = command_error_text(std::current_exception());
+        if (!t) throw;
+        if (!error) error = *t;
+    }
+    if (error) throw CommandError(*error);
+    return trigpos;
+}
 
 // K/extras/homing.py:153-159
 std::optional<std::string> HomingMove::check_no_movement() const {
@@ -165,9 +285,84 @@ void Homing::set_axes(std::vector<int> axes) { changed_axes_ = std::move(axes); 
 // K/extras/homing.py:171-172
 const std::vector<int>& Homing::get_axes() const { return changed_axes_; }
 
-// K/extras/homing.py:186-236 (H.13)
-void Homing::home_rails(const std::vector<std::shared_ptr<PrinterRail>>&, const std::vector<std::optional<double>>&, const std::vector<std::optional<double>>&) {
-    throw NotPortedError("Homing.home_rails", 3);
+// K/extras/homing.py:173-174
+int64_t Homing::get_trigger_position(const std::string& stepper_name) const { return trigger_mcu_pos_.at(stepper_name); }
+
+// K/extras/homing.py:175-176
+void Homing::set_stepper_adjustment(const std::string& stepper_name, double adjustment) { adjust_pos_[stepper_name] = adjustment; }
+
+// K/extras/homing.py:177-183: Fill in any None entries in 'coord' with current toolhead position
+std::vector<double> Homing::fill_coord(const std::vector<std::optional<double>>& coord) const {
+    std::vector<double> thcoord = toolhead_->get_position();
+    for (size_t i = 0; i < coord.size(); i++)
+        if (coord[i]) thcoord.at(i) = *coord[i];
+    return thcoord;
+}
+
+// K/extras/homing.py:186-236
+void Homing::home_rails(const std::vector<std::shared_ptr<PrinterRail>>& rails, const std::vector<std::optional<double>>& forcepos,
+                        const std::vector<std::optional<double>>& movepos) {
+    void* rails_arg = const_cast<void*>(static_cast<const void*>(&rails));   // object2 of the two home_rails events (contract 4.10), read only by the handlers
+    // Notify of upcoming homing operation
+    printer_.send_event("homing:home_rails_begin", EventArgs{{}, this, rails_arg});
+    // Alter kinematics class to think printer is at forcepos
+    std::vector<int> homing_axes;
+    for (int axis = 0; axis < 3; axis++)
+        if (forcepos.at(static_cast<size_t>(axis)).has_value()) homing_axes.push_back(axis);
+    std::vector<double> startpos = fill_coord(forcepos);
+    std::vector<double> homepos = fill_coord(movepos);
+    toolhead_->set_position(startpos, homing_axes);
+    // Perform first home
+    std::vector<std::pair<EndstopObject*, std::string>> endstops;
+    if (endstops_hook_) {
+        endstops = endstops_hook_();
+    } else {
+        for (const std::shared_ptr<PrinterRail>& rail : rails)
+            for (const std::pair<std::shared_ptr<PinObject>, std::string>& es : rail->get_endstops()) {
+                EndstopObject* e = es.first->as_endstop();
+                if (e == nullptr) throw KcError("Homing.home_rails: an endstop of rail '" + rail->get_name() + "' is not an endstop object");
+                endstops.emplace_back(e, es.second);
+            }
+    }
+    const HomingInfo hi = rails.at(0)->get_homing_info();
+    std::unique_ptr<HomingMove> hmove = std::make_unique<HomingMove>(printer_, endstops);
+    hmove->homing_move(homepos, hi.speed);
+    // Perform second home
+    if (hi.retract_dist != 0.) {   // a real is true when non-zero (NaN included)
+        // Retract
+        startpos = fill_coord(forcepos);
+        homepos = fill_coord(movepos);
+        const RetractPlan plan = plan_retract(startpos, homepos, hi.retract_dist);   // :204-208, 211-212
+        toolhead_->move(plan.retractpos, hi.retract_speed);
+        // Home again
+        toolhead_->set_position(plan.startpos);
+        hmove = std::make_unique<HomingMove>(printer_, endstops);
+        hmove->homing_move(homepos, hi.second_homing_speed);
+        if (hmove->check_no_movement().has_value())
+            throw CommandError("Endstop " + *hmove->check_no_movement() + " still triggered after retract");
+    }
+    // Signal home operation complete
+    toolhead_->flush_step_generation();
+    trigger_mcu_pos_.clear();
+    for (const StepperPosition& sp : hmove->stepper_positions()) trigger_mcu_pos_[sp.stepper_name] = *sp.trig_pos;
+    adjust_pos_.clear();
+    printer_.send_event("homing:home_rails_end", EventArgs{{}, this, rails_arg});
+    bool any_adjust = false;   // any(self.adjust_pos.values()): only a home_rails_end handler that calls set_stepper_adjustment fills it
+    for (const std::pair<const std::string, double>& a : adjust_pos_) any_adjust = any_adjust || a.second != 0.;
+    if (any_adjust) {
+        // Apply any homing offsets
+        CartKinematics& kin = toolhead_->get_kinematics();
+        std::vector<double> hpos = toolhead_->get_position();
+        std::map<std::string, double> kin_spos;
+        for (const std::shared_ptr<McuStepperImpl>& s : kin.get_steppers()) {
+            const std::string name = s->get_name();
+            const auto adj = adjust_pos_.find(name);
+            kin_spos[name] = s->get_commanded_position() + (adj == adjust_pos_.end() ? 0. : adj->second);
+        }
+        const std::vector<double> newpos = kin.calc_position(kin_spos);
+        for (int axis : homing_axes) hpos.at(static_cast<size_t>(axis)) = newpos.at(static_cast<size_t>(axis));
+        toolhead_->set_position(hpos);
+    }
 }
 
 // the testing seam of contract Changes 93: H.13's home_rails reads the hook in place of rail.get_endstops() (homing.py:195)

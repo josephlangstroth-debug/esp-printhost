@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243. The constructor runs in the config phase and is real; G28 and the helper methods (manual_home,
-// probing_move, cmd_G28) run after the cut and are shells (D2). Plan 3 (hom H.11): the homing arithmetic (cartesian.py:81-90, homing.py:55-66, 204-212),
-// multi_complete (:13-23), StepperPosition (:26-42), the HomingMove frame (:45-54, 153-159), the Homing state (:162-172) and the guard of G28 (:280-287);
-// HomingMove::homing_move and Homing::home_rails are NotPortedError bodies until H.13, PrinterHoming::probing_move (declared by H.12) until H.14. Private to
-// host/src/kc/motion; tests reach it through this header.
+// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243. The constructor runs in the config phase and is real; G28 and the helper methods run after the
+// cut. Plan 3 (hom H.11): the homing arithmetic (cartesian.py:81-90, homing.py:55-66, 204-212), multi_complete (:13-23), StepperPosition (:26-42), the
+// HomingMove frame (:45-54, 153-159), the Homing state (:162-172) and the guard of G28 (:280-287); H.13: HomingMove::homing_move and calc_toolhead_pos
+// (:67-152), Homing::home_rails (:173-236) and PrinterHoming::cmd_G28 (:269-287); PrinterHoming::probing_move (declared by H.12) is a NotPortedError body
+// until H.14. PrinterHoming.manual_home (:244-254) is not ported: its only caller, manual_stepper, is not a plan 3 unit. Private to host/src/kc/motion;
+// tests reach it through this header.
 #pragma once
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -91,7 +93,10 @@ public:
     HomingMove(Printer& printer, std::vector<std::pair<EndstopObject*, std::string>> endstops, ToolHeadImpl* toolhead = nullptr);
     std::vector<EndstopObject*> get_mcu_endstops() const;                     // :53-54
     const std::vector<StepperPosition>& stepper_positions() const { return stepper_positions_; }
-    // :75-152; NotPortedError("HomingMove.homing_move", 3) until H.13
+    // :67-74: kin_spos (a copy) plus offsets[name] * step distance per stepper of the kinematics (in get_steppers() order; 0 for a name offsets lacks), then
+    // the first three elements of kin.calc_position and the toolhead position from index 3 on
+    std::vector<double> calc_toolhead_pos(std::map<std::string, double> kin_spos, const std::map<std::string, int64_t>& offsets);
+    // :75-152: the homing or probing move toward movepos; returns trigpos. Every error ends as one ph::kc::CommandError, the first one found winning
     std::vector<double> homing_move(const std::vector<double>& movepos, double speed, bool probe_pos = false, bool triggered = true, bool check_triggered = true);
     std::optional<std::string> check_no_movement() const;                     // :153-159: nullopt when the start args hold debuginput
 private:
@@ -108,16 +113,22 @@ public:
     explicit Homing(Printer& printer);                                        // :163-168: looks up "toolhead"
     void set_axes(std::vector<int> axes);                                     // :169-170
     const std::vector<int>& get_axes() const;                                 // :171-172
-    // :186-236; NotPortedError("Homing.home_rails", 3) until H.13
+    int64_t get_trigger_position(const std::string& stepper_name) const;      // :173-174 (std::out_of_range for a stepper the last home_rails did not move)
+    void set_stepper_adjustment(const std::string& stepper_name, double adjustment);   // :175-176: read by home_rails after the home_rails_end event
+    // :186-236: homing:home_rails_begin and _end carry (this, &rails) (contract 4.10); the endstops are those of the rails, or the hook's when it is set
     void home_rails(const std::vector<std::shared_ptr<PrinterRail>>& rails, const std::vector<std::optional<double>>& forcepos,
                     const std::vector<std::optional<double>>& movepos);
     // a testing seam (contract Changes 93): when set, home_rails takes its endstop list from the hook instead of rail.get_endstops() (homing.py:195)
     using HomingEndstopsFn = std::function<std::vector<std::pair<EndstopObject*, std::string>>()>;
     void set_endstops_hook(HomingEndstopsFn fn);
 private:
+    std::vector<double> fill_coord(const std::vector<std::optional<double>>& coord) const;   // :177-183
+
     Printer& printer_;
     ToolHeadImpl* toolhead_;
     std::vector<int> changed_axes_;
+    std::map<std::string, int64_t> trigger_mcu_pos_;                          // :167, filled at the end of home_rails
+    std::map<std::string, double> adjust_pos_;                                // :168, emptied before the home_rails_end event
     HomingEndstopsFn endstops_hook_;
 };
 
@@ -128,6 +139,8 @@ public:
     explicit PrinterHoming(Printer& printer);
     const char* class_label() const override { return kLabel; }
     // has_get_status stays false: PrinterHoming has no get_status
+    // homing.py:269-287: the axes by presence of X, Y, Z in that order (all three when none is given), a new Homing, kin.home inside run_guarded
+    void cmd_G28(ph::gc::GCodeCommand& gcmd);
     // homing.py:280-287 (the try of cmd_G28): runs fn; a command error of either C++ type (D9) during shutdown becomes "Homing failed due to printer shutdown",
     // otherwise stepper_enable.motor_off() runs and the same text is thrown again as a ph::kc::CommandError; any other exception passes unchanged
     void run_guarded(const std::function<void()>& fn);

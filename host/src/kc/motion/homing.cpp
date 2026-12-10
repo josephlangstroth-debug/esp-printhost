@@ -1,17 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243 and the guard of cmd_G28 (:280-287, H.11). See homing_impl.h.
+// PrinterHoming (contract 4.17, N.4): extras/homing.py:238-243, the guard of cmd_G28 (:280-287, H.11) and cmd_G28 (:269-279, H.13). See homing_impl.h.
 #include "homing_impl.h"
-#include "motion_shell.h"
+#include "kinematics_impl.h"
+#include "toolhead_impl.h"
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/units/stepper_enable.h>
+#include "ph/gcode_rt/step.h"
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace ph::kc {
 
 // K/extras/homing.py:238-243
 PrinterHoming::PrinterHoming(Printer& printer) : printer_(printer) {
-    printer.gcode().register_command("G28", lbl::PrinterHomingCmdG28, motion_shell_handler(lbl::PrinterHomingCmdG28, 3));
+    printer.gcode().register_command("G28", lbl::PrinterHomingCmdG28, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        cmd_G28(gcmd);
+        return ph::gc::Step::done();
+    });
+}
+
+// K/extras/homing.py:269-287
+void PrinterHoming::cmd_G28(ph::gc::GCodeCommand& gcmd) {
+    // Move to origin
+    std::vector<int> axes;
+    const char* const names = "XYZ";
+    for (int pos = 0; pos < 3; pos++)
+        if (gcmd.get_opt(std::string(1, names[pos])).has_value()) axes.push_back(pos);   // gcmd.get(axis, None) is not None: presence, whatever the value
+    if (axes.empty()) axes = {0, 1, 2};
+    Homing homing_state(printer_);
+    homing_state.set_axes(axes);
+    CartKinematics& kin = printer_.lookup_as<ToolHeadImpl>("toolhead")->get_kinematics();
+    run_guarded([&] { kin.home(homing_state); });
 }
 
 // K/extras/homing.py:280-287
