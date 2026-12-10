@@ -230,11 +230,23 @@ void GCodeMoveImpl::cmd_M114(ph::gc::GCodeCommand& gcmd) {
     gcmd.respond_raw("X:" + fixed(p.at(0), 3) + " Y:" + fixed(p.at(1), 3) + " Z:" + fixed(p.at(2), 3) + " E:" + fixed(p.at(3), 3));
 }
 
-// K/extras/gcode_move.py:177-181
-void GCodeMoveImpl::cmd_M220(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM220, 3); }
+// K/extras/gcode_move.py:177-181: the speed is rescaled through the OLD factor (get_gcode_speed) before the new one is stored
+void GCodeMoveImpl::cmd_M220(ph::gc::GCodeCommand& gcmd) {
+    // Set speed factor override percentage
+    const double value = gcmd.get_float_or("S", 100., {}, {}, 0.) / (60. * 100.);
+    speed_ = get_gcode_speed() * value;
+    speed_factor_ = value;
+}
 
-// K/extras/gcode_move.py:182-188
-void GCodeMoveImpl::cmd_M221(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdM221, 3); }
+// K/extras/gcode_move.py:182-188: the E base is moved so that the gcode E position stays, then the new factor is stored
+void GCodeMoveImpl::cmd_M221(ph::gc::GCodeCommand& gcmd) {
+    // Set extrude factor override percentage
+    const double new_extrude_factor = gcmd.get_float_or("S", 100., {}, {}, 0.) / 100.;
+    const double last_e_pos = last_position_.at(3);
+    const double e_value = (last_e_pos - base_position_.at(3)) / extrude_factor_;
+    base_position_.at(3) = last_e_pos - e_value * new_extrude_factor;
+    extrude_factor_ = new_extrude_factor;
+}
 
 // K/extras/gcode_move.py:189-208
 void GCodeMoveImpl::cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSETGCODEOFFSET, 3); }
