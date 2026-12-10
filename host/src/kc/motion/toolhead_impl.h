@@ -36,10 +36,10 @@ inline constexpr double SDS_CHECK_TIME = 0.001;   // step+dir+step filter in ste
 inline constexpr double MOVE_HISTORY_EXPIRE = 30.;
 inline constexpr double BUFFER_TIME_LOW = 1.0, BGFLUSH_LOW_TIME = 0.200, BGFLUSH_BATCH_TIME = 0.200, BGFLUSH_EXTRA_TIME = 0.250, MOVE_BATCH_TIME = 0.500, DRIP_SEGMENT_TIME = 0.050, DRIP_TIME = 0.100;   // toolhead.py:193-206 (plan 3)
 
-// K/toolhead.py:14: the move of the look-ahead queue; plan 3 defines it. Only the pointer type exists here: the queue stays empty and the deleter never runs.
+// K/toolhead.py:14: the move of the look-ahead queue, defined in move.h (mva MA.6); the queue owns its moves through MoveDelete.
 struct Move;
 struct MoveDelete {
-    void operator()(Move*) const;   // a shell: NotPortedError("Move.release", 3)
+    void operator()(Move*) const;   // delete move (toolhead.cpp)
 };
 
 class ToolHeadImpl;
