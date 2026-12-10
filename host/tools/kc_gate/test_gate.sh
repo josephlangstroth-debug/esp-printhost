@@ -3,7 +3,7 @@
 # T0 self-test of host/tools/kc_gate.sh and host/tools/kc_gate/lib.sh (contract section 5.4, amendments 3, 50, 54, 56). Laptop: bash only, no
 # cluster job and no compiler: a run is a --dry-run, uses fixture gate scripts (KC_GATE_SCRIPTS) whose stages only print lines or judge canned job
 # output (a filled G5-G7 stage: its job helpers gx_jt and gx_nj replaced, the branch name and the hand-offs it reads pinned, plan 3 Changes 149),
-# reaches only the T0.12 stub stages of the real g5.sh-g7.sh, or calls a gate function on canned text (gxt); the shared stages paths and old are
+# reaches only the T0.12 stub stages of the real g7.sh (g5.sh and g6.sh have none left), or calls a gate function on canned text (gxt); the shared stages paths and old are
 # skipped through KC_GATE_SKIP_SHARED=1 (honoured together with KC_GATE_TEST=1 only).
 # Run: bash host/tools/kc_gate/test_gate.sh        last line: gate tests: ok (<n> checks), n counted by pass()
 set -u
@@ -608,7 +608,101 @@ g5 san unit: 2 passed, 0 failed, 0 skipped [ok]
 g5 san run m01 [ok]
 g5 san run m17 [ok]
 g5 san run m33 [ok]" 3:unit
-g5678_stubs G6 "inputs, build, unit, pi, run, compare, sanitizers"
+# G6 (G.12 filled every stage, so no stub stage is left in G6): the same pattern over h01-h10 with the g6 jobs. The canned unit job lists p4t0_a,
+# p4t0_b and p4hom_c and runs the group p4t0 of s4-gate; the canned inputs job answers only family "-" and has no fuzz section (8.3);
+# the canned pi job (--cpus 4 --time 20) answers only the command that names family "-" and the ten ids; HO-B is reported present, so run,
+# compare and sanitizers run: the g5_run.sh job over the ten ids (h06 and h10 end error_exit as their scenarios expect), the compare job with the
+# canary of h01 (listed query_endstops, unlisted idle_timeout, the G6 list) and every id with its list pinned literally (h07-h10 add probe, D31),
+# each block holding its trsync class T1 and the line "kc_cmp m T1 30/30 [ok]" (the T-class rule), h10's K compare differing; the ASan/UBSan
+# unit job and the sanitized run of h01 and h07.
+mkdir -p "$T/g6u"
+{
+	cat host/tools/kc_gate/g6.sh
+	cat <<'FIX'
+# test_gate.sh fixture (plan 3 contract Changes 149): the filled stages judge canned job output on the branch s4-gate; no job runs
+gx_branch_name() { echo s4-gate; }
+kc_hand_off_present() { [ "$1" = HO-B ]; }
+gx_jt() {
+	local i e
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned job $2 on $1 (targets $3)"; return 0; fi
+	case $2:$1:$3:$4 in
+		*-g6-unit:jogewindows:kc_p4_tests:*) printf 'list-begin\np4t0_a\np4t0_b\np4hom_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*-g6-build:jogewindows:kc_p4_tests:* | *-g6-runbuild:jogelab-vm:kc_run:*) echo "+ canned build $3" > "$LOG/$2.lines" ;;
+		*-g6-run:jogelab-vm:kc_run:"sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run "*"-g6-out "*" - - each "*"-g6-pi/out/pi h01 h02 h03 h04 h05 h06 h07 h08 h09 h10")
+			{
+				echo "inputs /canned/inputs"
+				for i in $GX_IDS; do
+					case $i in h06 | h10) e=error_exit ;; *) e=eof_restart ;; esac
+					printf 'run %s rc=0 kc_run: %s run done: end=%s virtual_end=5 lines=6 m=40 m2=0 s=6 t=230 k=3 e=88\nexpect %s %s\nsan %s 0\n' "$i" "$i" "$e" "$i" "$e" "$i"
+				done
+			} > "$LOG/$2.lines" ;;
+		*-g6-san:jogewindows:kc_p4_tests:"cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_p4_tests && cd ../san && echo \"asan-init kc_p4_tests \$(nm kc_p4_tests | grep -c __asan_init)\" && ./kc_p4_tests")
+			printf 'asan-init kc_p4_tests 3\nok   p4t0_a\nok   p4t0_b\nok   p4hom_c\n3 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
+		*-g6-sanrun:jogelab-vm:kc_run:"cmake -S \$HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/null && ninja -C ../san kc_run && echo \"asan-init kc_run \$(nm ../san/kc_run | grep -c __asan_init)\" && sh \$HOSTSRC/tools/kc_gate/g5_run.sh ../san/kc_run "*"-g6-sanout "*" "*"-g6-out - each "*"-g6-pi/out/pi h01 h07")
+			{
+				printf 'asan-init kc_run 9\ninputs /canned/inputs\n'
+				for i in h01 h07; do
+					printf 'run %s rc=0 kc_run: %s run done: end=eof_restart virtual_end=5 lines=6 m=40 m2=0 s=6 t=230 k=3 e=88\nexpect %s eof_restart\nsan %s 0\nsame %s 0\n' "$i" "$i" "$i" "$i" "$i"
+				done
+			} > "$LOG/$2.lines" ;;
+		*) echo "canned job: no output for $2" > "$LOG/$2.lines"; echo 1 > "$LOG/$2.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$2.rc"
+}
+gx_nj() {
+	local name=$1 cmd i w e s k
+	shift
+	if [ "${DRY:-0}" = 1 ]; then echo "+ canned noble job $name: $*"; return 0; fi
+	for w in "$@"; do cmd=$w; done
+	case $name:$cmd in
+		*-g6-inputs:"sh host/tools/kc_gate/g5_inputs.sh -")
+			{
+				echo ids-begin
+				for i in $(seq "$KC_CORPUS_N"); do echo "x$i"; done
+				printf 'ids-end\nmanifest-begin\nmanifest: ok (882 keys checked, 0 unchecked)\nmanifest rc=0\nmanifest-end\nrefs-begin\nrefs-end\n'
+			} > "$LOG/$name.lines" ;;
+		*-g6-pi:"sh host/tools/kc_gate/g5_pi.sh - h01 h02 h03 h04 h05 h06 h07 h08 h09 h10")
+			[ "$*" = "--cpus 4 --time 20 --sync host/tools/kc_gate -- $cmd" ] || { echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0; }
+			for w in h01 h02 h03 h04 h05 h06 h07 h08 h09 h10; do echo "pi $w rc=0"; done > "$LOG/$name.lines" ;;
+		*-g6-compare:"sh host/tools/kc_gate/g5_cmp.sh --canary h01 query_endstops idle_timeout toolhead,gcode_move,extruder,query_endstops --channels m,t,s --gate G6; sh host/tools/kc_gate/g5_cmp.sh --got-root "*"-g6-out --channels m,t,s --gate G6 h01:toolhead,gcode_move,extruder,query_endstops h02:toolhead,gcode_move,extruder,query_endstops h03:toolhead,gcode_move,extruder,query_endstops h04:toolhead,gcode_move,extruder,query_endstops h05:toolhead,gcode_move,extruder,query_endstops h06:toolhead,gcode_move,extruder,query_endstops h07:toolhead,gcode_move,extruder,query_endstops,probe h08:toolhead,gcode_move,extruder,query_endstops,probe h09:toolhead,gcode_move,extruder,query_endstops,probe h10:toolhead,gcode_move,extruder,query_endstops,probe")
+			[ "$*" = "--cpus 4 --time 20 --sync host/tools/kc_gate -- $cmd" ] || { echo "canned noble job: options of $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0; }
+			{
+				printf 'canary self rc=0 tag=-\ncanary tmut rc=1 tag=yes gline=yes\ncanary sframe rc=1 tag=yes\ncanary slisted rc=1 tag=yes\ncanary sunlisted rc=0 tag=-\n'
+				for i in $GX_IDS; do
+					case $i in h06) e=error_exit; k=0 ;; h10) e=error_exit; k=1 ;; *) e=eof_restart; k=0 ;; esac
+					case $i in h0[7-9] | h10) s=toolhead,gcode_move,extruder,query_endstops,probe ;; *) s=toolhead,gcode_move,extruder,query_endstops ;; esac
+					printf 'refcls %s C,S,T1\nnorm %s rc=0\ncmp-begin %s\nkc_cmp m C 21/21 [ok]\nkc_cmp m S 6/6 [ok]\nkc_cmp m T1 30/30 [ok]\nkc_cmp t tape 230/230 [ok]\nkc_cmp s status 6/6 [ok]\n' "$i" "$i" "$i"
+					printf 'kc_cmp: PASS channels=m,t,s classes=C,S,T1 s-objects=%s\ncmp rc=0\ncmp-end %s\n' "$s" "$i"
+					printf 'meta %s end=%s virtual_end=5\nrefmeta %s end=%s virtual_end=5.0\nkcmp %s rc=%s\n' "$i" "$e" "$i" "$e" "$i" "$k"
+				done
+			} > "$LOG/$name.lines" ;;
+		*) echo "canned noble job: no output for $name" > "$LOG/$name.lines"; echo 1 > "$LOG/$name.rc"; return 0 ;;
+	esac
+	echo 0 > "$LOG/$name.rc"
+}
+FIX
+} > "$T/g6u/g6.sh"
+g5678_stubs G6 "g6 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom" \
+	"" "$T/g6u" "g6 inputs: 74 scenarios [ok]
+g6 inputs: refs.sha256 holds 74 scenario keys [ok]
+g6 inputs: manifest check, 0 unkeyed 0 missing 0 stale [ok]
+g6 inputs: 74 references hold s.jsonl, t.tape.jsonl, settings.jsonl and objects.jsonl [ok]
+g6 build musl: kc_p4_tests [ok]
+g6 build glibc: kc_run [ok]
+g6 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]
+g6 pi: 10 private homes built [ok]
+g6 run: inputs /canned/inputs [ok]
+$(for i in $(seq 1 10); do e=eof_restart; case $i in 6 | 10) e=error_exit ;; esac; printf 'g6 run h%02d: end=%s lines=6 s=6 t=230 [ok]\n' "$i" "$e"; done)
+g6 compare canary: self-compare pass, T mutation rejected, S framing and listed-object mutations rejected, unlisted-object mutation accepted [ok]
+kc_cmp m T1 30/30 [ok]
+kc_cmp: PASS channels=m,t,s classes=C,S,T1 s-objects=toolhead,gcode_move,extruder,query_endstops
+kc_cmp: PASS channels=m,t,s classes=C,S,T1 s-objects=toolhead,gcode_move,extruder,query_endstops,probe
+$(for i in $(seq 1 10); do printf 'g6 compare h%02d [ok]\n' "$i"; done)
+g6 compare: 10 of 10 scenarios equal [ok]
+g6 compare k: 9 of 10 scenarios equal on K (first difference: h10) [info]
+g6 san unit: 3 passed, 0 failed, 0 skipped [ok]
+g6 san run h01 [ok]
+g6 san run h07 [ok]" 3:unit
 g5678_stubs G7 "inputs, build, unit, pi, run, compare, fuzz, sanitizers"
 
 # 43: no gate script holds a corpus literal in code (27 or 28): comment-only lines are exempt, and the two "--time 28" lines are minutes
@@ -2720,4 +2814,49 @@ GXP=2 gxw "fz cmp n0" "g5 fuzz fm0002 [FAIL: t n=0]
 g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.n0"
 GXP=2 gxw "fz cmp end" "g5 fuzz fm0002 [FAIL: end error_exit, reference eof_restart]
 g5 fuzz compare [FAIL: fuzz compare 1 of 2 programs equal]" gx_judge_fzcmp "$T/gx.fc.1" "$T/gx.fc.end"
+
+# plan 3 gate track G.12 (contract 8.3, 8.1, 8.4, 6.3, D31; Changes 149): the table g6_tab of g6.sh and the T-class rule of gx_judge_cmp_id. The
+# literal pins of 8.3: the G6 --s-objects list, the four probe overrides h07-h10 and that no other G6 scenario has one (the G5 list and its
+# no-override pin are G.1's, the G7 ones G.14's); the table pins of 8.1; the pi, compare and canary lines with the g6 tag; the T-class rule (every
+# T<n> class of the reference's self-compare needs a printed "kc_cmp m T<n> <c>/<c> [ok]" line, checked after the verdict line); the hand-off and
+# unit partial notes of a branch.
+GXG=6 gxw "g6 default list" "toolhead,gcode_move,extruder,query_endstops" gx_sobj h01
+for gxid in h07 h08 h09 h10; do
+	GXG=6 gxw "g6 probe list $gxid" "toolhead,gcode_move,extruder,query_endstops,probe" gx_sobj "$gxid"
+done
+GXG=6 gxw "g6 no other override" "h07 h08 h09 h10" gxdiff
+GXG=6 gxw "g6 groups" "p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom" gxv GX_GROUPS
+printf 'pi h%02d rc=0\n' $(seq 1 10) > "$T/gx.pi6.ok"
+GXG=6 gxw "g6 pi line" "g6 pi: 10 private homes built [ok]" gx_judge_pi "$T/gx.pi6.ok" 10
+# h01 of a homing scenario: two trsync classes T1 and T2 in the reference; the missing case drops the line of T2 while the verdict still names it
+GX6L='kc_cmp m C 12/12 [ok]\nkc_cmp m S 4/4 [ok]\nkc_cmp m T1 30/30 [ok]\nkc_cmp m T2 3/3 [ok]\nkc_cmp t tape 180/180 [ok]\nkc_cmp s status 4/4 [ok]'
+GX6V='kc_cmp: PASS channels=m,t,s classes=C,S,T1,T2 s-objects=toolhead,gcode_move,extruder,query_endstops'
+GX6M=$(printf '%b' "$GX6L" | grep -v ' T2 ')
+GX6L7='kc_cmp m C 12/12 [ok]\nkc_cmp m S 6/6 [ok]\nkc_cmp m T1 41/41 [ok]\nkc_cmp t tape 230/230 [ok]\nkc_cmp s status 6/6 [ok]'
+GX6V7='kc_cmp: PASS channels=m,t,s classes=C,S,T1 s-objects=toolhead,gcode_move,extruder,query_endstops,probe'
+gxcb "$T/gx.t.ok" h01 refcls=C,S,T1,T2 body="$GX6L\n$GX6V"
+gxcb "$T/gx.t.miss" h01 refcls=C,S,T1,T2 body="$GX6M\n$GX6V"
+gxcb "$T/gx.t.h07" h07 refcls=C,S,T1 body="$GX6L7\n$GX6V7"
+GXG=6 gxw "g6 T class ok" "$(printf '%b\n%s' "$GX6L" "$GX6V")
+g6 compare h01 [ok]" gx_judge_cmp_id "$T/gx.t.ok" h01 scn
+GXG=6 gxw "g6 T class missing" "$GX6M
+$GX6V
+g6 compare h01 [FAIL: h01 no T class]" gx_judge_cmp_id "$T/gx.t.miss" h01 scn
+gxcan "$T/gx.can6.ok"
+cat "$T/gx.can6.ok" "$T/gx.t.ok" "$T/gx.t.h07" > "$T/gx.cmp6.ok"
+GX6CAN='g6 compare canary: self-compare pass, T mutation rejected, S framing and listed-object mutations rejected, unlisted-object mutation accepted [ok]'
+GXN=2 GXG=6 gxw "g6 compare line" "$GX6CAN
+$(printf '%b\n%s' "$GX6L" "$GX6V")
+g6 compare h01 [ok]
+$(printf '%b\n%s' "$GX6L7" "$GX6V7")
+g6 compare h07 [ok]
+g6 compare: 2 of 2 scenarios equal [ok]
+g6 compare k: 2 of 2 scenarios equal on K [info]" gx_judge_compare "$T/gx.cmp6.ok" h01 h07   # h07 with the probe list (D31)
+GXG=6 gxw "g6 canary line" "$GX6CAN" gx_judge_canary "$T/gx.can6.ok"
+GXG=6 gxw "g6 san ids" "h01 h07" gxv GX_SAN_IDS
+GXG=6 gxw "g6 ids" "h01 h02 h03 h04 h05 h06 h07 h08 h09 h10" gxv GX_IDS
+GXG=6 gxw "g6 canary" "h01:query_endstops:idle_timeout" gxv GX_CANARY
+GXG=6 gxw "g6 need" "HO-B" gxv GX_NEED
+GXG=6 gxw "g6 branch needs" "partial note: g6 run needs HO-B (cross-track stage not run on a branch) [ok]" gxb s4-hom gx_need HO-B run
+GXG=6 gxw "g6 unit partial" "partial note: g6 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom (cross-track stage not run on a branch) [ok]" gxb s4-gate gx_unit_partial   # on s4-gate only p4t0 is judged
 echo "gate tests: ok ($n checks)"
