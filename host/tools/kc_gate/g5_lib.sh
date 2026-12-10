@@ -470,8 +470,10 @@ gx_num_eq() {
 # "<tag> fuzz <id> [FAIL: ...]" with the texts of row 8 (no id inside the brackets), and nothing at all for a pass. The first failure decides, in the
 # order: no kc_run output (cmp-missing), the exit status of kc_cmp normalise, the exit status of kc_cmp compare (1 with a failing line is the tag of
 # the first failing line, any other non-zero status "kc_cmp exit <n>"), a failing line under exit 0, the verdict line (exactly "kc_cmp: PASS
-# channels=m,t,s classes=<refcls> s-objects=<gx_sobj id>", refcls from the "refcls <id>" line), n > 0 on every m, t and s line (a channel without
-# a line counts as n=0), meta.json "end" equal to the reference's, "virtual_end" equal to it numerically (awk ==). Returns 1 after a FAIL.
+# channels=m,t,s classes=<refcls> s-objects=<gx_sobj id>", refcls from the "refcls <id>" line), with GX_TCLASS 1 (G6, contract 8.3) a printed line
+# "kc_cmp m T<n> <c>/<c> [ok]" for every T<n> class of refcls (the trsyncs the reference exercised; else "[FAIL: <id> no T class]"), n > 0 on every
+# m, t and s line (a channel without a line counts as n=0), meta.json "end" equal to the reference's, "virtual_end" equal to it numerically
+# (awk ==). Returns 1 after a FAIL.
 gx_judge_cmp_id() {
 	local f=$1 id=$2 mode=$3 p q block rc tag cls verdict want ch bad a b
 	if [ "$mode" = fz ]; then p="${GX_TAG} fuzz $id"; q=""; else p="${GX_TAG} compare $id"; q="$id "; fi
@@ -509,6 +511,13 @@ gx_judge_cmp_id() {
 	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
 		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
 		echo "$p [FAIL: ${q}pass line is ${want:-(none)}]"
+		return 1
+	fi
+	if [ "${GX_TCLASS:-0}" = 1 ] && ! printf '%s\n' "$block" | awk -v cls="$cls" '
+		BEGIN { n = split(cls, c, ","); for (i = 1; i <= n; i++) if (c[i] ~ /^T[0-9]+$/) want[c[i]] = 1 }
+		$1 == "kc_cmp" && $2 == "m" && ($3 in want) && NF == 5 && $5 == "[ok]" && split($4, x, "/") == 2 && x[1] ~ /^[0-9]+$/ && x[1] == x[2] { got[$3] = 1 }
+		END { for (k in want) if (!(k in got)) exit 1 }'; then
+		echo "$p [FAIL: ${q}no T class]"
 		return 1
 	fi
 	for ch in m t s; do
