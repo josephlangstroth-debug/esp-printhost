@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ToolHeadImpl and LookAheadQueue (contract 6.2, N.8, N.9): K/toolhead.py:117-130, 211-366, 367-384, 458-459, 503-507, 586-618, 676-678.
+// ToolHeadImpl and LookAheadQueue (contract 6.2, N.8, N.9): K/toolhead.py:117-130, 211-366, 367-384, 458-459, 503-507, 586-675, 676-678.
 // See toolhead_impl.h.
 #include "toolhead_impl.h"
 #include "calc.h"
 #include "motion_shell.h"
 #include "move.h"
+#include "ph/gcode_rt/command.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
+#include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,6 +28,14 @@ namespace ph::kc {
 namespace {
 
 constexpr const char* kSetVelocityLimitHelp = "Set printer velocity limits";   // K/toolhead.py:626
+
+// Python's "%.6f" % value: C's %.6f, except that every NaN prints "nan" (C prints a negative NaN as "-nan"); 400 bytes hold the longest finite result
+std::string fmt_6f(double value) {
+    if (std::isnan(value)) return "nan";
+    char buf[400];
+    std::snprintf(buf, sizeof buf, "%.6f", value);
+    return buf;
+}
 
 // K/toolhead.py:291-295: the default modules, in order
 constexpr const char* const kDefaultModules[] = {"gcode_move", "homing", "idle_timeout", "statistics", "manual_probe", "tuning_tower"};
@@ -88,14 +101,67 @@ ToolHeadImpl::ToolHeadImpl(Printer& printer, Config& config) : printer_(printer)
     } catch (const std::exception&) {
         throw ConfigError("Error loading kinematics '" + kin_name + "'");
     }
-    // register commands: the bodies run after the cut
+    // register commands (toolhead.py:283-288): the bodies (:619-675) run after the cut; only SET_VELOCITY_LIMIT passes a desc
     GCodeDispatch& gcode = printer.gcode();
-    gcode.register_command("G4", lbl::ToolHeadCmdG4, motion_shell_handler(lbl::ToolHeadCmdG4, 3));
-    gcode.register_command("M400", lbl::ToolHeadCmdM400, motion_shell_handler(lbl::ToolHeadCmdM400, 3));
-    gcode.register_command("SET_VELOCITY_LIMIT", lbl::ToolHeadCmdSETVELOCITYLIMIT, motion_shell_handler(lbl::ToolHeadCmdSETVELOCITYLIMIT, 3), false,
-                           std::string(kSetVelocityLimitHelp));
-    gcode.register_command("M204", lbl::ToolHeadCmdM204, motion_shell_handler(lbl::ToolHeadCmdM204, 3));
-    printer.register_event_handler("klippy:shutdown", lbl::ToolHeadHandleShutdown, motion_shell_event(lbl::ToolHeadHandleShutdown, 3));
+    // K/toolhead.py:615-618 _calc_junction_deviation, as the constructor computes it
+    auto calc_junction_deviation = [this] {
+        const mcalc::JunctionCalc j = mcalc::calc_junction(square_corner_velocity_, max_accel_, min_cruise_ratio_);
+        junction_deviation_ = j.junction_deviation;
+        max_accel_to_decel_ = j.max_accel_to_decel;
+    };
+    // K/toolhead.py:619-622: P in milliseconds
+    gcode.register_command("G4", lbl::ToolHeadCmdG4, [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        const double delay = pynum::py_div(gcmd.get_float_or("P", 0., 0.), 1000.);
+        dwell(delay);
+        return ph::gc::Step::done();
+    });
+    // K/toolhead.py:623-625
+    gcode.register_command("M400", lbl::ToolHeadCmdM400, [this](ph::gc::GCodeCommand&) -> ph::gc::Step {
+        wait_moves();
+        return ph::gc::Step::done();
+    });
+    // K/toolhead.py:627-660 (printer.set_rollover_info has no counterpart: no kc channel records the rollover text)
+    gcode.register_command("SET_VELOCITY_LIMIT", lbl::ToolHeadCmdSETVELOCITYLIMIT, [this, calc_junction_deviation](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        const std::optional<double> max_velocity = get_float_opt(gcmd, "VELOCITY", std::nullopt, std::nullopt, 0.);
+        const std::optional<double> max_accel = get_float_opt(gcmd, "ACCEL", std::nullopt, std::nullopt, 0.);
+        const std::optional<double> square_corner_velocity = get_float_opt(gcmd, "SQUARE_CORNER_VELOCITY", 0.);
+        std::optional<double> min_cruise_ratio = get_float_opt(gcmd, "MINIMUM_CRUISE_RATIO", 0., std::nullopt, std::nullopt, 1.);
+        if (!min_cruise_ratio) {
+            const std::optional<double> req_accel_to_decel = get_float_opt(gcmd, "ACCEL_TO_DECEL", std::nullopt, std::nullopt, 0.);
+            if (req_accel_to_decel && max_accel)
+                min_cruise_ratio = 1. - pynum::py_min(1., pynum::py_div(*req_accel_to_decel, *max_accel));
+            else if (req_accel_to_decel && !max_accel)
+                min_cruise_ratio = 1. - pynum::py_min(1., pynum::py_div(*req_accel_to_decel, max_accel_));
+        }
+        if (max_velocity) max_velocity_ = *max_velocity;
+        if (max_accel) max_accel_ = *max_accel;
+        if (square_corner_velocity) square_corner_velocity_ = *square_corner_velocity;
+        if (min_cruise_ratio) min_cruise_ratio_ = *min_cruise_ratio;
+        calc_junction_deviation();
+        const std::string msg = "max_velocity: " + fmt_6f(max_velocity_) + "\nmax_accel: " + fmt_6f(max_accel_) + "\nminimum_cruise_ratio: " +
+                                fmt_6f(min_cruise_ratio_) + "\nsquare_corner_velocity: " + fmt_6f(square_corner_velocity_);
+        // respond_info(msg, log=False): the log flag writes no kc channel
+        if (!max_velocity && !max_accel && !square_corner_velocity && !min_cruise_ratio) gcmd.respond_info(msg);
+        return ph::gc::Step::done();
+    }, false, std::string(kSetVelocityLimitHelp));
+    // K/toolhead.py:661-675: S, else the minimum of P and T
+    gcode.register_command("M204", lbl::ToolHeadCmdM204, [this, calc_junction_deviation](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+        std::optional<double> accel = get_float_opt(gcmd, "S", std::nullopt, std::nullopt, 0.);
+        if (!accel) {
+            const std::optional<double> p = get_float_opt(gcmd, "P", std::nullopt, std::nullopt, 0.);
+            const std::optional<double> t = get_float_opt(gcmd, "T", std::nullopt, std::nullopt, 0.);
+            if (!p || !t) {
+                gcmd.respond_info("Invalid M204 command \"" + gcmd.commandline() + "\"");
+                return ph::gc::Step::done();
+            }
+            accel = pynum::py_min(*p, *t);
+        }
+        max_accel_ = *accel;
+        calc_junction_deviation();
+        return ph::gc::Step::done();
+    });
+    // K/toolhead.py:583-585: a plan 4 shell (D10, Q2)
+    printer.register_event_handler("klippy:shutdown", lbl::ToolHeadHandleShutdown, motion_shell_event(lbl::ToolHeadHandleShutdown, 4));
     // load some default modules
     for (const char* module_name : kDefaultModules) printer.load_object(config, module_name, Printer::OnMissing::Raise, lbl::ToolHeadInit);
 }

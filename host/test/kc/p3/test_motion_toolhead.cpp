@@ -197,7 +197,7 @@ KC_TEST(motion_toolhead_state_and_shells) {   // F2a 4.9 state dump; K/toolhead.
     const auto& reg = f.printer->gcode().registry();
     ph::gc::GCodeCommand cmd("G4", "G4", ph::gc::ParamMap(), false, {});
     CHECK(reg.find("G4") != nullptr);
-    if (reg.find("G4")) KC_CHECK_EQ(what_of([&] { reg.find("G4")->fn(cmd); }), std::string("ToolHead.cmd_G4: plan 3"));
+    if (reg.find("G4")) KC_CHECK_EQ(what_of([&] { reg.find("G4")->fn(cmd); }), std::string());
     // the help rule: only SET_VELOCITY_LIMIT passes a desc (toolhead.py:285, 626)
     for (const char* name : {"G4", "M400", "SET_VELOCITY_LIMIT", "M204"}) CHECK(reg.find(name) != nullptr);
     if (reg.find("G4") && reg.find("M400") && reg.find("M204") && reg.find("SET_VELOCITY_LIMIT")) {
