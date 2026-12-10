@@ -20,6 +20,7 @@
 
 GX_CL=/shared/home/hpc/ratos-esp/kc
 GX_PROGRAMS=1000   # the fuzz program count of contract 5.6
+GX_DETN=20         # the determinism sample of contract 5.6: the first 20 kept indexes, referenced twice
 GX_TOKENS="p4t0 p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom p4msh"   # the twelve test-name tokens of contract 3.7 (without "_")
 
 # gx_set <n>: GX_N, GX_TAG (g<n>), then the table of the gate (g<n>_tab of g<n>.sh)
@@ -886,4 +887,112 @@ gx_san() {
 	gx_ran san "$run" || return 0
 	gx_judge_san_run "$LOG/$run.lines" $GX_SAN_IDS
 	return 0
+}
+
+# ---- (i) stage 8 fuzz, part 1: the reference shards and the determinism pass (contract 8.2 row 8, 5.6, 2.4, 8.3; Changes 59) ----
+# gx_fzcat <files...>: the readable files one after another (a missing file reads as no lines, so a judge still prints its count FAIL)
+gx_fzcat() {
+	local f
+	for f in "$@"; do
+		if [ -r "$f" ]; then cat "$f"; fi
+	done
+}
+
+# gx_judge_fzref <lines files...>: the "RESULT <id> rc=<n> end=<end> ms=<n> pi=<ok|->" lines of the reference shards (g5_fuzz.sh ref, which passes
+# kc_fuzz_ref.sh's lines through), the family from GX_FUZZ. Every RESULT line is judged and a program fails on its first failing line: "<tag> fuzz
+# <id> [FAIL: reference ended <end>]" for an rc other than 0 or an end other than eof_restart (end "-" when the line has none), else, for surf,
+# "<tag> fuzz <id> [FAIL: <id> has no home]" for a pi other than ok (kc_run of the surf family reads its config only from that home). One FAIL line
+# per failing program, in the order of first appearance, and nothing after them. Else the DISTINCT ids must number GX_PROGRAMS (a repeated line never
+# counts twice, a missing program counts as not referenced): "<tag> fuzz [FAIL: <k> programs, expected <GX_PROGRAMS>]", or the pass line "<tag> fuzz
+# reference: <n> programs, 0 failed [ok]" (surf: "<tag> fuzz reference: <n> programs, <n> homes, 0 failed [ok]"). Returns 1 after a FAIL.
+gx_judge_fzref() {
+	gx_fzcat "$@" | awk -v t="$GX_TAG" -v fam="$GX_FUZZ" -v want="$GX_PROGRAMS" '
+		$1 == "RESULT" && NF >= 2 {
+			id = $2; rc = ""; end = ""; pi = ""
+			for (i = 3; i <= NF; i++) {
+				if (index($i, "rc=") == 1) rc = substr($i, 4)
+				else if (index($i, "end=") == 1) end = substr($i, 5)
+				else if (index($i, "pi=") == 1) pi = substr($i, 4)
+			}
+			if (!(id in seen)) { seen[id] = 1; n++ }
+			if (id in bad) next
+			if (rc != "0" || end != "eof_restart") why = "reference ended " (end == "" ? "-" : end)
+			else if (fam == "surf" && pi != "ok") why = id " has no home"
+			else next
+			bad[id] = 1
+			nb++
+			line[nb] = t " fuzz " id " [FAIL: " why "]"
+		}
+		END {
+			if (nb > 0) { for (j = 1; j <= nb; j++) print line[j]; exit 1 }
+			if (n + 0 != want + 0) { print t " fuzz [FAIL: " (n + 0) " programs, expected " want "]"; exit 1 }
+			if (fam == "surf") print t " fuzz reference: " n " programs, " n " homes, 0 failed [ok]"
+			else print t " fuzz reference: " n " programs, 0 failed [ok]"
+		}'
+}
+
+# gx_judge_fzdet <lines file of g5_fuzz.sh det>: the determinism pass of contract 5.6 over the "detres <a|b> RESULT <id> rc=<n> end=<end> ..." lines
+# (the two reference runs of the first GX_DETN kept indexes) and the "det <id> rc=<n> tag=<tag|-> pass=<yes|no>" lines (kc_cmp compare --ref a/<id>
+# --got b/<id> --channels m,t,s; a tag may hold spaces, the fields are split on whitespace). The ids are taken in the order of first appearance (the
+# helper prints them bytewise); per id, the first of these that applies is printed and ends the judge (return 1, no count line): "<tag> fuzz [FAIL:
+# fuzz determinism run <a|b> <id> ended <end> rc=<n>]" for a detres line of run a, then of run b, with an rc other than 0 or an end other than
+# eof_restart (end "-" when the line has none); "[FAIL: fuzz determinism <id> <tag>]" for a det line with a tag; "[FAIL: fuzz determinism <id> exit
+# <n>]" for an rc other than 0 without a tag (kc_cmp exit 3 or 4: malformed input, a channel file on one side only, a missing b/<id>); "[FAIL: fuzz
+# determinism <id> no pass line]" for rc=0 without pass=yes. With no such line, an id is compared and equal only when it has a detres line of each
+# run and a det line (a missing verdict never counts): fewer than GX_DETN such ids is "<tag> fuzz [FAIL: fuzz determinism <k> of <GX_DETN> programs
+# compared]", else the pass line "<tag> fuzz determinism: <GX_DETN> programs rerun, equal on m t s [ok]".
+gx_judge_fzdet() {
+	gx_fzcat "$1" | awk -v t="$GX_TAG" -v want="$GX_DETN" '
+		function first(id) { if (!(id in ids)) { ids[id] = 1; m++; order[m] = id } }
+		$1 == "detres" && ($2 == "a" || $2 == "b") && $3 == "RESULT" && NF >= 4 {
+			id = $4; rc = ""; end = ""
+			for (i = 5; i <= NF; i++) {
+				if (index($i, "rc=") == 1) rc = substr($i, 4)
+				else if (index($i, "end=") == 1) end = substr($i, 5)
+			}
+			first(id)
+			k = $2 SUBSEP id
+			res[k] = 1
+			if (!(k in rbad) && (rc != "0" || end != "eof_restart"))
+				rbad[k] = "run " $2 " " id " ended " (end == "" ? "-" : end) " rc=" (rc == "" ? "unknown" : rc)
+		}
+		$1 == "det" && NF >= 2 {
+			id = $2; rc = ""; tag = ""; pass = ""; last = NF
+			if (index($NF, "pass=") == 1) { pass = substr($NF, 6); last = NF - 1 }
+			if (NF >= 3 && index($3, "rc=") == 1) rc = substr($3, 4)
+			if (NF >= 4 && last >= 4 && index($4, "tag=") == 1) { tag = substr($4, 5); for (i = 5; i <= last; i++) tag = tag " " $i }
+			first(id)
+			dseen[id] = 1
+			if (!(id in dbad)) {
+				if (tag != "" && tag != "-") dbad[id] = id " " tag
+				else if (rc != "0") dbad[id] = id " exit " (rc == "" ? "unknown" : rc)
+				else if (pass != "yes") dbad[id] = id " no pass line"
+			}
+		}
+		END {
+			for (j = 1; j <= m; j++) {
+				id = order[j]
+				if (("a" SUBSEP id) in rbad) { print t " fuzz [FAIL: fuzz determinism " rbad["a" SUBSEP id] "]"; exit 1 }
+				if (("b" SUBSEP id) in rbad) { print t " fuzz [FAIL: fuzz determinism " rbad["b" SUBSEP id] "]"; exit 1 }
+				if (id in dbad) { print t " fuzz [FAIL: fuzz determinism " dbad[id] "]"; exit 1 }
+				if ((("a" SUBSEP id) in res) && (("b" SUBSEP id) in res) && (id in dseen)) k++
+			}
+			if (k + 0 < want + 0) { print t " fuzz [FAIL: fuzz determinism " (k + 0) " of " want " programs compared]"; exit 1 }
+			print t " fuzz determinism: " want " programs rerun, equal on m t s [ok]"
+		}'
+}
+
+# gx_fuzz_ref: the first two steps of the fuzz stage (contract 8.2 row 8, 2.4): the nine noble jobs side by side (--cpus 2 --time 20, each with the
+# helper g5_fuzz.sh synced), the reference shards ${GP}<tag>-fz0 ... fz7 ("g5_fuzz.sh ref <GX_FUZZ> <a> <b>": shard k covers the kept-list indexes
+# 125k+1 to 125k+125, eight shards of 125 = GX_PROGRAMS; each job's KC_WORK keeps out/scn and out/ref for the kc_run batch and the compare) and the
+# determinism job ${GP}<tag>-fzdet ("g5_fuzz.sh det <GX_FUZZ>"); it waits for all nine. It judges nothing: the stage calls gx_ran for each job, then
+# gx_judge_fzref over the eight lines files and gx_judge_fzdet over the ninth. Under DRY it only prints the nine commands.
+gx_fuzz_ref() {
+	local k a
+	for k in 0 1 2 3 4 5 6 7; do
+		a=$((125 * k + 1))
+		gx_nbg "${GP}${GX_TAG}-fz$k" --cpus 2 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_fuzz.sh ref $GX_FUZZ $a $((a + 124))"
+	done
+	gx_nbg "${GP}${GX_TAG}-fzdet" --cpus 2 --time 20 --sync host/tools/kc_gate -- "sh host/tools/kc_gate/g5_fuzz.sh det $GX_FUZZ"
+	wait
 }

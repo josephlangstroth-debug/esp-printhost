@@ -2605,4 +2605,45 @@ gxw "san run ok" "g5 san run m01 [ok]
 g5 san run m17 [ok]" gx_judge_san_run "$T/gx.sr.ok" m01 m17
 gxw "san run differs" "g5 san [FAIL: san run m17: s or t differs from the plain run]" gx_judge_san_run "$T/gx.sr.diff" m17   # same m17 1
 gxw "san run no plain" "g5 san [FAIL: san run m01: no plain run output]" gx_judge_san_run "$T/gx.sr.noplain" m01   # same m01 -1
+
+# plan 3 gate track G.9 (contract 5.6, 8.2 row 8, 8.3; Changes 59): the judges of the first two steps of the fuzz stage over canned g5_fuzz.sh
+# output, gx_judge_fzref over the RESULT lines of the reference shards (kc_fuzz_ref.sh) and gx_judge_fzdet over the detres and det lines of the
+# determinism job; one fixture per FAIL row. The surf fixtures set GX_FUZZ=surf GX_TAG=g7 by hand (G.14 defines g7_tab, then GXG=7 finds them).
+#   gxfd <file> [<line> <replacement>]...   the determinism job of a sound core: 20 "detres a" and 20 "detres b" lines (fm0001-fm0020, rc=0
+#                                            end=eof_restart), then 20 "det <id> rc=0 tag=- pass=yes"; each <line> replaced, an empty replacement
+#                                            removes it
+printf 'RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 1000) > "$T/gx.fz.ok"
+printf 'RESULT fm0001 rc=0 end=eof_restart ms=660 pi=-\nRESULT fm0007 rc=3 end=error_exit ms=660 pi=-\n' > "$T/gx.fz.ended"
+{ printf 'RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 999); echo 'RESULT fm0999 rc=0 end=eof_restart ms=660 pi=-'; } > "$T/gx.fz.short"
+printf 'RESULT fs%04d rc=0 end=eof_restart ms=660 pi=ok\n' $(seq 1 1000) > "$T/gx.fs.ok"
+printf 'RESULT fs0001 rc=0 end=eof_restart ms=660 pi=ok\nRESULT fs0003 rc=0 end=eof_restart ms=660 pi=-\n' > "$T/gx.fs.nohome"
+gxfd() {
+	local f=$1 txt
+	shift
+	txt=$(printf 'detres a RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 20); printf 'detres b RESULT fm%04d rc=0 end=eof_restart ms=660 pi=-\n' $(seq 1 20); printf 'det fm%04d rc=0 tag=- pass=yes\n' $(seq 1 20))
+	while [ $# -ge 2 ]; do
+		txt=${txt/"$1"/$2}
+		shift 2
+	done
+	printf '%s\n' "$txt" | sed '/^$/d' > "$f"
+}
+gxfd "$T/gx.det.ok"
+gxfd "$T/gx.det.tag" 'det fm0004 rc=0 tag=- pass=yes' 'det fm0004 rc=1 tag=S status pass=no'
+gxfd "$T/gx.det.short" 'detres a RESULT fm0011 rc=0 end=eof_restart ms=660 pi=-' '' 'detres b RESULT fm0011 rc=0 end=eof_restart ms=660 pi=-' '' 'det fm0011 rc=0 tag=- pass=yes' ''
+gxfd "$T/gx.det.x4" 'det fm0004 rc=0 tag=- pass=yes' 'det fm0004 rc=4 tag=- pass=no'
+gxfd "$T/gx.det.nob" 'det fm0009 rc=0 tag=- pass=yes' 'det fm0009 rc=4 tag=- pass=no'
+gxfd "$T/gx.det.nopass" 'det fm0004 rc=0 tag=- pass=yes' 'det fm0004 rc=0 tag=- pass=no'
+gxfd "$T/gx.det.run" 'detres b RESULT fm0009 rc=0 end=eof_restart' 'detres b RESULT fm0009 rc=3 end=error_exit' 'det fm0009 rc=0 tag=- pass=yes' 'det fm0009 rc=4 tag=- pass=no'
+gxw "fz ref ok" "g5 fuzz reference: 1000 programs, 0 failed [ok]" gx_judge_fzref "$T/gx.fz.ok"
+gxw "fz ref ended" "g5 fuzz fm0007 [FAIL: reference ended error_exit]" gx_judge_fzref "$T/gx.fz.ended"   # rc=3 end=error_exit; "-" when no end
+gxw "fz ref short" "g5 fuzz [FAIL: 999 programs, expected 1000]" gx_judge_fzref "$T/gx.fz.short"   # a repeated id does not count twice
+GXE="GX_FUZZ=surf GX_TAG=g7" gxw "fz surf ok" "g7 fuzz reference: 1000 programs, 1000 homes, 0 failed [ok]" gx_judge_fzref "$T/gx.fs.ok"   # pi=ok on every line
+GXE="GX_FUZZ=surf GX_TAG=g7" gxw "fz surf no home" "g7 fuzz fs0003 [FAIL: fs0003 has no home]" gx_judge_fzref "$T/gx.fs.nohome"   # pi=-
+gxw "fz det ok" "g5 fuzz determinism: 20 programs rerun, equal on m t s [ok]" gx_judge_fzdet "$T/gx.det.ok"
+gxw "fz det tag" "g5 fuzz [FAIL: fuzz determinism fm0004 S status]" gx_judge_fzdet "$T/gx.det.tag"
+gxw "fz det short" "g5 fuzz [FAIL: fuzz determinism 19 of 20 programs compared]" gx_judge_fzdet "$T/gx.det.short"   # the lines of fm0011 are absent: no per-id FAIL line precedes the count line
+gxw "fz det exit 4 no tag" "g5 fuzz [FAIL: fuzz determinism fm0004 exit 4]" gx_judge_fzdet "$T/gx.det.x4"   # det fm0004 rc=4 tag=- pass=no: a kc_cmp exit with no FAIL tag
+gxw "fz det missing second dir" "g5 fuzz [FAIL: fuzz determinism fm0009 exit 4]" gx_judge_fzdet "$T/gx.det.nob"   # b/fm0009 missing: only the det line (rc=4) is canned; its detres b line is the next fixture
+gxw "fz det no pass line" "g5 fuzz [FAIL: fuzz determinism fm0004 no pass line]" gx_judge_fzdet "$T/gx.det.nopass"   # det fm0004 rc=0 tag=- pass=no
+gxw "fz det reference run" "g5 fuzz [FAIL: fuzz determinism run b fm0009 ended error_exit rc=3]" gx_judge_fzdet "$T/gx.det.run"   # reported before the det line's exit 4
 echo "gate tests: ok ($n checks)"
