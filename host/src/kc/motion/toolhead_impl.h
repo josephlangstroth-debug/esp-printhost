@@ -58,6 +58,9 @@ public:
     void reset();                                              // :122-124
     void add_move(std::unique_ptr<Move, MoveDelete> move);     // :183-191
     bool empty() const;
+    // :131-173 (contract Changes 27, a helper 4.17 does not name): resets junction_flush, runs the backward pass and its set_junction calls; returns the
+    // number of moves a flush processes (0 when `update_flush_count or not flush_count`); flush(lazy) is plan(lazy) then process_moves of that prefix
+    std::size_t plan(bool lazy);
 
 private:
     ToolHeadImpl& toolhead_;
