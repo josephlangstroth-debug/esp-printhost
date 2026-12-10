@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // McuStepperImpl (contract 4.17, N.2): stepper.MCU_stepper (K/stepper.py:20-234). The constructor, _build_config, the position arithmetic, the kinematics and
-// trapq bookkeeping and generate_steps are real (they run inside the cut); set_position and mcu_to_commanded_position are real too (plan 3, MK.2), get_past_mcu_position
-// runs after the cut and is still a shell (contract Changes 33). load_stepper (N.5) is the function PrinterStepper of K/stepper.py:237-290.
+// trapq bookkeeping and generate_steps are real (they run inside the cut); set_position, mcu_to_commanded_position (plan 3, MK.2) and get_past_mcu_position (MK.3)
+// are real too and no shell remains (contract Changes 33). load_stepper (N.5) is the function PrinterStepper of K/stepper.py:237-290.
 #include "stepper_impl.h"
 #include "calc.h"
 #include "force_move_impl.h"
@@ -202,7 +202,12 @@ void McuStepperImpl::set_position(const std::vector<double>& coord) {
     set_mcu_position(mcu_pos);
 }
 
-int64_t McuStepperImpl::get_past_mcu_position(double) { throw NotPortedError("MCU_stepper.get_past_mcu_position", 3); }
+// K/stepper.py:152-156: the clock of print_time, then stepcompress_find_past_position (the int64_t that int(pos) keeps; a trigger time is positive, so the
+// clock is never negative here)
+int64_t McuStepperImpl::get_past_mcu_position(double print_time) {
+    const int64_t clock = mcu_->print_time_to_clock(print_time);
+    return stepcompress_.find_past_position(static_cast<uint64_t>(clock));
+}
 
 // K/stepper.py:157-158
 double McuStepperImpl::mcu_to_commanded_position(int64_t mcu_pos) { return static_cast<double>(mcu_pos) * step_dist_ - mcu_position_offset_; }

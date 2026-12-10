@@ -3,6 +3,7 @@
 #include "../kctest.h"
 #include "mvk_testenv.h"
 #include "../../../src/kc/motion/stepper_impl.h"
+#include <ph/kc/chelper.h>
 #include <ph/kc/chips.h>
 #include <ph/kc/units/stepper.h>
 #include <optional>
@@ -36,4 +37,12 @@ KC_TEST(p4mvk_stepper_axis_flags_oid_and_radians) {   // K/stepper.py:231-234 (i
   KcPinParams& sp = f.printer->pins().lookup_pin("PD7", true); KcPinParams& dp = f.printer->pins().lookup_pin("!PD8", true);
   McuStepperImpl r(*f.printer, "stepper_r", sp, dp, 6.283185307179586, 4096.0, std::nullopt, true);
   CHECK(r.units_in_radians()); CHECK(!x->units_in_radians());
+}
+
+KC_TEST(p4mvk_stepper_past_position_before_during_after) {   // K/stepper.py:152-156 over stepcompress.c:586-612
+  MkFixture f(kMkMcu); chelper::Trapq tq; auto s = mk_stepper(f); s->set_trapq(&tq); f.identify(); f.connect();
+  tq.append(0.0, 0.0, 1.0, 0.0, 0., 0., 0., 1., 0., 0., 1.0, 1.0, 0.0);   // print_time, accel_t, cruise_t, decel_t, start xyz, axes_r xyz, start_v, cruise_v, accel
+  KC_CHECK_EQ(mk_what_of([&] { s->generate_steps(2.0); f.mcu().flush_moves(2.0, 0.0); }), std::string());
+  KC_CHECK_EQ(s->get_past_mcu_position(0.0), 0); KC_CHECK_EQ(s->get_past_mcu_position(0.5), 64);
+  KC_CHECK_EQ(s->get_past_mcu_position(1.5), 128); KC_CHECK_EQ(s->get_past_mcu_position(2.0), 128);
 }

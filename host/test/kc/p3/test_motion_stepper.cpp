@@ -107,10 +107,9 @@ KC_TEST(motion_stepper_kinematics_and_trapq) {   // F2a 4.1 (setup_itersolve, se
   KC_CHECK_EQ(called, 0); KC_CHECK_EQ(s.active_callback_count(), (size_t)1);
 }
 
-KC_TEST(motion_stepper_shells) {   // contract Changes 33: one shell; the rest of the position arithmetic is real
+KC_TEST(motion_stepper_shells) {   // contract Changes 33: no shell remains; the position arithmetic is real
   MotionFixture f(kMcu); KcPinParams& sp = f.printer->pins().lookup_pin("PE2", true); KcPinParams& dp = f.printer->pins().lookup_pin("!PE3", true);
   McuStepperImpl s(*f.printer, "stepper_x", sp, dp, 40.0, 12800.0, std::nullopt);
-  KC_CHECK_EQ(what_of([&] { s.get_past_mcu_position(0.); }), std::string("MCU_stepper.get_past_mcu_position: plan 3"));
   s.setup_itersolve_cartesian('x');
   KC_CHECK_EQ(what_of([&] { s.get_mcu_position(); s.get_commanded_position(); }), std::string());
   KC_CHECK_EQ(what_of([&] { f.identify(); f.connect(); }), std::string());   // the _query_mcu_position handler returns at once in file mode (K/stepper.py:189)
