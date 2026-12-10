@@ -5,6 +5,7 @@
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/py_num.h"
 #include "ph/gcode_rt/step.h"
+#include <ph/kc/configfile.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
@@ -88,10 +89,28 @@ PrinterSkew::PrinterSkew(Config& config) : printer_(config.get_printer()), name_
                 return ph::gc::Step::done();
             }
             update_skew(prof->second.xy_skew, prof->second.xz_skew, prof->second.yz_skew);
-        } else if (gcmd.get_opt("SAVE")) {
-            throw NotPortedError("PrinterSkew.cmd_SKEW_PROFILE: SAVE", 3);
-        } else if (gcmd.get_opt("REMOVE")) {
-            throw NotPortedError("PrinterSkew.cmd_SKEW_PROFILE: REMOVE", 3);
+        } else if (gcmd.get_opt("SAVE")) {   // :127-146
+            const std::string name = gcmd.get("SAVE");
+            ConfigFileObject& configfile = printer_.configfile();
+            const std::string cfg_name = name_ + " " + name;
+            configfile.set(cfg_name, "xy_skew", PyVal::real(xy_factor_));
+            configfile.set(cfg_name, "xz_skew", PyVal::real(xz_factor_));
+            configfile.set(cfg_name, "yz_skew", PyVal::real(yz_factor_));
+            // Copy to local storage
+            skew_profiles_[name] = SkewProfile{xy_factor_, xz_factor_, yz_factor_};
+            gcmd.respond_info("Skew Correction state has been saved to profile [" + name +
+                              "]\nfor the current session.  The SAVE_CONFIG command will\nupdate the printer config file and restart the printer.");
+        } else if (gcmd.get_opt("REMOVE")) {   // :147-158
+            const std::string name = gcmd.get("REMOVE");
+            auto prof = skew_profiles_.find(name);
+            if (prof != skew_profiles_.end()) {
+                printer_.configfile().remove_section("skew_correction " + name);
+                skew_profiles_.erase(prof);
+                gcmd.respond_info("Profile [" + name +
+                                  "] removed from storage for this session.\nThe SAVE_CONFIG command will update the printer\nconfiguration and restart the printer");
+            } else {
+                gcmd.respond_info("skew_correction: No profile named [" + name + "] to remove");
+            }
         }
         return ph::gc::Step::done();
     }, false, std::string(kSkewProfileHelp));

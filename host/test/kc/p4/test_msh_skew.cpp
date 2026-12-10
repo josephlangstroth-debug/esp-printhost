@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // msh: the PrinterSkew transform of K/extras/skew_correction.py:57-77 (B.13): calc_skew through move, the round trip with calc_unskew, _update_skew's
-// reset of the last position by SET_SKEW CLEAR and SKEW_PROFILE LOAD, and the format errors of SET_SKEW (:96-125), against the chain of fakes (MsRig);
-// no integration.
+// reset of the last position by SET_SKEW CLEAR and SKEW_PROFILE LOAD, and the format errors of SET_SKEW (:96-125), then SKEW_PROFILE SAVE and REMOVE
+// (:126-158, B.19: the pending items of configfile, the local storage and the texts), against the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <string>
 #include <vector>
+
+using namespace ph::kc;
 
 KC_TEST(p4msh_skew_move_applies_calc_skew) {   // RES/base:skew: factor 0.0021223946974441455 moves G1 X100 Y100 Z0.3 to [99.78776053025558, 100.0, 0.3, 0.0] and X150 Y120 Z5 to [149.7453126363067, 120.0, 5.0, 0.0]
   MsRig r(ms_cfg(kMsBedMeshDefault, kMsSkewProfiles)); auto &c = r.c; auto sk = r.skew(); ms_run(r.f, "SKEW_PROFILE LOAD=p1"); sk->move({100., 100., 0.3, 0.}, 50.); sk->move({150., 120., 5., 0.}, 50.);
@@ -21,4 +23,14 @@ KC_TEST(p4msh_skew_clear_and_load_reset_last_position) {   // :72-77, 116-125: C
 }
 KC_TEST(p4msh_skew_set_skew_format_errors) {   // :104-112: the error names the plane and quotes the command line
   MsRig r(ms_cfg()); auto sk = r.skew(); for (const char* l : {"SET_SKEW XY=1,2", "SET_SKEW XZ=1,2,x", "SET_SKEW YZ=1,2,3,4"}) { const std::string line = l; KC_CHECK_EQ(ms_run(r.f, line).error, "skew_correction: improperly formatted entry for plane [" + line.substr(9, 2) + "]\n" + line); }
+}
+KC_TEST(p4msh_skew_profile_save_pending_and_text) {   // :129-146: str(float) of the three factors; the profile joins the local storage
+  MsRig r(ms_cfg(kMsBedMeshDefault, kMsSkewProfiles)); auto &f = r.f; auto sk = r.skew(); ms_run(f, "SKEW_PROFILE LOAD=p2"); auto o = ms_run(f, "SKEW_PROFILE SAVE=p3");
+  KC_CHECK_EQ(o.out, (std::vector<std::string>{"// Skew Correction state has been saved to profile [p3]\n// for the current session.  The SAVE_CONFIG command will\n// update the printer config file and restart the printer."}));
+  StatusVal cs = f.cf->get_status(0.); const StatusVal& p = *cs.find("save_config_pending_items")->find("skew_correction p3"); KC_CHECK_EQ(p.find("xy_skew")->as_str(), std::string("0.0625")); KC_CHECK_EQ(p.find("xz_skew")->as_str(), std::string("0.03125")); KC_CHECK_EQ(p.find("yz_skew")->as_str(), std::string("0.015625")); CHECK(sk->skew_profiles().count("p3") == 1);
+}
+KC_TEST(p4msh_skew_profile_remove_texts) {   // :147-158: a section set this session becomes null; an unknown name has its own text
+  MsRig r(ms_cfg(kMsBedMeshDefault, kMsSkewProfiles)); auto &f = r.f; auto sk = r.skew(); ms_run(f, "SKEW_PROFILE LOAD=p2"); ms_run(f, "SKEW_PROFILE SAVE=p3");
+  KC_CHECK_EQ(ms_run(f, "SKEW_PROFILE REMOVE=p3").out, (std::vector<std::string>{"// Profile [p3] removed from storage for this session.\n// The SAVE_CONFIG command will update the printer\n// configuration and restart the printer"}));
+  CHECK(f.cf->get_status(0.).find("save_config_pending_items")->find("skew_correction p3")->kind() == StatusVal::Kind::None); CHECK(sk->skew_profiles().count("p3") == 0); KC_CHECK_EQ(ms_run(f, "SKEW_PROFILE REMOVE=nosuch").out, (std::vector<std::string>{"// skew_correction: No profile named [nosuch] to remove"}));
 }
