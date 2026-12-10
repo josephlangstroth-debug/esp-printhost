@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-677, 846-990, 1215-1223, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-825, 846-990, 1215-1223, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
 #include "probe_impl.h"
@@ -17,9 +17,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -671,8 +673,200 @@ void BedMeshCalibrate::update_config(const ph::gc::GCodeCommand& gcmd) {
     }
 }
 
-// K/extras/bed_mesh.py:678-844 (a later task writes the body)
-void BedMeshCalibrate::probe_finalize(const std::vector<double>&, const Matrix&) { throw NotPortedError("BedMeshCalibrate.probe_finalize", 3); }
+namespace {
+
+// str() of a list of rows of reals: Python's "[[a, b], [c]]", repr per element
+std::string py_str_matrix(const Matrix& m) {
+    std::string s = "[";
+    for (size_t i = 0; i < m.size(); i++) {
+        s += (i == 0 ? "[" : ", [");
+        for (size_t j = 0; j < m[i].size(); j++) s += (j == 0 ? "" : ", ") + ph::gc::py_float_repr(m[i][j]);
+        s += "]";
+    }
+    return s + "]";
+}
+
+// Python's v[a:b] for 0 <= a, b: both ends clamped to the list, empty when a >= b
+Matrix py_slice(const Matrix& v, size_t a, size_t b) {
+    a = std::min(a, v.size());
+    b = std::min(b, v.size());
+    if (a >= b) return Matrix();
+    return Matrix(v.begin() + static_cast<std::ptrdiff_t>(a), v.begin() + static_cast<std::ptrdiff_t>(b));
+}
+
+double coord_of(const Point2& p, int axis) { return axis == 0 ? p.first : p.second; }
+
+// min(points, key=lambda p: p[axis])[axis] and max(...) (:695-700): an element replaces the kept one only when its key is strictly smaller (larger), so the
+// first of equal keys wins; no point is Python's ValueError
+double key_min(const std::vector<Point2>& pts, int axis) {
+    if (pts.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "min() arg is an empty sequence");
+    double m = coord_of(pts[0], axis);
+    for (size_t k = 1; k < pts.size(); k++)
+        if (coord_of(pts[k], axis) < m) m = coord_of(pts[k], axis);
+    return m;
+}
+double key_max(const std::vector<Point2>& pts, int axis) {
+    if (pts.empty()) throw pynum::PyError(pynum::PyError::Kind::Value, "max() arg is an empty sequence");
+    double m = coord_of(pts[0], axis);
+    for (size_t k = 1; k < pts.size(); k++)
+        if (coord_of(pts[k], axis) > m) m = coord_of(pts[k], axis);
+    return m;
+}
+
+}  // namespace
+
+// K/extras/bed_mesh.py:364-366
+void BedMeshCalibrate::reactor_yield() { bedmesh_.yield(); }
+
+// K/extras/bed_mesh.py:367-371
+void BedMeshCalibrate::reactor_yield_interval(size_t i, size_t interval) {
+    if (i % interval == interval - 1) bedmesh_.yield();
+}
+
+// K/extras/bed_mesh.py:678-825; the logging.info lines and _dump_points (:826-844, logging only) are not kept
+void BedMeshCalibrate::probe_finalize(const std::vector<double>& offsets, const Matrix& raw_positions) {
+    double z_offset = offsets.at(2);
+    Matrix positions;
+    for (size_t i = 0; i < raw_positions.size(); i++) {
+        reactor_yield_interval(i, 500);
+        const std::vector<double>& p = raw_positions[i];
+        positions.push_back({pynum::py_round(p.at(0), 2), pynum::py_round(p.at(1), 2), p.at(2)});
+    }
+
+    reactor_yield();
+
+    if (probe_mgr_->get_zero_ref_mode() == ZrefMode::Probe) {
+        if (positions.empty()) throw std::out_of_range("pop from empty list");
+        const std::vector<double> ref_pos = positions.back();
+        positions.pop_back();
+        z_offset = ref_pos.at(2);
+    }
+
+    const std::vector<Point2>& base_points = probe_mgr_->get_base_points();
+    MeshParamList params = {{"x_count", PyVal::integer(mesh_config_.x_count)},       {"y_count", PyVal::integer(mesh_config_.y_count)},
+                            {"mesh_x_pps", PyVal::integer(mesh_config_.mesh_x_pps)}, {"mesh_y_pps", PyVal::integer(mesh_config_.mesh_y_pps)},
+                            {"algo", PyVal::str(mesh_config_.algo)},                 {"tension", PyVal::real(mesh_config_.tension)}};
+    params.emplace_back("min_x", PyVal::real(key_min(base_points, 0)));
+    params.emplace_back("max_x", PyVal::real(key_max(base_points, 0)));
+    reactor_yield();
+    params.emplace_back("min_y", PyVal::real(key_min(base_points, 1)));
+    params.emplace_back("max_y", PyVal::real(key_max(base_points, 1)));
+    const int64_t x_cnt = mesh_config_.x_count;
+    const int64_t y_cnt = mesh_config_.y_count;
+
+    reactor_yield();
+
+    const std::map<int, std::vector<Point2>>& substitutes = probe_mgr_->get_substitutes();
+    if (!substitutes.empty()) {
+        // Replace substituted points with the original generated point. Its Z Value is the average probed Z of the substituted points.
+        Matrix corrected_pts;
+        size_t idx_offset = 0;
+        size_t start_idx = 0;
+        for (const auto& [i, pts] : substitutes) {
+            const Point2& bp = base_points.at(static_cast<size_t>(i));
+            std::vector<double> fpt = {bp.first - offsets.at(0), bp.second - offsets.at(1)};
+            // offset the index to account for additional samples
+            const size_t idx = static_cast<size_t>(i) + idx_offset;
+            // Add "normal" points
+            const Matrix normal = py_slice(positions, start_idx, idx);
+            corrected_pts.insert(corrected_pts.end(), normal.begin(), normal.end());
+            std::vector<double> zs;
+            for (const std::vector<double>& p : py_slice(positions, idx, idx + pts.size())) zs.push_back(p.at(2));
+            const double avg_z = pynum::py_sum(zs) / static_cast<double>(pts.size());
+            idx_offset += pts.size() - 1;
+            start_idx = idx + pts.size();
+            fpt.push_back(avg_z);
+            corrected_pts.push_back(std::move(fpt));
+        }
+        const Matrix rest = py_slice(positions, start_idx, positions.size());
+        corrected_pts.insert(corrected_pts.end(), rest.begin(), rest.end());
+        positions = std::move(corrected_pts);
+        reactor_yield();
+    }
+
+    // validate length of result
+    if (base_points.size() != positions.size())
+        throw CommandError("bed_mesh: invalid position list size, generated count: " + std::to_string(base_points.size()) +
+                           ", probed count: " + std::to_string(positions.size()));
+
+    Matrix probed_matrix;
+    std::vector<double> row;
+    Point2 prev_pos = base_points.at(0);
+    for (size_t i = 0; i < base_points.size(); i++) {
+        const Point2& pos = base_points[i];
+        const std::vector<double>& result = positions[i];
+        const double z_pos = result.at(2) - z_offset;
+        if (!bed_mesh_isclose(pos.second, prev_pos.second, 1e-09, .1)) {
+            // y has changed, append row and start new
+            probed_matrix.push_back(std::move(row));
+            row = std::vector<double>();
+        }
+        if (pos.first > prev_pos.first) {
+            // probed in the positive direction
+            row.push_back(z_pos);
+        } else {
+            // probed in the negative direction
+            row.insert(row.begin(), z_pos);
+        }
+        prev_pos = pos;
+        if (i % 500 == 499) reactor_yield();
+    }
+    // append last row
+    probed_matrix.push_back(std::move(row));
+
+    // make sure the y-axis is the correct length
+    if (static_cast<int64_t>(probed_matrix.size()) != y_cnt)
+        throw CommandError("bed_mesh: Invalid y-axis table length\nProbed table length: " + std::to_string(probed_matrix.size()) + " Probed Table:\n" +
+                           py_str_matrix(probed_matrix));
+
+    if (radius_) {
+        // round bed, extrapolate probed values to create a square mesh
+        for (std::vector<double>& r : probed_matrix) {
+            const int64_t row_size = static_cast<int64_t>(r.size());
+            if (!(row_size & 1)) {
+                // an even number of points in a row shouldn't be possible
+                std::string msg = "bed_mesh: incorrect number of points sampled on X\n";
+                msg += "Probed Table:\n";
+                msg += py_str_matrix(probed_matrix);
+                throw CommandError(msg);
+            }
+            const int64_t buf_cnt = pynum::py_floordiv_i(x_cnt - row_size, 2);
+            if (buf_cnt == 0) continue;
+            // [row[0]] * buf_cnt and [row[row_size-1]] * buf_cnt: empty for a negative count
+            const double left = r[0];
+            const double right = r[static_cast<size_t>(row_size - 1)];
+            const std::vector<double> left_buffer(static_cast<size_t>(std::max<int64_t>(buf_cnt, 0)), left);
+            const std::vector<double> right_buffer(static_cast<size_t>(std::max<int64_t>(buf_cnt, 0)), right);
+            r.insert(r.begin(), left_buffer.begin(), left_buffer.end());
+            r.insert(r.end(), right_buffer.begin(), right_buffer.end());
+        }
+    }
+
+    // make sure that the x-axis is the correct length
+    for (const std::vector<double>& r : probed_matrix) {
+        if (static_cast<int64_t>(r.size()) != x_cnt)
+            throw CommandError("bed_mesh: invalid x-axis table length\nProbed table length: " + std::to_string(probed_matrix.size()) + " Probed Table:\n" +
+                               py_str_matrix(probed_matrix));
+    }
+
+    auto z_mesh = std::make_shared<ZMesh>(params, profile_name_, [this] { bedmesh_.yield(); });
+    try {
+        z_mesh->build_mesh(probed_matrix);
+    } catch (const BedMeshError& e) {
+        throw CommandError(e.what());
+    }
+
+    if (probe_mgr_->get_zero_ref_mode() == ZrefMode::InMesh) {
+        // The reference can be anywhere in the mesh, therefore it is necessary to set the reference after the initial mesh is generated to lookup the
+        // correct z value.
+        const Point2 zero_ref_pos = probe_mgr_->get_zero_ref_pos().value();
+        z_mesh->set_zero_reference(zero_ref_pos.first, zero_ref_pos.second);
+    }
+    bedmesh_.set_mesh(z_mesh);
+    printer_.gcode().respond_info("Mesh Bed Leveling Complete");
+
+    if (profile_name_) bedmesh_.save_profile(*profile_name_);
+}
 
 // K/extras/bed_mesh.py:402-438
 void BedMeshCalibrate::init_mesh_config(Config& config) {

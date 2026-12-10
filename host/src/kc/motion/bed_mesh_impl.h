@@ -6,8 +6,8 @@
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
 // with the profiles, get_status: B.9), the commands OUTPUT, MAP, CLEAR and OFFSET (B.10) and the configuration path of BedMeshCalibrate (parse_gcmd_pair,
 // parse_gcmd_coord, update_config, print_generated_points: B.11), BED_MESH_CALIBRATE with ProbeManager::start_probe (B.12) and the native ADAPTIVE
-// (set_adaptive_mesh: B.16), ProfileManager's save, load, remove and BED_MESH_PROFILE (profile.cpp, B.17); probe_finalize, the dump endpoint and the rapid
-// scan (a plan 4 shell: D34) are still shells (D2).
+// (set_adaptive_mesh: B.16), ProfileManager's save, load, remove and BED_MESH_PROFILE (profile.cpp, B.17) and probe_finalize (B.18); the dump endpoint and the
+// rapid scan (a plan 4 shell: D34) are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -233,10 +233,18 @@ public:
     // :585-652: every call starts from orig_config; a parameter that is present or an ADAPTIVE that applies (:633) changes the configuration, verify_algorithm (CommandError), the points
     // (a BedMeshError propagates), "Generating new points..." and the table through gcmd.respond_info; without one only the points are generated again
     void update_config(const ph::gc::GCodeCommand& gcmd);
-    // :678-844, a NotPortedError shell until a later task writes the body
+    // :678-825: the positions [py_round(x, 2), py_round(y, 2), z] (a yield before element i when i % 500 == 499), PROBE mode pops the reference and takes
+    // its z as the z offset, the params (mesh_config, then min_x max_x min_y max_y of the base points, the first on ties), the substitutes averaged back,
+    // the four ph::kc::CommandError texts of gcode.error, the rows (bed_mesh_isclose(y, prev y, 1e-09, .1) starts a row; a step that is not positive in x
+    // inserts at index 0), the round-bed padding, ZMesh with the bedmesh yield (a BedMeshError of build_mesh becomes a CommandError), the IN_MESH zero
+    // reference, set_mesh, the K text "Mesh Bed Leveling Complete" and save_profile unless the profile name is None. The logging.info lines and
+    // _dump_points (logging only) are not kept.
     void probe_finalize(const std::vector<double>& offsets, const Matrix& positions);
 
 private:
+    void reactor_yield();                                                    // :364-366: pause(reactor), here bedmesh.yield()
+    // :367-371: the pause of the generator before it hands out element i (i % interval == interval - 1)
+    void reactor_yield_interval(size_t i, size_t interval = 100);
     void init_mesh_config(Config& config);                                   // :402-438
     // :439-478: error builds and throws the exception (the constructor's a ConfigError, update_config's a CommandError)
     void verify_algorithm(const std::function<void(const std::string&)>& error);
@@ -364,6 +372,7 @@ public:
     // :239-240: the dictionary of the last update_status; keys profile_name, mesh_min, mesh_max, probed_matrix, mesh_matrix, profiles (contract 4.1, 4.2)
     StatusVal get_status(double eventtime) override;
     ZMesh* get_mesh() const { return z_mesh_.get(); }                        // :264-265
+    void save_profile(const std::string& prof_name) { pmgr_->save_profile(prof_name); }   // :119 (self.save_profile = self.pmgr.save_profile)
     std::shared_ptr<ZMesh> z_mesh() const { return z_mesh_; }
     // Python's pause(self.reactor): the yield hook when one is set, else bed_mesh_pause(reactor) (ProfileManager and probe_finalize call it too)
     void yield();
