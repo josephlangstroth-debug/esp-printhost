@@ -45,6 +45,7 @@ public:
     // msgtag = msgid & 0xffffffff; cq defaults to the default queue
     CommandWrapper(McuModel& mcu, const std::string& msgformat, std::optional<uint32_t> cq = std::nullopt);
     // MessageFormat.encode (PyVlq, 64-bit exact) then McuSink::send with from_python = true, min_clock and req_clock as given (the pre-clamp values, P1C amendment 31)
+    // and McuMsg::py_ints = the integer values as given (the M record's args of a py:true message, contract 4.2)
     void send(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);
     [[noreturn]] void send_wait_ack(const std::vector<CmdValue>& data, uint64_t minclock = 0, uint64_t reqclock = 0);   // NotPortedError("CommandWrapper.send_wait_ack: plan 5")
     uint32_t msgtag() const;
@@ -111,6 +112,7 @@ public:
     std::shared_ptr<PinObject> setup_pin(const std::string& pin_type, KcPinParams& params) override;
 private:
     friend class McuTrsync;                                  // reads the raw command queue of an ordinal (U.10)
+    friend class TriggerDispatch;                            // start makes its completion through printer_.reactor().completion() (U.9, contract Changes 42)
     friend struct McuTestAccess;                             // test_mcu_disconnect.cpp reaches handle_disconnect: the plan 2 GCodeDispatch shell stops klippy:disconnect first (contract Changes 42)
     void handle_disconnect();                                // mcu.py:905-907: tape event DRAIN, then the row serialqueue_exit, then steppersync_.reset(); the klippy:disconnect handler (contract 4.12)
     // Private state of the whole mcu track, declared once here (U.3) so that no later task edits this header. Declaration order is destruction order
@@ -156,7 +158,7 @@ public:
     uint32_t get_command_queue() const;
     void add_stepper(McuStepper& stepper);                     // skips a stepper already in the list (mcu.py:132-135)
     std::vector<McuStepper*> get_steppers() const;
-    // contract 4.12: the [[noreturn]] shells of plan 2 become bodies (mcu track); until then NotPortedError("MCU_trsync.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.8); the live branch of stop (is_fileoutput() false) is NotPortedError("MCU_trsync.stop live branch", 5)
     void start(double print_time, double report_offset, std::shared_ptr<Completion> trigger_completion, double expire_timeout);   // :191-212
     void set_home_end_time(double home_end_time);            // :213-214
     int stop();                                              // :215-224: in file mode returns kReasonEndstopHit before any query
@@ -170,6 +172,8 @@ private:
     std::optional<CommandWrapper> start_cmd_, set_timeout_cmd_, trigger_cmd_, stepper_stop_cmd_;
     std::optional<QueryCommand> query_cmd_;
     chelper::TrDispatch::Mcu dispatch_mcu_{nullptr};           // owned by `dispatch_`; set by build_config
+    std::shared_ptr<Completion> trigger_completion_;           // MCU_trsync._trigger_completion: set by start, reset by stop
+    std::optional<int64_t> home_end_clock_;                    // MCU_trsync._home_end_clock: None until set_home_end_time, reset by start
 };
 class TriggerDispatch {      // mcu.py:226-285
 public:
@@ -184,13 +188,14 @@ public:
     // `stepper_*` name has a same-axis stepper (the first 9 characters of the name) in another trsync's list
     void add_stepper(McuStepper& stepper);
     std::vector<McuStepper*> get_steppers() const;
-    // contract 4.12: bodies of the mcu track; until then NotPortedError("TriggerDispatch.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.9); the live branch of wait_end (is_fileoutput() false) is NotPortedError("TriggerDispatch.wait_end live branch", 5)
     std::shared_ptr<Completion> start(double print_time);    // :258-271
     void wait_end(double home_end_time);                     // :272-277: set_home_end_time, completes the trigger with true in file mode, waits
-    int stop();                                              // :278-285
+    int stop();                                              // :278-285: trdispatch_stop, every McuTrsync::stop; the first result >= kReasonCommsTimeout, else the first
 private:
     chelper::TrDispatch trdispatch_;                    // declared BEFORE the trsyncs: they reference it and die first
     std::vector<std::unique_ptr<McuTrsync>> trsyncs_;
+    std::shared_ptr<Completion> trigger_completion_;   // TriggerDispatch._trigger_completion: made by start, completed by wait_end in file mode
 };
 class McuEndstop : public EndstopObject {        // mcu.MCU_endstop (mcu.py:287-353); the endstop protocol of endstop.h (contract 4.12)
 public:
@@ -201,7 +206,7 @@ public:
     McuEndstop& operator=(McuEndstop&&) = delete;
     McuModel& get_mcu() override; void add_stepper(McuStepper& stepper) override; std::vector<McuStepper*> get_steppers() const override;
     // _build_config (callback): config_endstop oid=%d pin=%s pull_up=%d; add_config_cmd("endstop_home oid=%d clock=%d ... trsync_oid=0 trigger_reason=0", on_restart=True); two lookups on the trsync queue
-    // contract 4.12: bodies of the mcu track; until then NotPortedError("MCU_endstop.<fn>: plan 3")
+    // contract 4.12: bodies (plan 3 U.10); the live branches of home_wait and query_endstop (is_fileoutput() false) are NotPortedError("MCU_endstop.<fn> live branch", 5)
     std::shared_ptr<Completion> home_start(double print_time, double sample_time, int sample_count, double rest_time, bool triggered = true) override;   // mcu.py:322-333
     double home_wait(double home_end_time) override;         // :334-347
     int query_endstop(double print_time) override;           // :348-353
@@ -210,7 +215,9 @@ private:
     McuModel& mcu_;
     std::string pin_;                                        // pin_params['pin']
     int pullup_;                                             // pin_params['pullup'] (0, 1 or -1)
+    int invert_;                                             // pin_params['invert'] (0 or 1)
     int oid_;                                                // the endstop's own oid, taken FIRST (mcu.py:292)
+    int64_t rest_ticks_ = 0;                                 // MCU_endstop._rest_ticks: set by home_start, read by the live branch of home_wait
     std::unique_ptr<TriggerDispatch> dispatch_;              // built after the callback is registered: its trsync takes oid + 1
     std::optional<CommandWrapper> home_cmd_;                 // endstop_home on the trsync's command queue
     std::optional<QueryCommand> query_cmd_;                  // endstop_query_state / endstop_state on the same queue
