@@ -191,8 +191,8 @@ KC_TEST(motion_toolhead_state_and_shells) {   // F2a 4.9 state dump; K/toolhead.
     CHECK(&th->get_extruder() == &other);
     CHECK(th->get_position() == (std::vector<double>{0., 0., 0., 7.5}));
     th->set_extruder(*dummy, 0.);
-    // the shells of plan 3
-    KC_CHECK_EQ(what_of([&] { th->move({0., 0., 0., 0.}, 1.0); }), std::string("ToolHead.move: plan 3"));
+    // the shells
+    KC_CHECK_EQ(what_of([&] { th->move({0., 0., 0., 0.}, 1.0); }), std::string());   // a zero move is a no-op (toolhead.py:473-474)
     f.printer->gcode().registry().set_ready(true);
     const auto& reg = f.printer->gcode().registry();
     ph::gc::GCodeCommand cmd("G4", "G4", ph::gc::ParamMap(), false, {});

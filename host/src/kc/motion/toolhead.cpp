@@ -11,6 +11,7 @@
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -194,7 +195,16 @@ void ToolHeadImpl::register_step_generator(std::function<void(double)> sg) { ste
 // K/toolhead.py:458-459
 std::vector<double> ToolHeadImpl::get_position() { return commanded_pos_; }
 
-void ToolHeadImpl::move(const std::vector<double>&, double) { throw NotPortedError("ToolHead.move", 3); }
+// K/toolhead.py:472-483: the checks run before any state change; the kinematics' check_move is mvk's
+void ToolHeadImpl::move(const std::vector<double>& newpos, double speed) {
+    std::unique_ptr<Move, MoveDelete> move(new Move(*this, commanded_pos_, newpos, speed));
+    if (move->move_d == 0.) return;   // `if not move.move_d:`
+    if (move->is_kinematic_move) kin_->check_move(*move);
+    if (move->axes_d[3] != 0.) extruder_->check_move(*move);   // `if move.axes_d[3]:`
+    commanded_pos_ = move->end_pos;
+    lookahead_.add_move(std::move(move));
+    if (print_time_ > need_check_pause_) check_pause();
+}
 
 // K/toolhead.py:503-505
 void ToolHeadImpl::set_extruder(MotionExtruder& extruder, double extrude_pos) {
@@ -230,8 +240,14 @@ void ToolHeadImpl::wait_moves() {
 // K/toolhead.py:460-467
 void ToolHeadImpl::set_position(const std::vector<double>&, const std::vector<int>&) { throw NotPortedError("ToolHead.set_position", 3); }
 
-// K/toolhead.py:484-490
-void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>&, double) { throw NotPortedError("ToolHead.manual_move", 3); }
+// K/toolhead.py:484-490: the entries of coord that are not None replace the commanded values (curpos[i] = coord[i]: at() raises as the list's IndexError)
+void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>& coord, double speed) {
+    std::vector<double> curpos = commanded_pos_;
+    for (size_t i = 0; i < coord.size(); i++)
+        if (coord[i].has_value()) curpos.at(i) = *coord[i];
+    move(curpos, speed);
+    printer_.send_event("toolhead:manual_move");
+}
 
 // K/toolhead.py:525-551
 void ToolHeadImpl::drip_move(const std::vector<double>&, double, std::shared_ptr<Completion>) { throw NotPortedError("ToolHead.drip_move", 3); }
