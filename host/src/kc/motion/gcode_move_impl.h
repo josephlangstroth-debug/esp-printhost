@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. The constructor, set_move_transform, handle_ready and reset_last_position run in the config
-// phase and are real; every event handler and command body is a private member registered by the constructor (Changes 37, 130). The members that still throw
-// NotPortedError(<their label>, 3) are the shells (D2): handle_shutdown, handle_activate_extruder and handle_home_rails_end. Private to host/src/kc/motion;
+// phase and are real; every event handler and command body is a private member registered by the constructor (Changes 37, 130); since GM.10 none is a
+// shell. apply_home_rails_end is the body of handle_home_rails_end after the Homing object, public for tests. Private to host/src/kc/motion;
 // tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <cstdint>
@@ -29,6 +29,8 @@ public:
     void reset_last_position() override;                                                         // gcode_move.py:109-111: does nothing while not ready
     std::vector<double> last_position() const { return last_position_; }
     MoveTransform* move_transform() const { return move_transform_; }
+    // homing:home_rails_end after the Homing object (gcode_move.py:74-77): reset_last_position, then each homed axis takes its homing position as its base
+    void apply_home_rails_end(const std::vector<int>& axes);
 
 private:
     // the dictionary of gcode_move.py:212-220 (SAVE_GCODE_STATE); filled by plan 3

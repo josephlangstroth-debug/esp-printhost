@@ -2,6 +2,7 @@
 // GCodeMoveImpl (contract 4.17, N.7): extras/gcode_move.py:9-276. See gcode_move_impl.h.
 #include "gcode_move_impl.h"
 #include "ph/gcode_rt/step.h"
+#include "homing_impl.h"
 #include "toolhead_impl.h"
 #include <ph/gcode_rt/py_num.h>
 #include <ph/kc/errors.h>
@@ -131,14 +132,29 @@ void GCodeMoveImpl::handle_ready() {
     reset_last_position();
 }
 
-// K/extras/gcode_move.py:59-69
-void GCodeMoveImpl::handle_shutdown() { throw NotPortedError(lbl::GCodeMoveHandleShutdown, 3); }
+// K/extras/gcode_move.py:59-69: the logging.info of the state writes no channel
+void GCodeMoveImpl::handle_shutdown() {
+    if (!is_printer_ready_) return;
+    is_printer_ready_ = false;
+}
 
 // K/extras/gcode_move.py:70-73
-void GCodeMoveImpl::handle_activate_extruder() { throw NotPortedError(lbl::GCodeMoveHandleActivateExtruder, 3); }
+void GCodeMoveImpl::handle_activate_extruder() {
+    reset_last_position();
+    extrude_factor_ = 1.;
+    base_position_.at(3) = last_position_.at(3);
+}
 
-// K/extras/gcode_move.py:74-77
-void GCodeMoveImpl::handle_home_rails_end(const EventArgs&) { throw NotPortedError(lbl::GCodeMoveHandleHomeRailsEnd, 3); }
+// K/extras/gcode_move.py:74-77: object is the Homing* (contract 4.10); a null one is refused before any dereference
+void GCodeMoveImpl::handle_home_rails_end(const EventArgs& args) {
+    if (args.object == nullptr) throw KcError("homing:home_rails_end without a Homing object");
+    apply_home_rails_end(static_cast<Homing*>(args.object)->get_axes());
+}
+
+void GCodeMoveImpl::apply_home_rails_end(const std::vector<int>& axes) {
+    reset_last_position();
+    for (int axis : axes) base_position_.at(axis) = homing_position_.at(axis);
+}
 
 // K/extras/gcode_move.py:78-88
 MoveTransform* GCodeMoveImpl::set_move_transform(MoveTransform* transform, bool force) {
