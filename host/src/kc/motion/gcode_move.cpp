@@ -274,11 +274,37 @@ void GCodeMoveImpl::cmd_SET_GCODE_OFFSET(ph::gc::GCodeCommand& gcmd) {
     }
 }
 
-// K/extras/gcode_move.py:209-220
-void GCodeMoveImpl::cmd_SAVE_GCODE_STATE(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdSAVEGCODESTATE, 3); }
+// K/extras/gcode_move.py:209-220: the name keeps its case; an existing name is replaced
+void GCodeMoveImpl::cmd_SAVE_GCODE_STATE(ph::gc::GCodeCommand& gcmd) {
+    const std::string state_name = gcmd.get_opt("NAME").value_or("default");
+    saved_states_[state_name] = SavedState{absolute_coord_, absolute_extrude_, base_position_, last_position_, homing_position_, speed_, speed_factor_, extrude_factor_};
+}
 
-// K/extras/gcode_move.py:221-242
-void GCodeMoveImpl::cmd_RESTORE_GCODE_STATE(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdRESTOREGCODESTATE, 3); }
+// K/extras/gcode_move.py:221-242: last_position is restored only with MOVE (its XYZ; E keeps its value and base_position[3] absorbs the difference)
+void GCodeMoveImpl::cmd_RESTORE_GCODE_STATE(ph::gc::GCodeCommand& gcmd) {
+    const std::string state_name = gcmd.get_opt("NAME").value_or("default");
+    const auto it = saved_states_.find(state_name);
+    if (it == saved_states_.end()) throw ph::gc::CommandError("Unknown g-code state: " + state_name);
+    const SavedState& state = it->second;
+    // Restore state
+    absolute_coord_ = state.absolute_coord;
+    absolute_extrude_ = state.absolute_extrude;
+    base_position_ = state.base_position;
+    homing_position_ = state.homing_position;
+    speed_ = state.speed;
+    speed_factor_ = state.speed_factor;
+    extrude_factor_ = state.extrude_factor;
+    // Restore the relative E position
+    const double e_diff = last_position_.at(3) - state.last_position.at(3);
+    base_position_.at(3) += e_diff;
+    // Move the toolhead back if requested
+    if (gcmd.get_int_or("MOVE", 0)) {
+        const double speed = gcmd.get_float_or("MOVE_SPEED", speed_, {}, {}, 0.);
+        for (size_t pos = 0; pos < 3; pos++) last_position_.at(pos) = state.last_position.at(pos);
+        if (position_source_ == nullptr) throw KcError("GCodeMove.cmd_RESTORE_GCODE_STATE: no move transform and no toolhead (move_with_transform is None)");
+        position_source_->move(last_position_, speed);
+    }
+}
 
 // K/extras/gcode_move.py:243-274
 void GCodeMoveImpl::cmd_GET_POSITION(ph::gc::GCodeCommand&) { throw NotPortedError(lbl::GCodeMoveCmdGETPOSITION, 3); }
