@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterStepperEnable, EnableTracking and StepperEnablePin (contract 4.17, N.3): extras/stepper_enable.py:11-135. The constructors, setup_enable_pin,
-// register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable, motor_disable, motor_off, the event handler and the commands
-// run after the cut and are shells (D2). Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// register_stepper, lookup_enable and get_steppers run in the config phase and are real; motor_enable and motor_disable (plan 3, MD.2), motor_off, the
+// gcode:request_restart handler and get_status (plan 3, MD.3) are real; the commands run after the cut and are shells (D2). Private to host/src/kc/motion;
+// tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <functional>
 #include <map>
@@ -14,6 +15,7 @@
 #include <ph/kc/mcu_model.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/status.h>
 #include <ph/kc/units/stepper_enable.h>
 #include "stepper_impl.h"
 
@@ -22,7 +24,12 @@ namespace ph::kc {
 // K/extras/stepper_enable.py:11-24: one enable line, shared by every stepper that names the same pin (the record of the pin keeps it in `user`)
 struct StepperEnablePin {
     StepperEnablePin(std::shared_ptr<McuDigitalOut> mcu_enable, int count) : mcu_enable(std::move(mcu_enable)), enable_count(count) {}
-    std::shared_ptr<McuDigitalOut> mcu_enable;   // null for a stepper with no enable pin
+    virtual ~StepperEnablePin() = default;
+    void set_enable(double print_time);    // :16-19: writes 1 when the count was 0, then counts up
+    void set_disable(double print_time);   // :20-23: counts down, then writes 0 when the count reaches 0
+    // the one seam (contract Changes 41): mcu_enable->set_digital(print_time, value); a test double records the write instead
+    virtual void send_digital(double print_time, int value);
+    std::shared_ptr<McuDigitalOut> mcu_enable;   // null for a stepper with no enable pin (its count 9999 never reaches 0, so send_digital is never called)
     int enable_count;
     bool is_dedicated = true;
 };
@@ -41,10 +48,10 @@ public:
     bool is_motor_enabled() const override;
     bool has_dedicated_enable() const override;
     void register_state_callback(std::function<void(double print_time, bool is_enable)> cb) override;
-    // shells (plan 3: they run after the cut)
-    void motor_enable(double print_time);
-    void motor_disable(double print_time);
+    void motor_enable(double print_time) override;    // stepper_enable.py:54-59
+    void motor_disable(double print_time) override;   // :60-67 (arms the active callback again)
 private:
+    void arm();   // stepper_enable.py:51, 67: registers motor_enable as an active callback of the stepper, guarded by alive_
     McuStepperImpl& stepper_;
     std::shared_ptr<StepperEnablePin> enable_;
     std::vector<std::function<void(double, bool)>> callbacks_;
@@ -60,7 +67,8 @@ public:
     const char* class_label() const override { return kLabel; }
     bool has_get_status() const override { return true; }
     void register_stepper(Config& config, McuStepperImpl& mcu_stepper);   // stepper_enable.py:91-94
-    void motor_off();                                                     // shell (plan 3): stepper_enable.py:91-98
+    void motor_off() override;                                            // stepper_enable.py:91-98: walks order_, never the std::map (F2 0.6)
+    StatusVal get_status(double eventtime) override;                      // :111-114: {"steppers": {name: Bool}} in registration order
     EnableTracking& lookup_enable(const std::string& name) override;
     std::vector<std::string> get_steppers() const override;
 private:
