@@ -191,6 +191,7 @@ private:
     std::unique_ptr<DummyExtruder> dummy_extruder_;
     MotionExtruder* extruder_ = nullptr;             // the dummy until set_extruder; not owned otherwise
     std::unique_ptr<CartKinematics> kin_;
+    std::shared_ptr<Completion> drip_completion_;    // toolhead.drip_completion: set by drip_move, read by update_drip_move_time (contract Changes 28)
 
     // the private chain of the flush (K/toolhead.py:297-335, 367-373)
     void advance_flush_time(double flush_time);       // _advance_flush_time

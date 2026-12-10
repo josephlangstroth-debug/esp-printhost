@@ -249,8 +249,38 @@ void ToolHeadImpl::manual_move(const std::vector<std::optional<double>>& coord, 
     printer_.send_event("toolhead:manual_move");
 }
 
-// K/toolhead.py:525-551
-void ToolHeadImpl::drip_move(const std::vector<double>&, double, std::shared_ptr<Completion>) { throw NotPortedError("ToolHead.drip_move", 3); }
+// K/toolhead.py:525-551: a DripModeEndSignal of _update_drip_move_time passes through process_moves and LookAheadQueue::flush (whose erase of the prefix
+// comes after the call), so the queue still holds the move and reset() clears it
+void ToolHeadImpl::drip_move(const std::vector<double>& newpos, double speed, std::shared_ptr<Completion> drip_completion) {
+    dwell(kin_flush_delay_);
+    // transition from "NeedPrime"/"Priming"/main state to "Drip" state
+    lookahead_.flush();
+    special_queuing_state_ = "Drip";
+    need_check_pause_ = kNever;
+    printer_.update_timer(flush_timer_, kNever);
+    do_kick_flush_timer_ = false;
+    lookahead_.set_flush_time(BUFFER_TIME_HIGH);
+    check_stall_time_ = 0.;
+    drip_completion_ = std::move(drip_completion);
+    // submit move
+    try {
+        move(newpos, speed);
+    } catch (const CommandError&) {   // except self.printer.command_error
+        printer_.update_timer(flush_timer_, kNow);
+        flush_step_generation();
+        throw;
+    }
+    // transmit move in "drip" mode
+    try {
+        lookahead_.flush();
+    } catch (const DripModeEndSignal&) {
+        lookahead_.reset();
+        trapq_.finalize_moves(kNever, 0.);
+    }
+    // exit "Drip" state
+    printer_.update_timer(flush_timer_, kNow);
+    flush_step_generation();
+}
 
 // K/toolhead.py:606-612
 void ToolHeadImpl::note_mcu_movequeue_activity(double mq_time, bool set_step_gen_time) {
@@ -434,7 +464,22 @@ double ToolHeadImpl::flush_handler(double eventtime) {
     return kNever;
 }
 
-// K/toolhead.py:509-523
-void ToolHeadImpl::update_drip_move_time(double) { throw NotPortedError("ToolHead._update_drip_move_time", 3); }
+// K/toolhead.py:509-523: one flush group per DRIP_SEGMENT_TIME segment; file output never pauses (can_pause_ is false), so the wait branch is a plan 5 shell
+void ToolHeadImpl::update_drip_move_time(double next_print_time) {
+    const double flush_delay = DRIP_TIME + STEPCOMPRESS_FLUSH_TIME + kin_flush_delay_;
+    while (print_time_ < next_print_time) {
+        if (drip_completion_->test()) throw DripModeEndSignal();
+        const double curtime = printer_.reactor().monotonic();
+        const double est_print_time = all_mcus_[0]->estimated_print_time(curtime);
+        const double wait_time = print_time_ - est_print_time - flush_delay;
+        if (wait_time > 0. && can_pause_) {
+            // pause before sending more steps: drip_completion.wait(curtime + wait_time), live input only (contract Changes 31)
+            throw NotPortedError("ToolHead._update_drip_move_time: pause", 5);
+        }
+        const double npt = pynum::py_min(print_time_ + DRIP_SEGMENT_TIME, next_print_time);
+        note_mcu_movequeue_activity(npt + kin_flush_delay_, true);
+        advance_move_time(npt);
+    }
+}
 
 }  // namespace ph::kc
