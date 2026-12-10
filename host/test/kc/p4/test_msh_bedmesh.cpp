@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // msh: the BedMesh transform of K/extras/bed_mesh.py:146-238 (B.8), its status of :239-263 (B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET of :266-303
 // (B.10): set_mesh with its two fade errors, get_z_factor, get_position with a mesh and the fade, move without a mesh, at factor 0 and through the splitter,
-// get_status with and without a mesh and with a stored profile, the texts and effects of the four commands, against the chain of fakes (MsRig); no integration.
+// get_status with and without a mesh and with a stored profile, the texts and effects of the four commands, and the configuration path of BedMeshCalibrate
+// (B.11: parse_gcmd_pair and parse_gcmd_coord of :63-90, update_config of :585-652, print_generated_points of :372-401, the probe_method of :969), against
+// the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -60,7 +64,7 @@ KC_TEST(p4msh_bedmesh_cmd_output_texts) {   // :267-275; respond_info strips eac
   bm->set_mesh(ms_mesh(kMsParamsL3, kMsM3)); auto o = ms_run(f, "BED_MESH_OUTPUT"); KC_CHECK_EQ(o.out.size(), (size_t)2);
   KC_CHECK_EQ(o.out[0], std::string("// Mesh Leveling Probed Z positions:\n// 0.010000 0.020000 0.035000\n// 0.015000 0.022000 0.040000\n// 0.005000 0.018000 0.033000"));
   CHECK(o.out[1].rfind("Mesh X,Y: 7,7\nSearch Height: 5\nMesh Offsets: X=0.0000, Y=0.0000\n", 0) == 0); KC_CHECK_EQ((int)std::count(o.out[1].begin(), o.out[1].end(), '\n'), 14);
-  KC_CHECK_EQ(ms_what_of([&] { ms_run(f, "BED_MESH_OUTPUT PGP=1"); }), std::string("BedMeshCalibrate.print_generated_points: plan 3"));   // :268-270: PGP is tested before the mesh; B.11 replaces this line by the real texts
+  auto g = ms_run(f, "BED_MESH_OUTPUT PGP=1"); KC_CHECK_EQ(g.out.size(), (size_t)26); KC_CHECK_EQ(g.out[0], std::string("// bed_mesh: generated points\n// Index |  Tool Adjusted  |   Probe")); KC_CHECK_EQ(g.out[1], std::string("// 0   | (20.0, 20.0)    | (20.0, 20.0)"));   // :268-270
 }
 KC_TEST(p4msh_bedmesh_cmd_map_json) {   // :276-286, F4 3.8: ", " and ": " separators, tuples as arrays, the rounded probed matrix
   MsRig r(ms_cfg()); auto bm = r.bed_mesh(); bm->set_mesh(ms_mesh(kMsParamsL3, kMsM3));
@@ -74,4 +78,35 @@ KC_TEST(p4msh_bedmesh_cmd_offset) {   // :290-303: no mesh -> text; with a mesh 
   MsRig r(kFade); auto &f = r.f; auto &c = r.c; auto bm = r.bed_mesh(); KC_CHECK_EQ(ms_run(f, "BED_MESH_OFFSET X=3").out, (std::vector<std::string>{"// No mesh loaded to offset"}));
   auto z = ms_mesh(kMsParams4, kMsM4); bm->set_mesh(z); const int r0 = c.gm->resets; const double ref = z->calc_z(33.5, 41.0); auto o = ms_run(f, "BED_MESH_OFFSET X=8 ZFADE=0.1"); CHECK(o.out.empty() && o.error.empty());
   KC_CHECK_BITS_EQ(z->calc_z(25.5, 41.0), ref); KC_CHECK_BITS_EQ(bm->tool_offset(), 0.1); KC_CHECK_EQ(c.gm->resets, r0 + 1); KC_CHECK_BITS_EQ(bm->get_z_factor(0.95), (10. - (0.95 + 0.1)) / 9.);
+}
+KC_TEST(p4msh_calibrate_parse_gcmd_pair_and_coord) {   // :63-90
+  auto g = [](const char* t) { return ms_command(t); };
+  CHECK(parse_gcmd_pair(g("X PROBE_COUNT=5"), "PROBE_COUNT") == std::make_pair(5, 5)); CHECK(parse_gcmd_pair(g("X PROBE_COUNT=4,5"), "PROBE_COUNT") == std::make_pair(4, 5));
+  KC_CHECK_EQ(ms_what_of([&] { parse_gcmd_pair(g("X PROBE_COUNT=1,2,3"), "PROBE_COUNT"); }), std::string("Unable to parse parameter 'PROBE_COUNT'")); KC_CHECK_EQ(ms_what_of([&] { parse_gcmd_pair(g("X PROBE_COUNT=a"), "PROBE_COUNT"); }), std::string("Unable to parse parameter 'PROBE_COUNT'"));
+  KC_CHECK_EQ(ms_what_of([&] { parse_gcmd_pair(g("X PROBE_COUNT=2"), "PROBE_COUNT", 3); }), std::string("Parameter 'PROBE_COUNT' must have a minimum of 3")); KC_CHECK_EQ(ms_what_of([&] { parse_gcmd_pair(g("X MESH_PPS=9"), "MESH_PPS", 0, 6); }), std::string("Parameter 'MESH_PPS' must have a maximum of 6"));
+  // quoted: an unquoted space is split by the extended parse ("Malformed command"), so only a quoted value reaches the strip of bed_mesh.py:83-88
+  Point2 p = parse_gcmd_coord(g("X MESH_MIN=\"10, 20.5\""), "MESH_MIN"); KC_CHECK_BITS_EQ(p.second, 20.5);
+  KC_CHECK_EQ(ms_what_of([&] { parse_gcmd_coord(g("X MESH_MIN=10"), "MESH_MIN"); }), std::string("Unable to parse parameter 'MESH_MIN'"));   // :85-87: one value fails the 2-tuple unpack
+}
+KC_TEST(p4msh_calibrate_update_config_resets_from_orig) {   // :585-652, F4 0: every call starts from orig_config; a parameter regenerates the points and says so
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto& bmc = bm->bmc(); std::vector<std::string> t;
+  bmc.update_config(ms_command("BED_MESH_CALIBRATE MESH_MIN=40,40 MESH_MAX=140,120 PROBE_COUNT=3,3 ALGORITHM=Lagrange", &t)); CHECK(bmc.mesh_min() == Point2(40., 40.)); KC_CHECK_EQ(bmc.mesh_config().x_count, 3); KC_CHECK_EQ(bmc.mesh_config().algo, std::string("lagrange")); KC_CHECK_EQ(bm->base_points().size(), (size_t)9); KC_CHECK_EQ(t[0], std::string("// Generating new points..."));
+  bmc.update_config(ms_command("BED_MESH_CALIBRATE")); CHECK(bmc.mesh_min() == Point2(20., 20.)); KC_CHECK_EQ(bmc.mesh_config().x_count, 5); KC_CHECK_EQ(bm->base_points().size(), (size_t)25);
+  MsRig q(ms_cfg(kMsBedMeshDefault + "mesh_pps: 0, 0\nalgorithm: bicubic\n")); auto b2 = q.bed_mesh(); KC_CHECK_EQ(b2->bmc().mesh_config().algo, std::string("direct")); b2->bmc().update_config(ms_command("BED_MESH_CALIBRATE")); KC_CHECK_EQ(b2->bmc().mesh_config().algo, std::string("bicubic"));   // F4 0: the downgrade lives in mesh_config only
+}
+KC_TEST(p4msh_calibrate_update_config_command_errors) {   // :439-478 through gcmd.error, :937-938 as BedMeshError
+  MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto e = [&](const char* t) { return ms_what_of([&] { bm->bmc().update_config(ms_command(t)); }); };
+  KC_CHECK_EQ(e("BED_MESH_CALIBRATE ALGORITHM=foo"), std::string("bed_mesh: Unknown algorithm <foo>")); KC_CHECK_EQ(e("BED_MESH_CALIBRATE ALGORITHM=lagrange PROBE_COUNT=7,7"), std::string("bed_mesh: cannot exceed a probe_count of 6 when using lagrange interpolation. Configured Probe Count: 7, 7"));
+  KC_CHECK_EQ(e("BED_MESH_CALIBRATE MESH_MIN=20,20 MESH_MAX=20.5,20.5"), std::string("bed_mesh: min/max points too close together")); KC_CHECK_EQ(e("BED_MESH_CALIBRATE PROBE_COUNT=2"), std::string("Parameter 'PROBE_COUNT' must have a minimum of 3"));
+}
+KC_TEST(p4msh_calibrate_print_generated_points_texts) {   // :372-401: offsets (-20, -10): "%-4d| %-16s| %s", the tool-adjusted point first; the texts are passed to respond_info, which strips each line
+  MsRig r(ms_cfg()); r.probe(); auto bm = r.bed_mesh(); std::vector<std::string> t; auto pr = [&](const std::string& s) { t.push_back(s); }; bm->bmc().print_generated_points(pr);
+  KC_CHECK_EQ(t.size(), (size_t)26); KC_CHECK_EQ(t[0], std::string("bed_mesh: generated points\nIndex |  Tool Adjusted  |   Probe")); KC_CHECK_EQ(t[1], std::string("  0   | (40.0, 30.0)    | (20.0, 20.0)"));
+  MsRig q(ms_cfg(kMsBedMeshDefault + "log_points_truncate: 3\nzero_reference_position: 10, 10\n")); q.probe(); auto b2 = q.bed_mesh(); t.clear(); b2->bmc().print_generated_points(pr);
+  KC_CHECK_EQ(t.size(), (size_t)6); KC_CHECK_EQ(t[4], std::string("  (truncated, increase [bed_mesh] log_points_truncate to see more)")); KC_CHECK_EQ(t[5], std::string("bed_mesh: zero_reference_position is (10.00, 10.00)")); t.clear(); b2->bmc().print_generated_points(pr, true); KC_CHECK_EQ(t.size(), (size_t)27);   // force: all 25 rows, the header, the reference line
+}
+KC_TEST(p4msh_calibrate_generate_points_zero_ref_modes) {   // :969-977: "manual" disables (case-sensitive); inside the mesh InMesh, outside Probe (the 26th point)
+  MsRig r(ms_cfg(kMsBedMeshDefault + "zero_reference_position: 100, 100\n")); auto bm = r.bed_mesh(); auto& m = bm->bmc().probe_mgr(); const auto& cfg = bm->bmc().mesh_config(); CHECK(m.get_zero_ref_mode() == ZrefMode::InMesh);
+  m.generate_points(cfg, Point2(20., 20.), Point2(180., 180.), std::nullopt, std::nullopt, "manual"); CHECK(m.get_zero_ref_mode() == ZrefMode::Disabled); m.generate_points(cfg, Point2(20., 20.), Point2(180., 180.), std::nullopt, std::nullopt, "Manual"); CHECK(m.get_zero_ref_mode() == ZrefMode::InMesh);
+  MsRig q(ms_cfg(kMsBedMeshDefault + "zero_reference_position: 10, 10\n")); auto b2 = q.bed_mesh(); CHECK(b2->bmc().probe_mgr().get_zero_ref_mode() == ZrefMode::Probe); KC_CHECK_EQ(b2->std_path_len(), (size_t)26);
 }

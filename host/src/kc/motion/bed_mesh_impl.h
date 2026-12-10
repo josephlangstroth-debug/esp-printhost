@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-265, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-265, 339-480, 585-652, 846-990, 1215-1221, 1294-1302, 1676-1714 and K/extras/probe.py:376-405.
 // The constructors of BedMesh, BedMeshCalibrate, ProbeManager, RapidScanHelper, MoveSplitter and ProfileManager, the point generation of the constructor (the
 // rectangular and the round bed, the zero reference and the faulty regions), the klippy:connect handler, the transform registration at construction and
 // get_position for a bed without a mesh run in the config phase and are real. The run phase is plan 3's (msh): ZMesh (zmesh.cpp, B.4-B.6), the splitter
 // (splitter.cpp, B.7), the transform of BedMesh (set_mesh, get_z_factor, get_position and move with a mesh, update_status: B.8) and its status (update_status
-// with the profiles, get_status: B.9) and the commands OUTPUT, MAP, CLEAR and OFFSET (B.10); BED_MESH_CALIBRATE, BED_MESH_PROFILE, print_generated_points,
-// the dump endpoint and the rapid-scan path are still shells (D2).
+// with the profiles, get_status: B.9), the commands OUTPUT, MAP, CLEAR and OFFSET (B.10) and the configuration path of BedMeshCalibrate (parse_gcmd_pair,
+// parse_gcmd_coord, update_config, print_generated_points: B.11); BED_MESH_CALIBRATE, probe_finalize, BED_MESH_PROFILE, the dump endpoint and the rapid-scan
+// path are still shells (D2).
 // Private to host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
 #pragma once
 #include <array>
@@ -21,6 +22,7 @@
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/units/gcode_move.h>
+#include "ph/gcode_rt/command.h"
 #include "probe_points_impl.h"
 
 namespace ph::kc {
@@ -114,6 +116,12 @@ private:
 // ConfigError "bed_mesh: malformed '<option>' value: <text>", "Option '<option>' in section bed_mesh must have a minimum of <n>" and "... a maximum of <n>".
 std::pair<int, int> parse_config_pair(Config& config, const char* option, int def, std::optional<int> minval, std::optional<int> maxval);
 
+// K/extras/bed_mesh.py:62-81: "<name>" holds one integer or a pair, each item int(v.strip()) of a split at ','. CommandError "Unable to parse parameter '<name>'"
+// (the parameter absent, an item that is not an int, more than two items), "Parameter '<name>' must have a minimum of <n>" and "... a maximum of <n>".
+std::pair<int, int> parse_gcmd_pair(const ph::gc::GCodeCommand& gcmd, const char* name, std::optional<int> minval = {}, std::optional<int> maxval = {});
+// K/extras/bed_mesh.py:83-89: exactly two items py_float(v.strip()) of a split at ','; anything else is CommandError "Unable to parse parameter '<name>'"
+Point2 parse_gcmd_coord(const ph::gc::GCodeCommand& gcmd, const char* name);
+
 // K/extras/bed_mesh.py:342-418: Python's mesh_config dict (the entries x_count y_count mesh_x_pps mesh_y_pps algo tension) and orig_config (the same plus radius,
 // origin, mesh_min, mesh_max)
 struct MeshParams {
@@ -145,10 +153,15 @@ struct RapidScanHelper {
 // (use_xy_offsets(True)) and the RapidScanHelper, then the faulty regions. iter_rapid_path and its generators are plan 3's.
 class ProbeManager {
 public:
+    // the finalize_cb of :847 (BedMeshCalibrate.probe_finalize)
+    using FinalizeFn = std::function<void(const std::vector<double>& offsets, const Matrix& positions)>;
     ProbeManager(Config& config, const OrigParams& orig_config);
-    // :924-984 for probe_method "automatic": the base points (serpentine), the zero reference mode, the overshoot, the substitutes of the faulty regions, then
-    // probe_helper.update_probe_points(get_std_path(), 3). BedMeshError for the texts of the Python.
-    void generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin);
+    // Python passes finalize_cb to the constructor (:352-357); the plan 2 constructor takes none, so BedMeshCalibrate binds it right after constructing this
+    void set_finalize(FinalizeFn fn) { finalize_ = std::move(fn); }
+    // :924-987: the base points (serpentine), the zero reference mode (Disabled for probe_method "manual", a case-sensitive compare: :969), the overshoot,
+    // the substitutes of the faulty regions, then probe_helper.update_probe_points(get_std_path(), 3). BedMeshError for the texts of the Python.
+    void generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin,
+                         const std::string& probe_method = "automatic");
     const std::vector<Point2>& get_base_points() const { return base_points_; }                   // :1043-1044
     std::vector<Point2> get_std_path() const;                                                     // :1046-1057: substitutes in place, the zero reference last in PROBE mode
     const std::optional<Point2>& get_zero_ref_pos() const { return zero_ref_pos_; }               // :915-916
@@ -176,13 +189,17 @@ private:
     bool is_round_;
     ProbePointsHelper probe_helper_;
     RapidScanHelper rapid_scan_helper_;
+    FinalizeFn finalize_;                                                                         // B.12's start_probe reads it
 };
 
-// K/extras/bed_mesh.py:339-363, 402-478: the mesh configuration and the BED_MESH_CALIBRATE command (a shell)
+class BedMesh;
+
+// K/extras/bed_mesh.py:339-401, 402-478, 585-652: the mesh configuration, update_config and the BED_MESH_CALIBRATE command (a shell)
 class BedMeshCalibrate {
 public:
-    explicit BedMeshCalibrate(Config& config);
-    BedMeshCalibrate(const BedMeshCalibrate&) = delete;                      // the probe manager keeps a reference to orig_config_
+    // :339-363: bedmesh is the owning BedMesh (it passes *this); the probe manager's finalize is bound to probe_finalize right after its construction
+    BedMeshCalibrate(Config& config, BedMesh& bedmesh);
+    BedMeshCalibrate(const BedMeshCalibrate&) = delete;                      // the probe manager keeps a reference to orig_config_, its finalize holds `this`
     BedMeshCalibrate& operator=(const BedMeshCalibrate&) = delete;
     double adaptive_margin() const { return adaptive_margin_; }
     const MeshParams& mesh_config() const { return mesh_config_; }
@@ -193,13 +210,23 @@ public:
     const std::optional<Point2>& origin() const { return origin_; }
     const std::string& profile_name() const { return profile_name_; }
     const ProbeManager& probe_mgr() const { return *probe_mgr_; }
-    // :372-401: the generated points through print (BED_MESH_OUTPUT PGP=1 passes force true); a NotPortedError shell until B.11 writes the body
+    ProbeManager& probe_mgr() { return *probe_mgr_; }
+    // :372-401: the generated points through print (BED_MESH_OUTPUT PGP=1 passes force true): the offsets of the `probe` object (0. without one), the header
+    // and one row per base point (truncated at log_points_truncate unless force; nothing without log_points unless force), the zero reference, the substitutes
     void print_generated_points(const PrintFn& print, bool force = false);
+    // :585-652: every call starts from orig_config; a parameter that is present changes the configuration, verify_algorithm (CommandError), the points
+    // (a BedMeshError propagates), "Generating new points..." and the table through gcmd.respond_info; without one only the points are generated again
+    void update_config(const ph::gc::GCodeCommand& gcmd);
+    // :678-844, a NotPortedError shell until a later task writes the body
+    void probe_finalize(const std::vector<double>& offsets, const Matrix& positions);
 
 private:
     void init_mesh_config(Config& config);                                   // :402-438
-    void verify_algorithm();                                                 // :439-478
+    // :439-478: error builds and throws the exception (the constructor's a ConfigError, update_config's a CommandError)
+    void verify_algorithm(const std::function<void(const std::string&)>& error);
 
+    Printer& printer_;
+    BedMesh& bedmesh_;
     double adaptive_margin_;
     OrigParams orig_config_;
     std::optional<double> radius_;
@@ -310,6 +337,7 @@ public:
     const std::vector<Point2>& base_points() const { return bmc_->probe_mgr().get_base_points(); }
     size_t std_path_len() const { return bmc_->probe_mgr().get_std_path().size(); }
     const BedMeshCalibrate& bmc() const { return *bmc_; }
+    BedMeshCalibrate& bmc() { return *bmc_; }
     const MoveSplitter& splitter() const { return *splitter_; }
     const ProfileManager& pmgr() const { return *pmgr_; }
     const BedMeshStatus& status() const { return status_; }

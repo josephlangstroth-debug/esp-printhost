@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-60, 93-303, 339-480, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
+// BedMesh and its helpers (contract 6.2, N.13): K/extras/bed_mesh.py:19-90, 93-303, 339-480, 585-652, 846-990, 1215-1221, 1294-1302, 1676-1714. See bed_mesh_impl.h.
 #include "bed_mesh_impl.h"
 #include "motion_shell.h"
+#include "probe_impl.h"
 #include "py_json.h"
+#include "ph/gcode_rt/py_num.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_args.h>
@@ -115,6 +117,28 @@ std::optional<Point2> read_zero_ref_pos(Config& config) {
     return to_point(v);
 }
 
+// Python's str.split(','): every piece, empty ones included ("" gives one empty piece)
+std::vector<std::string> split_commas(const std::string& s) {
+    std::vector<std::string> out;
+    std::string::size_type start = 0;
+    for (;;) {
+        const std::string::size_type comma = s.find(',', start);
+        if (comma == std::string::npos) break;
+        out.push_back(s.substr(start, comma - start));
+        start = comma + 1;
+    }
+    out.push_back(s.substr(start));
+    return out;
+}
+
+// "<fmt>" % (args...) for %d of an int, %f-family of a real and %s of a C string: C formats these as Python does
+template <class... Args> std::string py_format(const char* fmt, Args... args) {
+    const int n = std::snprintf(nullptr, 0, fmt, args...);
+    std::string s(static_cast<size_t>(n), '\0');
+    std::snprintf(&s[0], s.size() + 1, fmt, args...);
+    return s;
+}
+
 // :1686-1700: the rows of a `points` list
 std::vector<std::vector<double>> to_rows(const PyVal& v) {
     std::vector<std::vector<double>> rows;
@@ -144,6 +168,44 @@ std::pair<int, int> parse_config_pair(Config& config, const char* option, int de
     if (maxval && (pair.first > *maxval || pair.second > *maxval))
         throw ConfigError(std::string("Option '") + option + "' in section bed_mesh must have a maximum of " + std::to_string(*maxval));
     return pair;
+}
+
+// K/extras/bed_mesh.py:62-81: the bare except of :64-67 turns every failure of the read and of int() into the one text; the bounds are checked on the int64
+// values of py_int and the pair is then narrowed to int
+std::pair<int, int> parse_gcmd_pair(const ph::gc::GCodeCommand& gcmd, const char* name, std::optional<int> minval, std::optional<int> maxval) {
+    const std::string unable = std::string("Unable to parse parameter '") + name + "'";
+    const std::optional<std::string> raw = gcmd.get_opt(name);
+    if (!raw) throw CommandError(unable);
+    std::vector<int64_t> items;
+    for (const std::string& v : split_commas(*raw)) {
+        int64_t item = 0;
+        if (!ph::gc::py_int(ph::gc::py_strip(v), item)) throw CommandError(unable);
+        items.push_back(item);
+    }
+    if (items.size() != 2) {
+        if (items.size() != 1) throw CommandError(unable);
+        items = {items[0], items[0]};
+    }
+    if (minval && (items[0] < *minval || items[1] < *minval))
+        throw CommandError(std::string("Parameter '") + name + "' must have a minimum of " + std::to_string(*minval));
+    if (maxval && (items[0] > *maxval || items[1] > *maxval))
+        throw CommandError(std::string("Parameter '") + name + "' must have a maximum of " + std::to_string(*maxval));
+    return {static_cast<int>(items[0]), static_cast<int>(items[1])};
+}
+
+// K/extras/bed_mesh.py:83-89: a failed real conversion (py_float) and a count other than two (the 2-tuple unpack) are caught by the bare except
+Point2 parse_gcmd_coord(const ph::gc::GCodeCommand& gcmd, const char* name) {
+    const std::string unable = std::string("Unable to parse parameter '") + name + "'";
+    const std::optional<std::string> raw = gcmd.get_opt(name);
+    if (!raw) throw CommandError(unable);
+    std::vector<double> items;
+    for (const std::string& v : split_commas(*raw)) {
+        double item = 0.;
+        if (!ph::gc::py_float(ph::gc::py_strip(v), item)) throw CommandError(unable);
+        items.push_back(item);
+    }
+    if (items.size() != 2) throw CommandError(unable);
+    return Point2(items[0], items[1]);
 }
 
 // K/extras/bed_mesh.py:1217-1221
@@ -200,8 +262,9 @@ void ProbeManager::init_faulty_regions(Config& config) {
     }
 }
 
-// K/extras/bed_mesh.py:924-987 (probe_method "automatic")
-void ProbeManager::generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin) {
+// K/extras/bed_mesh.py:924-987
+void ProbeManager::generate_points(const MeshParams& mesh_config, Point2 mesh_min, Point2 mesh_max, std::optional<double> radius, std::optional<Point2> origin,
+                                   const std::string& probe_method) {
     const int x_cnt = mesh_config.x_count;
     const int y_cnt = mesh_config.y_count;
     double min_x = mesh_min.first;
@@ -243,7 +306,7 @@ void ProbeManager::generate_points(const MeshParams& mesh_config, Point2 mesh_mi
         }
         pos_y += y_dist;
     }
-    if (!zero_ref_pos_) zref_mode_ = ZrefMode::Disabled;                           // Zero Reference Disabled
+    if (!zero_ref_pos_ || probe_method == "manual") zref_mode_ = ZrefMode::Disabled;   // Zero Reference Disabled
     else if (within(*zero_ref_pos_, mesh_min, mesh_max)) zref_mode_ = ZrefMode::InMesh;   // Zero Reference position within mesh
     else zref_mode_ = ZrefMode::Probe;                                             // Zero Reference position outside of mesh
     base_points_ = std::move(points);
@@ -317,9 +380,11 @@ std::vector<Point2> ProbeManager::get_std_path() const {
 }
 
 // K/extras/bed_mesh.py:339-363
-BedMeshCalibrate::BedMeshCalibrate(Config& config) : adaptive_margin_(as_real(config.getfloat("adaptive_margin", Dflt(PyVal::real(0.0))))) {
+BedMeshCalibrate::BedMeshCalibrate(Config& config, BedMesh& bedmesh)
+    : printer_(config.get_printer()), bedmesh_(bedmesh), adaptive_margin_(as_real(config.getfloat("adaptive_margin", Dflt(PyVal::real(0.0))))) {
     init_mesh_config(config);
     probe_mgr_.emplace(config, orig_config_);
+    probe_mgr_->set_finalize([this](const std::vector<double>& o, const Matrix& p) { probe_finalize(o, p); });
     try {
         probe_mgr_->generate_points(mesh_config_, mesh_min_, mesh_max_, radius_, origin_);
     } catch (const BedMeshError& e) {
@@ -329,8 +394,122 @@ BedMeshCalibrate::BedMeshCalibrate(Config& config) : adaptive_margin_(as_real(co
                                                   motion_shell_handler(lbl::BedMeshCalibrateCmdBEDMESHCALIBRATE, 3), false, std::string(kCalibrateHelp));
 }
 
-// K/extras/bed_mesh.py:372-401 (B.11 writes the body)
-void BedMeshCalibrate::print_generated_points(const PrintFn&, bool) { throw NotPortedError("BedMeshCalibrate.print_generated_points", 3); }
+// K/extras/bed_mesh.py:372-401
+void BedMeshCalibrate::print_generated_points(const PrintFn& print, bool force) {
+    double x_offset = 0.;
+    double y_offset = 0.;
+    if (printer_.lookup_object("probe", nullptr)) {
+        const ProbeOffsetsHelper& offsets = printer_.lookup_as<PrinterProbe>("probe")->probe_offsets();
+        x_offset = offsets.x_offset;
+        y_offset = offsets.y_offset;
+    }
+    const std::vector<Point2>& points = probe_mgr_->get_base_points();
+    if (force || bedmesh_.log_points()) {
+        print("bed_mesh: generated points\nIndex |  Tool Adjusted  |   Probe");
+        for (size_t i = 0; i < points.size(); i++) {
+            const double x = points[i].first;
+            const double y = points[i].second;
+            if (!force && bedmesh_.log_points_truncate() && static_cast<int64_t>(i) == bedmesh_.log_points_truncate()) {
+                print("  (truncated, increase [bed_mesh] log_points_truncate to see more)");
+                break;
+            }
+            const std::string adj_pt = py_format("(%.1f, %.1f)", x - x_offset, y - y_offset);
+            const std::string mesh_pt = py_format("(%.1f, %.1f)", x, y);
+            print(py_format("  %-4d| %-16s| %s", static_cast<int>(i), adj_pt.c_str(), mesh_pt.c_str()));
+        }
+    }
+    const std::optional<Point2>& zero_ref_pos = probe_mgr_->get_zero_ref_pos();
+    if (zero_ref_pos) print(py_format("bed_mesh: zero_reference_position is (%.2f, %.2f)", zero_ref_pos->first, zero_ref_pos->second));
+    const std::map<int, std::vector<Point2>>& substitutes = probe_mgr_->get_substitutes();
+    if (!substitutes.empty()) {
+        print("bed_mesh: faulty region points");
+        for (const auto& [i, v] : substitutes) {
+            const Point2& pt = points.at(static_cast<size_t>(i));
+            // repr(v): a list of (x, y) tuples of reals
+            std::string rv = "[";
+            for (size_t k = 0; k < v.size(); k++)
+                rv += (k == 0 ? "(" : ", (") + ph::gc::py_float_repr(v[k].first) + ", " + ph::gc::py_float_repr(v[k].second) + ")";
+            rv += "]";
+            print(py_format("%d (%.2f, %.2f), substituted points: %s", i, pt.first, pt.second, rv.c_str()));
+        }
+    }
+}
+
+// K/extras/bed_mesh.py:585-652; the logging.info of the updated configuration is not kept
+void BedMeshCalibrate::update_config(const ph::gc::GCodeCommand& gcmd) {
+    // reset default configuration
+    radius_ = orig_config_.radius;
+    origin_ = orig_config_.origin;
+    mesh_min_ = orig_config_.mesh_min;
+    mesh_max_ = orig_config_.mesh_max;
+    mesh_config_ = static_cast<const MeshParams&>(orig_config_);
+
+    const ph::gc::ParamMap& params = gcmd.params();
+    bool need_cfg_update = false;
+    if (radius_) {
+        if (params.find("MESH_RADIUS") != nullptr) {
+            double radius = gcmd.get_float("MESH_RADIUS");
+            radius = static_cast<double>(pynum::py_int(std::floor(radius * 10))) / 10.;
+            radius_ = radius;
+            mesh_min_ = Point2(-radius, -radius);
+            mesh_max_ = Point2(radius, radius);
+            need_cfg_update = true;
+        }
+        if (params.find("MESH_ORIGIN") != nullptr) {
+            origin_ = parse_gcmd_coord(gcmd, "MESH_ORIGIN");
+            need_cfg_update = true;
+        }
+        if (params.find("ROUND_PROBE_COUNT") != nullptr) {
+            const int cnt = static_cast<int>(gcmd.get_int("ROUND_PROBE_COUNT", 3));
+            mesh_config_.x_count = cnt;
+            mesh_config_.y_count = cnt;
+            need_cfg_update = true;
+        }
+    } else {
+        if (params.find("MESH_MIN") != nullptr) {
+            mesh_min_ = parse_gcmd_coord(gcmd, "MESH_MIN");
+            need_cfg_update = true;
+        }
+        if (params.find("MESH_MAX") != nullptr) {
+            mesh_max_ = parse_gcmd_coord(gcmd, "MESH_MAX");
+            need_cfg_update = true;
+        }
+        if (params.find("PROBE_COUNT") != nullptr) {
+            const std::pair<int, int> cnt = parse_gcmd_pair(gcmd, "PROBE_COUNT", 3);
+            mesh_config_.x_count = cnt.first;
+            mesh_config_.y_count = cnt.second;
+            need_cfg_update = true;
+        }
+    }
+
+    if (params.find("MESH_PPS") != nullptr) {
+        const std::pair<int, int> pps = parse_gcmd_pair(gcmd, "MESH_PPS", 0);
+        mesh_config_.mesh_x_pps = pps.first;
+        mesh_config_.mesh_y_pps = pps.second;
+        need_cfg_update = true;
+    }
+
+    if (params.find("ALGORITHM") != nullptr) {
+        mesh_config_.algo = strip_lower(std::string(ph::gc::py_strip(gcmd.get("ALGORITHM"))));
+        need_cfg_update = true;
+    }
+
+    // :633 need_cfg_update |= self.set_adaptive_mesh(gcmd): B.16 writes the call here
+    const std::optional<std::string> method = gcmd.get_opt("METHOD");
+    const std::string probe_method = method ? *method : std::string("automatic");
+
+    if (need_cfg_update) {
+        verify_algorithm([](const std::string& msg) { throw CommandError(msg); });
+        probe_mgr_->generate_points(mesh_config_, mesh_min_, mesh_max_, radius_, origin_, probe_method);
+        gcmd.respond_info("Generating new points...");
+        print_generated_points([&gcmd](const std::string& msg) { gcmd.respond_info(msg); });
+    } else {
+        probe_mgr_->generate_points(mesh_config_, mesh_min_, mesh_max_, radius_, origin_, probe_method);
+    }
+}
+
+// K/extras/bed_mesh.py:678-844 (a later task writes the body)
+void BedMeshCalibrate::probe_finalize(const std::vector<double>&, const Matrix&) { throw NotPortedError("BedMeshCalibrate.probe_finalize", 3); }
 
 // K/extras/bed_mesh.py:402-438
 void BedMeshCalibrate::init_mesh_config(Config& config) {
@@ -377,15 +556,18 @@ void BedMeshCalibrate::init_mesh_config(Config& config) {
     orig_config_.algo = mesh_config_.algo = strip_lower(as_str(config.get("algorithm", Dflt(PyVal::str("lagrange")))));
     orig_config_.tension = mesh_config_.tension =
         as_real(config.getfloat("bicubic_tension", Dflt(PyVal::real(.2)), PyNum::real(0.), PyNum::real(2.)));
-    verify_algorithm();
+    verify_algorithm([](const std::string& msg) { throw ConfigError(msg); });
 }
 
-// K/extras/bed_mesh.py:439-478
-void BedMeshCalibrate::verify_algorithm() {
+// K/extras/bed_mesh.py:439-478: Python raises what error(text) builds; here error throws, and the return after each call only ends a misbehaving error early
+void BedMeshCalibrate::verify_algorithm(const std::function<void(const std::string&)>& error) {
     MeshParams& params = mesh_config_;
     const int x_pps = params.mesh_x_pps;
     const int y_pps = params.mesh_y_pps;
-    if (params.algo != "lagrange" && params.algo != "bicubic") throw ConfigError("bed_mesh: Unknown algorithm <" + params.algo + ">");
+    if (params.algo != "lagrange" && params.algo != "bicubic") {
+        error("bed_mesh: Unknown algorithm <" + params.algo + ">");
+        return;
+    }
     // Check the algorithm against the current configuration
     const int max_probe_cnt = std::max(params.x_count, params.y_count);
     const int min_probe_cnt = std::min(params.x_count, params.y_count);
@@ -395,13 +577,15 @@ void BedMeshCalibrate::verify_algorithm() {
         params.algo = "direct";
     } else if (params.algo == "lagrange" && max_probe_cnt > 6) {
         // Lagrange interpolation tends to oscillate when using more than 6 samples
-        throw ConfigError("bed_mesh: cannot exceed a probe_count of 6 when using lagrange interpolation. Configured Probe Count: " + counts);
+        error("bed_mesh: cannot exceed a probe_count of 6 when using lagrange interpolation. Configured Probe Count: " + counts);
+        return;
     } else if (params.algo == "bicubic" && min_probe_cnt < 4) {
         if (max_probe_cnt > 6) {
-            throw ConfigError(
+            error(
                 "bed_mesh: invalid probe_count option when using bicubic interpolation.  Combination of 3 points on one axis with more than 6 on another is "
                 "not permitted. Configured Probe Count: " +
                 counts);
+            return;
         }
         // bicubic interpolation with a probe_count of less than 4 points is logged and forces lagrange
         params.algo = "lagrange";
@@ -451,7 +635,7 @@ BedMesh::BedMesh(Config& config) : printer_(config.get_printer()) {
     log_points_ = as_bool(config.getboolean("log_points", Dflt(PyVal::boolean(true))));
     // Truncate the number of points logged. Zero is no truncation.
     log_points_truncate_ = static_cast<int>(as_int(config.getint("log_points_truncate", Dflt(PyVal::integer(250)), PyNum::integer(0))));
-    bmc_.emplace(config);
+    bmc_.emplace(config, *this);
     horizontal_move_z_ = as_real(config.getfloat("horizontal_move_z", Dflt(PyVal::real(5.))));
     fade_start_ = as_real(config.getfloat("fade_start", Dflt(PyVal::real(1.))));
     fade_end_ = as_real(config.getfloat("fade_end", Dflt(PyVal::real(0.))));
