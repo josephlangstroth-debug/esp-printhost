@@ -33,7 +33,8 @@ Section pynum (task P1.4): the CPython 3.12.3 results of the pynum core function
 py_pow2_feed_differs (every F in 1..60000 with (F/60)**2 != x*x, the line carries "F"), py_math_pow, py_exp, py_log, py_sqrt, py_div,
 py_floordiv, py_mod, py_min, py_max, py_int, py_int_clock (int(t*168e6) and int(s*freq), contract 4.7), py_int_round (int(x+.5)), py_floordiv_i,
 py_mod_i. Plan 3 task NU.1 adds py_degrees and py_radians (math.degrees and math.radians over the edge set plus pi, -pi, pi/2, 90, 180, 360, 1e308
-and -1e308, then the random set). The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
+and -1e308, then the random set). Task NU.2 adds py_isclose (math.isclose as 0 or 1 over pairs of the edge set, twelve tolerance pairs including
+NaN and negative ones, and near-equal random pairs). The section also lists recorded_fixture.jsonl (task P1.6, hand-written, V3 line shape of
 contract 4.7) in the manifest: --update hashes the file as it is, --check verifies the hash; it is never regenerated. Random sets: xorshift64* seed 20261202, 3,000 draws per function (distribution D<i % 4>, contract 4.7), after the edge sets. An
 error line has "err" (ZeroDivision, Overflow or Value) and "msg" (str(exception)); a case CPython does not answer the way the C++ side can
 (a negative base with a fractional exponent returns a complex, a result outside int64 is a big int) carries "host":true and only the
@@ -619,6 +620,24 @@ def file_angle(fn, f):
     return lines_unary(fn, f, uniq(edge_values() + [math.pi, -math.pi, math.pi / 2, 90.0, 180.0, 360.0, 1e308, -1e308]), draw_x)
 
 
+ISCLOSE_TOLS = [(0.0, 0.0), (1e-09, 1e-09), (1e-3, 0.0), (0.5, 0.0), (0.0, 1e-3), (INF, 0.0), (0.0, INF), (NAN, 0.0), (1e-09, NAN),
+                (-1.0, 0.0), (1e-09, -1.0), (-0.0, 0.0)]
+
+
+def file_isclose():
+    """py_isclose (plan 3 NU.2): math.isclose(a, b, rel_tol=r, abs_tol=t) as 0 or 1, or the ValueError of a negative tolerance. Every pair of the
+    edge set with the defaults (1e-09, 0.0), the first 12 edge values pairwise under each of ISCLOSE_TOLS, then PYNUM_DRAWS pairs (a, a times a
+    factor within 2e-9 of 1)."""
+    ins = [[a, b, 1e-09, 0.0] for a, b in pairs(edge_values(), edge_values())]
+    first = edge_values()[:12]
+    ins += [[a, b, r, t] for r, t in ISCLOSE_TOLS for a, b in pairs(first, first)]
+    rng = XorShift(PYNUM_SEED)
+    for i in range(PYNUM_DRAWS):
+        a = draw_x(rng, i)
+        ins.append([a, a * (1.0 + (rng.u() - 0.5) * 4e-9), 1e-09, 0.0])
+    return "".join(evaluate("py_isclose", lambda a, b, r, t: int(math.isclose(a, b, rel_tol=r, abs_tol=t)), t) for t in ins)
+
+
 def section_pynum():
     files = {
         "py_pow": file_pow(), "py_pow2": file_pow2(), "py_pow2_feed_differs": file_pow2_feed_differs(), "py_math_pow": file_math_pow(),
@@ -629,6 +648,7 @@ def section_pynum():
         "py_int": file_int(), "py_int_clock": file_int_clock(), "py_int_round": file_int_round(),
         "py_floordiv_i": file_int2("py_floordiv_i", lambda a, b: a // b), "py_mod_i": file_int2("py_mod_i", lambda a, b: a % b),
         "py_degrees": file_angle("py_degrees", math.degrees), "py_radians": file_angle("py_radians", math.radians),
+        "py_isclose": file_isclose(),
     }
     out = {f"num/{k}.jsonl": v.encode() for k, v in files.items()}
     # the hand-written recorded-input fixture (task P1.6) is never regenerated: it joins the section only so that --update hashes it and
