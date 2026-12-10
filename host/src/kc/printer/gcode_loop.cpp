@@ -4,9 +4,13 @@
 // line answers ok after its error. See gcode_object.h.
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/errors.h>
+#include <ph/kc/events.h>
 #include <ph/kc/printer.h>
+#include <ph/kc/reactor.h>
+#include <ph/kc/units/toolhead.h>
 #include "ph/gcode_rt/step.h"
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -131,6 +135,15 @@ void GCodeDispatch::run_script(const std::string& script) {
 }
 
 // K/gcode.py:331-340
-void GCodeDispatch::request_restart(const std::string&) { throw NotPortedError("GCodeDispatch.request_restart", 3); }
+void GCodeDispatch::request_restart(const std::string& result) {
+    if (is_printer_ready()) {
+        const std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+        const double print_time = toolhead->get_last_move_time();
+        printer_.send_event("gcode:request_restart", EventArgs{{Value(print_time)}});
+        toolhead->dwell(0.500);
+        toolhead->wait_moves();
+    }
+    printer_.request_exit(result);
+}
 
 }  // namespace ph::kc
