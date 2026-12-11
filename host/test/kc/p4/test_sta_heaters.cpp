@@ -7,6 +7,7 @@
 #include "../../../src/kc/io/heaters.h"
 #include <ph/kc/printer.h>
 #include <ph/kc/status.h>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,20 @@ KC_TEST(p4sta_heaters_set_temp_range_error_text) {   // :105-108; %.1f shows 270
   KC_CHECK_EQ(sta_what([&] { e->set_temp(300.0); }), std::string("CommandError|Requested temperature (300.0) out of range (0.0:270.0)"));
   KC_CHECK_EQ(sta_what([&] { e->set_temp(-0.5); }), std::string("CommandError|Requested temperature (-0.5) out of range (0.0:270.0)"));
   KC_CHECK_EQ(sta_what([&] { e->set_temp(270.04); }), std::string("CommandError|Requested temperature (270.0) out of range (0.0:270.0)")); KC_CHECK_BITS_EQ(e->get_status(0.0).find("target")->as_real(), 100.0); }
+KC_TEST(p4sta_heaters_set_temp_range_error_text_is_never_cut) {   // :105-108 (final review): Python's %-format has no length limit; %.1f of 1e300 is 303 characters (the exact decimal), the text 352
+  StaRig r(kStaBed); auto e = sta_heater(r, "extruder", "T0");
+  const std::string big = "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.0";
+  KC_CHECK_EQ(big.size(), (size_t)303);
+  KC_CHECK_EQ(sta_what([&] { e->set_temp(1e300); }), "CommandError|Requested temperature (" + big + ") out of range (0.0:270.0)");
+  KC_CHECK_EQ(sta_what([&] { e->set_temp(-1e300); }), "CommandError|Requested temperature (-" + big + ") out of range (0.0:270.0)"); KC_CHECK_BITS_EQ(e->get_status(0.0).find("target")->as_real(), 0.0); }
+KC_TEST(p4sta_heaters_set_temp_range_error_nan_bound_prints_nan) {   // :105-108 (final review): "-nan" passes minval and above (the comparisons are false); CPython's %.1f prints every NaN as "nan", the sign bit included
+  const std::string head = kStaMcu + "[extruder]\nheater_pin: PD7\nsensor_type: EPCOS 100K B57560G104F\nsensor_pin: PA1\ncontrol: pid\npid_Kp: 22.2\npid_Ki: 1.08\npid_Kd: 114\n";
+  { StaRig r(head + "min_temp: -nan\nmax_temp: 270\n"); auto e = sta_heater(r, "extruder", "T0"); CHECK(std::isnan(e->min_temp()) && std::signbit(e->min_temp()));
+    KC_CHECK_EQ(sta_what([&] { e->set_temp(300.0); }), std::string("CommandError|Requested temperature (300.0) out of range (nan:270.0)")); }
+  { StaRig r(head + "min_temp: 0\nmax_temp: -nan\n"); auto e = sta_heater(r, "extruder", "T0"); CHECK(std::isnan(e->max_temp()) && std::signbit(e->max_temp()));
+    KC_CHECK_EQ(sta_what([&] { e->set_temp(-5.0); }), std::string("CommandError|Requested temperature (-5.0) out of range (0.0:nan)")); }
+  { StaRig r(head + "min_temp: nan\nmax_temp: 270\n"); auto e = sta_heater(r, "extruder", "T0");
+    KC_CHECK_EQ(sta_what([&] { e->set_temp(300.0); }), std::string("CommandError|Requested temperature (300.0) out of range (nan:270.0)")); } }
 KC_TEST(p4sta_heaters_turn_off_all_zeroes_every_target) {   // :310-312; the print_time argument is ignored; called through the interface class
   StaRig r(kStaBed); auto e = sta_heater(r, "extruder", "T0"); auto b = sta_heater(r, "heater_bed", "B"); e->set_temp(200.0); b->set_temp(60.0);
   PrinterHeaters& base = *r.p().lookup_as<HeatersUnit>("heaters"); base.turn_off_all_heaters(12.5);
