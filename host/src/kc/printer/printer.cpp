@@ -50,9 +50,18 @@ Printer::Printer(Reactor& reactor, HostEnv& env, const FactoryTable& factories, 
         chelper::set_tape_log(&rec_.tape);
         tape_installed_ = true;
     }
-    register_callback([this](double) -> Value { connect(); return Value{}; });   // klippy.py:32
-    state_message_ = kMessageStartup;
-    for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
+    // ~Printer never runs for a constructor that throws, so the catch does its work in its order: the slot is cleared (else it would point at a Recorders
+    // that the caller destroys, a use after free in the next facade call of the process), then the objects die from the back. The slot stays installed
+    // while the hooks run.
+    try {
+        register_callback([this](double) -> Value { connect(); return Value{}; });   // klippy.py:32
+        state_message_ = kMessageStartup;
+        for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
+    } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
+        if (tape_installed_) chelper::set_tape_log(nullptr);
+        registry_.destroy_back_to_front();
+        throw;
+    }
 }
 
 // The registry dies first and from the back: a later-built unit shares objects of the units built before it (the pin objects of the McuModel, the runtime and status

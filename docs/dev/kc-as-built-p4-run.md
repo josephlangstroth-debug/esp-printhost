@@ -172,6 +172,14 @@ The count for `test_core_start.cpp` equals contract 3.8's estimate of 3. No line
 19. **Run-mode scenario screen (RU.11).** `read_run_keys` checks the type and value of each key that is present. A missing key keeps the `RunOptions` default, and unknown top-level keys are accepted, so a hand-written scenario with a misspelt `chunks` would run an empty feed. A negative `eof_at`, or one before the last chunk, is accepted, and so is any hex text that `strtod` reads (non-canonical forms included). The strict screen is `kc_scn` (T0.4), which every committed and fuzz scenario passes. `surface_real` maps any parameter name it does not list to `amp`, which is right for today's table only.
 20. **Process (RU.4, RU.6).** Their RED runs used the stable name `s2-p4-run-ut` instead of a fresh name. The RED outputs show the new tests built and failing on the T0.7 stub texts, so no stale binary was involved.
 
+## Final review fixes (plan 3)
+
+1. **The decode step of `GCodeIO._process_data` (gcode.py:412-415).** `process_data` checks each read as CPython's strict UTF-8 decoder does (`py_utf8_decodes`: overlong forms, surrogates, code points above U+10FFFF, missing or cut-off continuation bytes all fail) and on failure returns at once: the read is lost, `partial_input_`, `pending_commands_` and the fd registration stay as they were, as after Klipper's `logging.exception("Read g-code"); return`. `read_gcode` (Feed::read) has the boundaries of `os.read(fd, 4096)` on the reference's pipe and on a regular file (what has arrived, across chunks, up to 4096 bytes), so a character cut by the 4096-byte boundary loses both reads on both sides. Contract 4.4's line `scenario text is ASCII (invalid UTF-8 is untested, F7 H6)` is superseded for the read; tests `p4run_io_invalid_utf8_read_is_dropped_whole`, `p4run_io_valid_utf8_passes_unchanged`, `p4run_feed_utf8_cut_by_read_boundary_drops_both_reads`.
+2. **M112 is a loud shell (gcode.py:320-322, D10).** Contract 4.4 registered the library's M112 builtin as in plan 2, whose handler only calls `GCodeRuntime::shutdown` (no `Printer::invoke_shutdown`, no E shutdown row, no `klippy:shutdown` handlers, no `error_exit`); a lone `M112` line, which the pre-check skips, diverged silently. The builtin keeps its row, label `GCodeDispatch.cmd_M112`, help (none) and `when_not_ready`; its body throws `NotPortedError("GCodeDispatch.cmd_M112", 4)`. No scenario holds M112 in any spelling. Tests `p4run_gcode_m112_is_a_shell`, `p4run_feed_lone_m112_ends_loudly`.
+3. **The tape slot when a construction hook throws (printer.cpp).** The constructor body after the install runs in a `try`; its `catch (...)` clears the slot (when this constructor installed it) and destroys the registry back to front, the order of `~Printer`, then rethrows. The slot stays installed while the hooks run (none of today's hooks reaches the facade). Test `p4run_printer_hook_throw_clears_tape_slot`.
+
+Evidence: the five behaviour tests RED on the pre-fix tree (job 10965, `beelink`; the guard `p4run_io_valid_utf8_passes_unchanged` green there too); GREEN (job 10967, `jogewindows`): `./kc_p4_tests p4run_` `75 passed, 0 failed, 0 skipped` with 75 listed `p4run_` names, the whole `kc_p4_tests` `541 passed, 0 failed, 0 skipped` (541 listed), `kc_p3_tests` `337 passed, 0 failed, 0 skipped`; sanitizers (job 10970, `-DKC_SANITIZE=ON`): `asan-init 1`, `p4run_` `75 passed, 0 failed, 0 skipped`, 0 `AddressSanitizer` or `runtime error:` lines. The NaN-sign sweep of the run files found two real formats, both outside the recorded channels: `g17` (`%.17g`) of `meta.json` (`virtual_end`, `ready_to_feed`; the gate compares `virtual_end` numerically) and the `kc_run` stdout summary line; no change.
+
 ## Open items
 
 - **HO-A evidence (the controller's).** `KG G5 --only 4,5` on the merged tree (`m21` tape and M classes; the class list of `m21` as T0.10 measured it), and the job `s2-m-hoa-p4run` with `abandoned: tape rows <n> s rows <m>` showing tape rows above 0. Then HO-B for the S records of all 40 M scenarios and the fuzz family.
@@ -179,13 +187,15 @@ The count for `test_core_start.cpp` equals contract 3.8's estimate of 3. No line
 - **The shells that stay in run's files, all plan 4 (D10):**
   - `Host::wait_done` and `Host::request_restart` (`gcode_object.cpp`);
   - `GCodeDispatch.process_commands: Step::push` (`gcode_loop.cpp`);
-  - `GCodeIO._process_data: M112 pre-check` (`gcode_io.cpp`).
+  - `GCodeIO._process_data: M112 pre-check` (`gcode_io.cpp`);
+  - `GCodeDispatch.cmd_M112`, the body of the M112 builtin (`gcode_object.cpp`, final review fix 2).
   - `make_probe_model` (`host/src/kc/run/probe_model.cpp`) is `hom`'s, not this track's.
 - **Stale public comments** in `host/include/ph/kc/gcode_object.h`, which the briefs (private members only) did not let the track edit:
   - line 21 still says `_handle_disconnect: NotPortedError plan 4`;
   - line 97 says the `GCodeIo` constructor's handler bodies are empty.
   - The plan 2 comment at `host/test/kc/p3/test_mcu_model.cpp:130` (an `mcu` file) says `MCU._disconnect` cannot be reached because the gcode shell throws first. That is no longer true, and no assertion depends on it.
-- **Exception safety of the tape slot (RU.8 review, minor).** If a construction hook throws after the `Printer` constructor installed the tape slot, `~Printer` never runs and the slot keeps its pointer. No scenario throws there.
+- **Exception safety of the tape slot (RU.8 review, minor):** fixed by final review fix 3.
+- **Non-ASCII text after the decode (final review fix 1).** A well-formed UTF-8 read now passes as in Klipper, but its lines then meet byte-wise code where Klipper works on code points: Unicode whitespace in the M112 pre-check's `\s` (deviation 9) and in `line.strip()`, and `str.upper()` of non-ASCII letters, in the frozen library (`ph_gcode_rt`, D1). No scenario holds a non-ASCII byte; the corpus stays ASCII (F7 H6).
 - **Coverage the reviews named and the briefs did not ask for:**
   - the nested-read `>= 20` branch of `process_data` and negative M112 matcher cases (`M1120`, `XM112`);
   - the Changes 18 not-startable run, an explicit `eof_at` and a negative chunk time in `run_scenario`;

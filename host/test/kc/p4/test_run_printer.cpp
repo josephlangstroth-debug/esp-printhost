@@ -3,10 +3,15 @@
 // config_end, run() runs the epilogue (klippy:firmware_restart when that is the result, then klippy:disconnect, in ONE try that swallows a
 // std::exception and so stops the remaining handlers as the list comprehension of send_event does), whatever the end, also after a failed connect;
 // an exception out of the reactor propagates without the epilogue (Changes 20, 101); end_kind() is the end that meta.json writes. The config mode
-// stays plan 2's (no epilogue, result config_done). Every test runs the Reactor through Printer::run() on RuFixture with the rows of this file.
+// stays plan 2's (no epilogue, result config_done). Every test runs the Reactor through Printer::run() on RuFixture with the rows of this file, except
+// the last: a construction hook that throws must not leave the chelper tape slot pointing at the caller's Recorders (Changes 125).
 #include "../kctest.h"
 #include "run_testenv.h"
+#include <ph/kc/chelper.h>
+#include <ph/kc/clock.h>
 #include <ph/kc/errors.h>
+#include <ph/kc/feed.h>
+#include <ph/kc/poller.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/reactor.h>
 #include <algorithm>
@@ -77,6 +82,14 @@ void rows(ph::kc::FactoryTable& t) {
     t.add({"ru_boot", ph::kc::UnitStatus::Implemented, make_boot, nullptr, "RuBoot"});
     t.add({"ru_cfgerr", ph::kc::UnitStatus::Implemented, make_cfgerr, nullptr, "RuCfgErr"});
     t.add({"ru_head", ph::kc::UnitStatus::Implemented, make_head, nullptr, "RuHead"});
+}
+
+ph::kc::chan::TapeLog* g_hook_slot = nullptr;   // the tape slot that throwing_hook saw
+
+// a construction hook after gcode's: notes the slot, then throws std::runtime_error("hook")
+void throwing_hook(ph::kc::Printer&) {
+    g_hook_slot = ph::kc::chelper::tape_log();
+    throw std::runtime_error("hook");
 }
 
 }  // namespace
@@ -157,3 +170,27 @@ KC_TEST(p4run_printer_config_mode_has_no_epilogue) {
     KC_CHECK_EQ(fx.printer->run_result(), std::string("config_done"));
     CHECK(!contains(g_log, "dcA"));   // plan 2 behaviour (G4)
 }
+
+KC_TEST(p4run_printer_hook_throw_clears_tape_slot) {
+    ph::kc::chelper::set_tape_log(nullptr);
+    g_hook_slot = nullptr;
+    TestHostEnv env;
+    ph::kc::VirtualClock clock{0.0};
+    ph::kc::Feed feed{0.0, {}, ph::kc::kNever};
+    ph::kc::VirtualPoller poller{clock, &feed, 7};
+    ph::kc::Reactor reactor{clock, poller};
+    ph::kc::Recorders rec;
+    rec.tape.begin("p4run", "d", [&clock] { return clock.monotonic(); });
+    ph::kc::FactoryTable table;
+    ph::kc::register_core_factories(table);
+    table.add_construction_hook("ru_throw", 30, throwing_hook);
+    auto loaded = load_text(env, "");
+    const std::string what = ru_what_of([&] { ph::kc::Printer p(reactor, env, table, rec, ph::kc::StartArgs(), loaded); });
+    ph::kc::chan::TapeLog* const left = ph::kc::chelper::tape_log();
+    ph::kc::chelper::set_tape_log(nullptr);   // keeps the later tests of this process off a dangling slot while this test is red
+    reactor.finalize();
+    KC_CHECK_EQ(what, std::string("hook"));
+    CHECK(g_hook_slot == &rec.tape);          // installed before the hooks run, and still while they run
+    CHECK(left == nullptr);                   // ~Printer never runs for a constructor that throws: the constructor itself must clear the slot
+}   // final review (printer.cpp:48): a slot left pointing at a Recorders that the caller destroys is a use after free in the next facade call of the
+    // process (the next test of kc_p4_tests, a later run of a long-lived host)

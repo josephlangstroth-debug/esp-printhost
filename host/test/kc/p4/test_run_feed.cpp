@@ -2,7 +2,8 @@
 // P4Run, the run mode driven by the Reactor (contract 3.1 item 4, 4.3, 4.4, 4.6, Q12, D22; F1 2.2, 3.3): the program arrives as one chunk at 5.0 with EOF
 // at once, the feed reads run through the Reactor, the EOF tail and its empty line, the error end without a tail, the unterminated tail that never runs, the
 // fiber that a pause parks after request_exit and that finalize() unwinds without a row, the absence of pause rows in E, the twenty empty lines that a
-// pause lets the nested EOF reads queue (w1), a plan 4 shell that ends the run loudly (Review Focus 2) and the idempotent Reactor::finalize.
+// pause lets the nested EOF reads queue (w1), a plan 4 shell that ends the run loudly (Review Focus 2), the idempotent Reactor::finalize, the lone M112 line
+// that reaches the command shell, and the UTF-8 character cut by the 4096-byte read boundary that loses both reads, as in Klipper.
 #include "../kctest.h"
 #include "run_testenv.h"
 #include <ph/kc/clock.h>
@@ -136,3 +137,35 @@ KC_TEST(p4run_reactor_finalize_idempotent) {
     r.finalize();
     KC_CHECK_EQ(r.fiber_count(), (size_t)0);
 }   // D22: run_scenario calls finalize() and the destructor calls it again
+
+KC_TEST(p4run_feed_lone_m112_ends_loudly) {
+    RuToolHead::log().clear();
+    P4Run r(kRuBare, "M112\n");
+    KC_CHECK_EQ(r.run(), 4);
+    const std::vector<std::string> d = r.diags();
+    KC_CHECK_EQ(d.empty() ? std::string() : d.front(), std::string("GCodeDispatch.cmd_M112: plan 4"));
+    for (const std::string& row : ru_k(r.k_rows())) CHECK(row != std::string("0|ok"));   // the shell throws before gcmd.ack()
+}   // gcode.py:320-322: cmd_M112 calls printer.invoke_shutdown, a plan 4 path (D10). One pending line and nothing running skip the pre-check
+    // (gcode.py:432-436), so the line reaches the command itself, whose body is a shell: exit 4 with its site text (4.6)
+
+KC_TEST(p4run_feed_utf8_cut_by_read_boundary_drops_both_reads) {
+    std::string head;
+    for (int i = 0; i < 682; ++i) head += "T_NOP\n";                               // 4092 bytes
+    const std::string cut = head + ";ab" + "\xc3\xbc" + "\nT_NOP\n";               // 0xc3 is byte 4096 (offset 4095), 0xbc opens the second read
+    const std::string whole = head + ";a" + "\xc3\xbc" + "b\nT_NOP\n";             // the same character at offsets 4094-4095, inside the first read
+    {
+        RuToolHead::log().clear();
+        P4Run r("[ru_head]\n", cut, "k,e", ru_add_rows);
+        KC_CHECK_EQ(r.run(), 0);
+        KC_CHECK_EQ(r.end(), std::string("eof_restart"));
+        KC_CHECK_EQ(ru_k(r.k_rows()), (std::vector<std::string>{"-1|// Klipper state: Ready", "0|ok", "0|// Klipper state: Disconnect"}));
+    }
+    {
+        RuToolHead::log().clear();
+        P4Run r("[ru_head]\n", whole, "k,e", ru_add_rows);
+        KC_CHECK_EQ(r.run(), 0);
+        KC_CHECK_EQ(ru_ok(r.k_rows()), 685);                                       // 682 T_NOP, the comment line, the last T_NOP, the EOF empty line
+    }
+}   // gcode.py:412-415. Feed::read hands out what has arrived, up to 4096 bytes, as os.read(fd, 4096) does on the reference's pipe (and on a regular
+    // file), so both sides read at the same offsets. The first read ends inside the character ("unexpected end of data"), the second starts with its
+    // continuation byte ("invalid start byte"): both are dropped, no line of either runs, and only the EOF empty line answers ok.

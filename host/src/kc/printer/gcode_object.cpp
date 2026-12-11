@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GCodeDispatch (contract 4.10, 4.16, gcode.py:91-113): the three bus handlers, the library runtime with its private RuntimeHost, the A7 listener that turns
-// registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration. GCodeIo is in gcode_io.cpp.
+// registrations made inside library calls into E rows, and the wrappers that write exactly one row for a direct registration. The M112 builtin's body is a
+// plan 4 shell (D10). GCodeIo is in gcode_io.cpp.
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/labels_core.h>
 #include <ph/kc/printer.h>
+#include "ph/gcode_rt/step.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,7 +54,7 @@ GCodeDispatch::GCodeDispatch(Printer& printer) : printer_(printer) {
     host_ = std::make_unique<Host>(printer);
     runtime_ = std::make_unique<ph::gc::GCodeRuntime>(*host_);
     // The runtime registered its eight builtins without a row. Take them out before the listener exists and register them again through the wrapper:
-    // same handlers, same help texts, when_not_ready as gcode.py:108-113, in the same order, and now each one writes its row.
+    // same handlers (but M112's), same help texts, when_not_ready as gcode.py:108-113, in the same order, and now each one writes its row.
     std::vector<std::pair<std::string, ph::gc::Entry>> builtins;
     for (const Builtin& b : kBuiltins) {
         std::optional<ph::gc::Entry> e = runtime_->registry().take_command(b.cmd);
@@ -61,7 +63,15 @@ GCodeDispatch::GCodeDispatch(Printer& printer) : printer_(printer) {
     }
     runtime_->registry().set_listener([this](const char* op, const std::string& name) { on_listener(op, name); });
     size_t i = 0;
-    for (auto& b : builtins) { register_command(b.first, kBuiltins[i].owner, std::move(b.second.fn), true, std::move(b.second.help)); ++i; }
+    for (auto& b : builtins) {
+        ph::gc::Handler fn = std::move(b.second.fn);
+        // gcode.py:320-322: cmd_M112 calls printer.invoke_shutdown, a shutdown path of plan 4 (D10). The library's handler only switches the runtime's tables
+        // (no Printer state, no E shutdown row, no klippy:shutdown handlers, no error_exit), so it is replaced by the shell; the row, label, help (none) and
+        // when_not_ready stay those of the builtin.
+        if (b.first == "M112") fn = [](ph::gc::GCodeCommand&) -> ph::gc::Step { throw NotPortedError("GCodeDispatch.cmd_M112", 4); };
+        register_command(b.first, kBuiltins[i].owner, std::move(fn), true, std::move(b.second.help));
+        ++i;
+    }
 }
 
 ph::gc::GCodeRuntime& GCodeDispatch::runtime() { return *runtime_; }

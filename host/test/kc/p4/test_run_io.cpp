@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GCodeIo, the feed reader of the run phase (contract 4.4, D20; K/gcode.py:391-455; F1 2.2): the reads split on newlines and keep the unterminated tail in
 // partial_input (also at EOF), the EOF read asks for the restart tail and then queues one empty line, a read nested inside a running line only queues, the
-// M112 pre-check is a plan 4 shell (D10) and the shutdown handler requests error_exit only while its own ready flag is set. Every test queues chunks on
+// M112 pre-check is a plan 4 shell (D10), the shutdown handler requests error_exit only while its own ready flag is set, and a read that CPython's strict
+// UTF-8 decoder rejects is dropped whole while a well-formed one passes byte for byte (gcode.py:412-415). Every test queues chunks on
 // RuFixture(true), sends klippy:ready and calls process_data itself: the reads, not the Reactor, drive these tests (the Reactor-driven run is RU.9).
 #include "../kctest.h"
 #include "run_testenv.h"
@@ -44,3 +45,44 @@ KC_TEST(p4run_io_nested_eof_queues_empty_lines) { RuFixture fx(true); size_t see
 KC_TEST(p4run_io_m112_precheck_is_a_shell) { RuFixture a(true); int n = 0; a.cmd("T_NOP", ru_nop(&n)); a.ready(); a.queue("T_NOP\nM112\nT_NOP\n"); KC_CHECK_EQ(ru_what_of([&] { a.io().process_data(1.0); }), std::string("GCodeIO._process_data: M112 pre-check: plan 4")); KC_CHECK_EQ(n, 0);
   RuFixture b(true); b.ready(); b.queue("N7 m112\nT_NOP\n"); KC_CHECK_EQ(ru_what_of([&] { b.io().process_data(1.0); }), std::string("GCodeIO._process_data: M112 pre-check: plan 4")); }   // D10; regex of contract 4.4
 KC_TEST(p4run_io_shutdown_requests_error_exit) { RuFixture a(true); a.printer->send_event("klippy:shutdown"); KC_CHECK_EQ(a.printer->run_result(), std::string("")); RuFixture b(true); b.ready(); b.printer->send_event("klippy:shutdown"); KC_CHECK_EQ(b.printer->run_result(), std::string("error_exit")); }   // gcode.py:402-408: only when its own ready flag is set
+
+// gcode.py:412-415: `data = str(os.read(self.fd, 4096).decode())` raises UnicodeDecodeError, which is logged, and _process_data returns: the whole read is
+// lost while partial_input and pending_commands keep what they held. Each sequence below is one that CPython's strict UTF-8 decoder rejects (a lone
+// continuation byte, the overlong forms C0/C1 E0 80-9F F0 80-8F, the surrogates ED A0-BF, the code points above U+10FFFF F4 90+ F5-FF, a missing
+// continuation byte, a sequence cut short by the next character).
+KC_TEST(p4run_io_invalid_utf8_read_is_dropped_whole) {
+    const char* const bad[] = {"\x80", "\xbf", "\xc0\xaf", "\xc1\xbf", "\xc3\x28", "\xe0\x80\xaf", "\xe0\x9f\xbf", "\xe2\x28\xa1", "\xe2\x82", "\xed\xa0\x80",
+                               "\xed\xbf\xbf", "\xf0\x80\x80\x80", "\xf0\x8f\xbf\xbf", "\xf0\x9f\x98", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xf8\x88\x80\x80\x80",
+                               "\xfe", "\xff"};
+    for (const char* b : bad) {
+        RuFixture fx(true);
+        int n = 0;
+        fx.cmd("T_NOP", ru_nop(&n));
+        fx.ready();
+        fx.queue("T_NOP\nT_N");                                        // runs one T_NOP; "T_N" waits in partial_input
+        fx.io().process_data(1.0);
+        fx.queue(std::string("OP\nT_NOP ; ") + b + "\nT_NOP\n");        // one read holding the bad sequence: dropped whole
+        fx.io().process_data(2.0);
+        KC_CHECK_EQ(n, 1);
+        KC_CHECK_EQ(fx.io().pending_count(), (size_t)0);
+        fx.queue("OP\n");                                              // partial_input is still "T_N": the lines before and after the lost read join
+        fx.io().process_data(3.0);
+        KC_CHECK_EQ(n, 2);
+        KC_CHECK_EQ(fx.k(), (std::vector<std::string>{"-1|// Klipper state: Ready", "0|ok", "1|ok"}));
+    }
+}
+
+// The well-formed sequences at the edges of each row of Unicode Table 3-7 (U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000, U+10FFFF) and
+// two everyday characters decode, so the read is kept and the line reaches its handler byte for byte.
+KC_TEST(p4run_io_valid_utf8_passes_unchanged) {
+    RuFixture fx(true);
+    std::vector<std::string> seen;
+    fx.cmd("T_RAW", [&seen](ph::gc::GCodeCommand& c) { seen.push_back(c.commandline()); return ph::gc::Step::done(); });
+    fx.ready();
+    const std::string line = std::string("T_RAW ; \x7f \xc2\x80 \xdf\xbf \xe0\xa0\x80 \xed\x9f\xbf \xee\x80\x80 \xef\xbf\xbf \xf0\x90\x80\x80 \xf4\x8f\xbf\xbf W") +
+                             "\xc3\xbc" + "rfel 20" + "\xc2\xb0" + "C";
+    fx.queue(line + "\nT_RAW\n");
+    fx.io().process_data(1.0);
+    KC_CHECK_EQ(seen, (std::vector<std::string>{line, "T_RAW"}));
+    KC_CHECK_EQ(fx.k(), (std::vector<std::string>{"-1|// Klipper state: Ready", "0|ok", "1|ok"}));
+}
