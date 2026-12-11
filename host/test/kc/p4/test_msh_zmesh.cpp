@@ -3,6 +3,7 @@
 // ranges, the zero reference and the mesh offsets (B.5), against the results of the real pinned module (RES/unit); the texts and the yield counts (B.6).
 #include "../kctest.h"
 #include "msh_testenv.h"
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -64,4 +65,10 @@ KC_TEST(p4msh_zmesh_yield_counts) {   // F4 3.10: build_mesh = sample + print_me
 }
 KC_TEST(p4msh_zmesh_lagrange_coincident_points_zero_division) {   // :1555-1573 (B.4 review): min_x == max_x (an ADAPTIVE zero-width object, margin 0) makes the x lagrange points coincide, d == 0: z * n / d is Python's ZeroDivisionError, never a NaN mesh
   ZMesh z(ms_params(3, 3, 2, "lagrange", 20., 20., 20., 100.), std::string("c")); KC_CHECK_EQ(ms_what_of([&] { z.build_mesh(kMsM3); }), std::string("float division by zero"));
+}
+KC_TEST(p4msh_zmesh_nan_sign_output_texts) {   // NaN-sign rule, :1416-1449 through BED_MESH_OUTPUT of a mesh whose probed point is -nan (a stored profile's points reach it): " %f", "%.4f", "%.2f" and "  %f" print Python's 'nan' for every NaN
+  // NaN mesh offsets are unreachable: BED_MESH_OFFSET X=nan calls reset_last_position (:301 -> get_position :201 -> calc_z), and _get_linear_index's int(math.floor(nan)) (:1515) raises ValueError, so the offsets stay 0 here
+  MsRig r(ms_cfg()); auto &f = r.f; auto bm = r.bed_mesh(); Matrix m = kMsM3; m[0][0] = -std::nan(""); bm->set_mesh(ms_mesh(kMsParamsL3, m)); auto o = ms_run(f, "BED_MESH_OUTPUT");
+  KC_CHECK_EQ(o.out.size(), (size_t)2);
+  if (o.out.size() == 2) { KC_CHECK_EQ(o.out[0], std::string("// Mesh Leveling Probed Z positions:\n// nan 0.020000 0.035000\n// 0.015000 0.022000 0.040000\n// 0.005000 0.018000 0.033000")); CHECK(o.out[1].find("Mesh Offsets: X=0.0000, Y=0.0000\n") != std::string::npos); CHECK(o.out[1].find("Mesh Average: nan\n") != std::string::npos); CHECK(o.out[1].find("-nan") == std::string::npos); }
 }

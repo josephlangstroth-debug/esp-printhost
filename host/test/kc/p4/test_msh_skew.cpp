@@ -52,3 +52,7 @@ KC_TEST(p4msh_skew_move_with_set_skew_factor) {   // RES/base:skew end to end th
   MsRig r(ms_cfg()); auto &c = r.c; auto sk = r.skew(); ms_run(r.f, "SET_SKEW XY=141.5,141.2,100"); sk->move({100., 100., 0.3, 0.}, 50.); sk->move({150., 120., 5., 0.}, 50.);
   CHECK(ms_bits_eq(c.th->moves[0].first, {99.78776053025558, 100.0, 0.3, 0.0})); CHECK(ms_bits_eq(c.th->moves[1].first, {149.7453126363067, 120.0, 5.0, 0.0}));
 }
+KC_TEST(p4msh_skew_nan_sign_current_skew) {   // NaN-sign rule, :78-87: a stored xy_skew of -nan, loaded, prints Python's 'nan' for "%.6f" and for "%.2f" of math.degrees (the NaN stays a NaN)
+  MsRig r(ms_cfg(kMsBedMeshDefault, "[skew_correction pn]\nxy_skew: -nan\nxz_skew: 0\nyz_skew: 0\n")); auto sk = r.skew(); ms_run(r.f, "SKEW_PROFILE LOAD=pn");
+  KC_CHECK_EQ(ms_run(r.f, "GET_CURRENT_SKEW").out, (std::vector<std::string>{"// Current Printer Skew:\n// XY Skew: nan radians, nan degrees\n// XZ Skew: 0.000000 radians, 0.00 degrees\n// YZ Skew: 0.000000 radians, 0.00 degrees"}));
+}

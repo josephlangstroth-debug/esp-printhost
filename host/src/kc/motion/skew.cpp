@@ -10,6 +10,7 @@
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <memory>
@@ -49,9 +50,13 @@ bool parse_lengths(const std::string& raw, std::vector<double>& out) {
     return out.size() == 3;
 }
 
+// a NaN without its sign bit: Python's %-formatting prints 'nan' for every NaN, glibc's printf '-nan' for a NaN with the sign bit
+double unsigned_nan(double x) { return std::isnan(x) ? std::fabs(x) : x; }
+
 // K/extras/skew_correction.py:84-85, 94-95: fmt % (factor, math.degrees(factor)), fmt holding one %.6f and one %.2f
 std::string skew_text(const char* fmt, double factor) {
-    const double deg = pynum::py_degrees(factor);
+    const double deg = unsigned_nan(pynum::py_degrees(factor));
+    factor = unsigned_nan(factor);
     const int n = std::snprintf(nullptr, 0, fmt, factor, deg);
     std::string s(static_cast<size_t>(n), '\0');
     std::snprintf(&s[0], s.size() + 1, fmt, factor, deg);
