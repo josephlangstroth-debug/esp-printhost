@@ -190,7 +190,7 @@ d2_checks() {
 
 pc() {
 	stage_chelper
-	local id n all=1 fails=0 names="" f c1 c2 rc1=0 rc2=0 p1 p2 run
+	local id n all=1 fails=0 names="" f c1 c2 rc1=0 rc2=0 p1 p2 run nd nr
 	local X=$LOGD/pc-x86.out A=$LOGD/pc-a64.out
 	for id in $D2_IDS; do
 		if [ ! -f "$CH/$id.kcp1" ] || [ ! -f "$CH/${id}_keep.kcp1" ]; then all=0; fi
@@ -225,7 +225,8 @@ pc() {
 		fi
 		c1=$(canon "$CH/expected-x86_64.digest" "$n")
 		c2=$(canon "$CH/expected-aarch64.digest" "$n")
-		if ! printf '%s\n' "$c1" | grep -q '^digest ' || ! printf '%s\n' "$c1" | grep -q '^rets '; then
+		nd=$(printf '%s\n' "$c1" | grep -c '^digest ' || true); nr=$(printf '%s\n' "$c1" | grep -c '^rets ' || true)   # counts read to the end, never grep -q (Changes 79): its early exit can kill printf (141); || true: a count of 0 exits 1 (set -e)
+		if ! [ "${nd:-0}" -gt 0 ] || ! [ "${nr:-0}" -gt 0 ]; then
 			echo "pc $n x86-64 == aarch64 [FAIL: $n no digest or rets line]"
 			fails=$((fails + 1))
 		elif [ "$c1" = "$c2" ]; then
@@ -753,16 +754,18 @@ JOB
 #   identity <id> [FAIL: <id> no digest line]        the chip log has no digest or no rets line for it (an empty log must not pass a diff)
 #   identity <id> [FAIL: <id> no expected line]      the expected file has none (a missing expected side must not pass either)
 identity() {
-	local ids id cc ce k bad=0 a b
+	local ids id cc ce k bad=0 a b nd nr ed er
 	parse_stage_args identity "$@" || return 2
 	ids=$(stage_ids | tr '\n' ' ')
 	[ -n "${ids// /}" ] || { echo "identity: no pack in CH (run KP d2pack)"; return 1; }
 	for id in $ids; do
 		cc=$(canon "$CH/qemu-$id.log" "$id")
 		ce=$(canon "$EXPECTED" "$id")
-		if ! printf '%s\n' "$cc" | command grep -q '^digest ' || ! printf '%s\n' "$cc" | command grep -q '^rets '; then
+		nd=$(printf '%s\n' "$cc" | command grep -c '^digest ' || true); nr=$(printf '%s\n' "$cc" | command grep -c '^rets ' || true)   # counts read to the end, never grep -q (Changes 79)
+		ed=$(printf '%s\n' "$ce" | command grep -c '^digest ' || true); er=$(printf '%s\n' "$ce" | command grep -c '^rets ' || true)
+		if ! [ "${nd:-0}" -gt 0 ] || ! [ "${nr:-0}" -gt 0 ]; then
 			bad=$((bad + 1)); echo "identity $id [FAIL: $id no digest line]"
-		elif ! printf '%s\n' "$ce" | command grep -q '^digest ' || ! printf '%s\n' "$ce" | command grep -q '^rets '; then
+		elif ! [ "${ed:-0}" -gt 0 ] || ! [ "${er:-0}" -gt 0 ]; then
 			bad=$((bad + 1)); echo "identity $id [FAIL: $id no expected line]"
 		elif [ "$cc" = "$ce" ]; then
 			echo "identity $id D_pay D_full D_batch D_ret equal [ok]"
