@@ -26,7 +26,7 @@ private:
 ModulePtr manual_probe_load_config(Printer& printer, Config& config);
 
 // plan 3 (contract 4.17, hom): manual_probe.py:117-124: register_command("ACCEPT", dummy), register_command("ACCEPT", None): two gcode_cmd rows with owner <anon>
-// (F3 0.13). A NotPortedError("manual_probe.verify_no_manual_probe", 3) stub of T0.7 in manual_probe.cpp
+// (F3 0.13); an ACCEPT that is registered already raises ph::kc::CommandError("Already in a manual Z probe. Use ABORT to abort it.")
 void verify_no_manual_probe(Printer& printer);
 
 }  // namespace ph::kc

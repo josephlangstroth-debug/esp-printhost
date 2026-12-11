@@ -3,9 +3,10 @@
 # The glibc libm reference binary of the numerics vectors. Runs inside the noble sandbox (kc_noble.sh sets KC_WORK); never on the laptop.
 #
 #   run_ref.sh build                                 compile kc_libm_ref.c to $KC_WORK/kc_libm_ref (gcc 13.3, glibc 2.39)
-#   run_ref.sh vec --fn pow|exp|log --variant fma|sse2   inputs on stdin, results on stdout (kc_libm_ref.c describes the formats);
+#   run_ref.sh vec --fn pow|exp|log|tan|acos --variant fma|sse2
+#                                                    inputs on stdin, results on stdout (kc_libm_ref.c describes the formats);
 #                                                    sse2 = the same binary under GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2,-FMA
-#   run_ref.sh stream --fn pow|exp|log|pow2 --variant fma|sse2 --dist D0..D3 --seed S --n N [--block B=1000000]
+#   run_ref.sh stream --fn pow|exp|log|pow2|tan|acos --variant fma|sse2 --dist D0..D3 --seed S --n N [--block B=1000000]
 #                                                    the V2 stream of contract 4.7 from kc_libm_ref (glibc 2.39), hashed in blocks by
 #                                                    gen_streams.py hash-stdin: prints "<block-index>\t<count>\t<sha256>" lines
 # vec and stream build the binary first when it is absent. The build holds flock on $KC_WORK/kc_libm_ref.lock and writes through a
@@ -17,8 +18,8 @@ BIN=$KC_WORK/kc_libm_ref
 LOCK=$KC_WORK/kc_libm_ref.lock
 
 usage() {
-	echo "usage: run_ref.sh build | vec --fn pow|exp|log --variant fma|sse2 < inputs" >&2
-	echo "       run_ref.sh stream --fn pow|exp|log|pow2 --variant fma|sse2 --dist D0..D3 --seed S --n N [--block B]" >&2
+	echo "usage: run_ref.sh build | vec --fn pow|exp|log|tan|acos --variant fma|sse2 < inputs" >&2
+	echo "       run_ref.sh stream --fn pow|exp|log|pow2|tan|acos --variant fma|sse2 --dist D0..D3 --seed S --n N [--block B]" >&2
 	exit 2
 }
 
@@ -43,7 +44,7 @@ build)
 	echo "built $BIN" ;;
 vec)
 	[ $# -eq 4 ] && [ "$1" = --fn ] && [ "$3" = --variant ] || usage
-	case $2 in pow | exp | log) ;; *) usage ;; esac
+	case $2 in pow | exp | log | tan | acos) ;; *) usage ;; esac
 	build_locked keep
 	case $4 in
 	fma) exec "$BIN" vec --fn "$2" ;;
@@ -65,7 +66,7 @@ stream)
 		esac
 		shift 2
 	done
-	case $fn in pow | exp | log | pow2) ;; *) usage ;; esac
+	case $fn in pow | exp | log | pow2 | tan | acos) ;; *) usage ;; esac
 	[ -n "$dist" ] && [ -n "$seed" ] && [ -n "$n" ] || usage
 	build_locked keep
 	# the producer and the hasher run in a pipe; sh has no pipefail, so the producer reports its exit status through a file

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PrinterStepperEnable (contract 4.17, N.3): extras/stepper_enable.py:11-135. See stepper_enable_impl.h.
 #include "stepper_enable_impl.h"
-#include "motion_shell.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
@@ -9,7 +8,9 @@
 #include <ph/kc/reactor.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/toolhead.h>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -105,10 +106,19 @@ StepperEnableImpl::StepperEnableImpl(Printer& printer) : printer_(printer) {
     // :115-116: _handle_request_restart ignores its print_time and turns the motors off
     printer_.register_event_handler("gcode:request_restart", lbl::PrinterStepperEnableHandleRequestRestart, [this](const EventArgs&) { motor_off(); });
     GCodeDispatch& gcode = printer_.gcode();
-    gcode.register_command("M18", lbl::PrinterStepperEnableCmdM18, motion_shell_handler(lbl::PrinterStepperEnableCmdM18, 3));
-    gcode.register_command("M84", lbl::PrinterStepperEnableCmdM18, motion_shell_handler(lbl::PrinterStepperEnableCmdM18, 3));
+    // :117-119: cmd_M18 is registered under both names (D21: the handler returns Step::done())
+    auto cmd_m18 = [this](ph::gc::GCodeCommand&) -> ph::gc::Step {
+        motor_off();
+        return ph::gc::Step::done();
+    };
+    gcode.register_command("M18", lbl::PrinterStepperEnableCmdM18, cmd_m18);
+    gcode.register_command("M84", lbl::PrinterStepperEnableCmdM18, cmd_m18);
     gcode.register_command("SET_STEPPER_ENABLE", lbl::PrinterStepperEnableCmdSETSTEPPERENABLE,
-                           motion_shell_handler(lbl::PrinterStepperEnableCmdSETSTEPPERENABLE, 3), false, std::string(kSetStepperEnableHelp));
+                           [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+                               cmd_SET_STEPPER_ENABLE(gcmd);
+                               return ph::gc::Step::done();
+                           },
+                           false, std::string(kSetStepperEnableHelp));
 }
 
 // K/extras/stepper_enable.py:91-94
@@ -132,6 +142,30 @@ void StepperEnableImpl::motor_off() {
     args.values = {Value(print_time)};
     printer_.send_event("stepper_enable:motor_off", args);
     toolhead->dwell(kDisableStallTime);
+}
+
+// K/extras/stepper_enable.py:99-110 (the logging.info lines write no recorded channel); the caller has checked the name (:123), so the line exists
+void StepperEnableImpl::motor_debug_enable(const std::string& stepper, bool enable) {
+    std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
+    toolhead->dwell(kDisableStallTime);
+    const double print_time = toolhead->get_last_move_time();
+    EnableTrackingImpl& el = *enable_lines_.at(stepper);
+    if (enable)
+        el.motor_enable(print_time);
+    else
+        el.motor_disable(print_time);
+    toolhead->dwell(kDisableStallTime);
+}
+
+// K/extras/stepper_enable.py:121-128: an absent STEPPER is Python's None, which no enable line has; then ENABLE (default 1, any non-zero enables)
+void StepperEnableImpl::cmd_SET_STEPPER_ENABLE(ph::gc::GCodeCommand& gcmd) {
+    const std::optional<std::string> stepper_name = gcmd.get_opt("STEPPER");
+    if (!stepper_name || enable_lines_.find(*stepper_name) == enable_lines_.end()) {
+        gcmd.respond_info("SET_STEPPER_ENABLE: Invalid stepper \"" + stepper_name.value_or("None") + "\"");
+        return;
+    }
+    const int64_t stepper_enable = gcmd.get_int_or("ENABLE", 1);
+    motor_debug_enable(*stepper_name, stepper_enable != 0);
 }
 
 // K/extras/stepper_enable.py:111-114: {'steppers': {name: is_motor_enabled()}} in the dict's (insertion) order

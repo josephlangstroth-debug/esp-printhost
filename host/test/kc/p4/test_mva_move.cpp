@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// mva MA.6 (contract 4.4 D9, 4.17): Move (K/toolhead.py:15-64): the constructor with its extrude-only branch, limit_speed, limit_next_junction_speed, the
-// move_error text, and MoveDelete (the release of a queued move: delete). The fixture kMvCfg has max_velocity 200, max_accel 3000, minimum_cruise_ratio 0.5
-// and square_corner_velocity 5, so max_accel_to_decel is 1500. Unit prefix p4mva_mv_.
+// mva MA.6, MA.7 (contract 4.4 D9, 4.17): Move (K/toolhead.py:15-111): the constructor with its extrude-only branch, limit_speed, limit_next_junction_speed,
+// the move_error text, MoveDelete (the release of a queued move: delete), calc_junction and set_junction. The fixture kMvCfg has max_velocity 200, max_accel
+// 3000, minimum_cruise_ratio 0.5 and square_corner_velocity 5, so max_accel_to_decel is 1500. Unit prefix p4mva_mv_.
 #include "../kctest.h"
 #include "mva_testenv.h"
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -31,3 +32,19 @@ KC_TEST(p4mva_mv_move_error_text) {   // :61-64 '%s: %.3f %.3f %.3f [%.3f]' of e
   Move big(*th, {0, 0, 0, 0}, {1e9, 1e9, 1e9, 1e9}, 100.0); KC_CHECK_EQ(std::string(big.move_error().what()), std::string("Move out of range: 1000000000.000 1000000000.000 1000000000.000 [1000000000.000]")); }   // 80 characters: Python's text has no length limit, so no fixed buffer may cut it
 KC_TEST(p4mva_mv_release_deletes_without_error) {   // plan 2's MoveDelete threw NotPortedError("Move.release", 3)
   MvFixture f(kMvCfg, true); auto th = f.th(); KC_CHECK_EQ(mv_what_of([&] { auto p = mv_move(*th, {0, 0, 0, 0}, {1, 0, 0, 0}, 1.0); }), std::string()); }
+// MA.7: calc_junction (:65-96) and set_junction (:97-111) on MvRig, whose MvExtruder answers calc_junction with move.max_cruise_v2 unless calc_value is set
+KC_TEST(p4mva_mv_set_junction_m01_values) {   // the trapq_append row of m01, TAPE/m01 row 113: accel_t, cruise_t, decel_t, start_v, cruise_v, accel
+  MvRig r; auto& th = r.th; Move m(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0); m.set_junction(0., 2500., 0.);
+  KC_CHECK_BITS_EQ(m.accel_t, 0x1.1111111111111p-6); KC_CHECK_BITS_EQ(m.cruise_t, 0x1.f777777777778p-1); KC_CHECK_BITS_EQ(m.decel_t, 0x1.1111111111111p-6); KC_CHECK_BITS_EQ(m.start_v, 0.0); KC_CHECK_BITS_EQ(m.cruise_v, 0x1.9000000000000p+5); KC_CHECK_BITS_EQ(m.end_v, 0.0); KC_CHECK_BITS_EQ(m.accel, 0x1.7700000000000p+11); }
+KC_TEST(p4mva_mv_set_junction_full_speed_ends) {   // start = cruise = end: no accel or decel distance
+  MvRig r; auto& th = r.th; Move m(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0); m.set_junction(2500., 2500., 2500.); KC_CHECK_BITS_EQ(m.accel_t, 0.0); KC_CHECK_BITS_EQ(m.decel_t, 0.0); KC_CHECK_BITS_EQ(m.cruise_t, 1.0); KC_CHECK_BITS_EQ(m.start_v, 50.0); KC_CHECK_BITS_EQ(m.end_v, 50.0); }
+KC_TEST(p4mva_mv_calc_junction_collinear) {   // cos = -1: cos_theta_d2 is 0, the corner formulas are skipped; max_start_v2 = min(2500, 2500, 2500, 999999999.9, 0 + 300000); max_smoothed_v2 = min(2500, 0 + 150000)
+  MvRig r; auto& th = r.th; Move a(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0), b(*th, {50, 0, 0, 0}, {100, 0, 0, 0}, 50.0); b.calc_junction(a); KC_CHECK_BITS_EQ(b.max_start_v2, 2500.0); KC_CHECK_BITS_EQ(b.max_smoothed_v2, 2500.0); KC_CHECK_BITS_EQ(a.max_start_v2, 0.0); }
+KC_TEST(p4mva_mv_calc_junction_right_angle) {   // R_jd * junction_deviation * accel = scv^2 by construction of _calc_junction_deviation (:615-618): 25; the centripetal terms are 75000
+  MvRig r; auto& th = r.th; Move a(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0), b(*th, {50, 0, 0, 0}, {50, 50, 0, 0}, 50.0); b.calc_junction(a); CHECK(std::fabs(b.max_start_v2 - 25.0) < 1e-9); }
+KC_TEST(p4mva_mv_calc_junction_reversal) {   // reversal: cos = +1, sin_theta_d2 = 0, R_jd = 0: every corner term is 0, max_start_v2 = 0 exactly
+  MvRig r; auto& th = r.th; Move a(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0), rv(*th, {50, 0, 0, 0}, {0, 0, 0, 0}, 50.0); rv.calc_junction(a); KC_CHECK_BITS_EQ(rv.max_start_v2, 0.0); }
+KC_TEST(p4mva_mv_calc_junction_extruder_limit_and_non_kinematic) {   // the extruder's limit joins the min; a move that is not kinematic returns at once (:66-67)
+  MvRig r; auto& th = r.th; auto& ex = r.ex;
+  Move a(*th, {0, 0, 0, 0}, {50, 0, 0, 0}, 50.0); ex.calc_value = 100.0; Move b(*th, {50, 0, 0, 0}, {100, 0, 0, 0}, 50.0); b.calc_junction(a); KC_CHECK_BITS_EQ(b.max_start_v2, 100.0);
+  Move e(*th, {50, 0, 0, 0}, {50, 0, 0, 5}, 50.0); e.calc_junction(a); KC_CHECK_BITS_EQ(e.max_start_v2, 0.0); KC_CHECK_BITS_EQ(e.max_smoothed_v2, 0.0); }

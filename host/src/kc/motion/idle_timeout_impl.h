@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// IdleTimeout (contract 6.2, N.7): extras/idle_timeout.py:18-43, 57-105. The constructor and handle_ready run in the config phase and are real; the
-// toolhead:sync_print_time handler and get_status are real (plan 3, MD.4); the timer body (timeout_handler, check_idle_timeout) is real up to the mutex
-// test (MD.5; the mutex test, the Ready transition and transition_idle_state are MD.9's); the command body is still a shell (D2). Private to
-// host/src/kc/motion; tests reach it through this header.
+// IdleTimeout (contract 6.2, N.7): extras/idle_timeout.py:18-113. The constructor and handle_ready run in the config phase and are real; the
+// toolhead:sync_print_time handler and get_status are real (plan 3, MD.4); the timer body (timeout_handler, check_idle_timeout) is real (MD.5, with
+// the mutex tests and the Ready transition of MD.9); SET_IDLE_TIMEOUT is real (MD.9); transition_idle_state writes its state and is then a plan 4 shell
+// (the idle template render, Changes 39). Private to host/src/kc/motion; tests reach it through this header.
 #pragma once
 #include <memory>
 #include <string>
+#include "ph/gcode_rt/command.h"
 #include <ph/kc/config.h>
 #include <ph/kc/module.h>
 #include <ph/kc/printer.h>
@@ -34,6 +35,9 @@ public:
     double timeout_handler(double eventtime);
     // the Ready branch of the timer (idle_timeout.py:57-72)
     double check_idle_timeout(double eventtime);
+    // idle_timeout.py:44-56: the state becomes Printing, then the idle template would be rendered and run: a plan 4 shell (Changes 39; the render
+    // belongs to plan 4's template engine)
+    double transition_idle_state(double eventtime);
     const std::string& idle_gcode() const { return idle_gcode_; }   // the text of the template (Python keeps the compiled template)
     const std::string& state() const { return state_; }
     double last_print_start_systime() const { return last_print_start_systime_; }
@@ -41,6 +45,8 @@ public:
     const TimerPtr& timeout_timer() const { return timeout_timer_; }
 
 private:
+    void cmd_SET_IDLE_TIMEOUT(ph::gc::GCodeCommand& gcmd);   // idle_timeout.py:107-113
+
     Printer& printer_;
     double idle_timeout_;
     std::string idle_gcode_;
