@@ -436,7 +436,7 @@ g2_w1_inputs() {
 
 stage_G2_replay() {
 	g2_init
-	local ids mids id n units rc out f line
+	local ids mids id n units rc out f line nm
 	local min=$G2_MIN_M
 	if [ "${KC_GATE_TEST:-}" = 1 ] && [ "${BRANCH:-0}" = 1 ] && [ -n "${KC_G2_MIN_SCENARIOS:-}" ]; then
 		case $KC_G2_MIN_SCENARIOS in *[!0-9]* | 0*) echo "g2 replay [FAIL: KC_G2_MIN_SCENARIOS='$KC_G2_MIN_SCENARIOS' is not a positive integer]"; return 0 ;; esac
@@ -514,7 +514,8 @@ stage_G2_replay() {
 	if g2_job_ok san "g2 replay sanitizers"; then
 		for n in $units; do
 			line=$(grep "^san $n rc=" "$f" | head -n 1)
-			if printf '%s\n' "$line" | grep -Eq "^san $n rc=0 [1-9][0-9]* passed, 0 failed, 0 skipped$" && ! grep "^san-detail $n " "$f" | grep -Eq 'Sanitizer|runtime error'; then
+			nm=$(grep "^san-detail $n " "$f" | grep -cE 'Sanitizer|runtime error')   # a count read to the end, never grep -q (Changes 79): its early exit could hide a report
+			if printf '%s\n' "$line" | grep -Eq "^san $n rc=0 [1-9][0-9]* passed, 0 failed, 0 skipped$" && [ "${nm:-0}" -eq 0 ]; then
 				echo "g2 replay sanitizers $n ${line#san $n rc=0 } [ok]"
 			else
 				grep "^san-detail $n " "$f" | head -n 4 | sed 's/^/    /'
