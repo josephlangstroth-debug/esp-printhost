@@ -221,8 +221,8 @@ verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 
   unit 22:35:55, pi 22:36:29, run 22:43:41, compare 22:44:28, fuzz 23:13:45, sanitizers 23:31:34, paths 23:32:01, old 23:42:47. The `g7 fuzz`
   stage took 1757 s (29 min 17 s), the whole gate about 1 h 25 min (22:17:22 to 23:42:47; the other stages from the stamps: build 603 s,
   unit 444 s, pi 34 s, run 432 s, compare 47 s, sanitizers 1069 s, paths 27 s, old 646 s).
-- `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (556 checks)`, the final `<n>`: 553 at this note's commit `aa4e2ad`, + 2 by gate
-  fix `7250598`, + 1 by gate fix 2 `a18e45a` (next section).
+- `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (557 checks)`, the final `<n>`: 553 at this note's commit `aa4e2ad`, + 2 by gate
+  fix `7250598`, + 1 by gate fix 2 `a18e45a`, + 1 by the final review fix (next section).
 - Trees: G5's and G6's trees hold neither gate fix; G7's `a066c9a` holds gate fix 1 (`9902cdf`) and contract entry 157, and gate fix 2 was merged after
   it (`d870efd`), in functions that no G5-G7 stage calls. Neither fix changes a printed line of a judgement that does not race.
 
@@ -246,3 +246,14 @@ verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 
    polarity. Fixture (1 check): `g4_judge_cmp_id` over an `m01` block whose verdict is the first line, followed by 210,210 bytes of channel
    lines. A replay of the old and new `kc_p10_cluster.sh` condition lines on four cluster nodes, 20,000 runs per form on each: the old pc line
    took the FAIL branch 6 times in 80,000, the old identity lines 14 times in 80,000, the new lines 0 times.
+3. Final review fix (`kc: plan 3 final review fix (gate): stage ckpt clears its output directory before kc_run`; finding G-gate
+   `g5_lib.sh:634`). What: the run string of G5 stage 5 `ckpt` (`gx_ckpt`) begins `rm -rf $GX_CKOUT/m21 && mkdir -p $GX_CKOUT/m21 && `, as
+   `g5_run.sh` clears `<out>/<id>` before each of its runs; no stage line, FAIL text or return code changes (a failing `rm` or `mkdir` puts its
+   non-zero status on the `run m21 rc=<n>` line, which the judge already fails), and `all --track m --dry-run` still prints 83 stage and 9 gate
+   lines. Why: `kc_run` only creates its `--out` directory and `g5_cmp.sh` copies the whole `<got-root>/m21` into the compare, so a file left
+   by an earlier run under the same prefix (the `t.tape.jsonl` of the last G5 run in `s2-m-g5-ckout/m21`, say) was compared as this build's
+   output when a regression stopped writing it, and the stage printed `g5 ckpt: m21 tape and M classes equal [ok]`; every other `kc_run` call
+   of G5-G7 goes through `g5_run.sh`. Fixture (1 check of `test_gate.sh`): the run string that `gx_ckpt` sends is run by sh in a scratch build
+   directory with a stub `kc_run` that writes `m.jsonl` alone, over an out directory that holds a stale `t.tape.jsonl`; the canned compare job
+   must see `m.jsonl` only (the old run string left `m.jsonl t.tape.jsonl` and both `[ok]` lines). The G5 canned-run fixture pins the new run
+   string.

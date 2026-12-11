@@ -623,15 +623,16 @@ gx_judge_ckpt() {
 }
 
 # gx_ckpt: the body of stage 5 of G5 (8.4: needs HO-A on a branch). Job ${GP}<tag>-ckpt on jogelab-vm (target kc_run): kc_run --mode run
-# --channels m,t on m21 with the private home that stage pi built under the same prefix (so the checkpoint is run as --only 4,5); when kc_run
-# exited 0, the noble job ${GP}<tag>-ckptcmp: g5_cmp.sh --no-k over the run's output against ref/m21; then gx_judge_ckpt. Under DRY it only prints
-# the two commands.
+# --channels m,t on m21 with the private home that stage pi built under the same prefix (so the checkpoint is run as --only 4,5), into
+# $GX_CKOUT/m21 cleared first as g5_run.sh clears <out>/<id> (kc_run only creates --out, and g5_cmp.sh copies the whole directory, so a file of an
+# earlier run under the same prefix must never stand in for one this build did not write); when kc_run exited 0, the noble job
+# ${GP}<tag>-ckptcmp: g5_cmp.sh --no-k over the run's output against ref/m21; then gx_judge_ckpt. Under DRY it only prints the two commands.
 gx_ckpt() {
 	local run=${GP}${GX_TAG}-ckpt cmp=${GP}${GX_TAG}-ckptcmp rc
 	gx_plan || return 0
 	gx_need HO-A ckpt || return 0
 	gx_paths
-	gx_jt jogelab-vm "$run" kc_run "./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs $GX_INPUTS --pi $GX_PI/m21 --out $GX_CKOUT/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\""
+	gx_jt jogelab-vm "$run" kc_run "rm -rf $GX_CKOUT/m21 && mkdir -p $GX_CKOUT/m21 && ./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs $GX_INPUTS --pi $GX_PI/m21 --out $GX_CKOUT/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\""
 	if [ "${DRY:-0}" != 1 ]; then
 		gx_ran ckpt "$run" || return 0
 		rc=$(sed -n 's/^run m21 rc=\([0-9][0-9]*\).*$/\1/p' "$LOG/$run.lines" | tail -n 1)
