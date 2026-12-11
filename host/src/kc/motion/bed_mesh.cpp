@@ -67,8 +67,14 @@ std::string fmt2(double v) {
     return buf;
 }
 
-// "<fmt>" % (x,) of one real ("%.4f", "%.2f"): C formats a finite real as Python does
+// an argument of a "%f"-family format as Python's %-formatting sees it: Python prints 'nan' for every NaN, glibc's printf '-nan' for a NaN with the sign
+// bit, so a NaN loses its sign bit; any other value passes unchanged
+double py_fmt_arg(double x) { return std::isnan(x) ? std::fabs(x) : x; }
+template <class T> T py_fmt_arg(T v) { return v; }
+
+// "<fmt>" % (x,) of one real ("%.4f", "%.2f"): C formats a real as Python does once a NaN has lost its sign bit (py_fmt_arg)
 std::string fmt_real(const char* fmt, double x) {
+    x = py_fmt_arg(x);
     const int n = std::snprintf(nullptr, 0, fmt, x);
     std::string s(static_cast<size_t>(n), '\0');
     std::snprintf(&s[0], s.size() + 1, fmt, x);
@@ -134,11 +140,12 @@ std::vector<std::string> split_commas(const std::string& s) {
     return out;
 }
 
-// "<fmt>" % (args...) for %d of an int, %f-family of a real and %s of a C string: C formats these as Python does
+// "<fmt>" % (args...) for %d of an int, %f-family of a real and %s of a C string: C formats these as Python does once a NaN has lost its sign bit
+// (py_fmt_arg)
 template <class... Args> std::string py_format(const char* fmt, Args... args) {
-    const int n = std::snprintf(nullptr, 0, fmt, args...);
+    const int n = std::snprintf(nullptr, 0, fmt, py_fmt_arg(args)...);
     std::string s(static_cast<size_t>(n), '\0');
-    std::snprintf(&s[0], s.size() + 1, fmt, args...);
+    std::snprintf(&s[0], s.size() + 1, fmt, py_fmt_arg(args)...);
     return s;
 }
 

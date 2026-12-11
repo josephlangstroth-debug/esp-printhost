@@ -6,6 +6,7 @@
 #include <ph/kc/configfile.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <memory>
@@ -18,8 +19,10 @@ namespace ph::kc {
 
 namespace {
 
-// "%.6f" % p: C formats a finite real as Python does
+// "%.6f" % p: C formats a real as Python does once a NaN has lost its sign bit (Python prints 'nan' for every NaN, glibc's printf '-nan' for a NaN with
+// the sign bit)
 std::string fmt6(double p) {
+    if (std::isnan(p)) p = std::fabs(p);
     char buf[400];
     std::snprintf(buf, sizeof buf, "%.6f", p);
     return buf;

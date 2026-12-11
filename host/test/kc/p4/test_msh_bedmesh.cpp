@@ -137,3 +137,11 @@ KC_TEST(p4msh_calibrate_adaptive_fallbacks) {   // :476-486: ADAPTIVE=0, no obje
   MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto ex = r.exclude(); CHECK(!bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE"))); std::vector<std::string> t; CHECK(!bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t))); CHECK(t.empty());
   MsRig q(ms_cfg()); auto b2 = q.bed_mesh(); CHECK(!b2->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t))); KC_CHECK_EQ(t, (std::vector<std::string>{"// Exclude objects not enabled. Using full mesh..."}));
 }
+KC_TEST(p4msh_bedmesh_nan_sign_fade_target_text) {   // NaN-sign rule, :160-166: fade_target -nan fails every comparison, so it lies outside the range, and "%.4f" prints Python's 'nan', never glibc's '-nan'
+  MsRig r(ms_cfg(kMsBedMeshDefault + "fade_start: 1\nfade_end: 10\nfade_target: -nan\n")); auto bm = r.bed_mesh();
+  KC_CHECK_EQ(ms_what_of([&] { bm->set_mesh(ms_mesh(kMsParams4, kMsM4)); }), std::string("bed_mesh: ERROR, fade_target lies outside of mesh z range\nmin: -0.0100, max: 0.0610, fade_target: nan"));
+}
+KC_TEST(p4msh_calibrate_nan_sign_generated_points) {   // NaN-sign rule, :372-393 through BED_MESH_OUTPUT PGP=1: a -nan zero_reference_position is outside the mesh (Probe mode) and "(%.2f, %.2f)" prints Python's 'nan'
+  MsRig r(ms_cfg(kMsBedMeshDefault + "zero_reference_position: -nan, -nan\n")); auto bm = r.bed_mesh(); auto o = ms_run(r.f, "BED_MESH_OUTPUT PGP=1");
+  KC_CHECK_EQ(o.out.size(), (size_t)27); if (o.out.size() == 27) KC_CHECK_EQ(o.out[26], std::string("// bed_mesh: zero_reference_position is (nan, nan)"));
+}

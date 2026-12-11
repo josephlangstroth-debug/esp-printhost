@@ -52,8 +52,10 @@ double list_max(const std::vector<double>& v) {
     return m;
 }
 
-// "<fmt>" % (x,) of one real ("%f", "%.4f", "%.2f"): C formats a finite real as Python does
+// "<fmt>" % (x,) of one real ("%f", "%.4f", "%.2f"): C formats a real as Python does once a NaN has lost its sign bit (Python prints 'nan' for every
+// NaN, glibc's printf '-nan' for a NaN with the sign bit)
 std::string fmt_real(const char* fmt, double x) {
+    if (std::isnan(x)) x = std::fabs(x);
     const int n = std::snprintf(nullptr, 0, fmt, x);
     std::string s(static_cast<size_t>(n), '\0');
     std::snprintf(&s[0], s.size() + 1, fmt, x);
