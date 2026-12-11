@@ -219,8 +219,8 @@ verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 
   G7 12 of 12.
 - G7 wall time. Stage end stamps (local clock, from the `G7-<n>.table` files of the run's job directory): inputs 22:18:28, build 22:28:31,
   unit 22:35:55, pi 22:36:29, run 22:43:41, compare 22:44:28, fuzz 23:13:45, sanitizers 23:31:34, paths 23:32:01, old 23:42:47. The `g7 fuzz`
-  stage took 1757 s (29 min 17 s), the whole gate about 1 h 26 min (the other stages from the stamps: build 603 s, unit 444 s, pi 34 s, run 432 s,
-  compare 47 s, sanitizers 1069 s, paths 27 s, old 646 s).
+  stage took 1757 s (29 min 17 s), the whole gate about 1 h 25 min (22:17:22 to 23:42:47; the other stages from the stamps: build 603 s,
+  unit 444 s, pi 34 s, run 432 s, compare 47 s, sanitizers 1069 s, paths 27 s, old 646 s).
 - `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (556 checks)`, the final `<n>`: 553 at this note's commit `aa4e2ad`, + 2 by gate
   fix `7250598`, + 1 by gate fix 2 `a18e45a` (next section).
 - Trees: G5's and G6's trees hold neither gate fix; G7's `a066c9a` holds gate fix 1 (`9902cdf`) and contract entry 157, and gate fix 2 was merged after
@@ -235,9 +235,9 @@ verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 
    `kc_gate.sh`, `printf '%s\n' "$block" | grep -qxF "$verdict"` lets grep exit at the matching line while bash's printf, which writes a
    multi-line block in several write() calls, is still writing; printf dies by SIGPIPE (141), the pipeline fails and the judge prints
    `[FAIL: pass line is <the verdict itself>]` for a compare that passed. Found when `s4-msh`'s `KG G7 --branch` run 1 rejected fuzz program
-   `fs0899`, whose block held the exact PASS verdict (once in about 3,100 judgements of that run). Fixtures (2 checks of `test_gate.sh`): a block
-   with the verdict on its first line followed by 192 KiB of channel lines, through the real `gx_judge_cmp_id` in fuzz mode and the real
-   `gx_judge_ckpt`, under `set -uo pipefail`.
+   `fs0899`, whose block held the exact PASS verdict (once in about 3,100 judgements of that run; about 7 in 40,000 judgements of a real-sized
+   block, measured on the cluster, contract entry 157). Fixtures (2 checks of `test_gate.sh`): a block with the verdict on its first line
+   followed by 192 KiB of channel lines, through the real `gx_judge_cmp_id` in fuzz mode and the real `gx_judge_ckpt`, under `set -uo pipefail`.
 2. Gate fix 2 `a18e45a` (`kc: gate fix 2: judge pipelines in the frozen gate files read their input to the end (contract entry 157)`, merged as
    `d870efd`). Contract entry 157 (amends 3.2 and 3.5) lets the gate track change the same idiom in six lines of files it otherwise does not
    own (line numbers as at `74763f9`): `host/tools/kc_gate/g4.sh:659` (`g4_judge_cmp_id`, the verdict of every G4 compare scenario),
@@ -245,4 +245,4 @@ verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 
    (`stage_G0_roundtrip`) and `host/tools/kc_gate/g2.sh:517` (`stage_G2_replay`); each takes a count read to the end and tests it with the same
    polarity. Fixture (1 check): `g4_judge_cmp_id` over an `m01` block whose verdict is the first line, followed by 210,210 bytes of channel
    lines. A replay of the old and new `kc_p10_cluster.sh` condition lines on four cluster nodes, 20,000 runs per form on each: the old pc line
-   took the FAIL branch 6 times in 80,000, the old identity lines 14 times in 80,000 (about 7 in 40,000), the new lines 0 times.
+   took the FAIL branch 6 times in 80,000, the old identity lines 14 times in 80,000, the new lines 0 times.
