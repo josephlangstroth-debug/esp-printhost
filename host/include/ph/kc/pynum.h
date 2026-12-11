@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // pynum: CPython 3.12.3-exact float and int arithmetic for the kc core (contract section 3.1). Portable to the ESP apart from
-// the exceptions (PC only until stage 4). The libm underneath is the vendored musl set of kc_libm.h.
+// the exceptions (PC only until stage 4). The libm underneath is the vendored set of kc_libm.h: musl v1.2.6 for pow, exp, log and
+// kc_fma (contract 3.1), glibc 2.39 for tan and acos (py_tan, py_acos; contract 4.15).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -59,8 +60,8 @@ int64_t py_int(double x);                 // int(x): truncation; OverflowError f
 int64_t py_floordiv_i(int64_t a, int64_t b);   // Python integer // and %, floor semantics, ZeroDivision; INT64_MIN // -1 throws Overflow
 int64_t py_mod_i(int64_t a, int64_t b);
 
-// ---- plan 3 (contract 4.15, D7, D34; the num track): the trig, angle and isclose functions. Until num fills them they are std::logic_error stubs
-// (src/kc/pynum/trig.cpp, isclose.cpp: "<function>: plan 3 track num").
+// ---- plan 3 (contract 4.15, D7, D34; the num track): the trig, angle and isclose functions, defined in src/kc/pynum/trig.cpp (py_tan and
+// py_acos: NU.12; py_degrees and py_radians: NU.1) and src/kc/pynum/isclose.cpp (py_isclose: NU.2).
 inline constexpr double kPyPi = 3.141592653589793;           // math.pi (0x1.921fb54442d18p+1)
 double py_tan(double x); double py_acos(double x);          // D34: only these two; py_sin, py_cos, py_atan are NOT declared (deferred until a reachable call site exists: the only ones are the rapid scan of bed_mesh.py 1177, 1206-1208)
 // math.tan, math.acos with the libm of config().libm (Fma is the reference: glibc 2.39's FMA variants); ValueError("math domain error") for acos outside [-1, 1] and for tan of an infinity; nan passes

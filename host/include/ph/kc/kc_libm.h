@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Vendored libm entry points (contract section 3.1). The implementation of kc_fma and the *_sse2 functions is musl v1.2.6
-// (host/third_party/klipper_libm, MIT) renamed to kc_musl_*, so the node's own libm is never called; the *_fma functions are the
-// same algorithms with kc_fma at the instruction sites of glibc's FMA variants (src/kc/pynum/libm_fma.c, task P1.3).
+// Vendored libm entry points (contract sections 3.1 and 4.15), so the node's own libm is never called. The implementation of kc_fma
+// and the pow, exp and log *_sse2 functions is musl v1.2.6 (host/third_party/klipper_libm, MIT) renamed to kc_musl_*; the pow, exp and
+// log *_fma functions are the same algorithms with kc_fma at the instruction sites of glibc's FMA variants (src/kc/pynum/libm_fma.c,
+// task P1.3). The tan and acos twins are glibc 2.39 code (host/third_party/klipper_libm/glibc and glibc_fma, LGPL-2.1-or-later) renamed
+// to kc_glibc_*: the *_sse2 twins glibc's own source built without any fused operation, the *_fma twins glibc's FMA variants with the
+// fused sites written as kc_fma calls (src/kc/pynum/libm_trig_glue.c, tasks NU.8-NU.11).
 #pragma once
 #ifdef __cplusplus
 extern "C" {
