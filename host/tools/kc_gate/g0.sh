@@ -678,7 +678,7 @@ $G0_R4" || return 0
 
 # ---- stage 5: roundtrip -----------------------------------------------------------------------------------------------------------------
 stage_G0_roundtrip() {
-	local GW log id n
+	local GW log id n nm
 	GW=$(g0_gw)
 	g0_nj "${GP}g0-rt" --cpus 4 --time 10 -- "GW=$GW
 $G0_PRE
@@ -690,7 +690,8 @@ $G0_RT" || return 0
 	if [ "$n" -ne "$G0_EXPECT" ]; then
 		echo "roundtrip [FAIL: $n of $G0_EXPECT scenarios round-tripped]"
 	fi
-	if ! g0_sec "$log" rt | grep -q '^roundtrip w1: 215 + 2 python messages'; then
+	nm=$(g0_sec "$log" rt | grep -c '^roundtrip w1: 215 + 2 python messages')   # a count read to the end, never grep -q (Changes 79): its early exit can kill sed (141)
+	if ! [ "${nm:-0}" -gt 0 ]; then
 		echo "roundtrip w1 [FAIL: the line '215 + 2 python messages' is missing]"
 	fi
 }
