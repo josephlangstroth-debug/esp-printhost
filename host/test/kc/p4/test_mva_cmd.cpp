@@ -30,6 +30,10 @@ KC_TEST(p4mva_cmd_set_velocity_limit_applies_and_recomputes) {   // :627-656
 KC_TEST(p4mva_cmd_set_velocity_limit_error_texts) {   // m27, m39
   MvRig r; auto& f = r.f;
   std::string out; KC_CHECK_EQ(mv_cmd(f, "SET_VELOCITY_LIMIT VELOCITY=0", out), std::string("Error on 'SET_VELOCITY_LIMIT VELOCITY=0': VELOCITY must be above 0.0")); KC_CHECK_EQ(mv_cmd(f, "SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=1", out), std::string("Error on 'SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=1': MINIMUM_CRUISE_RATIO must be below 1.0")); }
+KC_TEST(p4mva_cmd_set_velocity_limit_nan_report_prints_nan) {   // :627-660: '-nan' passes every bound (each comparison is false); the report's '%.6f' prints 'nan' (fmt_6f), never glibc's '-nan'
+  MvRig r; auto& f = r.f;
+  std::string out; KC_CHECK_EQ(mv_cmd(f, "SET_VELOCITY_LIMIT VELOCITY=-nan ACCEL=-nan SQUARE_CORNER_VELOCITY=-nan MINIMUM_CRUISE_RATIO=-nan", out), std::string()); CHECK(out.empty());
+  mv_cmd(f, "SET_VELOCITY_LIMIT", out); for (const char* l : {"// max_velocity: nan", "// max_accel: nan", "// minimum_cruise_ratio: nan", "// square_corner_velocity: nan"}) CHECK(out.find(l) != std::string::npos); CHECK(out.find("-nan") == std::string::npos); }
 KC_TEST(p4mva_cmd_m204_forms) {   // :661-675; m14, m27
   MvRig r; auto& f = r.f; auto& th = r.th;
   std::string out; mv_cmd(f, "M204 S1500", out); KC_CHECK_BITS_EQ(th->max_accel(), 1500.0); mv_cmd(f, "M204 P2000 T1000", out); KC_CHECK_BITS_EQ(th->max_accel(), 1000.0);

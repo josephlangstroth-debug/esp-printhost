@@ -7,6 +7,7 @@
 #include "mva_testenv.h"
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -31,3 +32,9 @@ KC_TEST(p4mva_integ_out_of_range_changes_nothing) {   // m20 (F2 1): "Move out o
 KC_TEST(p4mva_integ_kinematic_check_runs_before_extruder_check) {   // :476-479: a move that both checks would refuse reports the kinematics' error, and the extruder is never asked
   MvRig r; auto& f = r.f; auto& th = r.th; auto& ex = r.ex; f.identify(); f.connect();
   ex.throw_text = "extruder error"; th->set_position({0, 0, 0, 0}, {0, 1, 2}); KC_CHECK_EQ(mv_what_of([&] { th->move({500, 0, 0, 5}, 50.); }), std::string("Move out of range: 500.000 0.000 0.000 [5.000]")); KC_CHECK_EQ(ex.check_calls, 0); }
+KC_TEST(p4mva_integ_nan_position_error_prints_nan) {   // cartesian.py:101-115 through ToolHead.move: a NaN axis compares false, the other axis raises, and the text prints every NaN as 'nan' (never '-nan')
+  MvRig r; auto& f = r.f; auto& th = r.th; f.identify(); f.connect();
+  const double neg_nan = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0);
+  KC_CHECK_EQ(mv_what_of([&] { th->move({neg_nan, 5, 0, 0}, 50.); }), std::string("Must home axis first: nan 5.000 0.000 [0.000]"));
+  th->set_position({0, 0, 0, 0}, {0, 1, 2}); KC_CHECK_EQ(mv_what_of([&] { th->move({neg_nan, 500, 0, neg_nan}, 50.); }), std::string("Move out of range: nan 500.000 0.000 [nan]"));
+  CHECK((th->get_commanded_pos() == std::vector<double>{0, 0, 0, 0})); CHECK(th->lookahead().empty()); }
