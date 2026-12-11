@@ -460,8 +460,8 @@ g5678_stubs() {  # gate partial-list [stub-stages dir lines only]
 # sanitizers; G.9 and G.10 stage 8 fuzz, so no stub stage is left in G5): the canned unit job lists p4t0_a, p4t0_b and p4run_c and runs the
 # group p4t0 of the branch s4-gate (8.4); the canned inputs job holds KC_CORPUS_N ids, a clean manifest, every reference file and the fuzz lines at the pins of lib.sh; the canned pi job builds the homes its command names (the family, then the ids), so the pass line
 # proves the stage passed "moves" and the 40 ids. The fixture reports HO-A and HO-B present (and no other hand-off), so stage ckpt runs its two
-# canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory) and the
-# --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
+# canned jobs: the kc_run job of m21 (only for the run string of the stage: the home of stage pi, the output below the ckout directory, cleared
+# first) and the --no-k compare of m21; and stage run its canned g5_run.sh job over the 40 ids (mode each on the homes of stage pi, output below the out
 # directory, every channel, no plain run; m24 ends error_exit as its scenario expects); and stage compare its canned noble job (--cpus 4 --time
 # 20): the canary of m01 (listed gcode_move, unlisted idle_timeout, the G5 list) with the five lines of a sound comparator, then the blocks of the
 # 40 ids over the out directory, each with the G5 list pinned literally; m24's K compare differs, so the K summary is an [info] line that names it
@@ -492,7 +492,7 @@ gx_jt() {
 	case $2:$1:$3:$4 in
 		*-g5-unit:jogewindows:kc_p4_tests:*) printf 'list-begin\np4t0_a\np4t0_b\np4run_c\nlist-end\ngroup p4t0 rc=0 2 passed, 0 failed, 0 skipped\n' > "$LOG/$2.lines" ;;
 		*-g5-build:jogewindows:kc_p4_tests:* | *-g5-runbuild:jogelab-vm:kc_run:*) echo "+ canned build $3" > "$LOG/$2.lines" ;;
-		*-g5-ckpt:jogelab-vm:kc_run:"./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs "*" --pi "*"-g5-pi/out/pi/m21 --out "*"-g5-ckout/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\"")
+		*-g5-ckpt:jogelab-vm:kc_run:"rm -rf "*"-g5-ckout/m21 && mkdir -p "*"-g5-ckout/m21 && ./kc_run --mode run --channels m,t --scenario \$HOSTSRC/test/kc/scenarios/m/m21.json --inputs "*" --pi "*"-g5-pi/out/pi/m21 --out "*"-g5-ckout/m21 > ckpt.log 2>&1; echo \"run m21 rc=\$? \$(tail -n 1 ckpt.log)\"")
 			echo "run m21 rc=0 kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=88 k=0 e=0" > "$LOG/$2.lines" ;;
 		*-g5-run:jogelab-vm:kc_run:"sh \$HOSTSRC/tools/kc_gate/g5_run.sh ./kc_run "*"-g5-out "*" - - each "*"-g5-pi/out/pi $GX_IDS")
 			{
@@ -2764,6 +2764,24 @@ gxw "ckpt kc_run exit" "g5 ckpt [FAIL: kc_run exit 4: ToolHead._flush_handler: m
 gxw "ckpt end" "g5 ckpt [FAIL: m21 ended error_exit, expected eof_restart]" gx_judge_ckpt "$T/gx.ck.runerr" "$T/gx.ck.cmp"   # kc_run exit 0, compare equal: the end alone fails
 gxw "ckpt pass line" "$GXKR
 g5 ckpt [FAIL: ckpt pass line is kc_cmp: PASS channels=m,t classes=C,S]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.pass"   # refcls says C
+# plan 3 final review (gate, g5_lib.sh:634): stage ckpt clears its output directory before kc_run, as g5_run.sh clears <out>/<id> (kc_run only
+# creates --out, and g5_cmp.sh copies the whole <got-root>/m21 into the compare, so a file of an earlier run under the same prefix would be compared
+# as this build's). The run string that gx_ckpt sends is run by sh in a scratch build directory, with a stub kc_run that writes m.jsonl alone (a
+# build that stopped writing the tape), over an out directory that still holds the t.tape.jsonl of an earlier run; the canned compare job prints
+# what it would copy, then hands the judge the m21 block above.
+mkdir -p "$T/gxck/build" "$T/gxck/work/zz-g5-ckout/m21"
+printf '%s\n' '#!/bin/sh' 'while [ $# -gt 0 ]; do if [ "$1" = --out ]; then o=$2; fi; shift; done' 'mkdir -p "$o" && echo "{}" > "$o/m.jsonl"' \
+	'echo "kc_run: m21 run done: end=eof_restart virtual_end=5 lines=1 m=21 m2=0 s=0 t=212 k=0 e=0"' > "$T/gxck/build/kc_run"
+chmod +x "$T/gxck/build/kc_run"
+echo stale > "$T/gxck/work/zz-g5-ckout/m21/t.tape.jsonl"
+gx_ckclear_probe() {
+	gx_jt() { (cd "$T/gxck/build" && HOSTSRC=$T/gxck/src sh -c "$4") > "$LOG/$2.lines" 2>&1; echo $? > "$LOG/$2.rc"; }
+	gx_nj() { echo "got m21: $(cd "$GX_CKOUT/m21" && LC_ALL=C ls -A | paste -sd' ' -)"; cp "$T/gx.ck.cmp" "$LOG/$1.lines"; echo 0 > "$LOG/$1.rc"; }
+	gx_ckpt
+}
+GXE='GX_CL=$T/gxck' gxw "ckpt out dir cleared before the run" "got m21: m.jsonl
+$GXKR
+g5 ckpt: m21 tape and M classes equal [ok]" gx_ckclear_probe
 # plan 3 gate fix (the B.22 concern: the trap of Changes 79 in the verdict checks of the compare judges, with the fixture rule of Changes 118):
 # gx_judge_cmp_id and gx_judge_ckpt count the verdict line with grep -c, never test it with grep -q. Under the set -uo pipefail of kc_gate.sh,
 # `printf '%s\n' "$block" | grep -qxF "$verdict"` lets grep exit at the verdict while bash's builtin printf is still writing the block (it writes a
