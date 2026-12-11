@@ -617,7 +617,7 @@ g4_cmp_count() {
 # failing tag, verdict text, n > 0 per channel, the four counts against meta.json of the kc_run directory, the two line counts against the class C
 # counts (returns 1 for a FAIL)
 g4_judge_cmp_id() {
-	local f=$1 id=$2 block rc tag two=0 verdict want ch a b lines
+	local f=$1 id=$2 block rc tag two=0 verdict want ch a b lines n
 	if grep -qxF "cmp-missing $id" "$f"; then
 		echo "g4 compare $id [FAIL: no kc_run output for $id]"
 		return 1
@@ -656,7 +656,8 @@ g4_judge_cmp_id() {
 			return 1
 			;;
 	esac
-	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
+	n=$(printf '%s\n' "$block" | grep -cxF "$verdict")   # a count read to the end, never grep -q (Changes 79): its early exit can kill printf (141)
+	if ! [ "${n:-0}" -gt 0 ]; then
 		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
 		echo "g4 compare $id [FAIL: $id pass line is ${want:-(none)}]"
 		return 1

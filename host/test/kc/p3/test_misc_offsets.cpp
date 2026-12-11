@@ -139,11 +139,11 @@ KC_TEST(misc_offsets_constructor_rows) {   // F2c 3.3: E#477-481
     const std::string reset_help = ready_help(t, "RESET_NAMED_OFFSET");
     KC_CHECK_EQ(reset_help.size(), (size_t)136);
     CHECK(reset_help.rfind("Reset a named offset, or one or more offsets", 0) == 0);
-    // the motor-off body is a shell for plan 3
+    // the motor-off handler resets by event (no entry: nothing happens)
     std::string what = "no error";
     try { t.printer->events().send("stepper_enable:motor_off", EventArgs{}); }
     catch (const NotPortedError& e) { what = e.what(); }
-    KC_CHECK_EQ(what, "NamedOffsetManager._handle_motor_off: plan 3");
+    KC_CHECK_EQ(what, "no error");
 }
 
 KC_TEST(misc_offsets_connect_takeovers) {   // F2c 3.3: E#744-749
@@ -200,7 +200,7 @@ KC_TEST(misc_offsets_connect_takeovers) {   // F2c 3.3: E#744-749
     }
     what = "no error";
     try { fake.last->move({0.0, 0.0, 0.0, 0.0}, 10.0); } catch (const NotPortedError& e) { what = e.what(); }
-    KC_CHECK_EQ(what, "NamedOffsetManager.move: plan 3");
+    KC_CHECK_EQ(what, "no error");
 }
 
 KC_TEST(misc_offsets_connect_error_texts) {   // R/named_offsets.py:128-140
