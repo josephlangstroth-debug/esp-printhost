@@ -110,17 +110,20 @@ Jobs (with `<tag>`): `${GP}<tag>-inputs`, `-build` (`kc_p4_tests`, `jogewindows`
 
 ## 2. Measured numbers (tree `d0d176c`, Steps 1 and 2)
 
-- Step 1: `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (553 checks)` (the fixture count `<n>`); `bash host/tools/kc_check_paths.sh` ends
-  `kc_check_paths: ok (10 checks, 1 stubs)`; `bash host/tools/kc_gate.sh all --dry-run` exits 0 with 83 `^=== stage ` lines, 9 `^=== gate ` lines and
-  0 `^GATE .*: FAIL` lines, last line `gate: dry run, nothing executed` (its nine `[FAIL` texts are the printed command of the shared `old` stage,
-  `[FAIL: cmake or cc_check]`, once per gate; none is a verdict).
+- Step 1: `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (553 checks)` (the fixture count `<n>` at this note's commit `aa4e2ad`; the
+  final count is 556, see "Merged-tree numbers" below); `bash host/tools/kc_check_paths.sh` ends `kc_check_paths: ok (10 checks, 1 stubs)`;
+  `bash host/tools/kc_gate.sh all --dry-run` exits 0 with 83 `^=== stage ` lines, 9 `^=== gate ` lines and 0 `^GATE .*: FAIL` lines, last line
+  `gate: dry run, nothing executed` (its nine `[FAIL` texts are the printed command of the shared `old` stage, `[FAIL: cmake or cc_check]`, once per
+  gate; none is a verdict).
 - Hand-offs in the history of `s4-gate` (`kc_hand_off_present`): HO-0, HO-A, HO-M, HO-B and HO-N (the HO-B merge brought `stage2-core`'s HO-N with
   it); not HO-C, not HO-D. No stage of G5-G7 reads HO-M or HO-N.
 - `KG G5 --track p4 --branch`: exit 0, no `[FAIL`, last line `GATE G5: PASS (partial: g5 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu
   p4sta)`. With HO-A and HO-B in the history G5 ran every stage in full: `g5 ckpt: m21 ran, end=eof_restart, t=126 rows [ok]` and
   `g5 ckpt: m21 tape and M classes equal [ok]` (class list `L` of `ref/m21` = `C`, 21 rows, as contract 8.2 row 5 expected and the HO-A record
-  showed; its stage 7 block reads `kc_cmp t 127/127`, `kc_cmp m C 21/21`, `kc_cmp s 2/2`); 40 `g5 run <id>` lines (`m20`, `m24`-`m27` end
-  `error_exit`, the other 35 `eof_restart`; `m34` holds the longest tape, `t=2369`; `m12` the most lines, 203); the canary line;
+  showed; its stage 7 block reads `kc_cmp t 127/127`, `kc_cmp m C 21/21`, `kc_cmp s 2/2`; the t counts differ by one for every id because
+  `kc_cmp t` counts the lines of `t.tape.jsonl`, header line 0 included, and `kc_run`'s `t=` only the rows: `host/tools/kc_cmp/rules.py:238`
+  `len(ref)` against `host/include/ph/kc/chan_t.h:112` `TapeLog::size`); 40 `g5 run <id>` lines (`m20`, `m24`-`m27` end `error_exit`, the other
+  35 `eof_restart`; `m34` holds the longest tape, `t=2369`; `m12` the most lines, 203); the canary line;
   `g5 compare: 40 of 40 scenarios equal [ok]`; `g5 compare k: 40 of 40 scenarios equal on K [info]`; `g5 fuzz reference: 1000 programs, 0 failed [ok]`,
   `g5 fuzz determinism: 20 programs rerun, equal on m t s [ok]`, `g5 fuzz run: 1000 programs [ok]`, `g5 fuzz compare: 1000 of 1000 programs equal [ok]`;
   `g5 san unit: 390 passed, 0 failed, 0 skipped [ok]`, `g5 san run m01|m17|m33 [ok]`; `paths head d0d176c... [ok]`; `old` at the floors (ph_tests
@@ -197,3 +200,49 @@ Jobs (with `<tag>`): `${GP}<tag>-inputs`, `-build` (`kc_p4_tests`, `jogewindows`
 - The G6 and G7 full-run lines (`g6 compare: 10 of 10 scenarios equal [ok]`, `g7 compare: 12 of 12 scenarios equal [ok]`, the four `g7 fuzz`
   lines, the live `h01` and `p03` canaries, the san run lines) come from `s4-hom` (H.15 Step 5), `s4-msh` (B.22 Step 4) and the merged tree, never
   from `s4-gate`.
+
+## Merged-tree numbers (Step 5, after HO-D)
+
+The controller's merged-tree runs of 2026-12-10 in the `stage2-core` worktree (`kc_gate.sh --track m`, job prefix `s2-m-`); each ends with its
+verdict line and no partial note, with no `[FAIL` line anywhere (G6 and G7 exit 0):
+
+- G5 (milestone B, HO-B run 3) on `stage2-core` `ebe09ff`: `GATE G5: PASS`; `g5 unit total: 387 tests in 10 groups [ok]`,
+  `g5 compare: 40 of 40 scenarios equal [ok]`, `g5 compare k: 40 of 40 scenarios equal on K [info]`,
+  `g5 fuzz compare: 1000 of 1000 programs equal [ok]`.
+- G6 (milestone C, HO-C) on `db3bd5d`: `GATE G6: PASS`; `g6 unit total: 456 tests in 11 groups [ok]`, `g6 compare: 10 of 10 scenarios equal [ok]`,
+  `g6 compare k: 10 of 10 scenarios equal on K [info]`.
+- G7 (milestone D, the run of Step 5): `GATE_PREFIX=s2-m- bash host/tools/kc_gate.sh --track m G7` on `a066c9a`, exit 0, last line
+  `GATE G7: PASS`; `g7 unit total: 535 tests in 12 groups [ok]`, `g7 compare: 12 of 12 scenarios equal [ok]`,
+  `g7 compare k: 12 of 12 scenarios equal on K [info]`, `g7 fuzz compare: 1000 of 1000 programs equal [ok]`,
+  `g7 san unit: 535 passed, 0 failed, 0 skipped [ok]`.
+- `compare k` counts of the three gates (section 2 left G6's to HO-C and G7's to Step 5): G5 40 of 40 (branch and merged tree), G6 10 of 10,
+  G7 12 of 12.
+- G7 wall time. Stage end stamps (local clock, from the `G7-<n>.table` files of the run's job directory): inputs 22:18:28, build 22:28:31,
+  unit 22:35:55, pi 22:36:29, run 22:43:41, compare 22:44:28, fuzz 23:13:45, sanitizers 23:31:34, paths 23:32:01, old 23:42:47. The `g7 fuzz`
+  stage took 1757 s (29 min 17 s), the whole gate about 1 h 25 min (22:17:22 to 23:42:47; the other stages from the stamps: build 603 s,
+  unit 444 s, pi 34 s, run 432 s, compare 47 s, sanitizers 1069 s, paths 27 s, old 646 s).
+- `bash host/tools/kc_gate/test_gate.sh` ends `gate tests: ok (556 checks)`, the final `<n>`: 553 at this note's commit `aa4e2ad`, + 2 by gate
+  fix `7250598`, + 1 by gate fix 2 `a18e45a` (next section).
+- Trees: G5's and G6's trees hold neither gate fix; G7's `a066c9a` holds gate fix 1 (`9902cdf`) and contract entry 157, and gate fix 2 was merged after
+  it (`d870efd`), in functions that no G5-G7 stage calls. Neither fix changes a printed line of a judgement that does not race.
+
+## Gate fixes after the note
+
+1. Gate fix `7250598` (`kc: gate fix: judge pipelines read their input to the end (SIGPIPE under pipefail, Changes 79)`, merged into
+   `stage2-core` as `9902cdf`). What: in `host/tools/kc_gate/g5_lib.sh` the verdict checks of `gx_judge_cmp_id` and `gx_judge_ckpt` and the
+   summary checks of `gx_judge_group` and `gx_judge_san_unit` count with `grep -c`, which reads its input to the end, and test the count
+   fail-closed (`[ "${n:-0}" -gt 0 ]`); every printed line, FAIL text and return code is unchanged. Why: under the `set -uo pipefail` of
+   `kc_gate.sh`, `printf '%s\n' "$block" | grep -qxF "$verdict"` lets grep exit at the matching line while bash's printf, which writes a
+   multi-line block in several write() calls, is still writing; printf dies by SIGPIPE (141), the pipeline fails and the judge prints
+   `[FAIL: pass line is <the verdict itself>]` for a compare that passed. Found when `s4-msh`'s `KG G7 --branch` run 1 rejected fuzz program
+   `fs0899`, whose block held the exact PASS verdict (once in about 3,100 judgements of that run; about 7 in 40,000 judgements of a real-sized
+   block, measured on the cluster, contract entry 157). Fixtures (2 checks of `test_gate.sh`): a block with the verdict on its first line
+   followed by 192 KiB of channel lines, through the real `gx_judge_cmp_id` in fuzz mode and the real `gx_judge_ckpt`, under `set -uo pipefail`.
+2. Gate fix 2 `a18e45a` (`kc: gate fix 2: judge pipelines in the frozen gate files read their input to the end (contract entry 157)`, merged as
+   `d870efd`). Contract entry 157 (amends 3.2 and 3.5) lets the gate track change the same idiom in six lines of files it otherwise does not
+   own (line numbers as at `74763f9`): `host/tools/kc_gate/g4.sh:659` (`g4_judge_cmp_id`, the verdict of every G4 compare scenario),
+   `host/tools/spikes/kc_timing/kc_p10_cluster.sh:228`, `:763` and `:765` (the GCH digest checks), `host/tools/kc_gate/g0.sh:693`
+   (`stage_G0_roundtrip`) and `host/tools/kc_gate/g2.sh:517` (`stage_G2_replay`); each takes a count read to the end and tests it with the same
+   polarity. Fixture (1 check): `g4_judge_cmp_id` over an `m01` block whose verdict is the first line, followed by 210,210 bytes of channel
+   lines. A replay of the old and new `kc_p10_cluster.sh` condition lines on four cluster nodes, 20,000 runs per form on each: the old pc line
+   took the FAIL branch 6 times in 80,000, the old identity lines 14 times in 80,000, the new lines 0 times.
