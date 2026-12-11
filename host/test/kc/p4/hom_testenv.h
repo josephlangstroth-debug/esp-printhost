@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Test helper of the hom track (contract 3.5, Changes 29, 48, 111): the bare configs of 6.1 as inline text, HmFixture (a verbatim copy of plan 2's MotionFixture
 // and its recording doubles, the contract-mandated duplication of Changes 111; plan 2's motion_testenv.h belongs to kc_p3_tests and is never included), HmRig
-// (the fixture with every section loaded and the ready table active), the HmToolHead double and the helpers that build, dispatch and read G-code commands, E rows
-// and K rows. Header-only, no test names. Every helper sits in an anonymous namespace and every free function and constant is inline: all fourteen
-// test_hom_*.cpp files include it and link into the one kc_p4_tests (contract 3.7).
+// (the fixture with every section loaded and the ready table active; since H.12 with the HmMacro and HmTemplate doubles of the probe templates), the HmToolHead, HmStepperEnable (H.11), HmGCodeMove (H.8) and HmEndstop doubles and the helpers that build,
+// dispatch and read G-code commands, E rows and K rows, HmProbeRig (H.6: the probe session over the toolhead double), HmPointsRig (H.10: a ProbePointsHelper
+// over HmProbeRig), hm_hex (H.2, moved here by H.10: lists of reals compared bit for bit), the program helpers that read the channels of a P4Run (H.13:
+// hm_count, hm_any_row, hm_s_for_cmd, hm_s_for_all, hm_k_has, hm_ok) and HmHomeRig (H.13: the real toolhead with a scripted endstop). Header-only, no test names. Every
+// helper sits in an anonymous namespace and every free function and constant is inline: all fourteen test_hom_*.cpp files include it and link into the one
+// kc_p4_tests (contract 3.7).
 #pragma once
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
+#include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -16,12 +22,20 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "../golden/skr2_dict.h"
+#include "../kctest.h"
 #include "p4_testenv.h"
+#include "../../../src/kc/motion/probe_impl.h"
+#include "../../../src/kc/motion/probe_points_impl.h"
+#include "../../../src/kc/motion/homing_impl.h"
+#include "../../../src/kc/motion/kinematics_impl.h"
+#include "../../../src/kc/motion/rail_impl.h"
+#include "../../../src/kc/motion/toolhead_impl.h"
 #include "ph/gcode_rt/command.h"
 #include "ph/gcode_rt/registry.h"
 #include <ph/kc/clock.h>
 #include <ph/kc/config.h>
 #include <ph/kc/configfile.h>
+#include <ph/kc/endstop.h>
 #include <ph/kc/errors.h>
 #include <ph/kc/feed.h>
 #include <ph/kc/gcode_object.h>
@@ -34,7 +48,9 @@
 #include <ph/kc/reactor.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <ph/kc/units/gcode_move.h>
 #include <ph/kc/units/heaters.h>
+#include <ph/kc/units/stepper_enable.h>
 #include <ph/kc/units/toolhead.h>
 #include <ph/kc/units/webhooks.h>
 
@@ -171,6 +187,44 @@ struct HmFakeMacro : ph::kc::PrinterGCodeMacro {
         ph::kc::Dflt dflt;
         if (default_text) dflt = ph::kc::PyVal::str(*default_text);
         return ph::kc::as_str(config.get(option, dflt));
+    }
+};
+
+// ---- the template doubles (H.12) ----
+
+// A GCodeTemplate whose run counts itself: run_gcode_from_command adds one to runs, then calls on_run when it is set (so a test moves the toolhead or throws
+// inside the template); text() is "".
+struct HmTemplate : ph::kc::GCodeTemplate {
+    int runs = 0;
+    std::function<void()> on_run;
+
+    const std::string& text() const override { return text_; }
+    void run_gcode_from_command() override {
+        runs++;
+        if (on_run) on_run();
+    }
+
+private:
+    std::string text_;
+};
+
+// HmFakeMacro's copy (plan 2's FakeMacro) whose load_template_handle makes the reads of load_template and returns a new HmTemplate, kept in templates under the
+// option name (a later handle of the same option replaces it). HmRig installs it as "gcode_macro".
+struct HmMacro : ph::kc::PrinterGCodeMacro {
+    std::map<std::string, std::shared_ptr<HmTemplate>> templates;
+
+    const char* class_label() const override { return ph::kc::PrinterGCodeMacro::kLabel; }
+    std::string load_template(ph::kc::Config& config, const std::string& option, const std::optional<std::string>& default_text = std::nullopt) override {
+        ph::kc::Dflt dflt;
+        if (default_text) dflt = ph::kc::PyVal::str(*default_text);
+        return ph::kc::as_str(config.get(option, dflt));
+    }
+    std::shared_ptr<ph::kc::GCodeTemplate> load_template_handle(ph::kc::Config& config, const std::string& option,
+                                                                const std::optional<std::string>& default_text = std::nullopt) override {
+        load_template(config, option, default_text);
+        auto t = std::make_shared<HmTemplate>();
+        templates[option] = t;
+        return t;
     }
 };
 
@@ -313,17 +367,86 @@ struct HmToolHead : ph::kc::ToolHead {
     }
 };
 
+// ---- the stepper_enable double (H.11) ----
+
+// A PrinterStepperEnable for the guard of G28 (homing.py:286): motor_off counts its calls in motor_offs; it tracks no stepper (get_steppers is empty and
+// lookup_enable raises the ConfigError of stepper_enable.py:131).
+struct HmStepperEnable : ph::kc::PrinterStepperEnable {
+    int motor_offs = 0;
+
+    const char* class_label() const override { return ph::kc::PrinterStepperEnable::kLabel; }
+    ph::kc::EnableTracking& lookup_enable(const std::string& name) override { throw ph::kc::ConfigError("Unknown stepper '" + name + "'"); }
+    std::vector<std::string> get_steppers() const override { return {}; }
+    void motor_off() override { motor_offs++; }
+};
+
+// ---- the gcode_move double (H.8) ----
+
+// A GCodeMove whose get_status is a Dict {"homing_origin": Coord(0, 0, origin_z, 0)}, the one key Z_OFFSET_APPLY_PROBE reads (probe.py:161); a test registers
+// it as "gcode_move" and sets origin_z. set_move_transform returns a null previous transform and records nothing; reset_last_position does nothing.
+struct HmGCodeMove : ph::kc::GCodeMove {
+    double origin_z = 0.0;
+
+    const char* class_label() const override { return ph::kc::GCodeMove::kLabel; }
+    bool has_get_status() const override { return true; }
+    ph::kc::StatusVal get_status(double) override {
+        ph::kc::StatusVal s = ph::kc::StatusVal::dict();
+        s.set("homing_origin", ph::kc::StatusVal::coord(0, 0, origin_z, 0));
+        return s;
+    }
+    ph::kc::MoveTransform* set_move_transform(ph::kc::MoveTransform*, bool) override { return nullptr; }
+    void reset_last_position() override {}
+};
+
+// ---- the endstop double ----
+
+// An EndstopObject (contract 4.12) whose answers a test scripts: get_mcu is the given mcu; query_endstop(t) records t in query_times and returns query_value;
+// home_start records its print time in last_start_time and returns make_completion() (KcError when that is empty; HmHomeRig fills it from the reactor);
+// home_wait(t) returns on_home_wait(t) when it is set and otherwise t (the file-mode body), so a test scripts a trigger time, a zero or a thrown command error;
+// get_steppers returns steppers (empty by default: a test that runs a homing move fills it from a real rail); add_stepper records nothing.
+struct HmEndstop : ph::kc::EndstopObject {
+    int query_value;
+    std::vector<double> query_times;
+    double last_start_time = 0.0;
+    std::function<std::shared_ptr<ph::kc::Completion>()> make_completion;
+    std::function<double(double)> on_home_wait;
+    std::vector<ph::kc::McuStepper*> steppers;
+
+    explicit HmEndstop(ph::kc::McuModel& mcu, int query_value = 0) : query_value(query_value), mcu_(mcu) {}
+
+    ph::kc::McuModel& get_mcu() override { return mcu_; }
+    void add_stepper(ph::kc::McuStepper&) override {}
+    std::vector<ph::kc::McuStepper*> get_steppers() const override { return steppers; }
+    std::shared_ptr<ph::kc::Completion> home_start(double print_time, double, int, double, bool) override {
+        last_start_time = print_time;
+        if (!make_completion) throw ph::kc::KcError("HmEndstop: no completion source");
+        return make_completion();
+    }
+    double home_wait(double home_end_time) override { return on_home_wait ? on_home_wait(home_end_time) : home_end_time; }
+    int query_endstop(double print_time) override {
+        query_times.push_back(print_time);
+        return query_value;
+    }
+
+private:
+    ph::kc::McuModel& mcu_;
+};
+
 // ---- the rig ----
 
 // HmFixture with every section of `cfg` loaded in file order (a load_object per section), then the late hooks when `cfg` has a [printer] section (the real
 // ToolHeadImpl and the extruders: Klipper's toolhead.add_printer_objects needs that section; without it add_toolhead() registers the HmToolHead double),
-// StartArgs::probe_model = model and StartArgs::debuginput = debuginput. The constructor ends with the ready table active: every hom command is registered with
-// when_not_ready false, and CommandRegistry::find searches the active table, whose flag defaults to false (ph/gcode_rt/registry.h:50-51, 72).
+// StartArgs::probe_model = model and StartArgs::debuginput = debuginput. Before the first section loads, macro (an HmMacro, H.12) replaces the fixture's
+// "gcode_macro" object in place, so every template a section takes through the handle is an HmTemplate in macro->templates. The constructor ends with the ready
+// table active: every hom command is registered with when_not_ready false, and CommandRegistry::find searches the active table, whose flag defaults to false
+// (ph/gcode_rt/registry.h:50-51, 72).
 struct HmRig {
     HmFixture f;
     size_t k0 = 0;   // the K rows written before the rig was complete
+    std::shared_ptr<HmMacro> macro = std::make_shared<HmMacro>();
 
     explicit HmRig(const std::string& cfg, const ph::kc::ProbeModel* model = nullptr, bool debuginput = true) : f(cfg, false, {}, model, debuginput) {
+        f.printer->registry().set("gcode_macro", macro);
         for (ph::kc::Config& s : f.root.get_prefix_sections(""))
             f.printer->load_object(f.root, s.get_name(), ph::kc::Printer::OnMissing::ReturnNull, ph::kc::lbl::PrinterReadConfig);
         if (f.root.has_section("printer"))
@@ -343,6 +466,13 @@ struct HmRig {
         auto th = std::make_shared<HmToolHead>();
         f.printer->registry().set("toolhead", th);
         return th;
+    }
+
+    // registers an HmStepperEnable as "stepper_enable" (no E row) and returns it (H.11)
+    std::shared_ptr<HmStepperEnable> add_stepper_enable() {
+        auto se = std::make_shared<HmStepperEnable>();
+        f.printer->registry().set("stepper_enable", se);
+        return se;
     }
 };
 
@@ -396,5 +526,171 @@ inline std::vector<std::string> hm_k(const HmRig& r) {
     for (size_t i = r.k0; i < rows.size(); i++) out.push_back(nlohmann::json::parse(rows[i]).at("text").get<std::string>());
     return out;
 }
+
+// true when one K row of hm_k(r) equals `text`
+inline bool hm_k_contains(const HmRig& r, const std::string& text) {
+    const std::vector<std::string> k = hm_k(r);
+    return std::find(k.begin(), k.end(), text) != k.end();
+}
+
+// each real as its hex text (%a: exact, -0.0 differs from 0.0), so KC_CHECK_EQ compares two lists of reals bit for bit and prints both (kctest.h shows no list
+// of reals): KC_CHECK_EQ(hm_hex(got), hm_hex({...}))
+inline std::vector<std::string> hm_hex(const std::vector<double>& v) {
+    std::vector<std::string> out;
+    for (double d : v) {
+        char b[64];
+        std::snprintf(b, sizeof b, "%a", d);
+        out.push_back(b);
+    }
+    return out;
+}
+
+// ---- the probe session rig (H.6) ----
+
+// HmRig over kHmMcu + kHmProbe + probe_extra + kHmStepperZProbe + extra_sections (`probe_extra` ends the [probe] section, `extra_sections` follow [stepper_z]),
+// StartArgs::probe_model = model, no [printer]: th is the HmToolHead double with homed "xyz" and pos {100, 100, 0, 0}; p is the PrinterProbe, s its session and
+// g the command PROBE. The session's probing hook stands for the probing move: it records (pos, speed) in calls, pops the next epos of script (KcError
+// "script empty" when none is left) and sets th->pos to all four elements of it, as homing_move's toolhead.set_position(haltpos) does (homing.py:131, 143;
+// PROBE_ACCURACY takes each lift from toolhead.get_position(), probe.py:136-139). The hook captures this, so the rig is neither copied nor moved.
+struct HmProbeRig : HmRig {
+    std::shared_ptr<HmToolHead> th;
+    std::shared_ptr<ph::kc::PrinterProbe> p;
+    ph::kc::ProbeSessionHelper& s;
+    ph::gc::GCodeCommand g;
+    std::vector<std::pair<std::vector<double>, double>> calls;
+    std::deque<std::vector<double>> script;
+
+    explicit HmProbeRig(const ph::kc::ProbeModel* model = nullptr, const std::string& probe_extra = "", const std::string& extra_sections = "")
+        : HmRig(std::string(kHmMcu) + kHmProbe + probe_extra + kHmStepperZProbe + extra_sections, model),
+          th(add_toolhead()),
+          p(load<ph::kc::PrinterProbe>("probe")),
+          s(p->session()),
+          g(hm_cmd(*this, "PROBE")) {
+        th->homed = "xyz";
+        th->pos = {100., 100., 0., 0.};
+        s.set_probing_hook([this](const std::vector<double>& pos, double speed) {
+            calls.emplace_back(pos, speed);
+            if (script.empty()) throw ph::kc::KcError("script empty");
+            std::vector<double> epos = script.front();
+            script.pop_front();
+            th->pos = epos;
+            return epos;
+        });
+    }
+    HmProbeRig(const HmProbeRig&) = delete;
+    HmProbeRig& operator=(const HmProbeRig&) = delete;
+
+    void epos(double z) { script.push_back({100., 100., z, 0.}); }   // the next probing move ends at (100, 100, z)
+    void begin() { s.start_probe_session(g); }
+};
+
+// ---- the probe points rig (H.10) ----
+
+// HmProbeRig with the section [probe_points_test] (horizontal_move_z 5, speed 50) after [stepper_z]; sec is that section and h the ProbePointsHelper built over
+// it with the default points (20, 20), (100, 20), (100, 100) (the section has no points option). Right after building h the rig installs a finalize callback
+// that returns false (done, no retry), since _invoke_callback without one is a KcError; a test replaces it.
+struct HmPointsRig : HmProbeRig {
+    ph::kc::Config sec;
+    ph::kc::ProbePointsHelper h;
+
+    HmPointsRig()
+        : HmProbeRig(nullptr, "", "[probe_points_test]\nhorizontal_move_z: 5\nspeed: 50\n"),
+          sec(f.root.getsection("probe_points_test")),
+          h(sec, std::vector<ph::kc::Point2>{{20., 20.}, {100., 20.}, {100., 100.}}) {
+        h.set_finalize_callback([](const std::vector<double>&, const std::vector<std::vector<double>>&) { return false; });
+    }
+};
+
+// h.start_probe(hm_cmd(r, line)) with three scripted epos first (one probing move per point of a pass: z 0.25, 0.5, 0.75 at (100, 100))
+inline void hm_start_probe(HmPointsRig& r, const std::string& line) {
+    r.epos(0.25);
+    r.epos(0.5);
+    r.epos(0.75);
+    r.h.start_probe(hm_cmd(r, line));
+}
+
+// ---- the program helpers (H.13): P4Run's channels read as text ----
+
+// the number of rows (tape, K or S lines) that contain `needle`
+inline size_t hm_count(const std::vector<std::string>& rows, const std::string& needle) {
+    size_t n = 0;
+    for (const std::string& row : rows)
+        if (row.find(needle) != std::string::npos) n++;
+    return n;
+}
+
+// true when a tape row of the function `fn` ("fn":"<fn>") contains `text`
+inline bool hm_any_row(const std::vector<std::string>& rows, const std::string& fn, const std::string& text) {
+    const std::string tag = "\"fn\":\"" + fn + "\"";
+    for (const std::string& row : rows)
+        if (row.find(tag) != std::string::npos && row.find(text) != std::string::npos) return true;
+    return false;
+}
+
+// every S line of the run whose "cmd" is `cmd`, in file order
+inline std::vector<std::string> hm_s_for_all(const P4Run& r, const std::string& cmd) {
+    std::vector<std::string> out;
+    for (const std::string& line : r.s_lines())
+        if (nlohmann::json::parse(line).at("cmd").get<std::string>() == cmd) out.push_back(line);
+    return out;
+}
+
+// the first S line of the run whose "cmd" is `cmd`, "" when there is none
+inline std::string hm_s_for_cmd(const P4Run& r, const std::string& cmd) {
+    const std::vector<std::string> all = hm_s_for_all(r, cmd);
+    return all.empty() ? std::string() : all.front();
+}
+
+// true when the "text" of one K row contains `text`
+inline bool hm_k_has(const std::vector<std::string>& rows, const std::string& text) {
+    for (const std::string& row : rows)
+        if (nlohmann::json::parse(row).at("text").get<std::string>().find(text) != std::string::npos) return true;
+    return false;
+}
+
+// the run ends normally: run() returns 0 and the end kind is eof_restart
+inline void hm_ok(P4Run& r) {
+    KC_CHECK_EQ(r.run(), 0);
+    KC_CHECK_EQ(r.end(), std::string("eof_restart"));
+}
+
+// ---- the homing rig (H.13) ----
+
+// HmRig over hm_probe_cfg() with the real ToolHeadImpl th and a copy of its kinematics' rails (x, y, z), StartArgs::debuginput = debuginput; ex is an HmEndstop
+// whose completions come from the printer's reactor and whose steppers are those of the x rail (use_z_rail() switches them to the z rail's). The constructor
+// ends with th->set_position({100, 100, 10, 0}, {0, 1, 2}), so every axis is homed. go(movepos) is one homing move of ex (named "x") at 50 mm/s through
+// HomingMove::homing_move (probe_pos false, triggered true) and returns the text of its exception, "" when none. The completion source captures this, so the
+// rig is neither copied nor moved.
+struct HmHomeRig {
+    HmRig r;
+    std::shared_ptr<ph::kc::ToolHeadImpl> th;
+    std::vector<std::shared_ptr<ph::kc::PrinterRail>> rails;
+    HmEndstop ex;
+
+    explicit HmHomeRig(bool debuginput = true)
+        : r(hm_probe_cfg(), nullptr, debuginput),
+          th(r.f.printer->lookup_as<ph::kc::ToolHeadImpl>("toolhead")),
+          rails(th->get_kinematics().rails()),
+          ex(r.f.mcu()) {
+        ex.make_completion = [this] { return r.f.printer->reactor().completion(); };
+        use_rail(0);
+        r.f.identify();
+        r.f.connect();
+        th->set_position({100., 100., 10., 0.}, {0, 1, 2});
+    }
+    HmHomeRig(const HmHomeRig&) = delete;
+    HmHomeRig& operator=(const HmHomeRig&) = delete;
+
+    void use_z_rail() { use_rail(2); }
+    std::string go(const std::vector<double>& movepos, bool check_triggered = true) {
+        return hm_err_of([&] { ph::kc::HomingMove(*r.f.printer, {{&ex, "x"}}).homing_move(movepos, 50., false, true, check_triggered); });
+    }
+
+private:
+    void use_rail(size_t i) {
+        ex.steppers.clear();
+        for (const std::shared_ptr<ph::kc::McuStepperImpl>& s : rails.at(i)->get_steppers()) ex.steppers.push_back(s.get());
+    }
+};
 
 }  // namespace

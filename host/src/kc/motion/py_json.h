@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CPython-exact JSON (contract 4.18, K4; msh; private to host/src/kc/motion): json.loads and json.dumps over StatusVal, for EXCLUDE_OBJECT_DEFINE, the status
-// exclude_object.objects and the K text of BED_MESH_MAP. T0.7 lands the declarations; py_json.cpp holds NotPortedError stubs until msh.
+// exclude_object.objects and the K text of BED_MESH_MAP. T0.7 landed the declarations; py_json_loads is ported (B.1), py_json_dumps (B.2).
 #pragma once
 #include <string>
 #include <string_view>

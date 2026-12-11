@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// IdleTimeout (contract 6.2, N.7): extras/idle_timeout.py:8-43, 96-116. See idle_timeout_impl.h.
+// IdleTimeout (contract 6.2, N.7): extras/idle_timeout.py:8-116. See idle_timeout_impl.h.
 #include "idle_timeout_impl.h"
-#include "motion_shell.h"
+#include "ph/gcode_rt/step.h"
+#include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/pynum.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <variant>
@@ -28,8 +30,12 @@ IdleTimeout::IdleTimeout(Config& config) : printer_(config.get_printer()) {
     idle_timeout_ = as_real(config.getfloat("timeout", Dflt(PyVal::real(600.)), {}, {}, PyNum::real(0.)));
     std::shared_ptr<PrinterGCodeMacro> gcode_macro = printer_.load_as<PrinterGCodeMacro>(config, "gcode_macro", lbl::IdleTimeoutInit);
     idle_gcode_ = gcode_macro->load_template(config, "gcode", std::string(kDefaultIdleGcode));
-    printer_.gcode().register_command("SET_IDLE_TIMEOUT", lbl::IdleTimeoutCmdSETIDLETIMEOUT, motion_shell_handler(lbl::IdleTimeoutCmdSETIDLETIMEOUT, 3), false,
-                                      std::string(kSetIdleTimeoutHelp));
+    printer_.gcode().register_command("SET_IDLE_TIMEOUT", lbl::IdleTimeoutCmdSETIDLETIMEOUT,
+                                      [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+                                          cmd_SET_IDLE_TIMEOUT(gcmd);
+                                          return ph::gc::Step::done();
+                                      },
+                                      false, std::string(kSetIdleTimeoutHelp));
 }
 
 // K/extras/idle_timeout.py:39-43
@@ -54,8 +60,14 @@ void IdleTimeout::handle_sync_print_time(double curtime, double print_time, doub
     printer_.send_event("idle_timeout:printing", args);
 }
 
-// K/extras/idle_timeout.py:57-72, up to the mutex test: the mutex test and transition_idle_state follow in MD.9 (GCodeDispatch::get_mutex is a stub until
-// HO-A, contract 4.4)
+// K/extras/idle_timeout.py:44-56: the state is written first; rendering and running the idle template (and the bare except that sets Ready and returns
+// eventtime + 1.) belong to plan 4's template engine (Changes 39). No plan 3 scenario reaches it: estimated_print_time is constant 0.0 (F2 0.13).
+double IdleTimeout::transition_idle_state(double) {
+    state_ = "Printing";
+    throw NotPortedError("IdleTimeout.transition_idle_state", 4);
+}
+
+// K/extras/idle_timeout.py:57-72
 double IdleTimeout::check_idle_timeout(double eventtime) {
     // Make sure toolhead class isn't busy
     const ToolHead::BusyInfo busy = toolhead_->check_busy(eventtime);
@@ -68,10 +80,15 @@ double IdleTimeout::check_idle_timeout(double eventtime) {
         // Wait for idle timeout
         return eventtime + idle_timeout_ - idle_time;
     }
-    throw NotPortedError("IdleTimeout.timeout_handler: mutex", 3);
+    if (printer_.gcode().get_mutex().test()) {
+        // Gcode class busy
+        return eventtime + 1.;
+    }
+    // Idle timeout has elapsed
+    return transition_idle_state(eventtime);
 }
 
-// K/extras/idle_timeout.py:73-95, up to the mutex test: the mutex test and the Ready transition follow in MD.9 (contract 4.4)
+// K/extras/idle_timeout.py:73-95
 double IdleTimeout::timeout_handler(double eventtime) {
     if (printer_.is_shutdown()) return kNever;
     if (state_ == "Ready") return check_idle_timeout(eventtime);
@@ -86,7 +103,29 @@ double IdleTimeout::timeout_handler(double eventtime) {
         // Wait for ready timeout
         return eventtime + kReadyTimeout + buffer_time;
     }
-    throw NotPortedError("IdleTimeout.timeout_handler: mutex", 3);
+    if (printer_.gcode().get_mutex().test()) {
+        // Gcode class busy
+        return eventtime + kReadyTimeout;
+    }
+    // Transition to "ready" state
+    state_ = "Ready";
+    EventArgs args;
+    args.values = {Value(busy.est_print_time + kPinMinTime)};
+    printer_.send_event("idle_timeout:ready", args);
+    return eventtime + idle_timeout_;
+}
+
+// K/extras/idle_timeout.py:107-113: TIMEOUT above 0. (default the current value), the %.2f text, and a new wake only in the Ready state
+void IdleTimeout::cmd_SET_IDLE_TIMEOUT(ph::gc::GCodeCommand& gcmd) {
+    const double timeout = gcmd.get_float_or("TIMEOUT", idle_timeout_, {}, {}, 0.);
+    idle_timeout_ = timeout;
+    char buf[400];   // the longest %.2f of a double (309 integer digits) fits
+    std::snprintf(buf, sizeof buf, "idle_timeout: Timeout set to %.2f s", timeout);
+    gcmd.respond_info(buf);
+    if (state_ == "Ready") {
+        const double checktime = printer_.reactor().monotonic() + timeout;
+        printer_.update_timer(timeout_timer_, checktime);
+    }
 }
 
 // K/extras/idle_timeout.py:34-38: {'state': Str, 'printing_time': Float}

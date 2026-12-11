@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:19-71, 161-162. The constructor (the stored profiles, the connect handler, the four commands), the
+// PrinterSkew (contract 4.17, 6.2, N.12): K/extras/skew_correction.py:14-162. The constructor (the stored profiles, the connect handler, the four commands), the
 // klippy:connect handler (set_move_transform with force) and get_position (calc_unskew of the next transform: GCodeMove._handle_ready walks the chain through
-// reset_last_position, Changes 16 (c)) run in the config phase and are real; move and the command bodies run after the cut and are shells (D2). Private to
-// host/src/kc/motion; tests reach it through this header, so every accessor a test names is public here.
+// reset_last_position, Changes 16 (c)) run in the config phase; move, SET_SKEW and SKEW_PROFILE LOAD (B.13), SAVE and REMOVE (B.19) run after the cut and are ported,
+// and so are calc_skew_factor, GET_CURRENT_SKEW and CALC_MEASURED_SKEW (B.20, through py_tan, py_acos and py_degrees). Private to host/src/kc/motion; tests reach
+// it through this header, so every accessor a test names is public here.
 #pragma once
 #include <map>
 #include <string>
@@ -13,6 +14,9 @@
 #include <ph/kc/units/gcode_move.h>
 
 namespace ph::kc {
+
+// K/extras/skew_correction.py:14-17 (B.20): py_sqrt, py_div, py_acos and py_tan in Python's order; ZeroDivisionError and ValueError are pynum::PyError
+double calc_skew_factor(double ac, double bd, double ad);
 
 // one stored profile (K/extras/skew_correction.py:50-54)
 struct SkewProfile {
@@ -35,7 +39,7 @@ public:
     void handle_connect();
     MoveTransform* next_transform() const { return next_transform_; }
     std::vector<double> get_position() override;                            // :67-68: calc_unskew of the next transform's position
-    void move(const std::vector<double>& newpos, double speed) override;    // :69-71: a shell (plan 3)
+    void move(const std::vector<double>& newpos, double speed) override;    // :69-71: calc_skew, then the next transform's move
 
     const std::map<std::string, SkewProfile>& skew_profiles() const { return skew_profiles_; }
     double xy_factor() const { return xy_factor_; }
@@ -44,7 +48,9 @@ public:
 
 private:
     void load_storage(Config& config);                                      // :45-56
+    std::vector<double> calc_skew(const std::vector<double>& pos) const;    // :57-61
     std::vector<double> calc_unskew(const std::vector<double>& pos) const;  // :62-66
+    void update_skew(double xy_factor, double xz_factor, double yz_factor); // :72-77: the three factors, then gcode_move.reset_last_position()
 
     Printer& printer_;
     std::string name_;

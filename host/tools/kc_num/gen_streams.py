@@ -3,7 +3,7 @@
 """CPython side of the numerics streams (contract 4.7, V2 and V3). Never run on the laptop: through jogelab-py.sh, or kc_noble.sh for the
 modes that need glibc 2.39 or kc_libm_ref.
 
-    gen_streams.py pow2cpy|sum|round --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
+    gen_streams.py pow2cpy|sum|round|degrees|radians --dist D0..D3 --seed S --n N [--block B=1000000] [--variant none|fma]
     gen_streams.py batch --in FILE --out FILE
     gen_streams.py hash-stdin [--block B=1000000]
     gen_streams.py recorded --in <jsonl>
@@ -14,21 +14,28 @@ the generator and the rules; the rules are written out again in contract 4.7): t
 consecutive results. Every NaN result is hashed as 0x7ff8000000000000; pow2cpy hashes eight 0xff bytes where CPython's x**2 raises
 OverflowError. pow2cpy is x**2 under the CPython of the machine, so it equals the stream of kc_num_stream --fn pow2 --variant fma only on glibc
 2.39 with the FMA variant of pow (the noble sandbox of kc_noble.sh); gen_streams.py pow2cpy confirms in noble that CPython's x**2 is exactly
-kc_libm_ref's pow(x, 2.0). sum is sum() of a list of 2 + next()%3 terms, round is round(x, next()%6); both need CPython 3.12.3 (Neumaier sum). --variant
-is accepted for the callers that spell it (none for sum and round, fma or none for pow2cpy) and changes nothing.
+kc_libm_ref's pow(x, 2.0). sum is sum() of a list of 2 + next()%3 terms, round is round(x, next()%6); both need CPython 3.12.3 (Neumaier sum).
+degrees and radians (plan 3, num NU.4) are math.degrees(x) and math.radians(x) of one draw x per input (CPython's x * (180.0 / pi) and
+x * (pi / 180.0)). --variant is accepted for the callers that spell it (none for sum, round, degrees and radians, fma or none for pow2cpy) and
+changes nothing.
 
-batch reads task lines "<fn> <dist> <seed> <n> <block>" (fn sum or round; blank lines are skipped, an empty file gives an empty output) and writes,
-for each, the block lines of the first form prefixed "stream <fn> none <dist> <seed> ", the line format of the gate stage 4 (G1), where every
-line is unique because it carries the dist, the seed and the block index. jogelab-shard.sh runs it as one shard per few task lines.
+batch reads task lines "<fn> <dist> <seed> <n> <block>" (fn sum, round, degrees or radians; blank lines are skipped, an empty file gives an empty
+output) and writes, for each, the block lines of the first form prefixed "stream <fn> none <dist> <seed> ", the line format of the gate stage 4
+(G1), where every line is unique because it carries the dist, the seed and the block index. jogelab-shard.sh runs it as one shard per few task
+lines.
 
 hash-stdin reads raw 8-byte little-endian results on stdin (kc_libm_ref stream through run_ref.sh) and prints the same block lines.
 
 recorded prints one line per V3 line of the file: the 16 lowercase hex digits of the result's bit pattern (NaN as 7ff8000000000000, an
 OverflowError of pow2 or pow3 as ffffffffffffffff), CPython for pow2 pow3 sum round, kc_libm_ref (fma variant, through run_ref.sh vec) for log exp
 mathpow (math.pow(x, 1/3)), whose raw libm value is printed also where CPython would raise. Run it in noble: it needs KC_WORK. --variant sse2
-runs the three libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
+runs the libm kinds through the sse2 variant of kc_libm_ref (the same binary under GLIBC_TUNABLES) and rejects every other kind, because
 CPython's own pow, sum and round cannot be switched to another libm variant; the default is fma (contract 4.7 V3 checks log, exp and mathpow in
-both variants).
+both variants). Plan 3 (num, NU.3) adds the kinds int, sqrt, degrees and radians, whose x is a hex-float string or a JSON integer (variants.py
+_enc): int prints the two's-complement int64 of int(x), and a result outside int64, a NaN or an infinity exits 3; sqrt prints math.sqrt(x) and,
+where it raises ValueError, the canonical NaN; degrees and radians print math.degrees(x) and math.radians(x). Plan 3 (num, NU.7) adds tan and
+acos (x as for int): kc_libm_ref's tan(x) and acos(x) through run_ref.sh vec, the path of log and exp (the raw libm value also where CPython
+raises), and --variant sse2 takes them too (the five libm kinds log, exp, mathpow, tan, acos).
 
 hexfloat writes the SHA-256 (64 lowercase hex digits and a newline) of the text "<x.hex()>\\n" of N consecutive D3 draws (xorshift64* from SEED, the
 distribution of kc_num_stream: the bits of the next output, skipped when nan or inf) to FILE, creating its directory. It is the CPython side of the
@@ -54,6 +61,7 @@ FF_BYTES = b"\xff" * 8
 pack_d = struct.Struct("<d").pack
 pack_q = struct.Struct("<Q").pack
 unpack_d_from_q = struct.Struct("<d").unpack
+BATCH_FNS = ("sum", "round", "degrees", "radians")   # the variant-none streams: batch tasks and G1 stage 4's CPython shards
 
 
 class XorShift:
@@ -150,6 +158,10 @@ def stream_item(mode, rng, dist):
         if rng.next() & 3 == 0:
             terms[-1] = -terms[0]
         return result_bytes(float(sum(terms)))
+    if mode == "degrees":
+        return result_bytes(math.degrees(draw(rng, dist)))
+    if mode == "radians":
+        return result_bytes(math.radians(draw(rng, dist)))
     x = draw(rng, dist)                       # round
     nd = rng.next() % 6
     return result_bytes(round(x, nd))
@@ -163,7 +175,7 @@ def cmd_stream(a):
     if a.block < 1 or a.n < 0:
         sys.stderr.write("gen_streams: --block must be positive and --n not negative\n")
         return 2
-    allowed = {"pow2cpy": ("none", "fma"), "sum": ("none",), "round": ("none",)}[a.mode]
+    allowed = {"pow2cpy": ("none", "fma"), "sum": ("none",), "round": ("none",), "degrees": ("none",), "radians": ("none",)}[a.mode]
     if a.variant is not None and a.variant not in allowed:
         sys.stderr.write(f"gen_streams: --variant {a.variant} is not allowed for {a.mode}\n")
         return 2
@@ -181,7 +193,8 @@ def emit_stream(mode, dist, seed, n, block, out, prefix):
 
 
 def cmd_batch(a):
-    """One line per task "<fn> <dist> <seed> <n> <block>" (fn sum or round); the output of every task is prefixed `stream <fn> none <dist> <seed> `."""
+    """One line per task "<fn> <dist> <seed> <n> <block>" (fn sum, round, degrees or radians); the output of every task is prefixed
+    `stream <fn> none <dist> <seed> `."""
     need_python()
     tasks = []
     for lineno, text in enumerate(Path(a.inp).read_text().splitlines(), 1):
@@ -189,8 +202,8 @@ def cmd_batch(a):
             continue
         w = text.split()
         try:
-            if len(w) != 5 or w[0] not in ("sum", "round") or w[1] not in ("D0", "D1", "D2", "D3"):
-                raise ValueError("want '<sum|round> <D0..D3> <seed> <n> <block>'")
+            if len(w) != 5 or w[0] not in BATCH_FNS or w[1] not in ("D0", "D1", "D2", "D3"):
+                raise ValueError("want '<sum|round|degrees|radians> <D0..D3> <seed> <n> <block>'")
             seed, n, block = int(w[2]), int(w[3]), int(w[4])
             if seed < 1 or n < 0 or block < 1:
                 raise ValueError("seed and block must be positive and n not negative")
@@ -255,6 +268,15 @@ def canon16(bits):
     return "%016x" % bits
 
 
+def rec_x(x):
+    """The x of an int, sqrt, degrees or radians record (variants.py _enc): a hex-float string as a float, a JSON integer as it is."""
+    if isinstance(x, str):
+        return float.fromhex(x)
+    if isinstance(x, int) and not isinstance(x, bool):
+        return x
+    raise TypeError("x must be a hex-float string or a JSON integer")
+
+
 def cmd_recorded(a):
     need_python()
     if "KC_WORK" not in os.environ:
@@ -262,16 +284,16 @@ def cmd_recorded(a):
         return 3
     third = 1 / 3
     out = []                       # one 16-digit string per line, or None while it waits for kc_libm_ref
-    ref_in = {"log": [], "exp": [], "pow": []}
-    ref_at = {"log": [], "exp": [], "pow": []}
+    ref_in = {"log": [], "exp": [], "pow": [], "tan": [], "acos": []}
+    ref_at = {"log": [], "exp": [], "pow": [], "tan": [], "acos": []}
     for lineno, text in enumerate(Path(a.inp).read_text().splitlines(), 1):
         if not text.strip() or text.lstrip().startswith("#"):
             continue
         try:
             j = json.loads(text)
             fn = j["fn"]
-            if a.variant != "fma" and fn not in ("log", "exp", "mathpow"):
-                raise ValueError(f"--variant {a.variant} takes only log, exp and mathpow lines, not {fn!r}")
+            if a.variant != "fma" and fn not in ("log", "exp", "mathpow", "tan", "acos"):
+                raise ValueError(f"--variant {a.variant} takes only log, exp, mathpow, tan and acos lines, not {fn!r}")
             if fn in ("pow2", "pow3"):
                 x = float.fromhex(j["x"])
                 try:
@@ -293,12 +315,30 @@ def cmd_recorded(a):
                 ref_in["pow"].append(j["x"] + " " + third.hex())
                 ref_at["pow"].append(len(out))
                 out.append(None)
+            elif fn in ("tan", "acos"):                          # x as for int (variants.py _enc), given to kc_libm_ref as a hex float
+                ref_in[fn].append(float(rec_x(j["x"])).hex())
+                ref_at[fn].append(len(out))
+                out.append(None)
+            elif fn == "int":
+                v = int(rec_x(j["x"]))
+                if not -(1 << 63) <= v < (1 << 63):
+                    raise ValueError("int: result outside int64")
+                out.append("%016x" % (v & M64))
+            elif fn == "sqrt":
+                try:
+                    r = math.sqrt(rec_x(j["x"]))
+                except ValueError:
+                    r = math.nan
+                out.append(canon16(struct.unpack("<Q", pack_d(r))[0]))
+            elif fn in ("degrees", "radians"):
+                r = (math.degrees if fn == "degrees" else math.radians)(rec_x(j["x"]))
+                out.append(canon16(struct.unpack("<Q", pack_d(r))[0]))
             else:
                 raise ValueError("unknown kind " + repr(fn))
         except (KeyError, ValueError, TypeError, OverflowError, json.JSONDecodeError) as e:
             sys.stderr.write(f"gen_streams: recorded line {lineno}: {type(e).__name__}: {e}\n")
             return 3
-    for fn in ("log", "exp", "pow"):
+    for fn in ("log", "exp", "pow", "tan", "acos"):
         if ref_in[fn]:
             for pos, bits in zip(ref_at[fn], run_ref(fn, ref_in[fn], a.variant)):
                 out[pos] = canon16(bits)
@@ -333,7 +373,7 @@ def cmd_hexfloat(a):
 def main():
     ap = argparse.ArgumentParser(description="CPython side of the numerics streams")
     sub = ap.add_subparsers(dest="mode", required=True)
-    for m in ("pow2cpy", "sum", "round"):
+    for m in ("pow2cpy",) + BATCH_FNS:
         p = sub.add_parser(m)
         p.add_argument("--dist", required=True, choices=["D0", "D1", "D2", "D3"])
         p.add_argument("--seed", required=True, type=int)

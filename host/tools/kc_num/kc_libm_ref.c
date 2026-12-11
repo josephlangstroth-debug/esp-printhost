@@ -1,16 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * kc_libm_ref: the glibc libm reference of the numerics vectors and streams (contract 4.7). Built and run inside the noble sandbox (glibc 2.39)
- * by run_ref.sh; it calls the node's own pow, exp and log and prints their results, so which variant runs (FMA or SSE2) is chosen by glibc's
- * ifunc selection: the default CPU selection is the FMA variant, GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2,-FMA the SSE2 variant (run_ref.sh).
- * Compile flags: -O1 -fno-builtin -ffp-contract=off, and every argument goes through a volatile double, so the compiler can neither fold a
- * call nor change the arithmetic around it.
+ * by run_ref.sh; it calls the node's own pow, exp, log, tan and acos and prints their results, so which variant runs (FMA or SSE2) is chosen by
+ * glibc's ifunc selection: the default CPU selection is the FMA variant, GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2,-FMA the SSE2 variant
+ * (run_ref.sh). Compile flags: -O1 -fno-builtin -ffp-contract=off, and every argument goes through a volatile double, so the compiler can
+ * neither fold a call nor change the arithmetic around it.
  *
- *   kc_libm_ref vec --fn pow|exp|log     stdin: one input per line (pow: "x y"; exp and log: "x"), each a hex float as C strtod reads it
+ *   kc_libm_ref vec --fn pow|exp|log|tan|acos
+ *                                        stdin: one input per line (pow: "x y"; the others: "x"), each a hex float as C strtod reads it
  *                                        ("0x1.8p+1", "inf", "-inf", "nan"); stdout: one line per input, the IEEE-754 bit pattern of the
  *                                        result as 16 lowercase hex digits (a NaN keeps its sign bit, which float.hex() would drop)
- *   kc_libm_ref stream --fn pow|exp|log|pow2 --dist D0..D3 --seed S --n N
+ *   kc_libm_ref stream --fn pow|exp|log|pow2|tan|acos --dist D0..D3 --seed S --n N
  *                                        no stdin; the inputs are the xorshift64* stream of contract 4.7 (the same generator as numstream.h
- *                                        and gen_streams.py: pow draws x, then y = 0.5 + u*3.0; pow2 is pow(x, 2.0)); stdout: the N results
+ *                                        and gen_streams.py: pow draws x, then y = 0.5 + u*3.0; pow2 is pow(x, 2.0); tan draws x; acos
+ *                                        draws x, replaces an x with |x| > 1 by its frexp mantissa (same sign, magnitude in [0.5, 1)), then
+ *                                        negates x when the low bit of one more next() is 1: the acos input rule of plan 3 NU.7, written
+ *                                        identically in numstream.h); stdout: the N results
  *                                        as raw 8-byte little-endian bit patterns, with the stream rules of P1: every NaN is
  *                                        0x7ff8000000000000, and a pow2 of a finite input with a non-finite result is eight 0xff bytes.
  *                                        run_ref.sh hashes it in blocks through gen_streams.py hash-stdin.
@@ -35,7 +39,19 @@ static int fn_code(const char *name, int allow_pow2) {
 	if (!strcmp(name, "exp")) return 1;
 	if (!strcmp(name, "log")) return 2;
 	if (allow_pow2 && !strcmp(name, "pow2")) return 3;
+	if (!strcmp(name, "tan")) return 4;
+	if (!strcmp(name, "acos")) return 5;
 	return -1;
+}
+
+/* the result of one unary function (exp, log, tan, acos; fn as fn_code returns it) */
+static double unary(int fn, volatile double x) {
+	switch (fn) {
+	case 1: return exp(x);
+	case 2: return log(x);
+	case 4: return tan(x);
+	default: return acos(x);
+	}
 }
 
 static int vec_mode(const char *fnname) {
@@ -57,7 +73,7 @@ static int vec_mode(const char *fnname) {
 			if (!parse(&p, &v)) { fprintf(stderr, "kc_libm_ref: line %ld: pow needs two numbers\n", lineno); return 2; }
 			y = v;
 		}
-		double r = fn == 0 ? pow(x, y) : fn == 1 ? exp(x) : log(x);
+		double r = fn == 0 ? pow(x, y) : unary(fn, x);
 		uint64_t u;
 		memcpy(&u, &r, sizeof u);
 		printf("%016llx\n", (unsigned long long)u);
@@ -120,9 +136,15 @@ static int stream_mode(int argc, char **argv) {
 	for (unsigned long long i = 0; i < n; i++) {
 		volatile double x, y = 2.0;
 		uint64_t u;
-		x = draw(d);
+		double v = draw(d);
+		if (fn == 5) {                    /* the acos input rule (plan 3 NU.7; numstream.h writes it identically) */
+			int e;
+			if (fabs(v) > 1.0) v = frexp(v, &e);
+			if (xs_next() & 1) v = -v;
+		}
+		x = v;
 		if (fn == 0) y = 0.5 + xs_u() * 3.0;
-		double r = fn == 1 ? exp(x) : fn == 2 ? log(x) : pow(x, y);
+		double r = fn == 0 || fn == 3 ? pow(x, y) : unary(fn, x);
 		if (fn == 3 && isfinite(x) && !isfinite(r)) u = ~(uint64_t)0;
 		else if (isnan(r)) u = 0x7ff8000000000000ULL;
 		else memcpy(&u, &r, sizeof u);
@@ -136,14 +158,14 @@ static int stream_mode(int argc, char **argv) {
 	if (fill && fwrite(buf, 1, fill, stdout) != fill) return 1;
 	return fflush(stdout) == 0 ? 0 : 1;
 usage:
-	fprintf(stderr, "usage: kc_libm_ref stream --fn pow|exp|log|pow2 --dist D0..D3 --seed S --n N\n");
+	fprintf(stderr, "usage: kc_libm_ref stream --fn pow|exp|log|pow2|tan|acos --dist D0..D3 --seed S --n N\n");
 	return 2;
 }
 
 int main(int argc, char **argv) {
 	if (argc == 4 && !strcmp(argv[1], "vec") && !strcmp(argv[2], "--fn")) return vec_mode(argv[3]);
 	if (argc >= 2 && !strcmp(argv[1], "stream")) return stream_mode(argc, argv);
-	fprintf(stderr, "usage: kc_libm_ref vec --fn pow|exp|log < inputs\n"
-	                "       kc_libm_ref stream --fn pow|exp|log|pow2 --dist D0..D3 --seed S --n N\n");
+	fprintf(stderr, "usage: kc_libm_ref vec --fn pow|exp|log|tan|acos < inputs\n"
+	                "       kc_libm_ref stream --fn pow|exp|log|pow2|tan|acos --dist D0..D3 --seed S --n N\n");
 	return 2;
 }
