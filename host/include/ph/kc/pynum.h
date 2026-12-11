@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // pynum: CPython 3.12.3-exact float and int arithmetic for the kc core (contract section 3.1). Portable to the ESP apart from
-// the exceptions (PC only until stage 4). The libm underneath is the vendored musl set of kc_libm.h.
+// the exceptions (PC only until stage 4). The libm underneath is the vendored set of kc_libm.h: musl v1.2.6 for pow, exp, log and
+// kc_fma (contract 3.1), glibc 2.39 for tan and acos (py_tan, py_acos; contract 4.15).
 #pragma once
 #include <cstddef>
 #include <cstdint>
