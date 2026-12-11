@@ -8,6 +8,7 @@
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -66,10 +67,12 @@ void InputShaperParams::get_shaper(int& n, std::vector<double>& a, std::vector<d
     t.clear();
 }
 
-// K/extras/input_shaper.py:44-48 and 83-86: "%s_%s:%s" % (key, axis, value) over the status dict, joined by spaces
+// K/extras/input_shaper.py:44-48 and 83-86: "%s_%s:%s" % (key, axis, value) over the status dict, joined by spaces. CPython's %.3f and %.6f print every
+// NaN as "nan"; C prints a sign-bit NaN (DAMPING_RATIO_X=-nan passes both bounds) as "-nan", so the sign bit of a NaN is cleared first
 std::string InputShaperParams::report_text() const {
+    const auto unsigned_nan = [](double v) { return std::isnan(v) ? std::fabs(v) : v; };
     char buf[160];
-    std::snprintf(buf, sizeof buf, "shaper_freq_%c:%.3f damping_ratio_%c:%.6f", axis, shaper_freq, axis, damping_ratio);
+    std::snprintf(buf, sizeof buf, "shaper_freq_%c:%.3f damping_ratio_%c:%.6f", axis, unsigned_nan(shaper_freq), axis, unsigned_nan(damping_ratio));
     return std::string("shaper_type_") + axis + ":" + shaper_type + " " + buf;
 }
 
