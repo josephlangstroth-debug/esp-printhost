@@ -6,7 +6,9 @@
 #include "hom_testenv.h"
 #include "../../../src/kc/motion/probe_impl.h"
 #include <ph/kc/probe_model.h>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -24,6 +26,11 @@ KC_TEST(p4hom_probe_single_sample_row_event_result) {   // :315-330; F3 5.1 "pro
   r.f.printer->register_event_handler("probe:update_results", "<anon>", [&](const EventArgs& a) { ++seen_calls; seen = *static_cast<const std::vector<double>*>(a.object); });
   r.s.run_probe(r.g); KC_CHECK_EQ(r.calls.size(), (size_t)1); KC_CHECK_BITS_EQ(r.calls[0].first[2], -5.0); KC_CHECK_BITS_EQ(r.calls[0].second, 5.0); KC_CHECK_EQ(seen_calls, 1); KC_CHECK_EQ(seen.size(), (size_t)4); KC_CHECK_BITS_EQ(seen.size() == 4 ? seen[2] : 0.0, -5.0);
   KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe at 100.000,100.000 is z=-5.000000"})); KC_CHECK_EQ(r.s.results().size(), (size_t)1); KC_CHECK_EQ(r.s.results()[0].size(), (size_t)3); KC_CHECK_BITS_EQ(r.s.results()[0][2], -5.0);
+}
+
+KC_TEST(p4hom_probe_report_sign_bit_nan_prints_nan) {   // :328-329: Python's "%.3f"/"%.6f" print every NaN as "nan", C prints a sign-bit NaN as "-nan" (glibc)
+  HmProbeRig r; const double nn = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0);
+  r.script.push_back({nn, nn, nn, 0.}); r.begin(); r.s.run_probe(r.g); KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe at nan,nan is z=nan"}));
 }
 
 KC_TEST(p4hom_probe_samples_median_and_retract_moves) {   // :341-359: between samples manual_move(probexy + [pos[2] + retract], lift_speed), none after the last; values exact in binary
