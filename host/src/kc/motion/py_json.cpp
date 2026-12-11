@@ -23,9 +23,13 @@ namespace {
 }
 
 // The nesting cap of loads and dumps: CPython's _json wraps each '[' and '{' in _Py_EnterRecursiveCall and raises RecursionError past its limit, which
-// gcode.py's bare except turns into 'Internal error on command'; the 33rd level here is a KcError (no CommandError) and takes the same path in gcode_loop.
+// gcode.py's bare except turns into 'Internal error on command'; the 33rd level of a text here (the 35th of a dumped tree) is a KcError (no CommandError)
+// and takes the same path in gcode_loop.
 // Deviation (Changes 158): CPython 3.12 accepts depths 33 to about 9,990; kc stops at 32 (the cap of json_mini.cpp and chan_m.cpp) to bound the fiber stack.
 constexpr int kMaxNesting = 32;
+// The writer's cap is 2 levels higher, so that every tree loads accepted is dumped as before: list_objects (exclude_object.py:290-295) writes a parsed
+// POLYGON or CENTER inside objects (a list) > object (a dict). The only other dump, BED_MESH_MAP's mesh_map_output, is 3 levels deep.
+constexpr int kMaxDumpNesting = kMaxNesting + 2;
 
 bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -253,8 +257,8 @@ private:
 };
 
 // json.dumps(obj) with every default (Lib/json/encoder.py; the C encoder of _json.c writes the same text): item separator ", ", key separator ": ",
-// ensure_ascii, no sort_keys, allow_nan. One recursive writer appends to one string, at most kMaxNesting lists and dicts deep (the C encoder's
-// _Py_EnterRecursiveCall; the 33rd level is a KcError, Changes 158).
+// ensure_ascii, no sort_keys, allow_nan. One recursive writer appends to one string, at most kMaxDumpNesting lists and dicts deep (the C encoder's
+// _Py_EnterRecursiveCall; the 35th level is a KcError, Changes 158).
 class Writer {
 public:
     std::string out;
@@ -301,7 +305,7 @@ private:
     int depth_ = 0;   // the lists and dicts open around the value being written
 
     void enter() {
-        if (depth_ == kMaxNesting) throw KcError("json: maximum nesting depth exceeded");
+        if (depth_ == kMaxDumpNesting) throw KcError("json: maximum nesting depth exceeded");
         depth_++;
     }
 
