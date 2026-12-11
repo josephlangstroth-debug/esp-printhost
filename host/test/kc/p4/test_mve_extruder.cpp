@@ -72,6 +72,13 @@ KC_TEST(p4mve_extruder_check_move_error_texts_m26) {   // F2 5.1: the two-line t
   Move l(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 100}, 5.0); KC_CHECK_EQ(me_chk(*ex, l), std::string("Extrude only move too long (100.000mm vs 50.000mm)\nSee the 'max_extrude_only_distance' config option for details"));
   Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (0.722mm^2 vs 0.640mm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
 
+KC_TEST(p4mve_extruder_check_move_nan_prints_unsigned) {   // :219-230: filament_diameter inf passes minval and makes filament_area inf (math.pi * inf ** 2) and max_extrude_ratio 0.0, so the
+  // text's max_extrude_ratio * filament_area is 0.0 * inf, a NaN (x86's default NaN has its sign bit set); Python's "%.3f" prints every NaN as 'nan'
+  const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: 5.57\nmicrosteps: 64\nnozzle_diameter: 0.4\n"
+                          "filament_diameter: inf\nmax_extrude_only_velocity: 120\nmax_extrude_only_accel: 800\n";
+  MeFixture f(kMeBody + ext, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (infmm^2 vs nanmm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
+
 KC_TEST(p4mve_extruder_check_move_below_min_temp) {   // :206-209: tested before any geometry
   MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
   me_heater(*ex).can_extrude_v = false; Move m(*f.th(), {0, 0, 0, 0}, {10, 0, 0, 1}, 50.0);

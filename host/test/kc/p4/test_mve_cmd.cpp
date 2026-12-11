@@ -8,6 +8,7 @@
 #include "mve_testenv.h"
 #include "../../../src/kc/motion/extruder_impl.h"
 #include "../../../src/kc/motion/toolhead_impl.h"
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,13 @@ KC_TEST(p4mve_cmd_pa_default_form_forwards) {   // :85-92: no EXTRUDER value, th
   MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto th = f.th(); auto ex = f.ex(); auto es = ex->extruder_stepper();
   CHECK(ex && es); if (!ex || !es) return;
   std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05", &out), std::string()); KC_CHECK_EQ(out, std::string("// pressure_advance: 0.050000\n// pressure_advance_smooth_time: 0.020000")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.05); }
+KC_TEST(p4mve_cmd_pa_nan_prints_unsigned) {   // :93-104: '-nan' passes minval and maxval (a NaN compares false) and Python's "%.6f" prints every NaN as 'nan'; C prints a sign-bit NaN as '-nan'
+  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  CHECK(ex && es); if (!ex || !es) return;
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=-nan", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// pressure_advance: nan\n// pressure_advance_smooth_time: 0.020000")); CHECK(std::isnan(es->pressure_advance()) && std::signbit(es->pressure_advance()));   // the stored value keeps its sign, as Python's float('-nan') does
+  out.clear(); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE SMOOTH_TIME=-nan", &out), std::string());   // the default form; the stored -nan advance is ADVANCE's default
+  KC_CHECK_EQ(out, std::string("// pressure_advance: nan\n// pressure_advance_smooth_time: nan")); CHECK(std::isnan(es->smooth_time()) && std::signbit(es->smooth_time())); }
 KC_TEST(p4mve_cmd_activate_already_active) {   // :277-279
   MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
   std::string out; const size_t n0 = f.rows().size(); KC_CHECK_EQ(me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder", &out), std::string()); KC_CHECK_EQ(out, std::string("// Extruder extruder already active"));
@@ -70,6 +78,14 @@ KC_TEST(p4mve_cmd_rotation_negative_flips_direction) {   // :111-116, 122-124
   const auto init = st.get_dir_inverted(); std::string out; KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=-22.5", &out), std::string());
   KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to -22.500000")); KC_CHECK_BITS_EQ(st.get_rotation_distance().first, 22.5); const auto now = st.get_dir_inverted(); CHECK(now.first == !init.second && now.second == init.second);
   out.clear(); me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=22.5", &out); KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to 22.500000")); CHECK(st.get_dir_inverted() == init); }
+KC_TEST(p4mve_cmd_rotation_nan_prints_unsigned) {   // :106-126 without DISTANCE: a configured rotation_distance of -nan passes above=0. (a NaN compares false) and Python's "%0.6f" prints 'nan'
+  // (a NaN DISTANCE never reaches the text: set_rotation_distance's get_mcu_position raises on int(nan), stepper.py)
+  const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: -nan\nmicrosteps: 64\nnozzle_diameter: 0.4\n"
+                          "filament_diameter: 1.75\n";
+  MeFixture f(kMeBody + ext, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return;
+  const double rd = ex->extruder_stepper()->stepper().get_rotation_distance().first; CHECK(std::isnan(rd) && std::signbit(rd));
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder", &out), std::string());
+  KC_CHECK_EQ(out, std::string("// Extruder 'extruder' rotation distance set to nan")); }
 KC_TEST(p4mve_cmd_rotation_zero_and_unparsable) {   // :108-109 and gcode.py:62-66
   MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); CHECK(ex && ex->extruder_stepper()); if (!ex || !ex->extruder_stepper()) return; auto& st = ex->extruder_stepper()->stepper();
   KC_CHECK_EQ(me_cmd(f, "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=0"), std::string("Rotation distance can not be zero"));

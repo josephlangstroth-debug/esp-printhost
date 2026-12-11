@@ -41,6 +41,10 @@ std::string last_word(const std::string& name) {
     return at == std::string::npos ? name : name.substr(at + 1);
 }
 
+// a real for a "%f" format: Python's %-format prints every NaN as "nan", C prints a NaN with its sign bit set as "-nan" (glibc), so a NaN loses its sign bit;
+// every other value is unchanged (the idiom of toolhead.cpp's fmt_6f)
+double unsigned_nan(double value) { return std::isnan(value) ? std::fabs(value) : value; }
+
 }  // namespace
 
 // K/kinematics/extruder.py:10-40
@@ -135,7 +139,8 @@ void ExtruderStepper::cmd_set_pressure_advance(ph::gc::GCodeCommand& gcmd) {
     const double smooth_time = gcmd.get_float_or("SMOOTH_TIME", pressure_advance_smooth_time_, 0.0, 0.200);
     set_pressure_advance(pressure_advance, smooth_time);
     char buf[256];
-    std::snprintf(buf, sizeof buf, "pressure_advance: %.6f\npressure_advance_smooth_time: %.6f", pressure_advance, smooth_time);
+    std::snprintf(buf, sizeof buf, "pressure_advance: %.6f\npressure_advance_smooth_time: %.6f", unsigned_nan(pressure_advance),
+                  unsigned_nan(smooth_time));
     gcmd.respond_info(buf);
 }
 
@@ -162,7 +167,7 @@ void ExtruderStepper::cmd_set_e_rotation_distance(ph::gc::GCodeCommand& gcmd) {
     const std::pair<bool, bool> inverted = stepper_->get_dir_inverted();
     if (inverted.first != inverted.second) rotation_dist = -rotation_dist;
     char buf[256];
-    std::snprintf(buf, sizeof buf, "Extruder '%s' rotation distance set to %0.6f", name_.c_str(), rotation_dist);
+    std::snprintf(buf, sizeof buf, "Extruder '%s' rotation distance set to %0.6f", name_.c_str(), unsigned_nan(rotation_dist));
     gcmd.respond_info(buf);
 }
 
@@ -245,7 +250,7 @@ void PrinterExtruder::check_move(Move& move) {
     char buf[256];
     if ((move.axes_d[0] == 0. && move.axes_d[1] == 0.) || axis_r < 0.) {
         // Extrude only move (or retraction move) - limit accel and velocity
-        if (std::fabs(move.axes_d[3]) > max_e_dist_) {
+        if (std::fabs(move.axes_d[3]) > max_e_dist_) {   // false when either is a NaN, so neither value below is one
             std::snprintf(buf, sizeof buf, "Extrude only move too long (%.3fmm vs %.3fmm)\nSee the 'max_extrude_only_distance' config option for details",
                           move.axes_d[3], max_e_dist_);
             throw ph::kc::CommandError(buf);
@@ -258,8 +263,8 @@ void PrinterExtruder::check_move(Move& move) {
             return;
         }
         const double area = axis_r * filament_area_;   // the debug log of :225-226 has no counterpart here
-        std::snprintf(buf, sizeof buf, "Move exceeds maximum extrusion (%.3fmm^2 vs %.3fmm^2)\nSee the 'max_extrude_cross_section' config option for details", area,
-                      max_extrude_ratio_ * filament_area_);
+        std::snprintf(buf, sizeof buf, "Move exceeds maximum extrusion (%.3fmm^2 vs %.3fmm^2)\nSee the 'max_extrude_cross_section' config option for details",
+                      unsigned_nan(area), unsigned_nan(max_extrude_ratio_ * filament_area_));   // filament_diameter inf: 0.0 * inf
         throw ph::kc::CommandError(buf);
     }
 }
