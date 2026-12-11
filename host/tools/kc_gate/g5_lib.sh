@@ -216,7 +216,7 @@ gx_group_n() { printf '%s\n' "$1" | sed -n 's/^group [^ ]* rc=[0-9]* \([0-9][0-9
 # gx_judge_group <token> <group line> <number of listed names of the token>: the pass line, or the FAIL of contract 8.2 row 3 (returns 1). A group
 # passes only with exit 0 and the last line "<n> passed, 0 failed, 0 skipped", n > 0 and equal to the listed names (exit 77 is a failure).
 gx_judge_group() {
-	local t=$1 gl=$2 want=$3 rest rc last p
+	local t=$1 gl=$2 want=$3 rest rc last p n
 	case $gl in
 		*" rc="*) ;;
 		*) echo "${GX_TAG} unit $t [FAIL: unit $t: no group line]"; return 1 ;;
@@ -225,7 +225,8 @@ gx_judge_group() {
 	rc=${rest%% *}
 	last=${rest#"$rc"}
 	last=${last# }
-	if printf '%s\n' "$last" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then
+	n=$(printf '%s\n' "$last" | grep -cE '^[1-9][0-9]* passed, 0 failed, 0 skipped$')   # a count read to the end, never grep -q (Changes 79)
+	if [ "${n:-0}" -gt 0 ]; then
 		if [ "$rc" != 0 ]; then
 			echo "${GX_TAG} unit $t [FAIL: unit $t: exit $rc: $last]"
 			return 1
@@ -475,7 +476,7 @@ gx_num_eq() {
 # m, t and s line (a channel without a line counts as n=0), meta.json "end" equal to the reference's, "virtual_end" equal to it numerically
 # (awk ==). Returns 1 after a FAIL.
 gx_judge_cmp_id() {
-	local f=$1 id=$2 mode=$3 p q block rc tag cls verdict want ch bad a b
+	local f=$1 id=$2 mode=$3 p q block rc tag cls verdict want ch bad a b n
 	if [ "$mode" = fz ]; then p="${GX_TAG} fuzz $id"; q=""; else p="${GX_TAG} compare $id"; q="$id "; fi
 	if grep -qxF "cmp-missing $id" "$f" 2> /dev/null; then
 		echo "$p [FAIL: ${q}no kc_run output]"
@@ -508,7 +509,8 @@ gx_judge_cmp_id() {
 	fi
 	cls=$(gx_lab "$f" refcls "$id")
 	verdict="kc_cmp: PASS channels=m,t,s classes=$cls s-objects=$(gx_sobj "$id")"
-	if ! printf '%s\n' "$block" | grep -qxF "$verdict"; then
+	n=$(printf '%s\n' "$block" | grep -cxF "$verdict")   # a count read to the end, never grep -q (Changes 79): its early exit can kill printf (141)
+	if ! [ "${n:-0}" -gt 0 ]; then
 		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
 		echo "$p [FAIL: ${q}pass line is ${want:-(none)}]"
 		return 1
@@ -561,7 +563,7 @@ gx_run_fields() {
 # kc_run output, of the normalise exit, "<tag> ckpt [FAIL: <tag of the first failing kc_cmp line>]" with the "  gline:" line of PH9 under it,
 # "kc_cmp exit <n>", or "<tag> ckpt [FAIL: ckpt pass line is <text>]". Returns 1 after a FAIL.
 gx_judge_ckpt() {
-	local rf=$1 cf=$2 id=m21 p="${GX_TAG} ckpt" line rc text fields block tag cls want
+	local rf=$1 cf=$2 id=m21 p="${GX_TAG} ckpt" line rc text fields block tag cls want n
 	line=$(grep -E "^run $id rc=[0-9]+( |\$)" "$rf" 2> /dev/null | tail -n 1)
 	if [ -z "$line" ]; then
 		echo "$p [FAIL: no kc_run line for $id]"
@@ -610,7 +612,8 @@ gx_judge_ckpt() {
 			;;
 	esac
 	cls=$(gx_lab "$cf" refcls "$id")
-	if ! printf '%s\n' "$block" | grep -qxF "kc_cmp: PASS channels=m,t classes=$cls"; then
+	n=$(printf '%s\n' "$block" | grep -cxF "kc_cmp: PASS channels=m,t classes=$cls")   # a count read to the end, never grep -q (Changes 79)
+	if ! [ "${n:-0}" -gt 0 ]; then
 		want=$(printf '%s\n' "$block" | grep -E '^kc_cmp: ' | head -n 1)
 		echo "$p [FAIL: ckpt pass line is ${want:-(none)}]"
 		return 1
@@ -803,7 +806,7 @@ GX_SAN_UNIT_RUN='cmake -S $HOSTSRC -B ../san -G Ninja -DKC_SANITIZE=ON >/dev/nul
 # test prints a non-zero skipped count, so it fails here), or the first FAIL in the order __asan_init, sanitizer report (the first line holding
 # AddressSanitizer or "runtime error:"), summary (the last summary line; none prints ''). Returns 1 after the FAIL. g4_judge_san_unit is the pattern.
 gx_judge_san_unit() {
-	local f=$1 line sum
+	local f=$1 line sum n
 	if ! kc_asan_count_ok "$f" kc_p4_tests; then
 		echo "${GX_TAG} san [FAIL: san no __asan_init in kc_p4_tests]"
 		return 1
@@ -814,7 +817,8 @@ gx_judge_san_unit() {
 		return 1
 	fi
 	sum=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped$' "$f" | tail -n 1)
-	if ! printf '%s\n' "$sum" | grep -Eq '^[1-9][0-9]* passed, 0 failed, 0 skipped$'; then
+	n=$(printf '%s\n' "$sum" | grep -cE '^[1-9][0-9]* passed, 0 failed, 0 skipped$')   # a count read to the end, never grep -q (Changes 79)
+	if ! [ "${n:-0}" -gt 0 ]; then
 		echo "${GX_TAG} san [FAIL: san unit summary '$sum']"
 		return 1
 	fi
