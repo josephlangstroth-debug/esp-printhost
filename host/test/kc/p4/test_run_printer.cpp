@@ -4,7 +4,8 @@
 // std::exception and so stops the remaining handlers as the list comprehension of send_event does), whatever the end, also after a failed connect;
 // an exception out of the reactor propagates without the epilogue (Changes 20, 101); end_kind() is the end that meta.json writes. The config mode
 // stays plan 2's (no epilogue, result config_done). Every test runs the Reactor through Printer::run() on RuFixture with the rows of this file, except
-// the last: a construction hook that throws must not leave the chelper tape slot pointing at the caller's Recorders (Changes 125).
+// the last two: a construction hook that throws must not leave the chelper tape slot pointing at the caller's Recorders (Changes 125), nor the connect
+// callback's timer in the caller's Reactor.
 #include "../kctest.h"
 #include "run_testenv.h"
 #include <ph/kc/chelper.h>
@@ -194,3 +195,24 @@ KC_TEST(p4run_printer_hook_throw_clears_tape_slot) {
     CHECK(left == nullptr);                   // ~Printer never runs for a constructor that throws: the constructor itself must clear the slot
 }   // final review (printer.cpp:48): a slot left pointing at a Recorders that the caller destroys is a use after free in the next facade call of the
     // process (the next test of kc_p4_tests, a later run of a long-lived host)
+
+KC_TEST(p4run_printer_hook_throw_unregisters_connect_timer) {
+    TestHostEnv env;
+    ph::kc::VirtualClock clock{0.0};
+    ph::kc::Feed feed{0.0, {}, ph::kc::kNever};
+    ph::kc::VirtualPoller poller{clock, &feed, 7};
+    ph::kc::Reactor reactor{clock, poller};
+    const ph::kc::TimerPtr mine = reactor.register_timer([](double) { return ph::kc::kNever; });   // the caller's own timer, which must stay
+    ph::kc::Recorders rec;
+    ph::kc::FactoryTable table;
+    ph::kc::register_core_factories(table);
+    table.add_construction_hook("ru_throw", 30, throwing_hook);
+    auto loaded = load_text(env, "");
+    const std::string what = ru_what_of([&] { ph::kc::Printer p(reactor, env, table, rec, ph::kc::StartArgs(), loaded); });
+    std::vector<ph::kc::TimerPtr> left;
+    reactor.for_each_timer([&left](const ph::kc::TimerPtr& t, bool) { left.push_back(t); });
+    reactor.finalize();
+    KC_CHECK_EQ(what, std::string("hook"));
+    KC_CHECK_EQ(left.size(), (size_t)1);      // no timer of the Printer is left: its connect callback (klippy.py:32) captured the dead Printer and rec_
+    CHECK(!left.empty() && left.front() == mine);
+}   // final review residual (printer.cpp:57): a later run() of the caller's Reactor would fire that callback into the destroyed Printer (use after free)

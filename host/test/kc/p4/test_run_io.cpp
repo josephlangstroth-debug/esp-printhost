@@ -49,11 +49,12 @@ KC_TEST(p4run_io_shutdown_requests_error_exit) { RuFixture a(true); a.printer->s
 // gcode.py:412-415: `data = str(os.read(self.fd, 4096).decode())` raises UnicodeDecodeError, which is logged, and _process_data returns: the whole read is
 // lost while partial_input and pending_commands keep what they held. Each sequence below is one that CPython's strict UTF-8 decoder rejects (a lone
 // continuation byte, the overlong forms C0/C1 E0 80-9F F0 80-8F, the surrogates ED A0-BF, the code points above U+10FFFF F4 90+ F5-FF, a missing
-// continuation byte, a sequence cut short by the next character).
+// continuation byte, a sequence cut short by the next character, and a second byte just outside 80-BF after the leads E1, EC, F1 and F3, which pins
+// the 80-BF range of the E1-EC and F1-F3 rows at both ends).
 KC_TEST(p4run_io_invalid_utf8_read_is_dropped_whole) {
     const char* const bad[] = {"\x80", "\xbf", "\xc0\xaf", "\xc1\xbf", "\xc3\x28", "\xe0\x80\xaf", "\xe0\x9f\xbf", "\xe2\x28\xa1", "\xe2\x82", "\xed\xa0\x80",
                                "\xed\xbf\xbf", "\xf0\x80\x80\x80", "\xf0\x8f\xbf\xbf", "\xf0\x9f\x98", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xf8\x88\x80\x80\x80",
-                               "\xfe", "\xff"};
+                               "\xfe", "\xff", "\xe1\x7f\x80", "\xec\xc0\x80", "\xf1\x7f\x80\x80", "\xf3\xc0\x80\x80"};
     for (const char* b : bad) {
         RuFixture fx(true);
         int n = 0;
@@ -72,15 +73,16 @@ KC_TEST(p4run_io_invalid_utf8_read_is_dropped_whole) {
     }
 }
 
-// The well-formed sequences at the edges of each row of Unicode Table 3-7 (U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000, U+10FFFF) and
-// two everyday characters decode, so the read is kept and the line reaches its handler byte for byte.
+// Well-formed sequences from every row of Unicode Table 3-7 (U+007F, U+0080, U+07FF, U+0800, U+1000, U+CFFF, U+D7FF, U+E000, U+FFFF, U+10000, U+40000,
+// U+FFFFF, U+10FFFF) and three everyday characters (the euro sign is E2 82 AC) decode, so the read is kept and the line reaches its handler byte for
+// byte. The leads E1, EC, E2 and F1, F3 pin the E1-EC and F1-F3 branches of py_utf8_decodes: without either branch the whole read would be dropped.
 KC_TEST(p4run_io_valid_utf8_passes_unchanged) {
     RuFixture fx(true);
     std::vector<std::string> seen;
     fx.cmd("T_RAW", [&seen](ph::gc::GCodeCommand& c) { seen.push_back(c.commandline()); return ph::gc::Step::done(); });
     fx.ready();
-    const std::string line = std::string("T_RAW ; \x7f \xc2\x80 \xdf\xbf \xe0\xa0\x80 \xed\x9f\xbf \xee\x80\x80 \xef\xbf\xbf \xf0\x90\x80\x80 \xf4\x8f\xbf\xbf W") +
-                             "\xc3\xbc" + "rfel 20" + "\xc2\xb0" + "C";
+    const std::string line = std::string("T_RAW ; \x7f \xc2\x80 \xdf\xbf \xe0\xa0\x80 \xe1\x80\x80 \xec\xbf\xbf \xed\x9f\xbf \xee\x80\x80 \xef\xbf\xbf ") +
+                             "\xf0\x90\x80\x80 \xf1\x80\x80\x80 \xf3\xbf\xbf\xbf \xf4\x8f\xbf\xbf W" + "\xc3\xbc" + "rfel 20" + "\xc2\xb0" + "C 5" + "\xe2\x82\xac";
     fx.queue(line + "\nT_RAW\n");
     fx.io().process_data(1.0);
     KC_CHECK_EQ(seen, (std::vector<std::string>{line, "T_RAW"}));
