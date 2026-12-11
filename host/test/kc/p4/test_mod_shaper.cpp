@@ -5,6 +5,7 @@
 #include "../kctest.h"
 #include "mod_testenv.h"
 #include "../../../src/kc/motion/input_shaper_impl.h"
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -15,6 +16,14 @@ using namespace ph::kc;
 KC_TEST(p4mod_shaper_report_text) {   // :83-86 with the defaults mzv, 0.0, 0.1 (F2 10)
   MdFixture f(kMdMcu + "[input_shaper]\n"); auto is = md_load<InputShaper>(f, "input_shaper");
   KC_CHECK_EQ(is->shapers()[0].params().report_text(), std::string("shaper_type_x:mzv shaper_freq_x:0.000 damping_ratio_x:0.100000")); KC_CHECK_EQ(is->shapers()[1].params().report_text(), std::string("shaper_type_y:mzv shaper_freq_y:0.000 damping_ratio_y:0.100000"));
+}
+
+KC_TEST(p4mod_shaper_report_nan_prints_nan) {   // :24-36, 44-48 (final review): DAMPING_RATIO_X=-nan passes minval and maxval (the comparisons are false) and CPython's %.6f and %.3f print every NaN as "nan", the sign bit included (C prints "-nan"); the frequency field is set directly (a NaN frequency stops at the plan 5 shell before a report)
+  MdFixture f(kMdMcu + "[input_shaper]\n"); auto is = md_load<InputShaper>(f, "input_shaper");
+  AxisInputShaper& x = is->shapers()[0]; auto g = md_command("SET_INPUT_SHAPER DAMPING_RATIO_X=-nan"); x.update(g); CHECK(std::signbit(x.params().damping_ratio));
+  KC_CHECK_EQ(x.params().report_text(), std::string("shaper_type_x:mzv shaper_freq_x:0.000 damping_ratio_x:nan"));
+  InputShaperParams p = is->shapers()[1].params(); p.shaper_freq = -std::nan(""); p.damping_ratio = -std::nan("");
+  KC_CHECK_EQ(p.report_text(), std::string("shaper_type_y:mzv shaper_freq_y:nan damping_ratio_y:nan"));
 }
 
 KC_TEST(p4mod_shaper_update_reads_and_lowercases) {   // :24-36: SHAPER_TYPE wins over SHAPER_TYPE_X, the type is stored lower-case

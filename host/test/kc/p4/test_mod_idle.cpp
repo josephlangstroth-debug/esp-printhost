@@ -84,6 +84,13 @@ KC_TEST(p4mod_idle_cmd_set_timeout_text) {   // :107-110: the %.2f text, the fie
   KC_CHECK_EQ(md_run(f, "SET_IDLE_TIMEOUT TIMEOUT=0.005").out, (std::vector<std::string>{"// idle_timeout: Timeout set to 0.01 s"}));   // %.2f of the exact binary value
 }
 
+KC_TEST(p4mod_idle_cmd_set_timeout_nan_prints_nan) {   // :107-110 (final review): a NaN passes above=0. (the comparison is false) and CPython's %.2f prints every NaN as "nan", the sign bit of "-nan" included; C prints "-nan"
+  MdFixture f(kMdMcu + "[idle_timeout]\n"); md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
+  MdReply neg = md_run(f, "SET_IDLE_TIMEOUT TIMEOUT=-nan"); KC_CHECK_EQ(neg.error, std::string()); KC_CHECK_EQ(neg.out, (std::vector<std::string>{"// idle_timeout: Timeout set to nan s"}));
+  CHECK(std::isnan(idle->idle_timeout())); CHECK(std::signbit(idle->idle_timeout()));   // the field keeps the value as read
+  MdReply pos = md_run(f, "SET_IDLE_TIMEOUT TIMEOUT=nan"); KC_CHECK_EQ(pos.out, (std::vector<std::string>{"// idle_timeout: Timeout set to nan s"}));
+}
+
 KC_TEST(p4mod_idle_cmd_set_timeout_bound) {   // above=0.; the default 600 is the config default (:25)
   MdFixture f(kMdMcu + "[idle_timeout]\n"); md_toolhead(f); auto idle = md_load<IdleTimeout>(f, "idle_timeout"); idle->handle_ready();
   MdReply r = md_run(f, "SET_IDLE_TIMEOUT TIMEOUT=0"); KC_CHECK_EQ(r.error, std::string("Error on 'SET_IDLE_TIMEOUT TIMEOUT=0': TIMEOUT must be above 0.0")); KC_CHECK_BITS_EQ(idle->idle_timeout(), 600.0);

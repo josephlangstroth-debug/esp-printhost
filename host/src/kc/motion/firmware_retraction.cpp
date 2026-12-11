@@ -5,6 +5,7 @@
 #include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -16,11 +17,16 @@ namespace {
 constexpr const char* kSetRetractionHelp = "Set firmware retraction parameters";       // K/extras/firmware_retraction.py:33
 constexpr const char* kGetRetractionHelp = "Report firmware retraction paramters";     // :46 (Klipper's spelling)
 
-// Python's `fmt % args` for the formats of this file (`%.5f` is snprintf's), sized by a first snprintf so that no value is cut
+// the value snprintf gets for one argument of py_format: CPython's %-formatting prints every NaN as "nan" whatever its sign bit, C prints a sign-bit NaN
+// as "-nan" (glibc), so a NaN loses its sign bit first (a NaN passes every minval check, so "-nan" typed by the user reaches these texts); an int is as given
+double py_pct_arg(double v) { return std::isnan(v) ? std::fabs(v) : v; }
+int py_pct_arg(int v) { return v; }
+
+// Python's `fmt % args` for the formats of this file (`%.5f` is snprintf's, with py_pct_arg's NaN), sized by a first snprintf so that no value is cut
 template <class... Args> std::string py_format(const char* fmt, Args... args) {
-    const int n = std::snprintf(nullptr, 0, fmt, args...);
+    const int n = std::snprintf(nullptr, 0, fmt, py_pct_arg(args)...);
     std::string out(static_cast<size_t>(n) + 1, '\0');
-    std::snprintf(&out[0], out.size(), fmt, args...);
+    std::snprintf(&out[0], out.size(), fmt, py_pct_arg(args)...);
     out.resize(static_cast<size_t>(n));
     return out;
 }

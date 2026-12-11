@@ -12,6 +12,7 @@
 #include <ph/kc/errors.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/status.h>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -81,6 +82,17 @@ KC_TEST(p4mod_retract_percent_d_truncates) {   // :58: 33.3 * 60 = 1997.99999999
   MdFixture f(kMdMcu + kMdRetraction); auto fr = md_load<FirmwareRetraction>(f, "firmware_retraction");
   std::vector<std::string> ran; bool fail_g1 = false; md_retract_recorders(f, ran, fail_g1);
   md_run(f, "SET_RETRACTION RETRACT_LENGTH=0.123456789 RETRACT_SPEED=33.3"); md_run(f, "G10"); KC_CHECK_EQ(ran[2], std::string("G1 E-0.12346 F1997"));
+}
+
+KC_TEST(p4mod_retract_nan_prints_nan) {   // :47-51, 58-60, 68-70 (final review): a NaN passes minval (the comparison is false) and CPython's %.5f prints every NaN as "nan", the sign bit of "-nan" included (C prints "-nan"): GET_RETRACTION and the G1 lines of the G10 and G11 scripts
+  MdFixture f(kMdMcu + kMdRetraction); auto fr = md_load<FirmwareRetraction>(f, "firmware_retraction");
+  std::vector<std::string> ran; bool fail_g1 = false; md_retract_recorders(f, ran, fail_g1);
+  KC_CHECK_EQ(md_run(f, "SET_RETRACTION RETRACT_LENGTH=-nan UNRETRACT_EXTRA_LENGTH=-nan").error, std::string()); CHECK(std::signbit(fr->retract_length()));
+  MdReply got = md_run(f, "GET_RETRACTION"); KC_CHECK_EQ(got.out, (std::vector<std::string>{"// RETRACT_LENGTH=nan RETRACT_SPEED=35.00000 UNRETRACT_EXTRA_LENGTH=nan UNRETRACT_SPEED=25.00000"}));
+  md_run(f, "G10"); md_run(f, "G11"); KC_CHECK_EQ(ran, (std::vector<std::string>{"SAVE_GCODE_STATE NAME=_retract_state", "G91", "G1 E-nan F2100", "RESTORE_GCODE_STATE NAME=_retract_state",
+                                                                    "SAVE_GCODE_STATE NAME=_retract_state", "G91", "G1 Enan F1500", "RESTORE_GCODE_STATE NAME=_retract_state"}));
+  KC_CHECK_EQ(md_run(f, "SET_RETRACTION RETRACT_SPEED=-nan UNRETRACT_SPEED=-nan").error, std::string());   // the speeds' INT bound passes a NaN too (no G10 after this: %d of a NaN speed is Python's ValueError)
+  MdReply speeds = md_run(f, "GET_RETRACTION"); KC_CHECK_EQ(speeds.out, (std::vector<std::string>{"// RETRACT_LENGTH=nan RETRACT_SPEED=nan UNRETRACT_EXTRA_LENGTH=nan UNRETRACT_SPEED=nan"}));
 }
 
 KC_TEST(p4mod_retract_is_retracted_only_on_success) {   // :55-61: an inner error leaves the flag clear, is echoed once by the nested frame (one event) and reaches the caller

@@ -9,6 +9,7 @@
 #include <ph/kc/pynum.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/gcode_macro.h>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -120,7 +121,8 @@ void IdleTimeout::cmd_SET_IDLE_TIMEOUT(ph::gc::GCodeCommand& gcmd) {
     const double timeout = gcmd.get_float_or("TIMEOUT", idle_timeout_, {}, {}, 0.);
     idle_timeout_ = timeout;
     char buf[400];   // the longest %.2f of a double (309 integer digits) fits
-    std::snprintf(buf, sizeof buf, "idle_timeout: Timeout set to %.2f s", timeout);
+    // CPython's %.2f prints every NaN as "nan"; C prints a sign-bit NaN ("-nan" passes above=0.) as "-nan", so the sign bit of a NaN is cleared first
+    std::snprintf(buf, sizeof buf, "idle_timeout: Timeout set to %.2f s", std::isnan(timeout) ? std::fabs(timeout) : timeout);
     gcmd.respond_info(buf);
     if (state_ == "Ready") {
         const double checktime = printer_.reactor().monotonic() + timeout;
