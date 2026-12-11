@@ -2764,6 +2764,22 @@ gxw "ckpt kc_run exit" "g5 ckpt [FAIL: kc_run exit 4: ToolHead._flush_handler: m
 gxw "ckpt end" "g5 ckpt [FAIL: m21 ended error_exit, expected eof_restart]" gx_judge_ckpt "$T/gx.ck.runerr" "$T/gx.ck.cmp"   # kc_run exit 0, compare equal: the end alone fails
 gxw "ckpt pass line" "$GXKR
 g5 ckpt [FAIL: ckpt pass line is kc_cmp: PASS channels=m,t classes=C,S]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.pass"   # refcls says C
+# plan 3 gate fix (the B.22 concern: the trap of Changes 79 in the verdict checks of the compare judges, with the fixture rule of Changes 118):
+# gx_judge_cmp_id and gx_judge_ckpt count the verdict line with grep -c, never test it with grep -q. Under the set -uo pipefail of kc_gate.sh,
+# `printf '%s\n' "$block" | grep -qxF "$verdict"` lets grep exit at the verdict while bash's builtin printf is still writing the block (one write() per
+# line for the first 128 bytes, then one per 128-byte chunk), so printf dies by SIGPIPE (141) and a passing compare reads "[FAIL: pass line is <the
+# verdict itself>]" (fs0899 of the B.22 G7 run: 275 bytes, the verdict in write 7 of 8, 1 judgement in about 3,100). Here the verdict is the FIRST
+# line of a block of 1.5 times twice the pipe capacity (16 pages): grep exits after one read of at most one pipe-full, and printf cannot put the rest
+# into the pipe before that, so the grep -q line fails every time (and a count reads the whole pipe).
+GXPP=$(( 32 * $(getconf PAGESIZE 2> /dev/null || echo 4096) ))   # twice the default pipe capacity: 128 KiB with 4 KiB pages
+printf -v GXBB "$GXCL\n%.0s" $(seq $(( GXPP / 64 )))   # the four channel lines of the m01 block (96 bytes) repeated: 1.5 times GXPP
+gxcb "$T/gx.cmp.big" fm0001 body="$GXCV"$'\n'"${GXBB%$'\n'}"
+gx_big_probe() { local out; out=$(gx_judge_cmp_id "$T/gx.cmp.big" fm0001 fz); echo "rc=$? out=$out"; }   # inside $( ) as gx_judge_fzcmp calls it
+gxw "cmp verdict on top of a long block" "rc=0 out=" gx_big_probe
+printf -v GXBB 'kc_cmp t tape 212/212 [ok]\nkc_cmp m C 21/21 [ok]\n%.0s' $(seq $(( GXPP / 32 )))   # 49 bytes repeated: 1.5 times GXPP
+gxcb "$T/gx.ck.big" m21 refcls=C kcmp=- body='kc_cmp: PASS channels=m,t classes=C'$'\n'"${GXBB%$'\n'}"
+gxw "ckpt verdict on top of a long block" "$GXKR
+g5 ckpt: m21 tape and M classes equal [ok]" gx_judge_ckpt "$T/gx.ck.run" "$T/gx.ck.big"
 
 # plan 3 gate track G.6 (contract 8.2 row 6, 4.6, 8.4; Changes 59): the run judge gx_judge_run of stage 6 over canned g5_run.sh output (the last
 # stdout lines of kc_run as 4.6 gives them); one fixture per FAIL row, the KC_IDS rows are G.1's (gx_ids).
