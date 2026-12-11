@@ -66,7 +66,7 @@ Mode: **trig mode**. NU.7 to NU.12 run; NU.6 (the fallback-mode task) is skipped
 
 ## Frozen interfaces (HO-N)
 
-`host/include/ph/kc/pynum.h` and `kc_libm.h` are those of HO-0 (T0.7 declared every name); this track changed neither.
+`host/include/ph/kc/pynum.h` and `kc_libm.h` declare what HO-0 declared (T0.7 declared every name); this track changed no declaration. The one edit is a comment of `pynum.h` at the plan 3 final review: the heading comment of the plan 3 block called the five functions `std::logic_error` stubs and now names where each is defined. `kc_libm.h` is unchanged.
 
 | Name | Behaviour | Errors |
 |---|---|---|
@@ -153,8 +153,8 @@ GATE G1: PASS
 
 ## Deviations
 
-- `pynum.h` and `kc_libm.h` are unchanged: T0.7 declared every name.
-- Files beyond contract 3.5's list, each given to `num` by a contract entry: `host/test/kc/p1/p1util.h` (dispatch entries, entry 51; the `VariantPair`/`group_variants` helper, entry 123), `host/src/kc/pynum/kc_glibc_compat.h` and `libm_trig_glue.c` (51), `host/tools/kc_num/glibc_sites.sh` (51), `host/test/kc/vectors/num/recorded_fixture_ext.jsonl` (51), `host/third_party/klipper_libm/COPYING.LIB`, the directories `glibc/` and `glibc_fma/` (51), and `host/src/kc/pynum/glibc_stubs/` (122) with the stubs `fenv_private.h`, `libm-alias-double.h`, `libm-alias-finite.h`, `math-underflow.h`, `math_private.h`. Also changed: `host/tools/kc_num/numerics_sites.txt` (two rule cells, entry 143) and `host/third_party/klipper_libm/VENDORED.md` (the glibc section; not keyed).
+- `pynum.h` and `kc_libm.h` keep every declaration of HO-0: T0.7 declared every name. The plan 3 final review reworded one comment of `pynum.h` (the stub wording of the plan 3 block), no declaration.
+- Files beyond contract 3.5's list, each given to `num` by a contract entry: `host/test/kc/p1/p1util.h` (dispatch entries, entry 51; the `VariantPair`/`group_variants` helper, entry 123), `host/src/kc/pynum/kc_glibc_compat.h` and `libm_trig_glue.c` (51), `host/tools/kc_num/glibc_sites.sh` (51), `host/test/kc/vectors/num/recorded_fixture_ext.jsonl` (51), `host/third_party/klipper_libm/COPYING.LIB`, the directories `glibc/` and `glibc_fma/` (51), and `host/src/kc/pynum/glibc_stubs/` (122) with the stubs `fenv_private.h`, `libm-alias-double.h`, `libm-alias-finite.h`, `math-underflow.h`, `math_private.h`. Also changed: `host/tools/kc_num/numerics_sites.txt` (two rule cells, entry 143) and `host/third_party/klipper_libm/VENDORED.md` (the glibc sections and, at the plan 3 final review, the musl part's account of `COPYRIGHT`, which NU.8 changed, and of `MANIFEST.sha256`; not keyed).
 - The fourth argument of `g1_recorded_compare` (NU.12): optional; every three-argument call and every `test_gate.sh` fixture behave as before.
 - The V2 addition of the acos input rule (contract Changes 52), above.
 - No per-file `-std`: the vendored sources build with the target's `-std=gnu99` (contract entry 124); the controller allowed none and none was needed. Their only per-file option is `-include` of `kc_glibc_compat.h` (NU.8).

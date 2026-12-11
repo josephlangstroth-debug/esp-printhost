@@ -10,7 +10,8 @@
 // draws x, then y = 0.5 + u*3.0 from the next draw. Plan 3 (num, NU.4): `degrees` and `radians` (variant none) draw one x per input and hash
 // py_degrees(x) and py_radians(x) (CPython's math.degrees(x) is x * (180.0 / math.pi), math.radians(x) is x * (math.pi / 180.0)). Plan 3 (num,
 // NU.9): `tan` and `acos` (variants fma and sse2) hash the raw kc_tan_<variant> and kc_acos_<variant> result; tan draws x = draw(dist), acos
-// draws x = acos_arg(dist), the acos input rule of NU.7 (contract Changes 52). The fma twins abort until NU.10 and NU.11 build them.
+// draws x = acos_arg(dist), the acos input rule of NU.7 (contract Changes 52). fma is the FMA twin of glibc's -mfma object (kc_tan_fma of
+// NU.10, kc_acos_fma of NU.11), sse2 the vendored glibc source built without fused operations (NU.8).
 //
 // V3 (recorded inputs): one output line per input line, the 16 lowercase hex digits of the result's bit pattern (same NaN and overflow rules,
 // pow3 overflows like pow2). log, exp and mathpow print the libm result of the chosen variant (fma, the default, is what glibc returns on an FMA CPU; sse2

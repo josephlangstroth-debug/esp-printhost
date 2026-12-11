@@ -1,17 +1,25 @@
-# klipper_libm: vendored musl libm (pow, exp, log, fma)
+# klipper_libm: vendored musl libm (pow, exp, log, fma) and glibc 2.39 tan and acos
 
 Source: musl libc, tag `v1.2.6`, `https://git.musl-libc.org/git/musl`, a shallow clone (`--depth 1`) made on the jogelab head node on
 2026-12-02 with the owner's approval. The pin check `git rev-parse HEAD` printed `9fa28ece75d8a2191de7c5bb53bed224c5947417`, equal to the
-commit that `git ls-remote --tags` gave for `refs/tags/v1.2.6` (a lightweight tag). `MANIFEST.sha256` holds the sha256 of every file and
-equals `sha256sum` of the same files in that clone. The algorithms of `pow`, `exp` and `log` are ARM Optimized Routines code (Copyright
-(c) 2018, Arm Limited, SPDX-License-Identifier: MIT, kept in the file headers).
+commit that `git ls-remote --tags` gave for `refs/tags/v1.2.6` (a lightweight tag). The algorithms of `pow`, `exp` and `log` are ARM
+Optimized Routines code (Copyright (c) 2018, Arm Limited, SPDX-License-Identifier: MIT, kept in the file headers).
+
+`MANIFEST.sha256` holds the sha256 of every file of this directory except itself and `VENDORED.md`, 35 lines (`sha256sum -c
+MANIFEST.sha256` in this directory checks them): the 19 musl files below, `COPYING.LIB` and the 12 files below `glibc/` (section "glibc
+2.39 files"), and the 3 files below `glibc_fma/` (section "glibc 2.39 FMA twins"). Of the 19 musl lines, 18 equal `sha256sum` of the same
+files in the clone. The `COPYRIGHT` line does not: plan 3 task NU.8 appended two lines to `COPYRIGHT` (see Patches), so its line holds
+the hash of the file as it is here, and the clone's `COPYRIGHT` hashes to
+`b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b`, the line that plan 1 wrote.
 
 ## Licence
 
-musl is distributed under the MIT licence (`COPYRIGHT`, the licence text of the musl source tree; individual files keep their own notices).
-`fma.c`, `libm.h` and the other files carry no licence comment of their own and are covered by the same licence.
+musl is distributed under the MIT licence (`COPYRIGHT`, the licence text of the musl source tree with the two lines of NU.8 appended, see
+Patches; individual files keep their own notices). `fma.c`, `libm.h` and the other musl files carry no licence comment of their own and
+are covered by the same licence. The files below `glibc/` and `glibc_fma/` are not musl's: they are LGPL-2.1-or-later (`COPYING.LIB`;
+sections "glibc 2.39 files" and "glibc 2.39 FMA twins").
 
-## What is vendored (19 files, all copied unchanged, paths as in the musl tree)
+## What is vendored (19 files, paths as in the musl tree; all copied unchanged except `COPYRIGHT`, see Patches)
 
 Found at execution time with the compiler, in noble (gcc, no `-I include`: musl's own headers need the generated `bits/alltypes.h`):
 `gcc -std=c99 -MM -MG -I src/internal -I arch/x86_64 -I arch/generic src/math/pow.c src/math/exp.c src/math/log.c src/math/fma.c` listed
@@ -27,7 +35,7 @@ Found at execution time with the compiler, in noble (gcc, no `-I include`: musl'
   `__math_oflow` and `__math_uflow`).
 - `src/internal/libm.h`, `arch/generic/fp_arch.h` (an empty file in musl: only the generic one is used, on every CPU, so that no
   per-architecture `TOINT_INTRINSICS` or `fp_barrier` is selected), `src/internal/atomic.h` (see the compat header below).
-- `COPYRIGHT`.
+- `COPYRIGHT` (musl's file with the two lines of NU.8 appended; see Patches).
 
 Not vendored: `arch/*/atomic_arch.h` (`atomic.h` would include the one of the build's architecture; see below), every other
 `src/math/*.c`, musl's `include/` (the build uses the host's `<math.h>`, `<stdint.h>`, `<float.h>`, `<endian.h>`).
@@ -54,7 +62,14 @@ and defines `a_clz_64` with `__builtin_clzll` while claiming the include guard o
 
 ## Patches
 
-None. The files are byte copies.
+None to the 18 source files: they are byte copies. `COPYRIGHT` is the one changed file: plan 3 task NU.8 (commit `e0b21fd`) appended an
+empty line and one line naming the LGPL part of the directory, `The files under glibc/ are from the GNU C Library 2.39 and are licensed
+under the GNU Lesser General Public License 2.1 or later (COPYING.LIB, VENDORED.md section "glibc 2.39 files").` (one line in the file).
+Its first 193 lines are musl's file byte for byte: `head -n -2 COPYRIGHT | sha256sum` prints the clone's
+`b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b`. The appended line names only `glibc/` because `glibc_fma/` came later
+(NU.10, NU.11): the three `glibc_fma/` files are LGPL-2.1-or-later too (their headers and section "glibc 2.39 FMA twins" say so), and
+musl's MIT licence covers the musl files only. `COPYRIGHT` and `MANIFEST.sha256` are keyed in `host/test/kc/refs.sha256` (a change makes
+the gates' manifest check report them `STALE`), so this section records the gap and `COPYRIGHT` keeps its NU.8 text.
 
 ## glibc 2.39 files
 
@@ -62,11 +77,12 @@ Source: the GNU C Library 2.39 release tarball `glibc-2.39.tar.xz` (18520988 byt
 `f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926`) and its signature `glibc-2.39.tar.xz.sig` (833 bytes, sha256
 `2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5`), fetched from the GNU ftp site with the owner's approval on 2026-12-09
 and extracted on the cluster at `GS` = `/shared/home/hpc/ratos-esp/kc/work/glibc-src/glibc-2.39` (plan 3 task NU.5, contract entry 146).
-Task NU.8 copied the files below from `GS` with `rsync`, paths as in the glibc tree below `glibc/`; `MANIFEST.sha256` equals `sha256sum`
-of the same files in `GS`.
+Task NU.8 copied the files below and `COPYING.LIB` from `GS` with `rsync`, paths as in the glibc tree below `glibc/`; the 13 lines of
+`MANIFEST.sha256` for them (the 12 files and `COPYING.LIB`) equal `sha256sum` of the same files in `GS` (checked again on the cluster at
+the plan 3 final review).
 
-Licence: byte copies, LGPL-2.1-or-later (`COPYING.LIB`, the licence text of the glibc tree), the files keep their headers. The rest of
-this directory stays MIT (musl, above).
+Licence: byte copies, LGPL-2.1-or-later (`COPYING.LIB`, the licence text of the glibc tree), the files keep their headers. `glibc_fma/`
+(below) holds modified copies of three of them under the same licence; the rest of this directory, the musl files, stays MIT (above).
 
 What is vendored (12 files and `COPYING.LIB`), found with
 `gcc -MM -MG -std=gnu99 -I sysdeps/ieee754/dbl-64 -I sysdeps/ieee754 -I sysdeps/x86_64/fpu -I sysdeps/generic -I include -I . sysdeps/ieee754/dbl-64/s_tan.c sysdeps/ieee754/dbl-64/e_asin.c sysdeps/ieee754/dbl-64/branred.c`
@@ -106,7 +122,8 @@ includes the dbl-64 source, compiled with `-mfma -mavx2` (`multiarch/Makefile`),
 multiply-add of the vendored musl `fma.c`) marked `/* site <function> <n> */` (n counts the sites of the function in source order), every
 other operation, branch and constant is the glibc text, and the file is compiled like the SSE2 sources above (never `-mfma`, contract 3.6
 and 4.15). Each modified file keeps its licence header (LGPL-2.1-or-later, `COPYING.LIB`) with one added line
-`modified: contraction sites written as kc_fma`.
+`modified: contraction sites written as kc_fma`. No upstream file has their bytes: their three `MANIFEST.sha256` lines are the hashes of
+the files as committed by NU.10 and NU.11.
 
 The sites are found with `host/tools/kc_num/glibc_sites.sh <name>` in noble (gcc 13.3): it compiles glibc's own multiarch file from `GS`
 with `-g -O2 -frounding-math -mfma -mavx2` and lists each `vf(n)?m(add|sub)` instruction with its source line (glibc's other build flags
