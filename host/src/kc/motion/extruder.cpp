@@ -189,7 +189,7 @@ PrinterExtruder::PrinterExtruder(Printer& printer, Config& config, int extruder_
     const mcalc::ExtruderBase base = mcalc::extruder_base(nozzle_diameter_, filament_diameter);
     filament_area_ = base.filament_area;
     const double max_cross_section = read_float(config, "max_extrude_cross_section", base.def_cross_section, {}, {}, PyNum::real(0.));
-    max_extrude_ratio_ = max_cross_section / filament_area_;
+    max_extrude_ratio_ = pynum::py_div(max_cross_section, filament_area_);   // :153 (the quotient of :150 raised first when filament_area is 0.0)
     std::shared_ptr<ToolHeadImpl> toolhead = printer.lookup_as<ToolHeadImpl>("toolhead");
     const std::pair<double, double> limits = toolhead->get_max_velocity();
     max_e_velocity_ = read_float(config, "max_extrude_only_velocity", limits.first * base.def_extrude_ratio, {}, {}, PyNum::real(0.));
