@@ -4,7 +4,7 @@ Written by Task RU.12 on branch `s4-run` (tasks RU.1 to RU.11 reviewed and commi
 
 ## Merge readiness (contract 2.1 last paragraph, 8.4)
 
-The verdicts below were taken on the clean committed tree `63cd55a9975f3c28e400ae1cbf5b5b7c718c37ce` (the RU.11 commit). This note is the only later commit, and it is docs only.
+The verdicts below were taken on the clean committed tree `63cd55a9975f3c28e400ae1cbf5b5b7c718c37ce` (the RU.11 commit). At RU.12 this note was the only later commit, and it is docs only. The counts of this table are RU.12's; the counts at HEAD, after the final-review fixes, are under Tests and Measured numbers.
 
 | Check | Command (shorthands of the track context) | Result |
 |---|---|---|
@@ -37,11 +37,11 @@ old compile-commands: 280 kc commands [ok]
 
 The compile-commands count is 280, against 270 at the end of Task 0: the ten new test files `host/test/kc/p4/test_run_*.cpp`.
 
-What this branch cannot show (8.4): `g5 unit p4run: 69 passed, 0 failed, 0 skipped [ok]`, `needs HO-A` and `needs HO-B` first appear on the merged tree. No end-to-end `kc_run --mode run` verdict exists here: the tape and M classes of `m21` are the controller's HO-A run (`KG G5 --only 4,5` on the merged tree: `g5 ckpt: m21 ran, end=eof_restart, t=<n> rows [ok]` and `g5 ckpt: m21 tape and M classes equal [ok]`). The A-set merge evidence of overview row 5 (the detached worktree at the marker sha, `KG G5 --only 10,11` and the `s2-p4-run-aset` job) is the controller's.
+What this branch cannot show (8.4): `g5 unit p4run: 76 passed, 0 failed, 0 skipped [ok]`, `needs HO-A` and `needs HO-B` first appear on the merged tree. No end-to-end `kc_run --mode run` verdict exists here: the tape and M classes of `m21` are the controller's HO-A run (`KG G5 --only 4,5` on the merged tree: `g5 ckpt: m21 ran, end=eof_restart, t=<n> rows [ok]` and `g5 ckpt: m21 tape and M classes equal [ok]`). The A-set merge evidence of overview row 5 (the detached worktree at the marker sha, `KG G5 --only 10,11` and the `s2-p4-run-aset` job) is the controller's.
 
 ## Tests
 
-69 `p4run_` tests in ten files, per task: RU.1 `test_run_args.cpp` 4, RU.2 `test_run_cli.cpp` 5, RU.3 `test_run_gcode.cpp` 8, RU.4 `test_run_loop.cpp` 9, RU.5 `test_run_errors.cpp` 11, RU.6 `test_run_restart.cpp` 3, RU.7 `test_run_io.cpp` 7, RU.8 `test_run_printer.cpp` 6, RU.9 `test_run_feed.cpp` 8, RU.10 `test_run_scenario.cpp` 8 (4 + 5 + 8 + 9 + 11 + 3 + 7 + 6 + 8 + 8 = 69, Changes 90). Every name holds `p4run_` once, at position 0. Under ASan and UBSan all 69 pass with no sanitizer line (job 9743). RU.11 adds no unit test: its evidence is the `s2-p4-run-cli` job (four usage first lines) and G4.
+76 `p4run_` tests in ten files at HEAD (counted with `grep -c 'KC_TEST(p4run_'`; 76 listed names in job 11059), by the task that created each file: RU.1 `test_run_args.cpp` 4, RU.2 `test_run_cli.cpp` 5, RU.3 `test_run_gcode.cpp` 9, RU.4 `test_run_loop.cpp` 9, RU.5 `test_run_errors.cpp` 11, RU.6 `test_run_restart.cpp` 3, RU.7 `test_run_io.cpp` 9, RU.8 `test_run_printer.cpp` 8, RU.9 `test_run_feed.cpp` 10, RU.10 `test_run_scenario.cpp` 8 (4 + 5 + 9 + 9 + 11 + 3 + 9 + 8 + 10 + 8 = 76). RU.12 counted 69 (Changes 90); the final-review fixes added 7 (`test_run_gcode.cpp` 1, `test_run_io.cpp` 2, `test_run_printer.cpp` 2, `test_run_feed.cpp` 2). Every name holds `p4run_` once, at position 0. Under ASan and UBSan all 76 pass with no sanitizer line (job 11060; RU.12's 69 in job 9743). RU.11 adds no unit test: its evidence is the `s2-p4-run-cli` job (four usage first lines) and G4.
 
 ## Frozen interfaces as built
 
@@ -141,8 +141,8 @@ The count for `test_core_start.cpp` equals contract 3.8's estimate of 3. No line
 
 ## Measured numbers
 
-- `kc_p4_tests`: 71 names (`p4t0_` 2, `p4run_` 69), all pass (job 9740); `kc_p3_tests`: 337, all pass (job 9740, and the core groups after RU.3 to RU.10: `core_` 76, `core_start_` 15, `core_run_` 6).
-- Sanitizer build: `asan-init kc_p4_tests 1`, 69 of 69 `p4run_` pass (job 9743).
+- `kc_p4_tests` at HEAD (the merged plan 3): 542 names, of them `p4run_` 76 and `p4t0_` 2, all pass (job 11059); at RU.12 it held 71 names (`p4t0_` 2, `p4run_` 69), all pass (job 9740). `kc_p3_tests`: 337, all pass (job 9740, again in job 11059, and the core groups after RU.3 to RU.10: `core_` 76, `core_start_` 15, `core_run_` 6).
+- Sanitizer build: `asan-init kc_p4_tests 1`, 76 of 76 `p4run_` pass (job 11060); at RU.12, 69 of 69 (job 9743).
 - `kc_check_paths: ok (10 checks, 1 stubs)` before every commit of the track; the RTTI literal stays 14.
 - G5 `--branch` on `63cd55a`: the 14 `paths` and `old` lines above, `old compile-commands: 280 kc commands`.
 - G4 `--only 4,5,6` on `63cd55a`: `g4 compare: 74 of 74 scenarios equal [ok]` (RU.11 step 4 and again here), so `--mode config` is byte-identical after the move to `parse_cli` and `run_front`.
@@ -179,6 +179,13 @@ The count for `test_core_start.cpp` equals contract 3.8's estimate of 3. No line
 3. **The tape slot when a construction hook throws (printer.cpp).** The constructor body after the install runs in a `try`; its `catch (...)` clears the slot (when this constructor installed it) and destroys the registry back to front, the order of `~Printer`, then rethrows. The slot stays installed while the hooks run (none of today's hooks reaches the facade). Test `p4run_printer_hook_throw_clears_tape_slot`.
 
 Evidence: the five behaviour tests RED on the pre-fix tree (job 10965, `beelink`; the guard `p4run_io_valid_utf8_passes_unchanged` green there too); GREEN (job 10967, `jogewindows`): `./kc_p4_tests p4run_` `75 passed, 0 failed, 0 skipped` with 75 listed `p4run_` names, the whole `kc_p4_tests` `541 passed, 0 failed, 0 skipped` (541 listed), `kc_p3_tests` `337 passed, 0 failed, 0 skipped`; sanitizers (job 10970, `-DKC_SANITIZE=ON`): `asan-init 1`, `p4run_` `75 passed, 0 failed, 0 skipped`, 0 `AddressSanitizer` or `runtime error:` lines. The NaN-sign sweep of the run files found two real formats, both outside the recorded channels: `g17` (`%.17g`) of `meta.json` (`virtual_end`, `ready_to_feed`; the gate compares `virtual_end` numerically) and the `kc_run` stdout summary line; no change.
+
+## Final-review fixes (2026-12-11)
+
+The fix commits on `s4-run` after the sync commit `b92cdd4` (`git log --oneline b92cdd4..HEAD`), one line each:
+
+- `ec83dbe` (final-review wave): fixes 1 to 3 above. The feed read drops a read that is not well-formed UTF-8, because Klipper's `decode()` raises there and the read is lost. The M112 builtin throws the plan 4 shell, because `cmd_M112` calls `invoke_shutdown`. The constructor clears the tape slot when a hook throws, because the slot would otherwise point at a destroyed `Recorders`.
+- `9208ca9` (residual wave): when a construction hook throws, the constructor's `catch` unregisters the connect callback's timer from the caller's Reactor (no E row), because its lambda captures the dead Printer and `rec_` and a later `run()` of that Reactor would use them after free. `Reactor::register_callback` returns only the Completion, so the constructor reads the timer with `for_each_timer` right after the call (`register_timer` appends). The UTF-8 tests now also use the leads E1, EC, E2 and F1, F3, with an out-of-range second byte after E1, EC, F1 and F3, because before this either branch of `py_utf8_decodes` could be deleted with every test still green. Tests: `p4run_printer_hook_throw_unregisters_connect_timer` was RED on the pre-fix `printer.cpp` (job 11057, `2 != 1` timers left) and is GREEN in job 11059. On scratch copies in job 11057, deleting either branch fails `p4run_io_valid_utf8_passes_unchanged`, and a second-byte range of 7F-C0 in either branch fails `p4run_io_invalid_utf8_read_is_dropped_whole`.
 
 ## Open items
 
