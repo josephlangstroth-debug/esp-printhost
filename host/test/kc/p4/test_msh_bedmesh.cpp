@@ -122,7 +122,7 @@ KC_TEST(p4msh_calibrate_start_probe_guard_and_automatic_branch) {   // :903-913:
   MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto& m = bm->bmc().probe_mgr(); m.set_finalize({});
   KC_CHECK_EQ(ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE")); }), std::string("ProbeManager.start_probe: no finalize callback"));
   m.set_finalize([](const std::vector<double>&, const Matrix&) {}); const std::string w = ms_what_of([&] { m.start_probe(ms_command("BED_MESH_CALIBRATE METHOD=Rapid_Scan")); });
-  CHECK(w == "ProbePointsHelper.set_finalize_callback: plan 3" || w == "ProbePointsHelper.start_probe: plan 3" || w == "ProbePointsHelper._manual_probe_start: plan 4");   // a T0.7 stub of probe_points.cpp before HO-C; after it hom's start_probe takes the manual branch (no probe object, probe.py:441-447); never "RapidScanHelper.perform_rapid_scan: plan 4"
+  KC_CHECK_EQ(w, std::string("ProbePointsHelper._manual_probe_start: plan 4"));   // hom's start_probe (HO-C) takes the manual branch (no probe object, probe.py:441-447); never "RapidScanHelper.perform_rapid_scan: plan 4"
 }
 KC_TEST(p4msh_calibrate_adaptive_rectangular_texts) {   // :475-583 by hand: polygon 40..60, margin 0.0, original 20..180, 5x5: size (20.0, 20.0), ratio (0.125, 0.125), ceil(5 * 0.125) = 1 -> 3
   MsRig r(ms_cfg()); auto bm = r.bed_mesh(); auto ex = r.exclude(); ms_run(r.f, "EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[[40,40],[60,40],[60,60],[40,60]]"); std::vector<std::string> t; CHECK(bm->bmc().set_adaptive_mesh(ms_command("BED_MESH_CALIBRATE ADAPTIVE=1", &t)));
