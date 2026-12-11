@@ -78,6 +78,7 @@ old ctest 100% tests passed [ok]
   ... (the old floors, each [ok]: ph_tests 35839, gcode_rt_tests 8750, ratos_diff 936, gcode_rt_diff 106, cfg_tests 34169, ctest total 9, skipped 0, nm ph::kc none)
 old compile-commands: 364 kc commands [ok]
 GATE G7: PASS (partial: g7 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod p4mcu p4sta p4hom)
+```
 
 ## Frozen interfaces
 
