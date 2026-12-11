@@ -99,7 +99,7 @@ Objects of the 14 of a bare run (contract 4.2, Changes 66) that this track deliv
 
 Retired (plan 2 shells, both plan 4 texts): `heaters.cpp:99` `PrinterHeaters.turn_off_all_heaters` (ST.2) and `statistics.cpp:22` `PrinterSysStats._disconnect` (ST.5), with the plan 2 pin `test_io_heaters.cpp:61` (contract 3.8, Changes 46). The declaration-rule defaults of contract 4.11 that this track overrides with real bodies: `Heater.get_status`, `Heater.can_extrude`, `Heater.set_temp`, `PrinterHeaters.turn_off_all_heaters` (the interface default, plan 3), `PrinterHeaters.get_status`, `WebHooks.get_status`, `PrinterSysStats.get_status`; the defaults stay in the `units/*.h` headers for the plan 2 doubles.
 
-Renumbered from plan 3 to plan 4 (ST.7): `tmc2209.cpp:27` `TMCVirtualPinHelper.setup_pin` and `screws_tilt_adjust.cpp:38` (the `register_command` call; the `shell_handler` literal is on `:39`) `ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE`.
+Renumbered from plan 3 to plan 4 (ST.7): `tmc2209.cpp:27` `TMCVirtualPinHelper.setup_pin` and `screws_tilt_adjust.cpp:41` (the `register_command` call; the `shell_handler` literal is on `:42`; lines as of the final review fix) `ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE`.
 
 New plan 4 shells: `GCodeMacro.get_status` (`gcode_macro.cpp:55`, ST.6) and the non-empty branch of `GCodeTemplate.run_gcode_from_command` (`gcode_macro_module.cpp:18`, ST.6 and ST.8; the same text as the T0.7 `TextTemplate` default). No plan 3 site is left in this track's source files.
 
@@ -126,6 +126,12 @@ New plan 4 shells: `GCodeMacro.get_status` (`gcode_macro.cpp:55`, ST.6) and the 
 - G4 `--only 4,5,6,11` on `41c2a00`: 74 of 74 equal, old floors exact, `old compile-commands: 286 kc commands`.
 - G5 `--branch` on `41c2a00`: the 14 `paths` and `old` lines above; `GATE G5: PASS (partial: inputs, build, unit, pi, ckpt, run, compare, fuzz, sanitizers)`.
 - The three ST.9 unit jobs and the sanitizer job rebuilt nothing (`ninja: nothing to do`): their build directories were already current with the sources of `41c2a00`; the counts match the listed names of that tree.
+
+## Final review fixes (plan 3)
+
+- **`Heater::set_temp`'s range error is never cut** (finding D-run minor `heater.cpp:87`). The text was formatted into a fixed `char[256]`, so a long `%.1f` (1e300 prints 303 characters, the text 352) lost its tail where Python's `%` has no limit. The body (only the body: the interface of contract 4.11 is frozen) sizes the text with a first `snprintf`. Test `p4sta_heaters_set_temp_range_error_text_is_never_cut` (the literal equals CPython 3.13's `'%.1f' % 1e300`, checked on the cluster head node).
+- **A NaN prints `nan` in the sta texts** (the final review's NaN-sign rule). CPython's `%`-formatting prints every NaN as `nan`; glibc's `printf` prints a sign-bit NaN as `-nan`, and `-nan` passes every minval/maxval/above check. Two sites changed, each clearing the sign bit of a NaN before `snprintf`: `heater.cpp` `set_temp` (`min_temp: -nan` or `max_temp: -nan` reach the range error text; `degrees` itself is never NaN there) and `stubs/screws_tilt_adjust.cpp` `default_screw_name` (`screwN: -nan,...`: the default `screwN_name` lands in the access tracker, so in configfile's settings). Tests `p4sta_heaters_set_temp_range_error_nan_bound_prints_nan` and `p4sta_shells_screws_default_name_nan_prints_nan`. Swept with no real format: `heaters.cpp`, `heater.h`, `heaters.h`, `webhooks.cpp`, `statistics.cpp` (its status reals go through wrt's encoder), `tuning_tower.cpp`, `gcode_macro_module.cpp`, `gcode_macro.cpp` (`std::to_string` of two `size_t` counts only), `tmc2209.cpp`, the four `units/` headers, `webhooks_obj.h`, `gcode_macro_obj.h`.
+- RED job 10971 (the three tests fail on the cut text and on `-nan`), GREEN job 10973: `p4sta_` 27 of 27, `kc_p4_tests` 538 of 538, `kc_p3_tests` 337 (the plan 2 screws pins unchanged). `p4sta_` is now 27 tests: `test_sta_heaters.cpp` 9, `test_sta_shells.cpp` 4.
 
 ## Open items
 

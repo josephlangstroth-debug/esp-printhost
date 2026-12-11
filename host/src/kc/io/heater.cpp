@@ -2,8 +2,10 @@
 // K/extras/heaters.py Heater, ControlBangBang and ControlPID; see heater.h.
 #include "heater.h"
 
+#include <cmath>
 #include <cstdio>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 #include "ph/cfg/modules.h"
@@ -80,11 +82,17 @@ void HeaterUnit::set_smoothed_and_pwm(double smoothed_temp, double last_pwm_valu
     last_pwm_value_ = last_pwm_value;
 }
 
-// heaters.py:104-110: `degrees and (...)`, so 0. skips the range check; the raise (105-108) is printer.command_error
+// heaters.py:104-110: `degrees and (...)`, so 0. skips the range check; the raise (105-108) is printer.command_error. Python's %-format has no length
+// limit (%.1f of 1e300 is 303 characters), so a first snprintf sizes the text; CPython's %.1f prints every NaN as "nan", C prints a sign-bit NaN as
+// "-nan", so the sign bit of a NaN is cleared first ("-nan" passes min_temp's minval and max_temp's above: the comparisons are false)
 void HeaterUnit::set_temp(double degrees) {
     if (degrees != 0. && (degrees < min_temp_ || degrees > max_temp_)) {
-        char text[256];
-        std::snprintf(text, sizeof text, "Requested temperature (%.1f) out of range (%.1f:%.1f)", degrees, min_temp_, max_temp_);
+        const auto unsigned_nan = [](double v) { return std::isnan(v) ? std::fabs(v) : v; };
+        const double shown = unsigned_nan(degrees), lo = unsigned_nan(min_temp_), hi = unsigned_nan(max_temp_);
+        const int n = std::snprintf(nullptr, 0, "Requested temperature (%.1f) out of range (%.1f:%.1f)", shown, lo, hi);
+        std::string text(static_cast<size_t>(n) + 1, '\0');
+        std::snprintf(&text[0], text.size(), "Requested temperature (%.1f) out of range (%.1f:%.1f)", shown, lo, hi);
+        text.resize(static_cast<size_t>(n));
         throw CommandError(text);
     }
     target_temp_ = degrees;
