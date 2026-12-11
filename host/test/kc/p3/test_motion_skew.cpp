@@ -178,7 +178,7 @@ KC_TEST(motion_skew_connect_installs_transform) {   // K/extras/skew_correction.
   CHECK(skew->next_transform() == &fake);
   // calc_unskew (:54-58) with all three factors at 0.: the position of the next transform
   CHECK(skew->get_position() == (std::vector<double>{10., 20., 30., 40.}));
-  KC_CHECK_EQ(what_of([&] { skew->move({1., 2., 3., 4.}, 5.); }), std::string("PrinterSkew.move: plan 3"));
+  KC_CHECK_EQ(what_of([&] { skew->move({1., 2., 3., 4.}, 5.); }), std::string());
   // the second connect: force=True, so no ConfigError (the skew is now its own next transform: get_position is not called again)
   KC_CHECK_EQ(what_of([&] { skew->handle_connect(); }), std::string());
 }
