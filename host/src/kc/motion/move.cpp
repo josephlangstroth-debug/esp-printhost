@@ -62,13 +62,16 @@ void Move::limit_speed(double speed, double new_accel) {
 // K/toolhead.py:59-60
 void Move::limit_next_junction_speed(double speed) { next_junction_v2 = pynum::py_min(next_junction_v2, pynum::py_pow2(speed)); }
 
-// K/toolhead.py:61-64: Python's text has no length limit, so it is sized by a first snprintf and written into a string of that length (no fixed buffer)
+// K/toolhead.py:61-64: Python's text has no length limit, so it is sized by a first snprintf and written into a string of that length (no fixed buffer).
+// Python's "%.3f" prints "nan" for every NaN while C prints a sign-bit NaN as "-nan", so each NaN is formatted with its sign bit cleared (end_pos keeps its bits).
 CommandError Move::move_error(const char* msg) const {
     static constexpr const char* kFmt = "%s: %.3f %.3f %.3f [%.3f]";
-    const int n = std::snprintf(nullptr, 0, kFmt, msg, end_pos[0], end_pos[1], end_pos[2], end_pos[3]);
+    double ep[4];
+    for (size_t i = 0; i < 4; i++) ep[i] = std::isnan(end_pos[i]) ? std::fabs(end_pos[i]) : end_pos[i];
+    const int n = std::snprintf(nullptr, 0, kFmt, msg, ep[0], ep[1], ep[2], ep[3]);
     if (n < 0) throw KcError("Move.move_error: snprintf failed");
     std::string m(static_cast<size_t>(n), '\0');
-    std::snprintf(m.data(), m.size() + 1, kFmt, msg, end_pos[0], end_pos[1], end_pos[2], end_pos[3]);
+    std::snprintf(m.data(), m.size() + 1, kFmt, msg, ep[0], ep[1], ep[2], ep[3]);
     return CommandError(m);
 }
 
