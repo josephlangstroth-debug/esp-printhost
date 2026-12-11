@@ -54,7 +54,6 @@ KC_TEST(mcu_digital_out_lines) {
         CHECK(sent_equals(m, {body[0], body[1], "finalize_config crc=" + std::to_string(crc_of(body))}));
         KC_CHECK_EQ(m.alloc_command_queue(), 2u);   // the default queue is 0 and the pin's own queue is 1
         KC_CHECK_EQ(m.create_oid(), 1);
-        KC_CHECK_EQ(pin_thrown([&] { d.set_digital(0., 1); }), std::string("not ported: MCU_digital_out.set_digital: plan 4"));
         CHECK(&d.get_mcu() == &m);
     }
     {   // [m01] line 2: an inverted pin has start = shutdown = 1

@@ -42,7 +42,10 @@ void CommandWrapper::send(const std::vector<CmdValue>& data, uint64_t minclock, 
     msg.req_clock = reqclock;
     std::string err;
     if (!CommandEncoder(mcu_->dictionary()).encode(*def_, data, msg.bytes, &err)) throw mcu_error(*mcu_, err);
-    mcu_->sink().send(msg);
+    // the values hooks.py records for this send (its MessageFormat.encode capture): the encode has checked one value per parameter
+    msg.py_ints.reserve(def_->params.size());
+    for (size_t k = 0; k < def_->params.size(); k++) msg.py_ints.push_back(data[k].k == CmdValue::K::Int ? data[k].i : 0);
+    mcu_->raw_send(msg);
 }
 
 void CommandWrapper::send_wait_ack(const std::vector<CmdValue>&, uint64_t, uint64_t) {

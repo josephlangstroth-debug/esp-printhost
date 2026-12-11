@@ -90,7 +90,24 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
         std::string err;
         emergency_stop_.reset(); reset_.reset(); config_reset_.reset();   // they point into the dictionary that load_json is about to replace
         if (!dict_.load_json(file->second, &err)) throw ProtocolError("mcu '" + name_ + "': Error during identify: " + err);
-        sync_->connect_file(*sink_, get_constant_float("CLOCK_FREQ"), printer_.reactor().monotonic());
+        // The tape rows of serialhdl.connect_file and ClockSync.connect_file (contract 4.5, D23; TAPE/m01 rows 39-40): the descriptor is 11 + 3 * k for the
+        // k-th sink of the recorders (the identify handlers run in construction order), the clock estimate the values the sink took
+        chan::TapeLog& tape = printer_.recorders().tape;
+        using Arg = chan::TapeLog::Arg;
+        if (tape.enabled()) {
+            const auto& mcus = printer_.recorders().mcus;
+            size_t k = 0;
+            while (k < mcus.size() && mcus[k].sink.get() != sink_) k++;
+            tape.call_new("serialqueue_alloc", {Arg::i(11 + 3 * static_cast<int64_t>(k)), Arg::ch('f'), Arg::i(0)}, "serialqueue", sink_queue_->raw());
+        }
+        sq_live_ = true;   // SerialReader.connect_file: serialqueue_alloc after process_identify (serialhdl.py:201-204)
+        const double freq = get_constant_float("CLOCK_FREQ");
+        sync_->connect_file(*sink_, freq, printer_.reactor().monotonic());
+        if (tape.enabled()) {
+            const RecordingSink::ClockEst* e = sink_->clock_est();
+            tape.call("serialqueue_set_clock_est", {Arg::h("serialqueue", sink_queue_->raw()), Arg::d(e->est_freq), Arg::d(e->conv_time), Arg::u(e->conv_clock),
+                                                    Arg::u(e->last_clock)});
+        }
         // mcu.py:799-826: the reserved pins in the dictionary's key order, the clock and sums base, the lookups
         ph::cfg::PinResolver& resolver = printer_.pins().get_pin_resolver(name_);
         static const std::string reserve_prefix = "RESERVE_PINS_";
@@ -112,6 +129,8 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
                 throw NotPortedError(lbl::MCUFirmwareRestartBridge, 5);
             });
         }
+        // mcu.py:821-823: _get_status_info is filled only here, so an identify that fails earlier leaves get_status empty
+        status_ready_ = true;
     });
     printer_.register_event_handler("klippy:connect", lbl::MCUConnect, [this](const EventArgs&) {
         // MCU._connect in file mode. _send_get_config (mcu.py:717-722) looks up both formats of the query and, in file mode, answers
@@ -133,7 +152,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
                 }
                 throw ProtocolError("mcu '" + name_ + "': " + err);
             }
-            sink_->send(msg);   // cq 0, min_clock = req_clock = notify_id = 0, from_python
+            raw_send(msg);   // cq 0, min_clock = req_clock = notify_id = 0, from_python
         };
         // MCU._send_config(None)
         auto send_config = [this, &send_line] {
@@ -170,9 +189,7 @@ McuModel::McuModel(Printer& printer, Config& config, std::shared_ptr<ClockFile> 
     printer_.register_event_handler("klippy:shutdown", lbl::MCUShutdown, [](const EventArgs&) {
         throw NotPortedError(lbl::MCUShutdown, 4);
     });
-    printer_.register_event_handler("klippy:disconnect", lbl::MCUDisconnect, [](const EventArgs&) {
-        throw NotPortedError(lbl::MCUDisconnect, 4);
-    });
+    printer_.register_event_handler("klippy:disconnect", lbl::MCUDisconnect, [this](const EventArgs&) { handle_disconnect(); });
     printer_.register_event_handler("klippy:ready", lbl::MCUReady, [](const EventArgs&) {});   // a file-mode _ready returns at once
 }
 
@@ -288,13 +305,45 @@ std::shared_ptr<PinObject> McuModel::setup_pin(const std::string& pin_type, KcPi
 
 // ---- plan 3 (contract 4.12; mcu): NotPortedError stubs of T0.7 ----
 
-// mcu.py:1001-1002
-StatusVal McuModel::get_status(double) { throw NotPortedError("MCU.get_status", 3); }
+// mcu.py:1001-1002: dict(_get_status_info), empty until _mcu_identify fills it (mcu.py:602, 821-823): the version, the build versions and the
+// constants of the dictionary, each constant an Int or a Str in dictionary order (msgproto.get_constants)
+StatusVal McuModel::get_status(double) {
+    StatusVal out = StatusVal::dict();
+    if (!status_ready_) return out;
+    out.set("mcu_version", StatusVal::str(dict_.version()));
+    out.set("mcu_build_versions", StatusVal::str(dict_.build_versions()));
+    StatusVal constants = StatusVal::dict();
+    for (const DictConstant& c : dict_.typed_constants())
+        constants.set(c.name, c.is_int ? StatusVal::integer(c.int_value) : StatusVal::str(c.str_value));
+    out.set("mcu_constants", std::move(constants));
+    return out;
+}
 
-// serialhdl.SerialReader.send
-void McuModel::raw_send(McuMsg&) { throw NotPortedError("SerialReader.send", 3); }
+// serialhdl.SerialReader.send (serialhdl.py:256-258): the tape row serialqueue_send with the clocks the call was given (before the clamp) and notify_id,
+// then the sink. The only two callers are CommandWrapper::send and the config and init lines of the connect handler (contract 4.5).
+void McuModel::raw_send(McuMsg& msg) {
+    chan::TapeLog& tape = printer_.recorders().tape;
+    if (tape.enabled()) {
+        using Arg = chan::TapeLog::Arg;
+        tape.call("serialqueue_send", {Arg::h("serialqueue", sink_queue_->raw()), Arg::h("command_queue", raw_queues_.at(msg.cq)),
+                                       Arg::bytes(msg.bytes.data(), msg.bytes.size()), Arg::i(static_cast<int64_t>(msg.bytes.size())), Arg::u(msg.min_clock),
+                                       Arg::u(msg.req_clock), Arg::u(msg.notify_id)});
+    }
+    sink_->send(msg);
+}
 
-// mcu.py:905-907 (private; the klippy:disconnect handler once mcu registers it)
-void McuModel::handle_disconnect() { throw NotPortedError("MCU._disconnect", 3); }
+// mcu.py:905-907 (private; the klippy:disconnect handler): _serial.disconnect() acts only while the serialqueue exists (serialhdl.py:208-216) and leaves it
+// None, then _steppersync = None, so flush_moves returns at once (mcu.py:966-967). While the serialqueue exists the tape gets the event DRAIN and then the
+// row serialqueue_exit (hooks.py install_drain; TAPE/m01 rows 180-181), before the reset, as SerialReader.disconnect runs before _steppersync = None.
+void McuModel::handle_disconnect() {
+    chan::TapeLog& tape = printer_.recorders().tape;
+    if (sq_live_ && tape.enabled()) {
+        using Arg = chan::TapeLog::Arg;
+        tape.event("DRAIN");
+        tape.call("serialqueue_exit", {Arg::h("serialqueue", sink_queue_->raw())});
+    }
+    sq_live_ = false;
+    steppersync_.reset();
+}
 
 }  // namespace ph::kc
