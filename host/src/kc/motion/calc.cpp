@@ -49,7 +49,7 @@ ExtruderBase extruder_base(double nozzle, double filament) {
     ExtruderBase b;
     b.filament_area = 3.141592653589793 * pynum::py_pow2(filament * .5);
     b.def_cross_section = 4. * pynum::py_pow2(nozzle);
-    b.def_extrude_ratio = b.def_cross_section / b.filament_area;
+    b.def_extrude_ratio = pynum::py_div(b.def_cross_section, b.filament_area);   // K/kinematics/extruder.py:150: ZeroDivisionError when filament_area underflows to 0.0
     return b;
 }
 

@@ -4,7 +4,7 @@
 // walk of pa_range_integrate steps back past the trapq head sentinel; plan 1's kTrapqPad puts zeros there. The test drives that call sequence on the facade Trapq
 // without a Move, asserts the preconditions of the walk and the zeroed pad, then checks that the generated steps are finite and end at the commanded 5 mm.
 // ME.7 (K/kinematics/extruder.py:204-230): PrinterExtruder.check_move on real Moves (the minimum-temp error, the extrude-only limits and the two
-// extrusion errors of m26). ME.8 (:231-235, 287-303): PrinterExtruder.calc_junction and the four overrides of DummyExtruder.
+// extrusion errors of m26), and the construction's ZeroDivisionError of :150 when filament_area underflows to 0.0 (final review residual). ME.8 (:231-235, 287-303): PrinterExtruder.calc_junction and the four overrides of DummyExtruder.
 // ME.9 (:236-250): PrinterExtruder.move queues the trapq_append of TAPE/m05 row 115 and TAPE/m04 row 114 on the extruder trapq.
 #include "../kctest.h"
 #include "mve_testenv.h"
@@ -71,6 +71,23 @@ KC_TEST(p4mve_extruder_check_move_error_texts_m26) {   // F2 5.1: the two-line t
   MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
   Move l(*f.th(), {0, 0, 0, 0}, {0, 0, 0, 100}, 5.0); KC_CHECK_EQ(me_chk(*ex, l), std::string("Extrude only move too long (100.000mm vs 50.000mm)\nSee the 'max_extrude_only_distance' config option for details"));
   Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (0.722mm^2 vs 0.640mm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
+
+KC_TEST(p4mve_extruder_check_move_nan_prints_unsigned) {   // :219-230: filament_diameter inf passes minval and makes filament_area inf (math.pi * inf ** 2) and max_extrude_ratio 0.0, so the
+  // text's max_extrude_ratio * filament_area is 0.0 * inf, a NaN (x86's default NaN has its sign bit set); Python's "%.3f" prints every NaN as 'nan'
+  const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: 5.57\nmicrosteps: 64\nnozzle_diameter: 0.4\n"
+                          "filament_diameter: inf\nmax_extrude_only_velocity: 120\nmax_extrude_only_accel: 800\n";
+  MeFixture f(kMeBody + ext, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
+  Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (infmm^2 vs nanmm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
+
+KC_TEST(p4mve_extruder_filament_area_underflow_zero_division) {   // :145-150: nozzle_diameter and filament_diameter 1e-163 pass above=0. and minval, but (1e-163 * .5)**2 and 1e-163**2 underflow
+  // to 0.0, so def_max_cross_section / filament_area is 0.0 / 0.0: Python's ZeroDivisionError at the extruder's construction (before max_extrude_cross_section is read), never a NaN ratio.
+  // max_extrude_cross_section 0 fails above=0. at :151-152 if :150 did not raise first, so the text pins the quotient of :150 (calc.cpp), not the one of :153 (extruder.cpp), which cannot be reached
+  const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: 5.57\nmicrosteps: 64\n"
+                          "nozzle_diameter: 1e-163\nfilament_diameter: 1e-163\nmax_extrude_cross_section: 0\n";
+  KC_CHECK_EQ(me_what_of([&] { MeFixture z(kMeBody + ext, true); }), std::string("float division by zero"));
+  MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;   // a normal config is unchanged: the recorded values of F2a 4.10
+  KC_CHECK_BITS_EQ(ex->filament_area(), 2.405281875404685); KC_CHECK_BITS_EQ(ex->max_extrude_ratio(), 0.2660810803691443); KC_CHECK_BITS_EQ(ex->max_e_velocity(), 53.21621607382886);
+  KC_CHECK_BITS_EQ(ex->max_e_accel(), 798.2432411074329); }
 
 KC_TEST(p4mve_extruder_check_move_below_min_temp) {   // :206-209: tested before any geometry
   MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;
