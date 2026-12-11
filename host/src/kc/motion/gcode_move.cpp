@@ -10,6 +10,8 @@
 #include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <map>
@@ -27,8 +29,10 @@ constexpr const char* kSaveGcodeStateHelp = "Save G-Code coordinate state";     
 constexpr const char* kRestoreGcodeStateHelp = "Restore a previously saved G-Code state";        // :221
 constexpr const char* kGetPositionHelp = "Return information on the current location of the toolhead";   // :243-244
 
-// "%.<precision>f" % v (two passes of snprintf: the length, then the text)
+// "%.<precision>f" % v (two passes of snprintf: the length, then the text). Python prints every NaN as "nan" whatever its sign bit, C prints "-nan" for a NaN
+// with the sign bit set (a "-nan" parameter, or x86's default NaN), so the sign bit of a NaN is cleared first; inf and -inf print alike in both
 std::string fixed(double v, int precision) {
+    if (std::isnan(v)) v = std::fabs(v);
     const int n = std::snprintf(nullptr, 0, "%.*f", precision, v);
     std::string s(static_cast<size_t>(n) + 1, '\0');
     std::snprintf(&s[0], s.size(), "%.*f", precision, v);
@@ -166,16 +170,18 @@ MoveTransform* GCodeMoveImpl::set_move_transform(MoveTransform* transform, bool 
     return old_transform;
 }
 
-// K/extras/gcode_move.py:89-92: last_position - base_position per axis (zip), then the e axis divided by extrude_factor
+// K/extras/gcode_move.py:89-92: last_position - base_position per axis (zip), then the e axis divided by extrude_factor. The divisions by a stored factor go
+// through py_div: above=0. does not keep a factor above 0 (M221 divides S by 100 and M220 by 6000, so a denormal S stores 0.0), and Python raises
+// ZeroDivisionError there (an internal error of the command)
 std::vector<double> GCodeMoveImpl::get_gcode_position() const {
     std::vector<double> p;
     for (size_t i = 0; i < last_position_.size() && i < base_position_.size(); i++) p.push_back(last_position_[i] - base_position_[i]);
-    p.at(3) /= extrude_factor_;
+    p.at(3) = pynum::py_div(p.at(3), extrude_factor_);
     return p;
 }
 
-// K/extras/gcode_move.py:93-94
-double GCodeMoveImpl::get_gcode_speed() const { return speed_ / speed_factor_; }
+// K/extras/gcode_move.py:93-94 (py_div: see get_gcode_position)
+double GCodeMoveImpl::get_gcode_speed() const { return pynum::py_div(speed_, speed_factor_); }
 
 // K/extras/gcode_move.py:95-96
 double GCodeMoveImpl::get_gcode_speed_override() const { return speed_factor_ * 60.; }
@@ -293,12 +299,13 @@ void GCodeMoveImpl::cmd_M220(ph::gc::GCodeCommand& gcmd) {
     speed_factor_ = value;
 }
 
-// K/extras/gcode_move.py:182-188: the E base is moved so that the gcode E position stays, then the new factor is stored
+// K/extras/gcode_move.py:182-188: the E base is moved so that the gcode E position stays, then the new factor is stored (the division by the old factor
+// goes through py_div, see get_gcode_position; nothing is assigned before it)
 void GCodeMoveImpl::cmd_M221(ph::gc::GCodeCommand& gcmd) {
     // Set extrude factor override percentage
     const double new_extrude_factor = gcmd.get_float_or("S", 100., {}, {}, 0.) / 100.;
     const double last_e_pos = last_position_.at(3);
-    const double e_value = (last_e_pos - base_position_.at(3)) / extrude_factor_;
+    const double e_value = pynum::py_div(last_e_pos - base_position_.at(3), extrude_factor_);
     base_position_.at(3) = last_e_pos - e_value * new_extrude_factor;
     extrude_factor_ = new_extrude_factor;
 }
