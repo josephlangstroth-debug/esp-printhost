@@ -22,6 +22,11 @@ namespace {
     throw KcError(std::string("json: ") + reason + " (char " + std::to_string(pos) + ")");
 }
 
+// The nesting cap of loads and dumps: CPython's _json wraps each '[' and '{' in _Py_EnterRecursiveCall and raises RecursionError past its limit, which
+// gcode.py's bare except turns into 'Internal error on command'; the 33rd level here is a KcError (no CommandError) and takes the same path in gcode_loop.
+// Deviation (Changes 158): CPython 3.12 accepts depths 33 to about 9,990; kc stops at 32 (the cap of json_mini.cpp and chan_m.cpp) to bound the fiber stack.
+constexpr int kMaxNesting = 32;
+
 bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
 // UTF-8 of one code point; a lone surrogate (which a Python str can hold) is written as its three-byte form
@@ -43,7 +48,8 @@ void put_utf8(std::string& out, uint32_t cp) {
     }
 }
 
-// One recursive-descent parser over an index into the text (no depth limit). Whitespace between tokens is " \t\n\r" (IS_WHITESPACE of _json.c).
+// One recursive-descent parser over an index into the text, at most kMaxNesting arrays and objects deep. Whitespace between tokens is " \t\n\r"
+// (IS_WHITESPACE of _json.c).
 class Parser {
 public:
     explicit Parser(std::string_view s) : s_(s) {}
@@ -61,6 +67,17 @@ public:
 private:
     std::string_view s_;
     size_t i_ = 0;
+    int depth_ = 0;   // the arrays and objects open around the scan
+
+    // a '[' or '{' at i_ opens one more level; the 33rd is the cap's error (kMaxNesting)
+    void enter() {
+        if (depth_ == kMaxNesting) json_fail("maximum nesting depth exceeded", i_);
+        depth_++;
+    }
+    StatusVal leave(StatusVal v) {
+        depth_--;
+        return v;
+    }
 
     bool at(char c) const { return i_ < s_.size() && s_[i_] == c; }
     bool starts(std::string_view w) const { return s_.substr(i_, w.size()) == w; }
@@ -73,8 +90,8 @@ private:
         if (i_ >= s_.size()) json_fail("Expecting value", i_);
         switch (s_[i_]) {
         case '"': return StatusVal::str(string());
-        case '{': return object();
-        case '[': return array();
+        case '{': enter(); return leave(object());
+        case '[': enter(); return leave(array());
         case 'n': if (starts("null")) { i_ += 4; return StatusVal::none(); } break;
         case 't': if (starts("true")) { i_ += 4; return StatusVal::boolean(true); } break;
         case 'f': if (starts("false")) { i_ += 5; return StatusVal::boolean(false); } break;
@@ -236,7 +253,8 @@ private:
 };
 
 // json.dumps(obj) with every default (Lib/json/encoder.py; the C encoder of _json.c writes the same text): item separator ", ", key separator ": ",
-// ensure_ascii, no sort_keys, allow_nan. One recursive writer appends to one string.
+// ensure_ascii, no sort_keys, allow_nan. One recursive writer appends to one string, at most kMaxNesting lists and dicts deep (the C encoder's
+// _Py_EnterRecursiveCall; the 33rd level is a KcError, Changes 158).
 class Writer {
 public:
     std::string out;
@@ -249,6 +267,7 @@ public:
         case StatusVal::Kind::Float: real(v.as_real()); return;
         case StatusVal::Kind::Str: string(v.as_str()); return;
         case StatusVal::Kind::List: {   // a Coord is a List too: a tuple subclass is written as an array
+            enter();
             out += '[';
             bool first = true;
             for (const StatusVal& e : v.items()) {
@@ -257,9 +276,11 @@ public:
                 value(e);
             }
             out += ']';
+            depth_--;
             return;
         }
         case StatusVal::Kind::Dict: {   // insertion order
+            enter();
             out += '{';
             bool first = true;
             for (const auto& kv : v.entries()) {
@@ -270,12 +291,20 @@ public:
                 value(kv.second);
             }
             out += '}';
+            depth_--;
             return;
         }
         }
     }
 
 private:
+    int depth_ = 0;   // the lists and dicts open around the value being written
+
+    void enter() {
+        if (depth_ == kMaxNesting) throw KcError("json: maximum nesting depth exceeded");
+        depth_++;
+    }
+
     // json.encoder floatstr: NaN, Infinity, -Infinity for the non-finite values, the repr of the Python real (py_float_repr) for the others
     void real(double d) {
         if (std::isnan(d)) out += "NaN";
