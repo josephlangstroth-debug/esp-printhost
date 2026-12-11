@@ -8,7 +8,9 @@
 #include <ph/kc/configfile.h>
 #include <ph/kc/labels_motion.h>
 #include <ph/kc/status.h>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,6 +32,13 @@ KC_TEST(p4hom_cmd_probe_accuracy_statistics) {   // :140-157: z -5.25, -5.0, -4.
   KC_CHECK_EQ(std::string(hm_k(r).back()), std::string("// probe accuracy results: maximum -4.750000, minimum -5.250000, range 0.500000, average -5.000000, median -5.000000, standard deviation 0.204124"));   // wrapped: back() of a temporary
 }
 
+KC_TEST(p4hom_cmd_probe_accuracy_sign_bit_nan_prints_nan) {   // :113-121, 154-157: a typed -nan passes above=0. (NaN compares false) and reaches the header; a NaN z reaches every result; Python prints "nan" for every NaN, C "-nan" for a sign-bit one
+  HmProbeRig r; const double nn = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0); r.th->pos = {nn, nn, nn, 0.};
+  r.script.push_back({100., 100., nn, 0.}); hm_run(r, "PROBE_ACCURACY SAMPLES=1 SAMPLE_RETRACT_DIST=-nan PROBE_SPEED=-nan LIFT_SPEED=-nan"); const std::vector<std::string> k = hm_k(r);
+  KC_CHECK_EQ(k.front(), std::string("// PROBE_ACCURACY at X:nan Y:nan Z:nan (samples=1 retract=nan speed=nan lift_speed=nan)"));
+  KC_CHECK_EQ(k.back(), std::string("// probe accuracy results: maximum nan, minimum nan, range nan, average nan, median nan, standard deviation nan"));
+}
+
 KC_TEST(p4hom_cmd_probe_accuracy_samples_error) {   // F3 0.11 PR/f3e1: raised before any row and before any probe
   HmProbeRig r; r.th->pos = {100., 100., -5., 0.};
   KC_CHECK_EQ(hm_err(r, "PROBE_ACCURACY SAMPLES=0"), std::string("Error on 'PROBE_ACCURACY SAMPLES=0': SAMPLES must have minimum of 1")); KC_CHECK_EQ(hm_k(r).size(), (size_t)0); KC_CHECK_EQ(r.calls.size(), (size_t)0);
@@ -42,6 +51,15 @@ KC_TEST(p4hom_cmd_z_offset_apply_probe) {   // :159-173; F3 5.1 (PR/f3e5): offse
   gm->origin_z = 0.0; hm_run(r, "Z_OFFSET_APPLY_PROBE"); KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// Nothing to do: Z Offset is 0"})); CHECK(!cf->save_config_pending());
   gm->origin_z = 0.2; hm_run(r, "Z_OFFSET_APPLY_PROBE"); CHECK(cf->save_config_pending());   // z_offset 1.5 - 0.2 = 1.3
   KC_CHECK_EQ(std::string(hm_k(r).back()), std::string("// probe: z_offset: 1.300\n// The SAVE_CONFIG command will update the printer config file\n// with the above and restart the printer."));   // wrapped: back() of a temporary
+}
+
+KC_TEST(p4hom_cmd_z_offset_apply_probe_sign_bit_nan_prints_nan) {   // :166-173: SET_GCODE_OFFSET Z=-nan leaves a sign-bit NaN in homing_origin.z; offset == 0 is false, z_offset - offset is a NaN, and "%.3f" gives "nan" in the text and the pending value
+  HmProbeRig r; std::shared_ptr<HmGCodeMove> gm = std::make_shared<HmGCodeMove>(); r.f.printer->registry().set("gcode_move", gm);
+  std::shared_ptr<ConfigFileObject> cf = r.f.printer->lookup_as<ConfigFileObject>("configfile");
+  gm->origin_z = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0); hm_run(r, "Z_OFFSET_APPLY_PROBE");
+  KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe: z_offset: nan\n// The SAVE_CONFIG command will update the printer config file\n// with the above and restart the printer."}));
+  const StatusVal st = cf->get_status(0.0); const StatusVal* items = st.find("save_config_pending_items"); const StatusVal* sec = items ? items->find("probe") : nullptr;
+  const StatusVal* v = sec ? sec->find("z_offset") : nullptr; CHECK(v != nullptr); KC_CHECK_EQ(std::string(v ? v->as_str() : std::string()), std::string("nan"));
 }
 
 KC_TEST(p4hom_cmd_probe_calibrate_stays_a_plan_4_shell) {   // contract 7.1: needs the interactive ManualProbeHelper

@@ -8,6 +8,8 @@ The branch holds, besides its own commits, the HO-0 hand-off `cbbc7aa` (the fork
 
 The verdicts below were taken on the clean committed tree `eaf464c2b87a28f81d9c81618cdee3c37b9d7e35` (the H.14 commit). This note is the only later commit, and it is docs only.
 
+These are the H.15 run records, and they come before the final-review fixes (see "Final-review fixes (2026-12-11)" below). Their counts (`p4hom_` 69, `kc_p4_tests` 456 = 69 + 387) belong to that tree. The counts at HEAD are in "Tests" and "Measured numbers".
+
 | Check | Command (shorthands of the track context) | Result |
 |---|---|---|
 | Old executables and the group | H.15 Step 1, `JW JT --name s2-p4-hom-final` (job 10603, `jogewindows`) | `kc_t0_tests` `6 passed, 0 failed, 0 skipped`; `kc_p2_tests` `67 passed, ...`; `kc_p3_tests` `337 passed, ...` (the T0.1 floors of `kc-as-built-p4-base.md`); `kc_p4_tests` `456 passed, 0 failed, 0 skipped`; `./kc_p4_tests p4hom_` `69 passed, 0 failed, 0 skipped`; listed `p4hom_` names `69`; listed names that are not this track's `387` (the two `p4t0_` names and the tests of the tracks that HO-A, HO-M and HO-B put in the branch), so 456 = 69 + 387; no compiler warning in the build |
@@ -22,11 +24,11 @@ The verdicts below were taken on the clean committed tree `eaf464c2b87a28f81d9c8
 ### Counts against the brief
 
 - `kc_p1_tests`: the brief's form `<132 + p>` with p the `^pynum_` count assumed that plan 1 held no `pynum_` name and that only NU.1 and NU.2 (exchange X5) reached this branch. Neither holds: plan 1 already lists 17 `pynum_` names (the `py_*` arithmetic tests of `test_pynum.cpp` and its neighbours), and the sync `585e875` carried the whole `num` track (HO-N `c40a7f1` is in the history). The names added since `e9b1430` are, by `git grep` of `KC_TEST(` in `host/test/kc/p1` at `e9b1430` and at HEAD (131 and 151): `chelper_trapq_matches_raw_alloc` (T0.3), 17 `pynum_angle_*`, `pynum_isclose_*` and `pynum_trig_*` names (NU.1-NU.12) and 2 `numstream_*` names (NU.3, NU.4). 131 + 1 + 17 + 2 = 151, every listed name passes, and 151 is the count the controller measured independently at the mcu fix (Changes 156).
-- `kc_p4_tests`: 456 = 69 + 387 as the brief's form `<69 + t>` says.
+- `kc_p4_tests`: 456 = 69 + 387 as the brief's form `<69 + t>` says. This is on `eaf464c`, before the final-review fixes. At HEAD the merged plan 3 tree lists 539 = 73 + 466.
 
 ### Gate output
 
-`KG G6 --branch` on `eaf464c`, every line except the per-class `kc_cmp` lines of classes C, S, D and the channels t, s, e (all `[ok]`; 0 lines hold `[FAIL`):
+`KG G6 --branch` on `eaf464c` (the H.15 run, before the final-review fixes), every line except the per-class `kc_cmp` lines of classes C, S, D and the channels t, s, e (all `[ok]`; 0 lines hold `[FAIL`):
 
 ```
 g6 inputs: 74 scenarios [ok]
@@ -119,16 +121,16 @@ GATE G6: PASS (partial: g6 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod 
 
 ## Tests
 
-69 `p4hom_` tests in 14 files (the cumulative counts of the track context: H.1 3, H.2 4, H.3 3, H.4 3, H.5 5, H.6 6, H.7 3, H.8 5, H.9 3, H.10 5, H.11 8, H.12 6, H.13 9, H.14 6):
+73 `p4hom_` tests in 14 files at HEAD. That is the 69 of H.1 to H.14 (the cumulative counts of the track context: H.1 3, H.2 4, H.3 3, H.4 3, H.5 5, H.6 6, H.7 3, H.8 5, H.9 3, H.10 5, H.11 8, H.12 6, H.13 9, H.14 6) plus the 4 of the final-review fix `938fcc5`: 1 in `test_hom_run_probe.cpp`, 1 in `test_hom_cmd_probe.cpp` and 2 in `test_hom_cmd_accuracy.cpp`.
 
 - `test_hom_status.cpp` 3 (H.1): `query_endstops_status_empty_dict`, `manual_probe_status_keys_and_kinds`, `status_bodies_are_not_shells`.
 - `test_hom_probe_status.cpp` 4 (H.2): `probe_get_status_keys_and_values`, `probe_get_status_is_the_registry_provider`, `calc_probe_z_average_mean`, `calc_probe_z_average_median`.
 - `test_hom_query_endstops.cpp` 3 (H.3): `query_endstops_cmd_open_text_and_ints`, `query_endstops_cmd_triggered_text`, `query_endstops_m119_is_the_same_entry`.
 - `test_hom_probe_model.cpp` 3 (H.4): `probe_model_closed_forms`, `probe_model_noise_range_and_determinism`, `probe_model_vectors`.
 - `test_hom_probe_session.cpp` 5 (H.5): `probe_params_defaults_and_overrides`, `probe_params_error_texts`, `probe_session_state_machine`, `probe_session_command_error_event_ends_session`, `probe_printer_probe_delegates`.
-- `test_hom_run_probe.cpp` 6 (H.6): `run_probe_session_and_homed_checks`, `probe_single_sample_row_event_result`, `probe_samples_median_and_retract_moves`, `probe_samples_exceed_tolerance_and_retry`, `probe_timeout_hint_appended`, `run_probe_seam_replaces_run_probe`.
-- `test_hom_cmd_probe.cpp` 3 (H.7): `cmd_probe_result_row_and_last_z`, `cmd_probe_error_leaves_session_for_the_event`, `cmd_query_probe_text_state_and_print_time`.
-- `test_hom_cmd_accuracy.cpp` 5 (H.8): `cmd_probe_accuracy_header_results_and_retracts`, `cmd_probe_accuracy_statistics`, `cmd_probe_accuracy_samples_error`, `cmd_z_offset_apply_probe` (the HO-A test; closed after the HO-A sync), `cmd_probe_calibrate_stays_a_plan_4_shell`.
+- `test_hom_run_probe.cpp` 7 (H.6; `938fcc5`): `run_probe_session_and_homed_checks`, `probe_single_sample_row_event_result`, `probe_report_sign_bit_nan_prints_nan` (`938fcc5`), `probe_samples_median_and_retract_moves`, `probe_samples_exceed_tolerance_and_retry`, `probe_timeout_hint_appended`, `run_probe_seam_replaces_run_probe`.
+- `test_hom_cmd_probe.cpp` 4 (H.7; `938fcc5`): `cmd_probe_result_row_and_last_z`, `cmd_probe_sign_bit_nan_prints_nan` (`938fcc5`), `cmd_probe_error_leaves_session_for_the_event`, `cmd_query_probe_text_state_and_print_time`.
+- `test_hom_cmd_accuracy.cpp` 7 (H.8; `938fcc5`): `cmd_probe_accuracy_header_results_and_retracts`, `cmd_probe_accuracy_statistics`, `cmd_probe_accuracy_sign_bit_nan_prints_nan` (`938fcc5`), `cmd_probe_accuracy_samples_error`, `cmd_z_offset_apply_probe` (the HO-A test; closed after the HO-A sync), `cmd_z_offset_apply_probe_sign_bit_nan_prints_nan` (`938fcc5`), `cmd_probe_calibrate_stays_a_plan_4_shell`.
 - `test_hom_manual_probe.cpp` 3 (H.9): `verify_no_manual_probe_rows`, `verify_no_manual_probe_already_active`, `manual_probe_commands_are_plan_4_shells`.
 - `test_hom_probe_points.cpp` 5 (H.10): `probe_points_move_sequence_with_offsets`, `probe_points_no_offsets`, `probe_points_callback_gets_offsets_and_results`, `probe_points_retry_restarts_at_point_zero`, `probe_points_errors`.
 - `test_hom_homing.cpp` 8 (H.11): `home_axis_positions`, `plan_retract_values`, `calc_endstop_rate`, `multi_complete`, `homing_move_needs_a_toolhead`, `homing_move_endstop_list_and_no_movement`, `g28_guard_motor_off_and_rethrow`, `g28_guard_shutdown_text`.
@@ -136,7 +138,7 @@ GATE G6: PASS (partial: g6 unit needs p4run p4wrt p4mva p4mvk p4mve p4gcm p4mod 
 - `test_hom_g28.cpp` 9 (H.13): `g28_all_axes_six_moves`, `g28_axis_selection_and_homed_axes_progress`, `g28_axis_order_is_always_xyz` (Review Focus 5), `g28_max_endstop_and_zero_retract`, `g28_then_move_of_an_unhomed_axis`, `query_endstops_and_m119_after_homing`, `homing_move_error_texts_and_first_error_wins`, `home_rails_still_triggered_after_retract`, `home_rails_events_carry_homing_and_rails`.
 - `test_hom_probe_it.cpp` 6 (H.14): `probe_z_homing_counted_lines`, `probe_result_bits_status_and_k_rows`, `probe_accuracy_and_query_probe_rows`, `probe_error_chain_continues_to_the_end`, `probing_move_prior_to_movement`, `probing_move_shutdown_text`.
 
-Every name above is written without its `p4hom_` prefix; each holds the token once, at position 0. Every helper sits in an anonymous namespace (`hom_testenv.h`). Under ASan and UBSan all 69 pass (job 10606).
+Every name above is written without its `p4hom_` prefix; each holds the token once, at position 0. Every helper sits in an anonymous namespace (`hom_testenv.h`). Under ASan and UBSan all 69 of H.1 to H.14 passed (job 10606, before the final-review fixes). No sanitizer run is recorded for the 4 tests of `938fcc5`.
 
 ## Frozen interfaces as built
 
@@ -210,11 +212,14 @@ std::vector<double> probing_move(EndstopObject& mcu_probe, const std::vector<dou
 
 ## Measured numbers
 
+Steps 1 to 5 are the H.15 runs on `eaf464c`, and they come before the final-review fixes. The last bullet gives the counts at HEAD.
+
 - Step 1: `kc_t0_tests` 6, `kc_p2_tests` 67, `kc_p3_tests` 337, `kc_p4_tests` 456 (69 + 387), `p4hom_` 69 of 69 listed; `kc_p1_tests` 151 on `jogelab-vm`.
 - Step 2: `asan-init kc_p4_tests 1`, `p4hom_` 69 passed under ASan and UBSan.
 - Step 3: shell sites 6; `kc_check_paths: ok (10 checks, 1 stubs)`; plan 2 `motion_` 82, `misc_` 46.
 - Step 4: `KG G4 --only 4,5,6,11`: 74 of 74 scenarios equal on the config phase, the old floors exact (`ph_tests` 35839, `gcode_rt_tests` 8750, `ratos_diff` 936, `gcode_rt_diff` 106, `cfg_tests` 34169, `Total Tests: 9`), 354 kc compile commands.
 - Step 5, T-line counts per scenario (the `kc_cmp m T<n> <c>/<c> [ok]` lines of `KG G6 --branch`): `h01` T2 10, T5 10, T8 10; `h02` T2 30, T5 10, T8 20; `h03` T2 10, T5 10, T8 10; `h04` T2 5, T5 10; `h05` T2 10, T5 5, T8 10; `h06` T2 10; `h07` T1 30, T4 10, T7 10; `h08` T1 75, T4 10, T7 10; `h09` T1 15; `h10` T4 10, T7 10 (each `<c>/<c>`, core equal to reference). Run lines (`end`, `lines`, `s`, `t` rows): `h01` eof_restart 7/7/8499, `h02` eof_restart 8/8/16668, `h03` eof_restart 7/7/8514, `h04` eof_restart 3/3/2991, `h05` eof_restart 5/5/8385, `h06` error_exit 3/3/1655, `h07` eof_restart 20/20/9193, `h08` eof_restart 35/35/11163, `h09` eof_restart 10/10/7155, `h10` error_exit 6/6/3074.
+- At HEAD (the code of `938fcc5`, after the final-review fixes): `./kc_p4_tests --list` prints 539 names, 73 of them `p4hom_`, so 539 = 73 + 466 (job 11062, `s2-p4-hom-rw-1`, `jogewindows`). The fixer's job 10985 and the re-review's job 11039 printed `73 passed, 0 failed, 0 skipped` for `./kc_p4_tests p4hom_` and `539 passed, 0 failed, 0 skipped` for the whole `./kc_p4_tests`.
 
 ## Retired, renumbered and added shells
 
@@ -249,3 +254,10 @@ Counted with the brief's filter (`motion_shell_handler`, `motion_shell_event`, `
 ## Cluster jobs of H.15
 
 `s2-p4-hom-final` (job 10603, `jogewindows` 8/9000), `s2-p4-hom-final-p1` (job 10604, `jogelab-vm` 4/3000), `s2-p4-hom-san` (job 10606, `jogewindows` 8/9000), `s2-p4-hom-ut` (job 10607, `jogewindows`, `UP` motion_ and misc_), and the gate jobs of `KG G4 --only 4,5,6,11`, `KG G6 --branch`, `KG G6 --branch --only 8` and `KG G5 --branch --only 10,11` (prefix `s2-p4-hom-`).
+
+## Final-review fixes (2026-12-11)
+
+These are the commits on `s4-hom` after the sync `13769cd` (`kc: sync stage2-core into s4-hom`, which brings in the merged plan 3), from `git log --oneline 13769cd..HEAD`:
+
+- `938fcc5` `kc: plan 3 final review fix (hom): probe texts print every NaN as nan`. Five probe texts now pass each real through `py_fmt_real` (`probe.cpp`, `probe_session.cpp`): `PROBE`, the `PROBE_ACCURACY` header and results, `Z_OFFSET_APPLY_PROBE` (also the configfile pending value on S) and the session's `probe at ... is z=`. The reason: CPython's `%` prints `nan` for a NaN with the sign bit set, glibc prints `-nan`, and a typed `-nan` passes every `above`/`minval` check. The commit adds 4 tests (`p4hom_` 69 to 73).
+- The residual commit that follows it, `kc: plan 3 final review residual (hom): ...`, is docs only. It corrects the test counts of this note to HEAD (`p4hom_` 73, `kc_p4_tests` 539), marks the H.15 run records as earlier than the fixes, and adds this section. The note still pinned 69 and 456 (re-review r1, minor).
