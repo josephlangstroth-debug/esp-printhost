@@ -170,6 +170,8 @@ void write_m_jsonl(std::FILE* f, const RecordingSink& sink, const Dictionary& d)
         line += ",\"bytes\":\"";
         append_hex(line, m.bytes.data(), m.bytes.size());
         line += "\",\"args\":[";
+        // a CommandWrapper send: its integers as given (the reference's Python ints), not the 32-bit masked decode
+        const bool given = m.from_python && m.py_ints.size() == dm.args.size();
         for (size_t a = 0; a < dm.args.size(); a++) {
             const auto& arg = dm.args[a];
             if (a) line += ',';
@@ -177,7 +179,7 @@ void write_m_jsonl(std::FILE* f, const RecordingSink& sink, const Dictionary& d)
             append_json_string(line, arg.first);
             line += ',';
             switch (arg.second.k) {
-                case CmdValue::K::Int: append_i(line, arg.second.i); break;
+                case CmdValue::K::Int: append_i(line, given ? m.py_ints[a] : arg.second.i); break;
                 case CmdValue::K::Str: append_json_string(line, arg.second.s); break;
                 case CmdValue::K::Bytes:
                     line += '"';

@@ -20,6 +20,11 @@ struct McuMsg {                                      // SPEC 5.4.3
     std::vector<uint8_t> bytes;                      // msgid VLQ + argument VLQs, no frame (P1 payload)
     std::string text;                                // optional decoded text; empty until requested
     bool from_python = true;                         // false for messages created by the vendored C and sent through send_batch
+    // A message of CommandWrapper::send: the integer values it was given, one per parameter of the message in order (0 for an enumerated or buffer
+    // parameter). They are the Python ints that the reference M record of a py:true message holds (contract 4.2, 64-bit exact), where the bytes
+    // keep only bits 0-34 of a clock and the decode masks an unsigned value to 32 bits. Empty for every other message (config and init lines,
+    // batch members, replayed tape rows): write_m_jsonl then takes every argument from the bytes.
+    std::vector<int64_t> py_ints;
 };
 
 class McuSink {

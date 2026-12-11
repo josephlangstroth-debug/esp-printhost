@@ -20,9 +20,10 @@ public:
                                          "Tool to adjust a parameter at each Z height");
     }
     const char* class_label() const override { return "TuningTower"; }
-    bool is_active() const override { return false; }   // tuning_tower.py:102-103: the command that activates it is a plan 4 shell
+    bool is_active() const override { return active_; }   // tuning_tower.py:102-103 `normal_transform is not None`
 private:
     std::shared_ptr<GCodeMove> gcode_move_;
+    bool active_ = false;   // set with the move transform by TUNING_TOWER, a plan 4 shell
 };
 
 }  // namespace

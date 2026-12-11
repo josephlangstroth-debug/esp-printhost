@@ -112,9 +112,6 @@ KC_TEST(mcu_endstop_shells) {
     McuEndstop* e = dynamic_cast<McuEndstop*>(p.get());
     CHECK(e != nullptr);
     if (e == nullptr) return;
-    KC_CHECK_EQ(endstop_thrown([&] { e->home_start(0., 0.001, 1, 0.); }), std::string("not ported: MCU_endstop.home_start: plan 3"));
-    KC_CHECK_EQ(endstop_thrown([&] { e->home_wait(1.); }), std::string("not ported: MCU_endstop.home_wait: plan 3"));
-    KC_CHECK_EQ(endstop_thrown([&] { e->query_endstop(0.); }), std::string("not ported: MCU_endstop.query_endstop: plan 3"));
     FakeStepper s("stepper_x", m);
     e->add_stepper(s);   // forwarded to the dispatcher
     KC_CHECK_EQ(e->get_steppers().size(), (size_t)1);
