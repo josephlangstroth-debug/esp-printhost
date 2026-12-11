@@ -80,9 +80,10 @@ KC_TEST(p4mve_extruder_check_move_nan_prints_unsigned) {   // :219-230: filament
   Move c(*f.th(), {0, 0, 0, 0}, {100, 0, 0, 30}, 50.0); KC_CHECK_EQ(me_chk(*ex, c), std::string("Move exceeds maximum extrusion (infmm^2 vs nanmm^2)\nSee the 'max_extrude_cross_section' config option for details")); }
 
 KC_TEST(p4mve_extruder_filament_area_underflow_zero_division) {   // :145-150: nozzle_diameter and filament_diameter 1e-163 pass above=0. and minval, but (1e-163 * .5)**2 and 1e-163**2 underflow
-  // to 0.0, so def_max_cross_section / filament_area is 0.0 / 0.0: Python's ZeroDivisionError at the extruder's construction (before max_extrude_cross_section is read), never a NaN ratio
+  // to 0.0, so def_max_cross_section / filament_area is 0.0 / 0.0: Python's ZeroDivisionError at the extruder's construction (before max_extrude_cross_section is read), never a NaN ratio.
+  // max_extrude_cross_section 0 fails above=0. at :151-152 if :150 did not raise first, so the text pins the quotient of :150 (calc.cpp), not the one of :153 (extruder.cpp), which cannot be reached
   const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: 5.57\nmicrosteps: 64\n"
-                          "nozzle_diameter: 1e-163\nfilament_diameter: 1e-163\n";
+                          "nozzle_diameter: 1e-163\nfilament_diameter: 1e-163\nmax_extrude_cross_section: 0\n";
   KC_CHECK_EQ(me_what_of([&] { MeFixture z(kMeBody + ext, true); }), std::string("float division by zero"));
   MeFixture f(kMeBody + kMeExtDefaults, true); auto ex = f.ex(); CHECK(ex != nullptr); if (!ex) return;   // a normal config is unchanged: the recorded values of F2a 4.10
   KC_CHECK_BITS_EQ(ex->filament_area(), 2.405281875404685); KC_CHECK_BITS_EQ(ex->max_extrude_ratio(), 0.2660810803691443); KC_CHECK_BITS_EQ(ex->max_e_velocity(), 53.21621607382886);
