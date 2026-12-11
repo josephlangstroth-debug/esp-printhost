@@ -36,10 +36,10 @@ inline constexpr double SDS_CHECK_TIME = 0.001;   // step+dir+step filter in ste
 inline constexpr double MOVE_HISTORY_EXPIRE = 30.;
 inline constexpr double BUFFER_TIME_LOW = 1.0, BGFLUSH_LOW_TIME = 0.200, BGFLUSH_BATCH_TIME = 0.200, BGFLUSH_EXTRA_TIME = 0.250, MOVE_BATCH_TIME = 0.500, DRIP_SEGMENT_TIME = 0.050, DRIP_TIME = 0.100;   // toolhead.py:193-206 (plan 3)
 
-// K/toolhead.py:14: the move of the look-ahead queue; plan 3 defines it. Only the pointer type exists here: the queue stays empty and the deleter never runs.
+// K/toolhead.py:14: the move of the look-ahead queue, defined in move.h (mva MA.6); the queue owns its moves through MoveDelete.
 struct Move;
 struct MoveDelete {
-    void operator()(Move*) const;   // a shell: NotPortedError("Move.release", 3)
+    void operator()(Move*) const;   // delete move (toolhead.cpp)
 };
 
 class ToolHeadImpl;
@@ -58,6 +58,9 @@ public:
     void reset();                                              // :122-124
     void add_move(std::unique_ptr<Move, MoveDelete> move);     // :183-191
     bool empty() const;
+    // :131-173 (contract Changes 27, a helper 4.17 does not name): resets junction_flush, runs the backward pass and its set_junction calls; returns the
+    // number of moves a flush processes (0 when `update_flush_count or not flush_count`); flush(lazy) is plan(lazy) then process_moves of that prefix
+    std::size_t plan(bool lazy);
 
 private:
     ToolHeadImpl& toolhead_;
@@ -116,7 +119,8 @@ public:
     std::vector<double> get_commanded_pos() const override;                             // the attribute toolhead.commanded_pos
     std::string get_extruder_name() override;                                           // toolhead.get_extruder().get_name()
     void limit_next_junction_speed(double speed);                                       // :468-471
-    StatusVal get_status(double eventtime) override;                                    // :569-582
+    StatusVal get_status(double eventtime) override;                                    // :569-582: status_with(kin_->get_status(eventtime), eventtime)
+    StatusVal status_with(StatusVal kin_status, double eventtime) const;                // :571-582: the toolhead's nine keys set on the kinematics' dict (Changes 28)
 
     // ---- MoveTransform (and ToolHead::get_position: one override serves both) ----
     std::vector<double> get_position() override;                                        // toolhead.py:458-459: the commanded position
@@ -142,8 +146,20 @@ public:
     std::pair<double, double> get_max_velocity() const { return {max_velocity_, max_accel_}; }   // :613-614: (max_velocity, max_accel)
     MotionExtruder& get_extruder() { return *extruder_; }                               // :506-507
     void set_extruder(MotionExtruder& extruder, double extrude_pos);                    // :503-505: stores the extruder and sets commanded_pos[3]
+    // the flush chain's state (contract 4.17, Changes 28; mva MA.1)
+    double need_check_pause() const { return need_check_pause_; }
+    double check_stall_time() const { return check_stall_time_; }
+    int print_stall() const { return print_stall_; }
+    double last_flush_time() const { return last_flush_time_; }
+    double min_restart_time() const { return min_restart_time_; }
+    double need_flush_time() const { return need_flush_time_; }
+    double step_gen_time() const { return step_gen_time_; }
+    bool do_kick_flush_timer() const { return do_kick_flush_timer_; }
+    const TimerPtr& flush_timer() const { return flush_timer_; }
+    const TimerPtr& priming_timer() const { return priming_timer_; }
 
 private:
+    friend class LookAheadQueue;                     // flush calls process_moves (contract Changes 28)
     Printer& printer_;
     std::vector<McuModel*> all_mcus_;                // not owned: the registry holds them
     LookAheadQueue lookahead_;
@@ -161,6 +177,7 @@ private:
     double print_time_ = 0.;
     std::string special_queuing_state_ = "NeedPrime";
     TimerPtr flush_timer_;
+    TimerPtr priming_timer_;                         // null until the first priming (MA.3 registers and resets it)
     bool do_kick_flush_timer_ = true;
     double last_flush_time_ = 0.;
     double min_restart_time_ = 0.;
@@ -174,6 +191,7 @@ private:
     std::unique_ptr<DummyExtruder> dummy_extruder_;
     MotionExtruder* extruder_ = nullptr;             // the dummy until set_extruder; not owned otherwise
     std::unique_ptr<CartKinematics> kin_;
+    std::shared_ptr<Completion> drip_completion_;    // toolhead.drip_completion: set by drip_move, read by update_drip_move_time (contract Changes 28)
 
     // the private chain of the flush (K/toolhead.py:297-335, 367-373)
     void advance_flush_time(double flush_time);       // _advance_flush_time

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// InputShaper (contract 4.17, 6.2, N.11): K/extras/input_shaper.py:11-169. See input_shaper_impl.h.
+// InputShaper (contract 4.17, 6.2, N.11; MD.12): K/extras/input_shaper.py:11-169. See input_shaper_impl.h.
 #include "input_shaper_impl.h"
-#include "motion_shell.h"
 #include "toolhead_impl.h"
+#include "ph/gcode_rt/step.h"
 #include <ph/kc/errors.h>
 #include <ph/kc/events.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
 #include <algorithm>
+#include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,6 +27,13 @@ bool is_shaper_type(const std::string& name) {
     return std::any_of(std::begin(kShaperTypes), std::end(kShaperTypes), [&](const char* t) { return name == t; });
 }
 
+// str.lower() for ASCII text
+std::string ascii_lower(std::string s) {
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+
 }  // namespace
 
 // K/extras/input_shaper.py:12-23
@@ -37,16 +46,44 @@ InputShaperParams::InputShaperParams(char axis_, Config& config) : axis(axis_) {
     shaper_freq = as_real(config.getfloat("shaper_freq_" + axis_name, Dflt(PyVal::real(0.)), PyNum::real(0.)));
 }
 
+// K/extras/input_shaper.py:24-36: each number is assigned as soon as it is read, so a rejected type leaves both changed
+void InputShaperParams::update(const ph::gc::GCodeCommand& gcmd) {
+    const std::string ax(1, static_cast<char>(axis >= 'a' && axis <= 'z' ? axis - 'a' + 'A' : axis));
+    damping_ratio = gcmd.get_float_or("DAMPING_RATIO_" + ax, damping_ratio, 0., 1.);
+    shaper_freq = gcmd.get_float_or("SHAPER_FREQ_" + ax, shaper_freq, 0.);
+    std::optional<std::string> type = gcmd.get_opt("SHAPER_TYPE");
+    if (!type) type = gcmd.get_opt("SHAPER_TYPE_" + ax).value_or(shaper_type);
+    const std::string lower = ascii_lower(*type);
+    if (!is_shaper_type(lower)) throw CommandError("Unsupported shaper type: " + *type);
+    shaper_type = lower;
+}
+
 // K/extras/input_shaper.py:37-43
 void InputShaperParams::get_shaper(int& n, std::vector<double>& a, std::vector<double>& t) const {
-    if (shaper_freq != 0.) throw NotPortedError("InputShaperParams.get_shaper", 3);
+    if (shaper_freq != 0.) throw NotPortedError("InputShaperParams.get_shaper", 5);
     n = 0;
     a.clear();
     t.clear();
 }
 
+// K/extras/input_shaper.py:44-48 and 83-86: "%s_%s:%s" % (key, axis, value) over the status dict, joined by spaces
+std::string InputShaperParams::report_text() const {
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "shaper_freq_%c:%.3f damping_ratio_%c:%.6f", axis, shaper_freq, axis, damping_ratio);
+    return std::string("shaper_type_") + axis + ":" + shaper_type + " " + buf;
+}
+
 // K/extras/input_shaper.py:51-55
 AxisInputShaper::AxisInputShaper(char axis, Config& config) : axis_(axis), params_(axis, config) { params_.get_shaper(n_, a_, t_); }
+
+// K/extras/input_shaper.py:60-62
+void AxisInputShaper::update(const ph::gc::GCodeCommand& gcmd) {
+    params_.update(gcmd);
+    params_.get_shaper(n_, a_, t_);
+}
+
+// K/extras/input_shaper.py:83-86
+void AxisInputShaper::report(const ph::gc::GCodeCommand& gcmd) const { gcmd.respond_info(params_.report_text()); }
 
 // K/extras/input_shaper.py:63-71
 bool AxisInputShaper::set_shaper_kinematics(chelper::StepperKinematics& sk) {
@@ -77,12 +114,16 @@ InputShaper::InputShaper(Config& config) : printer_(config.get_printer()) {
     shapers_.reserve(2);
     shapers_.emplace_back('x', config);
     shapers_.emplace_back('y', config);
-    printer_.gcode().register_command("SET_INPUT_SHAPER", lbl::InputShaperCmdSETINPUTSHAPER, motion_shell_handler(lbl::InputShaperCmdSETINPUTSHAPER, 3), false,
-                                      std::string(kSetInputShaperHelp));
+    printer_.gcode().register_command("SET_INPUT_SHAPER", lbl::InputShaperCmdSETINPUTSHAPER,
+                                      [this](ph::gc::GCodeCommand& gcmd) -> ph::gc::Step {
+                                          cmd_SET_INPUT_SHAPER(gcmd);
+                                          return ph::gc::Step::done();
+                                      },
+                                      false, std::string(kSetInputShaperHelp));
 }
 
 // K/extras/input_shaper.py:104-107 (the toolhead lookup writes no row; the error type of the update is the config error)
-void InputShaper::connect() { update_input_shaping(); }
+void InputShaper::connect() { update_input_shaping(false); }
 
 // K/extras/input_shaper.py:108-125
 chelper::StepperKinematics* InputShaper::get_input_shaper_stepper_kinematics(McuStepperImpl& stepper) {
@@ -104,7 +145,7 @@ chelper::StepperKinematics* InputShaper::get_input_shaper_stepper_kinematics(Mcu
 }
 
 // K/extras/input_shaper.py:126-150
-void InputShaper::update_input_shaping() {
+void InputShaper::update_input_shaping(bool as_command_error) {
     std::shared_ptr<ToolHeadImpl> toolhead = printer_.lookup_as<ToolHeadImpl>("toolhead");
     toolhead->flush_step_generation();
     std::vector<const AxisInputShaper*> failed_shapers;
@@ -123,8 +164,19 @@ void InputShaper::update_input_shaping() {
     if (!failed_shapers.empty()) {
         std::string names;
         for (const AxisInputShaper* s : failed_shapers) names += (names.empty() ? "" : ", ") + s->get_name();
-        throw ConfigError("Failed to configure shaper(s) " + names + " with given parameters");
+        const std::string text = "Failed to configure shaper(s) " + names + " with given parameters";
+        if (as_command_error) throw CommandError(text);
+        throw ConfigError(text);
     }
+}
+
+// K/extras/input_shaper.py:160-166 (get_command_parameters() is the parameter dict)
+void InputShaper::cmd_SET_INPUT_SHAPER(ph::gc::GCodeCommand& gcmd) {
+    if (gcmd.params().size() != 0) {
+        for (AxisInputShaper& shaper : shapers_) shaper.update(gcmd);
+        update_input_shaping(true);
+    }
+    for (const AxisInputShaper& shaper : shapers_) shaper.report(gcmd);
 }
 
 // K/extras/input_shaper.py:168-169

@@ -149,7 +149,7 @@ KC_TEST(motion_toolhead_kinematics_wrap) {   // contract 4.1; K/toolhead.py:270-
   KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + replace_text(kSections, "[stepper_y]\nstep_pin: PE5", "[stepper_y]\nstep_pin: PE2"), true); }),
               std::string("PinError|pin PE2 used multiple times in config"));
   // a dual carriage is not built: it stays visible as a shell of plan 3
-  KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + kSections + "[dual_carriage]\naxis: x\n", true); }), std::string("NotPortedError|CartKinematics.__init__: plan 3"));
+  KC_CHECK_EQ(kind_and_what([&] { MotionFixture f(kMcu + kSections + "[dual_carriage]\naxis: x\n", true); }), std::string("NotPortedError|CartKinematics.__init__: plan 5"));
 }
 
 KC_TEST(motion_toolhead_state_and_shells) {   // F2a 4.9 state dump; K/toolhead.py:224-232, 615-618
@@ -191,13 +191,13 @@ KC_TEST(motion_toolhead_state_and_shells) {   // F2a 4.9 state dump; K/toolhead.
     CHECK(&th->get_extruder() == &other);
     CHECK(th->get_position() == (std::vector<double>{0., 0., 0., 7.5}));
     th->set_extruder(*dummy, 0.);
-    // the shells of plan 3
-    KC_CHECK_EQ(what_of([&] { th->move({0., 0., 0., 0.}, 1.0); }), std::string("ToolHead.move: plan 3"));
+    // the shells
+    KC_CHECK_EQ(what_of([&] { th->move({0., 0., 0., 0.}, 1.0); }), std::string());   // a zero move is a no-op (toolhead.py:473-474)
     f.printer->gcode().registry().set_ready(true);
     const auto& reg = f.printer->gcode().registry();
     ph::gc::GCodeCommand cmd("G4", "G4", ph::gc::ParamMap(), false, {});
     CHECK(reg.find("G4") != nullptr);
-    if (reg.find("G4")) KC_CHECK_EQ(what_of([&] { reg.find("G4")->fn(cmd); }), std::string("ToolHead.cmd_G4: plan 3"));
+    if (reg.find("G4")) KC_CHECK_EQ(what_of([&] { reg.find("G4")->fn(cmd); }), std::string());
     // the help rule: only SET_VELOCITY_LIMIT passes a desc (toolhead.py:285, 626)
     for (const char* name : {"G4", "M400", "SET_VELOCITY_LIMIT", "M204"}) CHECK(reg.find(name) != nullptr);
     if (reg.find("G4") && reg.find("M400") && reg.find("M204") && reg.find("SET_VELOCITY_LIMIT")) {

@@ -324,7 +324,7 @@ KC_TEST(motion_bedmesh_transform_conflict_and_get_position) {   // K/extras/bed_
   CHECK(bm->get_position() == (std::vector<double>{0., 0., 0., 0.}));
   th->pos_ = {5., 6., 7., 8.};
   CHECK(bm->get_position() == (std::vector<double>{5., 6., 7., 8.}));
-  KC_CHECK_EQ(what_of([&] { bm->move({1., 2., 3., 4.}, 5.); }), std::string("BedMesh.move: plan 3"));
+  KC_CHECK_EQ(what_of([&] { bm->move({1., 2., 3., 4.}, 5.); }), std::string());
 }
 
 KC_TEST(motion_bedmesh_pair_parse) {   // K/extras/bed_mesh.py:42-60

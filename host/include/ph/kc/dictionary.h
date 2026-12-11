@@ -95,6 +95,9 @@ private:
     std::map<std::string, double, std::less<>> config_;
     std::vector<std::pair<std::string, std::string>> constants_;   // every `config` entry as text, in the order of the parsed object (sorted by key)
     std::string version_;
+    std::vector<DictConstant> typed_;                              // plan 3 (4.13): every `config` entry typed, in the order of constants_
+    std::string build_versions_;                                   // the `build_versions` text, "" when the key is absent
+    std::string bad_real_;                                         // the first `config` entry whose number is not integral (typed_constants throws)
     size_t command_count_ = 0, response_count_ = 0;
 };
 
