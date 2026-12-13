@@ -10,7 +10,7 @@ Commits of the track: `78ac22e` U.1 (Dictionary typed constants and build versio
 
 ## Merge readiness (contract 2.1 last paragraph, 8.4)
 
-The verdicts below were taken on the clean committed tree `c72bc5c3a33c5e06102c5419de95be1b47fe5632` (the U.11 commit). This note is the only later commit, and it is docs only.
+The verdicts below were taken on the clean committed tree `c72bc5c3a33c5e06102c5419de95be1b47fe5632` (the U.11 commit). This note is the only later commit, and it is docs only. Everything in this section and in `## Measured numbers` that quotes a job or a gate line (33 `p4mcu_` tests, 245 names in `kc_p4_tests`, `g5 unit p4mcu: 33`) predates the plan 1 defect fix `b3493fb` (merged as `ebe09ff`, see `## Plan 1 defect found at HO-B (contract entry 156)`) and is kept as the historical record of that tree. At HEAD there are 34 `p4mcu_` tests and 246 names in `kc_p4_tests`.
 
 | Check | Command (shorthands of the track context) | Result |
 |---|---|---|
@@ -65,7 +65,7 @@ What this branch cannot show: this track's integration verdicts are the controll
 
 ## Tests
 
-33 `p4mcu_` tests in eight files: `test_mcu_dict.cpp` 3 (U.1), `test_mcu_status.cpp` 2 (U.2), `test_mcu_digital.cpp` 3 (U.3, with the Review Focus pin `p4mcu_digital_set_digital_clock_beyond_35_bits`), `test_mcu_disconnect.cpp` 6 (U.4 2, U.7 4), `test_mcu_rawsend.cpp` 4 (U.5), `test_mcu_tape.cpp` 3 (U.6), `test_mcu_trsync_run.cpp` 7 (trsync 4 of U.8, dispatch 3 of U.9), `test_mcu_endstop_run.cpp` 5 (U.10 4, U.11 1). Every name holds `p4mcu_` once, at position 0; every helper sits in an anonymous namespace except `ph::kc::McuTestAccess` (Changes 42).
+34 `p4mcu_` tests in eight files: `test_mcu_dict.cpp` 3 (U.1), `test_mcu_status.cpp` 2 (U.2), `test_mcu_digital.cpp` 4 (U.3 3, with the Review Focus pin `p4mcu_digital_set_digital_clock_beyond_35_bits`, and 1 from the plan 1 defect fix `b3493fb`: `p4mcu_digital_m_record_keeps_64_bit_clock`, see `## Plan 1 defect found at HO-B (contract entry 156)`), `test_mcu_disconnect.cpp` 6 (U.4 2, U.7 4), `test_mcu_rawsend.cpp` 4 (U.5), `test_mcu_tape.cpp` 3 (U.6), `test_mcu_trsync_run.cpp` 7 (trsync 4 of U.8, dispatch 3 of U.9), `test_mcu_endstop_run.cpp` 5 (U.10 4, U.11 1). Every name holds `p4mcu_` once, at position 0; every helper sits in an anonymous namespace except `ph::kc::McuTestAccess` (Changes 42).
 
 Plan 2 test lines removed (contract 3.8, Changes 46), each in the commit of the code that retires its shell: 3 in `host/test/kc/p3/test_mcu_trsync.cpp` for `McuTrsync` (U.8), 3 there for `TriggerDispatch` (U.9), 3 in `host/test/kc/p3/test_mcu_endstop.cpp` (U.10), 1 in `host/test/kc/p3/test_mcu_pins.cpp` (the `set_digital ... plan 4` pin, U.3); and one comment of `host/test/kc/p3/test_mcu_model.cpp` (line 130, now "MCU._disconnect is covered by p4mcu_disconnect_ in kc_p4_tests.", U.4). `kc_p3_tests` stays 337 (`mcu_` group 72 after every task). The two edited plan 2 tests keep their names `mcu_trsync_shells` and `mcu_endstop_shells` although they no longer pin those shells (3.8 lets a track edit only the pinning lines).
 
@@ -194,14 +194,24 @@ What stays (14 lines): plan 4 `MCU._shutdown` (`mcu_model.cpp:190`), `MCU_trsync
 
 ## Measured numbers
 
-- `kc_p4_tests`: 245 names (`p4mcu_` 33 and 212 others), all pass (job 10139); `p4mcu_` alone 33 of 33 (jobs 10139 and 10152).
-- `kc_t0_tests` 6, `kc_p2_tests` 67, `kc_p3_tests` 337 (job 10139); `kc_p1_tests` 132 on `jogelab-vm` (job 10137).
-- Sanitizer build: `asan-init kc_p4_tests 1`, 33 of 33 `p4mcu_` pass, no sanitizer line (job 10152).
+- `kc_p4_tests`: 246 names at HEAD (`p4mcu_` 34 and 212 others; counted over `host/test/kc/p4/test_mcu_*.cpp`: dict 3, status 2, digital 4, disconnect 6, endstop_run 5, rawsend 4, tape 3, trsync_run 7). Job 10139 (before the fix `b3493fb`, tree `c72bc5c`) printed 245 names (`p4mcu_` 33 and 212 others), all pass; `p4mcu_` alone 33 of 33 (jobs 10139 and 10152, same tree).
+- `kc_t0_tests` 6, `kc_p2_tests` 67, `kc_p3_tests` 337 (job 10139); `kc_p1_tests` 132 on `jogelab-vm` (job 10137, tree `c72bc5c`; 151 at HEAD after the plan 3 num tasks).
+- Sanitizer build: `asan-init kc_p4_tests 1`, 33 of 33 `p4mcu_` pass, no sanitizer line (job 10152, tree `c72bc5c`, before the fix; the Step 3 gates on `ddd0940` ran 34 of 34 `p4mcu_` under the sanitizers as part of `g5 san unit: 577 passed`).
 - `kc_check_paths: ok (10 checks, 1 stubs)` before every commit of the track; this track adds no `dynamic_cast` line.
 - `NotPortedError(` lines in `host/src/kc/mcu`: 14 (plan 3 0, plan 4 4, plan 5 10), as Changes 43 states; 21 at `e9b1430`, 24 at HO-0.
 - G4 `--only 4,5,6,11` on `c72bc5c`: 74 of 74 equal, the old floors exact, `old compile-commands: 319 kc commands`.
 - G5 `--branch` on `c72bc5c`: `g5 unit p4mcu: 33 passed, 0 failed, 0 skipped [ok]`, `g5 ckpt: m21 ran, end=eof_restart, t=126 rows [ok]`, `GATE G5: PASS (partial: ...)`.
-- The `p4mcu_` group grew 3, 5, 8, 10, 14, 17, 21 (U.1 to U.7, the A-set), then 25, 28, 32, 33 (U.8 to U.11); the plan 2 `mcu_` group of `kc_p3_tests` stayed 72 after every task.
+- The `p4mcu_` group grew 3, 5, 8, 10, 14, 17, 21 (U.1 to U.7, the A-set), then 25, 28, 32, 33 (U.8 to U.11), then 34 with the HO-B defect test of `b3493fb` (the Step 3 run printed `g5 unit p4mcu: 34 passed, 0 failed, 0 skipped [ok]`); the plan 2 `mcu_` group of `kc_p3_tests` stayed 72 after every task.
+
+## Plan 1 defect found at HO-B (contract entry 156)
+
+This is the one defect that the mcu track's fix wave found in a plan 1 interface, after the verdicts above were taken (they predate it).
+
+- **What.** The M record of a message sent through `CommandWrapper::send` (a `py:true` record) must hold the integers that Python gave to `MessageFormat.encode`, 64-bit exact (P1C 4.2; `hooks.py` captures them at encode). The core's M writer, `write_m_jsonl` in `host/src/kc/codec/chan_m.cpp`, took every argument from the decode of the bytes instead, where an unsigned parameter is masked to 32 bits (Klipper's own parse, `pyvlq.cpp`), because `CommandWrapper::send` kept only the bytes in `McuMsg`. A clock past 2^32 ticks (about 23.9 s at 168 MHz) therefore printed modulo 2^32 (the HO-B example: reference `clock=9435770708`, core `845836116`).
+- **Why it showed only at HO-B.** The 40 G5 scenarios never pass 2^32 ticks. The merged-tree G5 run on `1cfb3d7` ended `g5 fuzz compare [FAIL: fuzz compare 92 of 1000 programs equal]`: only the classes D10, D11, D12 and D15 (the stepper enable pins' runtime `queue_digital_out`) differed, in `P2 args`; bytes, `min_clock`, `req_clock` and the tape were equal. The same fix covers the trsync and endstop sends, which go through the same `send`.
+- **The fix.** Commit `b3493fb` (`kc: plan 3 mcu fix: the M record keeps the 64-bit ints given to CommandWrapper::send (plan 1 defect, contract entry 156)`), merged into `stage2-core` as `ebe09ff` (`kc: merge mcu fix (plan 3)`). `McuMsg` (`host/include/ph/kc/mcu_msg.h`, a frozen plan 1 interface, amended by this ruling) gains `std::vector<int64_t> py_ints`. `CommandWrapper::send` fills it after a successful encode with the integer values as given, one per parameter (0 for an enumerated or buffer parameter). `write_m_jsonl` writes `py_ints[a]` for the integer arguments of a `from_python` record whose `py_ints` has one entry per argument; every other message (config and init lines, batch members, replayed tape rows) keeps the decoded values, so `kc_replay` is unchanged. The comments of `chan_m.h` and `mcu_model.h` were updated. The ruling reverses the bytes-are-the-authority convention (P1C amendment 73, P2C Changes 65) for `CommandWrapper::send` records only.
+- **The test.** `p4mcu_digital_m_record_keeps_64_bit_clock` in `host/test/kc/p4/test_mcu_digital.cpp` (RED before the fix, GREEN after; it pins the clock of the fuzz program that showed the defect, 9435770708). It is the 34th `p4mcu_` test; HO-B runs 1 and 2 printed `g5 unit total: 386` and the runs after the fix 387 in the G5 groups.
+- **Verified by the controller** (contract entry 156): `kc_p4_tests` 390 passed, `kc_p1_tests` 151 passed on `jogelab-vm`, all 1000 G5 fuzz programs `kc_cmp: PASS` on m, t and s, G4 `--only 4,5,6` 74 of 74 equal.
 
 ## Open items
 
