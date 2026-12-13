@@ -1,0 +1,7 @@
+# /ref has no trailing slash on purpose: host/test/kc/ref is a link to the cluster's reference directory (contract amendment 84) and a pattern with a
+# trailing slash matches directories only, so "/ref/" would let git add -A stage a dangling link to a cluster path (guard check e fails after the commit)
+/ref
+/golden/
+/tape/
+/out/
+/fuzz/

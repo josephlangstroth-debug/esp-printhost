@@ -1,0 +1,22 @@
+# T19: an fd read callback that pauses (the GCodeIO case): the nested dispatch loop polls the fd again and enters the
+# read callback a second time on the new greenlet; the first greenlet ends through the _dispatch_loop branch (reactor.py:335-357)
+clock 0.0
+fd GFD BFD
+timer HEAT @0.004 BHEAT
+timer STOP @0.060 BSTOP
+inject 2 ready GFD
+inject 6 ready GFD
+body BFD
+log fd-read
+pause m+0.020
+log fd-processed
+end_body
+body BHEAT
+log heat
+return +0.005
+end_body
+body BSTOP
+unregfd GFD
+end
+return never
+end_body

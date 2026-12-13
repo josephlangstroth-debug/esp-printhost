@@ -1,0 +1,17 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_FREERTOS_UNICORE=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_ESP_TASK_WDT_INIT=n
+# 8 MB octal PSRAM (Task P10.7 fix round 1): d2_4 appends ~384 KB of moves up front and W1's stepcompress queue doubles to 256 KB, which the
+# ~400 KB of internal RAM cannot hold. Espressif QEMU 9.2.2 emulates it (-m 8M, ssi_psram is_octal, qemu-env.sh); 80M is the speed it supports.
+# SPIRAM_USE_MALLOC with the default SPIRAM_MALLOC_ALWAYSINTERNAL (16384): malloc/calloc/realloc above that size (stepcompress queues, the
+# batch of trapq moves) are served from PSRAM, smaller ones from internal RAM. No SPIRAM_IGNORE_NOTFOUND: a missing PSRAM must panic.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y

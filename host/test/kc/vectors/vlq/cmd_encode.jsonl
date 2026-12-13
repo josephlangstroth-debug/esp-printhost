@@ -1,0 +1,623 @@
+{"cmd":"allocate_oids count=29","bytes":"081d"}
+{"cmd":"allocate_oids count=0","bytes":"0800"}
+{"cmd":"allocate_oids count=0x1d","bytes":"081d"}
+{"cmd":"finalize_config crc=3912464276","bytes":"068ec9cdef14"}
+{"cmd":"finalize_config crc=942140474","bytes":"0683c19fd83a"}
+{"cmd":"trsync_set_timeout oid=7 clock=7127679999","bytes":"1c079ac6df877f"}
+{"cmd":"queue_step oid=3 interval=12345 count=4 add=0","bytes":"160380e0390400"}
+{"cmd":"config_stepper oid=1 step_pin=PB5 dir_pin=PB4 invert_step=-1 step_pulse_ticks=0","bytes":"170115147f00"}
+{"cmd":"trsync_start oid=7 report_clock=7085679999 report_ticks=12600000 expire_reason=4","bytes":"1d079ab2dbca7f8681854004"}
+{"cmd":"","bytes":""}
+{"cmd":"   ","bytes":""}
+{"cmd":" \t \n","bytes":""}
+{"cmd":"allocate_oids count=010","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0_1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=5_0","bytes":"0832"}
+{"cmd":"allocate_oids count=+5","bytes":"0805"}
+{"cmd":"allocate_oids count=0x","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0b11","bytes":"0803"}
+{"cmd":"allocate_oids count=0o17","bytes":"080f"}
+{"cmd":"allocate_oids count=0B11","bytes":"0803"}
+{"cmd":"allocate_oids count=0O17","bytes":"080f"}
+{"cmd":"allocate_oids count=0X1F","bytes":"081f"}
+{"cmd":"allocate_oids count=0x_1f","bytes":"081f"}
+{"cmd":"allocate_oids count=0x1_f","bytes":"081f"}
+{"cmd":"allocate_oids count=0b_1","bytes":"0801"}
+{"cmd":"allocate_oids count=-1","bytes":"087f"}
+{"cmd":"allocate_oids count=-0x1f","bytes":"0861"}
+{"cmd":"allocate_oids count=00","bytes":"0800"}
+{"cmd":"allocate_oids count=0_0","bytes":"0800"}
+{"cmd":"allocate_oids count=-0","bytes":"0800"}
+{"cmd":"allocate_oids count=-010","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0b","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0o","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0b2","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0o8","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0x1g","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=1_","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=_1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=1__0","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0x1_","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0x__1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0x_","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=5.0","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=1e3","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=abc","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=+","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=-","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=++5","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=+-5","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=0_x1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=1_000","bytes":"088768"}
+{"cmd":"allocate_oids count=1_0_0","bytes":"088064"}
+{"cmd":"allocate_oids count=0b1_0","bytes":"0802"}
+{"cmd":"allocate_oids count=0o7_7","bytes":"083f"}
+{"cmd":"allocate_oids count=0xA_b","bytes":"08812b"}
+{"cmd":"allocate_oids count=9223372036854775807","bytes":"08ffffffff7f"}
+{"cmd":"allocate_oids count=-9223372036854775808","bytes":"088080808000"}
+{"cmd":"allocate_oids count=0x7fffffffffffffff","bytes":"08ffffffff7f"}
+{"cmd":"allocate_oids count=-0x8000000000000000","bytes":"088080808000"}
+{"cmd":"allocate_oids count=4294967295","bytes":"088fffffff7f"}
+{"cmd":"allocate_oids count=4294967296","bytes":"089080808000"}
+{"cmd":"allocate_oids count=-4294967296","bytes":"08f080808000"}
+{"cmd":"allocate_oids count=000000","bytes":"0800"}
+{"cmd":"allocate_oids count=-0_0","bytes":"0800"}
+{"cmd":"allocate_oids count=0x00","bytes":"0800"}
+{"cmd":"allocate_oids count=0X0","bytes":"0800"}
+{"cmd":"allocate_oids count=1 0","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=1\u001c2","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=abc","bytes":"21020101bc"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=","bytes":"21020100"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0x1f","bytes":"21020102001f"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0a0b","bytes":"210201020a0b"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0X1F","bytes":"21020102001f"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=-1f","bytes":"21020101e1"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=-0001","bytes":"21020102ffff"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=1","bytes":"21020100"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0a_0b","bytes":"210201020a0b"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=zz","err":"Unable to extract params from: config_spi_shutdown"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0x","err":"Unable to extract params from: config_spi_shutdown"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=1_","err":"Unable to extract params from: config_spi_shutdown"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=_ab","err":"Unable to extract params from: config_spi_shutdown"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0x_ab","bytes":"2102010200ab"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=+ab","bytes":"21020101ab"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=-","err":"Unable to extract params from: config_spi_shutdown"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=0x0","bytes":"2102010100"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=00","bytes":"2102010100"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=000","bytes":"2102010100"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=ABCDEF","bytes":"21020103abcdef"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=dead_beef","bytes":"21020104deadbeef"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=00112233445566778899aabbccddeeff0102030405","bytes":"2102011500112233445566778899aabbccddeeff0102030405"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","bytes":"210201ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","bytes":"210201ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","bytes":"210201feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=-ffffffffffffffffffff","bytes":"2102010a00000000000000000001"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=-00000000000000000000","bytes":"2102010a00000000000000000000"}
+{"cmd":"config_spi_shutdown oid=2 spi_oid=1 shutdown_msg=10000000000000000000000000000000000000000","bytes":"210201140000000000000000000000000000000000000000"}
+{"cmd":"debug_ping data=0a0b","bytes":"0a020a0b"}
+{"cmd":"identify_response offset=0 data=0a0b","bytes":"0000020a0b"}
+{"cmd":"identify offset=0 count=40","bytes":"010028"}
+{"cmd":"nosuch oid=1","err":"Unknown command: nosuch"}
+{"cmd":"NOSUCH","err":"Unknown command: NOSUCH"}
+{"cmd":"#output x","err":"Unknown command: #output"}
+{"cmd":"queue_step oid=abc","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step foo=1","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step =1","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid=1","err":"Unable to encode: queue_step"}
+{"cmd":"queue_step","err":"Unable to encode: queue_step"}
+{"cmd":"queue_step oid=1 interval=2 count=3 add=4 extra=5","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid=1 oid=2 interval=2 count=3 add=4","bytes":"1602020304"}
+{"cmd":"queue_step oid=zz oid=2 interval=2 count=3 add=4","bytes":"1602020304"}
+{"cmd":"queue_step oid=2 oid=zz interval=2 count=3 add=4","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid==1 interval=2 count=3 add=4","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid= 1 interval=2 count=3 add=4","err":"Unable to extract params from: queue_step"}
+{"cmd":"queue_step oid=1 interval=2 count=3 add=4 ","bytes":"1601020304"}
+{"cmd":"  queue_step\toid=1\u001cinterval=2\u001fcount=3 add=4\n","bytes":"1601020304"}
+{"cmd":"config_stepper oid=1 step_pin=PZ9 dir_pin=PB4 invert_step=0 step_pulse_ticks=0","err":"Unknown value 'PZ9' in enumeration 'pin'"}
+{"cmd":"config_stepper oid=1 step_pin=PB5 dir_pin=PZ9 invert_step=0 step_pulse_ticks=0","err":"Unknown value 'PZ9' in enumeration 'pin'"}
+{"cmd":"config_stepper oid=1 step_pin=pb5 dir_pin=PB4 invert_step=0 step_pulse_ticks=0","err":"Unknown value 'pb5' in enumeration 'pin'"}
+{"cmd":"config_stepper oid=1 step_pin=5 dir_pin=PB4 invert_step=0 step_pulse_ticks=0","err":"Unknown value '5' in enumeration 'pin'"}
+{"cmd":"config_stepper oid=1 step_pin= dir_pin=PB4 invert_step=0 step_pulse_ticks=0","err":"Unknown value '' in enumeration 'pin'"}
+{"cmd":"config_stepper oid=1 step_pin=PZ9 dir_pin=PB4 invert_step=x step_pulse_ticks=0","err":"Unable to extract params from: config_stepper"}
+{"cmd":"config_stepper oid=1 step_pin=PI15 dir_pin=PA0 invert_step=1 step_pulse_ticks=2","bytes":"1701810f000102"}
+{"cmd":"config_stepper oid=1 step_pin=ADC_TEMPERATURE dir_pin=PE7 invert_step=1 step_pulse_ticks=2","bytes":"1701817e470102"}
+{"cmd":"shutdown clock=1 static_string_id=Invalid command","err":"Unable to extract params from: shutdown"}
+{"cmd":"shutdown clock=1 static_string_id=Invalid","err":"Unknown value 'Invalid' in enumeration 'static_string_id'"}
+{"cmd":"shutdown clock=1 static_string_id=","err":"Unknown value '' in enumeration 'static_string_id'"}
+{"cmd":"allocate_oids count=1 count=29","bytes":"081d"}
+{"cmd":"allocate_oids count=zz count=29","bytes":"081d"}
+{"cmd":"allocate_oids count=29 count=zz","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids foo=1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=29 foo","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids oid=1","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids   ","err":"Unable to encode: allocate_oids"}
+{"cmd":"allocate_oids\u001ccount=29","bytes":"081d"}
+{"cmd":"allocate_oids count=\u001c29","err":"Unable to extract params from: allocate_oids"}
+{"cmd":"allocate_oids count=+2","bytes":"0802"}
+{"cmd":"analog_in_state oid=3 value=0 next_clock=168000000","bytes":"7003d08df40000"}
+{"cmd":"buttons_ack  count=0x40  oid=2","bytes":"360240"}
+{"cmd":"buttons_add\tpos=22\toid=0x1\tpin=PF15\tpull_up=150","bytes":"3801165f8116"}
+{"cmd":"buttons_query invert=7 clock=43790 rest_ticks=2 retransmit_count=10 oid=46","bytes":"372e82d60e020a07"}
+{"cmd":"buttons_state oid=0 ack_count=0xf state=CE21854F0352","bytes":"77000f06ce21854f0352"}
+{"cmd":" clear_shutdown \n","bytes":"02"}
+{"cmd":"clock clock=0b1111000010","bytes":"698742"}
+{"cmd":"config\tis_shutdown=72\tis_config=0b1110000\tcrc=25\tmove_count=0b1001110100","bytes":"6a807019488474"}
+{"cmd":"config_ads1220\tspi_oid=0X0\toid=6\tdata_ready_pin=PG1","bytes":"6206008061"}
+{"cmd":"config_adxl345  spi_oid=10  oid=0x16","bytes":"4d160a"}
+{"cmd":"config_analog_in oid=2 pin=PF1","bytes":"200251"}
+{"cmd":"config_buttons button_count=-85 oid=0b10111","bytes":"3917ff2b"}
+{"cmd":"config_counter oid=1 pin=PB13 pull_up=+1","bytes":"40011d01"}
+{"cmd":"config_digital_out \t default_value=2 \t pin=PG7 \t oid=-4 \t max_duration=+0x911f92 \t value=0o0","bytes":"117c8067000284c4bf12"}
+{"cmd":"config_endstop pin=ADC_TEMPERATURE pull_up=12 oid=0o341","bytes":"1a8161817e0c"}
+{"cmd":"config_hd44780 \t oid=69 \t d6_pin=PD14 \t d5_pin=PG0 \t d4_pin=PA11 \t d7_pin=PF8 \t delay_ticks=1765200590336977 \t rs_pin=PC0 \t e_pin=PD4","bytes":"464520340b80603e588cd193e751"}
+{"cmd":"config_hx71x  gain_channel=21  oid=0X41  dout_pin=PC5  sclk_pin=PA6","bytes":"5f41152506"}
+{"cmd":"config_i2c oid=0X80","bytes":"328100"}
+{"cmd":"config_ldc1612 \t oid=zz \t oid=0 \t i2c_oid=0o2","bytes":"5c0002"}
+{"cmd":"config_ldc1612_with_intb\toid=0o16\tintb_pin=PD5\ti2c_oid=0x25","bytes":"5b0e2535"}
+{"cmd":"config_lis2dw\toid=156\tlis_chip_type=LIS2DW\tbus_oid_type=i2c\tbus_oid=0b1110","bytes":"56811c0e0100"}
+{"cmd":"config_mpu9250\toid=7\ti2c_oid=2147483648","bytes":"53078880808000"}
+{"cmd":" config_neopixel\tpin=PF3\tdata_size=0X2\treset_min_ticks=-8305\toid=0xb\tbit_max_ticks=-86161 \n","bytes":"3e0b5302fade6fffbf0f"}
+{"cmd":"config_pwm_out value=0x1bc oid=13 default_value=0b11101010011 pin=PG13 max_duration=198513505 cycle_ticks=0xf1916","bytes":"350d806dbcb216833c8e53ded4a661"}
+{"cmd":" config_sdio \t oid=1 \t blocksize=211472747956253 \n","bytes":"2e01d5b096901d"}
+{"cmd":"config_spi pin=zz cs_active_high=2 pin=PE5 oid=-0o311","bytes":"26fe374502"}
+{"cmd":"config_spi_angle spi_oid=-0x2 oid=3 spi_angle_type=as5047d","bytes":"50037e01"}
+{"cmd":"config_spi_shutdown spi_oid=2147483647 oid=0b0 shutdown_msg=4f_4a_19_f8_63","bytes":"210087ffffff7f0700004f4a19f863"}
+{"cmd":"config_spi_without_cs  oid=+0xc","bytes":"250c"}
+{"cmd":"config_st7920 \t sync_delay_ticks=349 \t sclk_pin=PD6 \t cmd_delay_ticks=7 \t oid=0X78 \t sid_pin=PF15 \t cs_pin=PE9","bytes":"43807849365f825d07"}
+{"cmd":"config_stepper dir_pin=PG2 step_pin=PA6 invert_step=0o0 oid=30 step_pulse_ticks=+0o14310210366","bytes":"171e06806200869984a176"}
+{"cmd":"config_thermocouple\toid=3\tthermocouple_type=MAX6675\tspi_oid=0X1","bytes":"4a030103"}
+{"cmd":"config_tmcuart \t pull_up=48 \t bit_time=0xdafae53ce \t oid=0x4000000000000000 \t rx_pin=PD13 \t tx_pin=PF11","bytes":"3b80808080003d305bdafdb9a74e"}
+{"cmd":"config_trsync oid=0x1","bytes":"1e01"}
+{"cmd":"counter_state count_clock=+0x80fc76c9 oid=-25 count=0b11001110010110000001001011110100010 next_clock=2147483647","bytes":"7a6787ffffff7fe79682af228887f1ed49"}
+{"cmd":"debug_nop","bytes":"09"}
+{"cmd":"debug_ping \t data=18_90","bytes":"0a021890"}
+{"cmd":"debug_read\torder=1\taddr=4294967296","bytes":"0c019080808000"}
+{"cmd":"debug_result val=21021412050719651","bytes":"6cceafd7a723"}
+{"cmd":"debug_write addr=2653288236 order=255 val=0xa037a00","bytes":"0b817f89f197ee2cd08df400"}
+{"cmd":"emergency_stop","bytes":"03"}
+{"cmd":"endstop_home trsync_oid=zz clock=0o25314624600336012072 sample_count=28 oid=0b1110001 trsync_oid=0x1 trigger_reason=0o5 pin_value=62 rest_ticks=89_248_921 sample_ticks=0x431c3e41655","bytes":"198071c09be0a83a9c9f90ac551caac7a9193e0105"}
+{"cmd":"endstop_query_state oid=0X3","bytes":"1803"}
+{"cmd":"endstop_state \t pin_value=0xe \t homing=0o400000000000000000000 \t oid=0x1c \t next_clock=139160","bytes":"6e1c808080800088bf180e"}
+{"cmd":"finalize_config crc=zz crc=-0X3BF42F355950","bytes":"06bd86aacd30"}
+{"cmd":"get_clock","bytes":"05"}
+{"cmd":"get_config","bytes":"07"}
+{"cmd":"get_uptime","bytes":"04"}
+{"cmd":"hd44780_send_cmds oid=0X0 cmds=e3e8793","bytes":"4500033e8793"}
+{"cmd":"hd44780_send_data \t oid=0o0 \t data=-4c","bytes":"440001b4"}
+{"cmd":"i2c_read oid=180 reg=-1c78 read_len=466_489","bytes":"2f813402e3889cbc39"}
+{"cmd":" i2c_read_response oid=105 response=ff28c48fbdaf4607ebf3fb870840f922c725c5be82abd3865a9a74650d32b \n","bytes":"7680691ef28c48fbdaf4607ebf3fb870840f922c725c5be82abd3865a9a74650d32b"}
+{"cmd":"i2c_set_bus i2c_bus=i2c3a rate=0x4 address=8143643 oid=0o5","bytes":"3105050483f1861b"}
+{"cmd":"i2c_set_software_bus \t address=0X33B4F511EF6DBF \t rate=+50829176701889 \t oid=13 \t scl_pin=PD4 \t sda_pin=PF2","bytes":"480d3452a9b8968741d18fbddb3f"}
+{"cmd":"i2c_write  data=-dd56714135fb  oid=2","bytes":"30020622a98ebeca05"}
+{"cmd":"identify \t offset=861_807_844_624_684 \t count=1","bytes":"01f4b3c6922c01"}
+{"cmd":"identify_response  data=  offset=2","bytes":"000200"}
+{"cmd":"is_shutdown static_string_id=x","err":"Unknown value 'x' in enumeration 'static_string_id'"}
+{"cmd":"ldc1612_home_state homing=10 trigger_clock=13 oid=21","bytes":"7d150a0d"}
+{"cmd":"ldc1612_setup_home \t trigger_reason=1 \t clock=0o3072300412 \t error_reason=0x56 \t threshold=0b10011110010110001 \t oid=0o1 \t trsync_oid=-0o200","bytes":"5a0181c7a6820a84f931ff000156"}
+{"cmd":"neopixel_result success=-3 oid=0o4","bytes":"79047d"}
+{"cmd":"neopixel_send \t oid=zz \t oid=0x1","bytes":"3c01"}
+{"cmd":"neopixel_update data= oid=0X9 pos=0o5","bytes":"3d090500"}
+{"cmd":"pong \t data=15d1c48664e844f942c43c448538c63ded5c3a76579b31d76abab845181b46e2ced91a0634089e3cd75aa4423729f84a95957bb89fe930dc89610a48dcb0b4e5a5c12096fe00e6b45d9228b8753875c1db272dac07a0597d2a3b114bd2c04f61a745aa8f81154e9fdc3f34c01d071211699933d309e4d1e9357","bytes":"6b795d1c48664e844f942c43c448538c63ded5c3a76579b31d76abab845181b46e2ced91a0634089e3cd75aa4423729f84a95957bb89fe930dc89610a48dcb0b4e5a5c12096fe00e6b45d9228b8753875c1db272dac07a0597d2a3b114bd2c04f61a745aa8f81154e9fdc3f34c01d071211699933d309e4d1e9357"}
+{"cmd":"query_ads1220 rest_ticks=0o14600106060175677475 oid=0o20000000000","bytes":"618880808000988fddfe3d"}
+{"cmd":"query_ads1220_status oid=3","bytes":"6003"}
+{"cmd":"query_adxl345  rest_ticks=zz  rest_ticks=0xd  oid=0X25","bytes":"4c250d"}
+{"cmd":"query_adxl345_status\toid=102","bytes":"4b8066"}
+{"cmd":"query_analog_in clock=6144306 oid=-33 rest_ticks=0x23da sample_ticks=32980129 max_value=0x1 range_check_count=7 sample_count=0xb min_value=0x177","bytes":"1fff5f82f782328fdcf9210bc75a82770107"}
+{"cmd":"query_counter oid=4 clock=3 poll_ticks=0o3753633147 sample_ticks=0b1001","bytes":"3f040381fdbcec6709"}
+{"cmd":"query_hx71x\trest_ticks=0x45dcc735d5f5fbe\toid=0","bytes":"5e00b5eafdbf3e"}
+{"cmd":"query_hx71x_status oid=zz oid=7","bytes":"5d07"}
+{"cmd":"query_ldc1612 rest_ticks=5008853 oid=0b100","bytes":"580482b1db55"}
+{"cmd":"query_ldc1612_home_state \t oid=30","bytes":"591e"}
+{"cmd":"query_lis2dw  oid=6  rest_ticks=0b1001111110100000","bytes":"550682bf20"}
+{"cmd":"query_lis2dw_status oid=0","bytes":"5400"}
+{"cmd":"query_mpu9250  rest_ticks=12039766535032  oid=0b1011010","bytes":"525ab3d087d678"}
+{"cmd":"query_mpu9250_status oid=11","bytes":"510b"}
+{"cmd":"query_spi_angle oid=+106 time_shift=0x2 rest_ticks=54 clock=5_388_830","bytes":"4f806a82c8f41e3602"}
+{"cmd":"query_status_ldc1612 oid=54","bytes":"5736"}
+{"cmd":"query_thermocouple \t oid=0 \t max_invalid_count=0b0 \t min_value=4 \t rest_ticks=+1452153924498713 \t max_value=43 \t clock=-153","bytes":"4900fe679ef6d0ea19042b00"}
+{"cmd":"queue_digital_out oid=+10 clock=+0b1111001101110000100011101110011110010111001101 on_ticks=65_535","bytes":"0f0ac29de7cb4d83ff7f"}
+{"cmd":"queue_pwm_out \t clock=+0X6AA \t oid=1 \t value=0X286","bytes":"34018d2a8506"}
+{"cmd":"queue_step \t add=zz \t count=0X55 \t oid=0x0 \t add=-119 \t interval=1511424","bytes":"1600dca00055ff09"}
+{"cmd":"reset","bytes":"63"}
+{"cmd":"reset_step_clock\tclock=0\toid=0","bytes":"140000"}
+{"cmd":"sdio_read_data argument=20 cmd=0XA oid=0xb8","bytes":"2a81380a14"}
+{"cmd":"sdio_read_data_buffer len=0b1111 oid=0x6 offset=27089888","bytes":"28068cf5b7600f"}
+{"cmd":"sdio_read_data_buffer_response\toid=+0x1\tdata=","bytes":"720100"}
+{"cmd":"sdio_read_data_response \t read=94906458579 \t error=27 \t oid=0x3","bytes":"74031be1c6f6c353"}
+{"cmd":"sdio_send_command oid=172 argument=72894306170727 wait=212 cmd=+0x1f","bytes":"2b812c1fc0b9e6ee678154"}
+{"cmd":"sdio_send_command_response oid=0b1000001 error=0x12 response=0xc3631d3c872588f0dda412c0a514654c4539d3ff94450dbcc4b9fac2ff4468f3064b44e2b67a2026724e259bfe1430015f15e1bdf91ba8831eea9d69231b5dbc4f41303d884fb20fe3b231a49eb4f2dc9c57d2412304c002eb9be60bb862e48644abf2afc21ed6f4fd17119231a532003160e2ae09d7334037578f0598f475b23e4f5240f07d8b14c169ebc0025bc7f88ee1396ec9","bytes":"7541129600c3631d3c872588f0dda412c0a514654c4539d3ff94450dbcc4b9fac2ff4468f3064b44e2b67a2026724e259bfe1430015f15e1bdf91ba8831eea9d69231b5dbc4f41303d884fb20fe3b231a49eb4f2dc9c57d2412304c002eb9be60bb862e48644abf2afc21ed6f4fd17119231a532003160e2ae09d7334037578f0598f475b23e4f5240f07d8b14c169ebc0025bc7f88ee1396ec9"}
+{"cmd":"sdio_set_bus  sdio_bus=zz  sdio_bus=sdio  oid=114","bytes":"2d807200"}
+{"cmd":"sdio_set_speed speed=0x16acc70f oid=0b1100","bytes":"2c0c81b5b38e0f"}
+{"cmd":"sdio_write_data  oid=65535  argument=0x15d3487fadd07a18  cmd=15","bytes":"2983ff7f0ffaeec1f418"}
+{"cmd":"sdio_write_data_buffer offset=42 oid=16 data=2","bytes":"27102a00"}
+{"cmd":"sdio_write_data_response  error=0xc  write=0X2  oid=6","bytes":"73060c02"}
+{"cmd":"sensor_bulk_data \t oid=0x1 \t sequence=+19 \t data=8bd33c8ee339e8d28f9eb1c091920df2783cfd3e14d3bcac42d07b8a6c00e7f","bytes":"7f01131fbd33c8ee339e8d28f9eb1c091920df2783cfd3e14d3bcac42d07b8a6c00e7f"}
+{"cmd":"sensor_bulk_status clock=0 buffered=0o14031 possible_overflows=7 query_ticks=0x93 next_sequence=0x0 oid=0o3","bytes":"7e0300811300b01907"}
+{"cmd":" set_digital_out \t pin=PI9 \t value=0x4 \n","bytes":"0d810904"}
+{"cmd":"set_digital_out_pwm_cycle cycle_ticks=0xb oid=0","bytes":"10000b"}
+{"cmd":"set_next_step_dir oid=2 dir=0x11","bytes":"150211"}
+{"cmd":" set_pwm_out\tpin=PH12\tvalue=19819\tcycle_ticks=3471795 \n","bytes":"33807c81d3f333819a6b"}
+{"cmd":"shutdown  clock=0o2150574314  static_string_id=x","err":"Unknown value 'x' in enumeration 'static_string_id'"}
+{"cmd":"spi_angle_transfer \t data=ce168685c54be240af4fa2121184551b5e43d1acafbc01a37ea211811b1edafde3f3f20b163f470e5f82f3221b02ce9bd3ecce1dcbc8c03abb9b7f7328442d2208576ded76ba261694204b959e4b98eb803dac516fd277144aed4ccb9784101eebccabd21666338242e1e3e50dfa83335da2bc5caf21744df93d4805fd21976948bfe893b33c8fd \t oid=+2","bytes":"4e0287e168685c54be240af4fa2121184551b5e43d1acafbc01a37ea211811b1edafde3f3f20b163f470e5f82f3221b02ce9bd3ecce1dcbc8c03abb9b7f7328442d2208576ded76ba261694204b959e4b98eb803dac516fd277144aed4ccb9784101eebccabd21666338242e1e3e50dfa83335da2bc5caf21744df93d4805fd21976948bfe893b33c8fd"}
+{"cmd":"spi_angle_transfer_response clock=0X1 response=-727151e7fbdb992b521ed84b8da824dacf99c7a915370a4499 oid=0b10","bytes":"7c0201198d8eae18042466d4ade127b47257db2530663856eac8f5bb67"}
+{"cmd":"spi_send data=f54f5b1767dfe543fe0a3c7c69470d809f5184f2d6973f65550da1df798c2b892f2ed8f84ca7e5eb8af5a1c4a360b9c621299f5ecc7b63d420ac2533daa22f9fe5533065abb96a807c13b3f987577b0b883caf0cb1bb73e3f2948f80fd3bcd7e83900d447cebce02123b1f883 oid=0o15","bytes":"220d6c54f5b1767dfe543fe0a3c7c69470d809f5184f2d6973f65550da1df798c2b892f2ed8f84ca7e5eb8af5a1c4a360b9c621299f5ecc7b63d420ac2533daa22f9fe5533065abb96a807c13b3f987577b0b883caf0cb1bb73e3f2948f80fd3bcd7e83900d447cebce02123b1f883"}
+{"cmd":"spi_set_bus mode=13 oid=108 rate=65_535 spi_bus=spi1","bytes":"24806c010d83ff7f"}
+{"cmd":"spi_set_software_bus \t mode=0b100000110 \t miso_pin=PB15 \t sclk_pin=PE10 \t rate=0x1c926d \t mosi_pin=PH2 \t oid=1","bytes":"47011f80724a820680f2a46d"}
+{"cmd":"spi_transfer data=4bb28f3 oid=0b111","bytes":"230703bb28f3"}
+{"cmd":"spi_transfer_response response=7f6cab oid=0b1101","bytes":"710d037f6cab"}
+{"cmd":"st7920_send_cmds oid=0x3d cmds=7CB8128C","bytes":"423d047cb8128c"}
+{"cmd":"st7920_send_data  data=c7a1  oid=1","bytes":"410102c7a1"}
+{"cmd":"starting","bytes":"64"}
+{"cmd":"stats \t sumsq=837900935695 \t sum=-0o31265401044036724034 \t count=95415500","bytes":"67adbfd94cedfc91af64b1b6a6c40f"}
+{"cmd":"stepper_get_position  oid=0X0","bytes":"1300"}
+{"cmd":"stepper_position oid=+0xf pos=-8397","bytes":"6d0fffbe33"}
+{"cmd":"stepper_stop_on_trigger oid=0X7C trsync_oid=4","bytes":"12807c04"}
+{"cmd":"thermocouple_result\toid=174\tfault=-47\tnext_clock=8469389\tvalue=54","bytes":"7b812e8484f70d36ff51"}
+{"cmd":"tmcuart_response  oid=2  read=5e865efe804069c553f44b6e221cc22310f3ad69a43baae75e356bec908337f34","bytes":"780220e865efe804069c553f44b6e221cc22310f3ad69a43baae75e356bec908337f34"}
+{"cmd":" tmcuart_send \t oid=11 \t read=0o4 \t write=67_ec_1b_db \n","bytes":"3a0b050067ec1bdb04"}
+{"cmd":"trsync_set_timeout  oid=zz  oid=39  clock=0X8","bytes":"1c2708"}
+{"cmd":"trsync_start expire_reason=13 oid=3 report_clock=126803660555824683 report_ticks=11","bytes":"1d039ebd98dc2b0b0d"}
+{"cmd":"trsync_state trigger_reason=0o17 clock=659_856_561 oid=12 can_trigger=0b10000000","bytes":"6f0c81000f82bad2b931"}
+{"cmd":"trsync_trigger  oid=0b1100  reason=+0x1","bytes":"1b0c01"}
+{"cmd":"update_digital_out oid=-0x3 value=7","bytes":"0e7d07"}
+{"cmd":"uptime high=0XB clock=4294967295","bytes":"680b8fffffff7f"}
+{"cmd":"buttons_add\tpull_up=9\tpin=PF13\toid=-0o15\tpos=0","bytes":"3873005d09"}
+{"cmd":"pong data=27_7b_96","bytes":"6b0400277b96"}
+{"cmd":"spi_transfer_response response=05 oid=0x1a8d7c3ff","bytes":"719ac6df877f0105"}
+{"cmd":"config_tmcuart  oid=-0x1  tx_pin=PH5  bit_time=4_611_686_018_427_387_904  pull_up=0xe  rx_pin=PH7","bytes":"3b7f80770e80758080808000"}
+{"cmd":"config_spi oid=0X4 pin=PE13 cs_active_high=78","bytes":"26044d4e"}
+{"cmd":"is_shutdown \t static_string_id=x","err":"Unknown value 'x' in enumeration 'static_string_id'"}
+{"cmd":"counter_state count=2438067 oid=+0x2 next_clock=-0x1d4310 count_clock=10","bytes":"7a02ff8af9708194e7330a"}
+{"cmd":"config_spi_angle spi_angle_type=a1333 oid=-0x3 spi_oid=0x47","bytes":"507d4700"}
+{"cmd":"config_thermocouple \t spi_oid=0x0 \t oid=0o131 \t thermocouple_type=MAX31855","bytes":"4a590000"}
+{"cmd":"config_adxl345 spi_oid=-29 oid=0x82","bytes":"4d810263"}
+{"cmd":" hd44780_send_data data=ef_77 oid=0X9 \n","bytes":"440902ef77"}
+{"cmd":"endstop_query_state \t oid=0o152","bytes":"18806a"}
+{"cmd":"config_endstop pin=PI8 oid=20 pull_up=+0x49","bytes":"1a14810849"}
+{"cmd":"sdio_read_data argument=0X19A468 cmd=2 oid=1","bytes":"2a010280e6c868"}
+{"cmd":"sdio_set_speed oid=+0o27 speed=3","bytes":"2c1703"}
+{"cmd":"config_trsync  oid=-7","bytes":"1e79"}
+{"cmd":"set_pwm_out \t value=1 \t cycle_ticks=0X1BE0F \t pin=ADC_TEMPERATURE","bytes":"33817e86fc0f01"}
+{"cmd":"neopixel_update data=zz oid=0X6 pos=0xccd data=f921103c4fb","bytes":"3d06994d05921103c4fb"}
+{"cmd":"set_digital_out_pwm_cycle\tcycle_ticks=6306368\toid=+10","bytes":"100a8380f440"}
+{"cmd":"trsync_set_timeout oid=0x2 clock=0X0","bytes":"1c0200"}
+{"cmd":" config_trsync \t oid=3 \n","bytes":"1e03"}
+{"cmd":" set_pwm_out value=4 cycle_ticks=+0x81133206d5879fb pin=PD0 \n","bytes":"333086eae1f37b04"}
+{"cmd":"stepper_stop_on_trigger trsync_oid=0x4 oid=1","bytes":"120104"}
+{"cmd":"query_hx71x \t oid=zz \t oid=-5 \t rest_ticks=0o357034","bytes":"5e7b87bc1c"}
+{"cmd":"tmcuart_send oid=0x4 write= read=7","bytes":"3a040007"}
+{"cmd":"query_lis2dw_status \t oid=+0o17","bytes":"540f"}
+{"cmd":"config_spi_shutdown\tspi_oid=0b100\toid=6\tshutdown_msg=ec53348e34","bytes":"21060405ec53348e34"}
+{"cmd":"set_pwm_out\tpin=PF15\tcycle_ticks=0x2df61b8b62500d0\tvalue=0o3547","bytes":"335f8bb19481508e67"}
+{"cmd":"config_tmcuart\tbit_time=0o164367\trx_pin=PD5\tpull_up=0b11\toid=0\ttx_pin=PG6","bytes":"3b003503806683d177"}
+{"cmd":"tmcuart_response\toid=6\tread=5b3388","bytes":"7806035b3388"}
+{"cmd":"query_lis2dw\trest_ticks=91956770967\toid=0b10111","bytes":"5517d6c8b3f117"}
+{"cmd":"config_ads1220\tdata_ready_pin=PG10\tspi_oid=3\toid=0","bytes":"620003806a"}
+{"cmd":" uptime  clock=8  high=125_472_688_003_258 \n","bytes":"68de97fdb13a08"}
+{"cmd":"query_lis2dw_status \t oid=0X12","bytes":"5412"}
+{"cmd":"trsync_start report_ticks=1635548102 report_clock=0x12 expire_reason=+0x0 oid=13","bytes":"1d0d12868bf1f74600"}
+{"cmd":" sensor_bulk_status buffered=1750729400 clock=0x2 oid=0x3 next_sequence=2 query_ticks=0X7F possible_overflows=0 \n","bytes":"7e0302807f0286c2e8853800"}
+{"cmd":"queue_pwm_out\toid=0X2\tclock=0x4000000000000000\tvalue=11","bytes":"340280808080000b"}
+{"cmd":"sdio_write_data cmd=12 argument=-0x1d9a5 oid=+7","bytes":"29070cf8cc5b"}
+{"cmd":"spi_transfer_response\toid=0o145\tresponse=d90a0c","bytes":"71806503d90a0c"}
+{"cmd":"query_analog_in  rest_ticks=9424305  range_check_count=0o3  sample_count=1  sample_ticks=3715011205  clock=0b10111  min_value=-1  oid=65_536  max_value=0x263","bytes":"1f848000178debbaa5050184bf9b317f846303"}
+{"cmd":"sdio_read_data \t cmd=3 \t oid=0X35 \t argument=5320289","bytes":"2a350382c4dc61"}
+{"cmd":"identify\tcount=118\toffset=6","bytes":"01068076"}
+{"cmd":"ldc1612_setup_home \t threshold=zz \t error_reason=+0x0 \t trigger_reason=0b11000 \t threshold=-256 \t trsync_oid=252 \t clock=-0X7 \t oid=3","bytes":"5a0379fe00817c1800"}
+{"cmd":"sdio_write_data_response \t error=7 \t write=+0X5 \t oid=25","bytes":"73190705"}
+{"cmd":"query_ldc1612 rest_ticks=0xa80ddd916b oid=-0b1000111","bytes":"58ff3980eef6a26b"}
+{"cmd":"clear_shutdown","bytes":"02"}
+{"cmd":"debug_result\tval=0x80000000","bytes":"6c8880808000"}
+{"cmd":"config_sdio oid=0b101110 blocksize=958240000430","bytes":"2e2ef1dcb8932e"}
+{"cmd":"buttons_state \t ack_count=35 \t oid=+0X6 \t state=cf76b0ba","bytes":"77062304cf76b0ba"}
+{"cmd":"query_adxl345_status \t oid=2","bytes":"4b02"}
+{"cmd":"config_spi_angle spi_angle_type=zz spi_angle_type=a1333 oid=-0b1 spi_oid=+0o211","bytes":"507f810900"}
+{"cmd":"debug_read order=0b110011 addr=0X5A20E8FE","bytes":"0c3385d183d17e"}
+{"cmd":"config_analog_in\toid=zz\toid=12\tpin=PI11","bytes":"200c810b"}
+{"cmd":"query_adxl345_status oid=+0o5","bytes":"4b05"}
+{"cmd":"config_analog_in\toid=0\tpin=PD12","bytes":"20003c"}
+{"cmd":"neopixel_update oid=0x1 data=0xf973d37e943ac0a805bd766be864488616fe72d297fb0bae pos=0o35","bytes":"3d011d1900f973d37e943ac0a805bd766be864488616fe72d297fb0bae"}
+{"cmd":"config_spi_angle\tspi_angle_type=a1333\toid=1\tspi_oid=-1","bytes":"50017f00"}
+{"cmd":"spi_set_software_bus  oid=0o32  sclk_pin=PI1  miso_pin=PG7  rate=0b11011010101010  mode=247_108  mosi_pin=PA7","bytes":"471a80670781018f8a4480ed2a"}
+{"cmd":"stepper_stop_on_trigger oid=0o22 trsync_oid=16","bytes":"121210"}
+{"cmd":" query_lis2dw_status  oid=zz  oid=4 \n","bytes":"5404"}
+{"cmd":" query_mpu9250 oid=0x5 rest_ticks=0x1a8d7c3ff \n","bytes":"52059ac6df877f"}
+{"cmd":"counter_state\tcount=179\tnext_clock=-0x155e4410aa8f\tcount_clock=0b10111011000000110011010100110011\toid=0x2","bytes":"7a029bdfbdaa7181338bd88cea33"}
+{"cmd":"identify_response\tdata=5bf6b3\toffset=14550","bytes":"0080f156035bf6b3"}
+{"cmd":"sdio_send_command \t argument=0X79CD \t cmd=44 \t wait=0X18 \t oid=0b111111","bytes":"2b3f2c81f34d18"}
+{"cmd":"query_hx71x_status \t oid=0o13","bytes":"5d0b"}
+{"cmd":"query_lis2dw_status  oid=0o20000000000","bytes":"548880808000"}
+{"cmd":"debug_ping \t data=f3_93_83_6f_64","bytes":"0a070000f393836f64"}
+{"cmd":"sdio_write_data_response \t error=0x4000000000000000 \t write=0x344845d8ea \t oid=58","bytes":"733a8080808000c4c297b16a"}
+{"cmd":"sdio_send_command_response response=86 error=0x8f oid=0o0","bytes":"7500810f0186"}
+{"cmd":"config_spi\toid=zz\toid=0X1\tcs_active_high=+0o177\tpin=PC3","bytes":"260123807f"}
+{"cmd":" sdio_write_data cmd=6 oid=+2 argument=0x35d087bd17d7 \n","bytes":"29020688bdf4af57"}
+{"cmd":" update_digital_out  value=107  oid=7 \n","bytes":"0e07806b"}
+{"cmd":"query_counter \t oid=0x4 \t sample_ticks=27623336499 \t poll_ticks=1_178 \t clock=0x4","bytes":"3f0404891ae6f3ead433"}
+{"cmd":"debug_write\taddr=0o13\torder=65_535\tval=-0x7","bytes":"0b83ff7f0b79"}
+{"cmd":"spi_transfer data=0xa7 oid=47","bytes":"232f0200a7"}
+{"cmd":"config_buttons  button_count=1  oid=0o76","bytes":"393e01"}
+{"cmd":"queue_digital_out on_ticks=485155228 oid=0 clock=0b10100001011111111000111010","bytes":"0f009497fc3a81e7abc31c"}
+{"cmd":"uptime \t high=410 \t clock=11029640556","bytes":"68831aa98babea6c"}
+{"cmd":"config_trsync \t oid=0b1011","bytes":"1e0b"}
+{"cmd":"sdio_write_data\targument=2_190\tcmd=0x1\toid=0xc","bytes":"290c01910e"}
+{"cmd":"sdio_send_command_response error=0o4 oid=0o62 response=8a230adcae","bytes":"753204058a230adcae"}
+{"cmd":"query_mpu9250 oid=+10 rest_ticks=-12","bytes":"520a74"}
+{"cmd":"debug_read  order=55  addr=0x2aa41780","bytes":"0c3782d590af00"}
+{"cmd":"sdio_set_bus oid=-18 sdio_bus=sdio","bytes":"2d6e00"}
+{"cmd":"i2c_write oid=95 data=0x4acfca0f3ad92c967aea7d6629c74864cb06f0fc9fe6da844d77d1013a","bytes":"305f1e004acfca0f3ad92c967aea7d6629c74864cb06f0fc9fe6da844d77d1013a"}
+{"cmd":"st7920_send_cmds \t oid=0 \t cmds=0xfce6","bytes":"42000300fce6"}
+{"cmd":"uptime \t high=0X39B21E9ACEF26EC \t clock=50","bytes":"689ae7bccd6c32"}
+{"cmd":"sdio_read_data_response  error=0o161  oid=8  read=0b10100011100110111","bytes":"74088071858e37"}
+{"cmd":"queue_step\tadd=-0xb\toid=0b0\tcount=0x1\tinterval=0X12C","bytes":"1600822c0175"}
+{"cmd":"buttons_state ack_count=0o0 state=3a oid=2","bytes":"770200013a"}
+{"cmd":"i2c_set_software_bus rate=0x800000000 scl_pin=PA13 sda_pin=PC10 address=4 oid=0b101","bytes":"48050d2a808080800004"}
+{"cmd":"debug_ping  data=a0_fb_96_38_03_33_02_6c_03_b1_31_5a_4f_39_e5_de_30_a6_1c_65_16_2f_87_a7_58_61_b1","bytes":"0a2800000000000000000000000000a0fb96380333026c03b1315a4f39e5de30a61c65162f87a75861b1"}
+{"cmd":"st7920_send_cmds oid=zz oid=0 cmds=BA62EAEAD6","bytes":"420005ba62eaead6"}
+{"cmd":"config_hd44780\toid=zz\tdelay_ticks=0xcf5\td6_pin=PB13\td7_pin=PE4\te_pin=PF6\td5_pin=PH2\trs_pin=PC9\td4_pin=PF4\toid=6","bytes":"460629565480721d449975"}
+{"cmd":"finalize_config crc=0o6713","bytes":"069b4b"}
+{"cmd":"i2c_read_response oid=29 response=","bytes":"761d00"}
+{"cmd":"sdio_write_data_buffer data=8fa7ac9b7d947d92e258cb32461df2541cba52b448599b1d9de6d170a3ccb47099 offset=38429518 oid=0X1","bytes":"270192a9c64e218fa7ac9b7d947d92e258cb32461df2541cba52b448599b1d9de6d170a3ccb47099"}
+{"cmd":"query_ldc1612  oid=0X20  rest_ticks=0b10100000000","bytes":"58208a00"}
+{"cmd":"trsync_state  can_trigger=0x2  trigger_reason=89  clock=999_332  oid=5","bytes":"6f050259bcff24"}
+{"cmd":" config_trsync\toid=0X79 \n","bytes":"1e8079"}
+{"cmd":"config_trsync oid=2","bytes":"1e02"}
+{"cmd":" config_ldc1612_with_intb \t intb_pin=PA3 \t oid=14 \t i2c_oid=0b11 \n","bytes":"5b0e0303"}
+{"cmd":"config_thermocouple thermocouple_type=MAX31855 spi_oid=4611686018427387904 oid=0","bytes":"4a00808080800000"}
+{"cmd":"spi_transfer oid=0o17 data=81_c0_37_e5","bytes":"230f050081c037e5"}
+{"cmd":"neopixel_send oid=2_147_483_648","bytes":"3c8880808000"}
+{"cmd":"query_status_ldc1612 oid=zz oid=+76","bytes":"574c"}
+{"cmd":"spi_set_software_bus miso_pin=PA15 mode=0b0 sclk_pin=PB11 oid=-1 rate=0b10010111101100101000011011011011000010001001110000010000 mosi_pin=PA6","bytes":"477f0f061b00edd8a2b810"}
+{"cmd":"i2c_read\treg=E4A868029BEECBFA05190D14827C81F0AC9445C0F09A9758CE8576FD13605029055442398C2F0D1E8122318B9420AB05A0FAD81799560F0BF16036BE5EFA6D8DFDDCCEA1D847FF15C19F9C3F1BEA4E2F57F06D5A2990C27BEF95E8F0675B6AB384BB3552F219FAD65240C66D76A0EE2C38EAC51139DBE450EB\toid=0X1C\tread_len=0x179a7935812fcb82","bytes":"2f1c79e4a868029beecbfa05190d14827c81f0ac9445c0f09a9758ce8576fd13605029055442398c2f0d1e8122318b9420ab05a0fad81799560f0bf16036be5efa6d8dfddccea1d847ff15c19f9c3f1bea4e2f57f06d5a2990c27bef95e8f0675b6ab384bb3552f219fad65240c66d76a0ee2c38eac51139dbe450ebd889bf9702"}
+{"cmd":"endstop_query_state\toid=1","bytes":"1801"}
+{"cmd":"sdio_send_command_response\toid=-7\tresponse=f1_fe_78\terror=0b1000","bytes":"7579080400f1fe78"}
+{"cmd":"stats \t sum=1922850 \t sumsq=11 \t count=1171","bytes":"67891380f5ae220b"}
+{"cmd":"spi_transfer data= oid=41","bytes":"232900"}
+{"cmd":"config_counter  oid=+0x3  pull_up=110  pin=PI7","bytes":"40038107806e"}
+{"cmd":"buttons_add pin=PB0 pos=201 pull_up=35 oid=0x5","bytes":"380581491023"}
+{"cmd":"query_adxl345 \t rest_ticks=zz \t rest_ticks=25 \t oid=0b1","bytes":"4c0119"}
+{"cmd":"spi_set_bus mode=0o50 spi_bus=spi3 oid=0o73 rate=2","bytes":"243b042802"}
+{"cmd":"query_analog_in oid=0XE rest_ticks=0o13456067352505 max_value=0x7 sample_ticks=769 sample_count=0 clock=0b1 range_check_count=13 min_value=0x172f","bytes":"1f0e018601009786f7aa45ae2f070d"}
+{"cmd":"sdio_write_data_buffer data=0xe0 oid=1 offset=+1346560047517","bytes":"270198a9eef31d0200e0"}
+{"cmd":"spi_transfer oid=-0XE data=E8C466","bytes":"237203e8c466"}
+{"cmd":"sdio_read_data_response \t error=0b1 \t oid=-15 \t read=0o1","bytes":"74710101"}
+{"cmd":"trsync_state clock=5517242056 oid=+0x50 trigger_reason=193 can_trigger=0o3","bytes":"6f5003814194c6e9dd48"}
+{"cmd":"sdio_write_data_response oid=127 write=0x266fe88 error=127","bytes":"73807f807f939bfd08"}
+{"cmd":"config_endstop pull_up=0b10 oid=+0x2 pin=PF11","bytes":"1a025b02"}
+{"cmd":"neopixel_result success=2 oid=0x3","bytes":"790302"}
+{"cmd":"config_mpu9250 i2c_oid=0 oid=4","bytes":"530400"}
+{"cmd":"update_digital_out  value=1  oid=62","bytes":"0e3e01"}
+{"cmd":"config_lis2dw \t bus_oid_type=spi \t lis_chip_type=LIS3DH \t oid=+17 \t bus_oid=0o1","bytes":"5611010001"}
+{"cmd":"config_spi_angle \t spi_oid=0 \t oid=0o0 \t spi_angle_type=a1333","bytes":"50000000"}
+{"cmd":" neopixel_result  success=+0b1011  oid=33 \n","bytes":"79210b"}
+{"cmd":"config_adxl345 oid=1 spi_oid=4611686018427387904","bytes":"4d018080808000"}
+{"cmd":"buttons_query retransmit_count=6 rest_ticks=0o35630006645 oid=0 invert=0x0 clock=+0xc","bytes":"37000c8ef3809b250600"}
+{"cmd":"config_spi\toid=0b10\tcs_active_high=1\tpin=PG7","bytes":"2602806701"}
+{"cmd":"spi_set_software_bus  sclk_pin=PA12  oid=4294967296  rate=+0x44d7  miso_pin=PG7  mode=0b1100111001010001  mosi_pin=PG1","bytes":"479080808000806780610c839c51818957"}
+{"cmd":"sensor_bulk_status possible_overflows=13 oid=4 clock=0x8ff next_sequence=64_077 query_ticks=599173197 buffered=0o1","bytes":"7e04917f829ddad04d83f44d010d"}
+{"cmd":"config  move_count=0b101010011001001  is_shutdown=+87  is_config=2  crc=0x98e679f","bytes":"6a02ccb9cf1f5781a949"}
+{"cmd":"buttons_query rest_ticks=0b10000011110011111 oid=0x1 invert=-0X27 clock=3250096 retransmit_count=23","bytes":"370181c6af30848f1f17ff59"}
+{"cmd":"query_lis2dw rest_ticks=zz rest_ticks=0x292 oid=12","bytes":"550c8512"}
+{"cmd":" i2c_set_software_bus oid=5 address=2932257 scl_pin=PI1 rate=-0b11110111000101011100100001010110000110 sda_pin=PD0 \n","bytes":"4805810130a3d4b7d47a81b2fc21"}
+{"cmd":"identify_response  offset=0b10111111100000101011111111111100011010001111011001100101000100  data=27559cbe482a2347dfb4ae39004fec5873775c9df53b220278b3e5106f1a4afc92d134597c331d79e6b3243deceb04a01a2f7e40e74029cd1dc4159d27c4b9687bafc723a7f622a1fead11885c598071efb8f1f9ae6eb9eb263eef5376daa64ce203fce6a08c2434af58674d4d9ea9174afa956c2d28d6b3b1","bytes":"00f1d1f6b2447927559cbe482a2347dfb4ae39004fec5873775c9df53b220278b3e5106f1a4afc92d134597c331d79e6b3243deceb04a01a2f7e40e74029cd1dc4159d27c4b9687bafc723a7f622a1fead11885c598071efb8f1f9ae6eb9eb263eef5376daa64ce203fce6a08c2434af58674d4d9ea9174afa956c2d28d6b3b1"}
+{"cmd":"query_ldc1612 oid=17 rest_ticks=0x35a","bytes":"5811865a"}
+{"cmd":"config_adxl345\toid=+0x98\tspi_oid=0X7A","bytes":"4d8118807a"}
+{"cmd":"sdio_set_bus \t oid=zz \t oid=64 \t sdio_bus=sdio","bytes":"2d4000"}
+{"cmd":"sdio_set_bus sdio_bus=sdio oid=0b110001","bytes":"2d3100"}
+{"cmd":"query_ads1220 rest_ticks=0x1 oid=0b10010","bytes":"611201"}
+{"cmd":"counter_state\toid=zz\tcount_clock=1\tnext_clock=0b1011110101000010100\tcount=0x15967bb7cfe99f\toid=0o26","bytes":"7a1697d414bbbebfd31f01"}
+{"cmd":" spi_send data=zz data=1815F69FB80E oid=+0 \n","bytes":"2200061815f69fb80e"}
+{"cmd":"config_spi\toid=3\tpin=PG4\tcs_active_high=78","bytes":"260380644e"}
+{"cmd":"stepper_stop_on_trigger trsync_oid=0b0 oid=0b11","bytes":"120300"}
+{"cmd":"counter_state  oid=zz  oid=-0o7  count=1  next_clock=+13259082552146170  count_clock=0X91C9BD","bytes":"7a798bccc5f17a0184c7933d"}
+{"cmd":"set_next_step_dir oid=0b1 dir=-0x15","bytes":"15016b"}
+{"cmd":"sdio_read_data_buffer  offset=0x53743f7316d  len=0  oid=0XF","bytes":"280ff49fdce26d00"}
+{"cmd":"queue_pwm_out clock=-11288 value=0b1110010 oid=0o15","bytes":"340dffa7688072"}
+{"cmd":"spi_set_software_bus mosi_pin=PG0 mode=11 miso_pin=PG13 oid=2 sclk_pin=PG6 rate=0x11","bytes":"4702806d806080660b11"}
+{"cmd":" ldc1612_home_state homing=4 trigger_clock=0X1 oid=71 \n","bytes":"7d470401"}
+{"cmd":"buttons_query \t invert=67 \t rest_ticks=0b100111010010100010 \t retransmit_count=0o1 \t oid=0b100010 \t clock=0x1a8d7c3ff","bytes":"37229ac6df877f89e9220143"}
+{"cmd":"thermocouple_result next_clock=0 fault=0XEC oid=0o1 value=0b1101011111000","bytes":"7b0100b578816c"}
+{"cmd":"config_i2c oid=0X9","bytes":"3209"}
+{"cmd":"analog_in_state\tnext_clock=3379859\tvalue=3\toid=0","bytes":"700081cea51303"}
+{"cmd":"i2c_read_response  response=-9f7ebc1723bab299bbdbfeba543811680b5de70c00e62f8ce6b8a72d  oid=6","bytes":"76061c608143e8dc454d6644240145abc7ee97f4a218f3ff19d073194758d3"}
+{"cmd":"queue_step \t count=-4_294_967_296 \t oid=0X5 \t interval=0o157544475 \t add=0X4C81","bytes":"16058dfb923df080808000819901"}
+{"cmd":"config_mpu9250 oid=0b1100011 i2c_oid=5","bytes":"53806305"}
+{"cmd":"config_hd44780 delay_ticks=0X9 d7_pin=PA15 rs_pin=PA0 oid=4 d5_pin=PG15 d6_pin=PI9 e_pin=PF8 d4_pin=PC14","bytes":"460400582e806f81090f09"}
+{"cmd":"config_mpu9250 oid=0x6 i2c_oid=0x3","bytes":"530603"}
+{"cmd":"st7920_send_cmds\tcmds=0x7b9e645c18eb\toid=3","bytes":"420307007b9e645c18eb"}
+{"cmd":"sdio_set_bus\toid=2\tsdio_bus=sdio","bytes":"2d0200"}
+{"cmd":"query_thermocouple max_value=7830549 min_value=1791207 oid=37 rest_ticks=2 max_invalid_count=13 clock=0x1","bytes":"4925010280eda96783ddf8150d"}
+{"cmd":"query_lis2dw_status \t oid=1","bytes":"5401"}
+{"cmd":"query_mpu9250_status oid=34359738368","bytes":"518080808000"}
+{"cmd":"tmcuart_response oid=1 read=26c6fbb829e9e2ce212158ce41747bca05c072ba856b0f503c","bytes":"78011926c6fbb829e9e2ce212158ce41747bca05c072ba856b0f503c"}
+{"cmd":"config_sdio blocksize=11 oid=0X0","bytes":"2e000b"}
+{"cmd":"spi_angle_transfer_response clock=+0b110111001 oid=0 response=6d196b792eacdea302c9729eaa18e9b4c44e70488a9367d8f5ceb66869ccd1b16e1bd50a14a87db5ae0b0dcfd7d7dcb394da6bf25269121dd792e8d8168b522b1b3c490c8bf25fa4c33cb493986709116d0edd31b3b9f95ac448f6f905760434541d834dba4d325fbaa248551579801a69ef3b753a32af4f16f4724c333809b2e945964eb5cf60607794719","bytes":"7c0083398bd196b792eacdea302c9729eaa18e9b4c44e70488a9367d8f5ceb66869ccd1b16e1bd50a14a87db5ae0b0dcfd7d7dcb394da6bf25269121dd792e8d8168b522b1b3c490c8bf25fa4c33cb493986709116d0edd31b3b9f95ac448f6f905760434541d834dba4d325fbaa248551579801a69ef3b753a32af4f16f4724c333809b2e945964eb5cf60607794719"}
+{"cmd":"config_pwm_out\tdefault_value=0b11001000111\toid=0b100101\tcycle_ticks=47510\tpin=PF2\tvalue=1_860\tmax_duration=5959393756802","bytes":"35255282f3168e448c47b8bcb18d02"}
+{"cmd":"i2c_read  oid=0x2  read_len=0X8  reg=-e237684cd52aa81a8bed08557d34f09bea8be924779f63d6751580bc19d8b43868e2edac03d878c68d1d08af8ba6bdc8ddc1ccdb9268ce71f532bfa1f3178c3fb9acc8dfc89f0905899798daf83c681441821da74111eb2aaaf3fa7b767109f9d33312220ecdea15fbf03464eb79a273fa9da68e50d5f8d8e51b96d37d32fa0ecd44a7b21064b524cd31ed","bytes":"2f028b1dc897b32ad557e57412f7aa82cb0f64157416db88609c298aea7f43e6274bc7971d1253fc27873972e2f75074594237223e33246d97318e0acd405e0ce873c0465337203760f6fa7668672507c397ebbe7de258beee14d5550c0584898ef6062cccedddf13215ea040fcb9b14865d8c05625971af2a07271ae4692c82cd05f132bb584def9b4adb32ce1308"}
+{"cmd":"config_pwm_out  max_duration=0b110  oid=+2147483647  value=219  default_value=0x6  pin=PF8  cycle_ticks=0X172D4","bytes":"3587ffffff7f5885e554815b0606"}
+{"cmd":"debug_result  val=7","bytes":"6c07"}
+{"cmd":"trsync_start  expire_reason=zz  report_clock=0o20164144127467670125  oid=+0X11  expire_reason=29  report_ticks=-34_212","bytes":"1d11abe6fde055fdf45c1d"}
+{"cmd":"config_hd44780 d7_pin=PC4 e_pin=PF6 oid=0b100001 d6_pin=PF10 delay_ticks=0X14D83D60E d4_pin=PA1 rs_pin=PG7 d5_pin=PF15","bytes":"4621806756015f5a2494ec8fac0e"}
+{"cmd":" queue_digital_out oid=0x13 on_ticks=33_991_296_479_511_392 clock=1 \n","bytes":"0f1301f780f78660"}
+{"cmd":" query_adxl345 \t oid=1 \t rest_ticks=0xd \n","bytes":"4c010d"}
+{"cmd":"sensor_bulk_data \t data=269867c \t oid=0XFFFF \t sequence=0x1","bytes":"7f83ff7f010369867c"}
+{"cmd":"reset_step_clock clock=1 oid=+3","bytes":"140301"}
+{"cmd":"config_mpu9250\ti2c_oid=0x1\toid=1","bytes":"530101"}
+{"cmd":"identify_response  offset=0x87cb4fa  data=36","bytes":"00c3f2e97a0136"}
+{"cmd":" debug_read\torder=-0o2\taddr=0o52461243 \n","bytes":"0c7e85a9c523"}
+{"cmd":"stats \t sum=0x4386 \t sumsq=4294967295 \t count=0x1373","bytes":"67a6738187068fffffff7f"}
+{"cmd":"config_neopixel data_size=0 reset_min_ticks=-0xbdc62a bit_max_ticks=-0b10010101010110 oid=0x1c pin=PE11","bytes":"3e1c4b00ffb52afa88f356"}
+{"cmd":"sdio_set_bus sdio_bus=sdio oid=0x66","bytes":"2d806600"}
+{"cmd":"neopixel_update oid=zz pos=0x1 data=145594353b3aa5a6884dd9c92b051b537235c6559d4bdd96a25222bd491ccb9f7eb4b6fa oid=81","bytes":"3d510124145594353b3aa5a6884dd9c92b051b537235c6559d4bdd96a25222bd491ccb9f7eb4b6fa"}
+{"cmd":"config_adxl345 spi_oid=+0x5 oid=16","bytes":"4d1005"}
+{"cmd":"config_tmcuart  tx_pin=PA10  oid=0xf  bit_time=3451206461279903  rx_pin=PE11  pull_up=-4","bytes":"3b0f4b7c0aa9f9af9d1f"}
+{"cmd":" get_uptime \n","bytes":"04"}
+{"cmd":"spi_send\toid=0b1110\tdata=0xaab644873dafe204a0f7ce30044205c805","bytes":"220e1200aab644873dafe204a0f7ce30044205c805"}
+{"cmd":" i2c_read \t oid=0b10101 \t reg=284B0F9108C0FFD94EC521990F \t read_len=0b11011111 \n","bytes":"2f150d284b0f9108c0ffd94ec521990f815f"}
+{"cmd":"query_mpu9250_status oid=3","bytes":"5103"}
+{"cmd":"finalize_config crc=+15","bytes":"060f"}
+{"cmd":"update_digital_out oid=zz value=18 oid=0XE","bytes":"0e0e12"}
+{"cmd":"neopixel_result success=52 oid=57","bytes":"793934"}
+{"cmd":"neopixel_update  oid=47  pos=0o127173  data=2ec077b86d8d48a0cd2e0154e2ec9320cfe37b336d8cd7099de19c01","bytes":"3d2f82dc7b1c2ec077b86d8d48a0cd2e0154e2ec9320cfe37b336d8cd7099de19c01"}
+{"cmd":"sdio_write_data_response \t error=0o6 \t write=114985681 \t oid=20","bytes":"731406b6ea9551"}
+{"cmd":"sdio_set_speed oid=zz oid=51 speed=0o15630031222","bytes":"2c3386f380e512"}
+{"cmd":"config_spi  pin=PC11  cs_active_high=0x0  oid=0x0","bytes":"26002b00"}
+{"cmd":"query_status_ldc1612 \t oid=0XF","bytes":"570f"}
+{"cmd":"sdio_set_bus \t sdio_bus=zz \t oid=+56 \t sdio_bus=sdio","bytes":"2d3800"}
+{"cmd":"stepper_position  oid=0x15  pos=-34833","bytes":"6d15fdef6f"}
+{"cmd":"sensor_bulk_status oid=0 clock=14079608122275 next_sequence=0 possible_overflows=1 buffered=18 query_ticks=-1447332","bytes":"7e00e2d0a9d723ffa7d45c001201"}
+{"cmd":"config_lis2dw bus_oid=12 lis_chip_type=LIS2DW oid=37 bus_oid_type=spi","bytes":"56250c0000"}
+{"cmd":"query_hx71x_status\toid=0xc","bytes":"5d0c"}
+{"cmd":"sdio_read_data_response  read=0X197843  error=49  oid=2","bytes":"74023180e5f043"}
+{"cmd":"query_spi_angle \t oid=36 \t rest_ticks=+0o17311104517646663374 \t time_shift=0xf \t clock=-2814389","bytes":"4f24fed49c4ba7f4edcd7c0f"}
+{"cmd":" query_lis2dw rest_ticks=43 oid=0x4 \n","bytes":"55042b"}
+{"cmd":"sdio_write_data_response write=11 oid=23 error=0o13","bytes":"73170b0b"}
+{"cmd":"stepper_get_position oid=0","bytes":"1300"}
+{"cmd":"query_status_ldc1612 oid=128","bytes":"578100"}
+{"cmd":"query_ads1220  rest_ticks=0o6  oid=0b1","bytes":"610106"}
+{"cmd":"spi_transfer_response oid=10 response=f32df682b9","bytes":"710a05f32df682b9"}
+{"cmd":" thermocouple_result next_clock=zz next_clock=0x13190d0 oid=+0x57 fault=197 value=1 \n","bytes":"7b5789c6a150018145"}
+{"cmd":"config_neopixel\toid=+50\tbit_max_ticks=40350104\tdata_size=0xa\tpin=PD3\treset_min_ticks=+783451","bytes":"3e32330a939ee318afe85b"}
+{"cmd":"tmcuart_send  oid=1  read=2  write=9221cbe65365f46c1461c7894dd22b9d8b8c1c5ae48796daea7b28b95073a19d09c2","bytes":"3a01229221cbe65365f46c1461c7894dd22b9d8b8c1c5ae48796daea7b28b95073a19d09c202"}
+{"cmd":"query_ads1220 rest_ticks=0o1762340433415 oid=1","bytes":"6101f99c88ee0d"}
+{"cmd":"spi_transfer\tdata=559f7f6e77da1d90ef9a77bd70a2ec1128e75c980b62c1f9856fb253eff17d3d\toid=4","bytes":"230420559f7f6e77da1d90ef9a77bd70a2ec1128e75c980b62c1f9856fb253eff17d3d"}
+{"cmd":"stepper_stop_on_trigger oid=1 trsync_oid=49","bytes":"120131"}
+{"cmd":"query_adxl345_status oid=zz oid=13","bytes":"4b0d"}
+{"cmd":"analog_in_state value=5 oid=45 next_clock=0xa037a00","bytes":"702dd08df40005"}
+{"cmd":"st7920_send_cmds\tcmds=-07227d6968\toid=0o1","bytes":"420105f8dd829698"}
+{"cmd":"shutdown \t clock=zz \t static_string_id=x \t clock=0X2C7A27AC","err":"Unknown value 'x' in enumeration 'static_string_id'"}
+{"cmd":"query_adxl345\toid=0o2\trest_ticks=4279","bytes":"4c02a137"}
+{"cmd":"query_status_ldc1612  oid=6","bytes":"5706"}
+{"cmd":"queue_pwm_out\toid=0xc\tvalue=454\tclock=0X18D107B","bytes":"340c8cb4a07b8346"}
+{"cmd":"query_adxl345_status oid=+0xd","bytes":"4b0d"}
+{"cmd":"sensor_bulk_status buffered=1_333_153 query_ticks=0x2df85828 clock=124_340_780 possible_overflows=0b110000101 oid=2 next_sequence=0X7FFFFFFF","bytes":"7e02bba5942c82efe1b02887ffffff7fd1af218305"}
+{"cmd":"config_i2c oid=-0x2a","bytes":"32ff56"}
+{"cmd":"endstop_home\ttrsync_oid=0xe\tclock=0b100000000000000000000000000000000000000000000000000000000000000\tsample_ticks=+4_611_686_018_427_387_904\ttrigger_reason=1\tsample_count=3\trest_ticks=153_407_991_021_819\toid=-30\tpin_value=-0x1","bytes":"19628080808000808080800003e1a6be817b7f0e01"}
+{"cmd":"i2c_read_response response=6753fb27 oid=0o4","bytes":"7604046753fb27"}
+{"cmd":"queue_pwm_out\tvalue=10194\toid=0x0\tclock=0o17","bytes":"34000fcf52"}
+{"cmd":"query_adxl345 \t oid=-0x63 \t rest_ticks=0x41c3","bytes":"4cff1d818343"}
+{"cmd":"hd44780_send_cmds \t cmds=a5a211 \t oid=0x0","bytes":"450003a5a211"}
+{"cmd":"thermocouple_result \t next_clock=15785 \t value=0xffff \t fault=2147483648 \t oid=0x4d","bytes":"7b4d80fb2983ff7f8880808000"}
+{"cmd":"sdio_set_bus oid=zz sdio_bus=sdio oid=4","bytes":"2d0400"}
+{"cmd":"i2c_set_software_bus \t address=4731487722879819 \t rate=0o33445257676 \t oid=0xe1 \t scl_pin=PC7 \t sda_pin=PI8","bytes":"4881612781088de4d5bf3eb5a7ecf64b"}
+{"cmd":"config_lis2dw bus_oid_type=i2c lis_chip_type=LIS3DH bus_oid=0xff oid=127","bytes":"56807f817f0101"}
+{"cmd":"debug_ping data=c24a69cbcd6c500c63ec7f0a0701a7dee53dcb82e5a68fa6110","bytes":"0a1924a69cbcd6c500c63ec7f0a0701a7dee53dcb82e5a68fa6110"}
+{"cmd":"trsync_trigger  oid=0o12  reason=-0x3","bytes":"1b0a7d"}
+{"cmd":"spi_set_bus \t oid=0xb \t rate=0o1033116013361673 \t spi_bus=spi1 \t mode=0b111000010111111000010010111","bytes":"240b01b8afe117a781b7c73b"}
+{"cmd":"trsync_state clock=0 oid=6 can_trigger=-5 trigger_reason=0XA","bytes":"6f067b0a00"}
+{"cmd":"ldc1612_home_state  homing=0X1  trigger_clock=0X3CF  oid=-7","bytes":"7d7901874f"}
+{"cmd":"query_mpu9250_status oid=0xd","bytes":"510d"}
+{"cmd":"reset_step_clock\toid=2\tclock=+13403397","bytes":"140286b28a05"}
+{"cmd":"spi_set_bus spi_bus=spi2 mode=0b110010000100000101110101110110 oid=0o1 rate=0o20211624477","bytes":"2401008390c1ba7688919cd23f"}
+{"cmd":"queue_pwm_out clock=zz oid=0o1 clock=0b10101011010010000011111110011111010001000101101001111000111110 value=13","bytes":"3401fd88dabc3e0d"}
+{"cmd":" starting \n","bytes":"64"}
+{"cmd":"config_lis2dw bus_oid=0xd lis_chip_type=LIS3DH bus_oid_type=spi oid=94","bytes":"565e0d0001"}
+{"cmd":"spi_set_software_bus mode=47 mosi_pin=PI8 oid=65536 sclk_pin=PA0 miso_pin=PI7 rate=0X100000000","bytes":"4784800081078108002f9080808000"}
+{"cmd":"query_hx71x rest_ticks=0x1 oid=0x2","bytes":"5e0201"}
+{"cmd":"sdio_send_command_response oid=0o2 response=e6_7d_44_54_62 error=104","bytes":"75028068070000e67d445462"}
+{"cmd":"config_endstop oid=7 pull_up=0o4 pin=PA7","bytes":"1a070704"}
+{"cmd":"clock  clock=+0xd","bytes":"690d"}
+{"cmd":"query_thermocouple max_invalid_count=zz min_value=493491460 max_value=0x2905f rest_ticks=255702 max_invalid_count=0x1 oid=+0x5 clock=0x9","bytes":"4905098fcd5681eba8aa048aa05f01"}
+{"cmd":" spi_send  data=a7  oid=18 \n","bytes":"221201a7"}
+{"cmd":"reset_step_clock clock=623574 oid=+0X1","bytes":"1401a68756"}
+{"cmd":"debug_ping  data=-823f4fcaccbdf632f75aa0efb17c5a4f9b0e1ae013","bytes":"0a157dc0b035334209cd08a55f104e83a5b064f1e51fed"}
+{"cmd":"config_ldc1612_with_intb intb_pin=PD3 oid=0XE i2c_oid=0X0","bytes":"5b0e0033"}
+{"cmd":"debug_write val=zz val=0b10000100101001 order=174 addr=0b111101000011","bytes":"0b812e9e43c229"}
+{"cmd":"config_ldc1612 \t i2c_oid=+0b100111 \t oid=21","bytes":"5c1527"}
+{"cmd":"counter_state  count_clock=301  next_clock=0X3B10B87  oid=-65536  count=0b1101010010011101110001","bytes":"7afc80009dc4970781d4ce71822d"}
+{"cmd":"neopixel_update pos=30_626 data=52709854 oid=9","bytes":"3d0981ef220452709854"}
+{"cmd":"config_digital_out \t value=0xb \t default_value=11 \t oid=-20 \t pin=PE9 \t max_duration=15","bytes":"116c490b0b0f"}
+{"cmd":"stepper_stop_on_trigger  oid=111  trsync_oid=0X17","bytes":"12806f17"}
+{"cmd":"clock  clock=zz  clock=0xec","bytes":"69816c"}
+{"cmd":"query_hx71x  oid=52  rest_ticks=0o144","bytes":"5e348064"}
+{"cmd":"sdio_send_command  wait=0  cmd=1  argument=6981792447088061  oid=1","bytes":"2b0101f3d5d18b3d00"}
+{"cmd":"config_stepper dir_pin=PE3 invert_step=-3 step_pulse_ticks=0x135ea2b38 step_pin=PE4 oid=15","bytes":"170f44437d93afa8d638"}
+{"cmd":"pong\tdata=0x78bcaa48c24ee409a900be4c04ce5b151bee6e71078c5dfa8920ba4af467106790942543acc13d5e","bytes":"6b290078bcaa48c24ee409a900be4c04ce5b151bee6e71078c5dfa8920ba4af467106790942543acc13d5e"}
+{"cmd":"config_spi_angle spi_angle_type=tle5012b spi_oid=0b1011 oid=1","bytes":"50010b02"}
+{"cmd":"sdio_set_speed  speed=17  oid=0X33","bytes":"2c3311"}
+{"cmd":"spi_send data=0xf9c44aed oid=13","bytes":"220d0500f9c44aed"}
+{"cmd":"i2c_write \t oid=0x14 \t data=","bytes":"301400"}
+{"cmd":"debug_result \t val=0o6211030236","bytes":"6c839190e11e"}
+{"cmd":"config_analog_in oid=+5 pin=PH0","bytes":"20058070"}
+{"cmd":"i2c_read  read_len=0X1  oid=0b1  reg=-18","bytes":"2f0101e801"}
+{"cmd":"endstop_home \t oid=1 \t rest_ticks=-0o264121 \t trsync_oid=120 \t pin_value=41 \t sample_ticks=573 \t sample_count=0o15 \t trigger_reason=+0X0 \t clock=569788730","bytes":"1901828fd9923a843d0dfaaf2f29807800"}
+{"cmd":"query_lis2dw\toid=0b11010000\trest_ticks=0x80","bytes":"5581508100"}
+{"cmd":"query_ads1220_status  oid=0x2","bytes":"6002"}
+{"cmd":"query_lis2dw_status  oid=121","bytes":"548079"}
+{"cmd":"sdio_read_data  oid=0x0  cmd=0x2  argument=0X4","bytes":"2a000204"}
+{"cmd":"query_spi_angle clock=0x12 time_shift=8 rest_ticks=0X2BDC oid=6","bytes":"4f0612d75c08"}
+{"cmd":" update_digital_out  value=1  oid=3 \n","bytes":"0e0301"}
+{"cmd":"config is_shutdown=+0x7 crc=1206746 move_count=41184 is_config=138","bytes":"6a810ac9d35a0782c160"}
+{"cmd":"buttons_query rest_ticks=0X9C1B retransmit_count=0x4e clock=0X15E8831F invert=-0b10010 oid=-0o1","bytes":"377f81afa2861f82b81b4e6e"}
+{"cmd":"query_hx71x\toid=0X37\trest_ticks=370229","bytes":"5e3796cc35"}
+{"cmd":"neopixel_send\toid=+165","bytes":"3c8125"}
+{"cmd":"config_st7920  oid=14  cmd_delay_ticks=1  sclk_pin=PH7  sync_delay_ticks=2  sid_pin=PB10  cs_pin=PC11","bytes":"430e2b80771a0201"}
+{"cmd":"config_lis2dw bus_oid=0x0 lis_chip_type=LIS2DW oid=+50 bus_oid_type=spi","bytes":"5632000000"}
+{"cmd":"endstop_state\tpin_value=0o17\thoming=1\toid=15\tnext_clock=0b11011011011011101111001001001","bytes":"6e0f0181dbb7bc490f"}
+{"cmd":"config_thermocouple  spi_oid=5  thermocouple_type=MAX31855  oid=0x1c","bytes":"4a1c0500"}
+{"cmd":"config_trsync \t oid=17","bytes":"1e11"}
+{"cmd":"config_trsync oid=0b101100","bytes":"1e2c"}
+{"cmd":"query_adxl345_status\toid=zz\toid=28","bytes":"4b1c"}
+{"cmd":"sdio_write_data_response\toid=0X0\twrite=0xe1df6eb6e145f9a\terror=0X22","bytes":"730022b6f0d1bf1a"}
+{"cmd":"hd44780_send_data  data=0xe74cf96d  oid=6","bytes":"44060500e74cf96d"}
+{"cmd":"uptime clock=zz high=0b10001010010011000000101010 clock=22595326","bytes":"6891a4e02a8ae38d7e"}
+{"cmd":"i2c_set_software_bus sda_pin=PE7 address=10 scl_pin=PD15 rate=-975074819 oid=0o1","bytes":"48013f47fcaf86937d0a"}
+{"cmd":"sdio_read_data_buffer_response \t oid=15 \t data=0x35a2","bytes":"720f030035a2"}
+{"cmd":"buttons_add pull_up=0x0 pos=4294967295 pin=PB14 oid=4","bytes":"38048fffffff7f1e00"}
+{"cmd":" stepper_stop_on_trigger \t oid=-0b1011001 \t trsync_oid=0o103 \n","bytes":"12ff2743"}
+{"cmd":"config_ldc1612 oid=181 i2c_oid=10","bytes":"5c81350a"}
+{"cmd":"thermocouple_result\tnext_clock=8\tvalue=168000000\tfault=0x3\toid=9","bytes":"7b0908d08df40003"}
+{"cmd":"thermocouple_result  value=190303372  next_clock=0x1fae1eb4a339bf5e  fault=0b11101001  oid=0x9","bytes":"7b09ca99e6fe5edadf990c8169"}
+{"cmd":"spi_angle_transfer oid=0b1 data=63e9e6fe","bytes":"4e010463e9e6fe"}
+{"cmd":"trsync_start\toid=0\treport_clock=+0X1A8D7C3FF\texpire_reason=+0x86\treport_ticks=0b11000101011010110010","bytes":"1d009ac6df877fb1ad328106"}
+{"cmd":"config_i2c \t oid=-1","bytes":"327f"}
+{"cmd":"query_adxl345_status oid=0","bytes":"4b00"}
+{"cmd":"query_ldc1612_home_state oid=106","bytes":"59806a"}
+{"cmd":"i2c_read \t reg=-6cfdeb \t read_len=19219755708 \t oid=0o1","bytes":"2f0103930215c7ccd8e53c"}
+{"cmd":"trsync_state oid=43 clock=0 can_trigger=0b11 trigger_reason=0X100","bytes":"6f2b03820000"}
+{"cmd":"buttons_ack\toid=0o1\tcount=0o5","bytes":"360105"}
+{"cmd":"sdio_write_data_response write=+0b101110101 error=2 oid=24","bytes":"7318028275"}
+{"cmd":"config_mpu9250 i2c_oid=13 oid=105","bytes":"5380690d"}
+{"cmd":"spi_transfer  data=  oid=+0x7fffffff","bytes":"2387ffffff7f00"}
+{"cmd":"config_thermocouple \t oid=0o32 \t spi_oid=0x6a \t thermocouple_type=MAX31865","bytes":"4a1a806a02"}
+{"cmd":"config_analog_in \t pin=PB13 \t oid=4294967296","bytes":"2090808080001d"}
+{"cmd":"sdio_set_speed speed=0o0 oid=0X3","bytes":"2c0300"}
+{"cmd":"config_lis2dw \t bus_oid_type=i2c \t oid=0X1 \t lis_chip_type=LIS2DW \t bus_oid=0x1","bytes":"5601010100"}
+{"cmd":"config_pwm_out  max_duration=0o326434633  value=0xe  default_value=+0x2  oid=0x26  cycle_ticks=0xa  pin=PB13","bytes":"35261d0a0e029ae8f31b"}
+{"cmd":"query_ads1220 \t rest_ticks=0o6617312546 \t oid=0o17","bytes":"610f83b1f6aa66"}
+{"cmd":" config_sdio \t oid=+0X0 \t blocksize=7_419_239_490_280 \n","bytes":"2e00f6e989c568"}
+{"cmd":"query_hx71x oid=0o256 rest_ticks=65536","bytes":"5e812e848000"}
+{"cmd":"query_counter poll_ticks=952607 sample_ticks=0x1 oid=0o35 clock=0o773011","bytes":"3f1d8fec09ba921f01"}
+{"cmd":"endstop_home trsync_oid=0X1 oid=-1 trigger_reason=7 sample_ticks=0o251546151 pin_value=0xd rest_ticks=0x30023ba clock=1498267789432 sample_count=0x1","bytes":"197fcdbde0d078959b9869019880c73a0d0107"}
+{"cmd":"config_counter pull_up=1 pin=PD5 oid=4","bytes":"40043501"}
+{"cmd":"tmcuart_response oid=10 read=96e85091ec8f2ed72edc7db10e1c26a712988ba854033896640418059b5ef0108f623d1fb952f74e883e1c711ef74c984b00199bb11042d6a113c90dce1de837e574a392bfc9b05f8344aa1594a82d99cd1ce91c1b163d822eaa75d9c73e3ca042dd14ad1e81b0b561cd678b8187a0c8fa8ad88b2bb249cb775667817ada74bb9340234b71ab1d15007b70727fbacef30012814c13226438ea00","bytes":"780a9a96e85091ec8f2ed72edc7db10e1c26a712988ba854033896640418059b5ef0108f623d1fb952f74e883e1c711ef74c984b00199bb11042d6a113c90dce1de837e574a392bfc9b05f8344aa1594a82d99cd1ce91c1b163d822eaa75d9c73e3ca042dd14ad1e81b0b561cd678b8187a0c8fa8ad88b2bb249cb775667817ada74bb9340234b71ab1d15007b70727fbacef30012814c13226438ea00"}
+{"cmd":"set_pwm_out  value=2  cycle_ticks=-0b10  pin=PC0","bytes":"33207e02"}
+{"cmd":"debug_result\tval=+0b110111001101001000110","bytes":"6c80eeb446"}
+{"cmd":"endstop_state homing=0b1111111 pin_value=12 oid=+0xffffffff next_clock=452564745209","bytes":"6e8fffffff7f807f95f7d7f7790c"}
+{"cmd":"query_ldc1612_home_state  oid=0","bytes":"5900"}
+{"cmd":"spi_set_software_bus \t sclk_pin=PG8 \t miso_pin=PA6 \t rate=2034 \t oid=0x3 \t mosi_pin=PF14 \t mode=4_294_967_296","bytes":"4703065e806890808080008f72"}
+{"cmd":" query_hx71x_status oid=1 \n","bytes":"5d01"}
+{"cmd":"config_analog_in \t pin=PC13 \t oid=28","bytes":"201c2d"}
+{"cmd":"query_counter  oid=zz  sample_ticks=0XFFFF  poll_ticks=138  clock=0b10000011010001100001  oid=0","bytes":"3f00a0e861810a83ff7f"}
+{"cmd":"pong data=0866d8","bytes":"6b030866d8"}
+{"cmd":"sdio_read_data_response oid=0 read=2471 error=6","bytes":"7400069327"}
+{"cmd":" config_hd44780 d4_pin=PF10 delay_ticks=0x3a e_pin=PA1 d6_pin=PB3 rs_pin=PH5 d7_pin=PI9 d5_pin=PG6 oid=0o1 \n","bytes":"46018075015a80661381093a"}
+{"cmd":" config_ldc1612_with_intb intb_pin=PA3 oid=0o6 i2c_oid=0XC \n","bytes":"5b060c03"}
+{"cmd":"hd44780_send_data oid=65535 data=9cba17cf1b15cbb707509bc205784","bytes":"4483ff7f0ecba17cf1b15cbb707509bc205784"}
+{"cmd":"ldc1612_setup_home  trsync_oid=2  oid=0x1  clock=750  trigger_reason=0X4  threshold=0o34071562742541  error_reason=0b0","bytes":"5a01856e9ceeaf8a61020400"}
+{"cmd":"sdio_write_data_buffer offset=0XD2BCE74 oid=0XE data=5AECDE3754","bytes":"270e80e9af9c74055aecde3754"}
+{"cmd":"sdio_read_data_buffer len=-122 offset=+0x31c47 oid=+19","bytes":"28138cb847ff06"}
+{"cmd":"uptime clock=6421 high=128","bytes":"688100b215"}
+{"cmd":"set_digital_out  value=-66  pin=ADC_TEMPERATURE","bytes":"0d817eff3e"}
+{"cmd":"spi_angle_transfer_response response=76_aa_ca clock=39 oid=5","bytes":"7c0527040076aaca"}
+{"cmd":"i2c_write oid=31 data=f31461db7c5a1fd1fdb460a011025c942011034f95d3754f8cf813e544afb937e9f3e30b895a52ff4ea87e9cd3bcf70de221be3ccd9803ccc78386f39ea3b8e00ffc14ff7ce7dc5260f21f6fecfae9af41ec91b7252fb2a860ca68abf942b77d3eed535c9bb7dcd2182e7836604862165a158e3b9c201f189fcb1c9ad65e9ecc","bytes":"301f80f31461db7c5a1fd1fdb460a011025c942011034f95d3754f8cf813e544afb937e9f3e30b895a52ff4ea87e9cd3bcf70de221be3ccd9803ccc78386f39ea3b8e00ffc14ff7ce7dc5260f21f6fecfae9af41ec91b7252fb2a860ca68abf942b77d3eed535c9bb7dcd2182e7836604862165a158e3b9c201f189fcb1c9ad65e9ecc"}
+{"cmd":"config_trsync oid=0xe","bytes":"1e0e"}
+{"cmd":"stepper_position \t pos=0 \t oid=0X1A8D7C3FF","bytes":"6d9ac6df877f00"}
+{"cmd":"config_sdio oid=123 blocksize=262598330011082","bytes":"2e807bcf81b79b4a"}
+{"cmd":"set_pwm_out cycle_ticks=0x75 pin=PI3 value=9","bytes":"338103807509"}
+{"cmd":"buttons_add oid=1 pos=-87 pin=PF3 pull_up=0x10","bytes":"3801ff295310"}
+{"cmd":"st7920_send_cmds \t oid=0X0 \t cmds=41eeba","bytes":"42000341eeba"}
+{"cmd":"config_trsync\toid=3","bytes":"1e03"}

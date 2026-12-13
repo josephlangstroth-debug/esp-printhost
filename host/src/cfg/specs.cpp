@@ -58,4 +58,8 @@ void macro_specs(const Loaded& loaded, AccessTracker& tracker, std::vector<gc::M
     }
 }
 
+gc::MacroSpec read_macro_spec(ConfigWrapper& w, const std::string& section, size_t words) { return read_macro(w, section, words); }
+
+gc::DelayedSpec read_delayed_spec(ConfigWrapper& w, const std::string& section) { return read_delayed(w, section); }
+
 }  // namespace ph::cfg

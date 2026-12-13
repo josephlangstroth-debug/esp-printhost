@@ -1,0 +1,25 @@
+# T02: a timer registered during a pass is not scanned in that pass (snapshot), but its wake time counts for next_timer;
+# a timer registered with a wake time in the past fires in the next pass, after timers earlier in the vector
+clock 0.0
+timer A @0.010 BA
+timer B @0.010 BB
+timer STOP @0.100 BSTOP
+body BA
+log a-registers-NEW-in-the-past
+regtimer NEW @0.001 BNEW
+state
+return never
+end_body
+body BB
+log b-same-pass
+order
+return never
+end_body
+body BNEW
+log new-fired
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

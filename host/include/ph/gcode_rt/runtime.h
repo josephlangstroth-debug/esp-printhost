@@ -69,6 +69,10 @@ public:
     // klippy:connect and klippy:ready handlers, run in registration order
     void on_connect(std::function<void()> fn) { connect_handlers_.push_back(std::move(fn)); }
     void on_ready(std::function<void()> fn) { ready_handlers_.push_back(std::move(fn)); }
+    // Moves the registered handlers out (in registration order) and leaves the list empty, so a caller that loads one section at a time can make
+    // what that section registered the body of its own event handler.
+    std::vector<std::function<void()>> take_connect_handlers();
+    std::vector<std::function<void()>> take_ready_handlers();
     void connect();
     // klippy:ready: the ready table becomes active, "// Klipper state: Ready", then the ready handlers
     void set_ready();

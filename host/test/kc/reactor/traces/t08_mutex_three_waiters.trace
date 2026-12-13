@@ -1,0 +1,37 @@
+# T08: mutex contention, FIFO hand-off with next_pending; a fourth locker arriving during the hand-off queues behind
+clock 0.0
+mutex M
+timer OWN @0.010 BOWN
+timer W1 @0.011 BW
+timer W2 @0.012 BW
+timer W3 @0.013 BW
+timer LATE @0.030 BLATE
+timer STOP @0.500 BSTOP
+body BOWN
+lock M
+log own-holds
+pause @0.030
+log own-releasing
+unlock M
+log own-after-unlock
+return never
+end_body
+body BW
+lock M
+log got-lock
+pause +0.010
+unlock M
+return never
+end_body
+body BLATE
+log late-arrives
+lock M
+log late-got-lock
+unlock M
+testlock M
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

@@ -1,0 +1,27 @@
+# T17: pause(NOW) from the dispatch greenlet yields to every due timer later in the vector before the pause timer
+# (appended last) fires; a pause(NOW) from a resumed fiber returns to the dispatch loop at once
+clock 0.0
+timer A @0.010 BA
+timer B @0.010 BB
+timer C @0.010 BC
+timer STOP @0.100 BSTOP
+body BA
+log a-before-yield
+pause now
+log a-after-yield
+pause now
+log a-after-second-yield
+return never
+end_body
+body BB
+log b
+return never
+end_body
+body BC
+log c
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

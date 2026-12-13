@@ -1,0 +1,17 @@
+{
+  "id": "p07",
+  "title": "fade by autosave, moves below, inside and above it, BED_MESH_OFFSET",
+  "config": {"kind": "file", "path": "host/test/kc/configs/bare_mesh.kcfg", "autosave": [
+    {"section": "bed_mesh", "option": "fade_start", "value": "1"},
+    {"section": "bed_mesh", "option": "fade_end", "value": "6"},
+    {"section": "bed_mesh", "option": "fade_target", "value": "0.1"}
+  ]},
+  "dict": "skr2",
+  "ready_to_feed": 5.0,
+  "chunks": [{"at": 0.0, "file": "p07.gcode"}],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"},
+  "probe_surface": {"family": "plane", "a": "0x1.4000000000000p+0", "b": "0x1.0000000000000p-10", "c": "-0x1.0000000000000p-11"}
+}

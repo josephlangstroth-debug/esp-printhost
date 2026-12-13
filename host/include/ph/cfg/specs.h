@@ -26,4 +26,9 @@ namespace ph::cfg {
 void macro_specs(const Loaded& loaded, AccessTracker& tracker, std::vector<gc::MacroSpec>& macros, std::vector<gc::DelayedSpec>& delayed,
                  LoadReport& report);
 
+// The reads of ONE section, for a caller that meets the sections one at a time (the same reads as macro_specs, same order, same tracker entries).
+// `words` is the number of words of `section` (more than two is the illegal-whitespace ConfigError). Errors are thrown, not collected.
+gc::MacroSpec read_macro_spec(ConfigWrapper& w, const std::string& section, size_t words);
+gc::DelayedSpec read_delayed_spec(ConfigWrapper& w, const std::string& section);
+
 }  // namespace ph::cfg

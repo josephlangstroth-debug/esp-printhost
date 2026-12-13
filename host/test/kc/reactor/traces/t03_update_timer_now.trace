@@ -1,0 +1,25 @@
+# T03: update_timer(NOW): earlier-in-vector target fires next pass, later-in-vector target fires in the same pass
+clock 0.0
+timer E1 @1.0 BE1
+timer M @0.010 BM
+timer L1 @1.0 BL1
+timer STOP @0.200 BSTOP
+body BE1
+log e1-fired
+return never
+end_body
+body BL1
+log l1-fired
+return never
+end_body
+body BM
+log m-updates-E1-and-L1
+upd E1 now
+upd L1 now
+state
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

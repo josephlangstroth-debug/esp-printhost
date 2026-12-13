@@ -1,0 +1,80 @@
+{
+  "id": "w1_gap2.0",
+  "title": "reference print, single chunk (R4 t4), gap 2.0 s",
+  "config": {
+    "kind": "owner"
+  },
+  "dict": "skr2",
+  "rpi_dict": "linux",
+  "ready_to_feed": 5.0,
+  "chunks": [
+    {
+      "at": 0.0,
+      "gcode": "M107\n"
+    },
+    {
+      "at": 2.0,
+      "gcode": "START_PRINT EXTRUDER_TEMP=210 EXTRUDER_OTHER_LAYER_TEMP=210 BED_TEMP=60\n"
+    },
+    {
+      "at": 4.0,
+      "gcode": "G90\n"
+    },
+    {
+      "at": 6.0,
+      "gcode": "M83\n"
+    },
+    {
+      "at": 8.0,
+      "gcode": "G1 X60 Y60 Z0.3 F6000\n"
+    },
+    {
+      "at": 10.0,
+      "gcode": "G1 X100 Y60 E0.4 F1800\n"
+    },
+    {
+      "at": 12.0,
+      "gcode": "G1 X100 Y100 E0.8\n"
+    },
+    {
+      "at": 14.0,
+      "gcode": "G1 X60 Y100 E1.2\n"
+    },
+    {
+      "at": 16.0,
+      "gcode": "G1 X60 Y60 E1.6\n"
+    },
+    {
+      "at": 18.0,
+      "gcode": "G1 Z0.5 F600\n"
+    },
+    {
+      "at": 20.0,
+      "gcode": "G1 X70 Y70 E1.8 F1800\n"
+    },
+    {
+      "at": 22.0,
+      "gcode": "END_PRINT\n"
+    },
+    {
+      "at": 24.0,
+      "gcode": "M400\n"
+    }
+  ],
+  "eof_at": 26.0,
+  "cost": {
+    "per_command_ms": 0.0,
+    "per_1000_steps_ms": 0.0
+  },
+  "channels": [
+    "m",
+    "m2",
+    "k",
+    "s",
+    "e",
+    "t"
+  ],
+  "expect": {
+    "end": "eof_restart"
+  }
+}

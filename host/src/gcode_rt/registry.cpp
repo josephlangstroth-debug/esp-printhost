@@ -42,6 +42,7 @@ void CommandRegistry::register_command(const std::string& name, Handler fn, bool
     e.fn = std::move(fn);
     e.help = std::move(help);
     insert(name, std::move(e), when_not_ready);
+    if (listener_) listener_("register", name);
 }
 
 std::optional<Entry> CommandRegistry::take_command(const std::string& name) {
@@ -54,12 +55,14 @@ std::optional<Entry> CommandRegistry::take_command(const std::string& name) {
     base_table_.erase(name);
     ready_seq_.erase(name);
     base_seq_.erase(name);
+    if (listener_) listener_("take", name);
     return old;
 }
 
 void CommandRegistry::put_command(const std::string& name, Entry e) {
     // an entry that was wrapped for extended parsing stays wrapped, whatever the new name is
     insert(name, std::move(e), false);
+    if (listener_) listener_("put", name);
 }
 
 void CommandRegistry::register_mux_command(const std::string& cmd, const std::string& key,

@@ -1,0 +1,24 @@
+# T04: an earlier timer unregisters a later one in the same pass: the later one is skipped (waketime set to NEVER)
+clock 0.0
+timer A @0.010 BA
+timer B @0.010 BB
+timer C @0.010 BC
+timer STOP @0.100 BSTOP
+body BA
+log a-unregisters-B
+unreg B
+order
+return never
+end_body
+body BB
+log b-SHOULD-NOT-RUN
+return never
+end_body
+body BC
+log c-runs
+return never
+end_body
+body BSTOP
+end
+return never
+end_body

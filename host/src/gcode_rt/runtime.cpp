@@ -232,4 +232,16 @@ Step GCodeRuntime::cmd_default(GCodeCommand& gcmd) {
     return Step::done();
 }
 
+std::vector<std::function<void()>> GCodeRuntime::take_connect_handlers() {
+    std::vector<std::function<void()>> out;
+    out.swap(connect_handlers_);
+    return out;
+}
+
+std::vector<std::function<void()>> GCodeRuntime::take_ready_handlers() {
+    std::vector<std::function<void()>> out;
+    out.swap(ready_handlers_);
+    return out;
+}
+
 }  // namespace ph::gc

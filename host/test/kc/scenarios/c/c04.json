@@ -1,0 +1,13 @@
+{
+  "id": "c04",
+  "title": "owner config chain plus an autosave block that adds an output pin section (C4)",
+  "config": {"kind": "owner", "autosave": [{"section": "output_pin kc_extra", "option": "pin", "value": "PB4"}]},
+  "dict": "skr2",
+  "rpi_dict": "linux",
+  "ready_to_feed": 5.0,
+  "chunks": [],
+  "eof_at": 0.0,
+  "cost": {"per_command_ms": 0.0, "per_1000_steps_ms": 0.0},
+  "channels": ["m", "m2", "k", "s", "e", "t"],
+  "expect": {"end": "eof_restart"}
+}
