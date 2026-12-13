@@ -6,22 +6,22 @@ The branch holds three merges besides its own commits: the HO-0 hand-off `cbbc7a
 
 ## Merge readiness (contract 2.1 last paragraph, 8.4)
 
-The verdicts below were taken on the clean committed tree `968cc9d1a7f538c2a0267aab8dec00f3e2dbc454` (the MA.13 commit). This note is the only later commit, and it is docs only.
+The verdicts below were taken on the clean committed tree `968cc9d1a7f538c2a0267aab8dec00f3e2dbc454` (the MA.13 commit). This note was the only later commit of MA.14, and it is docs only; the fix commits of the last section came later. The test counts give the HEAD values first and the `968cc9d` values as history.
 
 | Check | Command (shorthands of the track context) | Result |
 |---|---|---|
 | Guard | `bash host/tools/kc_check_paths.sh` | `kc_check_paths: ok (10 checks, 1 stubs)`; no rule-6 word; no new `dynamic_cast` (the RTTI literal of `kc_check_paths.sh` stays 10, the value X3 brought) |
-| The group | `UT 14 p4mva_` (job 10405, `jogewindows`) | `59 passed, 0 failed, 0 skipped`; MA.10's test `p4mva_tmove_manual_move_replaces_given_axes_and_sends_event` (committed red under Changes 151) is green since HO-A |
-| The listed names | `JW JT --name s2-p4-mva-list --target kc_p4_tests --run './kc_p4_tests --list \| grep -c ^p4mva_'` (job 10406) | `59` (MA.1-MA.5: 1 + 3 + 4 + 2 + 3 + 2 = 15; MA.6-MA.13: 5 + 6 + 6 + 7 + 5 + 3 + 7 + 5 = 44) |
-| The whole executables | `JW JT --name s2-p4-mva-all --target kc_p4_tests --target kc_p3_tests --run './kc_p4_tests; ./kc_p3_tests'` (job 10407) | `kc_p4_tests` `300 passed, 0 failed, 0 skipped` (59 `p4mva_`, the two `p4t0_` names, the other A-sets HO-A brought and mvk's 25 that X3 brought); `kc_p3_tests` `337 passed, 0 failed, 0 skipped` (the plan 2 floor of `kc-as-built-p4-base.md`); no compiler warning in the build |
-| Sanitizers | `JW JT --name s2-p4-mva-san` (job 10410, `-DKC_SANITIZE=ON`) | `asan-init kc_p4_tests 1`; `./kc_p4_tests p4mva_` last line `59 passed, 0 failed, 0 skipped`; no `AddressSanitizer` or `runtime error:` line. The queued `Move` objects (owned by the queue through `MoveDelete`, released by `LookAheadQueue::flush`'s erase, by `reset` and by the drip signal path) leak and double-free nothing under ASan and UBSan |
+| The group | `UT 14 p4mva_` (job 10405, `jogewindows`; at HEAD job 10981, `s2-p4-mva-fw-1`, the tree of `0fdf0b6`) | at HEAD `62 passed, 0 failed, 0 skipped`; on `968cc9d` `59 passed, 0 failed, 0 skipped`; MA.10's test `p4mva_tmove_manual_move_replaces_given_axes_and_sends_event` (committed red under Changes 151) is green since HO-A |
+| The listed names | `JW JT --name s2-p4-mva-list --target kc_p4_tests --run './kc_p4_tests --list \| grep -c ^p4mva_'` (job 10406; at HEAD job 11061, `s2-p4-mva-rw-1`) | at HEAD `62` (MA.1-MA.5: 1 + 3 + 4 + 2 + 3 + 2 = 15; MA.6-MA.13: 5 + 6 + 6 + 7 + 5 + 3 + 7 + 5 = 44; the final-review fix `0fdf0b6`: 1 + 1 + 1 = 3); on `968cc9d` `59` (15 + 44) |
+| The whole executables | `JW JT --name s2-p4-mva-all --target kc_p4_tests --target kc_p3_tests --run './kc_p4_tests; ./kc_p3_tests'` (job 10407) | `kc_p4_tests` at HEAD `538 passed, 0 failed, 0 skipped` (job 10981; 62 `p4mva_` and the other tracks' tests of the merged plan 3; `--list` prints 538 names, job 11061); on `968cc9d` `300 passed, 0 failed, 0 skipped` (59 `p4mva_`, the two `p4t0_` names, the other A-sets HO-A brought and mvk's 25 that X3 brought); `kc_p3_tests` `337 passed, 0 failed, 0 skipped` (the plan 2 floor of `kc-as-built-p4-base.md`); no compiler warning in the build |
+| Sanitizers | `JW JT --name s2-p4-mva-san` (job 10410, `-DKC_SANITIZE=ON`) | `asan-init kc_p4_tests 1`; `./kc_p4_tests p4mva_` last line `59 passed, 0 failed, 0 skipped` (the 59 tests of `968cc9d`; the 62 of HEAD were not re-run under the sanitizers); no `AddressSanitizer` or `runtime error:` line. The queued `Move` objects (owned by the queue through `MoveDelete`, released by `LookAheadQueue::flush`'s erase, by `reset` and by the drip signal path) leak and double-free nothing under ASan and UBSan |
 | Plan 2 pins (3.8) | `command grep -n "plan 3\|NotPortedError" host/test/kc/p3/test_motion_toolhead.cpp` | lines 37 (the helper), 151 (a comment holding `plan 3`, left as it is) and 152 (the dual-carriage pin, `CartKinematics.__init__: plan 5`, mvk's renumbering) only |
 | Shells (7.1) | `command grep -n "throw NotPortedError\|motion_shell_" host/src/kc/motion/toolhead.cpp host/src/kc/motion/move.cpp host/src/kc/motion/lookahead.cpp` | four lines: `toolhead.cpp:164` `motion_shell_event(lbl::ToolHeadHandleShutdown, 4)` (plan 4) and the three `throw NotPortedError("...: pause", 5)` at `toolhead.cpp:302, 479, 549` (plan 5) |
 | Plan 2 motion group | `UP 14 motion_` (job 10409, name `s2-p4-mva-ut`) | `82 passed, 0 failed, 0 skipped` |
 | Config-phase regression | `KG G4 --only 4,5,6,11` | `g4 pi: 74 private homes built [ok]`, 74 `g4 run <id>: ... [ok]` lines (`m01`: `objects=45 settings=98 events=202 k=1 startable=true`; `c00`: `objects=278 settings=904 events=1100 k=1 startable=true`), `g4 compare: 74 of 74 scenarios equal [ok]`, the old floors exact (`old compile-commands: 325 kc commands`), no `[FAIL`; last line `gate: stages 4,5,6,11 done (partial run, no verdict)`. The constructor of `ToolHeadImpl` changed twice (MA.4: the flush-handler timer callable; MA.12: the four command lambdas, shutdown renumbered to plan 4); labels, order and help texts are unchanged, so the config phase stays byte-identical |
-| Branch gate | `KG G5 --branch` | gate A's `g5.sh` (HO-A brought it): `inputs`, `build`, `pi`, `paths`, `old` end `[ok]`; stage 3 prints `g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]` and `g5 unit p4mva: 59 passed, 0 failed, 0 skipped [ok]`, the other groups a partial note; `ckpt` runs in full (HO-A is in the history): `g5 ckpt: m21 ran, end=eof_restart, t=126 rows [ok]` and `g5 ckpt: m21 tape and M classes equal [ok]`; `run`, `compare`, `fuzz`, `sanitizers` print `g5 <stage> partial (needs the gate track) [ok]`; no `[FAIL`; last line `GATE G5: PASS (partial: g5 unit needs p4run p4wrt p4mvk p4mve p4gcm p4mod p4mcu p4sta, run, compare, fuzz, sanitizers)` |
+| Branch gate | `KG G5 --branch` | gate A's `g5.sh` (HO-A brought it): `inputs`, `build`, `pi`, `paths`, `old` end `[ok]`; stage 3 prints `g5 unit p4t0: 2 passed, 0 failed, 0 skipped [ok]` and `g5 unit p4mva: 59 passed, 0 failed, 0 skipped [ok]` (the 59 tests of `968cc9d`; 62 at HEAD, not re-gated), the other groups a partial note; `ckpt` runs in full (HO-A is in the history): `g5 ckpt: m21 ran, end=eof_restart, t=126 rows [ok]` and `g5 ckpt: m21 tape and M classes equal [ok]`; `run`, `compare`, `fuzz`, `sanitizers` print `g5 <stage> partial (needs the gate track) [ok]`; no `[FAIL`; last line `GATE G5: PASS (partial: g5 unit needs p4run p4wrt p4mvk p4mve p4gcm p4mod p4mcu p4sta, run, compare, fuzz, sanitizers)` |
 
-Stages 1 to 5 of `KG G5 --branch`:
+Stages 1 to 5 of `KG G5 --branch` (on `968cc9d`, 59 `p4mva_` tests):
 
 ```
 g5 inputs: 74 scenarios [ok]
@@ -65,18 +65,18 @@ What this branch cannot show (8.4): stages `run`, `compare`, `fuzz` and the `kc_
 
 ## Tests
 
-59 `p4mva_` tests in ten files; every name holds `p4mva_` once, at position 0; no test file defines a helper of its own (all come from `mva_testenv.h`, in its anonymous namespace):
+62 `p4mva_` tests in ten files at HEAD (59 on `968cc9d`, and the three of the final-review fix `0fdf0b6`); `command grep -h "KC_TEST(p4mva_" host/test/kc/p4/test_mva_*.cpp | wc -l` prints 62; every name holds `p4mva_` once, at position 0; no test file defines a helper of its own (all come from `mva_testenv.h`, in its anonymous namespace):
 
 - `test_mva_env.cpp` 1 (MA.1): `env_fixture_and_accessors`.
 - `test_mva_small.cpp` 3 (MA.2): `note_mcu_movequeue_activity`, `check_busy`, the three getters.
 - `test_mva_flush.cpp` 9: `adv_` 4 and `prime_` 2 (MA.3: `_advance_move_time`, `_check_pause`, `_priming_handler`, `dwell`, `wait_moves`), `fhandler_` 3 (MA.4: `_flush_handler`).
 - `test_mva_status.cpp` 2 (MA.5): `status_with`.
-- `test_mva_move.cpp` 11: `mv_` 5 (MA.6: constructor, `limit_speed`, `limit_next_junction_speed`, `move_error`, release) and 6 (MA.7: `calc_junction`, `set_junction`).
+- `test_mva_move.cpp` 12: `mv_` 5 (MA.6: constructor, `limit_speed`, `limit_next_junction_speed`, `move_error`, release), 6 (MA.7: `calc_junction`, `set_junction`) and 1 (`0fdf0b6`: `move_error` of a NaN).
 - `test_mva_queue.cpp` 13: `queue_` 6 (MA.8: `add_move`, `reset`, `plan`) and `proc_` 7 (MA.9: `_process_moves`, `flush`, `limit_next_junction_speed`, `register_lookahead_callback`, the main state of `_flush_handler`).
 - `test_mva_tmove.cpp` 5 (MA.10): `move`, `manual_move`.
 - `test_mva_drip.cpp` 3 (MA.11): `drip_move`, `_update_drip_move_time`.
-- `test_mva_cmd.cpp` 7 (MA.12): `G4`, `M400`, `SET_VELOCITY_LIMIT`, `M204`.
-- `test_mva_integ.cpp` 5 (MA.13): the m01 sequence (all eight X `itersolve_generate_steps` times of `TAPE/m01` bit for bit, `print_time` 1.986667), `set_position`, the lazy flush of kinematic moves, `m20`'s out-of-range text, the kinematic check before the extruder check.
+- `test_mva_cmd.cpp` 8: 7 (MA.12: `G4`, `M400`, `SET_VELOCITY_LIMIT`, `M204`) and 1 (`0fdf0b6`: the `SET_VELOCITY_LIMIT` report of `-nan`).
+- `test_mva_integ.cpp` 6: 5 (MA.13: the m01 sequence (all eight X `itersolve_generate_steps` times of `TAPE/m01` bit for bit, `print_time` 1.986667), `set_position`, the lazy flush of kinematic moves, `m20`'s out-of-range text, the kinematic check before the extruder check) and 1 (`0fdf0b6`: the NaN texts of `Must home axis first` and `Move out of range` through `ToolHead.move`).
 
 ## Public additions to `host/src/kc/motion/toolhead_impl.h`
 
@@ -127,3 +127,10 @@ std::shared_ptr<Completion> drip_completion_;        // MA.11: set by drip_move,
 ## Cluster jobs of MA.14
 
 `s2-p4-mva-ut` (jobs 10405 `p4mva_` and 10409 `UP motion_`), `s2-p4-mva-list` (10406), `s2-p4-mva-all` (10407), `s2-p4-mva-san` (10410), all on `jogewindows` 8/9000; the gate jobs of `KG G4 --only 4,5,6,11`, `KG G5 --branch` and `KG G5 --branch --only 10` (prefix `s2-p4-mva-`).
+
+## Final-review fixes (2026-12-11)
+
+The fix commits on `s4-mva` after `a7a1ab4` (`kc: sync stage2-core into s4-mva`), one line each:
+
+- `0fdf0b6` (final-review wave): `Move::move_error` (`move.cpp`, K/toolhead.py:61-64) formats a copy of `end_pos` whose NaNs have their sign bit cleared, because Python's `%.3f` prints every NaN as `nan` where glibc and musl print a sign-bit NaN as `-nan` (a user's `G1 X-nan` before homing, or x86's default NaN); `end_pos` keeps its bits and no other value prints differently (tests `p4mva_mv_move_error_nan_prints_nan` and `p4mva_integ_nan_position_error_prints_nan`, RED then GREEN in job `s2-p4-mva-fw-1`, Slurm 10981; `p4mva_cmd_set_velocity_limit_nan_report_prints_nan` pins the `SET_VELOCITY_LIMIT` report of `-nan`, already correct).
+- The residual wave has no fix commit: its one commit, docs only, sets this note's test counts to the HEAD values (62 `p4mva_`: move 12, integ 6, cmd 8; `kc_p4_tests` 538) and adds this section, because the note still pinned the 59 tests of `968cc9d` (`--list` job `s2-p4-mva-rw-1`, Slurm 11061).

@@ -5,6 +5,8 @@
 #include <ph/kc/gcode_args.h>
 #include <ph/kc/gcode_object.h>
 #include <ph/kc/labels_motion.h>
+#include <ph/kc/pynum.h>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -16,13 +18,28 @@ namespace {
 constexpr const char* kSetRetractionHelp = "Set firmware retraction parameters";       // K/extras/firmware_retraction.py:33
 constexpr const char* kGetRetractionHelp = "Report firmware retraction paramters";     // :46 (Klipper's spelling)
 
-// Python's `fmt % args` for the formats of this file (`%.5f` is snprintf's), sized by a first snprintf so that no value is cut
+// the value snprintf gets for one argument of py_format: CPython's %-formatting prints every NaN as "nan" whatever its sign bit, C prints a sign-bit NaN
+// as "-nan" (glibc), so a NaN loses its sign bit first (a NaN passes every minval check, so "-nan" typed by the user reaches these texts); a string (the
+// text of py_pct_d for a `%d`) is as given
+double py_pct_arg(double v) { return std::isnan(v) ? std::fabs(v) : v; }
+const char* py_pct_arg(const char* v) { return v; }
+
+// Python's `fmt % args` for the formats of this file (`%.5f` is snprintf's, with py_pct_arg's NaN), sized by a first snprintf so that no value is cut
 template <class... Args> std::string py_format(const char* fmt, Args... args) {
-    const int n = std::snprintf(nullptr, 0, fmt, args...);
+    const int n = std::snprintf(nullptr, 0, fmt, py_pct_arg(args)...);
     std::string out(static_cast<size_t>(n) + 1, '\0');
-    std::snprintf(&out[0], out.size(), fmt, args...);
+    std::snprintf(&out[0], out.size(), fmt, py_pct_arg(args)...);
     out.resize(static_cast<size_t>(n));
     return out;
+}
+
+// Python's `'%d' % x` of a real x (CPython 3.12.3: PyNumber_Long, i.e. int(x)): a NaN raises ValueError and an infinity OverflowError, plain exceptions
+// that the dispatch loop takes as an internal error, not as a command error (pynum::py_int throws both, with CPython's texts, for every non-finite x); any
+// finite x prints the exact integer of its truncation toward zero, whatever its size (glibc's %.0f of an integral double prints it exactly; + 0. turns
+// trunc's -0. into the 0 Python prints)
+std::string py_pct_d(double x) {
+    if (!std::isfinite(x)) (void)pynum::py_int(x);
+    return py_format("%.0f", std::trunc(x) + 0.);
 }
 
 }  // namespace
@@ -85,20 +102,22 @@ void FirmwareRetraction::cmd_GET_RETRACTION(ph::gc::GCodeCommand& gcmd) {
                                 unretract_extra_length_, unretract_speed_));
 }
 
-// K/extras/firmware_retraction.py:53-61: `%d` of the real speed * 60 truncates toward zero (F2 11); the flag is set only after the script returned (an
-// error of an inner command leaves it unchanged)
+// K/extras/firmware_retraction.py:53-61: `%d` of the real speed * 60 is py_pct_d's (it truncates toward zero, F2 11; a NaN or infinite product raises
+// before the script runs); the flag is set only after the script returned (an error of an inner command leaves it unchanged)
 void FirmwareRetraction::cmd_G10(ph::gc::GCodeCommand&) {
     if (is_retracted_) return;
-    printer_.gcode().run_script_from_command(py_format("SAVE_GCODE_STATE NAME=_retract_state\nG91\nG1 E-%.5f F%d\nRESTORE_GCODE_STATE NAME=_retract_state",
-                                                       retract_length_, static_cast<int>(retract_speed_ * 60)));
+    const std::string speed = py_pct_d(retract_speed_ * 60);
+    printer_.gcode().run_script_from_command(py_format("SAVE_GCODE_STATE NAME=_retract_state\nG91\nG1 E-%.5f F%s\nRESTORE_GCODE_STATE NAME=_retract_state",
+                                                       retract_length_, speed.c_str()));
     is_retracted_ = true;
 }
 
 // K/extras/firmware_retraction.py:63-71
 void FirmwareRetraction::cmd_G11(ph::gc::GCodeCommand&) {
     if (!is_retracted_) return;
-    printer_.gcode().run_script_from_command(py_format("SAVE_GCODE_STATE NAME=_retract_state\nG91\nG1 E%.5f F%d\nRESTORE_GCODE_STATE NAME=_retract_state",
-                                                       unretract_length_, static_cast<int>(unretract_speed_ * 60)));
+    const std::string speed = py_pct_d(unretract_speed_ * 60);
+    printer_.gcode().run_script_from_command(py_format("SAVE_GCODE_STATE NAME=_retract_state\nG91\nG1 E%.5f F%s\nRESTORE_GCODE_STATE NAME=_retract_state",
+                                                       unretract_length_, speed.c_str()));
     is_retracted_ = false;
 }
 

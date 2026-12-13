@@ -58,6 +58,27 @@ KC_TEST(p4mod_force_calc_move_time_negative_and_zero) {   // :18-21: a negative 
   MoveTime z = calc_move_time(0., 50., 500.); KC_CHECK_BITS_EQ(z.axis_r, 1.0); KC_CHECK_BITS_EQ(z.accel_t, 0.0); KC_CHECK_BITS_EQ(z.cruise_t, 0.0); KC_CHECK_BITS_EQ(z.cruise_v, 50.0);
 }
 
+KC_TEST(p4mod_force_calc_move_time_underflow_zero_division) {   // :23-28 (final review): 1e-170 * 1e-170 underflows to 0.0 < 5**2, so speed = sqrt(0.0) = 0.0, accel_t = 0.0, and (1e-170 - 0.0) / 0.0 is Python's ZeroDivisionError, never an infinite cruise time; a negative distance is flipped first and raises the same
+  KC_CHECK_EQ(md_what_of([] { calc_move_time(1e-170, 5., 1e-170); }), std::string("float division by zero"));
+  KC_CHECK_EQ(md_what_of([] { calc_move_time(-1e-170, 5., 1e-170); }), std::string("float division by zero"));
+  bool zero_division = false;
+  try { calc_move_time(1e-170, 5., 1e-170); } catch (const pynum::PyError& e) { zero_division = e.kind() == pynum::PyError::Kind::ZeroDivision; }
+  CHECK(zero_division);
+}
+
+KC_TEST(p4mod_force_force_move_underflow_zero_division) {   // :77-85 (final review): FORCE_MOVE raises inside manual_move after _force_enable, the flush and the stepper switch-over, before its toolhead calls (no last move time, no note, no move dwell); Klipper has no finally, so the stepper keeps force_move's kinematics and trapq; the dispatch loop turns the exception into the internal error (gcode.py:218-222)
+  bool raises = false;   // the bound: without the ZeroDivisionError the command would hand generate_steps and dwell an infinite time, so it runs only after this
+  try { calc_move_time(1e-170, 5., 1e-170); } catch (const pynum::PyError& e) { raises = e.kind() == pynum::PyError::Kind::ZeroDivision; }
+  CHECK(raises);
+  if (!raises) return;
+  MdForceRig rig; [[maybe_unused]] auto& [f, th, en, fm, x] = rig;
+  auto* sk = x->get_stepper_kinematics(); auto* tq = x->get_trapq();
+  MdFixture& mf = rig.f;   // a lambda cannot capture a structured binding in C++17
+  KC_CHECK_EQ(md_what_of([&] { md_run(mf, "FORCE_MOVE STEPPER=stepper_x DISTANCE=1e-170 VELOCITY=5 ACCEL=1e-170"); }), std::string("float division by zero"));
+  KC_CHECK_EQ(th->log, (std::vector<std::string>{"get_last_move_time", "dwell 0.1", "flush_step_generation"})); KC_CHECK_EQ(th->dwells.size(), (size_t)1);
+  CHECK(en->lookup_enable("stepper_x").is_motor_enabled()); CHECK(x->get_stepper_kinematics() != sk); CHECK(x->get_trapq() != tq);
+}
+
 KC_TEST(p4mod_force_set_kinematic_position) {   // :127-135: missing axes keep the current value, the extruder coordinate is kept (get_position writes no log row)
   MdFixture f(kMdMcu + "[force_move]\nenable_force_move: True\n"); auto th = md_toolhead(f); th->pos = {1., 2., 3., 4.5}; md_load<ForceMoveImpl>(f, "force_move");
   KC_CHECK_EQ(md_run(f, "SET_KINEMATIC_POSITION X=10 Z=0").error, std::string());

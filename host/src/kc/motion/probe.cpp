@@ -15,6 +15,7 @@
 #include <ph/kc/units/gcode_move.h>
 #include <ph/kc/units/toolhead.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,10 @@ constexpr const char* kProbeHelp = "Probe Z-height at current XY position";     
 constexpr const char* kProbeCalibrateHelp = "Calibrate the probe's z_offset";                    // :94
 constexpr const char* kProbeAccuracyHelp = "Probe Z-height accuracy at current XY position";     // :112
 constexpr const char* kZOffsetApplyProbeHelp = "Adjust the probe's z_offset";                    // :158
+
+// a real for a "%.Nf" text: Python's %-format prints every NaN as "nan", C's printf prints a NaN with its sign bit set as "-nan" (glibc), so a NaN loses its
+// sign first; every other value, an infinity included, passes unchanged (a user-typed "-nan" passes every bound check and reaches these texts)
+double py_fmt_real(double v) { return std::isnan(v) ? std::fabs(v) : v; }
 
 // K/extras/probe.py:239-246: the position to move to during a probe; both reads leave no entry in the access tracker
 double read_z_position(Config& config) {
@@ -224,7 +229,7 @@ ph::gc::Step ProbeCommandHelper::cmd_QUERY_PROBE(ph::gc::GCodeCommand& gcmd) {
 ph::gc::Step ProbeCommandHelper::cmd_PROBE(ph::gc::GCodeCommand& gcmd) {
     const std::vector<double> pos = run_single_probe(bound_probe(), gcmd);
     char text[512];   // room for one real of any magnitude (at most 317 characters with six decimals)
-    std::snprintf(text, sizeof text, "Result is z=%.6f", pos.at(2));
+    std::snprintf(text, sizeof text, "Result is z=%.6f", py_fmt_real(pos.at(2)));
     gcmd.respond_info(text);
     last_z_result = pos.at(2);
     return ph::gc::Step::done();
@@ -239,8 +244,9 @@ ph::gc::Step ProbeCommandHelper::cmd_PROBE_ACCURACY(ph::gc::GCodeCommand& gcmd) 
     std::shared_ptr<ToolHead> toolhead = printer_.lookup_as<ToolHead>("toolhead");
     std::vector<double> pos = toolhead->get_position();
     char text[2560];   // room for six reals of any magnitude (at most 317 characters each with six decimals) and the words
-    std::snprintf(text, sizeof text, "PROBE_ACCURACY at X:%.3f Y:%.3f Z:%.3f (samples=%lld retract=%.3f speed=%.1f lift_speed=%.1f)\n", pos.at(0), pos.at(1), pos.at(2),
-                  static_cast<long long>(sample_count), params.sample_retract_dist, params.probe_speed, params.lift_speed);
+    std::snprintf(text, sizeof text, "PROBE_ACCURACY at X:%.3f Y:%.3f Z:%.3f (samples=%lld retract=%.3f speed=%.1f lift_speed=%.1f)\n", py_fmt_real(pos.at(0)),
+                  py_fmt_real(pos.at(1)), py_fmt_real(pos.at(2)), static_cast<long long>(sample_count), py_fmt_real(params.sample_retract_dist),
+                  py_fmt_real(params.probe_speed), py_fmt_real(params.lift_speed));
     gcmd.respond_info(text);
     // Create dummy gcmd with SAMPLES=1
     ph::gc::ParamMap fo_params = gcmd.params();   // dict(gcmd.get_command_parameters())
@@ -273,8 +279,8 @@ ph::gc::Step ProbeCommandHelper::cmd_PROBE_ACCURACY(ph::gc::GCodeCommand& gcmd) 
     for (const std::vector<double>& p : positions) deviation_sum += pynum::py_pow(p.at(2) - avg_value, 2.0);
     const double sigma = pynum::py_pow(deviation_sum / static_cast<double>(positions.size()), 0.5);
     // Show information
-    std::snprintf(text, sizeof text, "probe accuracy results: maximum %.6f, minimum %.6f, range %.6f, average %.6f, median %.6f, standard deviation %.6f", max_value,
-                  min_value, range_value, avg_value, median, sigma);
+    std::snprintf(text, sizeof text, "probe accuracy results: maximum %.6f, minimum %.6f, range %.6f, average %.6f, median %.6f, standard deviation %.6f",
+                  py_fmt_real(max_value), py_fmt_real(min_value), py_fmt_real(range_value), py_fmt_real(avg_value), py_fmt_real(median), py_fmt_real(sigma));
     gcmd.respond_info(text);
     return ph::gc::Step::done();
 }
@@ -293,7 +299,7 @@ ph::gc::Step ProbeCommandHelper::cmd_Z_OFFSET_APPLY_PROBE(ph::gc::GCodeCommand& 
     const double z_offset = bound_probe().get_offsets().at(2);
     const double new_calibrate = z_offset - offset;
     char value[512];   // room for one real of any magnitude (at most 313 characters with three decimals)
-    std::snprintf(value, sizeof value, "%.3f", new_calibrate);
+    std::snprintf(value, sizeof value, "%.3f", py_fmt_real(new_calibrate));   // the text and the pending value alike
     gcmd.respond_info(name + ": z_offset: " + value + "\nThe SAVE_CONFIG command will update the printer config file\nwith the above and restart the printer.");
     std::shared_ptr<ConfigFileObject> configfile = printer_.lookup_as<ConfigFileObject>("configfile");
     configfile->set(name, "z_offset", PyVal::str(value));

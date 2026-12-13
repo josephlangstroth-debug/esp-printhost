@@ -5,6 +5,7 @@
 #include "../kctest.h"
 #include "mva_testenv.h"
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,11 @@ KC_TEST(p4mva_mv_move_error_text) {   // :61-64 '%s: %.3f %.3f %.3f [%.3f]' of e
   MvFixture f(kMvCfg, true); auto th = f.th(); Move m(*th, {0, 0, 0, 0}, {10, -20.25, 30.123456, 40}, 100.0);
   KC_CHECK_EQ(std::string(m.move_error().what()), std::string("Move out of range: 10.000 -20.250 30.123 [40.000]")); KC_CHECK_EQ(std::string(m.move_error("Must home axis first").what()), std::string("Must home axis first: 10.000 -20.250 30.123 [40.000]"));
   Move big(*th, {0, 0, 0, 0}, {1e9, 1e9, 1e9, 1e9}, 100.0); KC_CHECK_EQ(std::string(big.move_error().what()), std::string("Move out of range: 1000000000.000 1000000000.000 1000000000.000 [1000000000.000]")); }   // 80 characters: Python's text has no length limit, so no fixed buffer may cut it
+KC_TEST(p4mva_mv_move_error_nan_prints_nan) {   // :61-64: Python's '%.3f' prints 'nan' for every NaN, glibc's prints a sign-bit NaN as '-nan' ('G1 X-nan' keeps py_float's sign); end_pos keeps its bits
+  const double neg_nan = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0); CHECK(std::isnan(neg_nan) && std::signbit(neg_nan));
+  MvFixture f(kMvCfg, true); auto th = f.th(); Move m(*th, {0, 0, 0, 0}, {neg_nan, 5, std::numeric_limits<double>::quiet_NaN(), neg_nan}, 100.0);
+  KC_CHECK_EQ(std::string(m.move_error().what()), std::string("Move out of range: nan 5.000 nan [nan]")); KC_CHECK_EQ(std::string(m.move_error("Must home axis first").what()), std::string("Must home axis first: nan 5.000 nan [nan]"));
+  CHECK(std::signbit(m.end_pos[0]) && std::signbit(m.end_pos[3])); }
 KC_TEST(p4mva_mv_release_deletes_without_error) {   // plan 2's MoveDelete threw NotPortedError("Move.release", 3)
   MvFixture f(kMvCfg, true); auto th = f.th(); KC_CHECK_EQ(mv_what_of([&] { auto p = mv_move(*th, {0, 0, 0, 0}, {1, 0, 0, 0}, 1.0); }), std::string()); }
 // MA.7: calc_junction (:65-96) and set_junction (:97-111) on MvRig, whose MvExtruder answers calc_junction with move.max_cruise_v2 unless calc_value is set

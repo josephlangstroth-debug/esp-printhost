@@ -7,6 +7,7 @@
 #include <ph/kc/labels_misc.h>
 #include <ph/kc/printer.h>
 #include <ph/kc/stubs.h>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -24,8 +25,11 @@ public:
     bool has_get_status() const override { return true; }   // error, max_deviation, results
 };
 
-// "screw at %.3f,%.3f" % coord
+// "screw at %.3f,%.3f" % coord. CPython's %.3f prints every NaN as "nan", C prints a sign-bit NaN as "-nan", so the sign bit of a NaN is cleared first
+// ("-nan" passes getfloatlist, and the default name lands in the access tracker, so in configfile's settings)
 std::string default_screw_name(double x, double y) {
+    x = std::isnan(x) ? std::fabs(x) : x;
+    y = std::isnan(y) ? std::fabs(y) : y;
     const int n = std::snprintf(nullptr, 0, "screw at %.3f,%.3f", x, y);
     std::string s(static_cast<size_t>(n) + 1, '\0');
     std::snprintf(&s[0], s.size(), "screw at %.3f,%.3f", x, y);

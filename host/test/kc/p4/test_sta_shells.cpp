@@ -7,6 +7,7 @@
 #include <ph/kc/printer.h>
 #include <ph/kc/units/tuning_tower.h>
 #include <string>
+#include <vector>
 
 using namespace ph::kc;
 
@@ -20,3 +21,9 @@ KC_TEST(p4sta_shells_screws_tilt_command_names_plan4) {   // screws_tilt_adjust.
   const std::string cfg = "[screws_tilt_adjust]\nscrew1: 10,20\nscrew2: 30,40\nscrew3: 50,60\nscrew_thread: CCW-M4\nhorizontal_move_z: 10\nspeed: 200\n"; StaMisc t(cfg); t.load("screws_tilt_adjust");
   t.p().gcode().registry().set_ready(true); const ph::gc::Entry* e = t.p().gcode().registry().find("SCREWS_TILT_CALCULATE"); CHECK(e != nullptr); if (!e) return;
   ph::gc::GCodeCommand g("SCREWS_TILT_CALCULATE", "SCREWS_TILT_CALCULATE", {}, false, {}); KC_CHECK_EQ(sta_what([&] { e->fn(g); }), std::string("NotPortedError|ScrewsTiltAdjust.cmd_SCREWS_TILT_CALCULATE: plan 4")); }
+KC_TEST(p4sta_shells_screws_default_name_nan_prints_nan) {   // screws_tilt_adjust.py:22-23 (final review): the default of screwN_name is "screw at %.3f,%.3f" % coord and lands in the access
+  // tracker (configfile's settings); "-nan" passes getfloatlist, and CPython's %.3f prints every NaN as "nan", the sign bit included
+  const std::string cfg = "[screws_tilt_adjust]\nscrew1: -nan,-nan\nscrew2: nan,40\nscrew3: 50,-nan\n"; StaMisc t(cfg); t.load("screws_tilt_adjust");
+  std::vector<std::string> names;
+  for (const auto& it : t.root.cf->tracker().items()) { const std::string& opt = it.first.second; if (opt.size() > 5 && opt.compare(opt.size() - 5, 5, "_name") == 0) names.push_back(as_str(it.second)); }
+  KC_CHECK_EQ(names, (std::vector<std::string>{"screw at nan,nan", "screw at nan,40.000", "screw at 50.000,nan"})); }

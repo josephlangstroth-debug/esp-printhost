@@ -66,7 +66,7 @@ Mode: **trig mode**. NU.7 to NU.12 run; NU.6 (the fallback-mode task) is skipped
 
 ## Frozen interfaces (HO-N)
 
-`host/include/ph/kc/pynum.h` and `kc_libm.h` are those of HO-0 (T0.7 declared every name); this track changed neither.
+`host/include/ph/kc/pynum.h` and `kc_libm.h` declare what HO-0 declared (T0.7 declared every name); this track changed no declaration. The edits are comments only. At the plan 3 final review: the heading comment of `pynum.h`'s plan 3 block called the five functions `std::logic_error` stubs and now names where each is defined. In its residual wave: the file comments of both headers (`pynum.h` lines 2-4, `kc_libm.h` lines 2-7) named only musl as the vendored libm and now say musl v1.2.6 for pow, exp, log and `kc_fma`, glibc 2.39 for tan and acos.
 
 | Name | Behaviour | Errors |
 |---|---|---|
@@ -153,8 +153,8 @@ GATE G1: PASS
 
 ## Deviations
 
-- `pynum.h` and `kc_libm.h` are unchanged: T0.7 declared every name.
-- Files beyond contract 3.5's list, each given to `num` by a contract entry: `host/test/kc/p1/p1util.h` (dispatch entries, entry 51; the `VariantPair`/`group_variants` helper, entry 123), `host/src/kc/pynum/kc_glibc_compat.h` and `libm_trig_glue.c` (51), `host/tools/kc_num/glibc_sites.sh` (51), `host/test/kc/vectors/num/recorded_fixture_ext.jsonl` (51), `host/third_party/klipper_libm/COPYING.LIB`, the directories `glibc/` and `glibc_fma/` (51), and `host/src/kc/pynum/glibc_stubs/` (122) with the stubs `fenv_private.h`, `libm-alias-double.h`, `libm-alias-finite.h`, `math-underflow.h`, `math_private.h`. Also changed: `host/tools/kc_num/numerics_sites.txt` (two rule cells, entry 143) and `host/third_party/klipper_libm/VENDORED.md` (the glibc section; not keyed).
+- `pynum.h` and `kc_libm.h` keep every declaration of HO-0: T0.7 declared every name. The plan 3 final review reworded one comment of `pynum.h` (the stub wording of the plan 3 block), and its residual wave the file comment of each header (glibc 2.39 for tan and acos beside musl), no declaration.
+- Files beyond contract 3.5's list, each given to `num` by a contract entry: `host/test/kc/p1/p1util.h` (dispatch entries, entry 51; the `VariantPair`/`group_variants` helper, entry 123), `host/src/kc/pynum/kc_glibc_compat.h` and `libm_trig_glue.c` (51), `host/tools/kc_num/glibc_sites.sh` (51), `host/test/kc/vectors/num/recorded_fixture_ext.jsonl` (51), `host/third_party/klipper_libm/COPYING.LIB`, the directories `glibc/` and `glibc_fma/` (51), and `host/src/kc/pynum/glibc_stubs/` (122) with the stubs `fenv_private.h`, `libm-alias-double.h`, `libm-alias-finite.h`, `math-underflow.h`, `math_private.h`. Also changed: `host/tools/kc_num/numerics_sites.txt` (two rule cells, entry 143) and `host/third_party/klipper_libm/VENDORED.md` (the glibc sections and, at the plan 3 final review, the musl part's account of `COPYRIGHT`, which NU.8 changed, and of `MANIFEST.sha256`; not keyed).
 - The fourth argument of `g1_recorded_compare` (NU.12): optional; every three-argument call and every `test_gate.sh` fixture behave as before.
 - The V2 addition of the acos input rule (contract Changes 52), above.
 - No per-file `-std`: the vendored sources build with the target's `-std=gnu99` (contract entry 124); the controller allowed none and none was needed. Their only per-file option is `-include` of `kc_glibc_compat.h` (NU.8).
@@ -267,3 +267,12 @@ manifest rc=3
 and the stage lines `inputs setup_inputs --check: setup_inputs: ok (17 inputs) [ok]`, `inputs manifest --check [FAIL: manifest: FAIL (19 problems)]` (the expected FAIL: 3 STALE and 16 UNKEYED, nothing else), `inputs refs.sha256 holds 74 scenario keys [ok]` and `inputs kc_scn list: 74 scenario ids [ok]`.
 
 Until `--add` and `--update` have run on the merged tree, the `inputs` manifest checks of G0, G4, G5, G6 and G7 FAIL.
+
+## Final-review fixes (2026-12-11)
+
+The commits of the plan 3 final review and of its residual wave on `s4-num` (`git log --oneline ee04b7d..HEAD`, after the sync `ee04b7d` `kc: sync stage2-core into s4-num`), one line each:
+
+- `189238b` (final-review wave, comments and docs only): `VENDORED.md`'s musl part called `COPYRIGHT` a byte copy and `MANIFEST.sha256` equal to `sha256sum` of the musl clone, but NU.8 appended two lines to `COPYRIGHT` and the manifest also lists the `glibc/` and `glibc_fma/` files; the text now says which lines match the clone (with a `head -n -2` check of `COPYRIGHT`) and names `glibc_fma/` LGPL-2.1-or-later beside `glibc/`. The comments of `numstream.h` (the FMA twins abort until NU.10 and NU.11) and of `pynum.h`'s plan 3 block (`std::logic_error` stubs) now describe the built code. `COPYRIGHT` and `MANIFEST.sha256` are keyed and stay as they are.
+- This note's commit (residual, comments and docs only): the file comments of `pynum.h` (the libm is the vendored musl set) and `kc_libm.h` (`kc_fma` and every `*_sse2` function are musl) now say musl v1.2.6 for pow, exp, log and `kc_fma` and glibc 2.39 for the tan and acos twins, because NU.8-NU.11 made those glibc code; neither header is keyed (`refs.sha256` names neither). The Frozen interfaces and Deviations lines above record the edit.
+
+Counts at HEAD (unchanged; num's tests are in `kc_p1_tests`, none in `kc_p4_tests`): `pynum_` 34, `libm_` 6, `numstream_` 14; within `pynum_`: `pynum_angle_` 3, `pynum_isclose_` 3, `pynum_trig_` 11. Cluster job `s2-p4-num-rw-1` (Slurm 11063, `jogelab-vm`, on the tree of this commit): `--list` gives the same six counts (151 names in all), and `./kc_p1_tests pynum_`, `libm_` and `numstream_` print `34 passed, 0 failed, 0 skipped`, `6 passed, 0 failed, 0 skipped` and `14 passed, 0 failed, 0 skipped`.

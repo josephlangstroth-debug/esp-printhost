@@ -2,7 +2,7 @@
 // msh: ExcludeObject of K/extras/exclude_object.py:38-83, 94-193, 195-299 (B.14, B.15): the state, the object definitions (CENTER and POLYGON through
 // py_json_loads, contract 4.18), the four commands and their texts, the status and the two resets (EXCLUDE_OBJECT_DEFINE RESET=1 and virtual_sdcard:reset_file),
 // then the move transform (B.15: registration, the tuning-tower test, the swallowed moves and the extrusion offset), against the chain of fakes (MsRig); no
-// integration.
+// integration, except the nesting cap of the final review (Changes 158), whose two tests run their lines through the real dispatch loop.
 #include "../kctest.h"
 #include "msh_testenv.h"
 #include <cstddef>
@@ -37,6 +37,18 @@ KC_TEST(p4msh_exclude_object_define_reset_and_reset_file) {   // :81-83, 245-251
 }
 KC_TEST(p4msh_exclude_object_define_bad_json_is_internal_error) {   // :263, 266: json.loads raises a plain exception (the bare-except path, D10), not a CommandError: ms_run lets it propagate
   MsRig r(ms_cfg()); auto ex = r.exclude(); KC_CHECK_EQ(ms_what_of([&] { ms_run(r.f, "EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[1,"); }).rfind("json: ", 0), (size_t)0);
+}
+KC_TEST(p4msh_exclude_object_define_nesting_cap_internal_error) {   // Changes 158, :262-266 through GCodeDispatch::process_commands: a POLYGON of 32 levels is defined; 33 levels stop the parse with a non-CommandError, so gcode.py:218-224's bare except answers (no object is added)
+  MsRig r(ms_cfg()); auto &f = r.f; auto ex = r.exclude(); GCodeDispatch& g = f.printer->gcode(); g.registry().set_ready(true); const size_t k0 = f.printer->recorders().k.size();
+  g.process_commands({"EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=" + std::string(32, '[') + std::string(32, ']')}); KC_CHECK_EQ(ms_k(f, k0), (std::vector<std::string>{"ok"})); CHECK(!f.printer->is_shutdown()); KC_CHECK_EQ(ex->get_status(0.).find("objects")->items().size(), (size_t)1);
+  const size_t k1 = f.printer->recorders().k.size(); g.process_commands({"EXCLUDE_OBJECT_DEFINE NAME=b POLYGON=" + std::string(33, '[') + std::string(33, ']')});
+  KC_CHECK_EQ(ms_k(f, k1), (std::vector<std::string>{"!! Internal error on command:\"EXCLUDE_OBJECT_DEFINE\"", "ok"})); CHECK(f.printer->is_shutdown()); CHECK(ms_has_row(f, "Internal error on command")); KC_CHECK_EQ(ex->get_status(0.).find("objects")->items().size(), (size_t)1);
+}
+KC_TEST(p4msh_exclude_object_list_json_deepest_polygon_and_center) {   // Changes 158, :290-295 through GCodeDispatch::process_commands: JSON=1 lists every tree the parser accepted, as Klipper's json.dumps prints it; the deepest POLYGON (32) and CENTER (31, 32 with its '[...]' wrapper) sit inside objects > object, 34 levels in all
+  MsRig r(ms_cfg()); auto &f = r.f; auto ex = r.exclude(); GCodeDispatch& g = f.printer->gcode(); g.registry().set_ready(true); const std::string l32 = std::string(32, '[') + std::string(32, ']');
+  g.process_commands({"EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=" + l32, "EXCLUDE_OBJECT_DEFINE NAME=b CENTER=" + std::string(31, '[') + std::string(31, ']')}); KC_CHECK_EQ(ex->get_status(0.).find("objects")->items().size(), (size_t)2);
+  const size_t k0 = f.printer->recorders().k.size(); g.process_commands({"EXCLUDE_OBJECT_DEFINE JSON=1"});
+  KC_CHECK_EQ(ms_k(f, k0), (std::vector<std::string>{"// Known objects: [{\"name\": \"A\", \"polygon\": " + l32 + "}, {\"name\": \"B\", \"center\": " + l32 + "}]", "ok"})); CHECK(!f.printer->is_shutdown()); CHECK(!ms_has_row(f, "Internal error on command"));
 }
 
 namespace {

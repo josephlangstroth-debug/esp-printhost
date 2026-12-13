@@ -50,9 +50,25 @@ Printer::Printer(Reactor& reactor, HostEnv& env, const FactoryTable& factories, 
         chelper::set_tape_log(&rec_.tape);
         tape_installed_ = true;
     }
-    register_callback([this](double) -> Value { connect(); return Value{}; });   // klippy.py:32
-    state_message_ = kMessageStartup;
-    for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
+    // ~Printer never runs for a constructor that throws, so the catch does its work in its order: the slot is cleared (else it would point at a Recorders
+    // that the caller destroys, a use after free in the next facade call of the process), the connect callback's timer leaves the caller's Reactor (its
+    // lambda captures this and rec_: a later run() of that Reactor would call into the dead Printer), then the objects die from the back. The slot stays
+    // installed while the hooks run. Reactor::register_callback hands out only the Completion; its timer is the last of the list right after the call
+    // (register_timer appends), which for_each_timer reads. The removal writes no E row: in Klipper the exception leaves main() and no reactor runs again.
+    TimerPtr connect_timer;
+    try {
+        register_callback([this](double) -> Value { connect(); return Value{}; });   // klippy.py:32
+        reactor_.for_each_timer([&connect_timer](const TimerPtr& t, bool) { connect_timer = t; });
+        state_message_ = kMessageStartup;
+        for (const auto& h : factories_.construction_hooks()) h.fn(*this);           // klippy.py:39-40: gcode, then webhooks
+    } catch (...) {   // kc: rethrows FiberKilled (the handler ends in throw;)
+        if (tape_installed_) chelper::set_tape_log(nullptr);
+        bool listed = false;   // false only if a hook let a running Reactor fire the callback, which unregistered its timer itself
+        if (connect_timer) reactor_.for_each_timer([&listed, &connect_timer](const TimerPtr& t, bool) { listed = listed || t == connect_timer; });
+        if (listed) reactor_.unregister_timer(connect_timer);
+        registry_.destroy_back_to_front();
+        throw;
+    }
 }
 
 // The registry dies first and from the back: a later-built unit shares objects of the units built before it (the pin objects of the McuModel, the runtime and status

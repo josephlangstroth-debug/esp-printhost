@@ -4,6 +4,7 @@
 // order, the blank value, the reserved name, the syntax text), against the chain of fakes (MsRig); no integration.
 #include "../kctest.h"
 #include "msh_testenv.h"
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -38,4 +39,9 @@ KC_TEST(p4msh_profile_remove_texts) {   // :1780-1794; contract 4.9, Changes 26:
 KC_TEST(p4msh_profile_command_branches) {   // :1796-1816: LOAD, SAVE, REMOVE in that order, the blank value, the reserved name, the syntax text
   MsRig r(ms_cfg(kMsBedMeshDefault, kMsStoredProfile)); auto &f = r.f; auto bm = r.bed_mesh(); KC_CHECK_EQ(ms_run(f, "BED_MESH_PROFILE").out, (std::vector<std::string>{"// Invalid syntax 'BED_MESH_PROFILE'"})); KC_CHECK_EQ(ms_run(f, "BED_MESH_PROFILE SAVE=default").out, (std::vector<std::string>{"// Profile 'default' is reserved, please choose another profile name."}));
   KC_CHECK_EQ(ms_run(f, "BED_MESH_PROFILE LOAD=").error, std::string("Value for parameter 'LOAD' must be specified")); KC_CHECK_EQ(ms_run(f, "BED_MESH_PROFILE LOAD=nosuch SAVE=x").error, std::string("bed_mesh: Unknown profile [nosuch]"));
+}
+KC_TEST(p4msh_profile_nan_sign_saved_points) {   // NaN-sign rule, :1741-1745: round(z, 6) keeps a NaN and "%.6f" writes Python's 'nan' into the pending points text
+  MsRig r(ms_cfg()); auto &f = r.f; auto bm = r.bed_mesh(); Matrix m = kMsM3; m[1][2] = -std::nan(""); bm->set_mesh(ms_mesh(kMsParamsL3, m)); ms_run(f, "BED_MESH_PROFILE SAVE=p2"); StatusVal cs = f.cf->get_status(0.);
+  const StatusVal* p = cs.find("save_config_pending_items")->find("bed_mesh p2"); CHECK(p != nullptr);
+  if (p != nullptr) KC_CHECK_EQ(p->find("points")->as_str(), std::string("\n  0.010000, 0.020000, 0.035000\n  0.015000, 0.022000, nan\n  0.005000, 0.018000, 0.033000"));
 }

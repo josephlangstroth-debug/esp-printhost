@@ -10,6 +10,7 @@
 #include <ph/kc/reactor.h>
 #include <ph/kc/status.h>
 #include <ph/kc/units/toolhead.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -20,6 +21,14 @@
 #include <vector>
 
 namespace ph::kc {
+
+namespace {
+
+// a real for a "%.Nf" text (the copy of probe.cpp's): Python's %-format prints every NaN as "nan", C's printf prints a NaN with its sign bit set as "-nan"
+// (glibc), so a NaN loses its sign first; every other value, an infinity included, passes unchanged
+double py_fmt_real(double v) { return std::isnan(v) ? std::fabs(v) : v; }
+
+}  // namespace
 
 // K/extras/probe.py:268-273: a failure of end_probe_session is swallowed (the Python logs it under a bare except)
 void ProbeSessionHelper::_handle_command_error() {
@@ -101,7 +110,7 @@ std::vector<double> ProbeSessionHelper::_probe(double speed) {
     printer_.send_event("probe:update_results", args);
     // Report results
     char text[1024];   // room for three reals of any magnitude (at most 317 characters each with six decimals)
-    std::snprintf(text, sizeof text, "probe at %.3f,%.3f is z=%.6f", epos.at(0), epos.at(1), epos.at(2));
+    std::snprintf(text, sizeof text, "probe at %.3f,%.3f is z=%.6f", py_fmt_real(epos.at(0)), py_fmt_real(epos.at(1)), py_fmt_real(epos.at(2)));
     printer_.gcode().respond_info(text);
     return std::vector<double>(epos.begin(), epos.begin() + 3);
 }

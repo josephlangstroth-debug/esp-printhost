@@ -5,6 +5,8 @@
 #include "hom_testenv.h"
 #include "../../../src/kc/motion/probe_impl.h"
 #include <ph/kc/status.h>
+#include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -14,6 +16,12 @@ KC_TEST(p4hom_cmd_probe_result_row_and_last_z) {   // :79-82; F3 5.1 K rows and 
   HmProbeRig r;
   r.epos(-5.0); hm_run(r, "PROBE"); KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe at 100.000,100.000 is z=-5.000000", "// Result is z=-5.000000"}));
   KC_CHECK_BITS_EQ(r.p->get_status(0.0).find("last_z_result")->as_real(), -5.0); CHECK(!r.s.multi_probe_pending());   // run_single_probe ended its session
+}
+
+KC_TEST(p4hom_cmd_probe_sign_bit_nan_prints_nan) {   // :81, 328-329: "Result is z=%.6f" prints "nan" for every NaN (C: "-nan" for a sign-bit one); last_z_result keeps the NaN
+  HmProbeRig r; const double nn = std::copysign(std::numeric_limits<double>::quiet_NaN(), -1.0);
+  r.epos(nn); hm_run(r, "PROBE"); KC_CHECK_EQ(hm_k(r), (std::vector<std::string>{"// probe at 100.000,100.000 is z=nan", "// Result is z=nan"}));
+  CHECK(std::isnan(r.p->get_status(0.0).find("last_z_result")->as_real()));
 }
 
 KC_TEST(p4hom_cmd_probe_error_leaves_session_for_the_event) {   // run_single_probe has no try/finally: the session ends at gcode:command_error (:268-273); last_z_result is untouched

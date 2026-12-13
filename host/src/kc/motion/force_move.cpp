@@ -36,19 +36,20 @@ const BuzzRadians& buzz_radians() {
 
 }  // namespace
 
-// K/extras/force_move.py:16-29
+// K/extras/force_move.py:16-29. Every division goes through py_div (SPEC 5.7): a dist * accel that underflows to 0.0 makes speed sqrt(0.0) = 0.0, and
+// the cruise_t line is then Python's ZeroDivisionError (an internal error in the dispatch loop), never an infinite time handed to generate_steps and dwell
 MoveTime calc_move_time(double dist, double speed, double accel) {
     double axis_r = 1.;
     if (dist < 0.) {
         axis_r = -1.;
         dist = -dist;
     }
-    if (accel == 0. || dist == 0.) return MoveTime{axis_r, 0., dist / speed, speed};   // `not accel or not dist`
+    if (accel == 0. || dist == 0.) return MoveTime{axis_r, 0., pynum::py_div(dist, speed), speed};   // `not accel or not dist`
     const double max_cruise_v2 = dist * accel;
     if (max_cruise_v2 < pynum::py_pow2(speed)) speed = pynum::py_sqrt(max_cruise_v2);
-    const double accel_t = speed / accel;
+    const double accel_t = pynum::py_div(speed, accel);
     const double accel_decel_d = accel_t * speed;
-    const double cruise_t = (dist - accel_decel_d) / speed;
+    const double cruise_t = pynum::py_div(dist - accel_decel_d, speed);
     return MoveTime{axis_r, accel_t, cruise_t, speed};
 }
 
