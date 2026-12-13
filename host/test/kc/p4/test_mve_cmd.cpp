@@ -45,12 +45,19 @@ KC_TEST(p4mve_cmd_pa_default_form_forwards) {   // :85-92: no EXTRUDER value, th
   CHECK(ex && es); if (!ex || !es) return;
   std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE ADVANCE=0.05", &out), std::string()); KC_CHECK_EQ(out, std::string("// pressure_advance: 0.050000\n// pressure_advance_smooth_time: 0.020000")); KC_CHECK_BITS_EQ(es->pressure_advance(), 0.05); }
 KC_TEST(p4mve_cmd_pa_nan_prints_unsigned) {   // :93-104: '-nan' passes minval and maxval (a NaN compares false) and Python's "%.6f" prints every NaN as 'nan'; C prints a sign-bit NaN as '-nan'
-  MeFixture f(kMeBody + kMeExt, true); f.identify(); f.connect(); auto ex = f.ex(); auto es = ex->extruder_stepper();
+  // pressure_advance: 0, so connect's extruder_set_pressure_advance returns before it appends and the chelper's pa_params list keeps its single initial entry: a NaN smooth
+  // time with two or more entries unlinks all but the last without freeing them (kin_extruder.c:147-155, upstream); and the NaN reaches the chelper only in the last
+  // command, after that command's flush (with a NaN half smooth time a flush never meets the exit test of itersolve_generate_steps, itersolve.c:207)
+  const std::string ext = "[extruder]\nsensor_type: EPCOS 100K B57560G104F\nstep_pin: PD7\ndir_pin: !PD8\nenable_pin: !PD9\nrotation_distance: 5.57\nmicrosteps: 64\nnozzle_diameter: 0.4\n"
+                          "filament_diameter: 1.75\npressure_advance: 0\npressure_advance_smooth_time: 0.02\n";
+  MeFixture f(kMeBody + ext, true); f.identify(); f.connect(); auto ex = f.ex(); auto es = ex->extruder_stepper();
   CHECK(ex && es); if (!ex || !es) return;
-  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=-nan", &out), std::string());
-  KC_CHECK_EQ(out, std::string("// pressure_advance: nan\n// pressure_advance_smooth_time: 0.020000")); CHECK(std::isnan(es->pressure_advance()) && std::signbit(es->pressure_advance()));   // the stored value keeps its sign, as Python's float('-nan') does
-  out.clear(); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE SMOOTH_TIME=-nan", &out), std::string());   // the default form; the stored -nan advance is ADVANCE's default
-  KC_CHECK_EQ(out, std::string("// pressure_advance: nan\n// pressure_advance_smooth_time: nan")); CHECK(std::isnan(es->smooth_time()) && std::signbit(es->smooth_time())); }
+  std::string out; KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=-nan", &out), std::string());   // a zero advance passes 0 to the chelper (:71-72)
+  KC_CHECK_EQ(out, std::string("// pressure_advance: 0.000000\n// pressure_advance_smooth_time: nan")); CHECK(std::isnan(es->smooth_time()) && std::signbit(es->smooth_time()));   // the stored value keeps its sign, as Python's float('-nan') does
+  KC_CHECK_BITS_EQ(es->pressure_advance(), 0.0);
+  out.clear(); KC_CHECK_EQ(me_cmd(f, "SET_PRESSURE_ADVANCE EXTRUDER=extruder ADVANCE=-nan", &out), std::string());   // the stored -nan smooth time is SMOOTH_TIME's default
+  KC_CHECK_EQ(out, std::string("// pressure_advance: nan\n// pressure_advance_smooth_time: nan")); CHECK(std::isnan(es->pressure_advance()) && std::signbit(es->pressure_advance()));
+  CHECK(std::isnan(es->smooth_time()) && std::signbit(es->smooth_time())); }
 KC_TEST(p4mve_cmd_activate_already_active) {   // :277-279
   MeFixture f(kMeBody + kMeExt + kMeExt1, true); f.identify(); f.connect();
   std::string out; const size_t n0 = f.rows().size(); KC_CHECK_EQ(me_cmd(f, "ACTIVATE_EXTRUDER EXTRUDER=extruder", &out), std::string()); KC_CHECK_EQ(out, std::string("// Extruder extruder already active"));
